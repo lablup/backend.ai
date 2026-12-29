@@ -5,15 +5,12 @@ import shutil
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import Any, override
 
 import janus
 
 from ai.backend.kernel import BaseRunner
 from ai.backend.kernel.base import promote_path
-
-if TYPE_CHECKING:
-    from janus import _AsyncQueueProxy
 
 log = logging.getLogger()
 
@@ -41,7 +38,7 @@ class Runner(BaseRunner):
 
         # We have interactive input functionality for query mode!
         self._user_input_queue: janus.Queue[str] = janus.Queue[str]()
-        self.user_input_queue: _AsyncQueueProxy[str] = self._user_input_queue.async_q
+        self.user_input_queue = self._user_input_queue.async_q
 
         # Get USER_SITE for runtime python.
         cmd = [self.runtime_path, *DEFAULT_PYFLAGS, "-c", "import site; print(site.USER_SITE)"]
@@ -107,6 +104,7 @@ class Runner(BaseRunner):
                 print('c.NotebookApp.ip = "0.0.0.0"', file=config)
                 print("c.NotebookApp.port = {}".format(service_info["port"]), file=config)
                 print('c.NotebookApp.token = ""', file=config)
+                print('c.IdentityProvider.cookie_options = {"expires_days": None}', file=config)
                 print("c.FileContentsManager.delete_to_trash = False", file=config)
                 print("c.NotebookApp.tornado_settings = {'ws_ping_interval': 10000}", file=config)
             jupyter_service_type = service_info["name"]

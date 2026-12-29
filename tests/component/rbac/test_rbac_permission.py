@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.image import ImageEntityType
 from ai.backend.common.data.entity.permission import PermissionID
 from ai.backend.common.data.entity.role import RoleID
@@ -16,7 +16,7 @@ from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.manager.data.permission.permission import PermissionData
 from ai.backend.manager.errors.base.field import FieldNotFoundError
-from ai.backend.manager.errors.permission import PermissionAlreadyGranted
+from ai.backend.manager.errors.permission_field import PermissionAlreadyGranted
 from ai.backend.manager.models.rbac_models.permission.creators import RolePermissionCreator
 from ai.backend.manager.services.permission_contoller.actions.add_role_permission import (
     AddRolePermissionAction,
@@ -45,7 +45,7 @@ def superadmin_context(domain_fixture: DomainFixtureData) -> Any:
         domain_name=domain_fixture.domain_name,
         domain_id=domain_fixture.domain_id,
     )
-    with with_user(user):
+    with with_user_context(user):
         yield
 
 

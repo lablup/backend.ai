@@ -43,12 +43,20 @@ class LoginSessionFilter(BaseRequestModel):
 
     user_id: UUIDFilter | None = Field(default=None, description="User ID filter")
     status: LoginSessionStatusFilter | None = Field(default=None, description="Status filter")
-    access_key: StringFilter | None = Field(default=None, description="Access key filter")
+    access_key: StringFilter | None = Field(
+        default=None,
+        deprecated=True,
+        description="Access key filter. Deprecated since 26.10.0. Use `user_id`",
+    )
     created_at: DateTimeFilter | None = Field(
         default=None, description="Filter sessions by created_at datetime"
     )
     last_accessed_at: DateTimeFilter | None = Field(
         default=None, description="Filter sessions by last_accessed_at datetime"
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by login session ID.",
     )
     AND: list[LoginSessionFilter] | None = Field(
         default=None, description="All conditions must match"

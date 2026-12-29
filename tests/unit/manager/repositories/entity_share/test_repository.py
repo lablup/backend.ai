@@ -9,6 +9,7 @@ conflict is: everything else about it is a plain entity insert.
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -16,6 +17,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import aliased
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.entity_share import EntityShareID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
@@ -25,27 +27,27 @@ from ai.backend.common.data.entity.vfolder import VFolderEntityType
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.types import ResourceSlot
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.entity_share.types import (
     EntityShareData,
     EntityShareStatus,
 )
 from ai.backend.manager.data.project.types import ProjectType
+from ai.backend.manager.errors.base.entity import EntityNotFoundError
 from ai.backend.manager.errors.entity_share import (
     EntityShareNotFound,
+    EntityShareRecipientNotFound,
     ShareToAPersonalProject,
     ShareToTheOwningScope,
 )
 from ai.backend.manager.models.base import ensure_all_tables_registered
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.creators import EntityShareCreator
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
@@ -165,7 +167,7 @@ def _user(user_id: UserID, email: str) -> UserRow:
 @pytest.fixture
 async def database(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(
         database_connection,
         [
@@ -258,9 +260,8 @@ async def _cap(
     async with database.begin_readonly_session() as session:
         rows = (
             await session.execute(
-                sa.select(
-                    EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id
-                )
+                sa
+                .select(EntityMembershipRow.virtual_entity_id, EntityMembershipRow.member_entity_id)
                 .join(
                     VirtualEntityRow,
                     VirtualEntityRow.id == EntityMembershipRow.virtual_entity_id,
@@ -292,7 +293,8 @@ async def _belong(database: ExtendedAsyncSAEngine) -> None:
     await _share(database, Permission.NONE)
     async with database.begin_session() as sess:
         await sess.execute(
-            sa.update(EntityMembershipRow)
+            sa
+            .update(EntityMembershipRow)
             .values(capped=False)
             .where(EntityMembershipRow.capped.is_(True))
         )
@@ -454,7 +456,8 @@ class TestCreate:
             joined: list[UUID] = list(
                 (
                     await session.execute(
-                        sa.select(member.entity_id)
+                        sa
+                        .select(member.entity_id)
                         .join(
                             EntityMembershipRow,
                             EntityMembershipRow.member_entity_id == member.id,
@@ -543,6 +546,72 @@ class TestAddressedByEmail:
         assert data.recipient == RuntimeEntityID(UserEntityType(), _INVITEE_ID)
 
 
+@dataclass(frozen=True)
+class _RecipientCase:
+    addressed_by: str
+    creator: EntityShareCreator
+    expected_recipient: EntityIdentifier
+
+
+@pytest.fixture
+async def offered_share_id(
+    repository: EntityShareRepository, case: _RecipientCase
+) -> EntityShareID:
+    return (await repository.create(case.creator)).id
+
+
+@pytest.fixture
+async def share_to_an_address_no_account_holds(
+    repository: EntityShareRepository,
+) -> EntityShareID:
+    return (await repository.create(_creator(email="nobody@example.com"))).id
+
+
+class TestAnsweringScope:
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _RecipientCase(
+                addressed_by="project",
+                creator=_creator_to(_TEAM_PROJECT_ID),
+                expected_recipient=_TEAM_PROJECT_ID,
+            ),
+            _RecipientCase(
+                addressed_by="user",
+                creator=_creator_to(_INVITEE_ID),
+                expected_recipient=_INVITEE_ID,
+            ),
+            _RecipientCase(
+                addressed_by="email",
+                creator=_creator(),
+                expected_recipient=_INVITEE_ID,
+            ),
+        ],
+        ids=lambda case: case.addressed_by,
+    )
+    async def test_is_the_scope_the_share_is_addressed_to(
+        self,
+        repository: EntityShareRepository,
+        offered_share_id: EntityShareID,
+        case: _RecipientCase,
+    ) -> None:
+        assert await repository.answering_scope(offered_share_id) == case.expected_recipient
+
+    async def test_an_address_no_account_holds_is_a_lookup_miss(
+        self,
+        repository: EntityShareRepository,
+        share_to_an_address_no_account_holds: EntityShareID,
+    ) -> None:
+        with pytest.raises(EntityNotFoundError):
+            await repository.answering_scope(share_to_an_address_no_account_holds)
+
+    async def test_a_share_that_was_never_there_is_a_lookup_miss(
+        self, repository: EntityShareRepository
+    ) -> None:
+        with pytest.raises(EntityNotFoundError):
+            await repository.answering_scope(EntityShareID(uuid4()))
+
+
 class TestRevoke:
     async def test_takes_the_entity_from_where_it_landed(
         self,
@@ -601,8 +670,16 @@ class TestWhatCannotBeNamed:
         repository: EntityShareRepository,
     ) -> None:
         stranger = ProjectID(uuid4())
-        with pytest.raises(BackendAIError):
+        with pytest.raises(EntityShareRecipientNotFound):
             await repository.create(_creator_to(stranger))
+
+    async def test_a_user_that_does_not_exist_cannot_receive(
+        self,
+        ops: OpsRepository[EntityShareData],
+        repository: EntityShareRepository,
+    ) -> None:
+        with pytest.raises(EntityShareRecipientNotFound):
+            await repository.create(_creator_to(UserID(uuid4())))
 
 
 class TestWhatIsRefused:

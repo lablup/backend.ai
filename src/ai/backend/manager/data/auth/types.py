@@ -17,12 +17,6 @@ from ai.backend.manager.data.user.types import UserStatus
 
 
 @dataclass
-class SSHKeypair:
-    ssh_public_key: str
-    ssh_private_key: str
-
-
-@dataclass
 class AuthorizationResult:
     user_id: UserID
     access_key: AccessKey
@@ -95,6 +89,15 @@ class KeyPairSigningMaterial:
 
     user_id: UserID
     secret_key: str
+
+
+@dataclass(frozen=True)
+class AccessKeyOwner:
+    """The user who owns an access key."""
+
+    user_id: UserID
+    domain_name: str
+    role: UserRole
 
 
 @dataclass(frozen=True)

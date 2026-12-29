@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -44,7 +44,7 @@ class VolumeStatsProvider(NonMonitorableDependencyProvider[VolumeStatsInput, Vol
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: VolumeStatsInput) -> AsyncIterator[VolumeStatsResources]:
+    async def provide(self, setup_input: VolumeStatsInput) -> AsyncGenerator[VolumeStatsResources]:
         volume_stats_config = setup_input.local_config.storage_proxy.volume_stats
         options = VolumeStatsObserverOptions(
             observe_interval=volume_stats_config.observe_interval,

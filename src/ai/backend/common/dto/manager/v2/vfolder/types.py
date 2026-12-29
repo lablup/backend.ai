@@ -127,6 +127,10 @@ class VFolderUsedBy(BaseRequestModel):
     model_card: list[UUID] | None = Field(
         default=None, description="Model cards built on the vfolder"
     )
+    session: list[UUID] | None = Field(
+        default=None,
+        description=("Added in 26.10.0. Sessions whose kernel groups mount the vfolder"),
+    )
 
 
 class VFolderUsage(BaseRequestModel):

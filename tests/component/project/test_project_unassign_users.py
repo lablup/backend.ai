@@ -44,7 +44,8 @@ class TestUnassignUsersFromProject:
         async with db_engine.begin() as conn:
             rows = (
                 await conn.execute(
-                    sa.select(member.c.entity_id)
+                    sa
+                    .select(member.c.entity_id)
                     .select_from(
                         EntityMembershipRow.__table__.join(
                             project,
@@ -110,7 +111,8 @@ class TestUnassignUsersFromProject:
         async with db_engine.begin() as conn:
             remaining = (
                 await conn.execute(
-                    sa.select(member.c.entity_id)
+                    sa
+                    .select(member.c.entity_id)
                     .select_from(
                         EntityMembershipRow.__table__.join(
                             project,

@@ -103,7 +103,7 @@ def test_kernel_execution_query_mode(py3_kernel: Any) -> None:
 def test_kernel_execution_query_mode_user_input(py3_kernel: Any) -> None:
     name = secrets.token_hex(8)
     code = 'name = input("your name? "); print(f"hello, {name}!")'
-    console, n = exec_loop(py3_kernel, "query", code, None, user_inputs=[name])
+    console, _n = exec_loop(py3_kernel, "query", code, None, user_inputs=[name])
     assert "your name?" in console["stdout"]
     assert f"hello, {name}!" in console["stdout"]
 
@@ -164,17 +164,17 @@ def test_kernel_execution_batch_mode_user_input(py3_kernel: Any) -> None:
 def test_kernel_execution_with_vfolder_mounts() -> None:
     with Session() as sess:
         vfname = "vftest-" + secrets.token_hex(4)
-        sess.VFolder.create(vfname)  # type: ignore[unused-coroutine]
+        sess.VFolder.create(vfname)  # ty: ignore[unused-awaitable]
         vfolder = sess.VFolder(vfname)
         try:
             with tempfile.NamedTemporaryFile("w", suffix=".py", dir=Path.cwd()) as f:
                 f.write('print("hello world")\nx = 1 / 0\n')
                 f.flush()
                 f.seek(0)
-                vfolder.upload([f.name])  # type: ignore[unused-coroutine]
+                vfolder.upload([f.name])  # ty: ignore[unused-awaitable]
             kernel = sess.Kernel.get_or_create("python:3.6-ubuntu18.04", mounts=[vfname])
             try:
-                console, n = exec_loop(
+                console, _n = exec_loop(
                     kernel,
                     "batch",
                     "",
@@ -189,7 +189,7 @@ def test_kernel_execution_with_vfolder_mounts() -> None:
             finally:
                 kernel.destroy()
         finally:
-            vfolder.delete()  # type: ignore[unused-coroutine]
+            vfolder.delete()  # ty: ignore[unused-awaitable]
 
 
 def test_kernel_restart(py3_kernel: Any) -> None:

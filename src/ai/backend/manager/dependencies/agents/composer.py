@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, override
 from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.common.events.dispatcher import EventProducer
 from ai.backend.common.events.hub.hub import EventHub
-from ai.backend.common.plugin.hook import HookPluginContext
+from ai.backend.common.plugin.hook_context import HookPluginContext
 from ai.backend.manager.agent_cache import AgentRPCCache
-from ai.backend.manager.clients.agent import AgentClientPool
+from ai.backend.manager.clients.agent.pool import AgentClientPool
 from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
@@ -24,8 +24,11 @@ from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.runtime_variant.repository import RuntimeVariantRepository
 from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
-from ai.backend.manager.sokovan.deployment.revision_draft import RevisionDraftReader
+from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
 from ai.backend.manager.sokovan.deployment.route.route_controller import RouteController
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
+    PostTransitionHookRegistry,
+)
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.selector import AgentSelector
 from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller import (
     SchedulingController,
@@ -67,6 +70,7 @@ class AgentsInput:
     deployment_revision_preset_repository: DeploymentPresetRepository | None
     runtime_variant_repository: RuntimeVariantRepository
     agent_selector: AgentSelector
+    post_transition_hooks: PostTransitionHookRegistry
     ops_provider: V2DBOpsProvider
 
 
@@ -100,7 +104,7 @@ class AgentsComposer(DependencyComposer[AgentsInput, AgentsResources]):
         self,
         stack: DependencyStack,
         setup_input: AgentsInput,
-    ) -> AsyncIterator[AgentsResources]:
+    ) -> AsyncGenerator[AgentsResources]:
         valkey_schedule = setup_input.valkey_clients.schedule
 
         # 1. Scheduling controller
@@ -115,6 +119,7 @@ class AgentsComposer(DependencyComposer[AgentsInput, AgentsResources]):
                 network_plugin_ctx=setup_input.network_plugin_ctx,
                 hook_plugin_ctx=setup_input.hook_plugin_ctx,
                 agent_selector=setup_input.agent_selector,
+                post_transition_hooks=setup_input.post_transition_hooks,
             ),
         )
 

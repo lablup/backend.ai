@@ -6,6 +6,7 @@ from typing import Any, override
 from uuid import UUID
 
 import sqlalchemy as sa
+import sqlalchemy.sql.elements
 from sqlalchemy.dialects import postgresql as pgsql
 from sqlalchemy.orm import InstrumentedAttribute
 

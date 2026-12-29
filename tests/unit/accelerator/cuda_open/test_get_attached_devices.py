@@ -39,7 +39,7 @@ class TestGetAttachedDevices:
         plugin.local_config = {}
         plugin.enabled = True
         plugin.device_mask = []
-        plugin.list_devices = AsyncMock(return_value=devices)  # type: ignore[method-assign]
+        plugin.list_devices = AsyncMock(return_value=devices)
         return plugin
 
     async def test_returns_devices_allocated_under_the_cuda_device_slot(

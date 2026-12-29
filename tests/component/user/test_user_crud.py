@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.orm
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 
@@ -26,11 +27,11 @@ from ai.backend.common.dto.manager.user import (
     UserStatus,
 )
 from ai.backend.manager.data.permission.status import RoleStatus
-from ai.backend.manager.models.keypair import KeyPairRow, keypairs
-from ai.backend.manager.models.project import ProjectRow, ProjectType
-from ai.backend.manager.models.rbac_models.role import RoleRow
-from ai.backend.manager.models.rbac_models.user_role import UserRoleRow
-from ai.backend.manager.models.user import users
+from ai.backend.manager.models.keypair.row import KeyPairRow, keypairs
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.user.row import users
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
@@ -42,7 +43,8 @@ from .conftest import UserFactory
 def _node_id(entity_type: str, entity_id: uuid.UUID) -> sa.ScalarSelect[VirtualEntityID]:
     """The virtual entity node of an entity, as a scalar subquery."""
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -151,7 +153,8 @@ class TestUserCreateCrud:
             member = sa.orm.aliased(VirtualEntityRow, name="member_node")
             member_ids = (
                 await conn.scalars(
-                    sa.select(member.entity_id)
+                    sa
+                    .select(member.entity_id)
                     .join(EntityMembershipRow, EntityMembershipRow.member_entity_id == member.id)
                     .where(
                         EntityMembershipRow.virtual_entity_id

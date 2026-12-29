@@ -4,7 +4,7 @@ Installation
 Linux/macOS
 -----------
 
-We recommend using `pyenv <https://github.com/pyenv/pyenv>`_ to manage your Python
+We recommend using `uv <https://docs.astral.sh/uv/>`_ to manage your Python
 versions and virtual environments to avoid conflicts with other Python applications.
 
 Create a new virtual environment (Python 3.6 or higher) and activate it on your

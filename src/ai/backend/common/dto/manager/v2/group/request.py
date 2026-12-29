@@ -12,6 +12,7 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.defs import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
+from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.dto.manager.v2.group.types import (
     OrderDirection,
     ProjectDomainFilter,
@@ -26,10 +27,17 @@ from ai.backend.common.tristate.unset import UNSET, Unset
 __all__ = (
     "AdminSearchProjectsInput",
     "AssignUsersToProjectInput",
+    "CreateProjectContainerRegistryRelationsInput",
     "CreateProjectInput",
     "DeleteProjectInput",
+    "PartialBulkDeleteProjectsInput",
+    "PartialBulkRestoreProjectsInput",
+    "PartialBulkUpdateProjectItemInput",
+    "PartialBulkUpdateProjectsInput",
+    "ProjectContainerRegistryRelationInput",
     "ProjectFilter",
     "ProjectOrder",
+    "PurgeProjectContainerRegistryRelationsInput",
     "PurgeProjectInput",
     "RestoreProjectInput",
     "ScopedSearchProjectsInput",
@@ -70,24 +78,30 @@ class CreateProjectInput(BaseRequestModel):
 class UpdateProjectInput(BaseRequestModel):
     """Input for updating group information. All fields optional — only provided fields will be updated."""
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET,
         description="New group name. Omit to leave unchanged.",
         max_length=64,
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated group description. Omit to leave unchanged; null clears.",
     )
-    is_active: bool | None | Unset = Field(
+    is_active: bool | Unset | None = Field(
         default=UNSET,
-        description="Updated active status. Omit to leave unchanged.",
+        description=(
+            "Deprecated since 26.10.0. Use the project delete and restore "
+            "operations. false soft-deletes the project and true restores it, as those "
+            "operations do; nothing happens when it is already in that state. Omit to "
+            "leave unchanged."
+        ),
+        deprecated=True,
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration identifier. Omit to leave unchanged; null clears.",
     )
-    resource_policy: str | None | Unset = Field(
+    resource_policy: str | Unset | None = Field(
         default=UNSET,
         description="Name of the updated resource policy to apply to this group. Omit to leave unchanged.",
     )
@@ -111,10 +125,45 @@ class PurgeProjectInput(BaseRequestModel):
     group_id: UUID = Field(description="UUID of the group to permanently purge.")
 
 
+class PartialBulkUpdateProjectItemInput(BaseRequestModel):
+    """One project of a partial bulk update and the fields to update on it."""
+
+    id: UUID = Field(description="ID of the project to update.")
+    input: UpdateProjectInput = Field(description="Fields to update on the project.")
+
+
+class PartialBulkUpdateProjectsInput(BaseRequestModel):
+    """Input for updating several projects, each answered for separately."""
+
+    items: NonEmptyList[PartialBulkUpdateProjectItemInput] = Field(
+        description="The projects to update, each with its fields."
+    )
+
+
+class PartialBulkDeleteProjectsInput(BaseRequestModel):
+    """Input for soft-deleting several projects, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the projects to soft-delete.")
+
+
+class PartialBulkRestoreProjectsInput(BaseRequestModel):
+    """Input for restoring several soft-deleted projects, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the projects to restore.")
+
+
 class ProjectFilter(BaseRequestModel):
     """Filter criteria for searching groups."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by project ID (UUID).")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `entity_id`.",
+        deprecated=True,
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by project ID.",
+    )
     name: StringFilter | None = Field(default=None, description="Filter by group name.")
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name.")
     description: StringFilter | None = Field(
@@ -223,3 +272,26 @@ class UnassignUsersFromProjectInput(BaseRequestModel):
     """Input for unassigning users from a project."""
 
     user_ids: list[UUID] = Field(description="List of user UUIDs to unassign from the project.")
+
+
+class ProjectContainerRegistryRelationInput(BaseRequestModel):
+    """One project and one container registry, the two ends of a relation."""
+
+    project_id: UUID = Field(description="ID of the project.")
+    container_registry_id: UUID = Field(description="ID of the container registry.")
+
+
+class CreateProjectContainerRegistryRelationsInput(BaseRequestModel):
+    """Input for creating relations between projects and container registries."""
+
+    items: NonEmptyList[ProjectContainerRegistryRelationInput] = Field(
+        description="The project and container registry pairs to relate. At least one."
+    )
+
+
+class PurgeProjectContainerRegistryRelationsInput(BaseRequestModel):
+    """Input for purging relations between projects and container registries."""
+
+    items: NonEmptyList[ProjectContainerRegistryRelationInput] = Field(
+        description="The project and container registry pairs whose relations to purge. At least one."
+    )

@@ -83,7 +83,7 @@ class StorageNamespaceAdapter(BaseAdapter):
         action_result = await self._storage_namespace.unregister.run(
             UnregisterNamespaceAction(id=resolved.entity_id())
         )
-        return UnregisterStorageNamespacePayload(id=action_result.data.storage_id)
+        return UnregisterStorageNamespacePayload(id=action_result.data.id)
 
     async def get_namespaces(self, storage_id: uuid.UUID) -> list[StorageNamespaceNode]:
         """Retrieve all namespaces for a given storage."""

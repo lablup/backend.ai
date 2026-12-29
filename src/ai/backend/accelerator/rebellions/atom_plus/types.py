@@ -1,3 +1,5 @@
+from typing import Any
+
 from ai.backend.accelerator.rebellions.common.atom_api import ATOMDeviceStat
 from ai.backend.accelerator.rebellions.common.types import AbstractATOMDevice
 from ai.backend.common.types import DeviceId
@@ -18,8 +20,8 @@ class ATOMPlusDevice(AbstractATOMDevice):
         serial: DeviceId,
         device_number: int,
         rbln_stat_info: ATOMDeviceStat,
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(model_name, *args, **kwargs)
         self.serial = serial

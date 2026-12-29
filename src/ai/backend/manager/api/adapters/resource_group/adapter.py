@@ -20,6 +20,7 @@ from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.dto.manager.v2.common import PartialBulkFailure, PartialBulkPayload
 from ai.backend.common.dto.manager.v2.fair_share.types import (
     ResourceSlotEntryInfo,
     ResourceSlotInfo,
@@ -28,6 +29,10 @@ from ai.backend.common.dto.manager.v2.fair_share.types import (
 from ai.backend.common.dto.manager.v2.resource_group.request import (
     AdminSearchResourceGroupsInput,
     CreateResourceGroupInput,
+    CreateResourceGroupSchedulerOptionsConfigInput,
+    CreateResourceGroupSchedulerOptionsInput,
+    PartialBulkPurgeResourceGroupsInput,
+    PartialBulkUpdateResourceGroupsInput,
     ReplaceResourceGroupDefaultDeploymentOptionsInput,
     ReplaceResourceGroupDefaultSessionOptionsInput,
     ResourceGroupFilter,
@@ -40,6 +45,7 @@ from ai.backend.common.dto.manager.v2.resource_group.request import (
     UpdateResourceGroupConfigInput,
     UpdateResourceGroupFairShareSpecInput,
     UpdateResourceGroupInput,
+    UpdateResourceGroupSchedulerOptionsInput,
 )
 from ai.backend.common.dto.manager.v2.resource_group.response import (
     AllowedDomainsPayload,
@@ -54,6 +60,8 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
     ResourceGroupMetadataInfo,
     ResourceGroupNetworkConfigInfo,
     ResourceGroupSchedulerConfigInfo,
+    ResourceGroupSchedulerOptionsConfigInfo,
+    ResourceGroupSchedulerOptionsInfo,
     ResourceGroupStatusInfo,
     ResourceInfoNode,
     UpdateResourceGroupConfigPayloadNode,
@@ -71,8 +79,9 @@ from ai.backend.common.dto.manager.v2.resource_group.types import (
 from ai.backend.common.exception import DomainNotFound, UnreachableError
 from ai.backend.common.tristate.unset import Unset
 from ai.backend.common.types import PreemptionMode, PreemptionOrder, SlotQuantity
+from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
 from ai.backend.manager.api.adapter_options.deployment.options import (
-    deployment_options_from_input,
+    deployment_handler_options_from_input,
     deployment_options_to_info,
 )
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
@@ -88,10 +97,14 @@ from ai.backend.manager.data.resource_group.types import (
     ResourceGroupData,
     SchedulerType,
 )
+from ai.backend.manager.data.session.options import AgentSelectionPolicy
 from ai.backend.manager.errors.resource import ResourceGroupNotFound
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.condition_utils import combine_conditions_or, negate_conditions
-from ai.backend.manager.models.resource_group import ResourceGroupRow
+from ai.backend.manager.models.condition_utils import (
+    combine_conditions_and,
+    combine_conditions_or,
+    negate_conditions,
+)
 from ai.backend.manager.models.resource_group.creators import (
     ResourceGroupCreator,
     ResourceGroupForDomainRelationCreator,
@@ -101,6 +114,7 @@ from ai.backend.manager.models.resource_group.purgers import (
     ResourceGroupForDomainRelationPurger,
     ResourceGroupForProjectRelationPurger,
 )
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
 from ai.backend.manager.models.resource_group.scopes import (
     DomainResourceGroupTarget,
     ProjectResourceGroupTarget,
@@ -111,6 +125,10 @@ from ai.backend.manager.models.resource_group.searchable_fields import (
     ResourceGroupSearchableFields,
 )
 from ai.backend.manager.models.resource_group.searchers import ResourceGroupSearcher
+from ai.backend.manager.models.resource_group.types import (
+    NUM_RETRIES_TO_SKIP_CONFIG_KEY,
+    ResourceGroupOpts,
+)
 from ai.backend.manager.models.resource_group.updaters import ResourceGroupUpdater
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.search.usage import UsedBy
@@ -147,6 +165,12 @@ from ai.backend.manager.services.resource_group.actions.list_resource_groups imp
     SearchResourceGroupsAction,
 )
 from ai.backend.manager.services.resource_group.actions.lookup import LookupResourceGroupAction
+from ai.backend.manager.services.resource_group.actions.partial_bulk_purge_resource_groups import (
+    PartialBulkPurgeResourceGroupsAction,
+)
+from ai.backend.manager.services.resource_group.actions.partial_bulk_update_resource_groups import (
+    PartialBulkUpdateResourceGroupsAction,
+)
 from ai.backend.manager.services.resource_group.actions.purge_resource_group import (
     PurgeResourceGroupAction,
 )
@@ -184,7 +208,7 @@ def _normalize_quantity(value: Decimal) -> Decimal:
         Decimal('4294967296.000000') -> Decimal('4294967296')
     """
     normalized = value.normalize()
-    sign, digits, exponent = normalized.as_tuple()
+    _sign, _digits, exponent = normalized.as_tuple()
     if isinstance(exponent, int) and exponent > 0:
         # normalize() may produce scientific notation for large integers
         # (e.g., Decimal('1000000000') -> Decimal('1E+9')).
@@ -418,6 +442,7 @@ class ResourceGroupAdapter(BaseAdapter):
             *self.apply_bool_filter(filter_.is_active, fields.is_active.filter),
             *self.apply_bool_filter(filter_.is_public, fields.is_public.filter),
             *self.apply_bool_filter(filter_.is_default, fields.is_default.filter),
+            *self.apply_uuid_filter(filter_.entity_id, fields.id.filter),
             *self.apply_to_many_filter(
                 filter_.labels,
                 ResourceGroupSearchableFields.nested.labels.correlation,
@@ -430,15 +455,16 @@ class ResourceGroupAdapter(BaseAdapter):
         if filter_.OR:
             or_conds: list[QueryCondition] = []
             for sub in filter_.OR:
-                or_conds.extend(self._convert_filter(sub))
+                sub_conditions = self._convert_filter(sub)
+                if sub_conditions:
+                    or_conds.append(combine_conditions_and(sub_conditions))
             if or_conds:
                 conditions.append(combine_conditions_or(or_conds))
         if filter_.NOT:
-            not_conds: list[QueryCondition] = []
             for sub in filter_.NOT:
-                not_conds.extend(self._convert_filter(sub))
-            if not_conds:
-                conditions.append(negate_conditions(not_conds))
+                sub_conditions = self._convert_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     def _convert_orders(self, orders: list[ResourceGroupOrder]) -> list[Any]:
@@ -479,16 +505,42 @@ class ResourceGroupAdapter(BaseAdapter):
         Returns:
             Pydantic payload containing the created resource group node.
         """
+        scheduler_options = (
+            input.scheduler_options
+            if input.scheduler_options is not None
+            else CreateResourceGroupSchedulerOptionsInput()
+        )
+        scheduler_options_config = (
+            scheduler_options.config
+            if scheduler_options.config is not None
+            else CreateResourceGroupSchedulerOptionsConfigInput()
+        )
         creator = ResourceGroupCreator(
             name=input.name,
-            # ResourceGroupCreator requires driver and scheduler fields
-            # which are not exposed in CreateResourceGroupInput.
-            # Default to "static" driver and "fifo" scheduler as reasonable defaults.
+            # ResourceGroupCreator requires a driver field which is not exposed in
+            # CreateResourceGroupInput. Default to the "static" driver.
             driver="static",
-            scheduler="fifo",
+            scheduler=SchedulerType(input.scheduler_type).value,
             description=input.description,
-            is_active=True,
+            is_active=input.is_active,
+            is_public=input.is_public,
             is_default=input.is_default,
+            scheduler_opts=ResourceGroupOpts(
+                allowed_session_types=scheduler_options.allowed_session_types,
+                pending_timeout=timedelta(seconds=scheduler_options.pending_timeout),
+                config=(
+                    {}
+                    if scheduler_options_config.num_retries_to_skip is None
+                    else {
+                        NUM_RETRIES_TO_SKIP_CONFIG_KEY: scheduler_options_config.num_retries_to_skip
+                    }
+                ),
+                agent_selection_strategy=scheduler_options.agent_selection_strategy,
+                allow_fractional_resource_fragmentation=(
+                    scheduler_options.allow_fractional_resource_fragmentation
+                ),
+                route_cleanup_target_statuses=scheduler_options.route_cleanup_target_statuses,
+            ),
         )
         action_result = await self._resource_group.create_resource_group.run(
             CreateResourceGroupAction(creator=creator)
@@ -500,30 +552,113 @@ class ResourceGroupAdapter(BaseAdapter):
 
     async def update(
         self,
-        name: str,
+        resource_group_id: ResourceGroupID,
         input: UpdateResourceGroupInput,
     ) -> UpdateResourceGroupPayload:
-        """Update an existing resource group.
-
-        Args:
-            name: Name of the resource group to update.
-            input: Pydantic DTO with partial update parameters.
-
-        Returns:
-            Pydantic payload containing the updated resource group node.
-        """
-        updater = ResourceGroupUpdater(
-            resource_group_id=await self._resolve_resource_group_id(name),
-            is_active=OptionalState.from_unset(input.is_active),
-            is_default=OptionalState.from_unset(input.is_default),
-            description=TriState.from_unset(input.description),
-        )
+        """Update an existing resource group."""
         action_result = await self._resource_group.update_resource_group.run(
-            UpdateResourceGroupAction(resource_group_id=updater.resource_group_id, updater=updater)
+            UpdateResourceGroupAction(
+                resource_group_id=resource_group_id,
+                updater=self._to_updater(resource_group_id, input),
+            )
         )
-
         return UpdateResourceGroupPayload(
             resource_group=self._data_to_detail_node(action_result.resource_group),
+        )
+
+    async def partial_bulk_update(
+        self, input: PartialBulkUpdateResourceGroupsInput
+    ) -> PartialBulkPayload[ResourceGroupDetailNode]:
+        """Update several resource groups, answering for each one."""
+        result = await self._resource_group.partial_bulk_update.run(
+            PartialBulkUpdateResourceGroupsAction(
+                updaters=[
+                    self._to_updater(ResourceGroupID(item.id), item.input) for item in input.items
+                ]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    async def partial_bulk_purge(
+        self, input: PartialBulkPurgeResourceGroupsInput
+    ) -> PartialBulkPayload[ResourceGroupDetailNode]:
+        """Purge several resource groups, answering for each one."""
+        result = await self._resource_group.partial_bulk_purge.run(
+            PartialBulkPurgeResourceGroupsAction(
+                ids=[ResourceGroupID(resource_group_id) for resource_group_id in input.ids]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    def _to_updater(
+        self, resource_group_id: ResourceGroupID, input: UpdateResourceGroupInput
+    ) -> ResourceGroupUpdater:
+        scheduler_options = OptionalState[UpdateResourceGroupSchedulerOptionsInput].from_unset(
+            input.scheduler_options
+        )
+        scheduler_options_config = scheduler_options.and_optional(lambda options: options.config)
+        scheduler: OptionalState[str] = OptionalState.nop()
+        if not isinstance(input.scheduler_type, Unset) and input.scheduler_type is not None:
+            scheduler = OptionalState.update(SchedulerType(input.scheduler_type).value)
+        preemption_config: OptionalState[DataPreemptionConfig] = OptionalState.nop()
+        if not isinstance(input.preemption, Unset) and input.preemption is not None:
+            preemption_config = OptionalState.update(
+                DataPreemptionConfig(
+                    enabled=input.preemption.enabled,
+                    preemptible_priority=input.preemption.preemptible_priority,
+                    order=PreemptionOrder(input.preemption.order),
+                    mode=PreemptionMode(input.preemption.mode),
+                    preemption_min_runtime=timedelta(
+                        seconds=input.preemption.preemption_min_runtime
+                    ),
+                    victim_scope=input.preemption.victim_scope,
+                )
+            )
+        return ResourceGroupUpdater(
+            resource_group_id=resource_group_id,
+            is_active=OptionalState.from_unset(input.is_active),
+            is_public=OptionalState.from_unset(input.is_public),
+            is_default=OptionalState.from_unset(input.is_default),
+            description=TriState.from_unset(input.description),
+            wsproxy_addr=TriState.from_unset(input.app_proxy_addr),
+            wsproxy_api_token=TriState.from_unset(input.appproxy_api_token),
+            use_host_network=OptionalState.from_unset(input.use_host_network),
+            scheduler=scheduler,
+            preemption_config=preemption_config,
+            allowed_session_types=scheduler_options.and_optional(
+                lambda options: options.allowed_session_types
+            ),
+            pending_timeout=scheduler_options.and_optional(
+                lambda options: options.pending_timeout
+            ).map(lambda seconds: timedelta(seconds=seconds)),
+            num_retries_to_skip=scheduler_options_config.and_tri(
+                lambda config: config.num_retries_to_skip
+            ),
+            agent_selection_strategy=scheduler_options.and_optional(
+                lambda options: options.agent_selection_strategy
+            ),
+            allow_fractional_resource_fragmentation=scheduler_options.and_optional(
+                lambda options: options.allow_fractional_resource_fragmentation
+            ),
+            route_cleanup_target_statuses=scheduler_options.and_optional(
+                lambda options: options.route_cleanup_target_statuses
+            ),
+        )
+
+    def _to_partial_bulk_payload(
+        self, result: PartialBulkResult[ResourceGroupData]
+    ) -> PartialBulkPayload[ResourceGroupDetailNode]:
+        return PartialBulkPayload[ResourceGroupDetailNode](
+            successes=[
+                self._data_to_detail_node(item.value)
+                for item in result.items
+                if item.value is not None
+            ],
+            failed=[
+                PartialBulkFailure(id=item.entity_id, message=str(item.error))
+                for item in result.items
+                if item.error is not None
+            ],
         )
 
     async def get_resource_info(self, resource_group: str) -> ResourceInfoNode:
@@ -538,7 +673,7 @@ class ResourceGroupAdapter(BaseAdapter):
         """
         action_result = await self._resource_group.get_resource_info.run(
             GetResourceInfoAction(
-                resource_group_id=await self._resolve_resource_group_id(resource_group),
+                resource_group_id=await self.lookup_name(resource_group),
                 resource_group=resource_group,
             )
         )
@@ -563,7 +698,7 @@ class ResourceGroupAdapter(BaseAdapter):
             FairShareResourceGroupSpecInfo DTO with merged resource weights and
             uses_default indicators per resource type.
         """
-        resource_group_id = await self._resolve_resource_group_id(resource_group)
+        resource_group_id = await self.lookup_name(resource_group)
         got = await self._resource_group.bulk_get.run(
             BulkGetResourceGroupsAction(ids=[resource_group_id])
         )
@@ -627,7 +762,7 @@ class ResourceGroupAdapter(BaseAdapter):
         )
         action_result = await self._resource_group.update_fair_share_spec.run(
             UpdateFairShareSpecAction(
-                resource_group_id=await self._resolve_resource_group_id(input.resource_group_name),
+                resource_group_id=await self.lookup_name(input.resource_group_name),
                 resource_group=input.resource_group_name,
                 half_life_days=OptionalState.from_unset(input.half_life_days).optional_value(),
                 lookback_days=OptionalState.from_unset(input.lookback_days).optional_value(),
@@ -644,68 +779,28 @@ class ResourceGroupAdapter(BaseAdapter):
         self,
         input: UpdateResourceGroupConfigInput,
     ) -> UpdateResourceGroupConfigPayloadNode:
-        """Update resource group configuration (status, metadata, network, scheduler).
-
-        Args:
-            input: Pydantic DTO with partial configuration update parameters.
-
-        Returns:
-            Payload DTO containing the updated resource group.
-        """
-        scheduler: OptionalState[str] = OptionalState.nop()
-        if not isinstance(input.scheduler_type, Unset) and input.scheduler_type is not None:
-            scheduler = OptionalState.update(SchedulerType(input.scheduler_type).value)
-        preemption_config: OptionalState[DataPreemptionConfig] = OptionalState.nop()
-        if not isinstance(input.preemption, Unset) and input.preemption is not None:
-            preemption_config = OptionalState.update(
-                DataPreemptionConfig(
-                    enabled=input.preemption.enabled,
-                    preemptible_priority=input.preemption.preemptible_priority,
-                    order=PreemptionOrder(input.preemption.order),
-                    mode=PreemptionMode(input.preemption.mode),
-                    preemption_min_runtime=timedelta(
-                        seconds=input.preemption.preemption_min_runtime
-                    ),
-                    victim_scope=input.preemption.victim_scope,
-                )
-            )
-        updater = ResourceGroupUpdater(
-            resource_group_id=await self._resolve_resource_group_id(input.resource_group_name),
-            is_active=OptionalState.from_unset(input.is_active),
-            is_public=OptionalState.from_unset(input.is_public),
-            is_default=OptionalState.from_unset(input.is_default),
-            description=TriState.from_unset(input.description),
-            wsproxy_addr=TriState.from_unset(input.app_proxy_addr),
-            wsproxy_api_token=TriState.from_unset(input.appproxy_api_token),
-            use_host_network=OptionalState.from_unset(input.use_host_network),
-            scheduler=scheduler,
-            preemption_config=preemption_config,
+        """Update a resource group named by name. Calls the same update as :meth:`update`."""
+        payload = await self.update(
+            await self.lookup_name(input.resource_group_name),
+            UpdateResourceGroupInput(
+                is_active=input.is_active,
+                is_public=input.is_public,
+                is_default=input.is_default,
+                description=input.description,
+                app_proxy_addr=input.app_proxy_addr,
+                appproxy_api_token=input.appproxy_api_token,
+                use_host_network=input.use_host_network,
+                scheduler_type=input.scheduler_type,
+                preemption=input.preemption,
+                scheduler_options=input.scheduler_options,
+            ),
         )
+        return UpdateResourceGroupConfigPayloadNode(resource_group=payload.resource_group)
 
-        action_result = await self._resource_group.update_resource_group.run(
-            UpdateResourceGroupAction(
-                resource_group_id=updater.resource_group_id,
-                updater=updater,
-            )
-        )
-        return UpdateResourceGroupConfigPayloadNode(
-            resource_group=self._data_to_detail_node(action_result.resource_group),
-        )
-
-    async def purge(
-        self,
-        name: str,
-    ) -> ResourceGroupDetailNode:
-        """Purge a resource group by name.
-
-        Args:
-            name: Name of the resource group to purge.
-
-        Returns:
-            Pydantic node representing the purged resource group.
-        """
+    async def purge(self, resource_group_id: ResourceGroupID) -> ResourceGroupDetailNode:
+        """Purge a resource group, answering with it as it stood."""
         action_result = await self._resource_group.purge_resource_group.run(
-            PurgeResourceGroupAction(resource_group_id=await self._resolve_resource_group_id(name))
+            PurgeResourceGroupAction(resource_group_id=resource_group_id)
         )
 
         return self._data_to_detail_node(action_result.data)
@@ -714,11 +809,14 @@ class ResourceGroupAdapter(BaseAdapter):
 
     async def _resolve_domain_id(self, domain_name: str) -> DomainID:
         """Resolve a domain name to its row id at the API boundary."""
-        result = await self._domain.lookup.run(LookupDomainAction(name=DomainName(domain_name)))
+        result = await self._domain.lookup_name.run(
+            LookupDomainAction(name=DomainName(domain_name))
+        )
         return result.entity_id()
 
-    async def _resolve_resource_group_id(self, name: str) -> ResourceGroupID:
-        """Resolve a resource group name to its row ID at the API boundary."""
+    async def lookup_name(self, name: str) -> ResourceGroupID:
+        """The id of the resource group the name names. Checks the login only: the
+        operation the id is passed to checks the permission."""
         result = await self._resource_group.lookup.run(
             LookupResourceGroupAction(name=ResourceGroupName(name))
         )
@@ -930,7 +1028,7 @@ class ResourceGroupAdapter(BaseAdapter):
         input: UpdateAllowedDomainsForResourceGroupInput,
     ) -> AllowedDomainsPayload:
         """Add and remove the domains a resource group may be scheduled on from."""
-        resource_group_id = await self._resolve_resource_group_id(input.resource_group_name)
+        resource_group_id = await self.lookup_name(input.resource_group_name)
         add_ids, remove_ids = await self._resolve_allowed_domain_ids(
             input.add or [], input.remove or []
         )
@@ -946,7 +1044,7 @@ class ResourceGroupAdapter(BaseAdapter):
         input: UpdateAllowedProjectsForResourceGroupInput,
     ) -> AllowedProjectsPayload:
         """Add and remove the projects a resource group may be scheduled on from."""
-        resource_group_id = await self._resolve_resource_group_id(input.resource_group_name)
+        resource_group_id = await self.lookup_name(input.resource_group_name)
         await self._unlink_projects_from_resource_group(
             resource_group_id, [ProjectID(raw) for raw in input.remove or []]
         )
@@ -1011,7 +1109,7 @@ class ResourceGroupAdapter(BaseAdapter):
         resource_group_name: str,
     ) -> AllowedDomainsPayload:
         """Get allowed domains for a resource group."""
-        resource_group_id = await self._resolve_resource_group_id(resource_group_name)
+        resource_group_id = await self.lookup_name(resource_group_name)
         result = await self._resource_group.get_allowed_domains_for_rg.run(
             GetAllowedDomainsForResourceGroupAction(resource_group_id=resource_group_id)
         )
@@ -1022,7 +1120,7 @@ class ResourceGroupAdapter(BaseAdapter):
         resource_group_name: str,
     ) -> AllowedProjectsPayload:
         """Get allowed projects for a resource group."""
-        resource_group_id = await self._resolve_resource_group_id(resource_group_name)
+        resource_group_id = await self.lookup_name(resource_group_name)
         result = await self._resource_group.get_allowed_projects_for_rg.run(
             GetAllowedProjectsForResourceGroupAction(resource_group_id=resource_group_id)
         )
@@ -1058,6 +1156,22 @@ class ResourceGroupAdapter(BaseAdapter):
                     preemption_min_runtime=data.scheduler.options.preemption.preemption_min_runtime.total_seconds(),
                     victim_scope=data.scheduler.options.preemption.victim_scope,
                 ),
+                options=ResourceGroupSchedulerOptionsInfo(
+                    allowed_session_types=data.scheduler.options.allowed_session_types,
+                    pending_timeout=data.scheduler.options.pending_timeout.total_seconds(),
+                    config=ResourceGroupSchedulerOptionsConfigInfo(
+                        num_retries_to_skip=data.scheduler.options.config.get(
+                            NUM_RETRIES_TO_SKIP_CONFIG_KEY
+                        ),
+                    ),
+                    agent_selection_strategy=data.scheduler.options.agent_selection_strategy,
+                    allow_fractional_resource_fragmentation=(
+                        data.scheduler.options.allow_fractional_resource_fragmentation
+                    ),
+                    route_cleanup_target_statuses=(
+                        data.scheduler.options.route_cleanup_target_statuses
+                    ),
+                ),
             ),
             default_deployment_options=deployment_options_to_info(data.default_deployment_options),
             default_session_options=default_session_options_to_info(data.default_session_options),
@@ -1070,15 +1184,12 @@ class ResourceGroupAdapter(BaseAdapter):
     ) -> ReplaceResourceGroupDefaultDeploymentOptionsPayload:
         """Fully replace a resource group's ``default_deployment_options``.
 
-        Admin-only. The DTO payload is converted to the domain
-        :class:`DeploymentOptions` (duplicate or unknown handler names
-        are rejected against the coordinator's live registration), the
-        :class:`ReplaceDefaultDeploymentOptionsAction` is dispatched, and
-        only the refreshed options surface is returned (the repository
-        path uses ``UPDATE ... RETURNING`` and does not re-read the
-        surrounding scaling group node).
+        Admin-only. The handler options are converted to the domain
+        :class:`DeploymentHandlerOptions` (duplicate or unknown handler names
+        are rejected), the agent selection policy is passed apart, and only
+        the refreshed options surface is returned.
         """
-        options = deployment_options_from_input(
+        handler_options = deployment_handler_options_from_input(
             input.options,
             valid_handler_names=frozenset(
                 h.name() for h in self._deployment_coordinator.registered_handlers()
@@ -1086,9 +1197,14 @@ class ResourceGroupAdapter(BaseAdapter):
         )
         action_result = await self._resource_group.replace_default_deployment_options.run(
             ReplaceDefaultDeploymentOptionsAction(
-                resource_group_id=await self._resolve_resource_group_id(name),
+                resource_group_id=await self.lookup_name(name),
                 resource_group=name,
-                options=options,
+                handler_options=handler_options,
+                agent_selection_policy=(
+                    AgentSelectionPolicy(input.options.agent_selection_policy.value)
+                    if input.options.agent_selection_policy is not None
+                    else None
+                ),
             )
         )
         return ReplaceResourceGroupDefaultDeploymentOptionsPayload(
@@ -1119,7 +1235,7 @@ class ResourceGroupAdapter(BaseAdapter):
         )
         action_result = await self._resource_group.replace_default_session_options.run(
             ReplaceDefaultSessionOptionsAction(
-                resource_group_id=await self._resolve_resource_group_id(name),
+                resource_group_id=await self.lookup_name(name),
                 resource_group=name,
                 options=options,
             )

@@ -13,12 +13,13 @@ from typing import (
 import graphene
 import graphene_federation
 import sqlalchemy as sa
+import sqlalchemy.orm
 from dateutil.parser import parse as dtparse
 from graphene.types.datetime import DateTime as GQLDateTime
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 
 from ai.backend.common.data.entity.domain import DomainName
-from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import (
@@ -26,29 +27,26 @@ from ai.backend.common.types import (
     AgentId,
     HardwareMetadata,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.bgtask.tasks.rescan_gpu_alloc_maps import RescanGPUAllocMapsManifest
 from ai.backend.manager.bgtask.types import ManagerBgtaskName
-from ai.backend.manager.data.agent.types import AgentDetailData
+from ai.backend.manager.data.agent.types import AgentDetailData, AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.permission.permission_defs import AgentPermission
-from ai.backend.manager.models.agent import (
-    AgentRow,
-    AgentStatus,
-    agents,
-)
+from ai.backend.manager.models.agent.row import AgentRow, agents
 from ai.backend.manager.models.agent.searchable_fields import AgentSearchableFields
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.minilang import FieldSpecItem, OrderSpecItem
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.minilang.field_spec import FieldSpecItem, OrderSpecItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
-from ai.backend.manager.models.project import AssocGroupUserRow, groups
-from ai.backend.manager.models.rbac import (
+from ai.backend.manager.models.project.row import groups
+from ai.backend.manager.models.rbac.base import (
     ScopeType,
 )
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_slot import AgentResourceRow
-from ai.backend.manager.models.user import UserRole, users
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_slot.row import AgentResourceRow
+from ai.backend.manager.models.user.row import UserRole, users
+from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_query
 from ai.backend.manager.repositories.agent.query import QueryConditions, QueryOrders
 from ai.backend.manager.services.agent.actions.bulk_load_permissions import (
     BulkLoadAgentPermissionsAction,
@@ -77,7 +75,7 @@ from .kernel import ComputeContainer, KernelConnection, KernelNode
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "Agent",
@@ -132,7 +130,7 @@ async def _resolve_gpu_alloc_map(ctx: GraphQueryContext, agent_id: AgentId) -> d
 
 
 @graphene_federation.key("id")
-class AgentNode(graphene.ObjectType):  # type: ignore[misc]
+class AgentNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.12.0."
@@ -175,6 +173,8 @@ class AgentNode(graphene.ObjectType):  # type: ignore[misc]
     @classmethod
     async def get_node(cls, info: graphene.ResolveInfo, id: str) -> Self | None:
         graphene_ctx: GraphQueryContext = info.context
+        if graphene_ctx.user["role"] != UserRole.SUPERADMIN:
+            return None
         _, raw_agent_id = AsyncNode.resolve_global_id(info, id)
         condition = [QueryConditions.by_ids([AgentId(raw_agent_id)])]
         agent_list = await graphene_ctx.agent_repository.list_data(condition)
@@ -337,7 +337,7 @@ class AgentNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class AgentConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = AgentNode
         description = "Added in 24.12.0."
 
@@ -345,7 +345,7 @@ class AgentConnection(Connection):
 ### Legacy
 
 
-class Agent(graphene.ObjectType):  # type: ignore[misc]
+class Agent(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -659,7 +659,8 @@ async def _query_domain_groups_by_ak(
     domain_name: str | None,
 ) -> tuple[str, UserID, list[ProjectID]]:
     user_query = (
-        sa.select(users.c.uuid, users.c.domain_name)
+        sa
+        .select(users.c.uuid, users.c.domain_name)
         .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
         .where(keypairs.c.access_key == access_key)
     )
@@ -667,13 +668,15 @@ async def _query_domain_groups_by_ak(
     if row is None:
         raise ValueError(f"No user found for access_key: {access_key}")
     user_domain = domain_name if domain_name is not None else row.domain_name
+    membership = user_scope_membership_query(ProjectEntityType(), row.uuid).subquery()
     query = (
-        sa.select(AssocGroupUserRow.group_id)
-        .select_from(sa.join(AssocGroupUserRow, groups, AssocGroupUserRow.group_id == groups.c.id))
-        .where((AssocGroupUserRow.user_id == row.uuid) & (groups.c.domain_name == user_domain))
+        sa
+        .select(membership.c.scope_id)
+        .select_from(sa.join(membership, groups, membership.c.scope_id == groups.c.id))
+        .where(groups.c.domain_name == user_domain)
     )
     rows = (await db_conn.execute(query)).fetchall()
-    group_ids = [ProjectID(group_row.group_id) for group_row in rows]
+    group_ids = [ProjectID(group_row.scope_id) for group_row in rows]
     return user_domain, UserID(row.uuid), group_ids
 
 
@@ -684,31 +687,28 @@ async def _append_sgroup_from_clause(
     domain_name: str | None,
     scaling_group: str | None = None,
 ) -> sa.sql.Select[Any]:
+    async with graph_ctx.db.begin_readonly() as conn:
+        domain_name, user_id, group_ids = await _query_domain_groups_by_ak(
+            conn, access_key, domain_name
+        )
+    domain_id = await graph_ctx.scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
+    allowed = await graph_ctx.scheduler_repository.query_allowed_resource_groups(
+        domain_id=domain_id, project_ids=group_ids, user_id=user_id
+    )
+    query = query.where(AgentRow.scaling_group.in_([rg.name for rg in allowed]))
     if scaling_group is not None:
         query = query.where(AgentRow.scaling_group == scaling_group)
-    else:
-        async with graph_ctx.db.begin_readonly() as conn:
-            domain_name, user_id, group_ids = await _query_domain_groups_by_ak(
-                conn, access_key, domain_name
-            )
-        domain_id = await graph_ctx.scheduler_repository.get_domain_id_by_name(
-            DomainName(domain_name)
-        )
-        allowed = await graph_ctx.scheduler_repository.query_allowed_resource_groups(
-            domain_id=domain_id, project_ids=group_ids, user_id=user_id
-        )
-        query = query.where(AgentRow.scaling_group.in_([rg.name for rg in allowed]))
     return query
 
 
-class AgentList(graphene.ObjectType):  # type: ignore[misc]
+class AgentList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(Agent, required=True)
 
 
-class AgentSummary(graphene.ObjectType):  # type: ignore[misc]
+class AgentSummary(graphene.ObjectType):
     """
     A schema for normal users.
     """
@@ -762,7 +762,8 @@ class AgentSummary(graphene.ObjectType):  # type: ignore[misc]
         scaling_group: str | None = None,
     ) -> Sequence[Self | None]:
         query = (
-            sa.select(AgentRow)
+            sa
+            .select(AgentRow)
             .where(AgentRow.id.in_(agent_ids))
             .options(
                 sa.orm.selectinload(AgentRow.agent_resource_rows).joinedload(
@@ -872,19 +873,19 @@ class AgentSummary(graphene.ObjectType):  # type: ignore[misc]
         ]
 
 
-class AgentSummaryList(graphene.ObjectType):  # type: ignore[misc]
+class AgentSummaryList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(AgentSummary, required=True)
 
 
-class ModifyAgentInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyAgentInput(graphene.InputObjectType):
     schedulable = graphene.Boolean(required=False, default=True)
     scaling_group = graphene.String(required=False)
 
 
-class ModifyAgent(graphene.Mutation):  # type: ignore[misc]
+class ModifyAgent(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -935,7 +936,7 @@ class ModifyAgent(graphene.Mutation):  # type: ignore[misc]
         return await simple_db_mutate(cls, graph_ctx, update_query)
 
 
-class RescanGPUAllocMaps(graphene.Mutation):  # type: ignore[misc]
+class RescanGPUAllocMaps(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:
@@ -960,7 +961,7 @@ class RescanGPUAllocMaps(graphene.Mutation):  # type: ignore[misc]
         info: graphene.ResolveInfo,
         agent_id: str,
     ) -> RescanGPUAllocMaps:
-        log.info("rescanning GPU alloc maps for agent {}", agent_id)
+        log.trace("gpu alloc map rescan requested", agent_id=agent_id)
         graph_ctx: GraphQueryContext = info.context
 
         manifest = RescanGPUAllocMapsManifest(agent_id=AgentId(agent_id))

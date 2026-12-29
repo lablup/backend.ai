@@ -91,7 +91,7 @@ class TestLocalCron:
         await local_cron.stop()
 
         assert local_cron._stopped is True
-        assert len(local_cron._task_runners) == 0  # type: ignore[unreachable]
+        assert len(local_cron._task_runners) == 0
 
     async def test_tasks_execute_without_leader(self, mock_tasks: list[MockTask]) -> None:
         """Test that tasks execute unconditionally (no leadership gating)."""

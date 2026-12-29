@@ -7,7 +7,6 @@ from strawberry import Info
 from strawberry.scalars import JSON
 
 from ai.backend.common.dto.manager.v2.agent.request import AdminSearchAgentsInput
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.agent.types import (
     AgentFilterGQL,
     AgentOrderByGQL,
@@ -32,7 +31,7 @@ from ai.backend.manager.api.gql.utils import check_admin_only
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="25.15.0", description="Get aggregate agent resource statistics")
-)  # type: ignore[misc]
+)
 async def agent_stats(info: Info[StrawberryGQLContext]) -> AgentStatsGQL | None:
     check_admin_only()
     total = await info.context.adapters.agent.get_total_resources()
@@ -48,14 +47,14 @@ async def agent_stats(info: Info[StrawberryGQLContext]) -> AgentStatsGQL | None:
     BackendAIGQLMeta(
         added_version="26.1.0", description="List agents with filtering and pagination"
     )
-)  # type: ignore[misc]
+)
 async def agents_v2(
     info: Info[StrawberryGQLContext],
     usage: Annotated[
         AgentUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; agents the caller cannot read are "
                 "left out."
             )
@@ -105,7 +104,7 @@ async def agents_v2(
             "Change the resource group of an agent (superadmin only). Sessions still running"
             " on the agent under the old resource group are cleaned up per the given policy;"
             " without force, the change is rejected with a conflict error when such sessions"
-            " exist."
+            " exist. Nothing changes when the agent is already in the resource group."
         ),
     )
 )

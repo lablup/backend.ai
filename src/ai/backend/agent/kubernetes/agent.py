@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import functools
 import hashlib
 import logging
@@ -13,7 +14,6 @@ import uuid
 from collections.abc import Coroutine, Mapping, MutableMapping, Sequence
 from decimal import Decimal
 from importlib.resources import files
-from io import StringIO
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -35,14 +35,21 @@ from ai.backend.agent.agent import (
     ScanImagesResult,
 )
 from ai.backend.agent.config.unified import AgentUnifiedConfig, ScratchType
+from ai.backend.agent.config_file import (
+    BaseKernelConfigFile,
+    DockerCredsFile,
+    EnvironFile,
+    ResourceFile,
+    SessionNameFile,
+)
+from ai.backend.agent.defs import SESSION_NAME_CONFIG_FILENAME
+from ai.backend.agent.dotfile import DotfileTargetResolver
 from ai.backend.agent.errors import K8sError, UnsupportedResource
 from ai.backend.agent.etcd import AgentEtcdClientView
 from ai.backend.agent.kernel import AbstractKernel, KernelRegistry
 from ai.backend.agent.kernel_registry.recovery.kubernetes_recovery import (
     KubernetesKernelRegistryRecovery,
-    KubernetesKernelRegistryRecoveryArgs,
 )
-from ai.backend.agent.kernel_registry.writer.types import KernelRegistrySaveMetadata
 from ai.backend.agent.resources import (
     AbstractComputePlugin,
     ComputerContext,
@@ -50,13 +57,24 @@ from ai.backend.agent.resources import (
     Mount,
     known_slot_types,
 )
-from ai.backend.agent.types import Container, KernelOwnershipData, MountInfo, Port
-from ai.backend.common.asyncio import current_loop
+from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
+from ai.backend.agent.types import (
+    Container,
+    EnumerateContainersResult,
+    KernelOwnershipData,
+    MountInfo,
+    Port,
+)
+from ai.backend.agent.utils import SECRET_MASK
+from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.cgroup import CgroupController
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.docker import ImageRef, KernelFeatures
+from ai.backend.common.dotfile import InvalidDotfilePath
 from ai.backend.common.dto.agent.response import PurgeImagesResp
 from ai.backend.common.dto.manager.rpc_request import PurgeImagesReq
 from ai.backend.common.events.dispatcher import EventProducer
+from ai.backend.common.kernel_creation_config import KernelCreationConfig
 from ai.backend.common.plugin.monitor import ErrorPluginContext, StatsPluginContext
 from ai.backend.common.types import (
     AutoPullBehavior,
@@ -68,7 +86,6 @@ from ai.backend.common.types import (
     DeviceName,
     ImageConfig,
     ImageRegistry,
-    KernelCreationConfig,
     KernelId,
     MountPermission,
     MountTypes,
@@ -78,7 +95,7 @@ from ai.backend.common.types import (
     VFolderMount,
     current_resource_slots,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .kernel import KubernetesKernel
 from .kube_object import (
@@ -97,7 +114,7 @@ from .kube_object import (
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKernel]):
@@ -171,7 +188,6 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
 
     @override
     async def prepare_resource_spec(self) -> tuple[KernelResourceSpec, Mapping[str, Any] | None]:
-        loop = current_loop()
         if self.restarting:
             await kube_config.load_kube_config()
 
@@ -180,7 +196,7 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                 with resource_file.open() as f:
                     return KernelResourceSpec.read_from_file(f)
 
-            resource_spec = await loop.run_in_executor(None, _kernel_resource_spec_read)
+            resource_spec = await run_in_executor_with_context(None, _kernel_resource_spec_read)
             resource_opts = None
         else:
             slots = ResourceSlot.from_json(self.kernel_config["resource_slots"])
@@ -208,7 +224,6 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
 
     @override
     async def prepare_scratch(self) -> None:
-        loop = current_loop()
         await kube_config.load_kube_config()
         core_api = kube_client.CoreV1Api()
 
@@ -232,7 +247,7 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
 
         # Mount scratch directory as PV
         # Config files can be mounted via ConfigMap
-        await loop.run_in_executor(None, _create_scratch_dirs)
+        await run_in_executor_with_context(None, _create_scratch_dirs)
 
         if not self.restarting:
             # Since these files are bind-mounted inside a bind-mounted directory,
@@ -277,7 +292,7 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                         os.chown(self.work_dir / ".vimrc", uid, gid)
                         os.chown(self.work_dir / ".tmux.conf", uid, gid)
 
-            await loop.run_in_executor(None, _clone_dotfiles)
+            await run_in_executor_with_context(None, _clone_dotfiles)
 
     @override
     async def get_intrinsic_mounts(self) -> Sequence[Mount]:
@@ -415,10 +430,10 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                 )
             else:
                 log.warning(
-                    "Mount {}:{} -> Mount type {} it not supported on K8s Agent. Skipping mount",
-                    mount.source,
-                    mount.target,
-                    mount.type,
+                    "unsupported mount type skipped",
+                    mount_source=str(mount.source),
+                    mount_target=str(mount.target),
+                    mount_type=mount.type,
                 )
 
     @override
@@ -465,9 +480,10 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                 # in image importer kernels.
                 if vfolder.name != ".logs":
                     continue
+            source = await self._resolve_vfolder_mount_source(vfolder)
             mount = Mount(
                 MountTypes.K8S_HOSTPATH,
-                Path(vfolder.host_path),
+                source,
                 Path(vfolder.kernel_path),
                 vfolder.mount_perm,
                 opts={
@@ -478,7 +494,7 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                 KubernetesHostPathVolume(
                     name=f"kernel-{self.kernel_id}-hostPath-{idx}",
                     hostPath={
-                        "path": vfolder.host_path.as_posix(),
+                        "path": source.as_posix(),
                         "type": "Directory",
                     },
                 ),
@@ -536,11 +552,17 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                                 "env": [{"name": k, "value": v} for k, v in environ.items()],
                                 "volumeMounts": [cattr.unstructure(v) for v in self.volume_mounts],
                                 "ports": [{"containerPort": x} for x in ports],
-                                "securityContext": {"privileged": True},
+                                "securityContext": {
+                                    "capabilities": {
+                                        "add": [
+                                            "IPC_LOCK",  # for hugepages and RDMA
+                                            "SYS_NICE",  # for NFS based GPUDirect Storage
+                                        ],
+                                    },
+                                },
                             }
                         ],
                         "volumes": [cattr.unstructure(v) for v in self.volumes],
-                        "securityContext": {"privileged": True},
                     },
                 },
             },
@@ -554,7 +576,6 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
         service_ports: Any,
         cluster_info: ClusterInfo,
     ) -> KubernetesKernel:
-        loop = current_loop()
         if self.restarting:
             pass
         else:
@@ -568,46 +589,43 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                         if os.geteuid() == 0:
                             os.chown(self.work_dir / "bootstrap.sh", uid, gid)
 
-                await loop.run_in_executor(None, _write_user_bootstrap_script)
+                await run_in_executor_with_context(None, _write_user_bootstrap_script)
 
-            def _write_config(file_name: str, content: str) -> None:
-                file_path = self.config_dir / file_name
-                file_path.write_text(content)
-                if KernelFeatures.UID_MATCH in self.kernel_features:
-                    uid = self.local_config.container.kernel_uid
-                    gid = self.local_config.container.kernel_gid
-                    if os.geteuid() == 0:
-                        os.chown(str(file_path), uid, gid)
+            uid: int | None = None
+            gid: int | None = None
+            if KernelFeatures.UID_MATCH in self.kernel_features:
+                uid = self.local_config.container.kernel_uid
+                gid = self.local_config.container.kernel_gid
 
-            with StringIO() as buf:
-                for k, v in environ.items():
-                    buf.write(f"{k}={v}\n")
-                # accel_envs = self.computer_docker_args.get('Env', [])
-                # for env in accel_envs:
-                #     buf.write(f'{env}\n')
-                await loop.run_in_executor(
-                    None,
-                    functools.partial(_write_config, "environ.txt", buf.getvalue()),
-                )
-
-            with StringIO() as buf:
-                resource_spec.write_to_file(buf)
-                for dev_type, device_alloc in resource_spec.allocations.items():
-                    computer_self = self.computers[dev_type]
-                    kvpairs = await computer_self.instance.generate_resource_data(device_alloc)
-                    for k, v in kvpairs.items():
-                        buf.write(f"{k}={v}\n")
-                await loop.run_in_executor(
-                    None,
-                    functools.partial(_write_config, "resource.txt", buf.getvalue()),
-                )
+            config_files: list[BaseKernelConfigFile] = [
+                EnvironFile(
+                    path=self.config_dir / "environ.txt", environ=environ, uid=uid, gid=gid
+                ),
+                SessionNameFile(
+                    path=self.config_dir / SESSION_NAME_CONFIG_FILENAME,
+                    session_name=self.kernel_config["session_name"],
+                    uid=uid,
+                    gid=gid,
+                ),
+                ResourceFile(
+                    path=self.config_dir / "resource.txt",
+                    resource_spec=resource_spec,
+                    computers=self.computers,
+                    uid=uid,
+                    gid=gid,
+                ),
+            ]
+            for config_file in config_files:
+                await config_file.write()
 
             docker_creds = self.internal_data.get("docker_credentials")
             if docker_creds:
-                await loop.run_in_executor(
-                    None,
-                    functools.partial(_write_config, "docker-creds.json", docker_creds),
-                )
+                await DockerCredsFile(
+                    path=self.config_dir / "docker-creds.json",
+                    docker_creds=docker_creds,
+                    uid=uid,
+                    gid=gid,
+                ).write()
 
         if keypair := self.internal_data.get("ssh_keypair"):
             for mount in resource_spec.mounts:
@@ -648,26 +666,22 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                 ])
 
         # higher priority dotfiles are stored last to support overwriting
+        dotfile_targets = DotfileTargetResolver(self.work_dir)
         for dotfile in self.internal_data.get("dotfiles", []):
-            if dotfile["path"].startswith("/"):
-                if dotfile["path"].startswith("/home/"):
-                    path_arr = dotfile["path"].split("/")
-                    file_path: Path = self.scratch_dir / "/".join(path_arr[2:])
-                else:
-                    file_path = Path(dotfile["path"])
-            else:
-                file_path = self.work_dir / dotfile["path"]
+            try:
+                file_path = dotfile_targets.resolve(dotfile["path"])
+            except InvalidDotfilePath:
+                log.warning("dotfile skipped by the path rule", path=dotfile["path"])
+                continue
             file_path.parent.mkdir(parents=True, exist_ok=True)
-            await loop.run_in_executor(None, file_path.write_text, dotfile["data"])
+            await run_in_executor_with_context(None, file_path.write_text, dotfile["data"])
 
-            tmp = Path(file_path)
-            while tmp != self.work_dir:
+            for tmp in dotfile_targets.paths_below_work_dir(file_path):
                 tmp.chmod(int(dotfile["perm"], 8))
                 if KernelFeatures.UID_MATCH in self.kernel_features and os.geteuid() == 0:
                     uid = self.local_config.container.kernel_uid
                     gid = self.local_config.container.kernel_gid
                     os.chown(tmp, uid, gid)
-                tmp = tmp.parent
 
         # TODO: Mark shmem feature as unsupported when advertising agent
 
@@ -722,7 +736,12 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
         )
 
         if self.local_config.debug.log_kernel_config:
-            log.debug("Initial container config: {0}", deployment)
+            # env carries the session's environ, so only the variable names are logged.
+            dumped = copy.deepcopy(deployment)
+            for container in dumped["spec"]["template"]["spec"]["containers"]:
+                for env in container.get("env", []):
+                    env["value"] = SECRET_MASK
+            log.debug("initial container config built", container_config=str(dumped))
 
         expose_service = Service(
             str(self.kernel_id),
@@ -748,11 +767,10 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
                     if rollup_function:
                         await rollup_function()
                     rollback_functions.append(future_rollback_function)
-                except Exception as e:
+                except Exception:
                     for rollback_function in rollback_functions[::-1]:
                         if rollback_function:
                             await rollback_function()
-                    log.exception("Error while rollup: {}", e)
                     raise
 
         arguments: list[
@@ -762,13 +780,9 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
             ]
         ] = []
 
-        try:
-            expose_service_api_response: V1Service = await core_api.create_namespaced_service(
-                "backend-ai", body=expose_service.to_dict()
-            )
-        except Exception as e:
-            log.exception("Error while rollup: {}", e)
-            raise
+        expose_service_api_response: V1Service = await core_api.create_namespaced_service(
+            "backend-ai", body=expose_service.to_dict()
+        )
 
         if expose_service_api_response.spec is None:
             raise K8sError("expose_service_api_response.spec is None")
@@ -833,13 +847,14 @@ class KubernetesKernelCreationContext(AbstractKernelCreationContext[KubernetesKe
         return {
             "container_id": "",
             "kernel_host": target_node_ip,
-            "repl_in_port": repl_in_port,
-            "repl_out_port": repl_out_port,
+            "repl_in_port": repl_in_port,  # ty: ignore[possibly-unresolved-reference]
+            "repl_out_port": repl_out_port,  # ty: ignore[possibly-unresolved-reference]
             "stdin_port": stdin_port,  # legacy
             "stdout_port": stdout_port,  # legacy
             "assigned_ports": assigned_ports,
             # 'domain_socket_proxies': self.domain_socket_proxies,
             "block_service_ports": self.internal_data.get("block_service_ports", False),
+            "service_interpolation": self.internal_data.get("service_interpolation"),
         }
 
 
@@ -847,7 +862,7 @@ class KubernetesAgent(
     AbstractAgent[KubernetesKernel, KubernetesKernelCreationContext],
 ):
     workers: MutableMapping[str, MutableMapping[str, str]] = {}
-    k8s_ptask_group: aiotools.PersistentTaskGroup
+    k8s_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     agent_sockpath: Path
 
     def __init__(
@@ -863,6 +878,7 @@ class KubernetesAgent(
         computers: Mapping[DeviceName, ComputerContext],
         slots: Mapping[SlotName, Decimal],
         agent_class: AgentClass,
+        sentinel_monitors: SentinelMonitorSet,
     ) -> None:
         super().__init__(
             etcd,
@@ -875,16 +891,9 @@ class KubernetesAgent(
             computers=computers,
             slots=slots,
             agent_class=agent_class,
+            sentinel_monitors=sentinel_monitors,
         )
-        self._kernel_recovery = KubernetesKernelRegistryRecovery.create(
-            KubernetesKernelRegistryRecoveryArgs(
-                scratch_root=self.local_config.container.scratch_root,
-                ipc_base_path=self.local_config.agent.ipc_base_path,
-                var_base_path=self.local_config.agent.var_base_path,
-                agent_id=self.id,
-                local_instance_id=self.local_instance_id,
-            )
-        )
+        self._kernel_recovery = KubernetesKernelRegistryRecovery.create()
 
     @override
     async def __ainit__(self) -> None:
@@ -894,7 +903,7 @@ class KubernetesAgent(
 
         await self.check_krunner_pv_status()
         await self.fetch_workers()
-        self.k8s_ptask_group = aiotools.PersistentTaskGroup()
+        self.k8s_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
         # Socket Relay initialization
         # Agent socket handler initialization
         # K8s event monitor task initialization
@@ -949,10 +958,7 @@ class KubernetesAgent(
                     f"Scratch type {self.local_config.container.scratch_type} is not supported",
                 )
 
-            try:
-                await core_api.create_persistent_volume(body=new_pv.to_dict())
-            except Exception:
-                raise
+            await core_api.create_persistent_volume(body=new_pv.to_dict())
 
         pvc = await core_api.list_persistent_volume_claim_for_all_namespaces(
             label_selector="backend.ai/backend-ai-scratch-volume",
@@ -980,8 +986,8 @@ class KubernetesAgent(
                     "backend-ai",
                     body=new_pvc.to_dict(),
                 )
-            except Exception as e:
-                log.exception("Error: {}", e)
+            except Exception:
+                log.exception("scratch volume claim creation failed")
                 raise
 
     async def fetch_workers(self) -> None:
@@ -1015,12 +1021,8 @@ class KubernetesAgent(
         return await self._kernel_recovery.load_kernel_registry()
 
     @override
-    async def _write_kernel_registry_to_recovery(
-        self,
-        kernel_registry: MutableMapping[KernelId, AbstractKernel],
-        metadata: KernelRegistrySaveMetadata,
-    ) -> None:
-        await self._kernel_recovery.save_kernel_registry(kernel_registry, metadata)
+    async def _write_kernel_to_recovery(self, kernel: AbstractKernel) -> None:
+        await self._kernel_recovery.save_kernel(kernel)
 
     @override
     async def get_cgroup_path(
@@ -1042,7 +1044,7 @@ class KubernetesAgent(
     async def enumerate_containers(
         self,
         status_filter: frozenset[ContainerStatus] = ACTIVE_STATUS_SET,
-    ) -> Sequence[tuple[KernelId, Container]]:
+    ) -> EnumerateContainersResult:
         await kube_config.load_kube_config()
         core_api = kube_client.CoreV1Api()
 
@@ -1069,15 +1071,15 @@ class KubernetesAgent(
                     pass
                 except Exception:
                     log.exception(
-                        "error while fetching container information (cid:{}, k:{})",
-                        pod["metadata"]["uid"],
-                        kernel_id,
+                        "container information fetch failed",
+                        pod_id=pod["metadata"]["uid"],
+                        kernel_id=kernel_id,
                     )
 
             fetch_tasks.append(_fetch_container_info(deployment))
 
         await asyncio.gather(*fetch_tasks, return_exceptions=True)
-        return result
+        return EnumerateContainersResult(containers=result)
 
     @override
     async def resolve_image_distro(self, image: ImageConfig) -> str:
@@ -1098,7 +1100,7 @@ class KubernetesAgent(
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         raise NotImplementedError
 
@@ -1162,12 +1164,12 @@ class KubernetesAgent(
         apps_api = kube_client.AppsV1Api()
 
         async def force_cleanup(_reason: str = "self-terminated") -> None:
-            await self.send_event("kernel_terminated", kernel_id, "self-terminated", None)  # type: ignore[attr-defined]
+            await self.send_event("kernel_terminated", kernel_id, "self-terminated", None)  # ty: ignore[missing-attribute]
 
         try:
             kernel = self.kernel_registry[kernel_id]
         except Exception:
-            log.warning("_destroy_kernel({0}) kernel missing (already dead?)", kernel_id)
+            log.debug("kernel to destroy missing from registry", kernel_id=kernel_id)
             await asyncio.shield(self.k8s_ptask_group.create_task(force_cleanup()))
             return
         deployment_name = kernel["deployment_name"]
@@ -1176,7 +1178,7 @@ class KubernetesAgent(
             await core_api.delete_namespaced_service(f"{deployment_name}-nodeport", "backend-ai")
             await apps_api.delete_namespaced_deployment(f"{deployment_name}", "backend-ai")
         except Exception:
-            log.warning("_destroy({0}) kernel missing (already dead?)", kernel_id)
+            log.debug("kernel resources to destroy already gone", kernel_id=kernel_id)
 
     @override
     async def clean_kernel(
@@ -1185,10 +1187,9 @@ class KubernetesAgent(
         container_id: ContainerId | None,
         restarting: bool,
     ) -> None:
-        loop = current_loop()
         if not restarting:
             scratch_dir = self.local_config.container.scratch_root / str(kernel_id)
-            await loop.run_in_executor(None, shutil.rmtree, str(scratch_dir))
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
 
     @override
     async def create_local_network(self, network_name: str) -> None:
@@ -1204,12 +1205,8 @@ class KubernetesAgent(
         kernel_id: KernelId,
         name: str,
     ) -> bytes:
-        loop = current_loop()
-        scratch_dir = (self.local_config.container.scratch_root / str(kernel_id)).resolve()
-        config_dir = scratch_dir / "config"
-        return await loop.run_in_executor(
-            None,
-            (config_dir / name).read_bytes,
+        return await RestartStateStore(self.local_config.container.scratch_root, kernel_id).load(
+            name
         )
 
     @override
@@ -1219,17 +1216,8 @@ class KubernetesAgent(
         name: str,
         data: bytes,
     ) -> None:
-        loop = current_loop()
-        scratch_dir = (self.local_config.container.scratch_root / str(kernel_id)).resolve()
-        config_dir = scratch_dir / "config"
-
-        def _write_bytes(data: bytes) -> None:
-            (config_dir / name).write_bytes(data)
-
-        return await loop.run_in_executor(
-            None,
-            _write_bytes,
-            data,
+        await RestartStateStore(self.local_config.container.scratch_root, kernel_id).store(
+            name, data
         )
 
 

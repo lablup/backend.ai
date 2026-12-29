@@ -22,7 +22,7 @@ from ai.backend.manager.models.alembic.versions.a7d2c9e41b58_give_roles_their_sc
     backfill,
 )
 from ai.backend.manager.models.base import GUID
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
@@ -88,7 +88,7 @@ _ROLE = EntityType("role")
 @pytest.fixture
 async def db(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(database_connection, _TABLES):
         yield database_connection
 
@@ -182,13 +182,15 @@ async def _scopes(db: ExtendedAsyncSAEngine) -> dict[uuid.UUID, tuple[str, uuid.
 async def _owners(db: ExtendedAsyncSAEngine, role_id: uuid.UUID) -> set[uuid.UUID]:
     """The entity ids of the nodes owning the role's node, its own included."""
     role_node = (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(VirtualEntityRow.entity_type == _ROLE, VirtualEntityRow.entity_id == role_id)
         .scalar_subquery()
     )
     async with db.begin_readonly_session() as session:
         rows = await session.scalars(
-            sa.select(VirtualEntityRow.entity_id)
+            sa
+            .select(VirtualEntityRow.entity_id)
             .join(EntityMembershipRow, EntityMembershipRow.virtual_entity_id == VirtualEntityRow.id)
             .where(EntityMembershipRow.member_entity_id == role_node)
         )

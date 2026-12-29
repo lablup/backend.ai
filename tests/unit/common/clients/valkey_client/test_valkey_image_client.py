@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from typing import cast
 
 import pytest
+from glide import TEncodable
 
 from ai.backend.common.clients.valkey_client.valkey_image.client import ValkeyImageClient
 from ai.backend.common.data.image.types import InstalledImageInfo
@@ -21,7 +22,7 @@ class TestValkeyImageClient:
     async def valkey_image_client(
         self,
         redis_container: tuple[str, HostPortPairModel],
-    ) -> AsyncGenerator[ValkeyImageClient, None]:
+    ) -> AsyncGenerator[ValkeyImageClient]:
         """Valkey client that auto-cleans installed image data after each test"""
         hostport_pair: HostPortPairModel = redis_container[1]
         valkey_target = ValkeyTarget(
@@ -44,7 +45,7 @@ class TestValkeyImageClient:
                         cursor = cast(bytes, result[0])
                         keys = cast(list[bytes], result[1])
                         if keys:
-                            await conn.delete(cast(list[str | bytes], keys))
+                            await conn.delete(cast(list[TEncodable], keys))
                         if cursor == b"0":
                             break
             except ClientNotConnectedError:

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import signal
 import site
 import traceback
 from pathlib import Path
@@ -71,7 +72,7 @@ async def wait_local_port_open(port: int) -> None:
     while True:
         try:
             async with asyncio.timeout(10.0):
-                reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                _reader, writer = await asyncio.open_connection("127.0.0.1", port)
         except ConnectionRefusedError:
             await asyncio.sleep(0.1)
             continue
@@ -125,3 +126,12 @@ def parse_proc_stat(pid: int) -> dict[str, Any]:
         "vsize": int(fields[20]),  # bytes
         "rss": int(fields[21]),  # num pages
     }
+
+
+def ignore_job_control_stop_signals() -> None:
+    """
+    Any process can send these with kill() (a job-control shell does, to its group), so the runner
+    must survive them. A no-op handler, unlike SIG_IGN, resets to the default on exec.
+    """
+    for sig in (signal.SIGTTIN, signal.SIGTTOU, signal.SIGTSTP):
+        signal.signal(sig, lambda *_: None)

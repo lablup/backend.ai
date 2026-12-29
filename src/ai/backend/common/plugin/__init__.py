@@ -8,13 +8,15 @@ from collections.abc import Iterator, Mapping
 from typing import Any, ClassVar, TypeVar, cast
 from weakref import WeakSet
 
+from pydantic import ValidationError
+
 from ai.backend.common.asyncio import cancel_tasks
 from ai.backend.common.etcd import AbstractKVStore
-from ai.backend.common.exception import ConfigurationError
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.exception import BackendAISchemaValidationFailed, ConfigurationError
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.plugin.entrypoint import scan_entrypoints
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "AbstractPlugin",
@@ -141,20 +143,20 @@ class BasePluginContext[P: AbstractPlugin]:
             plugin_cls = entrypoint.load()
             if not (isinstance(plugin_cls, type) and issubclass(plugin_cls, AbstractPlugin)):
                 log.warning(
-                    "skipping plugin (group:{}): {} (not a valid AbstractPlugin subclass, got {})",
-                    plugin_group,
-                    entrypoint.name,
-                    type(plugin_cls),
+                    "plugin skipped, not a valid AbstractPlugin subclass",
+                    plugin_group=plugin_group,
+                    plugin_name=entrypoint.name,
+                    plugin_type=str(type(plugin_cls)),
                 )
                 continue
             if not allowlist_enabled and plugin_cls.require_explicit_allow:
                 log.info(
-                    "skipping plugin (group:{}): {} (requires explicit allow)",
-                    plugin_group,
-                    entrypoint.name,
+                    "plugin skipped, requires explicit allow",
+                    plugin_group=plugin_group,
+                    plugin_name=entrypoint.name,
                 )
                 continue
-            log.info("loading plugin (group:{}): {}", plugin_group, entrypoint.name)
+            log.info("plugin loading", plugin_group=plugin_group, plugin_name=entrypoint.name)
             yield entrypoint.name, cast(type[P], plugin_cls)
 
     async def init(
@@ -180,8 +182,10 @@ class BasePluginContext[P: AbstractPlugin]:
             try:
                 plugin_instance = plugin_entry(plugin_config, self.local_config)
                 await plugin_instance.init(context=context)
+            except (ValidationError, BackendAISchemaValidationFailed):
+                raise
             except Exception:
-                log.exception("error during initialization of plugin: {}", plugin_name)
+                log.exception("plugin initialization failed", plugin_name=plugin_name)
                 continue
             else:
                 self.plugins[plugin_name] = plugin_instance
@@ -205,7 +209,10 @@ class BasePluginContext[P: AbstractPlugin]:
             new_config = await self.etcd.get_prefix(
                 f"config/plugins/{self._group_key}/{plugin_name}/",
             )
-            await self.plugins[plugin_name].update_plugin_config(new_config)
+            try:
+                await self.plugins[plugin_name].update_plugin_config(new_config)
+            except (ValidationError, BackendAISchemaValidationFailed):
+                log.exception("plugin configuration validation failed", plugin_name=plugin_name)
 
     async def watch_config_changes(self, plugin_name: str) -> None:
         wtask = asyncio.create_task(self._watcher(plugin_name))

@@ -1,15 +1,16 @@
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
-from sqlalchemy.orm import selectinload
 
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
 from ai.backend.common.contexts.user import current_user
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.entity_share import EntityShareID
 from ai.backend.common.data.entity.model_card import ModelCardID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
@@ -17,6 +18,7 @@ from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.data.entity.vfolder import VFolderEntityType, VFolderUUID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.data.permission.types import Permission
+from ai.backend.common.data.user.types import UserData
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
@@ -31,19 +33,30 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.agent.types import AgentStatus
+from ai.backend.manager.data.deployment.types import (
+    ModelDeploymentData,
+    RevisionServingState,
+    RevisionVFolderReference,
+    ServingRevisionRef,
+)
 from ai.backend.manager.data.entity_share.types import EntityShareData, EntityShareStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.permission.id import ScopeId
 from ai.backend.manager.data.project.types import ProjectResourceInfo
 from ai.backend.manager.data.vfolder.dto import UserIdentity
 from ai.backend.manager.data.vfolder.types import (
-    UserWithVFolderHostPermissions,
-    ValidatedVFolderInfo,
+    VFolderCloneInfo,
     VFolderCreation,
     VFolderData,
     VFolderInvitationData,
     VFolderMountPolicyData,
+    VFolderOperationStatus,
+    VFolderOwnershipType,
+    VFolderStatusSet,
+    VFolderStorageTarget,
+    vfolder_status_map,
 )
+from ai.backend.manager.defs import is_unmanaged
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.auth import AuthorizationFailed
 from ai.backend.manager.errors.entity_share import EntityShareNotFound
@@ -54,6 +67,7 @@ from ai.backend.manager.errors.repository import (
 from ai.backend.manager.errors.resource import PersonalProjectNotFound, ProjectNotFound
 from ai.backend.manager.errors.storage import (
     InsufficientStoragePermission,
+    VFolderAlreadyExists,
     VFolderDeletionNotAllowed,
     VFolderFilterStatusFailed,
     VFolderHasLinkedModelCard,
@@ -63,7 +77,15 @@ from ai.backend.manager.errors.storage import (
     VFolderOperationFailed,
 )
 from ai.backend.manager.errors.user import KeyPairNotFound, UserNotFound
-from ai.backend.manager.models.agent import agents
+from ai.backend.manager.models.agent.row import agents
+from ai.backend.manager.models.clauses import QueryCondition
+from ai.backend.manager.models.deployment_revision.searchers import (
+    ServingRevisionsReferencingVFolderSearcher,
+)
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
+from ai.backend.manager.models.endpoint.searchable_fields import DeploymentSearchableFields
+from ai.backend.manager.models.endpoint.searchers import DeploymentSearcher
 from ai.backend.manager.models.entity_share.creators import EntityShareCreator
 from ai.backend.manager.models.entity_share.lookups import HeldShareLookup
 from ai.backend.manager.models.entity_share.purgers import EntitySharePendingOfferBatchPurger
@@ -76,44 +98,33 @@ from ai.backend.manager.models.entity_share.updaters import (
     EntityShareRejectUpdater,
     EntityShareRevokeUpdater,
 )
-from ai.backend.manager.models.kernel import kernels
-from ai.backend.manager.models.keypair import KeyPairRow, keypairs
+from ai.backend.manager.models.kernel.row import kernels
+from ai.backend.manager.models.kernel.searchers import LiveKernelsMountingVFolderSearcher
+from ai.backend.manager.models.keypair.row import KeyPairRow, keypairs
 from ai.backend.manager.models.model_card.purgers import ModelCardPurger
 from ai.backend.manager.models.model_card.row import ModelCardRow
-from ai.backend.manager.models.project import ProjectRow, ProjectType
 from ai.backend.manager.models.project.lookups import PersonalProjectOfUserLookup
-from ai.backend.manager.models.resource_policy import keypair_resource_policies
+from ai.backend.manager.models.project.queriers import ProjectQuerier
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.resource_policy.row import (
+    ProjectResourcePolicyRow,
+    UserResourcePolicyRow,
+    keypair_resource_policies,
+)
 from ai.backend.manager.models.scopes import OperationScope
+from ai.backend.manager.models.session.searchers import LiveSessionsMountingVFolderSearcher
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.types import ConflictCheck, IntegrityErrorCheck
-from ai.backend.manager.models.user import (
+from ai.backend.manager.models.user.lookups import UserEmailLookup
+from ai.backend.manager.models.user.queries import joined_project_ids_query
+from ai.backend.manager.models.user.row import (
     ACTIVE_USER_STATUSES,
     UserRole,
     UserRow,
     UserStatus,
     users,
 )
-from ai.backend.manager.models.user.lookups import UserEmailLookup
-from ai.backend.manager.models.user.queries import joined_project_ids_query
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine, execute_with_retry
-from ai.backend.manager.models.vfolder import (
-    HARD_DELETED_VFOLDER_STATUSES,
-    VFolderCloneInfo,
-    VFolderDeletionInfo,
-    VFolderOperationStatus,
-    VFolderOwnershipType,
-    VFolderRow,
-    VFolderStatusSet,
-    VFolderUserMountPolicyRow,
-    ensure_host_permission_allowed,
-    ensure_quota_scope_accessible_by_user,
-    get_allowed_vfolder_hosts_by_group,
-    get_allowed_vfolder_hosts_by_user,
-    get_sessions_by_mounted_folder,
-    is_unmanaged,
-    vfolder_status_map,
-    vfolders,
-)
 from ai.backend.manager.models.vfolder.creators import (
     PersonalVFolderCreator,
     ProjectVFolderCreator,
@@ -130,9 +141,18 @@ from ai.backend.manager.models.vfolder.queriers import (
     VFolderQuerier,
     VFolderUserMountPolicyQuerier,
 )
+from ai.backend.manager.models.vfolder.row import (
+    VFOLDER_NAME_IN_PROJECT_INDEX,
+    VFolderRow,
+    VFolderUserMountPolicyRow,
+    vfolders,
+)
 from ai.backend.manager.models.vfolder.scopes import UserVFolderTarget
 from ai.backend.manager.models.vfolder.searchable_fields import VFolderSearchableFields
-from ai.backend.manager.models.vfolder.searchers import VFolderUserMountPolicySearcher
+from ai.backend.manager.models.vfolder.searchers import (
+    VFolderSearcher,
+    VFolderUserMountPolicySearcher,
+)
 from ai.backend.manager.models.vfolder.updaters import (
     VFolderAttributeUpdater,
     VFolderReadyUpdater,
@@ -140,20 +160,33 @@ from ai.backend.manager.models.vfolder.updaters import (
     VFolderTrashUpdater,
 )
 from ai.backend.manager.models.vfolder.upserters import VFolderUserMountPolicyUpserter
+from ai.backend.manager.models.vfolder_auto_mount.purgers import (
+    VFolderAutoMountVFolderBatchPurger,
+)
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
 )
 from ai.backend.manager.repositories.base.integrity import match_integrity_error
+from ai.backend.manager.repositories.ops.v2.read import V2ReadOps
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 from ai.backend.manager.repositories.ops.v2.share.write import V2ShareWriteOps
+from ai.backend.manager.repositories.vfolder.host_permission import (
+    ensure_host_permission_allowed,
+    get_allowed_vfolder_hosts_by_group,
+    get_allowed_vfolder_hosts_by_user,
+)
 from ai.backend.manager.repositories.vfolder.purge_guards import (
-    find_active_vfolder_references,
+    get_sessions_by_mounted_folder,
     vfolder_reference_conflict_checks,
+)
+from ai.backend.manager.repositories.vfolder.quota_scope import (
+    ensure_quota_scope_accessible_by_user,
 )
 from ai.backend.manager.repositories.vfolder.types import (
     BulkVFolderPurgeResult,
     VFolderPurgeFailure,
 )
+from ai.backend.manager.views.user import UserResourceInfo
 
 vfolder_repository_resilience = Resilience(
     policies=[
@@ -176,6 +209,43 @@ class _VFolderWithLinkedModelCards:
 
     vfolder_row: VFolderRow
     model_card_rows: list[ModelCardRow]
+
+
+@dataclass(frozen=True)
+class _VFolderReferenceHit:
+    """The referrers of one kind: those the viewer may see, and a count of the rest."""
+
+    describe: str
+    shown: list[str]
+    hidden_count: int = 0
+
+
+def _deployment_visible_to(viewer: UserData) -> QueryCondition:
+    user_id = UserID(viewer.user_id)
+
+    def inner() -> sa.ColumnElement[bool]:
+        return sa.or_(
+            EndpointRow.session_owner == user_id,
+            EndpointRow.created_user == user_id,
+            EndpointRow.project.in_(joined_project_ids_query(user_id)),
+        )
+
+    return inner
+
+
+def _vfolder_in_use_error(
+    vfolder_id: uuid.UUID, hits: Sequence[_VFolderReferenceHit]
+) -> VFolderDeletionNotAllowed:
+    details: list[str] = []
+    for hit in hits:
+        referrers = list(hit.shown)
+        if hit.hidden_count:
+            referrers.append(f"{hit.hidden_count} more you cannot see")
+        details.append(f"{hit.describe}: {', '.join(referrers)}")
+    return VFolderDeletionNotAllowed(
+        f"Cannot purge the vfolder(id: {vfolder_id}); it is still in use: "
+        f"{'; '.join(details)}. Remove the reference(s) first or set force=True."
+    )
 
 
 class VfolderRepository:
@@ -259,6 +329,10 @@ class VfolderRepository:
     ) -> VFolderHostPermissionMap:
         """
         Get the allowed VFolder hosts for a user.
+
+        A non-personal project unions its domain's hosts with its own. Otherwise the
+        user's domain, every project the user belongs to and the default keypair
+        policy are unioned.
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if group_uuid:
@@ -267,13 +341,44 @@ class VfolderRepository:
                 )
                 if group_row is None:
                     raise ProjectNotFound(f"Project with {group_uuid} not found.")
+                if group_row.type != ProjectType.PERSONAL:
+                    domain_allowed_hosts = await self._fetch_domain_allowed_vfolder_hosts(
+                        db_session, DomainName(group_row.domain_name)
+                    )
+                    return VFolderHostPermissionMap(
+                        domain_allowed_hosts | group_row.allowed_vfolder_hosts
+                    )
 
-                return group_row.allowed_vfolder_hosts
-
-            allowed_hosts = await self._fetch_default_keypair_vfolder_hosts(db_session, user_uuid)
-            if allowed_hosts is None:
+            keypair_allowed_hosts = await self._fetch_default_keypair_vfolder_hosts(
+                db_session, user_uuid
+            )
+            if keypair_allowed_hosts is None:
                 raise KeyPairNotFound("The user has no default keypair.")
-            return allowed_hosts
+            user_domain_name = await db_session.scalar(
+                sa.select(UserRow.domain_name).where(UserRow.uuid == user_uuid)
+            )
+            if user_domain_name is None:
+                raise UserNotFound(f"User with UUID {user_uuid} not found.")
+            conn = await db_session.connection()
+            # Keeps the union of 26.8 and earlier: every project the user belongs to
+            # counts, not only the vfolder's own project. main takes bug fixes only, so
+            # isolating hosts by the vfolder's project is left out.
+            return await get_allowed_vfolder_hosts_by_user(
+                conn,
+                resource_policy={"allowed_vfolder_hosts": keypair_allowed_hosts},
+                domain_name=user_domain_name,
+                user_uuid=user_uuid,
+            )
+
+    async def _fetch_domain_allowed_vfolder_hosts(
+        self, db_session: SASession, domain_name: DomainName
+    ) -> VFolderHostPermissionMap:
+        domain_allowed_hosts: VFolderHostPermissionMap | None = await db_session.scalar(
+            sa.select(DomainRow.allowed_vfolder_hosts).where(
+                DomainRow.name == domain_name, DomainRow.is_active
+            )
+        )
+        return domain_allowed_hosts or VFolderHostPermissionMap()
 
     async def _fetch_default_keypair_vfolder_hosts(
         self, db_session: SASession, user_uuid: uuid.UUID
@@ -283,7 +388,8 @@ class VfolderRepository:
         keypair. Returns ``None`` when the user has no default keypair.
         """
         stmt = (
-            sa.select(
+            sa
+            .select(
                 KeyPairRow.access_key,
                 keypair_resource_policies.c.allowed_vfolder_hosts,
             )
@@ -309,66 +415,6 @@ class VfolderRepository:
         return allowed_hosts
 
     @vfolder_repository_resilience.apply()
-    async def get_user_with_keypair_policy_vfolder_hosts(
-        self, user_uuid: uuid.UUID
-    ) -> UserWithVFolderHostPermissions:
-        """
-        Load user data together with the merged ``allowed_vfolder_hosts`` from
-        all of the user's active keypair resource policies.
-
-        A user can hold multiple keypairs, each pointing to its own keypair
-        resource policy. This method unions ``allowed_vfolder_hosts`` across
-        every active keypair so that the host-permission check reflects the
-        full set of hosts available to the user (rather than only the default
-        keypair).
-
-        Implementation note: a single LEFT OUTER JOIN is used (instead of an
-        ORM ``selectinload`` on ``UserRow.keypairs``) so that only the columns
-        needed for the host-permission check are loaded. This avoids loading
-        sensitive keypair columns such as ``secret_key`` and
-        ``ssh_private_key``.
-        """
-        async with self._db.begin_readonly_session_read_committed() as db_session:
-            stmt = (
-                sa.select(
-                    UserRow.email,
-                    UserRow.role,
-                    UserRow.domain_name,
-                    keypair_resource_policies.c.allowed_vfolder_hosts,
-                )
-                .select_from(UserRow)
-                .outerjoin(
-                    KeyPairRow,
-                    sa.and_(
-                        KeyPairRow.user == UserRow.uuid,
-                        KeyPairRow.is_active.is_(True),
-                    ),
-                )
-                .outerjoin(
-                    keypair_resource_policies,
-                    keypair_resource_policies.c.name == KeyPairRow.resource_policy,
-                )
-                .where(UserRow.uuid == user_uuid)
-            )
-            rows = (await db_session.execute(stmt)).all()
-            if not rows:
-                raise UserNotFound(f"User with UUID {user_uuid} not found.")
-            email, role, domain_name, _ = rows[0]
-            if role is None or domain_name is None:
-                raise UserNotFound(f"User with UUID {user_uuid} has invalid role or domain data.")
-            merged_hosts = VFolderHostPermissionMap()
-            for row in rows:
-                policy_hosts = row.allowed_vfolder_hosts
-                if policy_hosts is None:
-                    continue
-                merged_hosts = VFolderHostPermissionMap(merged_hosts | policy_hosts)
-            return UserWithVFolderHostPermissions(
-                email=email,
-                role=role,
-                allowed_vfolder_hosts=merged_hosts,
-            )
-
-    @vfolder_repository_resilience.apply()
     async def get_max_vfolder_count(
         self, user_uuid: uuid.UUID, group_uuid: uuid.UUID | None
     ) -> int:
@@ -377,48 +423,32 @@ class VfolderRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as db_session:
             if group_uuid:
-                group_row: ProjectRow | None = await db_session.scalar(
-                    sa.select(ProjectRow)
+                project_max_vfolder_count: int | None = await db_session.scalar(
+                    sa
+                    .select(ProjectResourcePolicyRow.max_vfolder_count)
+                    .select_from(ProjectRow)
+                    .join(
+                        ProjectResourcePolicyRow,
+                        ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
+                    )
                     .where(ProjectRow.id == group_uuid)
-                    .options(selectinload(ProjectRow.resource_policy_row))
                 )
-                if group_row is None:
+                if project_max_vfolder_count is None:
                     raise ProjectNotFound(f"Project with {group_uuid} not found.")
 
-                return group_row.resource_policy_row.max_vfolder_count
+                return project_max_vfolder_count
 
-            user_row: UserRow | None = await db_session.scalar(
-                sa.select(UserRow)
+            user_max_vfolder_count: int | None = await db_session.scalar(
+                sa
+                .select(UserResourcePolicyRow.max_vfolder_count)
+                .select_from(UserRow)
+                .join(UserResourcePolicyRow, UserRow.resource_policy == UserResourcePolicyRow.name)
                 .where(UserRow.uuid == user_uuid)
-                .options(selectinload(UserRow.resource_policy_row))
             )
-            if user_row is None:
+            if user_max_vfolder_count is None:
                 raise UserNotFound(f"User with UUID {user_uuid} not found.")
 
-            return user_row.resource_policy_row.max_vfolder_count
-
-    @vfolder_repository_resilience.apply()
-    async def resolve_vfolder_ids_by_names(self, names: Sequence[str]) -> dict[str, uuid.UUID]:
-        """Look up vfolder UUIDs for a batch of names in a single query.
-
-        Returns only the names that match an existing row; the caller
-        decides what to do with any missing names (typically raise).
-
-        No access scoping or status filtering — callers (e.g. session-create
-        paths) are responsible for validating both user access and lifecycle
-        state of the resolved ids in their own downstream flow.
-        """
-        if not names:
-            return {}
-        async with self._db.begin_readonly_session() as session:
-            rows = (
-                await session.execute(
-                    sa.select(VFolderRow.name, VFolderRow.id).where(
-                        VFolderRow.name.in_(list(names))
-                    )
-                )
-            ).all()
-        return {row.name: cast(uuid.UUID, row.id) for row in rows}
+            return user_max_vfolder_count
 
     @vfolder_repository_resilience.apply()
     async def get_personal_project_id(self, user_id: uuid.UUID) -> ProjectID:
@@ -475,15 +505,18 @@ class VfolderRepository:
     async def _storage_limits(self, creator: VFolderBaseCreator) -> tuple[int, int | None]:
         """The quota scope size the folder is made with, and the uid its files take."""
         if isinstance(creator, ProjectVFolderCreator):
-            project = await self.get_group_resource_info(creator.project, creator.domain_name)
+            async with self._v2_ops.read_ops() as r:
+                project_data = await r.query_data(ProjectQuerier(project_id=creator.project))
+            if project_data is None:
+                raise ProjectNotFound(f"Project with {creator.project} not found.")
+            project = await self.get_group_resource_info(creator.project, project_data.domain_name)
             if project is None:
                 raise ProjectNotFound(f"Project with {creator.project} not found.")
             return project.max_quota_scope_size, None
         user_info = await self.get_user_resource_info(creator.creator_id)
         if user_info is None:
             raise UserNotFound(f"User with {creator.creator_id} not found.")
-        _, max_quota_scope_size, container_uid = user_info
-        return max_quota_scope_size, container_uid
+        return user_info.max_quota_scope_size, user_info.container_uid
 
     @vfolder_repository_resilience.apply()
     async def mark_vfolder_ready(self, vfolder_id: VFolderUUID) -> VFolderData:
@@ -549,7 +582,7 @@ class VfolderRepository:
                     quota_scope_id=vfolder_row.quota_scope_id,
                     folder_id=vfolder_row.id,
                 )
-                deletion_info = VFolderDeletionInfo(
+                deletion_info = VFolderStorageTarget(
                     vfolder_id=vfolder_id_obj,
                     host=vfolder_row.host,
                     unmanaged_path=vfolder_row.unmanaged_path,
@@ -614,7 +647,8 @@ class VfolderRepository:
             return []
 
         stmt = (
-            sa.select(VFolderRow, ModelCardRow)
+            sa
+            .select(VFolderRow, ModelCardRow)
             .outerjoin(ModelCardRow, ModelCardRow.vfolder == VFolderRow.id)
             .where(VFolderRow.id.in_(vfolder_ids))
         )
@@ -633,36 +667,113 @@ class VfolderRepository:
                 record.model_card_rows.append(card_row)
         return list(grouped.values())
 
-    async def _ensure_vfolder_purgeable(
-        self, session: SASession, vfolder_row: VFolderRow, *, force: bool
+    def _ensure_purgable_status(
+        self, vfolder_id: uuid.UUID, status: VFolderOperationStatus
     ) -> None:
-        """Raise when the vfolder must not be purged; return normally otherwise.
-
-        Enforces a purgable-status precondition and rejects the purge while the
-        vfolder is actively referenced anywhere in
-        :data:`VFOLDER_REFERENCE_CHECKS` (live session/kernel mounts, active
-        model-service endpoints via ``model`` or ``extra_mounts``). All checks
-        are skipped when ``force`` is True.
-
-        Raises:
-            VFolderFilterStatusFailed: The vfolder status is not purgable.
-            VFolderDeletionNotAllowed: The vfolder is still actively referenced.
-        """
-        if force:
-            return
-        if vfolder_row.status not in vfolder_status_map[VFolderStatusSet.PURGABLE]:
+        if status not in vfolder_status_map[VFolderStatusSet.PURGABLE]:
             raise VFolderFilterStatusFailed(
-                f"Cannot purge the vfolder(id: {vfolder_row.id}). Its status "
-                f"({vfolder_row.status.value}) is not purgable. Soft-delete it "
-                "first or set force=True."
+                f"Cannot purge the vfolder(id: {vfolder_id}). Its status "
+                f"({status.value}) is not purgable. Soft-delete it first or set force=True."
             )
-        hits = await find_active_vfolder_references(session, vfolder_row)
-        if hits:
-            details = "; ".join(f"{hit.describe} {hit.referrer_ids}" for hit in hits)
-            raise VFolderDeletionNotAllowed(
-                f"Cannot purge the vfolder(id: {vfolder_row.id}); it is still in use: "
-                f"{details}. Remove the reference(s) first or set force=True."
+
+    async def _vfolder_references(
+        self, r: V2ReadOps, vfolder_id: VFolderID
+    ) -> list[_VFolderReferenceHit]:
+        """Every active reference to the vfolder, in the order of
+        :data:`VFOLDER_REFERENCE_CHECKS`. Deployments the current user cannot see are
+        counted, not named."""
+        folder_uuid = VFolderUUID(vfolder_id.folder_id)
+        hits = [
+            await self._live_session_reference_hit(r, vfolder_id),
+            await self._live_kernel_reference_hit(r, folder_uuid),
+            await self._revision_reference_hit(r, folder_uuid),
+        ]
+        return [hit for hit in hits if hit is not None]
+
+    async def _live_session_reference_hit(
+        self, r: V2ReadOps, vfolder_id: VFolderID
+    ) -> _VFolderReferenceHit | None:
+        live_sessions = await r.search_in_global(
+            LiveSessionsMountingVFolderSearcher(pagination=NoPagination(), vfolder_id=vfolder_id)
+        )
+        if not live_sessions.items:
+            return None
+        return _VFolderReferenceHit(
+            describe="mounted on live session(s)",
+            shown=[str(session_id) for session_id in live_sessions.items],
+        )
+
+    async def _live_kernel_reference_hit(
+        self, r: V2ReadOps, vfolder_id: VFolderUUID
+    ) -> _VFolderReferenceHit | None:
+        live_kernels = await r.search_in_global(
+            LiveKernelsMountingVFolderSearcher(pagination=NoPagination(), vfolder_id=vfolder_id)
+        )
+        if not live_kernels.items:
+            return None
+        return _VFolderReferenceHit(
+            describe="mounted on live kernel(s)",
+            shown=[str(kernel_id) for kernel_id in live_kernels.items],
+        )
+
+    async def _revision_reference_hit(
+        self, r: V2ReadOps, vfolder_id: VFolderUUID
+    ) -> _VFolderReferenceHit | None:
+        revisions = await self._serving_revisions_referencing(r, vfolder_id)
+        if not revisions:
+            return None
+        visible = await self._deployments_visible_to_current_user(
+            r, {revision.deployment_id for revision in revisions}
+        )
+        shown = [
+            f"deployment '{deployment.metadata.name}' (id: {deployment.id}, project: "
+            f"{deployment.metadata.project_id}) revision #{revision.revision_number} "
+            f"(id: {revision.revision_id}, {revision.state})"
+            for revision in sorted(
+                revisions,
+                key=lambda revision: (str(revision.deployment_id), revision.revision_number),
             )
+            if (deployment := visible.get(revision.deployment_id)) is not None
+        ]
+        return _VFolderReferenceHit(
+            describe="mounted on deployment(s)",
+            shown=shown,
+            hidden_count=len(revisions) - len(shown),
+        )
+
+    async def _serving_revisions_referencing(
+        self, r: V2ReadOps, vfolder_id: VFolderUUID
+    ) -> list[ServingRevisionRef]:
+        revisions: dict[uuid.UUID, ServingRevisionRef] = {}
+        for reference in RevisionVFolderReference:
+            for state in RevisionServingState:
+                found = await r.search_in_global(
+                    ServingRevisionsReferencingVFolderSearcher(
+                        pagination=NoPagination(),
+                        vfolder_id=vfolder_id,
+                        reference=reference,
+                        state=state,
+                    )
+                )
+                for revision in found.items:
+                    revisions.setdefault(revision.revision_id, revision)
+        return list(revisions.values())
+
+    async def _deployments_visible_to_current_user(
+        self, r: V2ReadOps, deployment_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, ModelDeploymentData]:
+        conditions = [
+            DeploymentSearchableFields.own.entity_id.filter.in_(
+                UUIDInMatchSpec(values=list(deployment_ids), negated=False)
+            ),
+        ]
+        viewer = current_user()
+        if viewer is not None and not viewer.is_superadmin:
+            conditions.append(_deployment_visible_to(viewer))
+        deployments = await r.search_in_global(
+            DeploymentSearcher(pagination=NoPagination(), conditions=conditions)
+        )
+        return {deployment.id: deployment for deployment in deployments.items}
 
     @vfolder_repository_resilience.apply()
     async def delete_vfolders_forever(
@@ -682,12 +793,31 @@ class VfolderRepository:
         ``DELETE_ONGOING`` like any other success.
 
         Unless ``force`` is True, a vfolder that is mounted by a live session,
-        referenced by an active model-service endpoint, or not in a purgable
+        referenced by a serving or deploying revision, or not in a purgable
         status also becomes a failure (carrying the blocking error) and is
         skipped — its storage is left intact.
         """
 
         result = BulkVFolderPurgeResult()
+        in_use: dict[uuid.UUID, VFolderDeletionNotAllowed] = {}
+        if not force and vfolder_ids:
+            async with self._v2_ops.read_ops() as r:
+                targets = await r.search_in_global(
+                    VFolderSearcher(
+                        pagination=NoPagination(),
+                        conditions=[
+                            VFolderSearchableFields.own.id.filter.in_(
+                                UUIDInMatchSpec(values=list(vfolder_ids), negated=False)
+                            )
+                        ],
+                    )
+                )
+                for target in targets.items:
+                    hits = await self._vfolder_references(
+                        r, VFolderID(target.quota_scope_id, target.id)
+                    )
+                    if hits:
+                        in_use[target.id] = _vfolder_in_use_error(target.id, hits)
         async with self._db.connect() as db_conn:
             async with self._db.begin_session(db_conn) as db_session:
                 records = await self._fetch_vfolders_with_linked_model_cards(
@@ -700,9 +830,10 @@ class VfolderRepository:
                     # Partial-success semantics: a per-vfolder blocker becomes a
                     # failure entry rather than aborting the whole batch.
                     try:
-                        await self._ensure_vfolder_purgeable(
-                            db_session, rec.vfolder_row, force=force
-                        )
+                        if not force:
+                            self._ensure_purgable_status(rec.vfolder_row.id, rec.vfolder_row.status)
+                            if (in_use_error := in_use.get(rec.vfolder_row.id)) is not None:
+                                raise in_use_error
                     except BackendAIError as e:
                         result.failures.append(
                             VFolderPurgeFailure(vfolder_id=rec.vfolder_row.id, exception=e)
@@ -735,7 +866,8 @@ class VfolderRepository:
 
                 if succeeded_ids:
                     delete_stmt = (
-                        sa.update(VFolderRow)
+                        sa
+                        .update(VFolderRow)
                         .where(VFolderRow.id.in_(succeeded_ids))
                         .values(status=VFolderOperationStatus.DELETE_ONGOING)
                     )
@@ -760,10 +892,10 @@ class VfolderRepository:
         Only VFolders with purgable status (DELETE_PENDING, DELETE_COMPLETE) can be purged.
 
         Unless ``force`` is True, the purge is rejected when the vfolder is
-        mounted by a live session, referenced by an active model-service
-        endpoint, or not in a purgable status. The in-use guard is carried by the
-        purger spec as conflict checks, so the guard and the delete run in one
-        transaction.
+        mounted by a live session, referenced by a serving or deploying revision,
+        or not in a purgable status. The in-use guard is carried by the purger spec
+        as conflict checks, so the guard and the delete run in one transaction; a
+        read before it names the blocking references in the error.
 
         Raises:
             VFolderNotFound: If the vfolder doesn't exist.
@@ -771,6 +903,18 @@ class VfolderRepository:
             VFolderDeletionNotAllowed: If the vfolder is mounted or endpoint-referenced.
             VFolderHasLinkedModelCard: If a model card still references the vfolder.
         """
+        if not force:
+            async with self._v2_ops.read_ops() as r:
+                target = await r.query_data(VFolderQuerier(vfolder_id=vfolder_id))
+                if (
+                    target is not None
+                    and target.status in vfolder_status_map[VFolderStatusSet.PURGABLE]
+                ):
+                    hits = await self._vfolder_references(
+                        r, VFolderID(target.quota_scope_id, target.id)
+                    )
+                    if hits:
+                        raise _vfolder_in_use_error(vfolder_id, hits)
         async with self._v2_ops.write_ops() as w:
             vfolder = await w.query_data(VFolderQuerier(vfolder_id=vfolder_id))
             if vfolder is None:
@@ -786,6 +930,10 @@ class VfolderRepository:
                 reference_checks = vfolder_reference_conflict_checks(
                     VFolderID(vfolder.quota_scope_id, vfolder.id)
                 )
+            # The FK cascade would take the auto-mount rows first and leave their nodes.
+            await w.batch_purge_entities_in_global(
+                VFolderAutoMountVFolderBatchPurger(vfolder_id=vfolder_id)
+            )
             try:
                 purged = await w.purge_entity(
                     VFolderPurger(vfolder_id=vfolder_id, reference_checks=reference_checks)
@@ -814,7 +962,7 @@ class VfolderRepository:
         """The access a legacy share request lends beside the mount level it names."""
         match permission:
             case VFolderMountPolicy.READ_WRITE:
-                return Permission.READ | Permission.UPDATE | Permission.SOFT_DELETE
+                return Permission.READ | Permission.UPDATE
             case VFolderMountPolicy.READ_ONLY | VFolderMountPolicy.NONE:
                 return Permission.READ
 
@@ -918,16 +1066,18 @@ class VfolderRepository:
             await w.unshare(await self._landing_project(w, user_id), [target])
 
     def _invitation_query(self) -> sa.Select[Any]:
-        """Open vfolder offers with the folder offered, the sharer's email and name, and
-        the mount level the invitee is set to get: their policy row, or the folder's
-        default when none stands."""
+        """Open vfolder offers with the folder offered, the sharer's email and name, the
+        invitee's email, and the mount level the invitee is set to get: their policy row,
+        or the folder's default when none stands."""
         invitee = UserRow.__table__.alias("invitee")
         return (
-            sa.select(
+            sa
+            .select(
                 EntityShareRow,
                 VFolderRow,
                 UserRow.email,
                 UserRow.username,
+                invitee.c.email,
                 sa.func.coalesce(
                     VFolderUserMountPolicyRow.permission, VFolderRow.default_mount_permission
                 ),
@@ -960,6 +1110,7 @@ class VfolderRepository:
         share_row: EntityShareRow,
         inviter_email: str | None,
         inviter_username: str | None,
+        invitee_email: str | None,
         permission: VFolderMountPolicy,
     ) -> VFolderInvitationData:
         return VFolderInvitationData(
@@ -967,7 +1118,7 @@ class VfolderRepository:
             vfolder=share_row.target_entity_id,
             inviter=inviter_email or "",
             inviter_username=inviter_username,
-            invitee=share_row.recipient_email or "",
+            invitee=share_row.recipient_email or invitee_email or "",
             permission=permission,
             created_at=share_row.created_at,
             modified_at=share_row.updated_at,
@@ -980,11 +1131,12 @@ class VfolderRepository:
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     (VFolderRow.user == user_id)
-                    & (VFolderRow.status.not_in(HARD_DELETED_VFOLDER_STATUSES))
+                    & (VFolderRow.status.not_in(VFolderOperationStatus.hard_deleted()))
                 )
             )
             result = await session.scalar(query)
@@ -998,12 +1150,13 @@ class VfolderRepository:
 
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     (VFolderRow.group == group_id)
                     & (VFolderRow.ownership_type == VFolderOwnershipType.GROUP)
-                    & (VFolderRow.status.not_in(HARD_DELETED_VFOLDER_STATUSES))
+                    & (VFolderRow.status.not_in(VFolderOperationStatus.hard_deleted()))
                 )
             )
             result = await session.scalar(query)
@@ -1014,10 +1167,11 @@ class VfolderRepository:
         """Whether a vfolder the scope reaches, not hard-deleted, already carries the name."""
         async with self._db.begin_readonly_session_read_committed() as session:
             query = sa.select(
-                sa.select(VFolderRow.id)
+                sa
+                .select(VFolderRow.id)
                 .where(
                     VFolderRow.name == name,
-                    VFolderRow.status.not_in(HARD_DELETED_VFOLDER_STATUSES),
+                    VFolderRow.status.not_in(VFolderOperationStatus.hard_deleted()),
                     scope.to_condition()(),
                 )
                 .exists()
@@ -1103,61 +1257,57 @@ class VfolderRepository:
 
         async with self._db.begin_readonly_session_read_committed() as session:
             if isinstance(group_id_or_name, str):
-                query = (
-                    sa.select(ProjectRow)
-                    .where(
-                        (ProjectRow.domain_name == domain_name)
-                        & (ProjectRow.name == group_id_or_name)
-                    )
-                    .options(selectinload(ProjectRow.resource_policy_row))
-                )
+                project_cond = ProjectRow.name == group_id_or_name
             else:  # UUID
-                query = (
-                    sa.select(ProjectRow)
-                    .where(
-                        (ProjectRow.domain_name == domain_name)
-                        & (ProjectRow.id == group_id_or_name)
-                    )
-                    .options(selectinload(ProjectRow.resource_policy_row))
+                project_cond = ProjectRow.id == group_id_or_name
+            query = (
+                sa
+                .select(
+                    ProjectRow.id,
+                    ProjectRow.type,
+                    ProjectResourcePolicyRow.max_vfolder_count,
+                    ProjectResourcePolicyRow.max_quota_scope_size,
                 )
+                .select_from(ProjectRow)
+                .join(
+                    ProjectResourcePolicyRow,
+                    ProjectRow.resource_policy == ProjectResourcePolicyRow.name,
+                )
+                .where((ProjectRow.domain_name == domain_name) & project_cond)
+            )
+            row = (await session.execute(query)).first()
 
-            result = await session.execute(query)
-            group_row = result.scalar()
-
-            if not group_row:
+            if row is None:
                 return None
 
             return ProjectResourceInfo(
-                project_id=group_row.id,
-                max_vfolder_count=group_row.resource_policy_row.max_vfolder_count,
-                max_quota_scope_size=group_row.resource_policy_row.max_quota_scope_size,
-                project_type=group_row.type,
+                project_id=row.id,
+                max_vfolder_count=row.max_vfolder_count,
+                max_quota_scope_size=row.max_quota_scope_size,
+                project_type=row.type,
             )
 
     @vfolder_repository_resilience.apply()
-    async def get_user_resource_info(
-        self, user_id: uuid.UUID
-    ) -> tuple[int, int, int | None] | None:
+    async def get_user_resource_info(self, user_id: uuid.UUID) -> UserResourceInfo | None:
         """
-        Get user resource information.
-        Returns (max_vfolder_count, max_quota_scope_size, container_uid) or None.
+        Get user resource information, or None when the user is not found.
         """
         async with self._db.begin_readonly_session_read_committed() as session:
             query = (
-                sa.select(UserRow)
+                sa
+                .select(UserResourcePolicyRow.max_quota_scope_size, UserRow.container_uid)
+                .select_from(UserRow)
+                .join(UserResourcePolicyRow, UserRow.resource_policy == UserResourcePolicyRow.name)
                 .where(UserRow.uuid == user_id)
-                .options(selectinload(UserRow.resource_policy_row))
             )
-            result = await session.execute(query)
-            user_row = result.scalar()
+            row = (await session.execute(query)).first()
 
-            if not user_row:
+            if row is None:
                 return None
 
-            return (
-                user_row.resource_policy_row.max_vfolder_count,
-                user_row.resource_policy_row.max_quota_scope_size,
-                user_row.container_uid,
+            return UserResourceInfo(
+                max_quota_scope_size=row.max_quota_scope_size,
+                container_uid=row.container_uid,
             )
 
     async def _get_vfolder_by_id(
@@ -1287,7 +1437,8 @@ class VfolderRepository:
                 EntityShareRow.recipient_entity_id == user_id,
             )
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(VFolderRow)
                 .where(
                     sa.or_(VFolderRow.user == user_id, lent.exists()),
@@ -1345,9 +1496,13 @@ class VfolderRepository:
             row = (await session.execute(query)).one_or_none()
             if row is None:
                 return None
-            share_row, _, inviter_email, inviter_username, permission = row
+            share_row, _, inviter_email, inviter_username, invitee_email, permission = row
             return self._invitation_data(
-                share_row, inviter_email, inviter_username, VFolderMountPolicy(permission)
+                share_row,
+                inviter_email,
+                inviter_username,
+                invitee_email,
+                VFolderMountPolicy(permission),
             )
 
     @vfolder_repository_resilience.apply()
@@ -1474,11 +1629,22 @@ class VfolderRepository:
             return [
                 (
                     self._invitation_data(
-                        share_row, inviter_email, inviter_username, VFolderMountPolicy(permission)
+                        share_row,
+                        inviter_email,
+                        inviter_username,
+                        invitee_email,
+                        VFolderMountPolicy(permission),
                     ),
                     self._vfolder_row_to_data(vfolder_row),
                 )
-                for share_row, vfolder_row, inviter_email, inviter_username, permission in result
+                for (
+                    share_row,
+                    vfolder_row,
+                    inviter_email,
+                    inviter_username,
+                    invitee_email,
+                    permission,
+                ) in result
             ]
 
     @vfolder_repository_resilience.apply()
@@ -1495,11 +1661,22 @@ class VfolderRepository:
             return [
                 (
                     self._invitation_data(
-                        share_row, inviter_email, inviter_username, VFolderMountPolicy(permission)
+                        share_row,
+                        inviter_email,
+                        inviter_username,
+                        invitee_email,
+                        VFolderMountPolicy(permission),
                     ),
                     self._vfolder_row_to_data(vfolder_row),
                 )
-                for share_row, vfolder_row, inviter_email, inviter_username, permission in result
+                for (
+                    share_row,
+                    vfolder_row,
+                    inviter_email,
+                    inviter_username,
+                    invitee_email,
+                    permission,
+                ) in result
             ]
 
     @vfolder_repository_resilience.apply()
@@ -1555,7 +1732,7 @@ class VfolderRepository:
         permission: VFolderHostPermission,
         allowed_vfolder_types: Sequence[str],
         resource_policy: Mapping[str, Any],
-    ) -> ValidatedVFolderInfo:
+    ) -> VFolderStorageTarget:
         """
         Resolve user from context, validate vfolder access, check host permission,
         and return validated VFolderID with storage info.
@@ -1572,7 +1749,7 @@ class VfolderRepository:
             resource_policy=resource_policy,
             domain_name=vfolder_data.domain_name,
         )
-        return ValidatedVFolderInfo(
+        return VFolderStorageTarget(
             vfolder_id=VFolderID(
                 quota_scope_id=vfolder_data.quota_scope_id,
                 folder_id=vfolder_data.id,
@@ -1597,7 +1774,8 @@ class VfolderRepository:
         async def _update_source_status() -> None:
             async with self._db.begin_session() as db_session:
                 query = (
-                    sa.update(vfolders)
+                    sa
+                    .update(vfolders)
                     .values(status=VFolderOperationStatus.CLONING)
                     .where(source_vf_cond)
                 )
@@ -1618,13 +1796,12 @@ class VfolderRepository:
 
         # The destination row lands first so the database names it, and it stays
         # unusable until the storage proxy has copied the contents into it. A clone
-        # target is always user-owned, and it goes through the entity creator so the
+        # target is always in the personal project, and it goes through the entity creator so the
         # RBAC scope association lands with the row.
         async with self._v2_ops.write_ops() as w:
             target = await w.create_entity(
                 PersonalVFolderCreator(
                     name=vfolder_info.target_vfolder_name,
-                    domain_name=vfolder_info.domain_name,
                     quota_scope_id=str(vfolder_info.target_quota_scope_id),
                     host=vfolder_info.target_host,
                     creator_id=vfolder_info.user_id,
@@ -1755,7 +1932,8 @@ class VfolderRepository:
 
             users_table = UserRow.__table__
             db_query = (
-                sa.select(users_table.c.uuid)
+                sa
+                .select(users_table.c.uuid)
                 .select_from(users_table)
                 .where(users_table.c.email.in_(emails))
             )
@@ -1832,7 +2010,8 @@ class VfolderRepository:
             users_table = UserRow.__table__
             policy_table = VFolderUserMountPolicyRow.__table__
             j = (
-                share_table.join(vf_table, vf_table.c.id == share_table.c.target_entity_id)
+                share_table
+                .join(vf_table, vf_table.c.id == share_table.c.target_entity_id)
                 .join(users_table, users_table.c.uuid == share_table.c.recipient_entity_id)
                 .outerjoin(
                     policy_table,
@@ -1843,7 +2022,8 @@ class VfolderRepository:
                 )
             )
             db_query = (
-                sa.select(
+                sa
+                .select(
                     share_table.c.recipient_entity_id.label("user"),
                     sa.func.coalesce(
                         policy_table.c.permission, vf_table.c.default_mount_permission
@@ -1953,34 +2133,47 @@ class VfolderRepository:
     async def get_allowed_hosts_for_listing(
         self,
         user_uuid: uuid.UUID,
-        domain_name: str,
-        group_id: uuid.UUID | None,
+        project_id: ProjectID | None,
         resource_policy: Mapping[str, Any],
         allowed_vfolder_types: Sequence[str],
     ) -> VFolderHostPermissionMap:
         """
         Get the combined allowed vfolder hosts for user and group.
+
+        The hosts are read in the domain of `project_id`, or in the user's domain without one.
         """
-        async with self._db.begin_readonly_session() as session:
+        project_domain_name: str | None = None
+        if project_id is not None:
+            async with self._v2_ops.read_ops() as r:
+                project = await r.query_data(ProjectQuerier(project_id=project_id))
+            if project is None:
+                raise ProjectNotFound(f"Project with {project_id} not found.")
+            project_domain_name = project.domain_name
+        async with self._db.begin_readonly_session_read_committed() as session:
             conn = await session.connection()
+            if project_domain_name is None:
+                user_domain_name = await conn.scalar(
+                    sa.select(UserRow.domain_name).where(UserRow.uuid == user_uuid)
+                )
+                if user_domain_name is None:
+                    raise UserNotFound(f"User with UUID {user_uuid} not found.")
+                domain_name = user_domain_name
+            else:
+                domain_name = project_domain_name
             allowed_hosts = VFolderHostPermissionMap()
             if "user" in allowed_vfolder_types:
                 allowed_hosts_by_user = await get_allowed_vfolder_hosts_by_user(
-                    conn, resource_policy, domain_name, user_uuid, group_id
+                    conn, resource_policy, domain_name, user_uuid, project_id
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_user
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_user
             if "group" in allowed_vfolder_types:
                 allowed_hosts_by_group = await get_allowed_vfolder_hosts_by_group(
                     conn,
                     resource_policy,
                     domain_name,
-                    group_id,
+                    project_id,
                 )
-                allowed_hosts = cast(
-                    VFolderHostPermissionMap, allowed_hosts | allowed_hosts_by_group
-                )
+                allowed_hosts = allowed_hosts | allowed_hosts_by_group
             return allowed_hosts
 
     @vfolder_repository_resilience.apply()
@@ -1990,7 +2183,7 @@ class VfolderRepository:
         user_email: str,
     ) -> None:
         """
-        Change ownership of a user vfolder to another user.
+        Change ownership of a personal vfolder to another user.
         Validates user exists with allowed host access, updates owner,
         and removes related invitations/permissions for the new owner.
         """
@@ -1999,7 +2192,8 @@ class VfolderRepository:
             conn = await session.connection()
             j = sa.join(users, keypairs, users.c.uuid == keypairs.c.user)
             db_query = (
-                sa.select(users.c.uuid, users.c.domain_name, keypairs.c.resource_policy)
+                sa
+                .select(users.c.uuid, users.c.domain_name, keypairs.c.resource_policy)
                 .select_from(j)
                 .where((users.c.email == user_email) & (users.c.status == UserStatus.ACTIVE))
             )
@@ -2029,17 +2223,17 @@ class VfolderRepository:
         async with self._db.begin_readonly_session() as session:
             conn = await session.connection()
             db_query = (
-                sa.select(vfolders.c.host, vfolders.c.user)
+                sa
+                .select(vfolders.c.host, ProjectRow.creator_id)
                 .select_from(vfolders)
-                .where(
-                    (vfolders.c.id == vfolder_id)
-                    & (vfolders.c.ownership_type == VFolderOwnershipType.USER)
-                )
+                .join(ProjectRow, ProjectRow.id == vfolders.c.group)
+                .where((vfolders.c.id == vfolder_id) & (ProjectRow.type == ProjectType.PERSONAL))
             )
             row = (await conn.execute(db_query)).first()
-            folder_host = row.host if row else None
-            old_owner_uuid = row.user if row else None
-        if folder_host not in allowed_hosts_by_user:
+        if row is None:
+            raise VFolderNotFound(f"No personal vfolder has the id '{vfolder_id}'.")
+        old_owner_uuid = row.creator_id
+        if row.host not in allowed_hosts_by_user:
             raise VFolderOperationFailed(
                 "User to migrate vfolder needs an access to the storage host."
             )
@@ -2052,16 +2246,21 @@ class VfolderRepository:
             async with self._db.begin_session() as session:
                 conn = await session.connection()
                 update_query = (
-                    sa.update(vfolders)
+                    sa
+                    .update(vfolders)
                     .values(user=user_info.uuid, group=new_owner_project)
-                    .where(
-                        (vfolders.c.id == vfolder_id)
-                        & (vfolders.c.ownership_type == VFolderOwnershipType.USER)
-                    )
+                    .where(vfolders.c.id == vfolder_id)
                 )
                 await conn.execute(update_query)
 
-        await execute_with_retry(_update)
+        try:
+            await execute_with_retry(_update)
+        except sa.exc.IntegrityError as e:
+            if VFOLDER_NAME_IN_PROJECT_INDEX not in str(e.orig):
+                raise
+            raise VFolderAlreadyExists(
+                "The new owner already has a vfolder with the same name."
+            ) from e
 
         # Step 4: Delete related invitations and permissions for new owner
         async def _delete_related_rows() -> None:

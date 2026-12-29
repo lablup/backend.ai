@@ -13,22 +13,24 @@ from graphql import Undefined, UndefinedType
 
 from ai.backend.common.container_registry import AllowedGroupsModel, ContainerRegistryType
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.adapters.container_registry.adapter import ContainerRegistryAdapter
+from ai.backend.manager.api.gql.base import resolve_entity_id
 from ai.backend.manager.data.container_registry.types import ContainerRegistryData
 from ai.backend.manager.defs import PASSWORD_PLACEHOLDER
-from ai.backend.manager.models.container_registry import (
+from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
+from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
+from ai.backend.manager.models.container_registry.row import (
     ContainerRegistryRow,
     ContainerRegistryValidator,
     ContainerRegistryValidatorArgs,
 )
-from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
-from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryUpdater
-from ai.backend.manager.models.minilang import FieldSpecItem, OrderSpecItem
+from ai.backend.manager.models.minilang.field_spec import FieldSpecItem, OrderSpecItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
-from ai.backend.manager.models.rbac import (
+from ai.backend.manager.models.rbac.base import (
     ContainerRegistryScope,
     ProjectScope,
     ScopeType,
@@ -68,9 +70,9 @@ from .group import GroupConnection, GroupNode
 
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__: Sequence[str] = (
     "AllowedGroups",
@@ -92,7 +94,7 @@ __all__: Sequence[str] = (
 )
 
 
-class ContainerRegistryTypeField(graphene.Scalar):  # type: ignore[misc]
+class ContainerRegistryTypeField(graphene.Scalar):
     """Added in 24.09.0."""
 
     allowed_values = tuple(t.value for t in ContainerRegistryType)
@@ -115,7 +117,7 @@ class ContainerRegistryTypeField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class ContainerRegistryNode(graphene.ObjectType):  # type: ignore[misc]
+class ContainerRegistryNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -168,10 +170,10 @@ class ContainerRegistryNode(graphene.ObjectType):  # type: ignore[misc]
     @classmethod
     async def get_node(cls, info: graphene.ResolveInfo, id: str) -> ContainerRegistryNode:
         graph_ctx: GraphQueryContext = info.context
-        _, reg_id = AsyncNode.resolve_global_id(info, id)
+        reg_id = resolve_entity_id(id, ContainerRegistryID)
         select_stmt = sa.select(ContainerRegistryRow).where(ContainerRegistryRow.id == reg_id)
         async with graph_ctx.db.begin_readonly_session() as db_session:
-            reg_row = cast(ContainerRegistryRow | None, await db_session.scalar(select_stmt))
+            reg_row = await db_session.scalar(select_stmt)
             if reg_row is None:
                 raise ValueError(f"Container registry not found (id: {reg_id})")
             return cls.from_row(graph_ctx, reg_row)
@@ -275,12 +277,12 @@ class ContainerRegistryNode(graphene.ObjectType):  # type: ignore[misc]
 class ContainerRegistryConnection(Connection):
     """Added in 25.3.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ContainerRegistryNode
         description = "Added in 24.09.0."
 
 
-class ContainerRegistryScopeField(graphene.Scalar):  # type: ignore[misc]
+class ContainerRegistryScopeField(graphene.Scalar):
     class Meta:
         description = "Added in 25.3.0."
 
@@ -309,7 +311,7 @@ class ContainerRegistryScopeField(graphene.Scalar):  # type: ignore[misc]
         return None
 
 
-class AllowedGroups(graphene.InputObjectType):  # type: ignore[misc]
+class AllowedGroups(graphene.InputObjectType):
     """
     Added in 25.3.0.
     """
@@ -332,7 +334,7 @@ class AllowedGroups(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
+class CreateContainerRegistryNode(graphene.Mutation):
     """
     Deprecated since 25.3.0. use `CreateContainerRegistryNodeV2` instead
     """
@@ -407,7 +409,7 @@ class CreateContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
+class ModifyContainerRegistryNode(graphene.Mutation):
     """
     Deprecated since 25.3.0. use `ModifyContainerRegistryNodeV2` instead
     """
@@ -454,7 +456,10 @@ class ModifyContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
         ctx: GraphQueryContext = info.context
 
         _, _id = AsyncNode.resolve_global_id(info, id)
-        reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        try:
+            reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {id}") from e
 
         action = UpdateContainerRegistryAction(
             updater=ContainerRegistryUpdater(
@@ -481,7 +486,7 @@ class ModifyContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=ContainerRegistryNode.from_dataclass(data))
 
 
-class DeleteContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
+class DeleteContainerRegistryNode(graphene.Mutation):
     """
     Deprecated since 25.3.0. use `DeleteContainerRegistryNodeV2` instead
     """
@@ -508,7 +513,10 @@ class DeleteContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
         ctx: GraphQueryContext = info.context
 
         _, _id = AsyncNode.resolve_global_id(info, id)
-        reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        try:
+            reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {id}") from e
 
         result = await ctx.processors.container_registry.delete_container_registry.run(
             DeleteContainerRegistryAction(
@@ -518,13 +526,10 @@ class DeleteContainerRegistryNode(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=ContainerRegistryNode.from_dataclass(result.data))
 
 
-class CreateContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
+class CreateContainerRegistryQuota(graphene.Mutation):
     """Added in 25.3.0."""
 
-    allowed_roles = (
-        UserRole.SUPERADMIN,
-        UserRole.ADMIN,
-    )
+    allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
         scope_id = ScopeField(required=True)
@@ -556,13 +561,10 @@ class CreateContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
             return cls(ok=False, msg=str(e))
 
 
-class UpdateContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
+class UpdateContainerRegistryQuota(graphene.Mutation):
     """Added in 25.3.0."""
 
-    allowed_roles = (
-        UserRole.SUPERADMIN,
-        UserRole.ADMIN,
-    )
+    allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
         scope_id = ScopeField(required=True)
@@ -594,13 +596,10 @@ class UpdateContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
             return cls(ok=False, msg=str(e))
 
 
-class DeleteContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
+class DeleteContainerRegistryQuota(graphene.Mutation):
     """Added in 25.3.0."""
 
-    allowed_roles = (
-        UserRole.SUPERADMIN,
-        UserRole.ADMIN,
-    )
+    allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
         scope_id = ScopeField(required=True)
@@ -636,7 +635,7 @@ class DeleteContainerRegistryQuota(graphene.Mutation):  # type: ignore[misc]
 # ================================================================================
 
 
-class CreateContainerRegistryInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateContainerRegistryInput(graphene.InputObjectType):
     """
     Deprecated since 24.09.0.
     """
@@ -650,7 +649,7 @@ class CreateContainerRegistryInput(graphene.InputObjectType):  # type: ignore[mi
     is_global = graphene.Boolean(description="Added in 24.09.0.")
 
 
-class ModifyContainerRegistryInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyContainerRegistryInput(graphene.InputObjectType):
     """
     Deprecated since 24.09.0.
     """
@@ -664,7 +663,7 @@ class ModifyContainerRegistryInput(graphene.InputObjectType):  # type: ignore[mi
     is_global = graphene.Boolean(description="Added in 24.09.0.")
 
 
-class ContainerRegistryConfig(graphene.ObjectType):  # type: ignore[misc]
+class ContainerRegistryConfig(graphene.ObjectType):
     """
     Deprecated since 24.09.0.
     """
@@ -678,7 +677,7 @@ class ContainerRegistryConfig(graphene.ObjectType):  # type: ignore[misc]
     is_global = graphene.Boolean(description="Added in 24.09.0.")
 
 
-class ContainerRegistry(graphene.ObjectType):  # type: ignore[misc]
+class ContainerRegistry(graphene.ObjectType):
     """
     Deprecated since 24.09.0. use `ContainerRegistryNode` instead
     """
@@ -744,7 +743,7 @@ class ContainerRegistry(graphene.ObjectType):  # type: ignore[misc]
             return [cls.from_row(ctx, row) for row in rows]
 
 
-class CreateContainerRegistry(graphene.Mutation):  # type: ignore[misc]
+class CreateContainerRegistry(graphene.Mutation):
     """
     Deprecated since 24.09.0. use `CreateContainerRegistryNode` instead
     """
@@ -786,7 +785,7 @@ class CreateContainerRegistry(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=ContainerRegistry.from_dataclass(result.data))
 
 
-class ModifyContainerRegistry(graphene.Mutation):  # type: ignore[misc]
+class ModifyContainerRegistry(graphene.Mutation):
     """
     Deprecated since 24.09.0. use `ModifyContainerRegistryNode` instead
     """
@@ -844,7 +843,7 @@ class ModifyContainerRegistry(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=container_registry)
 
 
-class DeleteContainerRegistry(graphene.Mutation):  # type: ignore[misc]
+class DeleteContainerRegistry(graphene.Mutation):
     """
     Deprecated since 24.09.0. use `DeleteContainerRegistryNode` instead
     """

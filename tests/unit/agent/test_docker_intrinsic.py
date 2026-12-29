@@ -67,9 +67,7 @@ class BaseDockerIntrinsicTest:
         return ctx
 
     @pytest.fixture
-    def mock_fetch_api_stats(
-        self, docker_stats_response: dict[str, Any]
-    ) -> Generator[MagicMock, None, None]:
+    def mock_fetch_api_stats(self, docker_stats_response: dict[str, Any]) -> Generator[MagicMock]:
         with patch(
             "ai.backend.agent.docker.intrinsic.fetch_api_stats",
             return_value=docker_stats_response,
@@ -151,9 +149,7 @@ class TestMemoryPluginDockerClientLifecycle(BaseDockerIntrinsicTest):
         return plugin
 
     @pytest.fixture
-    def memory_cgroup_context(
-        self, cgroup_stat_context: MagicMock
-    ) -> Generator[MagicMock, None, None]:
+    def memory_cgroup_context(self, cgroup_stat_context: MagicMock) -> Generator[MagicMock]:
         """CGROUP stat context with memory/io cgroup v2 path mocks and related patches."""
         ctx = cgroup_stat_context
         ctx.agent.get_cgroup_version = MagicMock(return_value="2")
@@ -191,8 +187,8 @@ class TestMemoryPluginDockerClientLifecycle(BaseDockerIntrinsicTest):
                 return_value=ContainerNetStat(rx_bytes=0, tx_bytes=0),
             ),
             patch(
-                "ai.backend.agent.docker.intrinsic.current_loop",
-            ) as mock_loop,
+                "ai.backend.agent.docker.intrinsic.run_in_executor_with_context",
+            ) as mock_run_in_executor,
         ):
             mock_container_instance = AsyncMock()
             mock_container_instance.show.return_value = mock_container_data
@@ -201,9 +197,7 @@ class TestMemoryPluginDockerClientLifecycle(BaseDockerIntrinsicTest):
             async def default_run_in_executor(executor: Any, fn: Any, *args: Any) -> Any:
                 return fn(*args)
 
-            mock_loop.return_value.run_in_executor = AsyncMock(
-                side_effect=default_run_in_executor,
-            )
+            mock_run_in_executor.side_effect = default_run_in_executor
             yield ctx
 
     async def test_init_creates_docker_client(self, memory_plugin: MemoryPlugin) -> None:
@@ -261,7 +255,7 @@ class TestMemoryPluginContainerPidValidation(BaseDockerIntrinsicTest):
         self,
         cgroup_stat_context: MagicMock,
         container_pid: int,
-    ) -> Generator[tuple[MagicMock, MagicMock], None, None]:
+    ) -> Generator[tuple[MagicMock, MagicMock]]:
         """Build a CGROUP stat context with configurable container PID.
 
         PID=0 means container not running (skips read_proc_net_dev).
@@ -302,8 +296,8 @@ class TestMemoryPluginContainerPidValidation(BaseDockerIntrinsicTest):
                 "ai.backend.agent.docker.intrinsic.read_proc_net_dev",
             ) as mock_read_proc_net_dev,
             patch(
-                "ai.backend.agent.docker.intrinsic.current_loop",
-            ) as mock_loop,
+                "ai.backend.agent.docker.intrinsic.run_in_executor_with_context",
+            ) as mock_run_in_executor,
         ):
             mock_read_proc_net_dev.return_value = ContainerNetStat(rx_bytes=4096, tx_bytes=8192)
 
@@ -313,9 +307,7 @@ class TestMemoryPluginContainerPidValidation(BaseDockerIntrinsicTest):
             mock_container_instance = AsyncMock()
             mock_container_instance.show.return_value = mock_container_data
             mock_container_cls.return_value = mock_container_instance
-            mock_loop.return_value.run_in_executor = AsyncMock(
-                side_effect=run_in_executor_impl,
-            )
+            mock_run_in_executor.side_effect = run_in_executor_impl
             yield ctx, mock_read_proc_net_dev
 
     async def test_pid_zero_returns_zero_net_stats(
@@ -381,7 +373,7 @@ class _SysfsMocks:
     ctx: MagicMock
     container: AsyncMock
     read_proc_net_dev: MagicMock
-    loop: MagicMock
+    run_in_executor: MagicMock
     container_data: dict[str, Any]
 
 
@@ -396,7 +388,7 @@ class TestMemoryPluginSysfsTimeoutAndErrorIsolation(BaseDockerIntrinsicTest):
         return plugin
 
     @pytest.fixture
-    def sysfs_mocks(self, cgroup_stat_context: MagicMock) -> Generator[_SysfsMocks, None, None]:
+    def sysfs_mocks(self, cgroup_stat_context: MagicMock) -> Generator[_SysfsMocks]:
         """Fully patched sysfs_impl environment with default happy-path behavior.
 
         Tests override specific mock side_effects before calling the target function.
@@ -431,7 +423,9 @@ class TestMemoryPluginSysfsTimeoutAndErrorIsolation(BaseDockerIntrinsicTest):
                 "ai.backend.agent.docker.intrinsic.read_proc_net_dev",
                 return_value=ContainerNetStat(rx_bytes=0, tx_bytes=0),
             ) as mock_read_proc_net_dev,
-            patch("ai.backend.agent.docker.intrinsic.current_loop") as mock_loop,
+            patch(
+                "ai.backend.agent.docker.intrinsic.run_in_executor_with_context"
+            ) as mock_run_in_executor,
         ):
             mock_container = AsyncMock()
             mock_container.show.return_value = container_data
@@ -440,15 +434,13 @@ class TestMemoryPluginSysfsTimeoutAndErrorIsolation(BaseDockerIntrinsicTest):
             async def default_run_in_executor(executor: Any, fn: Any, *args: Any) -> Any:
                 return fn(*args)
 
-            mock_loop.return_value.run_in_executor = AsyncMock(
-                side_effect=default_run_in_executor,
-            )
+            mock_run_in_executor.side_effect = default_run_in_executor
 
             yield _SysfsMocks(
                 ctx=ctx,
                 container=mock_container,
                 read_proc_net_dev=mock_read_proc_net_dev,
-                loop=mock_loop,
+                run_in_executor=mock_run_in_executor,
                 container_data=container_data,
             )
 
@@ -522,7 +514,7 @@ class TestMemoryPluginSysfsTimeoutAndErrorIsolation(BaseDockerIntrinsicTest):
                 raise RuntimeError("unexpected executor failure")
             return fn(*args)
 
-        sysfs_mocks.loop.return_value.run_in_executor = selective_run_in_executor
+        sysfs_mocks.run_in_executor.side_effect = selective_run_in_executor
 
         results = await memory_plugin.gather_container_measures(
             sysfs_mocks.ctx, ["broken_container", "healthy_container"]
@@ -545,7 +537,7 @@ class TestMemoryPluginSysfsTimeoutAndErrorIsolation(BaseDockerIntrinsicTest):
                 raise asyncio.CancelledError()
             return fn(*args)
 
-        sysfs_mocks.loop.return_value.run_in_executor = cancel_on_first
+        sysfs_mocks.run_in_executor.side_effect = cancel_on_first
 
         with pytest.raises(asyncio.CancelledError):
             await memory_plugin.gather_container_measures(

@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, assert_never
 from uuid import UUID
 
+from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.contexts.user import current_user
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.keypair import KeyPairID
@@ -44,6 +45,7 @@ from ai.backend.common.dto.manager.v2.keypair.response import (
 )
 from ai.backend.common.dto.manager.v2.user.request import (
     AdminSearchUsersInput,
+    BulkUpdateUsersInput,
     CreateUserInput,
     DeleteUserInput,
     PurgeUserInput,
@@ -65,6 +67,7 @@ from ai.backend.common.dto.manager.v2.user.response import (
     BulkUpdateUserV2Error,
     CreateUserPayload,
     DeleteUserPayload,
+    DeleteUsersPayload,
     EntityTimestamps,
     PurgeUserPayload,
     RestoreUserPayload,
@@ -93,19 +96,26 @@ from ai.backend.common.dto.manager.v2.user.types import (
     UserStatus as UserStatusDTO,
 )
 from ai.backend.common.exception import UnreachableError
-from ai.backend.common.tristate.unset import Unset
-from ai.backend.common.types import AccessKey, SecretKey
+from ai.backend.common.tristate.unset import UNSET, Unset
+from ai.backend.common.types import AccessKey, SecretKey, SSHPublicKey
 from ai.backend.manager.data.common.types import SearchResult
 from ai.backend.manager.data.keypair.types import KeyPairCreator, KeyPairData
 from ai.backend.manager.data.user.types import UserData, UserStatus
+from ai.backend.manager.errors.user import UserNotFound
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.condition_utils import combine_conditions_or, negate_conditions
+from ai.backend.manager.models.condition_utils import (
+    combine_conditions_and,
+    combine_conditions_or,
+    negate_conditions,
+)
 from ai.backend.manager.models.domain.searchable_fields import DomainSearchableFields
-from ai.backend.manager.models.hasher.types import PasswordInfo
 from ai.backend.manager.models.keypair.row import KeyPairRow
 from ai.backend.manager.models.keypair.searchable_fields import KeyPairSearchableFields
 from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
 from ai.backend.manager.models.specs.pagination import OffsetPagination
+from ai.backend.manager.models.ssh_keypair.scopes import UserSSHKeypairTarget
+from ai.backend.manager.models.ssh_keypair.searchable_fields import SSHKeypairSearchableFields
+from ai.backend.manager.models.ssh_keypair.searchers import SSHKeypairSearcher
 from ai.backend.manager.models.user.creators import UserCreator
 from ai.backend.manager.models.user.deprecated_search import (
     DeprecatedUserConditions,
@@ -123,12 +133,20 @@ from ai.backend.manager.models.user.searchable_fields import UserSearchableField
 from ai.backend.manager.models.user.searchers import UserSearcher
 from ai.backend.manager.models.user.updaters import UserUpdater
 from ai.backend.manager.services.domain.actions.lookup import LookupDomainAction
+from ai.backend.manager.services.ssh_key.actions.search import ScopedSearchSSHKeypairsAction
+from ai.backend.manager.services.ssh_key.processors import SSHKeyProcessors
 from ai.backend.manager.services.user.actions.bulk_get import BulkGetUsersAction
+from ai.backend.manager.services.user.actions.bulk_get_keypairs import BulkGetKeypairsAction
+from ai.backend.manager.services.user.actions.bulk_lookup import BulkLookupUsersAction
+from ai.backend.manager.services.user.actions.bulk_lookup_keypairs import BulkLookupKeypairsAction
 from ai.backend.manager.services.user.actions.create_user import (
     BulkCreateUserAction,
     CreateUserAction,
 )
-from ai.backend.manager.services.user.actions.delete_user import DeleteUserAction
+from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    DeleteUserAction,
+)
 from ai.backend.manager.services.user.actions.get_user import GetUserAction
 from ai.backend.manager.services.user.actions.keypair_ops import (
     AdminCreateKeypairAction,
@@ -192,6 +210,7 @@ class UserAdapter(BaseAdapter):
     """Adapter for user domain operations."""
 
     _user: UserProcessors
+    _ssh_key: SSHKeyProcessors
     _domain: DomainProcessors
     _auth_config: AuthConfig
     _key_provider_pool: KeyProviderPool
@@ -202,15 +221,19 @@ class UserAdapter(BaseAdapter):
         domain: DomainProcessors,
         auth_config: AuthConfig,
         key_provider_pool: KeyProviderPool,
+        ssh_key: SSHKeyProcessors,
     ) -> None:
         self._user = user
+        self._ssh_key = ssh_key
         self._domain = domain
         self._auth_config = auth_config
         self._key_provider_pool = key_provider_pool
 
     async def resolve_domain_id(self, domain_name: str) -> DomainID:
         """The domain's id, for callers that only hold its name."""
-        result = await self._domain.lookup.run(LookupDomainAction(name=DomainName(domain_name)))
+        result = await self._domain.lookup_name.run(
+            LookupDomainAction(name=DomainName(domain_name))
+        )
         return result.entity_id()
 
     # ------------------------------------------------------------------ batch load (DataLoader)
@@ -227,6 +250,48 @@ class UserAdapter(BaseAdapter):
         return [
             next(nodes) if item.value is not None else self.batch_load_failure(item.error)
             for item in result.items
+        ]
+
+    async def batch_lookup_by_emails(self, emails: Sequence[str]) -> list[UserID | Exception]:
+        """The user each email names, for DataLoader use, checked per user."""
+        if not emails:
+            return []
+        lookup = await self._user.bulk_lookup.run(BulkLookupUsersAction(emails=list(emails)))
+        return [lookup.resolved.get(email) or lookup.failures[email] for email in emails]
+
+    async def bulk_lookup_keypair_access_keys(
+        self, access_keys: Sequence[str]
+    ) -> list[KeyPairID | None]:
+        """The id of the keypair each access key names, ``None`` for a key matching none.
+
+        Checks the login only: the read the ids are passed to checks the permission.
+        """
+        if not access_keys:
+            return []
+        keys = [AccessKey(access_key) for access_key in access_keys]
+        lookup = await self._user.bulk_lookup_keypairs.run(
+            BulkLookupKeypairsAction(access_keys=keys)
+        )
+        return [lookup.resolved.get(key) for key in keys]
+
+    async def bulk_get_keypair_ids(
+        self, ids: Sequence[KeyPairID]
+    ) -> list[KeypairNode | Exception | None]:
+        """Batch load keypairs by id for DataLoader use, checked per owning user."""
+        if not ids:
+            return []
+        loaded = await self.batch_load_fields(
+            self._user.bulk_get_keypairs,
+            BulkGetKeypairsAction(ids=list(ids)),
+            ids,
+            self._keypair_data_to_node,
+        )
+        keys = await self._default_ssh_public_keys([
+            UserID(node.user_id) for node in loaded if isinstance(node, KeypairNode)
+        ])
+        return [
+            self._with_ssh_public_key(node, keys) if isinstance(node, KeypairNode) else node
+            for node in loaded
         ]
 
     # ------------------------------------------------------------------ GQL search (cursor-based)
@@ -547,9 +612,63 @@ class UserAdapter(BaseAdapter):
         )
 
     async def update_user_by_id(self, user_id: UUID, input: UpdateUserInput) -> UpdateUserPayload:
-        """Update a user by UUID."""
-        updater = UserUpdater(
-            user_id=UserID(user_id),
+        """Update a user by UUID.
+
+        ``status=DELETED`` soft-deletes after the other fields; ``status=ACTIVE`` on a
+        deleted user restores before them.
+        """
+        target = UserID(user_id)
+        current_status = None
+        if self._needs_current_status(input):
+            current = await self._user.get_user.run(GetUserAction(user_id=target))
+            current_status = UserStatus(current.user.status)
+        delete, restore, input = self._split_soft_delete_status(input, current_status)
+        if restore:
+            await self._user.restore_user.run(RestoreUserAction(user_id=target))
+        data: UserData | None = None
+        if not (delete or restore) or self._has_update_fields(input):
+            result = await self._user.update_user.run(
+                UpdateUserAction(updater=self._build_user_updater(target, input))
+            )
+            data = result.data
+        if not isinstance(input.main_access_key, Unset) and input.main_access_key is not None:
+            await self.switch_default_access_key(target, AccessKey(input.main_access_key))
+        if delete:
+            await self._user.delete_user.run(DeleteUserAction(user_id=target))
+        if data is None or delete:
+            data = (await self._user.get_user.run(GetUserAction(user_id=target))).user
+        return UpdateUserPayload(user=await self._user_node(data))
+
+    def _needs_current_status(self, input: UpdateUserInput) -> bool:
+        return input.status in (UserStatusDTO.DELETED, UserStatusDTO.ACTIVE)
+
+    def _split_soft_delete_status(
+        self, input: UpdateUserInput, current_status: UserStatus | None
+    ) -> tuple[bool, bool, UpdateUserInput]:
+        """Split a deprecated soft delete ``status`` off the update input.
+
+        Returns whether to delete, whether to restore, and the input left for the updater.
+        """
+        if current_status is None or isinstance(input.status, Unset) or input.status is None:
+            return False, False, input
+        requested = UserStatus(input.status)
+        rest = (
+            input
+            if requested.is_updater_value_from(current_status)
+            else input.model_copy(update={"status": UNSET})
+        )
+        return requested.deletes_from(current_status), requested.restores_from(current_status), rest
+
+    def _has_update_fields(self, input: UpdateUserInput) -> bool:
+        return any(
+            not isinstance(getattr(input, name), Unset)
+            for name in UpdateUserInput.model_fields
+            if name != "main_access_key"
+        )
+
+    def _build_user_updater(self, user_id: UserID, input: UpdateUserInput) -> UserUpdater:
+        return UserUpdater(
+            user_id=user_id,
             username=OptionalState.from_unset(input.username),
             password=(
                 OptionalState.nop()
@@ -590,15 +709,16 @@ class UserAdapter(BaseAdapter):
                 else OptionalState.update([str(gid) for gid in input.group_ids])
             ),
         )
-        result = await self._user.update_user.run(UpdateUserAction(updater=updater))
-        if not isinstance(input.main_access_key, Unset) and input.main_access_key is not None:
-            await self.switch_default_access_key(UserID(user_id), AccessKey(input.main_access_key))
-        return UpdateUserPayload(user=await self._user_node(result.data))
 
     async def delete_user_by_id(self, input: DeleteUserInput) -> DeleteUserPayload:
         """Soft-delete a user by UUID."""
-        await self._user.delete_user.run(DeleteUserAction(user_id=UserID(input.user_id)))
-        return DeleteUserPayload(success=True)
+        result = await self._user.delete_user.run(DeleteUserAction(user_id=UserID(input.user_id)))
+        return DeleteUserPayload(success=True, user=await self._user_node(result.user))
+
+    async def bulk_delete_users(self, user_ids: list[UUID]) -> DeleteUsersPayload:
+        """Soft-delete users in one transaction; a missing user fails the whole request."""
+        result = await self._user.bulk_delete_users.run(BulkDeleteUserAction(user_ids=user_ids))
+        return DeleteUsersPayload(deleted_count=len(result.users))
 
     async def restore_user_by_id(self, input: RestoreUserInput) -> RestoreUserPayload:
         """Restore a soft-deleted user by UUID."""
@@ -675,35 +795,85 @@ class UserAdapter(BaseAdapter):
         ]
         return BulkCreateUsersWithKeypairPayload(created=created, failed=failed)
 
-    async def bulk_modify_users(
-        self,
-        action: BulkUpdateUserAction,
-        default_key_switches: Mapping[UserID, AccessKey],
-    ) -> BulkUpdateUsersPayload:
-        """Bulk-modify users. Each item's transformation is the caller's responsibility.
+    async def bulk_update_users(self, input: BulkUpdateUsersInput) -> BulkUpdateUsersPayload:
+        """Update users item by item, answering each failure in ``failed``.
 
-        A switch runs only for a user whose own update went through, and a switch that
-        fails turns that user into a failure instead of aborting the whole batch.
+        Each item takes the soft delete ``status`` as :meth:`update_user_by_id` does.
+        A key switch or a delete runs only for a user whose update went through.
         """
-        result = await self._user.bulk_modify_users.run(action)
-        failed = [
-            BulkUpdateUserV2Error(
-                user_id=action.items[error.index].user_id,
-                message=str(error.exception),
-            )
-            for error in result.data.failures
-        ]
+        failed: list[BulkUpdateUserV2Error] = []
+        current_statuses = await self._current_statuses([
+            item.user_id for item in input.users if self._needs_current_status(item.input)
+        ])
+        to_delete: set[UserID] = set()
+        to_reload: list[UserID] = []
+        updaters: list[UserUpdater] = []
+        rest_inputs: dict[UserID, UpdateUserInput] = {}
+        for item in input.users:
+            user_id = UserID(item.user_id)
+            try:
+                current = current_statuses.get(user_id)
+                if isinstance(current, Exception):
+                    raise current
+                delete, restore, rest = self._split_soft_delete_status(item.input, current)
+                if restore:
+                    await self._user.restore_user.run(RestoreUserAction(user_id=user_id))
+                if delete:
+                    to_delete.add(user_id)
+                if not (delete or restore) or self._has_update_fields(rest):
+                    updaters.append(self._build_user_updater(user_id, rest))
+                    rest_inputs[user_id] = rest
+                else:
+                    to_reload.append(user_id)
+            except Exception as e:
+                failed.append(BulkUpdateUserV2Error(user_id=user_id, message=str(e)))
         updated: list[UserData] = []
-        for user in result.data.successes:
-            access_key = default_key_switches.get(UserID(user.id))
-            if access_key is not None:
+        if updaters:
+            result = await self._user.bulk_modify_users.run(BulkUpdateUserAction(items=updaters))
+            failed.extend(
+                BulkUpdateUserV2Error(
+                    user_id=updaters[error.index].user_id, message=str(error.exception)
+                )
+                for error in result.data.failures
+            )
+            for user in result.data.successes:
+                user_id = UserID(user.id)
+                main_access_key = rest_inputs[user_id].main_access_key
                 try:
-                    await self.switch_default_access_key(UserID(user.id), access_key)
+                    if not isinstance(main_access_key, Unset) and main_access_key is not None:
+                        await self.switch_default_access_key(user_id, AccessKey(main_access_key))
                 except Exception as e:
-                    failed.append(BulkUpdateUserV2Error(user_id=user.id, message=str(e)))
+                    failed.append(BulkUpdateUserV2Error(user_id=user_id, message=str(e)))
+                    to_delete.discard(user_id)
                     continue
-            updated.append(user)
+                if user_id in to_delete:
+                    to_reload.append(user_id)
+                else:
+                    updated.append(user)
+        for user_id in to_reload:
+            try:
+                if user_id in to_delete:
+                    await self._user.delete_user.run(DeleteUserAction(user_id=user_id))
+                updated.append((await self._user.get_user.run(GetUserAction(user_id=user_id))).user)
+            except Exception as e:
+                failed.append(BulkUpdateUserV2Error(user_id=user_id, message=str(e)))
         return BulkUpdateUsersPayload(updated_users=await self._user_nodes(updated), failed=failed)
+
+    async def _current_statuses(
+        self, user_ids: Sequence[UUID]
+    ) -> Mapping[UserID, UserStatus | Exception]:
+        if not user_ids:
+            return {}
+        ids = [UserID(user_id) for user_id in user_ids]
+        result = await self._user.bulk_get.run(BulkGetUsersAction(ids=ids))
+        return {
+            user_id: (
+                UserStatus(item.value.status)
+                if item.value is not None
+                else item.error or UserNotFound(f"User with UUID {user_id} not found.")
+            )
+            for user_id, item in zip(ids, result.items, strict=True)
+        }
 
     async def bulk_purge_users(self, action: BulkPurgeUserAction) -> BulkPurgeUsersPayload:
         """Bulk-purge users permanently."""
@@ -734,7 +904,7 @@ class UserAdapter(BaseAdapter):
             IssueMyKeypairAction(user_id=UserID(user_id))
         )
         return IssueMyKeypairPayload(
-            keypair=self._keypair_data_to_node(result.generated_data.keypair),
+            keypair=await self._keypair_node(result.generated_data.keypair),
             secret_key=await self._secret_key_of(result.generated_data.keypair),
         )
 
@@ -751,7 +921,7 @@ class UserAdapter(BaseAdapter):
                 is_active=OptionalState.update(is_active),
             )
         )
-        return UpdateMyKeypairPayload(keypair=self._keypair_data_to_node(result.keypair))
+        return UpdateMyKeypairPayload(keypair=await self._keypair_node(result.keypair))
 
     async def switch_default_access_key(
         self, user_id: UserID, access_key: AccessKey
@@ -793,7 +963,7 @@ class UserAdapter(BaseAdapter):
             SearchMyKeypairsAction(user_id=UserID(me.user_id), searcher=searcher)
         )
         return SearchResult(
-            items=[self._keypair_data_to_node(item) for item in action_result.items],
+            items=await self._keypair_nodes(action_result.items),
             total_count=action_result.total_count,
             has_next_page=action_result.has_next_page,
             has_previous_page=action_result.has_previous_page,
@@ -815,9 +985,37 @@ class UserAdapter(BaseAdapter):
             rate_limit=data.rate_limit,
             num_queries=data.num_queries,
             resource_policy=data.resource_policy_name,
-            ssh_public_key=data.ssh_public_key,
+            ssh_public_key=None,
             user_id=data.user_id,
         )
+
+    async def _default_ssh_public_keys(self, user_ids: Sequence[UserID]) -> Mapping[UserID, str]:
+        """The public key of each named user's default SSH keypair."""
+        unique_ids = list(dict.fromkeys(user_ids))
+        if not unique_ids:
+            return {}
+        result = await self._ssh_key.scoped_search.run(
+            ScopedSearchSSHKeypairsAction(
+                targets=[UserSSHKeypairTarget(user_id=user_id) for user_id in unique_ids],
+                searcher=SSHKeypairSearcher(
+                    pagination=OffsetPagination(limit=len(unique_ids)),
+                    conditions=[SSHKeypairSearchableFields.own.is_default.filter.equals(True)],
+                ),
+            )
+        )
+        return {item.user_id: item.public_key for item in result.items}
+
+    @staticmethod
+    def _with_ssh_public_key(node: KeypairNode, keys: Mapping[UserID, str]) -> KeypairNode:
+        """The deprecated per-keypair SSH public key, answered with the owner's default."""
+        return node.model_copy(update={"ssh_public_key": keys.get(UserID(node.user_id))})
+
+    async def _keypair_nodes(self, items: Sequence[KeyPairData]) -> list[KeypairNode]:
+        keys = await self._default_ssh_public_keys([UserID(item.user_id) for item in items])
+        return [self._with_ssh_public_key(self._keypair_data_to_node(item), keys) for item in items]
+
+    async def _keypair_node(self, data: KeyPairData) -> KeypairNode:
+        return (await self._keypair_nodes([data]))[0]
 
     async def _secret_key_of(self, data: KeyPairData) -> SecretKey:
         """The keypair's secret key as plaintext, whatever form it is stored in."""
@@ -828,7 +1026,7 @@ class UserAdapter(BaseAdapter):
     async def _keypair_data_to_created_payload(self, data: KeyPairData) -> CreateKeypairPayload:
         """Convert KeyPairData to a CreateKeypairPayload, including the one-time secret key."""
         return CreateKeypairPayload(
-            keypair=UserAdapter._keypair_data_to_node(data),
+            keypair=await self._keypair_node(data),
             secret_key=await self._secret_key_of(data),
         )
 
@@ -848,7 +1046,7 @@ class UserAdapter(BaseAdapter):
             AdminCreateKeypairAction(user_id=UserID(input.user_id), creator=creator)
         )
         return AdminCreateKeypairPayload(
-            keypair=self._keypair_data_to_node(result.generated_data.keypair),
+            keypair=await self._keypair_node(result.generated_data.keypair),
             secret_key=await self._secret_key_of(result.generated_data.keypair),
         )
 
@@ -866,11 +1064,11 @@ class UserAdapter(BaseAdapter):
         )
         return KeyPairID(result.field_id)
 
-    async def _purge_keypair(self, access_key: str) -> str:
+    async def _purge_keypair(self, access_key: str) -> KeyPairData:
         result = await self._user.purge_keypair.run(
             PurgeKeypairAction(keypair_id=await self._resolve_keypair(access_key))
         )
-        return str(result.keypair.access_key)
+        return result.keypair
 
     async def admin_update_keypair(
         self, input: AdminUpdateKeypairInput
@@ -885,29 +1083,29 @@ class UserAdapter(BaseAdapter):
                 rate_limit=OptionalState.from_nullable(input.rate_limit),
             )
         )
-        return AdminUpdateKeypairPayload(keypair=self._keypair_data_to_node(result.keypair))
+        return AdminUpdateKeypairPayload(keypair=await self._keypair_node(result.keypair))
 
     async def admin_delete_keypair(self, access_key: str) -> AdminDeleteKeypairPayload:
         """Admin deletes any keypair."""
-        return AdminDeleteKeypairPayload(access_key=await self._purge_keypair(access_key))
+        keypair = await self._purge_keypair(access_key)
+        return AdminDeleteKeypairPayload(access_key=str(keypair.access_key), field_id=keypair.id)
 
     async def admin_get_keypair(self, access_key: str) -> KeypairNode:
         """Admin retrieves a single keypair by access key."""
         result = await self._user.get_keypair.run(
             GetKeypairAction(keypair_id=await self._resolve_keypair(access_key))
         )
-        return self._keypair_data_to_node(result.keypair)
+        return await self._keypair_node(result.keypair)
 
     async def admin_register_ssh_keypair(
         self, input: AdminRegisterSSHKeypairInput
     ) -> AdminRegisterSSHKeypairPayload:
-        """Admin registers (overwrites) a user's SSH keypair."""
+        """Admin registers (overwrites) a user's SSH public key."""
         result = await self._user.admin_register_ssh_keypair.run(
             AdminRegisterSSHKeypairAction(
                 user_id=await self._resolve_keypair_owner(input.access_key),
-                access_key=input.access_key,
-                ssh_public_key=input.ssh_public_key,
-                ssh_private_key=input.ssh_private_key,
+                access_key=AccessKey(input.access_key),
+                ssh_public_key=SSHPublicKey(input.ssh_public_key),
             )
         )
         return AdminRegisterSSHKeypairPayload(access_key=result.access_key)
@@ -966,7 +1164,7 @@ class UserAdapter(BaseAdapter):
             )
         )
         return AdminSearchKeypairsPayload(
-            items=[self._keypair_data_to_node(item) for item in action_result.items],
+            items=await self._keypair_nodes(action_result.items),
             pagination=PaginationInfo(
                 total=action_result.total_count,
                 offset=input.offset or 0,
@@ -1017,7 +1215,7 @@ class UserAdapter(BaseAdapter):
             )
         )
         return SearchResult(
-            items=[self._keypair_data_to_node(item) for item in action_result.items],
+            items=await self._keypair_nodes(action_result.items),
             total_count=action_result.total_count,
             has_next_page=action_result.has_next_page,
             has_previous_page=action_result.has_previous_page,
@@ -1031,6 +1229,7 @@ class UserAdapter(BaseAdapter):
         """
         fields = KeyPairSearchableFields.own
         conditions = [
+            *self.apply_uuid_filter(f.field_id, fields.field_id.filter),
             *self.apply_bool_filter(f.is_active, fields.is_active.filter),
             *self.apply_bool_filter(f.is_admin, fields.is_admin.filter),
             *self.apply_bool_filter(f.is_default, fields.is_default.filter),
@@ -1046,15 +1245,16 @@ class UserAdapter(BaseAdapter):
         if f.OR:
             or_conditions: list[QueryCondition] = []
             for sub in f.OR:
-                or_conditions.extend(self._convert_keypair_filter(sub))
+                sub_conditions = self._convert_keypair_filter(sub)
+                if sub_conditions:
+                    or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
                 conditions.append(combine_conditions_or(or_conditions))
         if f.NOT:
-            not_conditions: list[QueryCondition] = []
             for sub in f.NOT:
-                not_conditions.extend(self._convert_keypair_filter(sub))
-            if not_conditions:
-                conditions.append(negate_conditions(not_conditions))
+                sub_conditions = self._convert_keypair_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     def _convert_keypair_orders(self, orders: list[KeypairOrderBy]) -> list[QueryOrder]:
@@ -1085,6 +1285,7 @@ class UserAdapter(BaseAdapter):
         fields = UserSearchableFields.own
         conditions = [
             *self.apply_uuid_filter(f.uuid, fields.uuid.filter),
+            *self.apply_uuid_filter(f.entity_id, fields.id.filter),
             *self.apply_string_filter(f.username, fields.username.filter),
             *self.apply_string_filter(f.email, fields.email.filter),
             *self.apply_string_filter(f.full_name, fields.full_name.filter),
@@ -1109,6 +1310,11 @@ class UserAdapter(BaseAdapter):
                 UserSearchableFields.nested.keypairs.correlation,
                 self._convert_keypair_filter,
             ),
+            *self.apply_to_many_filter(
+                f.labels,
+                UserSearchableFields.nested.labels.correlation,
+                self._convert_entity_label_filter,
+            ),
             *self.apply_nullable_datetime_filter(
                 f.totp_activated_at, fields.totp_activated_at.filter
             ),
@@ -1121,15 +1327,16 @@ class UserAdapter(BaseAdapter):
         if f.OR:
             or_conditions: list[QueryCondition] = []
             for sub in f.OR:
-                or_conditions.extend(self._convert_user_filter(sub))
+                sub_conditions = self._convert_user_filter(sub)
+                if sub_conditions:
+                    or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
                 conditions.append(combine_conditions_or(or_conditions))
         if f.NOT:
-            not_conditions: list[QueryCondition] = []
             for sub in f.NOT:
-                not_conditions.extend(self._convert_user_filter(sub))
-            if not_conditions:
-                conditions.append(negate_conditions(not_conditions))
+                sub_conditions = self._convert_user_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     def _convert_domain_filter(self, f: UserDomainFilter | None) -> list[QueryCondition]:

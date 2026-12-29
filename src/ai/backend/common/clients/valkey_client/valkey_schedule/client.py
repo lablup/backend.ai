@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from typing import Self, cast
 from uuid import UUID
 
-from glide import Batch, ExpirySet, ExpiryType
+from glide import Batch, ExpirySet, ExpiryType, TEncodable
 
 from ai.backend.common.clients.valkey_client.client import (
     AbstractValkeyClient,
     create_valkey_client,
 )
+from ai.backend.common.clients.valkey_client.sentinel_monitor.base import AbstractSentinelMonitor
 from ai.backend.common.clients.valkey_client.valkey_schedule.types import (
     ReplicaHealthResult,
     ReplicaHealthStatus,
@@ -122,6 +123,7 @@ class ValkeyScheduleClient:
         *,
         db_id: int,
         human_readable_name: str,
+        sentinel_monitor: AbstractSentinelMonitor | None = None,
     ) -> Self:
         """
         Create a ValkeyScheduleClient instance.
@@ -135,6 +137,7 @@ class ValkeyScheduleClient:
             valkey_target=valkey_target,
             db_id=db_id,
             human_readable_name=human_readable_name,
+            sentinel_monitor=sentinel_monitor,
         )
         await client.connect()
         return cls(client=client)
@@ -277,7 +280,7 @@ class ValkeyScheduleClient:
         """
         if not schedule_types:
             return
-        key_values: Mapping[str | bytes, str | bytes] = {
+        key_values: Mapping[TEncodable, TEncodable] = {
             self._get_schedule_key(schedule_type): "1" for schedule_type in schedule_types
         }
         async with self._client.client() as conn:
@@ -366,7 +369,7 @@ class ValkeyScheduleClient:
                 result.append(None)
             else:
                 try:
-                    result.append(int(pos))
+                    result.append(int(cast(bytes, pos)))
                 except ValueError:
                     result.append(None)
         return result
@@ -389,7 +392,7 @@ class ValkeyScheduleClient:
         if not agent_ids:
             return
         key = self._get_session_failed_agents_key(session_id)
-        members: list[str] = [str(aid) for aid in agent_ids]
+        members: list[TEncodable] = [str(aid) for aid in agent_ids]
         batch = Batch(is_atomic=True)
         batch.sadd(key, members)
         batch.expire(key, ttl_sec)
@@ -554,7 +557,7 @@ class ValkeyScheduleClient:
 
         for route_id in route_ids:
             key = self._get_route_health_key(route_id)
-            data: Mapping[str | bytes, str | bytes] = {
+            data: Mapping[TEncodable, TEncodable] = {
                 "readiness": "0",
                 "liveness": "0",
                 "last_check": current_time,
@@ -577,7 +580,7 @@ class ValkeyScheduleClient:
         :param readiness: Whether the route is ready
         """
         key = self._get_route_health_key(route_id)
-        data: Mapping[str | bytes, str | bytes] = {
+        data: Mapping[TEncodable, TEncodable] = {
             "readiness": "1" if readiness else "0",
             "last_readiness": str(await self._get_redis_time()),
         }
@@ -598,7 +601,7 @@ class ValkeyScheduleClient:
         :param liveness: Whether the route is alive
         """
         key = self._get_route_health_key(route_id)
-        data: Mapping[str | bytes, str | bytes] = {
+        data: Mapping[TEncodable, TEncodable] = {
             "liveness": "1" if liveness else "0",
             "last_liveness": str(await self._get_redis_time()),
         }
@@ -686,7 +689,7 @@ class ValkeyScheduleClient:
         batch = Batch(is_atomic=False)
         for route_id, readiness in route_readiness.items():
             key = self._get_route_health_key(route_id)
-            data: Mapping[str | bytes, str | bytes] = {
+            data: Mapping[TEncodable, TEncodable] = {
                 "readiness": "1" if readiness else "0",
                 "last_readiness": current_time,
             }
@@ -714,7 +717,7 @@ class ValkeyScheduleClient:
         batch = Batch(is_atomic=False)
         for target in targets:
             key = self._get_route_probe_key(target.replica_id)
-            batch.hset(key, target.to_valkey_hash())
+            batch.hset(key, cast(Mapping[TEncodable, TEncodable], target.to_valkey_hash()))
             batch.expire(key, ROUTE_PROBE_TTL_SEC)
 
         async with self._client.client() as conn:
@@ -775,7 +778,7 @@ class ValkeyScheduleClient:
         batch = Batch(is_atomic=False)
         for result in results:
             key = self._get_route_health_status_key(result.replica_id)
-            data: Mapping[str | bytes, str | bytes] = {
+            data: Mapping[TEncodable, TEncodable] = {
                 "replica_id": str(result.replica_id),
                 "healthy": "1" if result.healthy else "0",
                 "last_check": current_time,
@@ -857,7 +860,7 @@ class ValkeyScheduleClient:
         batch = Batch(is_atomic=False)
         for kernel_id in kernel_ids:
             key = self._get_kernel_presence_key(kernel_id)
-            data: Mapping[str | bytes, str | bytes] = {
+            data: Mapping[TEncodable, TEncodable] = {
                 "presence": "0",
                 "last_presence": current_time_str,
                 "last_check": current_time_str,
@@ -888,7 +891,7 @@ class ValkeyScheduleClient:
         batch = Batch(is_atomic=False)
         for kernel_id, presence in kernel_presences.items():
             key = self._get_kernel_presence_key(kernel_id)
-            data: Mapping[str | bytes, str | bytes] = {
+            data: Mapping[TEncodable, TEncodable] = {
                 "presence": "1" if presence else "0",
                 "last_presence": current_time_str,
             }
@@ -908,7 +911,7 @@ class ValkeyScheduleClient:
         if not kernel_ids:
             return
 
-        keys: list[str | bytes] = [self._get_kernel_presence_key(kid) for kid in kernel_ids]
+        keys: list[TEncodable] = [self._get_kernel_presence_key(kid) for kid in kernel_ids]
         async with self._client.client() as conn:
             await conn.delete(keys)
 
@@ -1093,7 +1096,7 @@ class ValkeyScheduleClient:
         if not session_ids:
             return
         key = self._get_force_terminated_cleanup_key()
-        members: list[str] = [str(sid) for sid in session_ids]
+        members: list[TEncodable] = [str(sid) for sid in session_ids]
         batch = Batch(is_atomic=True)
         batch.sadd(key, members)
         batch.expire(key, ttl_sec)
@@ -1129,6 +1132,6 @@ class ValkeyScheduleClient:
         if not session_ids:
             return
         key = self._get_force_terminated_cleanup_key()
-        members: list[str] = [str(sid) for sid in session_ids]
+        members: list[TEncodable] = [str(sid) for sid in session_ids]
         async with self._client.client() as conn:
             await conn.srem(key, members)

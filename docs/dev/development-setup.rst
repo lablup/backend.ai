@@ -111,12 +111,9 @@ Install the following according to your host operating system.
 
 * `Git LFS <https://git-lfs.github.com/>`_
 
-* `pyenv <https://github.com/pyenv/pyenv>`_ and `pyenv-virtualenv <https://github.com/pyenv/pyenv-virtualenv>`_
+* `uv <https://docs.astral.sh/uv/>`_
 
-  - Ensure that you have all of the Python versions specified in ``pants.toml`` with ``pyenv``.
-    (both Python 3.9.x and Python 3.10.8 at the time of writing, but please consult your copy of ``pants.toml`` for the latest information)
-
-  - `Check the prerequisites for Python build environment setup for your system. <https://github.com/pyenv/pyenv/wiki#suggested-build-environment>`_
+  - ``scripts/install-dev.sh`` installs uv if it is missing, and installs the Python version specified in ``pants.toml`` with ``uv python install``.
 
 * `Docker <https://docs.docker.com/install/>`_
 
@@ -131,7 +128,8 @@ Install the following according to your host operating system.
 .. warning::
 
    To avoid conflicts with your system Python such as macOS/XCode versions,
-   our default ``pants.toml`` is configured to search only ``pyenv``-provided Python versions.
+   ``scripts/install-dev.sh`` sets ``[python-bootstrap].search_path`` in ``.pants.rc``
+   to the directory of the uv-managed Python.
 
 .. note::
 
@@ -207,7 +205,7 @@ the CUDA mockup plugin together, etc.
 
       $ sudo setcap \
       >   cap_sys_ptrace,cap_sys_admin,cap_dac_override+eip \
-      >   $(readlink -f $(pyenv which python))
+      >   $(readlink -f dist/export/python/virtualenvs/python-default/*/bin/python)
 
 
 Verifying Installation

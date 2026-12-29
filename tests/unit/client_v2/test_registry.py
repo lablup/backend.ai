@@ -10,7 +10,7 @@ from ai.backend.client.v2.domains.auth import AuthClient
 from ai.backend.client.v2.domains.auto_scaling_rule import AutoScalingRuleClient
 from ai.backend.client.v2.domains.config import ConfigClient
 from ai.backend.client.v2.domains.container_registry import ContainerRegistryClient
-from ai.backend.client.v2.domains.deployment import DeploymentClient
+from ai.backend.client.v2.domains.deployment import DeploymentClient  # ty: ignore[deprecated]
 from ai.backend.client.v2.domains.domain import DomainClient
 from ai.backend.client.v2.domains.fair_share import FairShareClient
 from ai.backend.client.v2.domains.group import GroupClient
@@ -58,7 +58,7 @@ class TestBackendAIClientRegistry:
         assert isinstance(registry.operations, OperationsClient)
         assert isinstance(registry.rbac, RBACClient)
         assert isinstance(registry.container_registry, ContainerRegistryClient)
-        assert isinstance(registry.deployment, DeploymentClient)
+        assert isinstance(registry.deployment, DeploymentClient)  # ty: ignore[deprecated]
         assert isinstance(registry.domain, DomainClient)
         assert isinstance(registry.group, GroupClient)
         assert isinstance(registry.storage, StorageClient)

@@ -7,29 +7,30 @@ from decimal import Decimal
 
 import pytest
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.types import BinarySize, ResourceSlot
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_usage_history import (
+from ai.backend.manager.models.resource_usage_history.row import (
     DomainUsageBucketRow,
     KernelUsageRecordRow,
     ProjectUsageBucketRow,
     UserUsageBucketRow,
 )
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
@@ -38,7 +39,7 @@ from ai.backend.testutils.fixtures import DomainFixtureData
 @pytest.fixture
 async def database_with_usage_tables(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     """Set up tables required for resource usage history tests with automatic cleanup."""
     async with with_tables(
         database_connection,
@@ -67,7 +68,7 @@ async def database_with_usage_tables(
 @pytest.fixture
 async def domain_fixture(
     database_with_usage_tables: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[DomainFixtureData, None]:
+) -> AsyncGenerator[DomainFixtureData]:
     """Create DomainRow and return its name."""
     domain_id = DomainID(uuid.uuid4())
     name = "test-domain"
@@ -85,7 +86,7 @@ def resource_group_id() -> ResourceGroupID:
 async def resource_group(
     database_with_usage_tables: ExtendedAsyncSAEngine,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[str]:
     """Create ResourceGroupRow and return its name."""
     name = "default"
     async with database_with_usage_tables.begin_session() as db_sess:
@@ -109,7 +110,7 @@ async def resource_group(
 @pytest.fixture
 async def user_resource_policy(
     database_with_usage_tables: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[str]:
     """Create UserResourcePolicyRow and return its name."""
     name = "test-user-policy"
     async with database_with_usage_tables.begin_session() as db_sess:
@@ -128,7 +129,7 @@ async def user_resource_policy(
 @pytest.fixture
 async def project_resource_policy(
     database_with_usage_tables: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[str]:
     """Create ProjectResourcePolicyRow and return its name."""
     name = "test-project-policy"
     async with database_with_usage_tables.begin_session() as db_sess:
@@ -148,7 +149,7 @@ async def user_uuid(
     database_with_usage_tables: ExtendedAsyncSAEngine,
     domain_fixture: DomainFixtureData,
     user_resource_policy: str,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create UserRow and return its UUID."""
     user_id = uuid.uuid4()
     password_info = PasswordInfo(
@@ -177,7 +178,7 @@ async def project_id(
     database_with_usage_tables: ExtendedAsyncSAEngine,
     domain_fixture: DomainFixtureData,
     project_resource_policy: str,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create ProjectRow and return its ID."""
     group_id = uuid.uuid4()
     async with database_with_usage_tables.begin_session() as db_sess:
@@ -198,7 +199,7 @@ async def domain_usage_bucket_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create DomainUsageBucketRow and return its ID."""
     row = DomainUsageBucketRow(
         domain_name=domain_fixture.domain_name,
@@ -223,7 +224,7 @@ async def domain_usage_bucket_with_capacity_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create DomainUsageBucketRow with capacity snapshot and return its ID."""
     row = DomainUsageBucketRow(
         domain_name=domain_fixture.domain_name,
@@ -256,7 +257,7 @@ async def project_usage_bucket_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create ProjectUsageBucketRow and return its ID."""
     row = ProjectUsageBucketRow(
         project_id=project_id,
@@ -284,7 +285,7 @@ async def user_usage_bucket_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create UserUsageBucketRow and return its ID."""
     row = UserUsageBucketRow(
         user_uuid=user_uuid,
@@ -313,7 +314,7 @@ async def kernel_usage_record_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[tuple[uuid.UUID, uuid.UUID, uuid.UUID], None]:
+) -> AsyncGenerator[tuple[uuid.UUID, uuid.UUID, uuid.UUID]]:
     """Create KernelUsageRecordRow and return (record_id, kernel_id, session_id)."""
     kernel_id = uuid.uuid4()
     session_id = uuid.uuid4()
@@ -346,7 +347,7 @@ async def kernel_usage_record_with_usage_id(
     domain_fixture: DomainFixtureData,
     resource_group: str,
     resource_group_id: ResourceGroupID,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     """Create KernelUsageRecordRow with resource usage and return its ID."""
     row = KernelUsageRecordRow(
         kernel_id=uuid.uuid4(),

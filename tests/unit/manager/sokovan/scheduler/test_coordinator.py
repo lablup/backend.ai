@@ -12,14 +12,17 @@ Test Scenarios:
 
 from __future__ import annotations
 
+import logging
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from dateutil.tz import tzutc
 
+from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
 from ai.backend.common.types import AccessKey, KernelId, SessionId
 from ai.backend.manager.data.kernel.types import KernelStatus
@@ -37,15 +40,18 @@ from ai.backend.manager.sokovan.scheduler.coordinator import (
     HookExecutionResult,
     ScheduleCoordinator,
 )
-from ai.backend.manager.sokovan.scheduler.post_processors import PostProcessorContext
-from ai.backend.manager.sokovan.scheduler.recorder import SessionRecorderContext
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import PostTransitionHookRegistry
+from ai.backend.manager.sokovan.scheduler.post_processors.base import PostProcessorContext
+from ai.backend.manager.sokovan.scheduler.recorder.context import SessionRecorderContext
 from ai.backend.manager.sokovan.scheduler.results import (
     KernelExecutionResult,
     KernelTransitionInfo,
     SessionExecutionResult,
     SessionTransitionInfo,
 )
+from ai.backend.manager.sokovan.scheduler.types import ScheduleType
 from ai.backend.manager.views.sokovan.lifecycle import LastPhase
+from ai.backend.manager.views.sokovan.session import SessionStatusTransition
 
 # =============================================================================
 # Test Fixtures
@@ -161,7 +167,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -196,7 +202,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -227,7 +233,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -257,7 +263,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -287,7 +293,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -335,7 +341,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure_1, failure_2, failure_3],
             sessions=[session_1, session_2, session_3],
             current_time=datetime.now(tzutc()),
@@ -351,7 +357,7 @@ class TestScheduleCoordinatorFailureClassification:
         """SC-CO-006: Empty failures list returns empty result."""
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[],
             sessions=[],
             current_time=datetime.now(tzutc()),
@@ -370,7 +376,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[],  # Empty - no matching session
             current_time=datetime.now(tzutc()),
@@ -408,7 +414,7 @@ class TestScheduleCoordinatorFailureClassification:
 
         # Act
         result = ScheduleCoordinator._classify_failures(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             failures=[failure],
             sessions=[session],
             current_time=datetime.now(tzutc()),
@@ -452,7 +458,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -479,7 +485,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -502,7 +508,7 @@ class TestScheduleCoordinatorPhaseHistory:
         )
 
         ScheduleCoordinator._populate_phase_history(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             sessions=[session],
             history_map={session_id: history},
             handler_name=_TEST_HANDLER_NAME,
@@ -599,7 +605,7 @@ class TestScheduleCoordinatorHookExecution:
         """
         # Arrange
         mock_coordinator._hook_registry.get_hook.return_value = None
-        self._setup_execute_single_hook(mock_coordinator, None)  # type: ignore[arg-type]
+        self._setup_execute_single_hook(mock_coordinator, None)  # ty: ignore[invalid-argument-type]
 
         session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
         sessions = [session_info]
@@ -738,6 +744,7 @@ class TestScheduleCoordinatorStatusTransition:
         coordinator._repository = AsyncMock()
         coordinator._kernel_state_engine = AsyncMock()
         coordinator._event_producer = AsyncMock()
+        coordinator._post_transition_hooks = PostTransitionHookRegistry()
         return coordinator
 
     async def test_success_transition_applied(
@@ -996,7 +1003,7 @@ class TestScheduleCoordinatorStatusTransition:
             kernel=KernelStatus.PENDING,
         )
 
-        mock_coordinator._repository.update_with_history = AsyncMock(return_value=1)
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[])
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
 
         # Act
@@ -1008,6 +1015,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.NEED_RETRY,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -1030,7 +1038,7 @@ class TestScheduleCoordinatorStatusTransition:
             kernel=KernelStatus.SCHEDULED,
         )
 
-        mock_coordinator._repository.update_with_history = AsyncMock(return_value=1)
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[])
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
 
         # Act
@@ -1042,6 +1050,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.SUCCESS,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -1066,10 +1075,12 @@ class TestScheduleCoordinatorStatusTransition:
 
         captured_updater = None
 
-        async def capture_update_with_history(updater: Any, histories: Any) -> int:
+        async def capture_update_with_history(
+            updater: Any, histories: Any
+        ) -> list[SessionStatusTransition]:
             nonlocal captured_updater
             captured_updater = updater
-            return 1
+            return []
 
         mock_coordinator._repository.update_with_history = capture_update_with_history
         mock_coordinator._apply_kernel_pending_resets = AsyncMock()
@@ -1083,6 +1094,7 @@ class TestScheduleCoordinatorStatusTransition:
             scheduling_result=SchedulingResult.SUCCESS,
             records={},
             status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
         )
 
         # Assert
@@ -1091,6 +1103,214 @@ class TestScheduleCoordinatorStatusTransition:
         built = captured_updater.build_values()
         assert "status_info" in built
         assert built["status_info"] is None
+
+    async def test_apply_transition_moves_only_sessions_in_from_statuses(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """The update is a compare-and-set on the statuses the sessions were read in."""
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[])
+
+        await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[session_info],
+            transition=TransitionStatus(session=SessionStatus.PENDING, kernel=None),
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.DEPRIORITIZING],
+        )
+
+        call = mock_coordinator._repository.update_with_history.await_args
+        assert call is not None
+        updater = call.args[0]
+        assert isinstance(updater, SessionStatusBatchUpdater)
+        assert list(updater.from_statuses) == [SessionStatus.DEPRIORITIZING]
+
+    async def test_handle_result_applies_transitions_from_handler_target_statuses(
+        self,
+        mock_coordinator: MagicMock,
+        status_transitions_with_all_outcomes: StatusTransitions,
+    ) -> None:
+        """Every outcome of a handler moves only sessions still in its target statuses."""
+        mock_handler = MagicMock()
+        mock_handler.name.return_value = "test_handler"
+        mock_handler.status_transitions.return_value = status_transitions_with_all_outcomes
+        mock_handler.target_statuses.return_value = [SessionStatus.PENDING]
+        success = _create_session_transition_info(session_id=SessionId(uuid4()))
+        failure = _create_session_transition_info(session_id=SessionId(uuid4()))
+        result = SessionExecutionResult(successes=[success], failures=[failure], skipped=[])
+        mock_coordinator._classify_failures = MagicMock(
+            return_value=FailureClassificationResult(give_up=[failure], expired=[], need_retry=[])
+        )
+        mock_coordinator._apply_transition = AsyncMock(return_value=[])
+        mock_coordinator._broadcast_transition_events = AsyncMock()
+
+        await ScheduleCoordinator._handle_result(
+            mock_coordinator,
+            handler=mock_handler,
+            result=result,
+            records={},
+            sessions=[_create_session_with_kernels(session_id=success.session_id)],
+        )
+
+        calls = mock_coordinator._apply_transition.await_args_list
+        assert len(calls) == 2
+        assert all(c.kwargs["from_statuses"] == [SessionStatus.PENDING] for c in calls)
+
+    async def test_apply_transition_returns_only_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """A session the update skipped (cancelled meanwhile) is not returned."""
+        moved = _create_session_transition_info(session_id=SessionId(uuid4()))
+        skipped = _create_session_transition_info(session_id=SessionId(uuid4()))
+        transition = TransitionStatus(session=SessionStatus.PENDING, kernel=None)
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[
+                SessionStatusTransition(
+                    session_id=moved.session_id,
+                    from_status=SessionStatus.DEPRIORITIZING,
+                    to_status=SessionStatus.PENDING,
+                )
+            ]
+        )
+
+        result = await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="deprioritize-sessions",
+            session_infos=[moved, skipped],
+            transition=transition,
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
+        )
+
+        assert result == [moved]
+
+    async def test_success_events_broadcast_only_for_moved_sessions(
+        self,
+        mock_coordinator: MagicMock,
+        status_transitions_with_all_outcomes: StatusTransitions,
+    ) -> None:
+        """Events go out only for the sessions the transition actually moved."""
+        mock_handler = MagicMock()
+        mock_handler.name.return_value = "test_handler"
+        mock_handler.status_transitions.return_value = status_transitions_with_all_outcomes
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        result = SessionExecutionResult(successes=[session_info], failures=[], skipped=[])
+        mock_coordinator._apply_transition = AsyncMock(return_value=[])
+        mock_coordinator._broadcast_transition_events = AsyncMock()
+
+        await ScheduleCoordinator._handle_result(
+            mock_coordinator,
+            handler=mock_handler,
+            result=result,
+            records={},
+            sessions=[_create_session_with_kernels(session_id=session_info.session_id)],
+        )
+
+        mock_coordinator._broadcast_transition_events.assert_awaited_once_with(
+            [], SessionStatus.SCHEDULED
+        )
+
+    async def test_post_transition_hooks_receive_changed_transitions(
+        self,
+        mock_coordinator: MagicMock,
+        recording_post_transition_hook: AsyncMock,
+    ) -> None:
+        """Post-transition hooks get only the transitions whose status actually changed.
+
+        Given: The repository updated two sessions, one of which was already RUNNING
+        When: Apply transition is called
+        Then: An all-transition hook is called once with the changed transition only
+        """
+        # Arrange
+        changed_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        unchanged_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        changed = SessionStatusTransition(
+            session_id=changed_info.session_id,
+            from_status=SessionStatus.CREATING,
+            to_status=SessionStatus.RUNNING,
+        )
+        unchanged = SessionStatusTransition(
+            session_id=unchanged_info.session_id,
+            from_status=SessionStatus.RUNNING,
+            to_status=SessionStatus.RUNNING,
+        )
+        transition = TransitionStatus(session=SessionStatus.RUNNING, kernel=None)
+        mock_coordinator._post_transition_hooks.register_for_all_transitions(
+            recording_post_transition_hook
+        )
+        mock_coordinator._repository.update_with_history = AsyncMock(
+            return_value=[changed, unchanged]
+        )
+
+        # Act
+        await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="test_handler",
+            session_infos=[changed_info, unchanged_info],
+            transition=transition,
+            scheduling_result=SchedulingResult.SUCCESS,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
+        )
+
+        # Assert
+        recording_post_transition_hook.on_transitioned.assert_awaited_once_with([changed])
+
+    async def test_failing_post_transition_hook_does_not_affect_transition(
+        self,
+        mock_coordinator: MagicMock,
+        failing_post_transition_hook: AsyncMock,
+        recording_post_transition_hook: AsyncMock,
+    ) -> None:
+        """A failing post-transition hook leaves the transition and other hooks unaffected.
+
+        Given: A failing hook and a recording hook, a PENDING transition with kernel reset
+        When: Apply transition is called
+        Then: It returns normally, kernels are reset and the other hook is called
+        """
+        # Arrange
+        session_info = _create_session_transition_info(session_id=SessionId(uuid4()))
+        committed = SessionStatusTransition(
+            session_id=session_info.session_id,
+            from_status=SessionStatus.PREPARING,
+            to_status=SessionStatus.PENDING,
+        )
+        transition = TransitionStatus(
+            session=SessionStatus.PENDING,
+            kernel=KernelStatus.PENDING,
+        )
+        mock_coordinator._post_transition_hooks.register_for_all_transitions(
+            failing_post_transition_hook
+        )
+        mock_coordinator._post_transition_hooks.register_for_all_transitions(
+            recording_post_transition_hook
+        )
+        mock_coordinator._repository.update_with_history = AsyncMock(return_value=[committed])
+        mock_coordinator._apply_kernel_pending_resets = AsyncMock()
+
+        # Act
+        await ScheduleCoordinator._apply_transition(
+            mock_coordinator,
+            handler_name="test_handler",
+            session_infos=[session_info],
+            transition=transition,
+            scheduling_result=SchedulingResult.NEED_RETRY,
+            records={},
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=[SessionStatus.PENDING],
+        )
+
+        # Assert
+        mock_coordinator._apply_kernel_pending_resets.assert_awaited_once()
+        recording_post_transition_hook.on_transitioned.assert_awaited_once_with([committed])
 
 
 # =============================================================================
@@ -1261,6 +1481,7 @@ class TestScheduleCoordinatorPostProcessors:
             successes=[
                 KernelTransitionInfo(
                     kernel_id=KernelId(uuid4()),
+                    session_id=SessionId(uuid4()),
                     from_status=KernelStatus.RUNNING,
                 )
             ],
@@ -1298,7 +1519,7 @@ class TestScheduleCoordinatorPostProcessors:
 
         # Act
         target_statuses = ScheduleCoordinator._collect_target_statuses(
-            None,  # type: ignore[arg-type]
+            None,  # ty: ignore[invalid-argument-type]
             transitions=status_transitions_with_all_outcomes,
             successes=successes,
             classified=classified,
@@ -1372,6 +1593,108 @@ class TestScheduleCoordinatorPromotionRecordOrdering:
         # Assert: records passed to _apply_transition include the sub-step recorded
         # during hook execution, proving the build happened after hooks ran.
         records = mock_coordinator._apply_transition.await_args.args[4]
+        assert (
+            mock_coordinator._apply_transition.await_args.kwargs["from_statuses"]
+            == promotion_spec.target_statuses
+        )
         (finalize,) = records[session_id].phases
         assert finalize.name == "finalize_start"
         assert [step.name for step in finalize.steps] == ["trigger_batch_execution"]
+
+
+# =============================================================================
+# TestScheduleCoordinatorFaultLogging
+# =============================================================================
+
+
+class TestScheduleCoordinatorFaultLogging:
+    """Server faults are logged once at error, with the scope fields and the traceback."""
+
+    @pytest.fixture
+    def resource_group_id(self) -> ResourceGroupID:
+        return ResourceGroupID(uuid4())
+
+    @pytest.fixture
+    def repository(self, resource_group_id: ResourceGroupID) -> AsyncMock:
+        repository = AsyncMock()
+        repository.get_all_resource_groups.return_value = [resource_group_id]
+        return repository
+
+    @pytest.fixture
+    def coordinator(self, repository: AsyncMock) -> ScheduleCoordinator:
+        coordinator = ScheduleCoordinator.__new__(ScheduleCoordinator)
+        coordinator._repository = repository
+        coordinator._operation_metrics = MagicMock()
+        coordinator._operation_metrics.measure_operation.return_value = nullcontext()
+        coordinator._post_processors = []
+        return coordinator
+
+    @pytest.fixture
+    def handler(self) -> MagicMock:
+        handler = MagicMock()
+        handler.name.return_value = _TEST_HANDLER_NAME
+        handler.lock_id = None
+        return handler
+
+    def _error_records(self, caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+        return [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+    async def test_resource_group_failure_logged_with_scope(
+        self,
+        coordinator: ScheduleCoordinator,
+        handler: MagicMock,
+        resource_group_id: ResourceGroupID,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        error = RuntimeError("resource group processing broke")
+        with patch.object(coordinator, "_process_resource_group", AsyncMock(side_effect=error)):
+            await coordinator._process_lifecycle_handler_schedule(ScheduleType.SCHEDULE, handler)
+
+        (record,) = self._error_records(caplog)
+        assert record.__dict__["log_tag_resource_group_id"] == str(resource_group_id)
+        assert record.__dict__["log_tag_schedule_type"] == ScheduleType.SCHEDULE.value
+        assert record.__dict__["log_tag_handler_name"] == _TEST_HANDLER_NAME
+        assert record.exc_info
+        assert record.exc_info[1] is error
+
+    async def test_post_processor_failure_logged_with_scope(
+        self,
+        coordinator: ScheduleCoordinator,
+        handler: MagicMock,
+        resource_group_id: ResourceGroupID,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        error = RuntimeError("post-processor broke")
+        failing_post_processor = AsyncMock()
+        failing_post_processor.execute.side_effect = error
+        coordinator._post_processors = [failing_post_processor]
+
+        async def process_resource_group(*_: Any) -> None:
+            await coordinator._run_post_processors(
+                SessionExecutionResult(successes=[_create_session_transition_info()]),
+                {SessionStatus.SCHEDULED},
+            )
+
+        with patch.object(coordinator, "_process_resource_group", process_resource_group):
+            await coordinator._process_lifecycle_handler_schedule(ScheduleType.SCHEDULE, handler)
+
+        (record,) = self._error_records(caplog)
+        assert record.__dict__["log_tag_handler_name"] == _TEST_HANDLER_NAME
+        assert record.__dict__["log_tag_resource_group_id"] == str(resource_group_id)
+        assert record.exc_info
+        assert record.exc_info[1] is error
+
+    async def test_schedule_failure_propagates_without_log(
+        self,
+        coordinator: ScheduleCoordinator,
+        handler: MagicMock,
+        repository: AsyncMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The event dispatcher logs what propagates, so the coordinator does not."""
+        repository.get_all_resource_groups.side_effect = RuntimeError("db down")
+
+        with pytest.raises(RuntimeError):
+            await coordinator._process_lifecycle_handler_schedule(ScheduleType.SCHEDULE, handler)
+
+        assert self._error_records(caplog) == []

@@ -25,7 +25,7 @@ class V2EntityShareClient(BaseDomainClient):
         """Offer one entity to one address."""
         return await self._client.typed_request(
             "POST",
-            f"{_PATH}/",
+            _PATH,
             request=request,
             response_model=EntitySharePayload,
         )

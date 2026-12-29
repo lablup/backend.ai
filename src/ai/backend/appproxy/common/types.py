@@ -19,7 +19,23 @@ from aiohttp import web
 from pydantic import AliasChoices, AnyUrl, BaseModel, ConfigDict, Field
 
 from ai.backend.appproxy.common.client_ip import ClientIPValidator
-from ai.backend.common.types import BackendAISchema, ModelServiceStatus, RuntimeVariant
+from ai.backend.appproxy.common.defs import (
+    WORKER_HOSTNAME_LABEL,
+    WORKER_TLS_LISTEN_LABEL,
+    WORKER_WILDCARD_DOMAIN_LABEL,
+)
+from ai.backend.appproxy.common.errors.service import WorkerFrontendLabelsInvalid
+from ai.backend.common.data.entity.deployment import DeploymentID
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
+from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.exception import BackendAIError
+from ai.backend.common.types import (
+    BackendAISchema,
+    ModelServiceStatus,
+    RuntimeVariant,
+    SchemaValidationFailureInfo,
+)
 
 # FIXME: merge majority of common definitions to ai.backend.common when ready
 
@@ -33,6 +49,11 @@ class FrontendServerMode(enum.StrEnum):
     WILDCARD_DOMAIN = "wildcard"
     PORT = "port"
     TRAEFIK = "traefik"
+
+
+class IngressDeliveryMode(enum.StrEnum):
+    API = "api"
+    REDIS = "redis"
 
 
 class ProxyProtocol(enum.StrEnum):
@@ -85,6 +106,23 @@ type AppCreator = Callable[
     [CORSOptions],
     tuple[web.Application, Iterable[WebMiddleware]],
 ]
+
+
+class WorkerFrontend(BackendAISchema):
+    """Parsed from the labels a worker registers to service discovery."""
+
+    model_config = ConfigDict(frozen=True, validate_by_name=True)
+
+    hostname: str = Field(alias=WORKER_HOSTNAME_LABEL)
+    wildcard_domain: str | None = Field(default=None, alias=WORKER_WILDCARD_DOMAIN_LABEL)
+    tls_listen: bool = Field(alias=WORKER_TLS_LISTEN_LABEL)
+
+    @override
+    @classmethod
+    def build_validation_error(cls, info: SchemaValidationFailureInfo) -> BackendAIError:
+        return WorkerFrontendLabelsInvalid(
+            extra_msg=info.summary, extra_data={"errors": info.errors}
+        )
 
 
 class RouteInfo(BackendAISchema):
@@ -250,32 +288,21 @@ class SerializableCircuit(BackendAISchema):
         return ClientIPValidator(self.allowed_client_ips)
 
 
-class SerializableToken(BackendAISchema):
-    login_session_token: str | None
-    kernel_host: str
-    kernel_port: int
-    session_id: UUID
-    user_uuid: UUID
-    group_id: UUID
-    access_key: str
-    domain_name: str
-
-
 class SessionConfig(BackendAISchema):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: Annotated[UUID | None, Field(default=None)]
-    user_uuid: UUID
+    id: Annotated[SessionID | None, Field(default=None)]
+    user_uuid: UserID
     # Renamed from ``group_id`` to ``project_id`` to align with v2 naming.
     # ``group_id`` is accepted as a validation alias so older Manager peers
     # that still send the legacy key continue to work on the wire.
-    project_id: UUID = Field(validation_alias=AliasChoices("project_id", "group_id"))
+    project_id: ProjectID = Field(validation_alias=AliasChoices("project_id", "group_id"))
     access_key: Annotated[str | None, Field(default=None)]
     domain_name: str
 
 
 class EndpointConfig(BackendAISchema):
-    id: UUID
+    id: DeploymentID
     runtime_variant: Annotated[RuntimeVariant | None, Field(default=None)]
     existing_url: AnyUrl | None
 

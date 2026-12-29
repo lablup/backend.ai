@@ -8,24 +8,17 @@ from typing import (
 )
 
 import aiodocker
+import trafaret as t
 from aiodocker import Docker
-
-from ai.backend.accelerator.tenstorrent import __version__
-from ai.backend.accelerator.tenstorrent.utils import resolve_pci_sysfs_path
-
-from .types import TTn300Device
-
-try:
-    from ai.backend.agent.resources import get_resource_spec_from_container  # type: ignore
-except ImportError:
-    from ai.backend.agent.docker.resources import get_resource_spec_from_container
-
 from tt_smi.tt_smi_backend import TTSMIBackend
 from tt_tools_common.utils_common.tools_utils import (
     PciChip,
     detect_chips_with_callback,
 )
 
+from ai.backend.accelerator.tenstorrent import __version__
+from ai.backend.accelerator.tenstorrent.utils import resolve_pci_sysfs_path
+from ai.backend.agent.docker.resources import get_resource_spec_from_container
 from ai.backend.agent.resources import (
     AbstractAllocMap,
     AbstractComputePlugin,
@@ -51,12 +44,14 @@ from ai.backend.common.types import (
     SlotName,
     SlotTypes,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
+
+from .types import TTn300Device
 
 PREFIX = "tt-n300"
 VALID_CARD_TYPE = "n300"
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))  # type: ignore
+log = StructuredLogger(logging.getLogger(__spec__.name))
 
 
 class TTn300Plugin(AbstractComputePlugin):
@@ -70,11 +65,13 @@ class TTn300Plugin(AbstractComputePlugin):
     enabled: bool = True
 
     _all_devices: list[TTn300Device] | None
+    _host_ipc: bool
 
     _tt_devices: list[PciChip]
     _tt_backend: TTSMIBackend
 
     async def init(self, context: Any = None) -> None:
+        self._host_ipc = t.ToBool().check(self.plugin_config.get("host_ipc", True))
         self._all_devices = None
 
         raw_device_mask = self.plugin_config.get("device_mask")
@@ -85,10 +82,12 @@ class TTn300Plugin(AbstractComputePlugin):
 
         try:
             detected_devices = await self.list_devices()
-            log.info("detected devices:\n" + pformat(detected_devices))
-            log.info("Tenstorrent acceleration is enabled.")
+            log.debug("detected devices:\n{}", pformat(detected_devices))
+            log.info(
+                "accelerator enabled", plugin_name=self.key, device_count=len(detected_devices)
+            )
         except ImportError:
-            log.warning("could not find Tenstorrent devices with VID 1eff.")
+            log.warning("accelerator disabled: no devices found", plugin_name=self.key)
             self.enabled = False
 
     async def list_devices(self) -> list[TTn300Device]:
@@ -110,7 +109,7 @@ class TTn300Plugin(AbstractComputePlugin):
             # right board should report 'N/A' instead of valid PCI bus ID
             if device_info["board_type"] not in VALID_CARD_TYPE or device_info["bus_id"] == "N/A":
                 continue
-            log.debug("Config: {}", device_info)
+            log.debug("device info: {}", device_info)
             pci_idx, bus, _dev_fn = device_info["bus_id"].split(":", maxsplit=3)
 
             pci_base_path = resolve_pci_sysfs_path(f"{pci_idx}:{bus}")
@@ -119,8 +118,7 @@ class TTn300Plugin(AbstractComputePlugin):
 
             numa_node_idx_path = Path(pci_base_path) / "device" / "numa_node"
             numa_node_idx = int(numa_node_idx_path.read_text())
-            if numa_node_idx < 0:
-                numa_node_idx = 0
+            numa_node_idx = max(numa_node_idx, 0)
 
             device = TTn300Device(
                 model_name="Tenstorrent n300",
@@ -142,7 +140,7 @@ class TTn300Plugin(AbstractComputePlugin):
 
     async def available_slots(self) -> Mapping[SlotName, Decimal]:
         devices = await self.list_devices()
-        log.debug("available devices: {}", Decimal(len(devices)))
+        log.debug("available devices: {}", len(devices))
         return {
             self.slot_types[0][0]: Decimal(len(devices)),
         }
@@ -277,7 +275,7 @@ class TTn300Plugin(AbstractComputePlugin):
         return {
             "HostConfig": {
                 "CapAdd": ["IPC_LOCK"],
-                "IpcMode": "host",
+                **({"IpcMode": "host"} if self._host_ipc else {}),
                 "Ulimits": [
                     {
                         "Name": "memlock",

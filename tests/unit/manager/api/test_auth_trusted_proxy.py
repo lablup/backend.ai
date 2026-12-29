@@ -168,7 +168,7 @@ async def test_forwarded_url_is_honored_without_trusted_proxies_configured() -> 
 async def test_deprecation_warning_is_logged_once_without_trusted_proxies(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level("WARNING", logger=auth_module.__spec__.name):
+    with caplog.at_level("WARNING", logger=auth_module.__spec__.name):  # ty: ignore[missing-union-attribute]
         for _ in range(2):
             await sign_request(
                 SIGN_METHOD,
@@ -185,7 +185,7 @@ async def test_deprecation_warning_is_logged_once_without_trusted_proxies(
 async def test_no_warning_when_forwarded_url_is_absent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with caplog.at_level("WARNING", logger=auth_module.__spec__.name):
+    with caplog.at_level("WARNING", logger=auth_module.__spec__.name):  # ty: ignore[missing-union-attribute]
         await sign_request(SIGN_METHOD, _make_request(trusted_proxies=[]), SECRET_KEY)
 
     assert not [

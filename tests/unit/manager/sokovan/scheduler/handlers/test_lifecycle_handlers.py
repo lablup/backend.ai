@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
+from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.check_precondition import (
     CheckPreconditionLifecycleHandler,
 )
@@ -31,13 +34,19 @@ from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.start_sessions impo
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.terminate_sessions import (
     TerminateSessionsLifecycleHandler,
 )
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult, SchedulingSkip
+from ai.backend.manager.sokovan.scheduler.results import (
+    ScheduleResult,
+    SchedulingSkip,
+    SessionStartFailure,
+    SessionStartResult,
+)
 from ai.backend.manager.views.sokovan.allocation import SchedulingFailure
 from ai.backend.manager.views.sokovan.lifecycle import (
     SessionsForPullWithImages,
     SessionsForStartWithImages,
     SessionWithKernels,
 )
+from ai.backend.manager.views.sokovan.scheduling import SchedulingData
 from ai.backend.manager.views.sokovan.session import (
     TerminatingSessionData,
 )
@@ -67,11 +76,16 @@ class TestScheduleSessionsLifecycleHandler:
             scheduling_controller=AsyncMock(),
         )
 
+    @pytest.fixture
+    def scheduling_data_without_workloads(self) -> SchedulingData:
+        return SchedulingData(resource_group=MagicMock(), workloads=[], system_snapshot=MagicMock())
+
     async def test_all_sessions_scheduled_successfully(
         self,
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
         schedule_result_success_factory: Callable[..., ScheduleResult],
     ) -> None:
@@ -82,7 +96,7 @@ class TestScheduleSessionsLifecycleHandler:
         Then: All sessions appear in result.successes with reason
         """
         # Arrange
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = schedule_result_success_factory(
             pending_sessions_multiple
         )
@@ -105,6 +119,7 @@ class TestScheduleSessionsLifecycleHandler:
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
     ) -> None:
         """SC-SS-002: Partial scheduling - some sessions skipped.
@@ -115,7 +130,7 @@ class TestScheduleSessionsLifecycleHandler:
         """
         # Arrange - Only first session is scheduled
         first_session = pending_sessions_multiple[0]
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = ScheduleResult(
             scheduled_session_ids=[first_session.session_info.identity.id],
             scheduling_failures=[],
@@ -141,6 +156,7 @@ class TestScheduleSessionsLifecycleHandler:
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
     ) -> None:
         """SC-SS-003: Non-attempted sessions are marked as skipped (not failures).
@@ -151,7 +167,7 @@ class TestScheduleSessionsLifecycleHandler:
         Then: All sessions appear in result.skipped with reason
         """
         # Arrange - No sessions scheduled, no failures reported
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = ScheduleResult(
             scheduled_session_ids=[],
             scheduling_failures=[],
@@ -176,6 +192,7 @@ class TestScheduleSessionsLifecycleHandler:
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
     ) -> None:
         """SC-SS-006: Sessions reported as scheduling failures appear in result.failures.
@@ -186,7 +203,7 @@ class TestScheduleSessionsLifecycleHandler:
         Then: All sessions appear in result.failures with reason from the failure msg
         """
         # Arrange - All sessions fail scheduling
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = ScheduleResult(
             scheduled_session_ids=[],
             scheduling_failures=[
@@ -215,6 +232,7 @@ class TestScheduleSessionsLifecycleHandler:
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
     ) -> None:
         """SC-SS-007: Scheduled, failed, and non-attempted sessions are categorized.
@@ -226,7 +244,7 @@ class TestScheduleSessionsLifecycleHandler:
         """
         # Arrange
         scheduled_session, failed_session, *rest = pending_sessions_multiple
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = ScheduleResult(
             scheduled_session_ids=[scheduled_session.session_info.identity.id],
             scheduling_failures=[
@@ -259,6 +277,7 @@ class TestScheduleSessionsLifecycleHandler:
         handler: ScheduleSessionsLifecycleHandler,
         mock_provisioner: AsyncMock,
         mock_repository: AsyncMock,
+        scheduling_data_without_workloads: SchedulingData,
         pending_sessions_multiple: list[SessionWithKernels],
     ) -> None:
         """SC-SS-008: Sessions left unattempted behind a blocked one are skipped.
@@ -271,7 +290,7 @@ class TestScheduleSessionsLifecycleHandler:
         """
         # Arrange
         blocked_session, *rest = pending_sessions_multiple
-        mock_repository.get_scheduling_data.return_value = MagicMock()
+        mock_repository.get_scheduling_data.return_value = scheduling_data_without_workloads
         mock_provisioner.schedule_resource_group.return_value = ScheduleResult(
             scheduled_session_ids=[],
             scheduling_failures=[
@@ -357,6 +376,36 @@ class TestScheduleSessionsLifecycleHandler:
 
         # Verify provisioner was not called
         mock_provisioner.schedule_resource_group.assert_not_awaited()
+
+    async def test_a_session_enqueued_after_the_coordinators_query_waits_for_the_next_cycle(
+        self,
+        handler: ScheduleSessionsLifecycleHandler,
+        mock_provisioner: AsyncMock,
+        mock_repository: AsyncMock,
+        pending_sessions_multiple: list[SessionWithKernels],
+        schedule_result_success_factory: Callable[..., ScheduleResult],
+    ) -> None:
+        handed_workloads = [
+            MagicMock(meta=MagicMock(session_id=session.session_info.identity.id))
+            for session in pending_sessions_multiple
+        ]
+        late_workload = MagicMock(meta=MagicMock(session_id=SessionId(uuid.uuid4())))
+        mock_repository.get_scheduling_data.return_value = SchedulingData(
+            resource_group=MagicMock(),
+            workloads=[*handed_workloads, late_workload],
+            system_snapshot=MagicMock(),
+        )
+        mock_provisioner.schedule_resource_group.return_value = schedule_result_success_factory(
+            pending_sessions_multiple
+        )
+
+        result = await handler.execute(ResourceGroupID(uuid.uuid4()), pending_sessions_multiple)
+
+        (scheduling_data,) = mock_provisioner.schedule_resource_group.await_args.args
+        assert scheduling_data.workloads == handed_workloads
+        assert {s.session_id for s in result.successes} == {
+            session.session_info.identity.id for session in pending_sessions_multiple
+        }
 
 
 # =============================================================================
@@ -572,11 +621,28 @@ class TestCheckPreconditionLifecycleHandler:
 # =============================================================================
 
 
+@dataclass(frozen=True)
+class _StartErrorCase:
+    start_error: BaseException
+    expected_message: str
+    expected_error_code: str | None
+
+
+@dataclass(frozen=True)
+class _StartWithEachOutcome:
+    sessions: list[SessionWithKernels]
+    started_session_id: SessionId
+    failed_session_id: SessionId
+    unattempted_session_id: SessionId
+    expected_message: str
+    expected_error_code: str | None
+
+
 class TestStartSessionsLifecycleHandler:
     """Tests for StartSessionsLifecycleHandler.
 
-    Verifies the handler correctly starts sessions via launcher
-    and marks all sessions as successful.
+    Verifies the handler starts sessions via launcher and reports each session
+    by its start outcome: started, failed, or not attempted.
     """
 
     @pytest.fixture
@@ -590,6 +656,76 @@ class TestStartSessionsLifecycleHandler:
             launcher=mock_launcher,
             repository=mock_repository,
         )
+
+    @pytest.fixture
+    def start_with_each_outcome(
+        self,
+        request: pytest.FixtureRequest,
+        mock_launcher: AsyncMock,
+        mock_repository: AsyncMock,
+        prepared_session: SessionWithKernels,
+        prepared_sessions_multiple: list[SessionWithKernels],
+        sessions_for_start_factory: Callable[..., SessionsForStartWithImages],
+    ) -> _StartWithEachOutcome:
+        case: _StartErrorCase = request.param
+        started_session, failed_session = prepared_sessions_multiple
+        sessions = [started_session, failed_session, prepared_session]
+        started_session_id = started_session.session_info.identity.id
+        failed_session_id = failed_session.session_info.identity.id
+        mock_repository.search_sessions_with_kernels_and_user.return_value = (
+            sessions_for_start_factory([started_session, failed_session])
+        )
+        mock_launcher.start_sessions_for_handler = AsyncMock(
+            return_value=SessionStartResult(
+                started_session_ids=[started_session_id],
+                failures=[
+                    SessionStartFailure(session_id=failed_session_id, error=case.start_error)
+                ],
+            )
+        )
+        return _StartWithEachOutcome(
+            sessions=sessions,
+            started_session_id=started_session_id,
+            failed_session_id=failed_session_id,
+            unattempted_session_id=prepared_session.session_info.identity.id,
+            expected_message=case.expected_message,
+            expected_error_code=case.expected_error_code,
+        )
+
+    @pytest.mark.parametrize(
+        "start_with_each_outcome",
+        [
+            _StartErrorCase(
+                start_error=KernelCreationFailedOnAgents("agent-1: AgentConnectionUnavailable"),
+                expected_message=(
+                    "Kernel creation failed on agents. (agent-1: AgentConnectionUnavailable)"
+                ),
+                expected_error_code=str(KernelCreationFailedOnAgents().error_code()),
+            ),
+            _StartErrorCase(
+                start_error=ValueError("Session has no kernels"),
+                expected_message="Session has no kernels",
+                expected_error_code=None,
+            ),
+        ],
+        indirect=True,
+        ids=lambda case: type(case.start_error).__name__,
+    )
+    async def test_reports_each_session_by_its_start_outcome(
+        self,
+        handler: StartSessionsLifecycleHandler,
+        start_with_each_outcome: _StartWithEachOutcome,
+    ) -> None:
+        situation = start_with_each_outcome
+
+        result = await handler.execute(ResourceGroupID(uuid.uuid4()), situation.sessions)
+
+        assert [s.session_id for s in result.successes] == [situation.started_session_id]
+        (failure,) = result.failures
+        assert failure.session_id == situation.failed_session_id
+        assert failure.message == situation.expected_message
+        assert failure.error_code == situation.expected_error_code
+        assert [s.session_id for s in result.skipped] == [situation.unattempted_session_id]
 
     async def test_all_sessions_started_successfully(
         self,

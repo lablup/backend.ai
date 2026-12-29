@@ -10,12 +10,13 @@ from ai.backend.common.data.entity.notification import (
     NotificationChannelID,
     NotificationRuleID,
 )
-from ai.backend.common.data.notification import WebhookSpec
+from ai.backend.common.data.notification import NotificationChannelType, WebhookSpec
 from ai.backend.common.data.notification.types import EmailSpec
 from ai.backend.manager.data.notification.types import (
     NotificationChannelData,
     NotificationRuleData,
 )
+from ai.backend.manager.errors.notification import InvalidNotificationSpec
 from ai.backend.manager.models.notification.row import (
     NotificationChannelRow,
     NotificationRuleRow,
@@ -24,13 +25,21 @@ from ai.backend.manager.models.notification.searchable_fields import (
     NotificationChannelSearchableFields,
     NotificationRuleSearchableFields,
 )
-from ai.backend.manager.models.specs.types import IntegrityErrorCheck
-from ai.backend.manager.models.specs.updater import DataUpdater
+from ai.backend.manager.models.specs.types import GuardCheck, IntegrityErrorCheck
+from ai.backend.manager.models.specs.updater import DataUpdater, GuardedDataUpdater
 from ai.backend.manager.types import OptionalState, TriState
 
 
+def channel_type_of(spec: WebhookSpec | EmailSpec) -> NotificationChannelType:
+    if isinstance(spec, WebhookSpec):
+        return NotificationChannelType.WEBHOOK
+    return NotificationChannelType.EMAIL
+
+
 @dataclass
-class NotificationChannelUpdater(DataUpdater[NotificationChannelRow, NotificationChannelData]):
+class NotificationChannelUpdater(
+    GuardedDataUpdater[NotificationChannelRow, NotificationChannelData]
+):
     channel_id: NotificationChannelID
     """UpdaterSpec for notification channel updates."""
 
@@ -53,6 +62,23 @@ class NotificationChannelUpdater(DataUpdater[NotificationChannelRow, Notificatio
     @override
     def target_id_value(self) -> NotificationChannelID:
         return self.channel_id
+
+    @override
+    def guard_checks(self) -> Sequence[GuardCheck]:
+        spec = self.spec.optional_value()
+        if spec is None:
+            return ()
+        channel_type = channel_type_of(spec)
+        return (
+            GuardCheck(
+                condition=NotificationChannelSearchableFields.own.channel_type.filter.equals(
+                    channel_type
+                ),
+                error=InvalidNotificationSpec(
+                    f"The {channel_type.value} spec does not match the channel type"
+                ),
+            ),
+        )
 
     @property
     @override

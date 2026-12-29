@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import uuid
 from typing import Any, cast
+from uuid import UUID
 
 import strawberry
 from strawberry import ID, Info
@@ -15,7 +15,13 @@ from ai.backend.common.dto.manager.v2.notification.request import (
     SearchNotificationChannelsInput,
     SearchNotificationRulesInput,
 )
-from ai.backend.manager.api.gql.base import encode_cursor
+from ai.backend.common.dto.manager.v2.notification.response import (
+    DeleteNotificationChannelPayload as DeleteNotificationChannelPayloadDTO,
+)
+from ai.backend.common.dto.manager.v2.notification.response import (
+    DeleteNotificationRulePayload as DeleteNotificationRulePayloadDTO,
+)
+from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_connection_type,
@@ -42,6 +48,14 @@ from .types import (
     NotificationRuleFilter,
     NotificationRuleOrderBy,
     NotificationRuleTypeGQL,
+    PartialBulkNotificationChannelsPayloadGQL,
+    PartialBulkNotificationRulesPayloadGQL,
+    PartialBulkPurgeNotificationChannelsInputGQL,
+    PartialBulkPurgeNotificationRulesInputGQL,
+    PartialBulkUpdateNotificationChannelsInputGQL,
+    PartialBulkUpdateNotificationRulesInputGQL,
+    PurgeNotificationChannelPayloadGQL,
+    PurgeNotificationRulePayloadGQL,
     UpdateNotificationChannelInput,
     UpdateNotificationChannelPayload,
     UpdateNotificationRuleInput,
@@ -90,29 +104,29 @@ class NotificationRuleConnection(Connection[NotificationRule]):
         added_version="26.4.2",
         description="Get a notification channel by ID (admin only)",
     )
-)  # type: ignore[misc]
+)
 async def admin_notification_channel(
     id: ID, info: Info[StrawberryGQLContext]
 ) -> NotificationChannel | None:
     check_admin_only()
-    result = await info.context.adapters.notification.get_channel(uuid.UUID(id))
+    result = await info.context.adapters.notification.get_channel(parse_uuid(id))
     return NotificationChannel.from_pydantic(result.item)
 
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="Get a notification channel by ID"),
     deprecation_reason="Use admin_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
-)  # type: ignore[misc]
+)
 async def notification_channel(
     id: ID, info: Info[StrawberryGQLContext]
 ) -> NotificationChannel | None:
-    result = await info.context.adapters.notification.get_channel(uuid.UUID(id))
+    result = await info.context.adapters.notification.get_channel(parse_uuid(id))
     return NotificationChannel.from_pydantic(result.item)
 
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="List notification channels (admin only)")
-)  # type: ignore[misc]
+)
 async def admin_notification_channels(
     info: Info[StrawberryGQLContext],
     filter: NotificationChannelFilter | None = None,
@@ -161,7 +175,7 @@ async def admin_notification_channels(
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="List notification channels"),
     deprecation_reason="Use admin_notification_channels instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
-)  # type: ignore[misc]
+)
 async def notification_channels(
     info: Info[StrawberryGQLContext],
     filter: NotificationChannelFilter | None = None,
@@ -209,27 +223,27 @@ async def notification_channels(
     BackendAIGQLMeta(
         added_version="26.4.2", description="Get a notification rule by ID (admin only)"
     )
-)  # type: ignore[misc]
+)
 async def admin_notification_rule(
     id: ID, info: Info[StrawberryGQLContext]
 ) -> NotificationRule | None:
     check_admin_only()
-    result = await info.context.adapters.notification.get_rule(uuid.UUID(id))
+    result = await info.context.adapters.notification.get_rule(parse_uuid(id))
     return NotificationRule.from_pydantic(result.item)
 
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="Get a notification rule by ID"),
     deprecation_reason="Use admin_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
-)  # type: ignore[misc]
+)
 async def notification_rule(id: ID, info: Info[StrawberryGQLContext]) -> NotificationRule | None:
-    result = await info.context.adapters.notification.get_rule(uuid.UUID(id))
+    result = await info.context.adapters.notification.get_rule(parse_uuid(id))
     return NotificationRule.from_pydantic(result.item)
 
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="List notification rules (admin only)")
-)  # type: ignore[misc]
+)
 async def admin_notification_rules(
     info: Info[StrawberryGQLContext],
     filter: NotificationRuleFilter | None = None,
@@ -276,7 +290,7 @@ async def admin_notification_rules(
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="List notification rules"),
     deprecation_reason="Use admin_notification_rules instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
-)  # type: ignore[misc]
+)
 async def notification_rules(
     info: Info[StrawberryGQLContext],
     filter: NotificationRuleFilter | None = None,
@@ -320,7 +334,7 @@ async def notification_rules(
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.4.2", description="List available notification rule types")
-)  # type: ignore[misc]
+)
 async def notification_rule_types() -> list[NotificationRuleTypeGQL] | None:
     """Return all available notification rule types."""
     return list(NotificationRuleTypeGQL)
@@ -331,14 +345,14 @@ async def notification_rule_types() -> list[NotificationRuleTypeGQL] | None:
         added_version="26.4.2",
         description="Get JSON schema for a notification rule type's message format",
     )
-)  # type: ignore[misc]
+)
 async def notification_rule_type_schema(
     rule_type: NotificationRuleTypeGQL,
 ) -> strawberry.scalars.JSON | None:
     """Return the JSON schema for a given notification rule type."""
     from ai.backend.common.data.notification import NotifiableMessage, NotificationRuleType
 
-    internal_type = NotificationRuleType(rule_type.value)  # type: ignore[attr-defined]
+    internal_type = NotificationRuleType(rule_type.value)
     return cast(JSON, NotifiableMessage.get_message_schema(internal_type))
 
 
@@ -383,13 +397,14 @@ async def create_notification_channel(
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.4.2", description="Update a notification channel (admin only)"
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `updateNotificationChannel`.",
 )
 async def admin_update_notification_channel(
     input: UpdateNotificationChannelInput, info: Info[StrawberryGQLContext]
 ) -> UpdateNotificationChannelPayload | None:
     check_admin_only()
-    channel_id = uuid.UUID(input.id)
+    channel_id = parse_uuid(input.id)
     result = await info.context.adapters.notification.update_channel(
         channel_id, input.to_pydantic()
     )
@@ -398,12 +413,11 @@ async def admin_update_notification_channel(
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Update a notification channel"),
-    deprecation_reason="Use admin_update_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
 )
 async def update_notification_channel(
     input: UpdateNotificationChannelInput, info: Info[StrawberryGQLContext]
 ) -> UpdateNotificationChannelPayload | None:
-    channel_id = uuid.UUID(input.id)
+    channel_id = parse_uuid(input.id)
     result = await info.context.adapters.notification.update_channel(
         channel_id, input.to_pydantic()
     )
@@ -412,26 +426,78 @@ async def update_notification_channel(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version="26.4.2", description="Delete a notification channel (admin only)"
+        added_version="26.10.0", description="Permanently remove a notification channel."
     )
+)
+async def purge_notification_channel(
+    info: Info[StrawberryGQLContext],
+    id: UUID,
+) -> PurgeNotificationChannelPayloadGQL:
+    payload = await info.context.adapters.notification.purge_channel(id)
+    return PurgeNotificationChannelPayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(NotificationChannel, payload.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several notification channels, answering for each one.",
+    )
+)
+async def partial_bulk_update_notification_channels(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateNotificationChannelsInputGQL,
+) -> PartialBulkNotificationChannelsPayloadGQL:
+    payload = await info.context.adapters.notification.partial_bulk_update_channels(
+        input.to_pydantic()
+    )
+    return PartialBulkNotificationChannelsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Permanently remove several notification channels, answering for each one.",
+    )
+)
+async def partial_bulk_purge_notification_channels(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeNotificationChannelsInputGQL,
+) -> PartialBulkNotificationChannelsPayloadGQL:
+    payload = await info.context.adapters.notification.partial_bulk_purge_channels(
+        input.to_pydantic()
+    )
+    return PartialBulkNotificationChannelsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.4.2", description="Delete a notification channel (admin only)"
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationChannel`.",
 )
 async def admin_delete_notification_channel(
     input: DeleteNotificationChannelInput, info: Info[StrawberryGQLContext]
 ) -> DeleteNotificationChannelPayload | None:
     check_admin_only()
-    result = await info.context.adapters.notification.delete_channel(input.to_pydantic())
-    return DeleteNotificationChannelPayload.from_pydantic(result)
+    payload = await info.context.adapters.notification.purge_channel(input.to_pydantic().id)
+    return DeleteNotificationChannelPayload.from_pydantic(
+        DeleteNotificationChannelPayloadDTO(id=payload.id, entity_id=payload.entity_id)
+    )
 
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification channel"),
-    deprecation_reason="Use admin_delete_notification_channel instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationChannel`.",
 )
 async def delete_notification_channel(
     input: DeleteNotificationChannelInput, info: Info[StrawberryGQLContext]
 ) -> DeleteNotificationChannelPayload | None:
-    result = await info.context.adapters.notification.delete_channel(input.to_pydantic())
-    return DeleteNotificationChannelPayload.from_pydantic(result)
+    payload = await info.context.adapters.notification.purge_channel(input.to_pydantic().id)
+    return DeleteNotificationChannelPayload.from_pydantic(
+        DeleteNotificationChannelPayloadDTO(id=payload.id, entity_id=payload.entity_id)
+    )
 
 
 @gql_mutation(
@@ -466,49 +532,97 @@ async def create_notification_rule(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.4.2", description="Update a notification rule (admin only)")
+    BackendAIGQLMeta(added_version="26.4.2", description="Update a notification rule (admin only)"),
+    deprecation_reason="Deprecated since 26.10.0. Use `updateNotificationRule`.",
 )
 async def admin_update_notification_rule(
     input: UpdateNotificationRuleInput, info: Info[StrawberryGQLContext]
 ) -> UpdateNotificationRulePayload | None:
     check_admin_only()
-    rule_id = uuid.UUID(input.id)
+    rule_id = parse_uuid(input.id)
     result = await info.context.adapters.notification.update_rule(rule_id, input.to_pydantic())
     return UpdateNotificationRulePayload.from_pydantic(result)
 
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Update a notification rule"),
-    deprecation_reason="Use admin_update_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
 )
 async def update_notification_rule(
     input: UpdateNotificationRuleInput, info: Info[StrawberryGQLContext]
 ) -> UpdateNotificationRulePayload | None:
-    rule_id = uuid.UUID(input.id)
+    rule_id = parse_uuid(input.id)
     result = await info.context.adapters.notification.update_rule(rule_id, input.to_pydantic())
     return UpdateNotificationRulePayload.from_pydantic(result)
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification rule (admin only)")
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a notification rule.")
+)
+async def purge_notification_rule(
+    info: Info[StrawberryGQLContext],
+    id: UUID,
+) -> PurgeNotificationRulePayloadGQL:
+    payload = await info.context.adapters.notification.purge_rule(id)
+    return PurgeNotificationRulePayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(NotificationRule, payload.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several notification rules, answering for each one.",
+    )
+)
+async def partial_bulk_update_notification_rules(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateNotificationRulesInputGQL,
+) -> PartialBulkNotificationRulesPayloadGQL:
+    payload = await info.context.adapters.notification.partial_bulk_update_rules(
+        input.to_pydantic()
+    )
+    return PartialBulkNotificationRulesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Permanently remove several notification rules, answering for each one.",
+    )
+)
+async def partial_bulk_purge_notification_rules(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeNotificationRulesInputGQL,
+) -> PartialBulkNotificationRulesPayloadGQL:
+    payload = await info.context.adapters.notification.partial_bulk_purge_rules(input.to_pydantic())
+    return PartialBulkNotificationRulesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification rule (admin only)"),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationRule`.",
 )
 async def admin_delete_notification_rule(
     input: DeleteNotificationRuleInput, info: Info[StrawberryGQLContext]
 ) -> DeleteNotificationRulePayload | None:
     check_admin_only()
-    result = await info.context.adapters.notification.delete_rule(input.to_pydantic())
-    return DeleteNotificationRulePayload.from_pydantic(result)
+    payload = await info.context.adapters.notification.purge_rule(input.to_pydantic().id)
+    return DeleteNotificationRulePayload.from_pydantic(
+        DeleteNotificationRulePayloadDTO(id=payload.id, entity_id=payload.entity_id)
+    )
 
 
 @gql_mutation(
     BackendAIGQLMeta(added_version="26.4.2", description="Delete a notification rule"),
-    deprecation_reason="Use admin_delete_notification_rule instead. This API will be removed after v26.3.0. See BEP-1041 for migration guide.",
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeNotificationRule`.",
 )
 async def delete_notification_rule(
     input: DeleteNotificationRuleInput, info: Info[StrawberryGQLContext]
 ) -> DeleteNotificationRulePayload | None:
-    result = await info.context.adapters.notification.delete_rule(input.to_pydantic())
-    return DeleteNotificationRulePayload.from_pydantic(result)
+    payload = await info.context.adapters.notification.purge_rule(input.to_pydantic().id)
+    return DeleteNotificationRulePayload.from_pydantic(
+        DeleteNotificationRulePayloadDTO(id=payload.id, entity_id=payload.entity_id)
+    )
 
 
 @gql_mutation(

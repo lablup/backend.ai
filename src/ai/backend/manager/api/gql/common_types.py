@@ -12,6 +12,7 @@ from enum import StrEnum
 from ai.backend.common.dto.manager.v2.common import (
     BinarySizeInfo,
     BinarySizeInput,
+    PartialBulkFailure,
     ResourceLimitEntryInfo,
     ResourceSlotEntryInfo,
     ResourceSlotEntryInput,
@@ -182,3 +183,16 @@ class VFolderHostPermissionEntryGQL(PydanticOutputMixin[VFolderHostPermissionEnt
     permissions: list[VFolderHostPermissionEnum] = gql_field(
         description="List of permissions granted for this host."
     )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="One entity a partial bulk operation named and did not process.",
+    ),
+    model=PartialBulkFailure,
+    all_fields=True,
+    name="PartialBulkFailure",
+)
+class PartialBulkFailureGQL(PydanticOutputMixin[PartialBulkFailure]):
+    pass

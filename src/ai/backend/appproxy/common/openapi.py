@@ -1,7 +1,7 @@
 import sys
 import textwrap
 from collections import defaultdict
-from typing import Any, Union, get_args, get_origin, get_type_hints
+from typing import Any, Union, cast, get_args, get_origin, get_type_hints
 
 from aiohttp import web
 from aiohttp.web_urldispatcher import AbstractResource, DynamicResource
@@ -72,7 +72,7 @@ def generate_openapi(
             if method == "OPTIONS":
                 continue
 
-            operation_id = f"{prefix}.{route.handler.__name__}"
+            operation_id = f"{prefix}.{route.handler.__name__}"  # ty: ignore[missing-attribute]
             if verbose:
                 sys.stderr.write(f"parsing {operation_id}\n")
                 sys.stderr.flush()
@@ -93,7 +93,7 @@ def generate_openapi(
             parameters.extend(get_path_parameters(resource))
             if hasattr(route.handler, "_backend_attrs"):
                 preconds = []
-                handler_attrs = route.handler._backend_attrs
+                handler_attrs = cast(dict[str, Any], route.handler._backend_attrs)
                 if handler_attrs.get("auth_required"):
                     route_def["security"] = [{"X-BackendAI-Token": []}]
                 if auth_scope := handler_attrs.get("auth_scope"):
@@ -132,7 +132,11 @@ def generate_openapi(
             route_def["description"] = "\n".join(description)
             type_hints = get_type_hints(route.handler)
 
-            def _parse_schema(model_cls: type[BackendAISchema]) -> dict[str, Any]:
+            def _parse_schema(
+                response_type: type[BackendAISchema] | type[list[BackendAISchema]],
+            ) -> dict[str, Any]:
+                is_list = get_origin(response_type) is list
+                model_cls = get_args(response_type)[0] if is_list else response_type
                 if not issubclass(model_cls, BaseModel):
                     raise RuntimeError(f"{model_cls} not considered as a valid response type")
 
@@ -144,11 +148,14 @@ def generate_openapi(
                 if additional_definitions := response_schema.pop("$defs", None):
                     openapi["components"]["schemas"].update(additional_definitions)
                 openapi["components"]["schemas"][schema_name] = response_schema
+                schema_ref = {"$ref": f"#/components/schemas/{schema_name}"}
                 return {
                     "description": "",
                     "content": {
                         "application/json": {
-                            "schema": {"$ref": f"#/components/schemas/{schema_name}"}
+                            "schema": {"type": "array", "items": schema_ref}
+                            if is_list
+                            else schema_ref
                         }
                     },
                 }

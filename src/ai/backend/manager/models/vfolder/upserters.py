@@ -7,12 +7,12 @@ from dataclasses import dataclass
 from typing import Any, override
 
 import sqlalchemy as sa
-from asyncpg.exceptions import ForeignKeyViolationError
 
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.types import VFolderMountPolicy
 from ai.backend.manager.data.vfolder.types import VFolderMountPolicyData
+from ai.backend.manager.errors.repository import ForeignKeyViolationError
 from ai.backend.manager.errors.storage import VFolderNotFound
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
 from ai.backend.manager.models.specs.upserter import FieldUpserter
@@ -47,11 +47,16 @@ class VFolderUserMountPolicyUpserter(
 
     @override
     def integrity_error_checks(self) -> Sequence[IntegrityErrorCheck]:
-        return (
+        return tuple(
             IntegrityErrorCheck(
                 violation_type=ForeignKeyViolationError,
                 error=VFolderNotFound(),
-            ),
+                constraint_name=name,
+            )
+            for name in (
+                "fk_vfolder_user_mount_policies_vfolder_id_vfolders",
+                "vfolder_user_mount_policies_vfolder_id_fkey",
+            )
         )
 
     @override

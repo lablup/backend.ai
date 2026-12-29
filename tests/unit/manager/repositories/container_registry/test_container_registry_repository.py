@@ -28,11 +28,10 @@ from ai.backend.manager.errors.image import (
     ContainerRegistryNotFound,
 )
 from ai.backend.manager.errors.resource import ProjectNotFound
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.association_container_registries_groups import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.association_container_registries_groups.row import (
     AssociationContainerRegistriesGroupsRow,
 )
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
 from ai.backend.manager.models.container_registry.creators import (
     ContainerRegistryCreator,
     ContainerRegistryProjectCreator,
@@ -41,6 +40,7 @@ from ai.backend.manager.models.container_registry.purgers import (
     ContainerRegistryProjectPurger,
     ContainerRegistryPurger,
 )
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.container_registry.searchable_fields import (
     ContainerRegistrySearchableFields,
 )
@@ -48,40 +48,41 @@ from ai.backend.manager.models.container_registry.updaters import (
     ContainerRegistryGlobalUpdater,
     ContainerRegistryUpdater,
 )
-from ai.backend.manager.models.deployment_auto_scaling_policy import (
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
     DeploymentAutoScalingPolicyRow,
 )
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.image import ImageRow
 from ai.backend.manager.models.image.creators import ImageCreator
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import PermissionRow, RoleRow, UserRoleRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -144,7 +145,7 @@ class TestContainerRegistryRepository:
     async def db_with_cleanup(
         self,
         global_entity_ids: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             global_entity_ids,
@@ -157,7 +158,6 @@ class TestContainerRegistryRepository:
                 RoleRow,
                 UserRoleRow,  # UserRow relationship dependency
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
                 ImageRow,
                 VFolderRow,
@@ -434,6 +434,37 @@ class TestContainerRegistryRepository:
         assert len(result) == 2
 
     @pytest.fixture
+    async def registries_with_and_without_project(
+        self, db_with_cleanup: ExtendedAsyncSAEngine
+    ) -> None:
+        """A Harbor registry with an IDNA host, and a Docker registry with no project."""
+        async with db_with_cleanup.begin_session() as session:
+            session.add_all([
+                ContainerRegistryRow(
+                    id=ContainerRegistryID(uuid.uuid4()),
+                    url="https://xn--3e0b707e.example.com",
+                    registry_name="harbor.example.com",
+                    type=ContainerRegistryType.HARBOR2,
+                    project="library",
+                ),
+                ContainerRegistryRow(
+                    id=ContainerRegistryID(uuid.uuid4()),
+                    url="https://docker.example.com",
+                    registry_name="docker.example.com",
+                    type=ContainerRegistryType.DOCKER,
+                    project=None,
+                ),
+            ])
+
+    @pytest.mark.usefixtures("registries_with_and_without_project")
+    async def test_get_known_registries_keys_by_project_and_name(
+        self, repository: ContainerRegistryRepository
+    ) -> None:
+        result = await repository.get_known_registries()
+
+        assert result == {"library/harbor.example.com": "https://한국.example.com/"}
+
+    @pytest.fixture
     async def creator(self) -> ContainerRegistryCreator:
         """Fixture that provides a minimal creator spec for creating registries."""
         return ContainerRegistryCreator(
@@ -553,7 +584,7 @@ class TestContainerRegistryRepository:
             )
 
             assert len(associations) == 2
-            assert {str(a.group_id) for a in associations} == set(group_ids)
+            assert {str(a.project_id) for a in associations} == set(group_ids)
 
     @pytest.fixture
     async def sample_registry_with_images(
@@ -912,7 +943,7 @@ class TestContainerRegistryRepository:
             )
 
             assert len(associations) == 2
-            assert {a.group_id for a in associations} == set(
+            assert {a.project_id for a in associations} == set(
                 registry_and_groups_for_adding.group_ids
             )
 
@@ -975,7 +1006,7 @@ class TestContainerRegistryRepository:
                 # Associate with registry
                 assoc = AssociationContainerRegistriesGroupsRow()
                 assoc.registry_id = registry.id
-                assoc.group_id = group.id
+                assoc.project_id = group.id
                 session.add(assoc)
 
             await session.commit()
@@ -1023,7 +1054,7 @@ class TestContainerRegistryRepository:
             )
 
             assert len(associations) == group_count - 1
-            assert {a.group_id for a in associations} == {
+            assert {a.project_id for a in associations} == {
                 registry_with_associated_groups.group_ids[1],
                 registry_with_associated_groups.group_ids[2],
             }
@@ -1097,7 +1128,7 @@ class TestContainerRegistryRepository:
             for gid in group_ids[:2]:
                 assoc = AssociationContainerRegistriesGroupsRow()
                 assoc.registry_id = registry.id
-                assoc.group_id = gid
+                assoc.project_id = gid
                 session.add(assoc)
 
             await session.commit()
@@ -1145,7 +1176,7 @@ class TestContainerRegistryRepository:
             )
 
             assert len(associations) == 3
-            assert {a.group_id for a in associations} == {
+            assert {a.project_id for a in associations} == {
                 group_ids[1],
                 group_ids[2],
                 group_ids[3],
@@ -1218,7 +1249,7 @@ class TestContainerRegistryRepository:
         async with db_with_cleanup.begin_readonly_session() as session:
             linked = (
                 await session.scalars(
-                    sa.select(AssociationContainerRegistriesGroupsRow.group_id).where(
+                    sa.select(AssociationContainerRegistriesGroupsRow.project_id).where(
                         AssociationContainerRegistriesGroupsRow.registry_id == registry_id
                     )
                 )
@@ -1251,7 +1282,8 @@ class TestContainerRegistryRepository:
 
     def _node(self, entity: EntityIdentifier) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,
@@ -1317,7 +1349,8 @@ class TestContainerRegistryRepository:
 
         async with db_with_cleanup.begin_readonly_session() as session:
             left = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(AssociationContainerRegistriesGroupsRow)
                 .where(AssociationContainerRegistriesGroupsRow.registry_id == registry_id)
             )
@@ -1392,7 +1425,7 @@ class TestContainerRegistryPublicMembership:
     async def db_with_cleanup(
         self,
         global_entity_ids: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             global_entity_ids,
             [
@@ -1455,7 +1488,8 @@ class TestContainerRegistryPublicMembership:
         """Whether `public` both owns and governs the entity."""
         public = global_entity_id(GlobalEntityName.PUBLIC)
         node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,
@@ -1463,7 +1497,8 @@ class TestContainerRegistryPublicMembership:
             .scalar_subquery()
         )
         public_node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == "global",
                 VirtualEntityRow.entity_id == public,
@@ -1583,7 +1618,7 @@ class TestSearchContainerRegistries:
     async def db_with_cleanup(
         self,
         global_entity_ids: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created."""
         async with with_tables(
             global_entity_ids,
@@ -1596,7 +1631,6 @@ class TestSearchContainerRegistries:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
                 ImageRow,
                 VFolderRow,

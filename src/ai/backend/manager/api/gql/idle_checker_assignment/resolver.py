@@ -22,6 +22,9 @@ from ai.backend.manager.api.gql.idle_checker_assignment.types import (
     IdleCheckerAssignmentGQL,
     IdleCheckerAssignmentOrderByGQL,
     IdleCheckerAssignmentScopeGQL,
+    PartialBulkIdleCheckerAssignmentsPayloadGQL,
+    PartialBulkPurgeIdleCheckerAssignmentsInputGQL,
+    PartialBulkUpdateIdleCheckerAssignmentsInputGQL,
     PurgeIdleCheckerAssignmentInputGQL,
     PurgeIdleCheckerAssignmentPayloadGQL,
     UpdateIdleCheckerAssignmentInputGQL,
@@ -31,7 +34,7 @@ from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.utils import check_admin_only
 
 
-@gql_root_field(  # type: ignore[misc]
+@gql_root_field(
     BackendAIGQLMeta(
         added_version="26.8.0",
         description=(
@@ -80,7 +83,7 @@ async def admin_idle_checker_assignments(
     )
 
 
-@gql_root_field(  # type: ignore[misc]
+@gql_root_field(
     BackendAIGQLMeta(
         added_version="26.8.0",
         description=(
@@ -178,3 +181,41 @@ async def purge_idle_checker_assignment(
 ) -> PurgeIdleCheckerAssignmentPayloadGQL:
     payload = await info.context.adapters.idle_checker_assignment.purge(input.to_pydantic())
     return PurgeIdleCheckerAssignmentPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Updates several idle checker assignments' enabled state, answering for each one. "
+            "Each item requires permission on its assignment's scope (subject to RBAC)."
+        ),
+    )
+)
+async def partial_bulk_update_idle_checker_assignments(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateIdleCheckerAssignmentsInputGQL,
+) -> PartialBulkIdleCheckerAssignmentsPayloadGQL:
+    payload = await info.context.adapters.idle_checker_assignment.partial_bulk_update(
+        input.to_pydantic()
+    )
+    return PartialBulkIdleCheckerAssignmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Permanently removes several idle checker assignments, answering for each one. "
+            "Each item requires permission on its assignment's scope (subject to RBAC)."
+        ),
+    )
+)
+async def partial_bulk_purge_idle_checker_assignments(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeIdleCheckerAssignmentsInputGQL,
+) -> PartialBulkIdleCheckerAssignmentsPayloadGQL:
+    payload = await info.context.adapters.idle_checker_assignment.partial_bulk_purge(
+        input.to_pydantic()
+    )
+    return PartialBulkIdleCheckerAssignmentsPayloadGQL.from_pydantic(payload)

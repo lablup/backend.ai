@@ -90,7 +90,7 @@ from ai.backend.common.types import (
     AgentId,
     KernelId,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.common.sentinel import undefined
 from ai.backend.manager.defs import DEFAULT_IMAGE_ARCH
 from ai.backend.manager.dto.context import RequestCtx
@@ -98,7 +98,7 @@ from ai.backend.manager.errors.api import InvalidAPIParameters, NotImplementedAP
 from ai.backend.manager.errors.auth import InsufficientPrivilege
 from ai.backend.manager.errors.resource import NoCurrentTaskContext
 from ai.backend.manager.errors.user import UserNotFound
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.agent.actions.sync_agent_registry import (
     SyncAgentRegistryAction,
 )
@@ -183,9 +183,9 @@ from ai.backend.manager.services.user.actions.lookup_keypair_owner import (
     LookupKeypairOwnerByAccessKeyAction,
 )
 from ai.backend.manager.services.user.processors import UserProcessors
-from ai.backend.manager.services.vfolder.actions.base import GetTaskLogsAction
-from ai.backend.manager.services.vfolder.actions.lookup import (
-    LookupVFolderAction,
+from ai.backend.manager.services.vfolder.actions.base import (
+    GetTaskLogsAction,
+    LookupAccessibleVFolderAction,
 )
 
 if TYPE_CHECKING:
@@ -195,11 +195,14 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.session.processors import SessionProcessors
     from ai.backend.manager.services.vfolder.processors.vfolder import VFolderProcessors
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
+
+# Session names that a session creation request may not use.
+RESERVED_SESSION_NAMES: Final[frozenset[str]] = frozenset({"from-template"})
 
 
 def _validate_creation_config(
-    api_version: tuple[int, ...],
+    api_version: tuple[int, str],
     config: dict[str, Any],
     *,
     template: bool = False,
@@ -218,28 +221,26 @@ def _validate_creation_config(
                 model = CreationConfigV3Template.model_validate(config)
             else:
                 model = CreationConfigV3Template.model_validate(config)
+        elif api_version[0] >= 9:
+            model = CreationConfigV7.model_validate(config)
+        elif api_version[0] >= 8:
+            model = CreationConfigV6.model_validate(config)
+        elif api_version[0] >= 6:
+            model = CreationConfigV5.model_validate(config)
+        elif api_version[0] >= 5:
+            model = CreationConfigV4.model_validate(config)
+        elif api_version >= (4, "20190315"):
+            model = CreationConfigV3.model_validate(config)
+        elif 2 <= api_version[0] <= 4:
+            model = CreationConfigV2.model_validate(config)
+        elif api_version[0] == 1:
+            model = CreationConfigV1.model_validate(config)
         else:
-            if api_version[0] >= 9:
-                model = CreationConfigV7.model_validate(config)
-            elif api_version[0] >= 8:
-                model = CreationConfigV6.model_validate(config)
-            elif api_version[0] >= 6:
-                model = CreationConfigV5.model_validate(config)
-            elif api_version[0] >= 5:
-                model = CreationConfigV4.model_validate(config)
-            elif api_version >= (4, "20190315"):
-                model = CreationConfigV3.model_validate(config)
-            elif 2 <= api_version[0] <= 4:
-                model = CreationConfigV2.model_validate(config)
-            elif api_version[0] == 1:
-                model = CreationConfigV1.model_validate(config)
-            else:
-                raise InvalidAPIParameters("API version not supported")
+            raise InvalidAPIParameters("API version not supported")
         return model.model_dump(by_alias=False)
     except Exception as e:
         if isinstance(e, InvalidAPIParameters):
             raise
-        log.debug("Validation error: {0}", e)
         raise InvalidAPIParameters(
             "Input validation error",
             extra_data={"config": str(e)},
@@ -487,7 +488,9 @@ class SessionHandler:
             raise UnreachableError("authenticated user missing from request context")
         return user.user_id
 
-    async def _normalize_legacy_mounts(self, validated_config: dict[str, Any]) -> dict[str, Any]:
+    async def _normalize_legacy_mounts(
+        self, validated_config: dict[str, Any], owner_access_key: AccessKey
+    ) -> dict[str, Any]:
         """One-stop processor for the legacy ``mounts`` / ``mount_map`` /
         ``mount_options`` surfaces: route UUID-shaped entries onto the
         UUID-keyed buckets, then resolve any remaining names to UUIDs and
@@ -503,6 +506,7 @@ class SessionHandler:
             validated_config.get("mounts") or (),
             validated_config.get("mount_map") or {},
             validated_config.get("mount_options") or {},
+            owner_access_key,
         )
         return _merge_resolved_legacy_mounts(validated_config, resolutions)
 
@@ -511,6 +515,7 @@ class SessionHandler:
         mounts: Sequence[str],
         mount_map: Mapping[str, str],
         mount_options: Mapping[str, Any],
+        owner_access_key: AccessKey,
     ) -> dict[str, LegacyMountResolution]:
         """Resolve legacy v1 CLI name-keyed mount surfaces into a map
         ``name → LegacyMountResolution(vfid, subpath_or_None)``.
@@ -561,9 +566,16 @@ class SessionHandler:
         if not names_to_resolve:
             return {}
 
+        owner = await self._user.lookup_keypair_owner.run(
+            LookupKeypairOwnerByAccessKeyAction(access_key=owner_access_key)
+        )
         resolved = {
             name: (
-                await self._vfolder.lookup.run(LookupVFolderAction(vfolder_name=name))
+                await self._vfolder.get_accessible_vfolder.run(
+                    LookupAccessibleVFolderAction(
+                        user_uuid=owner.entity_id(), folder_id_or_name=name
+                    )
+                )
             ).entity_id()
             for name in names_to_resolve
         }
@@ -594,14 +606,13 @@ class SessionHandler:
             template=True,
         )
 
-        validated_config = await self._normalize_legacy_mounts(validated_config)
-
         scope = await self._auth.public_resolve_access_key_scope.run(
             PublicResolveAccessKeyScopeAction(
                 owner_access_key=params.owner_access_key,
             )
         )
         requester_access_key, owner_access_key = scope.requester_access_key, scope.owner_access_key
+        validated_config = await self._normalize_legacy_mounts(validated_config, owner_access_key)
 
         domain_name = params.domain or request["user"]["domain_name"]
 
@@ -611,7 +622,8 @@ class SessionHandler:
 
         result = await self._session.create_from_template.run(
             CreateFromTemplateAction(
-                project_id=await self._resolve_project_id(domain_name, str(params.group)),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, str(params.group)),
                 params=CreateFromTemplateActionParams(
                     template_id=params.template_id or UUID(int=0),
                     session_name=(
@@ -635,6 +647,7 @@ class SessionHandler:
                     group_name=(
                         params.group if "group" in _set and params.group is not None else undefined
                     ),
+                    project_id=params.project_id,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -681,15 +694,13 @@ class SessionHandler:
         request = ctx.request
         params = body.parsed
 
-        if params.session_name in ["from-template"]:
+        if params.session_name in RESERVED_SESSION_NAMES:
             raise InvalidAPIParameters(
                 f"Requested session ID {params.session_name} is reserved word"
             )
 
         api_version = request["api_version"]
         validated_config = _validate_creation_config(api_version, params.config)
-
-        validated_config = await self._normalize_legacy_mounts(validated_config)
 
         agent_list = cast(list[str] | None, validated_config.get("agent_list"))
         if agent_list is not None:
@@ -708,17 +719,18 @@ class SessionHandler:
             )
         )
         requester_access_key, owner_access_key = scope.requester_access_key, scope.owner_access_key
+        validated_config = await self._normalize_legacy_mounts(validated_config, owner_access_key)
         architecture = params.architecture or DEFAULT_IMAGE_ARCH
 
         result = await self._session.create_from_params.run(
             CreateFromParamsAction(
-                project_id=await self._resolve_project_id(domain_name, params.group),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, params.group),
                 params=CreateFromParamsActionParams(
                     session_name=params.session_name,
                     image=params.image,
                     architecture=architecture,
                     session_type=params.session_type,
-                    group_name=params.group,
                     domain_name=domain_name,
                     cluster_size=params.cluster_size,
                     cluster_mode=params.cluster_mode,
@@ -773,12 +785,12 @@ class SessionHandler:
 
         result = await self._session.create_cluster.run(
             CreateClusterAction(
-                project_id=await self._resolve_project_id(domain_name, params.group),
+                project_id=params.project_id
+                or await self._resolve_project_id(domain_name, params.group),
                 session_name=params.session_name,
                 user_id=request["user"]["uuid"],
                 user_role=request["user"]["role"],
                 domain_name=domain_name,
-                group_name=params.group,
                 requester_access_key=requester_access_key,
                 owner_access_key=owner_access_key,
                 resource_group_name=params.scaling_group or "",
@@ -922,12 +934,7 @@ class SessionHandler:
                 owner_access_key=params.owner_access_key,
             )
         )
-        requester_access_key, owner_access_key = scope.requester_access_key, scope.owner_access_key
-        if requester_access_key != owner_access_key and user_role not in (
-            UserRole.ADMIN,
-            UserRole.SUPERADMIN,
-        ):
-            raise InsufficientPrivilege("You are not allowed to force-terminate others's sessions")
+        owner_access_key = scope.owner_access_key
 
         result = await self._session.destroy_session.run(
             DestroySessionAction(

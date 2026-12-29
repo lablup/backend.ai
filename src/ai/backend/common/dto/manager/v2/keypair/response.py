@@ -11,7 +11,6 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.dto.manager.pagination import PaginationInfo
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import SecretKey
 
 __all__ = (
@@ -38,7 +37,7 @@ class KeypairNode(BaseResponseModel):
 
     id: str = Field(description="The primary key, equal to access_key. Used as the Relay Node ID.")
     field_id: UUID = Field(
-        description=f"UUID of the keypair. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the keypair. Added in 26.9.0.",
     )
     access_key: str = Field(description="The access key (acts as the unique identifier).")
     is_active: bool | None = Field(default=None, description="Whether the keypair is active.")
@@ -47,7 +46,7 @@ class KeypairNode(BaseResponseModel):
     )
     is_default: bool = Field(
         default=False,
-        description=f"Whether this is the owner's default keypair. Added in {NEXT_RELEASE_VERSION}.",
+        description="Whether this is the owner's default keypair. Added in 26.9.0.",
     )
     created_at: datetime | None = Field(default=None, description="When the keypair was created.")
     modified_at: datetime | None = Field(
@@ -62,7 +61,13 @@ class KeypairNode(BaseResponseModel):
         description="Name of the resource policy assigned to this keypair."
     )
     ssh_public_key: str | None = Field(
-        default=None, description="The SSH public key associated with this keypair."
+        default=None,
+        description=(
+            "The public key of the owner's default SSH keypair, the same for every keypair "
+            "of one user. Deprecated since 26.10.0. An SSH keypair belongs "
+            "to the user, not to a keypair."
+        ),
+        deprecated=True,
     )
     user_id: UUID = Field(description="UUID of the user who owns this keypair.")
 
@@ -135,6 +140,7 @@ class AdminDeleteKeypairPayload(BaseResponseModel):
     """Payload returned after admin deletes a keypair."""
 
     access_key: str = Field(description="The access key of the deleted keypair.")
+    field_id: UUID = Field(description="UUID of the deleted keypair. Added in 26.10.0.")
 
 
 class AdminSearchKeypairsPayload(BaseResponseModel):

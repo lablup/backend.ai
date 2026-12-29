@@ -27,8 +27,8 @@ from ai.backend.common.dto.manager.vfolder import (
 )
 from ai.backend.common.types import VFolderMountPolicy
 from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
-from ai.backend.manager.models.project import ProjectRow, ProjectType
-from ai.backend.manager.models.vfolder import VFolderUserMountPolicyRow
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.vfolder.row import VFolderUserMountPolicyRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import EntityMembershipCapRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
@@ -611,9 +611,11 @@ async def _share_caps(db_engine: Any, vfolder_id: uuid.UUID) -> dict[uuid.UUID, 
     scope = sa.alias(VirtualEntityRow.__table__, "scope")
     member = sa.alias(VirtualEntityRow.__table__, "member")
     stmt = (
-        sa.select(ProjectRow.creator_id, EntityMembershipCapRow.permission)
+        sa
+        .select(ProjectRow.creator_id, EntityMembershipCapRow.permission)
         .select_from(
-            sa.join(
+            sa
+            .join(
                 EntityMembershipRow.__table__,
                 scope,
                 scope.c.id == EntityMembershipRow.virtual_entity_id,
@@ -643,7 +645,7 @@ async def _share_caps(db_engine: Any, vfolder_id: uuid.UUID) -> dict[uuid.UUID, 
     return caps
 
 
-_WRITABLE_CAP = Permission.READ | Permission.UPDATE | Permission.SOFT_DELETE
+_WRITABLE_CAP = Permission.READ | Permission.UPDATE
 _EXPECTED_CAP: dict[VFolderMountPolicy, Permission] = {
     VFolderMountPolicy.NONE: Permission.READ,
     VFolderMountPolicy.READ_ONLY: Permission.READ,

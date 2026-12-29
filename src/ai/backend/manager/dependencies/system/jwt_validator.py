@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -19,6 +19,6 @@ class JWTValidatorDependency(NonMonitorableDependencyProvider[ManagerUnifiedConf
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncIterator[JWTValidator]:
+    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncGenerator[JWTValidator]:
         jwt_config = setup_input.jwt.to_jwt_config()
         yield JWTValidator(jwt_config)

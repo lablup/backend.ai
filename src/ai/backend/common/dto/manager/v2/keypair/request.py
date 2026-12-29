@@ -49,6 +49,10 @@ class KeypairFilter(BaseRequestModel):
     )
     created_at: DateTimeFilter | None = None
     last_used: DateTimeFilter | None = None
+    field_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by keypair ID.",
+    )
 
     AND: list[Self] | None = None
     OR: list[Self] | None = None
@@ -158,11 +162,10 @@ class AdminDeleteKeypairInput(BaseRequestModel):
 
 
 class AdminRegisterSSHKeypairInput(BaseRequestModel):
-    """Admin request to register (overwrite) a user's SSH keypair."""
+    """Admin request to register (overwrite) a user's SSH public key."""
 
-    access_key: str = Field(description="Access key whose SSH keypair will be replaced.")
+    access_key: str = Field(description="Access key whose SSH public key will be replaced.")
     ssh_public_key: str = Field(description="PEM-encoded SSH public key.")
-    ssh_private_key: str = Field(description="PEM-encoded SSH private key.")
 
 
 class AdminDeleteSSHKeypairInput(BaseRequestModel):

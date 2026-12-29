@@ -9,26 +9,28 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Backend.AI Documentation 22.09\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-11-11 22:50-0600\n"
+"POT-Creation-Date: 2026-12-06 07:40+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: ko\n"
+"Language-Team: ko <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.10.3\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../dev/development-setup.rst:6 3639a1e9b8404098a52d0482136e6ed6
+#: ../../dev/development-setup.rst:6 2f6c1305c1fc47178da1b97483278b68
 msgid "Development Setup"
 msgstr ""
 
-#: ../../dev/development-setup.rst:8 1841bfe91ac749278cfcb1b75f6c8f1c
+#: ../../dev/development-setup.rst:8 9e2768ca7fcd485f8520a798278375ad
 msgid ""
 "Currently Backend.AI is developed and tested under only \\*NIX-compatible"
 " platforms (Linux or macOS)."
 msgstr ""
 
-#: ../../dev/development-setup.rst:10 c3e1a8747d5c484796ffe0838b5dc8fb
+#: ../../dev/development-setup.rst:10 f3465a701f3546ef880fb7a6cd3c3179
 msgid ""
 "The development setup uses a mono-repository for the backend stack and a "
 "side-by-side repository checkout of the frontend stack. In contrast, the "
@@ -36,7 +38,7 @@ msgid ""
 "relies on a separately provisioned app proxy pool."
 msgstr ""
 
-#: ../../dev/development-setup.rst:13 9f0367a096ee4f4a835c22622ca78280
+#: ../../dev/development-setup.rst:13 126a4578fc534a1494cc1d8c3e8124d6
 msgid ""
 "There are three ways to run both the backend and frontend stacks for "
 "development, as demonstrated in :numref:`dev-setup-standard`, :numref"
@@ -46,88 +48,89 @@ msgid ""
 "the mono-repo."
 msgstr ""
 
-#: ../../dev/development-setup.rst:22 7d927df441994c37b5fa28804a4b0bb0
+#: ../../dev/development-setup.rst:22 2023edcf724b48f098d24c45dda71a10
 msgid "A standard development setup of Backend.AI open source components"
 msgstr ""
 
-#: ../../dev/development-setup.rst:28 9fb4a941f4b544b39c61e9118491a88e
+#: ../../dev/development-setup.rst:28 2ecf89b99a924599967e862f98564058
 msgid ""
 "A development setup of Backend.AI open source components for Electron-"
 "based desktop app"
 msgstr ""
 
-#: ../../dev/development-setup.rst:35 81141238fd0e42ecbd922fa11f2c8ab2
+#: ../../dev/development-setup.rst:35 e0a8daea118946ae8571533af8a75fb6
 msgid ""
 "A development setup of Backend.AI open source components with pre-built "
 "web UI from the ``backend.ai-app`` repository"
 msgstr ""
 
-#: ../../dev/development-setup.rst:101 a90172fad97d440aa57ffd08f30bd38b
+#: ../../dev/development-setup.rst:101 00772f5b44dd4265a29e0bee5a264a33
 msgid "Installation from Source"
 msgstr ""
 
-#: ../../dev/development-setup.rst:103 30ee6be552b44525ab64013838cc49e4
+#: ../../dev/development-setup.rst:103 09ea450ec9eb46019c9201a0d1bc622a
 msgid ""
-"For the ease of on-boarding developer experience, we provide an automated"
-" script that installs all server-side components in editable states with "
+"For the ease of onboarding developer experience, we provide an automated "
+"script that installs all server-side components in editable states with "
 "just one command."
 msgstr ""
 
-#: ../../dev/development-setup.rst:108 60df35527e694e8ab605cdec52cfb8fd
+#: ../../dev/development-setup.rst:108 c5f5297ba56044dc9f5bd61bf887e1d9
 msgid "Prerequisites"
 msgstr ""
 
-#: ../../dev/development-setup.rst:110 6c1059df44524e7a947695743a171679
-msgid "Install the followings accordingly to your host operating system."
+#: ../../dev/development-setup.rst:110 b04989342e0d4212960f96dcbb9fe744
+msgid "Install the following according to your host operating system."
 msgstr ""
 
-#: ../../dev/development-setup.rst:112 8b1a24f5107d48338f8d7f3d31e0e441
+#: ../../dev/development-setup.rst:112 1e7d70d10746466b8b32da67492f2007
 msgid "`Git LFS <https://git-lfs.github.com/>`_"
 msgstr ""
 
-#: ../../dev/development-setup.rst:114 e4fe150f72e1474ebf6357e74d170937
-msgid ""
-"`pyenv <https://github.com/pyenv/pyenv>`_ and `pyenv-virtualenv "
-"<https://github.com/pyenv/pyenv-virtualenv>`_"
+#: ../../dev/development-setup.rst:114 507d6732d3c24fe886fdce231746831d
+msgid "`uv <https://docs.astral.sh/uv/>`_"
 msgstr ""
 
-#: ../../dev/development-setup.rst:116 df7d25bd1f5b44eba283ad42a0cb66c9
+#: ../../dev/development-setup.rst:116 c66fac9d525b462cbe98be8620759c24
 msgid ""
-"Ensure that you have all of the Python versions specified in "
-"``pants.toml`` with ``pyenv``. (both Python 3.9.x and Python 3.10.8 at "
-"the time of writing, but please consult your copy of ``pants.toml`` for "
-"the latest information)"
+"``scripts/install-dev.sh`` installs uv if it is missing, and installs the"
+" Python version specified in ``pants.toml`` with ``uv python install``."
 msgstr ""
 
-#: ../../dev/development-setup.rst:119 5f4511b159be41da90eba033cec3259a
-msgid ""
-"`Check the prerequisites for Python build environment setup for your "
-"system. <https://github.com/pyenv/pyenv/wiki#suggested-build-"
-"environment>`_"
-msgstr ""
-
-#: ../../dev/development-setup.rst:121 d594be633ad848e2a861d098a721eb56
+#: ../../dev/development-setup.rst:118 c8c406e424bb446cba76d190bc8ab088
 msgid "`Docker <https://docs.docker.com/install/>`_"
 msgstr ""
 
-#: ../../dev/development-setup.rst:123 8827d3cc13a14bcfbb874c9adcef1319
+#: ../../dev/development-setup.rst:120 8c313ea9119c48c69c4f23c21482a053
 msgid "`Docker Compose <https://docs.docker.com/compose/install/>`_ (v2 required)"
 msgstr ""
 
-#: ../../dev/development-setup.rst:125 8d85c6f533984755b9d3e3b8ee1f3b37
+#: ../../dev/development-setup.rst:122 43d5e771a8764baa83aac1fc3d05a763
 msgid ""
 "(For Linux aarch64/arm64 setups only) `Rust <https://rustup.rs/>`_ to "
 "build Pants from its source"
 msgstr ""
 
-#: ../../dev/development-setup.rst:129 d155cac2349747f583e9db2a061df6d0
+#: ../../dev/development-setup.rst:124 042f1c0456f04453a44a647f5ea02eba
 msgid ""
-"To avoid conflicts with your system Python such as macOS/XCode versions, "
-"our default ``pants.toml`` is configured to search only "
-"``pyenv``-provided Python versions."
+"`Pants <https://www.pantsbuild.org/2.18/docs/getting-started/installing-"
+"pants>`_"
 msgstr ""
 
-#: ../../dev/development-setup.rst:134 cf7121a16e9c4e99852f735d056a7e90
+#: ../../dev/development-setup.rst:126 14b2efebced6427bab982ac5d78e0c99
+msgid ""
+"For pants version 2.18 and later. The following versions are released "
+"from Github Releases instead of PyPI."
+msgstr ""
+
+#: ../../dev/development-setup.rst:130 778ae10b478b4216a37ca9c2b5adb25a
+msgid ""
+"To avoid conflicts with your system Python such as macOS/XCode versions, "
+"``scripts/install-dev.sh`` sets ``[python-bootstrap].search_path`` in "
+"``.pants.rc`` to the directory of the uv-managed Python."
+msgstr ""
+
+#: ../../dev/development-setup.rst:136 d66942070939497895db5f10cbf08ce2
 msgid ""
 "In some cases, locale conflicts between the terminal client and the "
 "remote host may cause encoding errors when installing Backend.AI "
@@ -135,17 +138,17 @@ msgid ""
 "correct locale configurations to prevent such errors."
 msgstr ""
 
-#: ../../dev/development-setup.rst:139 b356ef34735c419fbab700be0f690242
+#: ../../dev/development-setup.rst:141 89e5608c31fa4e8eb374f13767df3c49
 msgid "Running the install-dev script"
 msgstr ""
 
-#: ../../dev/development-setup.rst:149 eab22bf0f12c4953a5e90cd0742b9cb2
+#: ../../dev/development-setup.rst:151 41e5efd750ee4a6f85a5c489aa591604
 msgid ""
 "The script requires ``sudo`` to check and install several system packages"
 " such as ``build-essential``."
 msgstr ""
 
-#: ../../dev/development-setup.rst:152 eaa13e9914a24bff99af1a923ce1209c
+#: ../../dev/development-setup.rst:154 a452e48339f44051a5c71efd7d59115f
 msgid ""
 "This script will bootstrap `Pants <https://pantsbuild.org>`_ and creates "
 "the halfstack containers using ``docker compose`` with fixture "
@@ -157,7 +160,7 @@ msgid ""
 "plugin together, etc."
 msgstr ""
 
-#: ../../dev/development-setup.rst:163 b2b0be1a64ea47fea950315698d5f9b3
+#: ../../dev/development-setup.rst:165 ceff27b64f384bdeb7e9164f478dd2d8
 msgid ""
 "We have migrated to per-package repositories to a semi-mono repository "
 "that contains all Python-based components except plugins.  This has "
@@ -165,21 +168,21 @@ msgid ""
 "Pants."
 msgstr ""
 
-#: ../../dev/development-setup.rst:169 2b425269a40e45fb80667a1cdab0f2b6
+#: ../../dev/development-setup.rst:171 d14f2b4bb2b745c3b27e71c7f14e98b1
 msgid ""
 "To install multiple instances/versions of development environments using "
 "this script, just clone the repository in another location and run "
 "``scripts/install-dev.sh`` inside that directory."
 msgstr ""
 
-#: ../../dev/development-setup.rst:173 b46c89feede34e1e97e9006166097b23
+#: ../../dev/development-setup.rst:175 8c3d67eaf7954d6d94d317c193344313
 msgid ""
 "It is important to name these working-copy directories *differently* not "
 "to confuse ``docker compose`` so that it can distinguish the containers "
 "for each setup."
 msgstr ""
 
-#: ../../dev/development-setup.rst:176 34d79da52eea46c7b8dae0edfee4a11e
+#: ../../dev/development-setup.rst:178 306acfba5fdf4427ba502f6195eb82e3
 msgid ""
 "Unless you customize all port numbers by the options of ``scripts"
 "/install-dev.sh``, you should ``docker compose -f docker-"
@@ -188,44 +191,44 @@ msgid ""
 "working copies."
 msgstr ""
 
-#: ../../dev/development-setup.rst:182 a244e7c3b7074e169575c42092b3b031
+#: ../../dev/development-setup.rst:184 dba9d98bbc8c4f1482965163af028a99
 msgid ""
 "By default, the script pulls the docker images for our standard Python "
 "kernel and TensorFlow CPU-only kernel.  To try out other images, you have"
 " to pull them manually afterwards."
 msgstr ""
 
-#: ../../dev/development-setup.rst:188 4032e28a898640b0a8abdce33d3f5363
+#: ../../dev/development-setup.rst:190 b4524c02ed87497287a59d47f90f9009
 msgid ""
 "Currently there are many limitations on running deep learning images on "
 "ARM64 platforms, because users need to rebuild the whole computation "
 "library stack, although more supported images will come in the future."
 msgstr ""
 
-#: ../../dev/development-setup.rst:194 a7375dbd12b14d108d9cdf44253170ee
+#: ../../dev/development-setup.rst:196 2700ddc44eb14814ac0e20fef89189e3
 msgid ""
 "To install the webui in an editable state, try ``--editable-webui`` flag "
 "option when running ``scripts/install-dev.sh``."
 msgstr ""
 
-#: ../../dev/development-setup.rst:198 dccd12361d6b4262b3441a2b2f0e3f5d
+#: ../../dev/development-setup.rst:200 620393be0d5f4bbf9c3c6d64fbde8d4f
 msgid ""
 "**Using the agent's cgroup-based statistics without the root privilege "
 "(Linux-only)**"
 msgstr ""
 
-#: ../../dev/development-setup.rst:200 94e53cdbfa1843fd8480babc739ca124
+#: ../../dev/development-setup.rst:202 a3e4ceefb8da4de993ac842bb14eac05
 msgid ""
 "To allow Backend.AI to collect sysfs/cgroup resource usage statistics, "
 "the Python executable must have the following Linux capabilities: "
 "``CAP_SYS_ADMIN``, ``CAP_SYS_PTRACE``, and ``CAP_DAC_OVERRIDE``."
 msgstr ""
 
-#: ../../dev/development-setup.rst:210 fd4e4869da7b4fa2bb2633ac51b0cd56
+#: ../../dev/development-setup.rst:212 b6b60c25804a407b9970dde53fbe40ed
 msgid "Verifying Installation"
 msgstr ""
 
-#: ../../dev/development-setup.rst:212 f254402f88c74e19b0773e693a5b6e5e
+#: ../../dev/development-setup.rst:214 b059e439315346eb88acd663df79d53c
 msgid ""
 "Refer the instructions displayed after running ``scripts/install-"
 "dev.sh``. We recommend to use `tmux <https://github.com/tmux/tmux/wiki>`_"
@@ -235,45 +238,56 @@ msgid ""
 "adding a new terminal."
 msgstr ""
 
-#: ../../dev/development-setup.rst:219 4a45d876d3fb4b7cb0b7422d9f5a3766
+#: ../../dev/development-setup.rst:221 03634905c071465aaca84bb14c564ee2
 msgid "Ensure the halfstack containers are running:"
 msgstr ""
 
-#: ../../dev/development-setup.rst:225 cbdafe5a4466469aa10c433e2bbdf417
+#: ../../dev/development-setup.rst:227 fd8c6be08122449a964e70f2710e9f79
 msgid "Open a terminal for manager and run:"
 msgstr ""
 
-#: ../../dev/development-setup.rst:231 439559dbe74e48fc8e7db67e3f669bb4
+#: ../../dev/development-setup.rst:233 2041813eadf04425acc385ddff49eefd
 msgid "Open another terminal for agent and run:"
 msgstr ""
 
-#: ../../dev/development-setup.rst:237 844884961a7f497da51c3edffe102286
+#: ../../dev/development-setup.rst:239 abc276d0f3ff4c08a3d9abadb115be57
 msgid "Open yet another terminal for client and run:"
 msgstr ""
 
-#: ../../dev/development-setup.rst:255 6a32eadc90f44640a9a7400888532bde
+#: ../../dev/development-setup.rst:256 d56a827a554849658a6ff78a55e7ffb3
 msgid "Resetting the environment"
 msgstr ""
 
-#: ../../dev/development-setup.rst:257 100c08e1054b46039dc8e1bb1a8447b3
+#: ../../dev/development-setup.rst:258 4c7fded3cff041f79c4c95694db490a4
 msgid ""
 "Shutdown all docker containers using ``docker compose -f docker-"
 "compose.halfstack.current.yml down`` and delete the entire working copy "
 "directory.  That's all."
 msgstr ""
 
-#: ../../dev/development-setup.rst:259 d693e4a398aa46a4ab966841c7b5f44d
+#: ../../dev/development-setup.rst:260 197f34a2e2ae40cb971b05c3d7dc2f4c
 msgid ""
 "You may need ``sudo`` to remove the directories mounted as halfstack "
 "container volumes because Docker auto-creates them with the root "
 "privilege."
 msgstr ""
 
-#: ../../dev/development-setup.rst:264 efaf57ea19ab4122b465426104c741a0
+#: ../../dev/development-setup.rst:265 59617b3ebd8d45cab3b8869944e4a22b
 msgid "Daily Workflows"
 msgstr ""
 
-#: ../../dev/development-setup.rst:266 2b9fee41d1254389a33574fe504c527d
+#: ../../dev/development-setup.rst:267 71616043910d41e9a55671fafc186c4c
 msgid "Check out :doc:`/dev/daily-workflows` for your reference."
 msgstr ""
+
+#~ msgid ""
+#~ "For the ease of on-boarding "
+#~ "developer experience, we provide an "
+#~ "automated script that installs all "
+#~ "server-side components in editable states"
+#~ " with just one command."
+#~ msgstr ""
+
+#~ msgid "Install the followings accordingly to your host operating system."
+#~ msgstr ""
 

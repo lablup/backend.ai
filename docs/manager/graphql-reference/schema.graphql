@@ -704,7 +704,7 @@ type DomainNode implements Node @key(fields: "id") {
   total_resource_slots: JSONString
   allowed_vfolder_hosts: JSONString
   allowed_docker_registries: [String]
-  dotfiles: Bytes
+  dotfiles: Bytes @deprecated(reason: "Use the auto-generated file API.")
   integration_id: String
   scaling_groups(filter: String, order: String, offset: Int, before: String, after: String, first: Int, last: Int): ScalingGroupConnection
 }
@@ -745,7 +745,6 @@ type ScalingGroupNode implements Node @key(fields: "id") {
   is_public: Boolean
   created_at: DateTime
   wsproxy_addr: String
-  wsproxy_api_token: String
   driver: String
   driver_opts: JSONString
   scheduler: String
@@ -1223,7 +1222,9 @@ type KeyPair implements Item {
   rolling_count: Int
   user: UUID
   projects: [String]
-  ssh_public_key: String
+
+  """The public key of the owner's default SSH keypair."""
+  ssh_public_key: String @deprecated(reason: "Deprecated since 26.10.0. An SSH keypair belongs to the user, not to a keypair.")
   vfolders: [VirtualFolder]
   compute_sessions(status: String): [ComputeSession]
   concurrency_used: Int
@@ -2347,9 +2348,9 @@ type Mutation {
     """Agent ID to rescan GPU alloc map"""
     agent_id: String!
   ): RescanGPUAllocMaps
-  create_keypair(props: KeyPairInput!, user_id: String!): CreateKeyPair
-  modify_keypair(access_key: String!, props: ModifyKeyPairInput!): ModifyKeyPair
-  delete_keypair(access_key: String!): DeleteKeyPair
+  create_keypair(props: KeyPairInput!, user_id: String!): CreateKeyPair @deprecated(reason: "Deprecated since 26.10.0. Use `adminCreateKeypairV2` instead.")
+  modify_keypair(access_key: String!, props: ModifyKeyPairInput!): ModifyKeyPair @deprecated(reason: "Deprecated since 26.10.0. Use `adminUpdateKeypairV2` instead.")
+  delete_keypair(access_key: String!): DeleteKeyPair @deprecated(reason: "Deprecated since 26.10.0. Use `adminDeleteKeypairV2` instead.")
   rescan_images(
     """Added in 25.1.0."""
     project: String
@@ -2434,7 +2435,7 @@ type Mutation {
   modify_service_config(
     """Added in 25.8.0."""
     input: ModifyServiceConfigNodeInput!
-  ): ModifyServiceConfigNodePayload
+  ): ModifyServiceConfigNodePayload @deprecated(reason: "Deprecated since 26.10.0. The manager no longer reads the config it writes to etcd.")
   create_scaling_group(name: String!, props: CreateScalingGroupInput!): CreateScalingGroup
   modify_scaling_group(name: String!, props: ModifyScalingGroupInput!): ModifyScalingGroup
   delete_scaling_group(name: String!): DeleteScalingGroup
@@ -2660,7 +2661,9 @@ type PurgeDomain {
   msg: String
 }
 
-"""Added in 24.12.0."""
+"""
+Added in 24.12.0. Creates the domain, then links the given scaling groups in a separate step. If linking fails, the domain remains without them.
+"""
 type CreateDomainNode {
   ok: Boolean
   msg: String
@@ -2676,11 +2679,15 @@ input CreateDomainNodeInput {
   allowed_vfolder_hosts: JSONString = "{}"
   allowed_docker_registries: [String] = []
   integration_id: String = null
+
+  """Deprecated: use the auto-generated file API."""
   dotfiles: Bytes = "90"
   scaling_groups: [String]
 }
 
-"""Added in 24.12.0."""
+"""
+Added in 24.12.0. Updates the domain, then adds and removes the given scaling groups in separate steps. If linking fails, the domain update remains.
+"""
 type ModifyDomainNode {
   item: DomainNode
   client_mutation_id: String
@@ -2695,6 +2702,8 @@ input ModifyDomainNodeInput {
   allowed_vfolder_hosts: JSONString
   allowed_docker_registries: [String]
   integration_id: String
+
+  """Deprecated: use the auto-generated file API."""
   dotfiles: Bytes
   sgroups_to_add: [String]
   sgroups_to_remove: [String]
@@ -2741,7 +2750,7 @@ input ModifyGroupInput {
   resource_policy: String
 
   """Added in 24.03.0"""
-  container_registry: JSONString = "{}"
+  container_registry: JSONString
 }
 
 """Instead of deleting the group, just mark it as inactive."""

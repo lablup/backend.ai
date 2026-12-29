@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -34,7 +34,7 @@ class EventProducerDependency(NonMonitorableDependencyProvider[EventProducerInpu
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: EventProducerInput) -> AsyncIterator[EventProducer]:
+    async def provide(self, setup_input: EventProducerInput) -> AsyncGenerator[EventProducer]:
         """Initialize and provide the event producer.
 
         Args:

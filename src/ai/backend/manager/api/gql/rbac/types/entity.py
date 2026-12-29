@@ -24,17 +24,17 @@ from ai.backend.common.dto.manager.v2.rbac.request import (
 from ai.backend.common.dto.manager.v2.rbac.request import (
     EntityOrderBy as EntityOrderByDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
-    gql_field,
     gql_node_type,
     gql_pydantic_input,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin
 from ai.backend.manager.api.gql.rbac.types.entity_node import EntityNodeGQL
@@ -48,7 +48,7 @@ from ai.backend.manager.api.gql.types import GQLFilter, GQLOrderBy, StrawberryGQ
     BackendAIGQLMeta(
         added_version="26.3.0",
         description="Entity ordering field",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`Role.scope`",
     )
 )
@@ -64,7 +64,7 @@ class EntityOrderField(StrEnum):
     BackendAIGQLMeta(
         added_version="26.3.0",
         description="A role and the scope it belongs to.",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`Role.scope`",
     ),
     name="EntityRef",
@@ -90,7 +90,7 @@ class EntityRefGQL(PydanticNodeMixin[Any]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -102,7 +102,7 @@ class EntityRefGQL(PydanticNodeMixin[Any]):
         ])
         return [None if role is None else cls.from_role(role) for role in roles]
 
-    @gql_field(description="The resolved entity object.")  # type: ignore[misc]
+    @gql_resolver(description="The resolved entity object.")
     async def entity(
         self,
         *,
@@ -112,12 +112,12 @@ class EntityRefGQL(PydanticNodeMixin[Any]):
             RuntimeEntityID(EntityType.from_name(self.entity_type), uuid.UUID(self.entity_id))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The resolved scope object in which the entity is registered.",
         )
-    )  # type: ignore[misc]
+    )
     async def scope(
         self,
         *,
@@ -135,7 +135,7 @@ class EntityRefGQL(PydanticNodeMixin[Any]):
     BackendAIGQLMeta(
         description="Filter for entity associations",
         added_version="26.3.0",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`Role.scope`",
     ),
     name="EntityFilter",
@@ -169,7 +169,7 @@ class EntityFilterGQL(PydanticInputMixin[EntityFilterDTO], GQLFilter):
     BackendAIGQLMeta(
         description="Order by specification for entity associations",
         added_version="26.3.0",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`Role.scope`",
     ),
     name="EntityOrderBy",
@@ -188,7 +188,7 @@ EntityEdge = Edge[EntityRefGQL]
     BackendAIGQLMeta(
         added_version="26.3.0",
         description="Entity connection.",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`Role.scope`",
     )
 )

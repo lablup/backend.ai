@@ -7,11 +7,12 @@ from typing import Any, override
 import yarl
 
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.defs.session import JOB_PRIORITY_DEFAULT
 from ai.backend.common.types import AccessKey, ClusterMode, SessionTypes
 from ai.backend.manager.actions.types import ActionOperationType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.session.base import (
     SessionScopeAction,
     SessionScopeActionResult,
@@ -25,7 +26,6 @@ class CreateFromParamsActionParams:
     image: str
     architecture: str
     session_type: SessionTypes
-    group_name: str
     domain_name: str
     cluster_size: int
     cluster_mode: ClusterMode
@@ -85,3 +85,7 @@ class CreateFromParamsActionResult(SessionScopeActionResult):
 
     # TODO: Add proper type
     result: Mapping[str, Any]
+
+    @override
+    def entity_ids(self) -> Sequence[EntityIdentifier]:
+        return (SessionID(self.session_id),)

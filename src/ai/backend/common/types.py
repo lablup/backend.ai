@@ -37,7 +37,6 @@ from uuid import UUID
 from warnings import deprecated
 
 import attrs
-import redis.asyncio.sentinel
 import trafaret as t
 import typeguard
 from aiohttp import Fingerprint
@@ -52,7 +51,6 @@ from pydantic import (
     field_validator,
 )
 from pydantic_core import ErrorDetails, core_schema
-from redis.asyncio import Redis
 
 # Deprecated re-export: new code should import ``ImageID`` from
 # ``ai.backend.common.data.entity.image``. This line lets existing
@@ -112,7 +110,6 @@ __all__ = (
     "IntrinsicSlotNames",
     "ItemResult",
     "JSONSerializableMixin",
-    "KernelCreationConfig",
     "KernelCreationResult",
     "KernelEnqueueingConfig",
     "KernelId",
@@ -140,7 +137,6 @@ __all__ = (
     "QuotaScopeID",
     "QuotaScopeType",
     "ReadableCIDR",
-    "RedisConnectionInfo",
     "RedisHelperConfig",
     "RedisProfileTarget",
     "ResourceGroupID",
@@ -235,7 +231,7 @@ class BackendAISchema(BaseModel):
         # Strip ``input`` and ``ctx`` per-entry. ``ctx`` may carry
         # non-JSON-serializable objects (e.g. a raised ``ValueError``
         # from a ``model_validator``), and ``BackendAIError.__init__``
-        # eagerly serializes the response body via orjson, so those
+        # eagerly serializes the response body via ``dump_json``, so those
         # values would crash exception construction itself.
         sanitized = [
             cast(
@@ -866,7 +862,7 @@ class MountExpression:
                 for raw, alternative in self.escape_map.items():
                     if raw in value:
                         result[key] = value.replace(raw, alternative)
-        return MountPoint(**result).model_dump()  # type: ignore[arg-type]
+        return MountPoint(**result).model_dump()
 
 
 class HostPortPair(namedtuple("HostPortPair", "host port")):
@@ -922,6 +918,10 @@ class ReadableCIDR[Address: ipaddress.IPv4Network | ipaddress.IPv6Network]:
     @override
     def __str__(self) -> str:
         return str(self._address)
+
+    @override
+    def __hash__(self) -> int:
+        raise TypeError(f"unhashable type: {type(self).__name__!r}")
 
     @override
     def __eq__(self, other: object) -> bool:
@@ -1153,12 +1153,12 @@ class ResourceSlot(UserDict[str, Decimal]):
         return v
 
     @override
-    def __setitem__(self, key: str | SlotName, value: RawResourceValue | None) -> None:
+    def __setitem__(self, key: str | SlotName, item: RawResourceValue | None) -> None:
         normalized_key = str(key)
-        if value is None:
+        if item is None:
             self.data.pop(normalized_key, None)
             return
-        self.data[normalized_key] = self._process_raw_value(normalized_key, value)
+        self.data[normalized_key] = self._process_raw_value(normalized_key, item)
 
     @override
     def __getitem__(self, key: str | SlotName) -> Decimal:
@@ -1193,6 +1193,10 @@ class ResourceSlot(UserDict[str, Decimal]):
 
     def __neg__(self) -> ResourceSlot:
         return type(self)({k: -v for k, v in self.data.items()})
+
+    @override
+    def __hash__(self) -> int:
+        raise TypeError(f"unhashable type: {type(self).__name__!r}")
 
     @override
     def __eq__(self, other: object) -> bool:
@@ -1504,7 +1508,7 @@ class QuotaScopeID:
         scope_type, _, rest = raw.partition(":")
         match scope_type.lower():
             case QuotaScopeType.PROJECT | QuotaScopeType.USER as t:
-                return cls(t, UUID(rest))
+                return cls(QuotaScopeType(t), UUID(rest))
             case _:
                 raise ValueError(f"Invalid quota scope type: {scope_type!r}")
 
@@ -1754,7 +1758,7 @@ class VFolderHostPermissionMap(dict[str, set[VFolderHostPermission]], JSONSerial
     @overload
     def __or__(
         self, value: dict[str, set[VFolderHostPermission]], /
-    ) -> dict[str, set[VFolderHostPermission]]: ...
+    ) -> VFolderHostPermissionMap: ...
 
     @overload
     def __or__[T1, T2](
@@ -1878,6 +1882,7 @@ class ContainerSSHKeyPair:
 class ComputedDeviceCapacity(TypedDict):
     mem: NotRequired[BinarySize]
     proc: NotRequired[int]
+    cores: NotRequired[int]
 
 
 class DeviceModelInfo(TypedDict):
@@ -1977,39 +1982,6 @@ class KernelCreationResult(TypedDict):
     agent_addr: str
 
 
-class KernelCreationConfig(TypedDict):
-    image: ImageConfig
-    kernel_id: str  # the kernel's ID
-    session_id: str  # the session's ID
-    owner_user_id: str  # the owner user's ID
-    owner_project_id: str | None  # the owner project's ID (for project-owned sessions)
-    network_id: str
-    auto_pull: AutoPullBehavior
-    session_type: SessionTypes
-    cluster_mode: ClusterMode
-    cluster_role: str  # the kernel's role in the cluster
-    cluster_idx: int  # the kernel's index in the cluster
-    cluster_hostname: str  # the kernel's hostname in the cluster
-    local_rank: int  # the kernel's local rank in the cluster
-    uid: int | None
-    main_gid: int | None
-    supplementary_gids: list[int]
-    resource_slots: Mapping[str, str]  # json form of ResourceSlot
-    resource_opts: Mapping[str, Any]  # json form of resource options
-    environ: Mapping[str, str]
-    mounts: Sequence[Mapping[str, Any]]  # list of serialized VFolderMount
-    package_directory: Sequence[str]
-    idle_timeout: int
-    bootstrap_script: str | None
-    startup_command: str | None
-    internal_data: Mapping[str, Any] | None
-    preopen_ports: list[int]
-    allocated_host_ports: list[int]
-    scaling_group: str
-    agent_addr: str
-    endpoint_id: str | None
-
-
 class SessionEnqueueingConfig(TypedDict):
     creation_config: dict[str, Any]
     kernel_configs: list[KernelEnqueueingConfig]
@@ -2038,11 +2010,10 @@ def _stringify_number(v: BinarySize | int | float | Decimal) -> str:
             result = "Infinity"
         elif math.isinf(v) and v < 0:
             result = "-Infinity"
+        elif isinstance(v, Decimal):
+            result = f"{v.quantize(Decimal('0.01')).normalize():f}"
         else:
-            if isinstance(v, Decimal):
-                result = f"{v.quantize(Decimal('0.01')).normalize():f}"
-            else:
-                result = f"{v:.2f}".rstrip("0").rstrip(".")
+            result = f"{v:.2f}".rstrip("0").rstrip(".")
     elif isinstance(v, BinarySize):
         result = f"{int(v):d}"
     else:
@@ -2165,6 +2136,10 @@ class ValkeyProfileTarget:
             return self._override_targets[role]
         return self._base_target
 
+    def targets(self) -> list[ValkeyTarget]:
+        """The base target and every override target."""
+        return [self._base_target, *(self._override_targets or {}).values()]
+
 
 # TODO: Remove this type
 @dataclass
@@ -2201,6 +2176,11 @@ class RedisProfileTarget:
         if self._override_targets and (role in self._override_targets):
             return self._override_targets[role]
         return self._base_target
+
+    def valkey_targets(self) -> list[ValkeyTarget]:
+        """The base target and every override target, converted to Valkey targets."""
+        targets = [self._base_target, *(self._override_targets or {}).values()]
+        return [target.to_valkey_target() for target in targets]
 
     @staticmethod
     def _parse_addr(addr_data: Any) -> HostPortPair:
@@ -2270,18 +2250,6 @@ class RedisHelperConfig(TypedDict, total=False):
     reconnect_poll_timeout: float
     max_connections: int
     connection_ready_timeout: float
-
-
-@attrs.define(auto_attribs=True)
-class RedisConnectionInfo:
-    client: Redis[Any]
-    name: str  # connection pool name
-    service_name: str | None
-    sentinel: redis.asyncio.sentinel.Sentinel | None
-    redis_helper_config: RedisHelperConfig
-
-    async def close(self, close_connection_pool: bool | None = None) -> None:
-        await self.client.close(close_connection_pool)
 
 
 class AcceleratorNumberFormat(TypedDict):

@@ -16,11 +16,17 @@ class DateTimeConditions:
     _column: FilterColumn
 
     def __init__(self, column: FilterColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def equals(self, value: datetime) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             return self._column == value
+
+        return inner
+
+    def not_equals(self, value: datetime) -> QueryCondition:
+        def inner() -> sa.sql.expression.ColumnElement[bool]:
+            return self._column != value
 
         return inner
 

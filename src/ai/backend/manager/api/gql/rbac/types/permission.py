@@ -99,7 +99,6 @@ from ai.backend.common.dto.manager.v2.rbac.response import (
 from ai.backend.common.dto.manager.v2.rbac.types import (
     PermissionBitFilter as PermissionBitFilterDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -111,6 +110,7 @@ from ai.backend.manager.api.gql.decorators import (
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin, PydanticOutputMixin
 from ai.backend.manager.api.gql.rbac.types.scope import (
@@ -125,19 +125,14 @@ if TYPE_CHECKING:
     from ai.backend.manager.api.gql.rbac.types.role import RoleGQL
 
 _REMOVED_SCOPE_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. A permission follows the scope of its role;"
+    "Deprecated since 26.9.0. A permission follows the scope of its role;"
     " this field is always null."
 )
-_REMOVED_OPERATION_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Use `permission`; this field is always null."
-)
+_REMOVED_OPERATION_REASON = "Deprecated since 26.9.0. Use `permission`; this field is always null."
 _IGNORED_SCOPE_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. A permission follows the scope of its role;"
-    " the value is ignored."
+    "Deprecated since 26.9.0. A permission follows the scope of its role; the value is ignored."
 )
-_IGNORED_OPERATION_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Use `permission`; the value is ignored."
-)
+_IGNORED_OPERATION_REASON = "Deprecated since 26.9.0. Use `permission`; the value is ignored."
 
 # ==================== Enums ====================
 
@@ -146,7 +141,7 @@ _IGNORED_OPERATION_REASON = (
     BackendAIGQLMeta(
         added_version="26.3.0",
         description="RBAC operation type",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`PermissionBit`",
     ),
     name="OperationType",
@@ -170,7 +165,7 @@ class OperationTypeGQL(StrEnum):
             "Filter for permission operation columns. Supports equals / in / not_equals / not_in."
         ),
         added_version="26.4.4",
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`PermissionBitFilter`",
     ),
     name="OperationTypeFilter",
@@ -197,7 +192,7 @@ class OperationTypeFilterGQL(PydanticInputMixin[Any]):
         description=(
             "Filter for a permission-bit column. Supports equals / in / not_equals / not_in."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="PermissionBitFilter",
 )
@@ -236,7 +231,7 @@ class PermissionGQL(PydanticNodeMixin[PermissionNodeDTO]):
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the permission row.",
         ),
     )
@@ -245,14 +240,14 @@ class PermissionGQL(PydanticNodeMixin[PermissionNodeDTO]):
     created_at: datetime
     permission: PermissionBitGQL = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="The permission bit the row holds.",
         )
     )
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -265,7 +260,7 @@ class PermissionGQL(PydanticNodeMixin[PermissionNodeDTO]):
         ])
         return cast(list[Self | None], results)
 
-    @gql_field(description="The role this permission belongs to.")  # type: ignore[misc]
+    @gql_resolver(description="The role this permission belongs to.")
     async def role(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -278,22 +273,22 @@ class PermissionGQL(PydanticNodeMixin[PermissionNodeDTO]):
         # DataLoader already returns RoleGQL | None via from_pydantic conversion
         return await info.context.data_loaders.role_loader.load(RoleID(self.role_id))
 
-    @gql_field(description="Scope type.", deprecation_reason=_REMOVED_SCOPE_REASON)  # type: ignore[misc]
+    @gql_resolver(description="Scope type.", deprecation_reason=_REMOVED_SCOPE_REASON)
     def scope_type(self) -> RBACElementTypeGQL | None:
         return None
 
-    @gql_field(description="Scope ID.", deprecation_reason=_REMOVED_SCOPE_REASON)  # type: ignore[misc]
+    @gql_resolver(description="Scope ID.", deprecation_reason=_REMOVED_SCOPE_REASON)
     def scope_id(self) -> str | None:
         return None
 
-    @gql_field(description="Operation type.", deprecation_reason=_REMOVED_OPERATION_REASON)  # type: ignore[misc]
+    @gql_resolver(description="Operation type.", deprecation_reason=_REMOVED_OPERATION_REASON)
     def operation(self) -> OperationTypeGQL | None:
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="The scope this permission applies to.",
         deprecation_reason=_REMOVED_SCOPE_REASON,
-    )  # type: ignore[misc]
+    )
     def scope(
         self,
     ) -> (
@@ -343,7 +338,7 @@ class PermissionFilter(PydanticInputMixin[PermissionFilterDTO], GQLFilter):
     entity_type: StringFilter | None = None
     permission: PermissionBitFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by the permission bit the entry grants.",
         ),
         default=None,
@@ -355,6 +350,10 @@ class PermissionFilter(PydanticInputMixin[PermissionFilterDTO], GQLFilter):
     scope_id: StringFilter | None = gql_field(
         description="Scope ID.", default=None, deprecation_reason=_IGNORED_SCOPE_REASON
     )
+    field_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by permission ID."),
+        default=None,
+    )
     AND: list[Self] | None = None
     OR: list[Self] | None = None
     NOT: list[Self] | None = None
@@ -363,7 +362,7 @@ class PermissionFilter(PydanticInputMixin[PermissionFilterDTO], GQLFilter):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Filter roles by conditions on the permission entries they carry.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="RolePermissionNestedFilter",
 )
@@ -499,6 +498,19 @@ class DeletePermissionPayload(PydanticOutputMixin[DeletePermissionPayloadDTO]):
     id: UUID = gql_field(description="ID of the deleted permission.")
 
 
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for permission purge.",
+    ),
+    model=DeletePermissionPayloadDTO,
+    name="PurgePermissionPayload",
+)
+class PurgePermissionPayload(PydanticOutputMixin[DeletePermissionPayloadDTO]):
+    purged_id: strawberry.ID = gql_field(description="Global ID of the purged permission.")
+    field_id: UUID = gql_field(description="UUID of the purged permission.")
+
+
 # -------- Bulk role-permission payloads --------
 
 
@@ -518,24 +530,24 @@ class BulkAddRolePermissionFailureInfoGQL(
     permission: PermissionBitGQL = gql_field(description="Operation bit of the failed entry.")
     message: str = gql_field(description="Error message describing the failure.")
 
-    @gql_field(
+    @gql_resolver(
         description="Scope element type of the failed entry.",
         deprecation_reason=_REMOVED_SCOPE_REASON,
-    )  # type: ignore[misc]
+    )
     def scope_type(self) -> str | None:
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="Scope element ID of the failed entry.",
         deprecation_reason=_REMOVED_SCOPE_REASON,
-    )  # type: ignore[misc]
+    )
     def scope_id(self) -> str | None:
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="Operation type of the failed entry.",
         deprecation_reason=_REMOVED_OPERATION_REASON,
-    )  # type: ignore[misc]
+    )
     def operation(self) -> str | None:
         return None
 
@@ -571,24 +583,24 @@ class ReplaceRolePermissionFailureInfoGQL(
     permission: PermissionBitGQL = gql_field(description="Operation bit of the failed entry.")
     message: str = gql_field(description="Error message describing the failure.")
 
-    @gql_field(
+    @gql_resolver(
         description="Scope element type of the failed entry.",
         deprecation_reason=_REMOVED_SCOPE_REASON,
-    )  # type: ignore[misc]
+    )
     def scope_type(self) -> str | None:
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="Scope element ID of the failed entry.",
         deprecation_reason=_REMOVED_SCOPE_REASON,
-    )  # type: ignore[misc]
+    )
     def scope_id(self) -> str | None:
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="Operation type of the failed entry.",
         deprecation_reason=_REMOVED_OPERATION_REASON,
-    )  # type: ignore[misc]
+    )
     def operation(self) -> str | None:
         return None
 
@@ -737,7 +749,7 @@ class PermissionConnection(Connection[PermissionGQL]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="One scope and entity type to answer the caller's permissions for.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="PermissionTarget",
 )
@@ -750,7 +762,7 @@ class PermissionTargetGQL(PydanticInputMixin[PermissionTargetDTO]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Input for the caller's permissions on one scope and entity type.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="MyScopePermissionsInput",
 )
@@ -761,7 +773,7 @@ class MyScopePermissionsInputGQL(PydanticInputMixin[MyScopePermissionsInputDTO])
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Input for the caller's permissions on several scopes and entity types.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="MyAtomicBulkScopePermissionsInput",
 )
@@ -778,7 +790,7 @@ class MyAtomicBulkScopePermissionsInputGQL(
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="The bits the caller holds on one entity type within one scope.",
     ),
     model=ScopeEntityPermissionDTO,
@@ -800,7 +812,7 @@ class ScopeEntityPermissionGQL(PydanticOutputMixin[ScopeEntityPermissionDTO]):
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Payload for the caller's permissions on one scope and entity type.",
     ),
     model=MyScopePermissionsPayloadDTO,
@@ -812,7 +824,7 @@ class MyScopePermissionsPayloadGQL(PydanticOutputMixin[MyScopePermissionsPayload
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Payload for the caller's permissions on several scopes and entity types.",
     ),
     model=MyAtomicBulkScopePermissionsPayloadDTO,

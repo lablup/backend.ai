@@ -67,45 +67,45 @@ Inspecting build configurations
    but sometimes you may need to manually declare explicit dependencies in
    ``BUILD`` files.
 
-Running lint and check
-----------------------
+Running lint and type check
+---------------------------
 
-Run lint/check for all targets:
+Run lint for all targets:
 
 .. code-block:: console
 
     $ pants lint ::
-    $ pants check ::
 
-To run lint/check for a specific target or a set of targets:
+To run lint for a specific target or a set of targets:
 
 .. code-block:: console
 
     $ pants lint src/ai/backend/common:: tests/common::
-    $ pants check src/ai/backend/manager::
 
-Currently running mypy with pants is slow because mypy cannot utilize its own cache as pants invokes mypy per file due to its own dependency management scheme.
-(e.g., Checking all sources takes more than 1 minutes!)
-This performance issue is being tracked by `pantsbuild/pants#10864
-<https://github.com/pantsbuild/pants/issues/10864>`_.  For now, try using a
-smaller target of files that you work on and `use an option to select the
-targets only changed
-<https://www.pantsbuild.org/docs/advanced-target-selection#running-over-changed-files-with---changed-since>`_ (``--changed-since``).
+Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
+Run it with ``./ty`` over the whole tree or over the paths you work on.
+``./ty`` installs the version the ``typecheck`` group of ``pyproject.toml`` pins into ``dist/devtools-venv`` when it is missing or another version.
+It reads ``[tool.ty]`` of ``pyproject.toml`` and resolves third-party packages from the exported ``python-default`` virtualenv.
+CI runs ``ty check`` over the whole tree.
+``pants check`` also runs ty, through the ``ty_check`` plugin of ``tools/pants-plugins``.
+It is slower than running ty directly, because Pants builds a virtualenv of the third-party packages for it first.
+
+.. code-block:: console
+
+    $ ./ty check
+    $ ./ty check src/ai/backend/manager
+    $ pants check src/ai/backend/manager::
 
 Running formatters
 ------------------
 
-If you encounter failure from ``ruff``, you may run the following to automatically fix the import ordering issues.
+If you encounter failure from ``ruff``, you may run the following to automatically fix the lint issues
+and the code style issues.
 
 .. code-block:: console
 
-   $ pants fix ::
-
-If you encounter failure from ``black``, you may run the following to automatically fix the code style issues.
-
-.. code-block:: console
-
-   $ pants fmt ::
+   $ ./ruff check --fix
+   $ ./ruff format
 
 Running unit tests
 ------------------
@@ -236,7 +236,7 @@ using the ``--resolve`` option, as all tools are unified to use the same custom 
 
 .. code-block:: console
 
-    $ pants export --resolve=python-default --resolve=mypy
+    $ pants export --resolve=python-default
 
 To make LSP (language server protocol) services like PyLance to detect our source packages correctly,
 you should also configure ``PYTHONPATH`` to include the repository root's ``src`` directory and
@@ -245,20 +245,16 @@ you should also configure ``PYTHONPATH`` to include the repository root's ``src`
 For linters and formatters, configure the tool executable paths to indicate
 ``dist/export/python/virtualenvs/RESOLVE_NAME/PYTHON_VERSION/bin/EXECUTABLE``.
 
-As of Pantsbuild 2.24, self-contained tool binaries are auto-exported into ``dist/export/bin/``
-when executing ``pants export`` command with whatever arguments.
-For example, the Ruff executable is exported as ``dist/export/bin/ruff``.
-Other tools that require Python virtualenv (e.g., Mypy) are still exported as virtualenvs.
-
-For Pantsbuild 2.23 or older, the tool binaries are exported as regular Python virtualenvs like
-``dist/export/python/virtualenvs/ruff/3.13.7/bin/ruff``.
+Ruff runs outside Pants. Run it with ``./ruff``, which installs the ``lint`` group of ``pyproject.toml``
+into ``dist/devtools-venv`` when ruff is missing or another version,
+and point the editor at ``dist/devtools-venv/bin/ruff``.
 
 Currently we have the following Python tools to configure in this way:
 
 * ``ruff``: Provides a fast linting (combining pylint, flake8, and isort)
   fixing (auto-fix for some linting rules and isort) and formatting (black)
 
-* ``mypy``: Validates the type annotations and performs a static analysis
+* ``ty``: Validates the type annotations and performs a static analysis
 
   .. tip::
 
@@ -285,7 +281,7 @@ Install the following extensions:
 
    * Python (``ms-python.python``)
    * Pylance (``ms-python.vscode-pylance``) (optional but recommended)
-   * Mypy (``ms-python.mypy-type-checker``)
+   * ty (``astral-sh.ty``)
    * Ruff (``charliermarsh.ruff``)
    * For other standard Python extensions like Flake8, isort, and Black,
      *disable* them for the Backend.AI workspace only to prevent interference
@@ -314,12 +310,10 @@ Set the following keys in the workspace settings to configure Python tools:
 
    * - Setting ID
      - Example value
-   * - ``mypy-type-checker.interpreter``
-     - ``["/abs/path/to/dist/export/python/virtualenvs/mypy/3.13.7/bin/python"]`` (use the absolute path)
-   * - ``mypy-type-checker.importStrategy``
-     - ``"fromEnvironment"``
+   * - ``ty.path``
+     - ``["/abs/path/to/dist/devtools-venv/bin/ty"]`` (use the absolute path)
    * - ``ruff.path``
-     - ``["/abs/path/to/dist/export/bin/python"]`` (use the absolute path)
+     - ``["/abs/path/to/dist/devtools-venv/bin/ruff"]`` (use the absolute path)
    * - ``ruff.nativeServer``
      - ``true``
 
@@ -349,50 +343,37 @@ Then put the followings in ``.vimrc`` (or ``.nvimrc`` for NeoVim) in the build r
 .. code-block:: vim
 
    let s:cwd = getcwd()
-   let g:ale_python_mypy_executable = s:cwd . '/dist/export/python/virtualenvs/mypy/3.13.7/bin/mypy'
-   let g:ale_python_ruff_executable = s:cwd . '/dist/export/bin/ruff'
-   let g:ale_linters = { "python": ['ruff', 'mypy'] }
+   let g:ale_python_ruff_executable = s:cwd . '/dist/devtools-venv/bin/ruff'
+   let g:ale_linters = { "python": ['ruff'] }
    let g:ale_fixers = {'python': ['ruff']}
    let g:ale_fix_on_save = 1
 
-When using CoC, run ``:CocInstall coc-basedpyright @yaegassy/coc-ruff`` and ``:CocLocalConfig`` after opening a file
-in the local working copy to initialize basedpyright functionalities.
-In the local configuration file (``.vim/coc-settings.json``), you may put the linter/formatter configurations
-just like VSCode (see `the official reference <https://www.npmjs.com/package/coc-pyright>`_,
-as basedpyright shares most configurations with pyright).
+When using CoC, run ``:CocInstall @yaegassy/coc-ruff`` and register ty as a language server under the ``languageserver`` key.
+ty provides the type checking, completion and code navigation with the same ``[tool.ty]`` settings as CI.
+We recommend disabling coc-basedpyright in the working copy with ``"basedpyright.enable": false``,
+because it reports diagnostics that CI does not report.
+Run ``:CocLocalConfig`` after opening a file in the local working copy and put the configurations
+in the local configuration file (``.vim/coc-settings.json``):
 
 .. code-block:: json5
 
    {
      "coc.preferences.formatOnType": true,
      "coc.preferences.formatOnSaveFiletypes": ["python"],
-     "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.7/bin/python",
-     "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.7/lib/python3.13/site-packages"],
-     "python.linting.mypyEnabled": true,
-     "python.linting.mypyPath": "dist/export/python/virtualenvs/mypy/3.13.7/bin/mypy",
-     "python.linting.ruffEnabled": true,
-     "python.linting.ruffPath": "dist/export/bin/ruff",
-     "python.formatting.provider": "ruff",
-     "python.formatting.ruffPath": "dist/export/bin/ruff",
-   }
-
-.. code-block:: json5
-
-   {
-     "coc.preferences.formatOnType": true,
-     "coc.preferences.formatOnSaveFiletypes": ["python"],
-     "python.pythonPath": "dist/export/python/virtualenvs/python-default/3.13.7/bin/python",
-     "python.analysis.extraPaths": ["dist/export/python/virtualenvs/pytest/3.13.7/lib/python3.13/site-packages"],
-     "python.linting.mypyEnabled": true,
-     "python.linting.mypyPath": "dist/export/python/virtualenvs/mypy/3.13.7/bin/mypy",
-     "python.linting.ruffEnabled": false,  // delegate to coc-ruff
-     "python.formatting.provider": "none",  // delegate to coc-ruff
-     "pyright.organizeimports.provider": "none",  // delegate to coc-ruff
+     "basedpyright.enable": false,
+     "languageserver": {
+       "ty": {
+         "command": "/abs/path/to/dist/devtools-venv/bin/ty",  // absolute path
+         "args": ["server"],
+         "filetypes": ["python"],
+         "rootPatterns": ["pyproject.toml"],
+       },
+     },
      // configuration for @yaegassy/coc-ruff extension
      "ruff.enabled": true,
      "ruff.autoFixOnSave": true,
      "ruff.useDetectRuffCommand": false,
-     "ruff.path": "/abs/path/to/dist/export/bin/ruff",  // absolute path
+     "ruff.path": "/abs/path/to/dist/devtools-venv/bin/ruff",  // absolute path
      "ruff.nativeServer": true,
    }
 
@@ -504,26 +485,19 @@ Here are considerations for writing Pants-friendly tests:
 Writing documentation
 ---------------------
 
-* Create a new pyenv virtualenv based on Python 3.10.
+* Build ``dist/docs-venv`` with uv, using the Python version in ``pants.toml``
+  and ``docs/requirements.txt``:
 
   .. code-block:: console
 
-     $ pyenv virtualenv 3.10.9 venv-bai-docs
-
-* Activate the virtualenv and run:
-
-  .. code-block:: console
-
-     $ pyenv activate venv-bai-docs
-     $ pip install -U pip setuptools wheel
-     $ pip install -U -r docs/requirements.txt
+     $ scripts/setup-docs-venv.sh
 
 * You can build the docs as follows:
 
   .. code-block:: console
 
+     $ source dist/docs-venv/bin/activate
      $ cd docs
-     $ pyenv activate venv-bai-docs
      $ make html
 
 * To locally serve the docs:
@@ -663,11 +637,14 @@ serially.
 Changing or updating the Python runtime for Pants
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-When you run ``scripts/install-dev.sh``, it automatically creates ``.pants.bootstrap``
-to explicitly set a specific pyenv Python version to run Pants.
+When you run ``scripts/install-dev.sh``, it installs the Python version in ``pants.toml``
+with ``uv python install`` and sets ``[python-bootstrap].search_path`` in ``.pants.rc``
+to the directory of that uv-managed Python.
 
-If you have removed/upgraded this specific Python version from pyenv, you also need to
-update ``.pants.bootstrap`` accordingly.
+When ``pants.toml`` changes the Python version, or you have removed or upgraded this Python version
+with uv, you also need to update ``.pants.rc`` accordingly. The commands are in
+`Changing the Python version <https://github.com/lablup/backend.ai/blob/main/BUILDING.md#changing-the-python-version>`_
+of ``BUILDING.md``.
 
 .. _debugging-tests:
 
@@ -725,8 +702,8 @@ In this case, we recommend to do it as follows:
    to the ``docker create`` or ``docker run`` commands for all the component
    directories found in the previous step.
 
-   If it is a local checkout with a pyenv-based virtualenv, you could replace
-   ``$(pyenv prefix)/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
+   If it is a local checkout with a virtualenv, you could replace
+   ``{VIRTUALENV_PATH}/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
    with symbolic links to the mono-repo's component source directories.
 
 Boosting the performance of Pants commands
@@ -814,10 +791,8 @@ What the script does, in the order that matters:
   receiving backports and drops out of the installer channel selection.  See
   :doc:`/dev/version-management-and-upgrades`.
 
-* After a sprint release (``X.Y.0``), ``NEXT_RELEASE_VERSION`` is advanced to the
-  next sprint as a separate ``chore:`` commit.  Set ``NEXT_DEV_VERSION`` to
-  override the computed default (e.g. ``NEXT_DEV_VERSION=27.1.0`` for a year
-  rollover).
+* ``NEXT_RELEASE_VERSION`` is not advanced here.  When an ``X.Y.0rc1`` cuts
+  ``X.Y``, it is advanced after the merge, as in `Making a new release branch`_.
 
 Then, by hand:
 
@@ -834,7 +809,17 @@ Then, by hand:
   publishes the release**: it triggers ``ci.yml``'s ``make-final-release``, which
   builds the wheels and SCIEs and uploads them to the GitHub Release and PyPI.
   Later rc tags are published the same way; the ``X.Y.0rc1`` that cuts a line is
-  the one exception -- a workflow tags it, as in `Making a new release branch`_.
+  the one exception -- a script tags it, as in `Making a new release branch`_.
+
+* After a final release, bring its ``CHANGELOG/X.Y.md`` back to ``main``.  The
+  script opens the pull request, or prints why there is nothing to carry over:
+
+  .. code-block:: console
+
+      $ git switch main && git pull --ff-only
+      $ git fetch --tags origin
+      $ .github/scripts/sync-changelog-to-main.sh <version> --dry-run
+      $ .github/scripts/sync-changelog-to-main.sh <version>
 
 * When making a new major release, snapshot of prior release's final DB migration history
   should be dumped. This will later help to fill out missing gaps of DB revisions when
@@ -864,17 +849,31 @@ its first rc are one action.**
   ``NEXT_RELEASE_VERSION``, the regenerated schema dumps, ``CHANGELOG/X.Y.md``,
   and the registry entry for ``X.Y``.
 
-* Nothing is tagged or branched by hand.  On the merge, the
-  ``create-version-branch.yml`` workflow reads the ``release: X.Y.0rc1`` subject
-  of the merge commit and creates the tag ``X.Y.0rc1`` **and** the branch ``X.Y``
-  at that same commit in one push.  The branch therefore starts with zero commits
+* After the merge, run the following in a clean checkout, with your own ``gh``
+  login and the permission to push tags and version branches to ``origin``
+  (``lablup/backend.ai``):
+
+  .. code-block:: console
+
+      $ git fetch --tags origin main
+      $ commit=$(gh pr view <release-pr> --json mergeCommit --jq .mergeCommit.oid)
+      $ git switch --detach "$commit"
+      $ .github/scripts/create-version-branch.sh "$commit"
+      $ uv run --no-project --python 3.13 -- .github/scripts/bump-next-release-on-main.sh "$commit"
+      $ git switch main
+
+* ``create-version-branch.sh`` reads the ``release: X.Y.0rc1`` subject of the
+  merge commit and creates the tag ``X.Y.0rc1`` **and** the branch ``X.Y`` at
+  that same commit in one push.  The branch therefore starts with zero commits
   of its own, and ``X.Y.0rc1`` is a common ancestor of both branches -- never
   tagged again from the branch.  A tag or branch that is already there is never
-  moved: the workflow fails instead, and cutting the line again means deleting
+  moved: the script fails instead, and cutting the line again means deleting
   them first.
 
-* Nothing else is done to ``main``.  It keeps developing the next version, and
-  the release script has already pointed ``NEXT_RELEASE_VERSION`` at it.
+* ``bump-next-release-on-main.sh`` opens a pull request that freezes the
+  ``NEXT_RELEASE_VERSION`` references of ``main`` to ``X.Y.0`` and advances it to
+  ``X.(Y+1).0``.  For a year rollover, add ``--next <version>`` (e.g.
+  ``--next 27.1.0``).  After a failure, run only this script again.
 
 From the cut onwards the two branches follow different rules:
 
@@ -943,18 +942,26 @@ Required status checks:
      - A news fragment exists (``release:`` pull requests are exempt)
    * - ``GraphQL Inspector``
      - ``update-api-schema.yml``
-     - The additive-only schema rule.  This is the check run the
+     - The additive-only schema rule, comparing the supergraph generated from the
+       pull request with the one committed at its merge base.  This is the check run the
        ``graphql-hive/graphql-inspector`` action publishes, which carries the
        verdict -- not the ``graphql-inspector`` job that hosts it.  Its escape
        hatch is the action's built-in ``approved-breaking-change`` label, which
        has to be created on the repository the first time a breaking change is
        approved.
 
+``update-api-schema.yml`` also has a ``check-api-schema`` job, which is not a
+required check.  It fails when the committed API docs under ``docs/manager/``
+differ from the ones generated from the pull request.  Its error message holds
+the command that downloads the generated files; commit them to the pull request.
+
 .. note::
 
    ``update-api-schema.yml`` only runs on pull requests touching
-   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**`` or
-   ``VERSION``.  A required check that never reports leaves the pull request
+   ``src/ai/backend/manager/models/**``, ``src/ai/backend/manager/api/**``,
+   ``VERSION`` or the workflow file, and skips ``backport/`` branches: the
+   release compares the API docs with the previous tag instead.
+   A required check that never reports leaves the pull request
    pending forever, so ``GraphQL Inspector`` can be marked required only once it
    reports on every pull request -- the way ``ci.yml`` does it with its
    ``test-*-gate`` jobs.

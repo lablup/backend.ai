@@ -64,7 +64,14 @@ class SchedulingResultFilter(BaseRequestModel):
 class SessionHistoryFilter(BaseRequestModel):
     """Filter conditions for session scheduling history search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by history record ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by history record ID."
+    )
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
     from_status: list[str] | None = Field(default=None, description="Filter by from_status values")
@@ -107,7 +114,14 @@ class SearchSessionHistoryInput(BaseRequestModel):
 class KernelHistoryFilter(BaseRequestModel):
     """Filter conditions for kernel scheduling history search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by history record ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by history record ID."
+    )
     kernel_id: UUIDFilter | None = Field(default=None, description="Filter by kernel ID")
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
@@ -138,7 +152,14 @@ class KernelHistoryOrder(BaseRequestModel):
 class DeploymentHistoryFilter(BaseRequestModel):
     """Filter conditions for deployment scheduling history search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by history record ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by history record ID."
+    )
     deployment_id: UUIDFilter | None = Field(default=None, description="Filter by deployment ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
     from_status: list[str] | None = Field(default=None, description="Filter by from_status values")
@@ -181,7 +202,14 @@ class SearchDeploymentHistoryInput(BaseRequestModel):
 class RouteHistoryFilter(BaseRequestModel):
     """Filter conditions for route scheduling history search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by history record ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by history record ID."
+    )
     route_id: UUIDFilter | None = Field(default=None, description="Filter by route ID")
     deployment_id: UUIDFilter | None = Field(default=None, description="Filter by deployment ID")
     phase: StringFilter | None = Field(default=None, description="Filter by scheduling phase")
@@ -223,7 +251,14 @@ class SearchRouteHistoryInput(BaseRequestModel):
 class ReplicaGroupHistoryFilter(BaseRequestModel):
     """Filter conditions for replica-group scheduling history search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by history record ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by history record ID."
+    )
     deployment_id: UUIDFilter | None = Field(
         default=None, description="Filter by owning deployment ID"
     )

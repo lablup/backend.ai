@@ -5,16 +5,17 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from ai.backend.common.types import ResourceSlot
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.resource_group.types import FairShareResourceGroupSpec
 from ai.backend.manager.errors.common import ObjectNotFound
 from ai.backend.manager.errors.fair_share import InvalidResourceWeightError
 from ai.backend.manager.errors.resource import ResourceGroupNotFound
 from ai.backend.manager.models.resource_group.updaters import ResourceGroupUpdater
-from ai.backend.manager.repositories.resource_group import ResourceGroupRepository
+from ai.backend.manager.repositories.resource_group.repository import ResourceGroupRepository
 
 if TYPE_CHECKING:
     from ai.backend.manager.clients.appproxy.client import AppProxyClientPool
+    from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.services.resource_group.actions.create import (
     CreateResourceGroupAction,
     CreateResourceGroupActionResult,
@@ -69,21 +70,24 @@ from ai.backend.manager.services.resource_group.actions.update_fair_share_spec i
 )
 from ai.backend.manager.types import TriState
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 WSPROXY_V1_VERSION = "v1"
 
 
 class ResourceGroupService:
     _repository: ResourceGroupRepository
+    _config_provider: ManagerConfigProvider
     _appproxy_client_pool: AppProxyClientPool | None
 
     def __init__(
         self,
         repository: ResourceGroupRepository,
+        config_provider: ManagerConfigProvider,
         appproxy_client_pool: AppProxyClientPool | None = None,
     ) -> None:
         self._repository = repository
+        self._config_provider = config_provider
         self._appproxy_client_pool = appproxy_client_pool
 
     async def get_wsproxy_version(
@@ -122,8 +126,11 @@ class ResourceGroupService:
     async def purge_resource_group(
         self, action: PurgeResourceGroupAction
     ) -> PurgeResourceGroupActionResult:
-        """Purges a resource group and all related sessions and routes."""
+        """Purges a resource group, then drops its name from the storage proxies' SFTP lists."""
         data = await self._repository.purge_resource_group(action.resource_group_id)
+        await self._config_provider.legacy_etcd_config_loader.remove_sftp_resource_group(
+            data.name, self._config_provider.config.volumes.proxies
+        )
         return PurgeResourceGroupActionResult(data=data)
 
     async def update_resource_group(
@@ -141,11 +148,10 @@ class ResourceGroupService:
         Admin-only. The new default applies to deployments created after
         this call; existing deployments snapshot-copy the old default.
         The repository returns the persisted :class:`DeploymentOptions`
-        via ``UPDATE ... RETURNING`` so this path does a single round-trip
-        and does not re-materialise the surrounding resource group node.
+        without re-materialising the surrounding resource group node.
         """
         options = await self._repository.replace_default_deployment_options(
-            action.resource_group, action.options
+            action.resource_group, action.handler_options, action.agent_selection_policy
         )
         return ReplaceDefaultDeploymentOptionsActionResult(
             resource_group=action.resource_group,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -26,7 +26,7 @@ class PrometheusClientDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncIterator[PrometheusClient]:
+    async def provide(self, setup_input: ManagerUnifiedConfig) -> AsyncGenerator[PrometheusClient]:
         client_pool = ClientPool(tcp_client_session_factory)
         client = PrometheusClient(
             endpoint=f"http://{setup_input.metric.address.to_legacy()}/api/v1/",

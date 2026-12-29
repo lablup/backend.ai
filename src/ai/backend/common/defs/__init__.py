@@ -12,6 +12,7 @@ REDIS_STREAM_LOCK: Final = 5
 REDIS_CONTAINER_LOG: Final = 6
 REDIS_BGTASK_DB: Final = 7
 REDIS_TUS_DB: Final = 8
+REDIS_STORAGE_VOLUME_DB: Final = 9
 
 
 class RedisRole(StrEnum):
@@ -24,6 +25,7 @@ class RedisRole(StrEnum):
     CONTAINER_LOG = "container_log"
     BGTASK = "bgtask"
     TUS = "tus"
+    STORAGE_VOLUME = "storage_volume"
 
 
 DEFAULT_FILE_IO_TIMEOUT: Final = 10
@@ -68,6 +70,5 @@ VFOLDER_GROUP_PERMISSION_MODE: Final[int] = 0o775
 DEFAULT_DOMAIN_NAME: Final[str] = "default"
 
 NOOP_STORAGE_VOLUME_NAME: Final[str] = "noop"
-NOOP_STORAGE_BACKEND_TYPE: Final[str] = "noop"
 
 UNKNOWN_CONTAINER_ID: Final[str] = "unknown"

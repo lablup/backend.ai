@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 # QueryCondition: function that takes a Select and returns a modified Select with where clause

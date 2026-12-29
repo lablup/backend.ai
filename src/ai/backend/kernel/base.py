@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 import janus
 import msgpack
 import zmq
+import zmq.asyncio
 from jupyter_client.asynchronous.client import AsyncKernelClient
 from jupyter_client.kernelspec import KernelSpecManager
 from jupyter_client.manager import AsyncKernelManager
@@ -38,6 +39,7 @@ from jupyter_client.manager import AsyncKernelManager
 from .compat import current_loop
 from .intrinsic import (
     init_sshd_service,
+    prepare_etty_service,
     prepare_sshd_service,
     prepare_ttyd_service,
 )
@@ -129,9 +131,7 @@ def promote_path(path_env: str, path_to_promote: Path | str | None) -> str:
 
 class BaseRunner(metaclass=ABCMeta):
     log_prefix: ClassVar[str] = "generic-kernel"
-    log_queue: janus.Queue[
-        logging.LogRecord
-    ]  # Actually contains tuples due to LogQHandler transformation
+    log_queue: janus.Queue[tuple[bytes, bytes]]
     task_queue: asyncio.Queue[Any]  # Contains partial functions returning Coroutines
     default_runtime_path: ClassVar[str | os.PathLike[str]] = "/bin/true"
     default_child_env: ClassVar[dict[str, str]] = {
@@ -335,7 +335,7 @@ class BaseRunner(metaclass=ABCMeta):
             kspecs = kernelspec_mgr.get_all_specs()
             for kname in kspecs:
                 if self.jupyter_kspec_name in kname:
-                    log.debug("starting " + kname + " kernel...")
+                    log.debug("starting %s kernel...", kname)
                     self.kernel_mgr = AsyncKernelManager(kernel_name=kname)
                     await self.kernel_mgr.start_kernel()
                     if not await self.kernel_mgr.is_alive():
@@ -352,7 +352,7 @@ class BaseRunner(metaclass=ABCMeta):
                             # self.init_jupyter_kernel()
                         except RuntimeError:
                             # Clean up for client and kernel will be done in `shutdown`.
-                            log.error("jupyter channel is not active!")
+                            log.exception("jupyter channel is not active!")
                             self.kernel_mgr = None
                     break
             else:
@@ -369,7 +369,7 @@ class BaseRunner(metaclass=ABCMeta):
         if self.kernel_mgr and await self.kernel_mgr.is_alive():
             if self.kernel_client is None:
                 raise RuntimeError("Kernel client is not initialized")
-            log.info("shutting down " + self.jupyter_kspec_name + " kernel...")
+            log.info("shutting down %s kernel...", self.jupyter_kspec_name)
             await self.kernel_mgr.shutdown_kernel()
             self.kernel_client.stop_channels()
             if await self.kernel_mgr.is_alive():
@@ -408,7 +408,7 @@ class BaseRunner(metaclass=ABCMeta):
                     "and the container may not work as expected."
                 )
             await self._handle_exception(
-                init_sshd_service(self.child_env),
+                init_sshd_service(self.child_env, self.cmdargs.cluster_roles),
                 "Verify agent installation with the embedded prebuilt binaries",
             )
         finally:
@@ -493,8 +493,8 @@ class BaseRunner(metaclass=ABCMeta):
                 ret = await self.execute_heuristic()
             else:
                 ret = await self.run_subproc(exec_cmd, batch=True)
-        except Exception as e:
-            log.exception("unexpected error: {}", e)
+        except Exception:
+            log.exception("unexpected error")
             ret = -1
         finally:
             await asyncio.sleep(0.01)  # extra delay to flush logs
@@ -608,7 +608,6 @@ class BaseRunner(metaclass=ABCMeta):
 
         # Run jupyter kernel's blocking execution method in an executor pool.
         allow_stdin = self.user_input_queue is not None
-        stdin_hook = None if self.user_input_queue is None else stdin_hook  # type: ignore
         try:
             await aexecute_interactive(
                 self.kernel_client,
@@ -616,10 +615,10 @@ class BaseRunner(metaclass=ABCMeta):
                 timeout_seconds=None,
                 output_hook=output_hook,
                 allow_stdin=allow_stdin,
-                stdin_hook=stdin_hook,
+                stdin_hook=stdin_hook if allow_stdin else None,
             )
-        except Exception as e:
-            log.exception(str(e))
+        except Exception:
+            log.exception("Failed to run the command")
             return 127
         return exit_code
 
@@ -770,7 +769,7 @@ class BaseRunner(metaclass=ABCMeta):
                 "port": model_service_info["port"],
                 "ports": [model_service_info["port"]],
                 "protocol": "http",
-                "options": {},
+                "options": {"interpolation": model_service_info.get("interpolation")},
             }
             result = await self._start_service(
                 service_info,
@@ -789,7 +788,6 @@ class BaseRunner(metaclass=ABCMeta):
                 # If started is True, model_service_info is guaranteed to be non-None
                 if model_service_info is None:
                     raise RuntimeError("model_service_info is None despite service being started")
-                model_service_info = cast(Mapping[str, Any], model_service_info)
                 health_check_info = model_service_info.get("health_check")
                 if health_check_info and health_check_info.get("enable"):
                     self._health_check_task = asyncio.create_task(
@@ -902,6 +900,8 @@ class BaseRunner(metaclass=ABCMeta):
                     cmdargs, env = None, {}
                     if service_info["name"] == "ttyd":
                         cmdargs, env = await prepare_ttyd_service(service_info)
+                    elif service_info["name"] == "etty":
+                        cmdargs, env = await prepare_etty_service(service_info)
                     elif service_info["name"] == "sshd":
                         cmdargs, env = await prepare_sshd_service(service_info)
                     elif self.service_parser is not None:
@@ -928,6 +928,7 @@ class BaseRunner(metaclass=ABCMeta):
                             "status": "failed",
                             "error": error_reason,
                         }
+                    cmdargs = self._override_jupyter_cookie(service_info["name"], cmdargs)
                     service_env = {**self.child_env, **env}
                     # avoid conflicts with Python binary used by service apps.
                     if "LD_LIBRARY_PATH" in service_env:
@@ -942,6 +943,7 @@ class BaseRunner(metaclass=ABCMeta):
                             *map(str, cmdargs),
                             env=service_env,
                             cwd=_cwd,
+                            start_new_session=True,
                         )
                         self.services_running[service_info["name"]] = proc
                         wait_task = asyncio.create_task(
@@ -1005,6 +1007,19 @@ class BaseRunner(metaclass=ABCMeta):
             if error_reason:
                 log.warning("failed to start service {}: {}", service_info["name"], error_reason)
 
+    def _override_jupyter_cookie(
+        self, service_name: str, cmdargs: Sequence[str | os.PathLike[str]]
+    ) -> Sequence[str | os.PathLike[str]]:
+        # Jupyter's default login cookie lasts 30 days under a name that carries the host port,
+        # so every session left one behind. Applied here to cover images' service-defs too.
+        if service_name not in ("jupyter", "jupyterlab"):
+            return cmdargs
+        return [
+            *cmdargs,
+            '--IdentityProvider.cookie_options={"expires_days": None}',
+            f"--IdentityProvider.cookie_name=bai-jupyter-{self.cmdargs.session_id}",
+        ]
+
     async def _wait_service_proc(
         self,
         service_name: str,
@@ -1050,6 +1065,7 @@ class BaseRunner(metaclass=ABCMeta):
                 proc = await exec_func(
                     env=env,
                     stdin=None,
+                    start_new_session=True,
                     **pipe_opts,
                 )
                 self.subproc = proc
@@ -1130,7 +1146,7 @@ class BaseRunner(metaclass=ABCMeta):
         try:
             while True:
                 rec = await log_queue.get()
-                await self.outsock.send_multipart(rec)  # type: ignore[arg-type]
+                await self.outsock.send_multipart(rec)
                 log_queue.task_done()
         except asyncio.CancelledError:
             self.log_queue.close()
@@ -1177,7 +1193,7 @@ class BaseRunner(metaclass=ABCMeta):
         self._pid_set_history: list[dict[int, dict[str, Any]]] = []
         monitor_proc_task = asyncio.create_task(self._monitor_processes())
 
-        log.debug("starting intrinsic services: sshd, ttyd ...")
+        log.debug("starting intrinsic services: sshd, ttyd, etty ...")
         intrinsic_spawn_coros = []
         intrinsic_spawn_coros.append(
             self._start_service(
@@ -1199,10 +1215,20 @@ class BaseRunner(metaclass=ABCMeta):
                 launch_timeout=10.0,
             )
         )
+        intrinsic_spawn_coros.append(
+            self._start_service(
+                {
+                    "name": "etty",
+                    "port": self.intrinsic_host_ports_mapping.get("etty", 7682),
+                    "protocol": "http",
+                },
+                launch_timeout=10.0,
+            )
+        )
         results = await asyncio.gather(*intrinsic_spawn_coros, return_exceptions=True)
         for result in results:
             if isinstance(result, Exception):
-                log.exception(
+                log.error(
                     "error during starting intrinsic services",
                     exc_info=result,
                 )
@@ -1258,7 +1284,7 @@ class BaseRunner(metaclass=ABCMeta):
             except asyncio.CancelledError:
                 break
             except NotImplementedError:
-                log.error("Unsupported operation for this kernel: {0}", op_type)
+                log.exception("Unsupported operation for this kernel: {0}", op_type)
                 await asyncio.sleep(0)
             except Exception:
                 log.exception("main_loop: unexpected error")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from warnings import deprecated
 
 from ai.backend.client.v2.base_domain import BaseDomainClient
 from ai.backend.common.dto.manager.deployment import (
@@ -31,6 +32,7 @@ from ai.backend.common.dto.manager.deployment import (
 )
 
 
+@deprecated("Deprecated since 26.10.0. Use `V2DeploymentClient` (`V2ClientRegistry.deployment`).")
 class DeploymentClient(BaseDomainClient):
     API_PREFIX = "/deployments"
 

@@ -1,18 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Any, Self, override
 from uuid import UUID
 
 import strawberry
 from strawberry import UNSET, Info
 from strawberry.relay import Connection, Edge, NodeID
 
+from ai.backend.common.data.entity.model_card import ModelCardID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.dto.manager.v2.common import OrderDirection
+from ai.backend.common.dto.manager.v2.common import OrderDirection, PartialBulkPayload
 from ai.backend.common.dto.manager.v2.deployment_revision_preset.request import (
     DeploymentRevisionPresetFilter,
     DeploymentRevisionPresetOrder,
@@ -44,6 +46,12 @@ from ai.backend.common.dto.manager.v2.model_card.request import (
 )
 from ai.backend.common.dto.manager.v2.model_card.request import (
     ModelCardResourceRequirementNestedFilter as RequirementNestedFilterDTO,
+)
+from ai.backend.common.dto.manager.v2.model_card.request import (
+    PartialBulkPurgeModelCardsInput as PartialBulkPurgeInputDTO,
+)
+from ai.backend.common.dto.manager.v2.model_card.request import (
+    PartialBulkUpdateModelCardsInput as PartialBulkUpdateInputDTO,
 )
 from ai.backend.common.dto.manager.v2.model_card.request import (
     UpdateModelCardInput as UpdateInputDTO,
@@ -89,7 +97,6 @@ from ai.backend.common.dto.manager.v2.model_card.types import (
 from ai.backend.common.dto.manager.v2.model_card.types import (
     ProjectModelCardScope as ProjectModelCardScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import DateTimeFilter as DateTimeFilterGQL
 from ai.backend.manager.api.gql.base import DecimalFilter as DecimalFilterGQL
 from ai.backend.manager.api.gql.base import (
@@ -98,16 +105,19 @@ from ai.backend.manager.api.gql.base import (
 from ai.backend.manager.api.gql.base import StringFilter as StringFilterGQL
 from ai.backend.manager.api.gql.base import UUIDFilter as UUIDFilterGQL
 from ai.backend.manager.api.gql.base import UUIDScopeGQL
+from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.deployment.types.revision_preset import (
     DeploymentRevisionPresetConnection,
@@ -231,7 +241,7 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
     id: NodeID[str] = gql_field(description="Relay-style global node identifier.")
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the model card.",
         ),
     )
@@ -265,7 +275,7 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
         description="Timestamp of the last modification to this model card."
     )
 
-    @gql_field(  # type: ignore[misc]
+    @gql_resolver(
         description="The VFolder that stores this model card's files. Resolved through a DataLoader so that listing many model cards does not trigger N+1 fetches."
     )
     async def vfolder(
@@ -280,12 +290,12 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
     ):
         return await info.context.data_loaders.vfolder_loader.load(VFolderUUID(self.vfolder_id))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The domain this model card belongs to.",
         )
-    )  # type: ignore[misc]
+    )
     async def domain(
         self,
         info: Info[StrawberryGQLContext],
@@ -296,14 +306,17 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
         ]
         | None
     ):
-        return await info.context.data_loaders.domain_loader.load(self.domain_name)
+        domain_id = await info.context.data_loaders.domain_id_by_name_loader.load(self.domain_name)
+        if domain_id is None:
+            return None
+        return await info.context.data_loaders.domain_by_id_loader.load(domain_id)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The project this model card belongs to.",
         )
-    )  # type: ignore[misc]
+    )
     async def project(
         self,
         info: Info[StrawberryGQLContext],
@@ -316,12 +329,12 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
     ):
         return await info.context.data_loaders.project_loader.load(ProjectID(self.project_id))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The user who created this model card.",
         )
-    )  # type: ignore[misc]
+    )
     async def creator(
         self,
         info: Info[StrawberryGQLContext],
@@ -334,7 +347,7 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
     ):
         return await info.context.data_loaders.user_loader.load(UserID(self.creator_id))
 
-    @gql_field(  # type: ignore[misc]
+    @gql_resolver(
         description="Deployment revision presets that satisfy this model card's minimum resource requirements. Equivalent to the root `model_card_available_presets` query but scoped to this card."
     )
     async def available_presets(
@@ -374,6 +387,19 @@ class ModelCardGQL(PydanticNodeMixin[NodeDTO]):
         )
         return build_preset_connection(result)
 
+    @classmethod
+    @override
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+        cls,
+        *,
+        info: Info[StrawberryGQLContext],
+        node_ids: Iterable[str],
+        required: bool = False,
+    ) -> Iterable[ModelCardGQL | None]:
+        return await info.context.data_loaders.model_card_loader.load_many([
+            ModelCardID(UUID(nid)) for nid in node_ids
+        ])
+
 
 ModelCardV2Edge = Edge[ModelCardGQL]
 
@@ -387,7 +413,7 @@ ModelCardV2Edge = Edge[ModelCardGQL]
 class ModelCardV2Connection(Connection[ModelCardGQL]):
     count: int
 
-    def __init__(self, *args, count: int, **kwargs) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, *args: Any, count: int, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.count = count
 
@@ -418,7 +444,7 @@ class ModelCardAvailablePresetsScopeGQL(PydanticInputMixin[AvailablePresetsScope
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Filter for one minimum resource requirement of a model card.",
     ),
     name="ModelCardV2ResourceRequirementFilter",
@@ -434,7 +460,7 @@ class ModelCardResourceRequirementFilterGQL(PydanticInputMixin[RequirementFilter
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Filter model cards by conditions on their minimum resource requirements.",
     ),
     name="ModelCardV2ResourceRequirementNestedFilter",
@@ -470,15 +496,13 @@ class ModelCardResourceRequirementNestedFilterGQL(PydanticInputMixin[Requirement
 )
 class ModelCardFilterGQL(PydanticInputMixin[FilterDTO]):
     entity_id: UUIDFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by model card ID."
-        ),
+        BackendAIGQLMeta(added_version="26.9.0", description="Filter by model card ID."),
         default=None,
     )
     name: StringFilterGQL | None = gql_field(default=None, description="Name filter.")
     vfolder_id: UUIDFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by the VFolder holding the model.",
         ),
         default=None,
@@ -487,42 +511,42 @@ class ModelCardFilterGQL(PydanticInputMixin[FilterDTO]):
     project_id: UUIDFilterGQL | None = gql_field(default=None, description="Project filter.")
     creator_id: UUIDFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by the user who created the model card.",
         ),
         default=None,
     )
     author: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Author filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Author filter."),
         default=None,
     )
     title: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Title filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Title filter."),
         default=None,
     )
     model_version: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Model version filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Model version filter."),
         default=None,
     )
     task: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Task filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Task filter."),
         default=None,
     )
     category: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Category filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Category filter."),
         default=None,
     )
     architecture: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Architecture filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Architecture filter."),
         default=None,
     )
     license: StringFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="License filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="License filter."),
         default=None,
     )
     access_level: StringFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description=(
                 "Access level filter. The column stores the level as text, so this is a "
                 "string match rather than an enum comparison."
@@ -537,23 +561,21 @@ class ModelCardFilterGQL(PydanticInputMixin[FilterDTO]):
             "Matches via an EXISTS subquery against the VFolder host column."
         ),
         deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Search vfolders by host first, then "
+            "Deprecated since 26.9.0. Search vfolders by host first, then "
             "pass their ids as `usedBy.vfolder`."
         ),
     )
     created_at: DateTimeFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Creation datetime filter."
-        ),
+        BackendAIGQLMeta(added_version="26.9.0", description="Creation datetime filter."),
         default=None,
     )
     updated_at: NullableDateTimeFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Update datetime filter."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Update datetime filter."),
         default=None,
     )
     min_resource: ModelCardResourceRequirementNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by conditions on the minimum resource requirements.",
         ),
         default=None,
@@ -654,6 +676,19 @@ class UpdateModelCardPayloadGQL(PydanticOutputMixin[UpdatePayloadDTO]):
 )
 class DeleteModelCardPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
     id: UUID = gql_field(description="ID of the deleted model card.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for model card purge.",
+    ),
+    model=DeletePayloadDTO,
+    name="PurgeModelCardPayload",
+)
+class PurgeModelCardPayloadGQL(PydanticOutputMixin[DeletePayloadDTO]):
+    purged_id: strawberry.ID = gql_field(description="Global ID of the purged model card.")
+    entity_id: UUID = gql_field(description="UUID of the purged model card.")
 
 
 @gql_pydantic_type(
@@ -779,7 +814,57 @@ class BulkDeleteModelCardsV2PayloadGQL:
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
+        description="Input for updating several model cards, each answered for separately.",
+    ),
+    name="PartialBulkUpdateModelCardsInput",
+)
+class PartialBulkUpdateModelCardsInputGQL(PydanticInputMixin[PartialBulkUpdateInputDTO]):
+    items: list[UpdateModelCardInputGQL] = gql_field(
+        description="The model cards to update, each with its ID and fields."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for purging several model cards, each answered for separately.",
+    ),
+    name="PartialBulkPurgeModelCardsInput",
+)
+class PartialBulkPurgeModelCardsInputGQL(PydanticInputMixin[PartialBulkPurgeInputDTO]):
+    ids: list[UUID] = gql_field(description="IDs of the model cards to purge.")
+    options: DeleteModelCardOptionsGQL | None = gql_field(
+        description="Options for the purge.",
+        default=None,
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Result of a partial bulk model card operation: the model cards processed and "
+            "the ones that failed."
+        ),
+    ),
+    model=PartialBulkPayload[NodeDTO],
+    name="PartialBulkModelCardsPayload",
+)
+class PartialBulkModelCardsPayloadGQL(PydanticOutputMixin[PartialBulkPayload[NodeDTO]]):
+    """Payload for partial bulk model card mutations."""
+
+    successes: list[ModelCardGQL] = gql_field(
+        description="The model cards processed, as they now stand."
+    )
+    failed: list[PartialBulkFailureGQL] = gql_field(
+        description="The model cards not processed, each with the reason."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.9.0",
         description=(
             "Scope for the scoped model card query. Each list is OR'd internally, and "
             "every scope named is authorized before the read runs."
@@ -792,7 +877,7 @@ class ModelCardScopeGQL(PydanticInputMixin[ModelCardScope]):
 
     domain: list[UUIDScopeGQL] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Domains whose model cards are being read.",
         ),
         default=None,
@@ -802,7 +887,7 @@ class ModelCardScopeGQL(PydanticInputMixin[ModelCardScope]):
     )
     user: list[UUIDScopeGQL] | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Users whose model cards are being read.",
         ),
         default=None,
@@ -811,7 +896,7 @@ class ModelCardScopeGQL(PydanticInputMixin[ModelCardScope]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Entities a model card uses, whose ids narrow the read.",
     ),
     name="ModelCardUses",
@@ -826,7 +911,7 @@ class ModelCardUsesGQL(PydanticInputMixin[ModelCardUses]):
 
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description=(
             "Uses narrowing a model card query; every id is AND-ed. The caller must be able "
             "to read each listed entity, or the request is refused. Only model cards the caller "

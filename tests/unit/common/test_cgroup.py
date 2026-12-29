@@ -8,6 +8,7 @@ from ai.backend.common.cgroup import (
     CgroupController,
     CgroupResolutionFailed,
     CgroupVersion,
+    get_cgroup_of_pid,
     get_container_cgroup_path,
     get_container_id_of_cgroup,
     get_container_pids,
@@ -53,6 +54,32 @@ class TestGetContainerIdOfCgroup:
     )
     def test_returns_none_for_non_container_cgroup(self, cgroup: str, description: str) -> None:
         assert get_container_id_of_cgroup(cgroup) is None
+
+
+class TestGetCgroupOfPid:
+    @pytest.mark.parametrize(
+        ("controller", "proc_pid_cgroup", "expected"),
+        [
+            pytest.param(CgroupController.MEMORY, "6:memory:/on-v1\n", "on-v1", id="v1"),
+            pytest.param(
+                CgroupController.CPUACCT, "4:cpu,cpuacct:/on-v1\n", "on-v1", id="v1-co-mounted"
+            ),
+            pytest.param(CgroupController.MEMORY, "0::/on-v2\n", "on-v2", id="v2"),
+            pytest.param(
+                CgroupController.MEMORY, "6:memory:/on-v1\n0::/on-v2\n", "on-v1", id="hybrid"
+            ),
+        ],
+    )
+    def test_resolves_the_cgroup_of_the_controller(
+        self, controller: CgroupController, proc_pid_cgroup: str, expected: str
+    ) -> None:
+        with patch.object(Path, "read_text", return_value=proc_pid_cgroup):
+            assert get_cgroup_of_pid(controller, PID(1234)) == expected
+
+    def test_raises_when_no_line_matches(self) -> None:
+        with patch.object(Path, "read_text", return_value="4:cpu,cpuacct:/on-v1\n"):
+            with pytest.raises(CgroupResolutionFailed):
+                get_cgroup_of_pid(CgroupController.MEMORY, PID(1234))
 
 
 class TestGetContainerCgroupPath:

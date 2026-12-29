@@ -99,6 +99,10 @@ class DomainUsageBucketFilter(BaseRequestModel):
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name")
     period_start: DateFilter | None = Field(default=None, description="Filter by period start date")
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
+    field_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by domain usage bucket ID.",
+    )
     AND: list[DomainUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"
     )
@@ -128,6 +132,10 @@ class ProjectUsageBucketFilter(BaseRequestModel):
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name")
     period_start: DateFilter | None = Field(default=None, description="Filter by period start date")
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
+    field_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by project usage bucket ID.",
+    )
     AND: list[ProjectUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"
     )
@@ -158,6 +166,10 @@ class UserUsageBucketFilter(BaseRequestModel):
     domain_name: StringFilter | None = Field(default=None, description="Filter by domain name")
     period_start: DateFilter | None = Field(default=None, description="Filter by period start date")
     period_end: DateFilter | None = Field(default=None, description="Filter by period end date")
+    field_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by user usage bucket ID.",
+    )
     AND: list[UserUsageBucketFilter] | None = Field(
         default=None, description="Combine with AND logic"
     )

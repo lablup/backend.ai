@@ -404,17 +404,15 @@ def upgrade() -> None:
                     sess = session_map[sess_id]
                     try:
                         if sess["created_at"] is not None and row.created_at is not None:
-                            if sess["created_at"] > row.created_at:
-                                sess["created_at"] = row.created_at
-                                # st_change = row["st_change"]
+                            sess["created_at"] = min(sess["created_at"], row.created_at)
+                            # st_change = row["st_change"]
                     except (TypeError, ValueError):
                         pass
 
                     try:
                         if sess["starts_at"] is not None and row.starts_at is not None:
-                            if sess["starts_at"] > row.starts_at:
-                                sess["starts_at"] = row.starts_at
-                                # st_change = row["st_change"]
+                            sess["starts_at"] = min(sess["starts_at"], row.starts_at)
+                            # st_change = row["st_change"]
                     except (TypeError, ValueError):
                         pass
 
@@ -425,9 +423,8 @@ def upgrade() -> None:
 
                     try:
                         if sess["terminated_at"] is not None and row.terminated_at is not None:
-                            if sess["terminated_at"] < row.terminated_at:
-                                sess["terminated_at"] = row.terminated_at
-                                # st_change = row["status_changed"]
+                            sess["terminated_at"] = max(sess["terminated_at"], row.terminated_at)
+                        # st_change = row["status_changed"]
                         elif sess["terminated_at"] is None:
                             pass
                         elif row.terminated_at is None:
@@ -468,7 +465,8 @@ def upgrade() -> None:
 
             # Update single-kernel session's kernel
             sess_query = (
-                sa.update(kernels)
+                sa
+                .update(kernels)
                 .where(kernels.c.id == sa.bindparam("kernel_id"))
                 .values(session_id=sa.bindparam("b_session_id"))
             )
@@ -502,7 +500,8 @@ def upgrade() -> None:
     )
     for offset in range(0, session_cnt, PAGE_SIZE):
         session_id_query = (
-            sa.select(sa.distinct(kernels.c.session_id))
+            sa
+            .select(sa.distinct(kernels.c.session_id))
             .where(kernels.c.cluster_size > 1)
             .order_by(kernels.c.session_id)
             .offset(offset)
@@ -521,7 +520,8 @@ def upgrade() -> None:
     )
     for offset in range(0, kernel_cnt, PAGE_SIZE):
         query = (
-            sa.select(kernels)
+            sa
+            .select(kernels)
             .where(kernels.c.cluster_size == 1)
             .order_by(kernels.c.id)
             .offset(offset)
@@ -634,7 +634,8 @@ def downgrade() -> None:
             if sess_id not in sess_kern_map:
                 sess_kern_map[sess_id] = kern.id
         kern_update_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .where(kernels.c.id == sa.bindparam("kernel_id"))
             .values({kernels.c.session_id: sa.bindparam("session_id")})
         )

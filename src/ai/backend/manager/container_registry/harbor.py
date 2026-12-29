@@ -15,7 +15,7 @@ from ai.backend.common.docker import ImageRef, arch_name_aliases
 from ai.backend.common.docker import login as registry_login
 from ai.backend.common.exception import ErrorDomain, ErrorOperation, PassthroughError
 from ai.backend.common.json import read_json
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.exceptions import (
     ContainerRegistryProjectEmpty,
     ScanImageError,
@@ -28,7 +28,7 @@ from .base import (
     progress_reporter,
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class HarborRegistry_v1(BaseContainerRegistry):
@@ -38,7 +38,7 @@ class HarborRegistry_v1(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         api_url = self.registry_url / "api"
 
@@ -67,7 +67,7 @@ class HarborRegistry_v1(BaseContainerRegistry):
                         next_page_url.query
                     )
         if not project_ids:
-            log.warning("There is no given project.")
+            log.warning("registry project not given", registry_name=self.registry_name)
             return
         repo_list_url: yarl.URL | None
         for project_id in project_ids:
@@ -127,11 +127,11 @@ class HarborRegistry_v1(BaseContainerRegistry):
                         labels = _container_config_labels
 
                     if not labels:
-                        log.warning(
-                            "The image {}:{}/{} has no metadata labels -> treating as vanilla image",
-                            image,
-                            tag,
-                            architecture,
+                        log.trace(
+                            "image has no metadata labels, treating as vanilla image",
+                            image_name=image,
+                            image_tag=tag,
+                            architecture=architecture,
                         )
                         labels = {}
                     manifest = {
@@ -151,10 +151,12 @@ class HarborRegistry_v2(BaseContainerRegistry):
     ) -> None:
         project = image.project
         if not project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, project)  # ty: ignore[invalid-argument-type]
 
-        repository = image.name
-        base_url = (
+        # Harbor takes the repository as a single path segment with its slashes encoded twice:
+        # once here, and once more when yarl encodes the percent sign.
+        repository = urllib.parse.quote(image.name, safe="")
+        artifact_url = (
             self.registry_url
             / "api"
             / "v2.0"
@@ -172,7 +174,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
         if password is not None:
             self.credentials["password"] = password
 
-        async with self.prepare_client_session() as (url, sess):
+        async with self.prepare_client_session() as (_url, sess):
             rqst_args: dict[str, Any] = {}
             if self.credentials:
                 rqst_args["auth"] = aiohttp.BasicAuth(
@@ -180,7 +182,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
                     self.credentials["password"],
                 )
 
-            async with sess.delete(base_url, allow_redirects=False, **rqst_args) as resp:
+            async with sess.delete(artifact_url, allow_redirects=False, **rqst_args) as resp:
                 try:
                     resp.raise_for_status()
                 except aiohttp.ClientResponseError as e:
@@ -200,7 +202,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
         sess: aiohttp.ClientSession,
     ) -> AsyncIterator[str]:
         if not self.registry_info.project:
-            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)
+            raise ContainerRegistryProjectEmpty(self.registry_info.type, self.registry_info.project)  # ty: ignore[invalid-argument-type]
 
         api_url = self.registry_url / "api" / "v2.0"
 
@@ -310,9 +312,12 @@ class HarborRegistry_v2(BaseContainerRegistry):
                                                 f"Unsupported artifact media-type: {media_type}"
                                             )
                             finally:
-                                if skip_reason:
-                                    log.warning(
-                                        "Skipped image - {}:{} ({})", image, tag, skip_reason
+                                if skip_reason:  # ty: ignore[redundant-condition]
+                                    log.trace(
+                                        "image skipped",
+                                        image_name=image,
+                                        image_tag=tag,
+                                        skip_reason=skip_reason,
                                     )
                         artifact_url = None
                         next_page_link = resp.links.get("next")
@@ -382,7 +387,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
                 ) from e
 
     @override
-    async def _process_oci_index(
+    async def _process_oci_index(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -421,7 +426,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
             )
 
     @override
-    async def _process_oci_manifest(
+    async def _process_oci_manifest(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -463,21 +468,20 @@ class HarborRegistry_v2(BaseContainerRegistry):
             labels = _container_config_labels
 
         if not labels:
-            log.warning(
-                "The image {}:{} has no metadata labels -> treating as vanilla image",
-                image,
-                tag,
+            log.trace(
+                "image has no metadata labels, treating as vanilla image",
+                image_name=image,
+                image_tag=tag,
             )
             labels = {}
 
         architecture = config_data.get("architecture")
         if architecture:
             architecture = arch_name_aliases.get(architecture, architecture)
+        elif tag.endswith(("-arm64", "-aarch64")):
+            architecture = "aarch64"
         else:
-            if tag.endswith(("-arm64", "-aarch64")):
-                architecture = "aarch64"
-            else:
-                architecture = "x86_64"
+            architecture = "x86_64"
 
         manifests = {
             architecture: {
@@ -489,7 +493,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
         await self._read_manifest(image, tag, manifests)
 
     @override
-    async def _process_docker_v2_multiplatform_image(
+    async def _process_docker_v2_multiplatform_image(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -526,7 +530,7 @@ class HarborRegistry_v2(BaseContainerRegistry):
             )
 
     @override
-    async def _process_docker_v2_image(
+    async def _process_docker_v2_image(  # ty: ignore[lost-keyword-for-regular-parameter]
         self,
         tg: aiotools.TaskGroup,
         sess: aiohttp.ClientSession,
@@ -592,11 +596,11 @@ class HarborRegistry_v2(BaseContainerRegistry):
                 labels = _container_config_labels
 
             if not labels:
-                log.warning(
-                    "The image {}:{}/{} has no metadata labels -> treating as vanilla image",
-                    image,
-                    tag,
-                    architecture,
+                log.trace(
+                    "image has no metadata labels, treating as vanilla image",
+                    image_name=image,
+                    image_tag=tag,
+                    architecture=architecture,
                 )
                 labels = {}
 
@@ -645,11 +649,11 @@ class HarborRegistry_v2(BaseContainerRegistry):
                 labels = _container_config_labels
 
             if not labels:
-                log.warning(
-                    "The image {}:{}/{} has no metadata labels -> treating as vanilla image",
-                    image,
-                    tag,
-                    architecture,
+                log.trace(
+                    "image has no metadata labels, treating as vanilla image",
+                    image_name=image,
+                    image_tag=tag,
+                    architecture=architecture,
                 )
                 labels = {}
             manifests[architecture] = {

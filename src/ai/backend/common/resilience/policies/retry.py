@@ -3,9 +3,13 @@ from __future__ import annotations
 import asyncio
 import enum
 import logging
+import time
+from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Final, ParamSpec, TypeVar, cast, override
+from typing import Final, ParamSpec, TypeVar, override
+
+from aiohttp import web
 
 from ai.backend.common.exception import (
     BackendAIError,
@@ -16,15 +20,16 @@ from ai.backend.common.exception import (
     UnreachableError,
 )
 from ai.backend.common.resilience.policy import Policy
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.resilience.resilience import get_current_operation
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 P = ParamSpec("P")
 R = TypeVar("R")
 
 
-class ResilienceRetryError(BackendAIError):
+class ResilienceRetryError(BackendAIError, web.HTTPInternalServerError):
     """Raised when retry logic encounters an unexpected error."""
 
     error_type = "https://api.backend.ai/probs/resilience-retry-error"
@@ -117,20 +122,20 @@ class RetryPolicy(Policy):
         for attempt in range(1, self._max_retries + 1):
             try:
                 return await next_call(*args, **kwargs)
-            except self._non_retryable_exceptions as e:
-                log.debug("non-retryable exception encountered: {}", e)
+            except self._non_retryable_exceptions:
                 raise
             except Exception as e:
                 last_exception = e
-                log.debug(
-                    "retryable exception encountered: {}, attempt {}/{}",
-                    e,
-                    attempt,
-                    self._max_retries,
-                )
 
                 # Wait before next retry (but not after the last attempt)
                 if attempt < self._max_retries:
+                    log.warning(
+                        "retryable call failed",
+                        attempt_count=attempt,
+                        max_retries=self._max_retries,
+                        error_repr=repr(e),
+                        operation_name=get_current_operation(),
+                    )
                     delay = self._calculate_delay(attempt)
                     await asyncio.sleep(delay)
 
@@ -144,7 +149,78 @@ class RetryPolicy(Policy):
             case BackoffStrategy.EXPONENTIAL:
                 # Exponential backoff: delay * (2 ^ (attempt - 1))
                 delay = self._retry_delay * (2 ** (attempt - 1))
-                return cast(float, min(delay, self._max_delay))
+                return min(delay, self._max_delay)
             case _:
                 # Fixed delay
                 return self._retry_delay
+
+
+class ReconnectErrorClassifier(ABC):
+    """Decides whether an error means the connection was lost or the leader is changing."""
+
+    @abstractmethod
+    def is_reconnect_error(self, error: BaseException) -> bool:
+        raise NotImplementedError
+
+
+@dataclass
+class ReconnectRetryArgs:
+    """Arguments for ReconnectRetryPolicy."""
+
+    classifier: ReconnectErrorClassifier
+    timeout: float = 60.0
+    initial_delay: float = 0.1
+    max_delay: float = 2.0
+
+
+class ReconnectRetryPolicy(Policy):
+    """
+    Retries a call that failed with a reconnect error until the time window ends.
+
+    The delay starts at ``initial_delay``, doubles up to ``max_delay`` and never
+    exceeds the remaining time. Past the window, the last error is raised.
+    Errors the classifier does not judge as reconnect errors are raised at once.
+    """
+
+    _classifier: ReconnectErrorClassifier
+    _timeout: float
+    _initial_delay: float
+    _max_delay: float
+
+    def __init__(self, args: ReconnectRetryArgs) -> None:
+        self._classifier = args.classifier
+        self._timeout = args.timeout
+        self._initial_delay = args.initial_delay
+        self._max_delay = args.max_delay
+
+    @override
+    async def execute(
+        self,
+        next_call: Callable[P, Awaitable[R]],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> R:
+        started = time.monotonic()
+        delay = self._initial_delay
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                return await next_call(*args, **kwargs)
+            except Exception as e:
+                if not self._classifier.is_reconnect_error(e):
+                    raise
+                remaining = self._timeout - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise
+                wait = min(delay, remaining)
+                log.warning(
+                    "reconnect retry",
+                    attempt_count=attempt,
+                    retry_delay=wait,
+                    remaining_time=remaining,
+                    error_repr=repr(e),
+                    operation_name=get_current_operation(),
+                )
+                await asyncio.sleep(wait)
+                delay = min(delay * 2, self._max_delay)

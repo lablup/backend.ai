@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from typing import Annotated
-from uuid import UUID
 
 import strawberry
 from strawberry import ID, Info
@@ -17,8 +16,10 @@ from ai.backend.common.dto.manager.v2.deployment.request import (
     ReplaceDeploymentOptionsInput,
     ScopedSearchDeploymentsInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.manager.api.gql.base import encode_cursor, resolve_global_id
+from ai.backend.common.dto.manager.v2.deployment.types import DeploymentScope
+from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
+from ai.backend.common.exception import UnreachableError
+from ai.backend.manager.api.gql.base import encode_cursor, parse_uuid, resolve_entity_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -52,6 +53,7 @@ from ai.backend.manager.api.gql.deployment.types.scopes import (
 )
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.utils import check_admin_only
+from ai.backend.manager.errors.api import NotImplementedAPI
 from ai.backend.manager.errors.user import UserNotFound
 
 # Query resolvers
@@ -62,14 +64,14 @@ from ai.backend.manager.errors.user import UserNotFound
         added_version="25.16.0",
         description="List all deployments (superadmin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_deployments(
     info: Info[StrawberryGQLContext],
     usage: Annotated[
         DeploymentUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; deployments the caller cannot "
                 "read are left out."
             )
@@ -117,13 +119,13 @@ async def admin_deployments(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description=(
             "Page through the deployments the named scopes reach, combined with OR. "
             "Every scope is authorized before the read runs."
         ),
     )
-)  # type: ignore[misc]
+)
 async def scoped_deployments(
     info: Info[StrawberryGQLContext],
     scope: DeploymentScopeGQL,
@@ -131,7 +133,7 @@ async def scoped_deployments(
         DeploymentUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; deployments the caller cannot "
                 "read are left out."
             )
@@ -180,7 +182,7 @@ async def scoped_deployments(
         added_version="25.19.0",
         description="List deployments within a specific project.",
     )
-)  # type: ignore[misc]
+)
 async def project_deployments(
     info: Info[StrawberryGQLContext],
     scope: ProjectDeploymentScopeGQL,
@@ -188,7 +190,7 @@ async def project_deployments(
         DeploymentUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; deployments the caller cannot "
                 "read are left out."
             )
@@ -239,14 +241,14 @@ async def project_deployments(
         added_version="25.19.0",
         description="List deployments owned by the current user.",
     )
-)  # type: ignore[misc]
+)
 async def my_deployments(
     info: Info[StrawberryGQLContext],
     usage: Annotated[
         DeploymentUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; deployments the caller cannot "
                 "read are left out."
             )
@@ -264,8 +266,12 @@ async def my_deployments(
     """List deployments owned by the current user."""
     pydantic_filter = filter.to_pydantic() if filter else None
     pydantic_order = [o.to_pydantic() for o in order_by] if order_by else None
-    payload = await info.context.adapters.deployment.my_search(
-        AdminSearchDeploymentsInput(
+    me = current_user()
+    if me is None:
+        raise UnreachableError("User context is not available")
+    payload = await info.context.adapters.deployment.scoped_search(
+        ScopedSearchDeploymentsInput(
+            scope=DeploymentScope(user=[UUIDScope(value=me.user_id)]),
             usage=usage.to_pydantic() if usage else None,
             filter=pydantic_filter,
             order=pydantic_order,
@@ -293,11 +299,11 @@ async def my_deployments(
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="25.16.0", description="Get a specific deployment by ID.")
-)  # type: ignore[misc]
+)
 async def deployment(id: ID, info: Info[StrawberryGQLContext]) -> ModelDeployment | None:
     """Get a specific deployment by ID."""
-    _, deployment_id = resolve_global_id(id)
-    node = await info.context.adapters.deployment.get(DeploymentID(UUID(deployment_id)))
+    deployment_id = resolve_entity_id(id, DeploymentID)
+    node = await info.context.adapters.deployment.get(deployment_id)
     return ModelDeployment.from_pydantic(node)
 
 
@@ -322,7 +328,7 @@ async def update_model_deployment(
 ) -> UpdateDeploymentPayload | None:
     """Update an existing model deployment."""
     payload = await info.context.adapters.deployment.update(
-        input.to_pydantic(), DeploymentID(UUID(input.id))
+        input.to_pydantic(), DeploymentID(parse_uuid(input.id))
     )
     return UpdateDeploymentPayload(deployment=ModelDeployment.from_pydantic(payload.deployment))
 
@@ -332,16 +338,19 @@ async def delete_model_deployment(
     input: DeleteDeploymentInput, info: Info[StrawberryGQLContext]
 ) -> DeleteDeploymentPayload | None:
     """Delete a model deployment."""
-    await info.context.adapters.deployment.delete(input.to_pydantic())
-    return DeleteDeploymentPayload(id=input.id)
+    payload = await info.context.adapters.deployment.delete(input.to_pydantic())
+    return DeleteDeploymentPayload(
+        id=input.id, deployment=ModelDeployment.from_pydantic(payload.deployment)
+    )
 
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version="26.4.4",
+        added_version="26.10.0",
         description=(
             "Fully replace the ``options`` surface of a deployment. "
-            "Replace semantics — the supplied payload is the complete new value."
+            "Replace semantics — the supplied payload is the complete new value, "
+            "except an omitted agent selection policy, which keeps the stored one."
         ),
     )
 )
@@ -352,9 +361,7 @@ async def replace_deployment_options(
 
     GQL input carries the target ``deployment_id`` and the full ``options``
     payload together; REST equivalent carries the id in the path. Only the
-    refreshed options surface is returned (the server path uses
-    ``UPDATE ... RETURNING`` and does not re-read the surrounding
-    deployment node).
+    refreshed options surface is returned.
     """
     gql_pydantic = input.to_pydantic()
     rest_body = ReplaceDeploymentOptionsInput(options=gql_pydantic.options)
@@ -414,8 +421,8 @@ async def admin_refresh_deployment_revisions(
 )
 async def deployment_status_changed(
     info: Info[StrawberryGQLContext],
-) -> AsyncGenerator[DeploymentStatusChangedPayload, None]:
+) -> AsyncGenerator[DeploymentStatusChangedPayload]:
     """Subscribe to deployment status changes."""
     # TODO: Implement actual subscription logic using pub/sub system
-    raise NotImplementedError("Subscription not implemented")
-    yield  # type: ignore[unreachable]  # Makes this an async generator
+    raise NotImplementedAPI("Subscription not implemented")
+    yield  # Makes this an async generator

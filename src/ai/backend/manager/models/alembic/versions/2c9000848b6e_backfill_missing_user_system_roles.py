@@ -106,12 +106,14 @@ def _query_users_without_system_roles(
     roles_table = _get_roles_table()
     # Subquery: user_ids that already have a system role
     system_role_subq = (
-        sa.select(user_roles_table.c.user_id)
+        sa
+        .select(user_roles_table.c.user_id)
         .join(roles_table, user_roles_table.c.role_id == roles_table.c.id)
         .where(roles_table.c.source == RoleSource.SYSTEM)
     ).subquery()
     query = (
-        sa.select(
+        sa
+        .select(
             users_table.c.uuid,
             users_table.c.username,
             users_table.c.domain_name,

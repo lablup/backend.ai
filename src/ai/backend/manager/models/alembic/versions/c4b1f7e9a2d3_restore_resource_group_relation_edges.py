@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "c4b1f7e9a2d3"  # Part of: NEXT_RELEASE_VERSION
+revision = "c4b1f7e9a2d3"  # Part of: 26.9.0
 down_revision = "a1f6b7c4d902"
 branch_labels = None
 depends_on = None
@@ -28,8 +28,10 @@ _READ: Final[int] = 1
 RELATION_SOURCES: Final[tuple[str, ...]] = (
     "SELECT resource_group_id, 'domain', domain_id FROM sgroups_for_domains",
     """SELECT resource_group_id, 'project', "group" FROM sgroups_for_groups""",
-    """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
-    " JOIN keypairs k ON k.access_key = s.access_key",
+    (
+        """SELECT s.resource_group_id, 'user', k."user" FROM sgroups_for_keypairs s"""
+        " JOIN keypairs k ON k.access_key = s.access_key"
+    ),
 )
 
 

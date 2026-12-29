@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -8,12 +8,10 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
+from ai.backend.common.endpoint_pool.pool import HealthyEndpointPool
+from ai.backend.common.endpoint_pool.strategy import RoundRobinStrategy
+from ai.backend.common.endpoint_pool.types import EndpointPoolSpec
 from ai.backend.common.health_checker.types import MANAGER, ComponentId
-from ai.backend.web.clients.endpoint_pool import (
-    EndpointPoolSpec,
-    HealthyEndpointPool,
-    RoundRobinStrategy,
-)
 from ai.backend.web.clients.manager_pool import (
     MANAGER_ENDPOINTS,
     ManagerEndpointsHealthChecker,
@@ -36,7 +34,7 @@ def _make_session() -> aiohttp.ClientSession:
     session.close = AsyncMock()
 
     @asynccontextmanager
-    async def fake_get(_path: str) -> AsyncIterator[MagicMock]:
+    async def fake_get(_path: str) -> AsyncGenerator[MagicMock]:
         response = MagicMock()
         response.status = 200
         yield response
@@ -50,7 +48,7 @@ def _make_factory() -> Callable[[str], aiohttp.ClientSession]:
 
 
 @asynccontextmanager
-async def _running_pool(pool: HealthyEndpointPool) -> AsyncIterator[HealthyEndpointPool]:
+async def _running_pool(pool: HealthyEndpointPool) -> AsyncGenerator[HealthyEndpointPool]:
     try:
         yield pool
     finally:

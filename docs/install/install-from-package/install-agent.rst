@@ -82,7 +82,7 @@ Local configuration
 
 Backend.AI Agent uses a TOML file (``agent.toml``) to configure local
 service. Refer to the
-`agent.toml sample file <https://github.com/lablup/backend.ai/blob/main/configs/agent/sample.toml>`_
+`agent.toml sample template <https://github.com/lablup/backend.ai/blob/main/configs/agent/sample.toml.j2>`_
 for a detailed description of each section and item. A configuration example
 would be:
 
@@ -173,6 +173,13 @@ Save the contents to ``${HOME}/.config/backend.ai/agent.toml``. Backend.AI
 will automatically recognize the location. Adjust each field to conform to your
 system.
 
+.. note::
+
+   Make sure ``[container].port-range`` does not overlap with the host's ephemeral
+   port range. Check it with ``sysctl net.ipv4.ip_local_port_range``; the default on
+   Linux is ``32768 60999``. If the ranges overlap, an outgoing connection of the host
+   may take a port assigned to a container, and the container service cannot bind it.
+
 
 Run Backend.AI Agent service
 ----------------------------
@@ -219,16 +226,8 @@ First, create a runner script at ``${HOME}/bin/run-agent.sh``:
       export HOME="/home/bai"
    fi
 
-   # -- If you have installed using static python --
+   # -- If you have installed using static python or uv --
    source .venv/bin/activate
-
-   # -- If you have installed using pyenv --
-   if [ -z "$PYENV_ROOT" ]; then
-      export PYENV_ROOT="$HOME/.pyenv"
-      export PATH="$PYENV_ROOT/bin:$PATH"
-   fi
-   eval "$(pyenv init --path)"
-   eval "$(pyenv virtualenv-init -)"
 
    if [ "$#" -eq 0 ]; then
       exec python -m ai.backend.agent.server
@@ -247,13 +246,8 @@ Create a runner script for Watcher at ``${HOME}/bin/run-watcher.sh``:
       export HOME="/home/bai"
    fi
 
-   # -- If you have installed using pyenv --
-   if [ -z "$PYENV_ROOT" ]; then
-      export PYENV_ROOT="$HOME/.pyenv"
-      export PATH="$PYENV_ROOT/bin:$PATH"
-   fi
-   eval "$(pyenv init --path)"
-   eval "$(pyenv virtualenv-init -)"
+   # -- If you have installed using static python or uv --
+   source .venv/bin/activate
 
    if [ "$#" -eq 0 ]; then
       exec python -m ai.backend.agent.watcher
@@ -287,7 +281,7 @@ Then, create a systemd service file at
    KillMode=process
    KillSignal=SIGINT
    PrivateTmp=false
-   Restart=on-failure
+   Restart=always
    RestartSec=10
    LimitNOFILE=5242880
    LimitNPROC=131072
@@ -311,7 +305,7 @@ And for Watcher at ``/etc/systemd/system/backendai-watcher.service``:
    KillMode=process
    KillSignal=SIGTERM
    PrivateTmp=false
-   Restart=on-failure
+   Restart=always
    RestartSec=5
 
    [Install]

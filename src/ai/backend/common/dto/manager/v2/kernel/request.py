@@ -19,7 +19,14 @@ __all__ = (
 class KernelFilter(BaseRequestModel):
     """Filter conditions for kernel search."""
 
-    id: UUIDFilter | None = Field(default=None, description="Filter by kernel ID")
+    id: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `field_id`.",
+        deprecated=True,
+    )
+    field_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by kernel ID."
+    )
     session_id: UUIDFilter | None = Field(default=None, description="Filter by session ID")
     status: KernelStatusFilter | None = Field(default=None, description="Filter by status")
     AND: list[KernelFilter] | None = Field(default=None, description="AND logical operator")

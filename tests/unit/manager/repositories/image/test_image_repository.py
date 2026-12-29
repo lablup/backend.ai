@@ -21,25 +21,26 @@ from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.filter_specs import StringMatchSpec
 from ai.backend.common.types import BinarySize, KernelId, SessionId
-from ai.backend.manager.data.image.types import ImageData
-from ai.backend.manager.models.agent import AgentRow
+from ai.backend.manager.data.image.types import ImageData, ImageStatus, ImageType
+from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.image import ImageAliasRow, ImageRow, ImageStatus, ImageType
+from ai.backend.manager.models.image.row import ImageAliasRow, ImageRow
 from ai.backend.manager.models.image.searchable_fields import (
     ImageAliasSearchableFields,
     ImageSearchableFields,
 )
 from ai.backend.manager.models.image.searchers import ImageSearcher
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.role.row import RoleRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
@@ -47,7 +48,7 @@ from ai.backend.manager.models.resource_policy import (
 from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.models.specs.searcher import SearcherResult
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
@@ -87,7 +88,7 @@ class TestImageRepositorySearch:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created."""
         async with with_tables(
             database_connection,
@@ -136,7 +137,7 @@ class TestImageRepositorySearch:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_registry_id: UUID,
-    ) -> AsyncGenerator[list[ImageID], None]:
+    ) -> AsyncGenerator[list[ImageID]]:
         """Create sample images for testing"""
         images_data = [
             ("python:3.9", "x86_64", ImageType.COMPUTE),
@@ -177,7 +178,7 @@ class TestImageRepositorySearch:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_registry_id: UUID,
-    ) -> AsyncGenerator[list[ImageID], None]:
+    ) -> AsyncGenerator[list[ImageID]]:
         """Create 25 images for pagination testing"""
         image_rows: list[ImageRow] = []
 
@@ -366,7 +367,7 @@ class TestImageRepositorySearch:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_registry_id: UUID,
-    ) -> AsyncGenerator[list[ImageID], None]:
+    ) -> AsyncGenerator[list[ImageID]]:
         """Create images with aliases for alias filter testing."""
         images_data = [
             ("python:3.9", "x86_64", ImageType.COMPUTE, ["py39"]),
@@ -443,7 +444,8 @@ class TestImageRepositorySearch:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             remaining_image = await db_sess.get(ImageRow, image_id)
             remaining_aliases = await db_sess.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ImageAliasRow)
                 .where(ImageAliasRow.image_id == image_id)
             )
@@ -459,7 +461,7 @@ class TestImageRepositoryLastUsedAt:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with all tables needed for kernel queries."""
         async with with_tables(
             database_connection,
@@ -753,7 +755,7 @@ class TestImageRepositoryRestore:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -857,7 +859,7 @@ class TestImageRepositoryOwnership:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -1006,7 +1008,7 @@ class TestImageRepositoryDigest:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [

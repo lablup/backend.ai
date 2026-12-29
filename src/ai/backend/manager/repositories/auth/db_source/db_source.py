@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import uuid as uuid_mod
 from collections.abc import Collection
@@ -12,7 +13,9 @@ from uuid import UUID
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as pgsql
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from ai.backend.common.auth.password import HashInfo, PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.types import EntityIdentifier
@@ -27,45 +30,46 @@ from ai.backend.manager.data.auth.login_session_types import (
     LoginSessionStatus,
 )
 from ai.backend.manager.data.auth.types import (
+    AccessKeyOwner,
     GroupMembershipData,
     KeyPairSigningMaterial,
     UserCreationData,
-    UserData,
 )
 from ai.backend.manager.data.keypair.types import KeyPairData
 from ai.backend.manager.errors.auth import (
+    AccessKeyNotFound,
     AuthorizationFailed,
     GroupMembershipNotFoundError,
     LoginSessionNotFoundError,
+    PasswordMismatch,
 )
 from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.errors.user import KeyPairNotFound, UserCreationBadRequest
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import HashInfo, PasswordInfo
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.hasher.factory import PasswordHasherFactory
 from ai.backend.manager.models.keypair.queriers import DefaultKeypairQuerier
 from ai.backend.manager.models.keypair.row import (
     KEYPAIR_SECRET_KEY_CONTEXT,
-    generate_keypair_data,
     keypairs,
 )
 from ai.backend.manager.models.login_session.row import LoginHistoryRow, LoginSessionRow
 from ai.backend.manager.models.specs.lookup import DataLookup
 from ai.backend.manager.models.specs.querier import DataQuerier
-from ai.backend.manager.models.user import (
+from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import (
     UserRole,
     UserRow,
     UserStatus,
-    check_credential,
-    compare_to_hashed_password,
     users,
 )
-from ai.backend.manager.models.user.creators import UserCreator
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
+from ai.backend.manager.repositories.auth.keypair_secrets import generate_keypair_data
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.ops.v2.user.provider import UserOpsProvider
 from ai.backend.manager.repositories.ops.v2.user.write import FullUserCreator
 from ai.backend.manager.secret.pool import KeyProviderPool
+from ai.backend.manager.views.auth import UserCredential
 
 auth_db_source_resilience = Resilience(
     policies=[
@@ -93,9 +97,12 @@ class LoginSessionCreationResult:
     session_token: str
 
 
+type VerifiedUser = sa.RowMapping
+
+
 @dataclass(frozen=True)
 class CredentialVerificationResult:
-    user: sa.RowMapping
+    user: VerifiedUser
     active_sessions: list[ActiveSessionInfo]  # ordered by created_at ASC
 
 
@@ -184,7 +191,8 @@ class AuthDBSource:
         """Modify user's full name in database."""
         async with self._db.begin() as conn:
             query = (
-                sa.select(users)
+                sa
+                .select(users)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
             )
@@ -221,7 +229,8 @@ class AuthDBSource:
                 "password_changed_at": sa.func.now(),
             }
             query = (
-                sa.update(users)
+                sa
+                .update(users)
                 .values(data)
                 .where(users.c.uuid == user_uuid)
                 .returning(users.c.password_changed_at)
@@ -244,29 +253,12 @@ class AuthDBSource:
 
             # Deactivate keypairs
             keypair_query = (
-                keypairs.update()
+                keypairs
+                .update()
                 .values(is_active=False)
                 .where(keypairs.c.user.in_(sa.select(users.c.uuid).where(users.c.email == email)))
             )
             await conn.execute(keypair_query)
-
-    @auth_db_source_resilience.apply()
-    async def fetch_ssh_public_key(self, access_key: str) -> str | None:
-        """Fetch SSH public key for an access key from database."""
-        async with self._db.begin() as conn:
-            query = sa.select(keypairs.c.ssh_public_key).where(keypairs.c.access_key == access_key)
-            return await conn.scalar(query)
-
-    @auth_db_source_resilience.apply()
-    async def modify_ssh_keypair(self, access_key: str, public_key: str, private_key: str) -> None:
-        """Modify SSH keypair for an access key in database."""
-        async with self._db.begin() as conn:
-            data = {
-                "ssh_public_key": public_key,
-                "ssh_private_key": private_key,
-            }
-            query = keypairs.update().values(data).where(keypairs.c.access_key == access_key)
-            await conn.execute(query)
 
     @auth_db_source_resilience.apply()
     async def verify_keypair_secret(self, access_key: str, secret_key: str) -> bool:
@@ -286,17 +278,18 @@ class AuthDBSource:
 
     @auth_db_source_resilience.apply()
     async def fetch_keypair_signing_material(self, access_key: str) -> KeyPairSigningMaterial:
-        """Read the owner and the decrypted secret key of a keypair."""
+        """Read the owner and the decrypted secret key of an active keypair."""
         async with self._db.begin_readonly() as conn:
             row = (
                 await conn.execute(
                     sa.select(keypairs.c.user, keypairs.c.secret_key).where(
-                        keypairs.c.access_key == access_key
+                        keypairs.c.access_key == access_key,
+                        keypairs.c.is_active.is_(True),
                     )
                 )
             ).first()
         if row is None or row.secret_key is None:
-            raise KeyPairNotFound(f"No keypair holds the access key {access_key}")
+            raise KeyPairNotFound(f"No active keypair holds the access key {access_key}")
         return KeyPairSigningMaterial(
             user_id=row.user,
             secret_key=await self._key_provider_pool.decrypt(
@@ -312,46 +305,28 @@ class AuthDBSource:
         async with self._v2_ops.read_ops() as r:
             return await r.lookup_entity_id(lookup)
 
-    def _user_row_to_data(self, row: UserRow | sa.Row[Any]) -> UserData:
-        """Convert UserRow to UserData."""
-        return UserData(
-            uuid=row.uuid,
-            username=row.username,
-            email=row.email,
-            password=row.password,
-            need_password_change=row.need_password_change or False,
-            full_name=row.full_name,
-            description=row.description,
-            is_active=row.status == UserStatus.ACTIVE,
-            status=row.status or UserStatus.ACTIVE,
-            status_info=row.status_info,
-            created_at=row.created_at,
-            modified_at=row.updated_at,
-            password_changed_at=row.password_changed_at,
-            domain_name=row.domain_name or "",
-            role=row.role or UserRole.USER,
-            integration_name=row.integration_id,  # DB column is integration_id
-            resource_policy=row.resource_policy,
-            sudo_session_enabled=row.sudo_session_enabled,
-        )
-
     @auth_db_source_resilience.apply()
-    async def fetch_user_info_by_access_key(self, access_key: str) -> tuple[str, UserRole]:
-        """Join keypairs→users to get (domain_name, role) for the owner of *access_key*.
+    async def fetch_access_key_owner(self, access_key: str) -> AccessKeyOwner:
+        """Join keypairs→users to get the owner of *access_key*.
 
-        Raises ``ValueError`` if the access key is unknown.
+        Raises ``AccessKeyNotFound`` if the access key is unknown.
         """
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.domain_name, users.c.role)
+                sa
+                .select(users.c.uuid, users.c.domain_name, users.c.role)
                 .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
                 .where(keypairs.c.access_key == access_key)
             )
             result = await conn.execute(query)
             row = result.first()
             if row is None:
-                raise ValueError("Unknown owner access key")
-            return row.domain_name, row.role
+                raise AccessKeyNotFound("Unknown owner access key")
+            return AccessKeyOwner(
+                user_id=UserID(row.uuid),
+                domain_name=row.domain_name,
+                role=row.role,
+            )
 
     @auth_db_source_resilience.apply()
     async def fetch_user_info_by_email(self, email: str) -> tuple[UUID, UserRole, str]:
@@ -361,7 +336,8 @@ class AuthDBSource:
         """
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(users.c.uuid, users.c.role, users.c.domain_name)
+                sa
+                .select(users.c.uuid, users.c.role, users.c.domain_name)
                 .select_from(users)
                 .where(users.c.email == email)
             )
@@ -376,7 +352,8 @@ class AuthDBSource:
         """Fetch user UUID by email and domain. Returns None if user not found."""
         async with self._db.begin_readonly() as conn:
             return await conn.scalar(
-                sa.select(users.c.uuid)
+                sa
+                .select(users.c.uuid)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
             )
@@ -387,24 +364,43 @@ class AuthDBSource:
         async with self._v2_ops.read_ops() as r:
             return await r.query_data(querier)
 
-    async def _check_password(
+    async def _password_matched_row(
         self,
-        conn: sa.ext.asyncio.AsyncConnection,
-        row: sa.Row[Any],
+        row: sa.Row[Any] | None,
         target_password_info: PasswordInfo,
-    ) -> None:
-        """Verify password against stored hash. Raises AuthorizationFailed on mismatch."""
-        if row.password is None:
+    ) -> sa.Row[Any]:
+        """The user row whose stored hash the password matches. Every refusal costs at least
+        one hash at the configured cost, so the answer time does not tell whether the account
+        exists, even when its stored hash is older and cheaper."""
+        configured_hasher = PasswordHasherFactory.get_hasher(target_password_info.algorithm)
+        if row is None or row.password is None:
+            await asyncio.to_thread(configured_hasher.generate_new_hash, target_password_info)
             raise AuthorizationFailed("User credential mismatch.")
         try:
-            if not compare_to_hashed_password(target_password_info.password, row.password):
-                raise AuthorizationFailed("User credential mismatch.")
+            stored = HashInfo.from_hash_string(row.password)
+            matched = await asyncio.to_thread(
+                PasswordHasherFactory.get_hasher(stored.algorithm).verify,
+                target_password_info.password,
+                stored,
+            )
         except ValueError:
+            await asyncio.to_thread(configured_hasher.generate_new_hash, target_password_info)
             raise AuthorizationFailed("User credential mismatch.") from None
+        if not matched:
+            # A stored hash cheaper than the configured one is topped up to that cost. Rounds
+            # compare only within one algorithm; SHA256 is cheaper than any other.
+            if stored.algorithm == target_password_info.algorithm:
+                cheaper = stored.rounds < target_password_info.rounds
+            else:
+                cheaper = stored.algorithm == PasswordHashAlgorithm.SHA256
+            if cheaper:
+                await asyncio.to_thread(configured_hasher.generate_new_hash, target_password_info)
+            raise PasswordMismatch(UserID(row.uuid))
+        return row
 
     async def _migrate_password_hash(
         self,
-        conn: sa.ext.asyncio.AsyncConnection,
+        conn: AsyncConnection,
         row: sa.Row[Any],
         domain_name: str,
         email: str,
@@ -414,14 +410,15 @@ class AuthDBSource:
         current_hash_info = HashInfo.from_hash_string(row.password)
         if target_password_info.need_migration(current_hash_info):
             await conn.execute(
-                sa.update(users)
+                sa
+                .update(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name))
                 .values(password=target_password_info)
             )
 
     async def _record_login_history(
         self,
-        conn: sa.ext.asyncio.AsyncConnection,
+        conn: AsyncConnection,
         user_id: UUID,
         domain_name: str,
         result: LoginAttemptResult,
@@ -480,16 +477,12 @@ class AuthDBSource:
         """
         async with self._db.connect() as conn:
             result = await conn.execute(
-                sa.select(users)
+                sa
+                .select(users)
                 .select_from(users)
                 .where((users.c.email == email) & (users.c.domain_name == domain_name)),
             )
-            row = result.first()
-
-            if row is None:
-                raise AuthorizationFailed("User credential mismatch.")
-
-            await self._check_password(conn, row, target_password_info)
+            row = await self._password_matched_row(result.first(), target_password_info)
             await self._migrate_password_hash(conn, row, domain_name, email, target_password_info)
 
             # Fetch active sessions for the user within the same connection
@@ -501,7 +494,8 @@ class AuthDBSource:
                     LoginSessionRow.__table__.c.login_client_type_id == login_client_type_id
                 )
             session_result = await conn.execute(
-                sa.select(
+                sa
+                .select(
                     LoginSessionRow.__table__.c.session_token,
                     LoginSessionRow.__table__.c.created_at,
                 )
@@ -537,7 +531,8 @@ class AuthDBSource:
         lh = LoginHistoryRow.__table__
         async with self._db.connect() as conn:
             deleted = (
-                sa.delete(ls)
+                sa
+                .delete(ls)
                 .where(ls.c.session_token.in_(session_tokens))
                 .returning(ls.c.user_id)
                 .cte("deleted")
@@ -601,14 +596,26 @@ class AuthDBSource:
         self,
         domain_name: str,
         email: str,
-        password: str,
-    ) -> sa.RowMapping:
+        target_password_info: PasswordInfo,
+    ) -> UserCredential:
         """Verify credentials without password migration (for signout, etc.)"""
-        return await check_credential(
-            db=self._db,
-            domain=domain_name,
-            email=email,
-            password=password,
+        async with self._db.begin_readonly_read_committed() as conn:
+            result = await conn.execute(
+                sa.select(
+                    users.c.uuid,
+                    users.c.username,
+                    users.c.password,
+                    users.c.status,
+                    users.c.password_changed_at,
+                ).where((users.c.email == email) & (users.c.domain_name == domain_name)),
+            )
+            row = await self._password_matched_row(result.first(), target_password_info)
+        return UserCredential(
+            user_id=UserID(row.uuid),
+            username=row.username,
+            hashed_password=row.password,
+            status=row.status,
+            password_changed_at=row.password_changed_at,
         )
 
     @auth_db_source_resilience.apply()
@@ -658,7 +665,8 @@ class AuthDBSource:
                     LoginSessionRow.login_client_type_id == login_client_type_id
                 )
             query = (
-                sa.select(
+                sa
+                .select(
                     LoginSessionRow.session_token,
                     LoginSessionRow.created_at,
                 )
@@ -672,25 +680,29 @@ class AuthDBSource:
             ]
 
     @auth_db_source_resilience.apply()
-    async def delete_session_by_token(
+    async def delete_owned_session_by_token(
         self,
         session_token: str,
+        user_id: UserID,
         result: LoginAttemptResult,
         client_ip: str | None = None,
     ) -> None:
-        """Delete a single login session by its token and record history.
-
-        Uses a CTE to atomically DELETE + INSERT into login_history with a
-        JOIN on users to obtain domain_name. No-op if the session is not found.
+        """Validate ownership, delete the session, and record history in one transaction.
+        Raise LoginSessionNotFoundError if the token is missing or belongs to another user.
         """
         ls = LoginSessionRow.__table__
         lh = LoginHistoryRow.__table__
-        async with self._db.connect() as conn:
+        async with self._db.begin() as conn:
+            session_id = await conn.scalar(
+                sa
+                .select(ls.c.id)
+                .where((ls.c.session_token == session_token) & (ls.c.user_id == user_id))
+                .with_for_update()
+            )
+            if session_id is None:
+                raise LoginSessionNotFoundError()
             deleted = (
-                sa.delete(ls)
-                .where(ls.c.session_token == session_token)
-                .returning(ls.c.user_id)
-                .cte("deleted")
+                sa.delete(ls).where(ls.c.id == session_id).returning(ls.c.user_id).cte("deleted")
             )
             insert_query = lh.insert().from_select(
                 ["user_id", "domain_name", "result", "client_ip"],
@@ -702,7 +714,6 @@ class AuthDBSource:
                 ).select_from(deleted.join(users, deleted.c.user_id == users.c.uuid)),
             )
             await conn.execute(insert_query)
-            await conn.commit()
 
     @auth_db_source_resilience.apply()
     async def delete_sessions_by_user(
@@ -758,7 +769,8 @@ class AuthDBSource:
         async with self._db.connect() as conn:
             # First, delete and get token + user_id
             delete_result = await conn.execute(
-                sa.delete(ls)
+                sa
+                .delete(ls)
                 .where(ls.c.id == session_id)
                 .returning(ls.c.session_token, ls.c.user_id)
             )
@@ -786,12 +798,19 @@ class AuthDBSource:
             return session_token
 
     @auth_db_source_resilience.apply()
-    async def invalidate_active_login_sessions(self, user_id: UserID) -> None:
-        """Mark every active login session of a user invalidated."""
-        ls = LoginSessionRow.__table__
-        async with self._db.begin() as conn:
-            await conn.execute(
-                sa.update(ls)
-                .where((ls.c.user_id == user_id) & (ls.c.status == LoginSessionStatus.ACTIVE))
+    async def invalidate_active_login_sessions(self, user_id: UserID) -> list[str]:
+        """Invalidate the user's active sessions and return only their newly invalidated tokens.
+        Exclude already invalidated sessions and sessions belonging to other users.
+        """
+        async with self._db.begin_session() as db_session:
+            result = await db_session.execute(
+                sa
+                .update(LoginSessionRow)
+                .where(
+                    (LoginSessionRow.user_id == user_id)
+                    & (LoginSessionRow.status == LoginSessionStatus.ACTIVE)
+                )
                 .values(status=LoginSessionStatus.INVALIDATED, invalidated_at=sa.func.now())
+                .returning(LoginSessionRow.session_token)
             )
+            return list(result.scalars())

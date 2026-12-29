@@ -10,6 +10,7 @@ from collections.abc import AsyncGenerator
 
 import pytest
 
+from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.error_log import ErrorLogID
 from ai.backend.common.data.entity.user import UserID
@@ -18,39 +19,34 @@ from ai.backend.manager.data.error_log.types import (
     ErrorLogData,
     ErrorLogSeverity,
 )
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
+    DeploymentAutoScalingPolicyRow,
+)
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.error_log.creators import ErrorLogCreator
 from ai.backend.manager.models.error_log.row import ErrorLogRow
 from ai.backend.manager.models.error_log.searchers import ErrorLogSearcher
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
 from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.models.user import (
-    PasswordHashAlgorithm,
-    PasswordInfo,
-    UserRole,
-    UserRow,
-    UserStatus,
-)
+from ai.backend.manager.models.user.row import PasswordHashAlgorithm, UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.repositories.ops.repository import OpsRepository
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.testutils.db import with_tables
@@ -64,7 +60,7 @@ class TestErrorLogOps:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created."""
         async with with_tables(
             database_connection,
@@ -78,9 +74,7 @@ class TestErrorLogOps:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
-                AgentRow,
                 VFolderRow,
                 ContainerRegistryRow,
                 ImageRow,
@@ -272,7 +266,7 @@ class TestErrorLogOps:
         self,
         error_log_ops: OpsRepository[ErrorLogData],
         test_user_id: UserID,
-    ) -> AsyncGenerator[dict[str, ErrorLogID], None]:
+    ) -> AsyncGenerator[dict[str, ErrorLogID]]:
         """Create sample error logs with different sources for filter testing"""
         entity_map: dict[str, ErrorLogID] = {}
 
@@ -299,7 +293,7 @@ class TestErrorLogOps:
         self,
         error_log_ops: OpsRepository[ErrorLogData],
         test_user_id: UserID,
-    ) -> AsyncGenerator[list[ErrorLogID], None]:
+    ) -> AsyncGenerator[list[ErrorLogID]]:
         """Create sample error logs with predictable sources for ordering tests"""
         error_log_ids: list[ErrorLogID] = []
         sources = ["alpha-source", "beta-source", "gamma-source", "delta-source"]
@@ -322,7 +316,7 @@ class TestErrorLogOps:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_user_id: UserID,
-    ) -> AsyncGenerator[list[ErrorLogID], None]:
+    ) -> AsyncGenerator[list[ErrorLogID]]:
         """Create 25 error logs for pagination testing"""
         specs = [
             ErrorLogCreator(

@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 from typing import cast
 
 import pytest
+from glide import TEncodable
 
 from ai.backend.common.clients.valkey_client.valkey_artifact.client import (
     ValkeyArtifactDownloadTrackingClient,
@@ -20,7 +21,7 @@ class TestValkeyArtifactDownloadTrackingClient:
     async def valkey_client_with_cleanup(
         self,
         test_valkey_artifact: ValkeyArtifactDownloadTrackingClient,
-    ) -> AsyncGenerator[ValkeyArtifactDownloadTrackingClient, None]:
+    ) -> AsyncGenerator[ValkeyArtifactDownloadTrackingClient]:
         """Valkey client that auto-cleans artifact tracking data after each test"""
         yield test_valkey_artifact
 
@@ -34,7 +35,7 @@ class TestValkeyArtifactDownloadTrackingClient:
                     cursor = cast(bytes, result[0])
                     keys = cast(list[bytes], result[1])
                     if keys:
-                        await conn.delete(cast(list[str | bytes], keys))
+                        await conn.delete(cast(list[TEncodable], keys))
                     if cursor == b"0":
                         break
         except ClientNotConnectedError:

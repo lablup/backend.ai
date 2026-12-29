@@ -3,11 +3,15 @@
 import dataclasses
 import functools
 import logging
+import re
+import shlex
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
+from ai.backend.common.config import ModelDefinition
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
@@ -28,7 +32,7 @@ from ai.backend.common.types import (
     MountPermission,
     ResourceSlot,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.deployment.creator import (
@@ -57,7 +61,11 @@ from ai.backend.manager.data.deployment_revision_preset.types import (
 )
 from ai.backend.manager.data.image.types import ImageIdentifier
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.errors.deployment import EndpointNotFound
+from ai.backend.manager.errors.deployment import (
+    EndpointNotFound,
+    RevisionMissingModelVFolder,
+    RevisionVFolderNotMountable,
+)
 from ai.backend.manager.errors.storage import VFolderPermissionError
 from ai.backend.manager.models.deployment_revision.creators import DeploymentRevisionCreator
 from ai.backend.manager.models.endpoint.creators import (
@@ -72,21 +80,28 @@ from ai.backend.manager.models.routing.searchers import RouteInfoSearcher
 from ai.backend.manager.models.routing.updaters import ReplicaUpdater
 from ai.backend.manager.models.runtime_variant_preset.types import RuntimeVariantPresetValueEntry
 from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.repositories.deployment import DeploymentRepository
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.sokovan.deployment.exceptions import (
     InvalidEndpointState,
 )
-from ai.backend.manager.sokovan.deployment.revision_draft import RevisionDraftReader
+from ai.backend.manager.sokovan.deployment.revision_draft.reader import RevisionDraftReader
 from ai.backend.manager.sokovan.deployment.types import (
     ActivateRevisionResult,
     DeploymentLifecycleType,
 )
-from ai.backend.manager.sokovan.deployment.validators import (
+from ai.backend.manager.sokovan.deployment.validators.base import (
     DeploymentRevisionValidationContext,
     DeploymentRevisionValidator,
+)
+from ai.backend.manager.sokovan.deployment.validators.mount_destination_rule import (
+    MountDestinationRule,
+)
+from ai.backend.manager.sokovan.deployment.validators.required_resource_slot_rule import (
     RequiredResourceSlotRule,
 )
-from ai.backend.manager.sokovan.scheduling_controller import SchedulingController
+from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller import (
+    SchedulingController,
+)
 from ai.backend.manager.sokovan.scheduling_controller.types import SessionValidationSpec
 from ai.backend.manager.types import OptionalState
 
@@ -95,7 +110,15 @@ if TYPE_CHECKING:
         DeploymentPresetRepository,
     )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
+
+# Flags that set the served model name, per runtime variant. The first one is appended.
+# Temporary until the router isolates deployments.
+_SERVED_MODEL_NAME_FLAGS_BY_VARIANT: Mapping[str, tuple[str, ...]] = {
+    "vllm": ("--served-model-name",),
+    "sglang": ("--served-model-name",),
+    "mlxcel": ("--alias", "-a"),
+}
 
 
 @dataclass
@@ -146,6 +169,7 @@ class DeploymentController:
         self._deployment_revision_preset_repository = args.deployment_revision_preset_repository
         self._deployment_revision_validator = DeploymentRevisionValidator([
             RequiredResourceSlotRule(),
+            MountDestinationRule(),
         ])
 
     async def create_deployment(
@@ -167,7 +191,7 @@ class DeploymentController:
         Returns:
             DeploymentInfo for the newly created endpoint.
         """
-        log.info("Creating deployment '{}'", creator.metadata.name)
+        log.trace("deployment creating", deployment_name=creator.metadata.name)
         resolved = await self._apply_deployment_level_preset(creator)
         metadata = resolved.metadata
         replica_spec = resolved.replica_spec
@@ -225,10 +249,10 @@ class DeploymentController:
         ``ImageID`` up front because the draft chain now carries a single
         image pointer (no canonical + architecture pair).
         """
-        log.info(
-            "Building creator from legacy draft '{}' in project {}",
-            draft.name,
-            draft.project,
+        log.trace(
+            "deployment creator building from legacy draft",
+            deployment_name=draft.name,
+            project_id=draft.project,
         )
         image_id = await self._resolve_draft_image_id(
             draft.draft_model_revision.image_identifier,
@@ -304,7 +328,7 @@ class DeploymentController:
         Returns:
             DeploymentInfo: Information about the updated deployment
         """
-        log.info("Updating deployment {}", endpoint_id)
+        log.trace("deployment updating", deployment_id=endpoint_id)
         modified_endpoint = await self._deployment_repository.get_modified_endpoint(
             endpoint_id=endpoint_id, updater=updater
         )
@@ -318,7 +342,7 @@ class DeploymentController:
         try:
             await self.mark_lifecycle_needed(DeploymentLifecycleType.CHECK_REPLICA)
         except Exception as e:
-            log.error("Failed to mark deployment lifecycle needed: {}", e)
+            log.warning("deployment lifecycle request failed", exc_info=e)
         return res
 
     async def destroy_deployment(
@@ -353,9 +377,7 @@ class DeploymentController:
         sub_step_value = sub_step.value if sub_step is not None else None
         await self._valkey_schedule.mark_deployment_needed(lifecycle_type.value, sub_step_value)
         log.debug(
-            "Marked deployment lifecycle needed for type: {}, sub_step: {}",
-            lifecycle_type.value,
-            sub_step_value,
+            "deployment lifecycle requested", lifecycle_type=lifecycle_type, sub_step=sub_step_value
         )
 
     # ========== Revision Trigger Operations ==========
@@ -387,7 +409,7 @@ class DeploymentController:
         card deploy) leave ``overrides.runtime_variant_id`` unset — in that
         case the preset's ``runtime_variant_id`` is used as the effective id.
         """
-        log.info("Adding revision to deployment {}", endpoint_id)
+        log.trace("deployment revision adding", deployment_id=endpoint_id)
 
         runtime_variant_id = overrides.runtime_variant_id
         if runtime_variant_id is None and preset_id is not None:
@@ -403,12 +425,12 @@ class DeploymentController:
                 "or via a revision preset that sets runtime_variant_id."
             )
 
-        drafts = await self._revision_draft_reader.read_for_deployment_revision(
+        chain = await self._revision_draft_reader.read_for_deployment_revision(
             runtime_variant_id=runtime_variant_id,
             request_draft=overrides,
             preset_id=preset_id,
         )
-        merged = functools.reduce(RevisionDraft.merge, drafts, RevisionDraft())
+        merged = functools.reduce(RevisionDraft.merge, chain.drafts, RevisionDraft())
 
         endpoint_info = await self._deployment_repository.get_endpoint_info(endpoint_id)
         if merged.image_id is None:
@@ -420,7 +442,11 @@ class DeploymentController:
                 "model_definition is required to add a revision; provide it in the request,"
                 " revision preset, or via a model-definition.yaml in the model vfolder"
             )
-        resolved_model_definition = merged.model_definition.to_resolved()
+        resolved_model_definition = self._with_served_model_name(
+            merged.model_definition.to_resolved(),
+            chain.runtime_variant_name,
+            self._served_model_name(endpoint_id),
+        )
         if not resolved_model_definition.models:
             raise InvalidAPIParameters("model_definition.models must contain at least one entry")
         revision_creator = DeploymentRevisionCreator(
@@ -457,6 +483,37 @@ class DeploymentController:
             endpoint_id, endpoint_info.metadata.revision_history_limit
         )
         return revision_data
+
+    @staticmethod
+    def _served_model_name(deployment_id: DeploymentID) -> str:
+        return str(deployment_id)
+
+    @staticmethod
+    def _with_served_model_name(
+        model_definition: ModelDefinition,
+        runtime_variant_name: str,
+        served_model_name: str,
+    ) -> ModelDefinition:
+        """Set the served model name in each start command unless it is already set."""
+        served_model_name_flags = _SERVED_MODEL_NAME_FLAGS_BY_VARIANT.get(runtime_variant_name)
+        if served_model_name_flags is None:
+            return model_definition
+        served_model_name_flag = served_model_name_flags[0]
+        flags_pattern = "|".join(re.escape(flag) for flag in served_model_name_flags)
+        flag_pattern = re.compile(rf"(?:^|\s)(?:{flags_pattern})(?:=|\s|$)")
+        models = []
+        for model in model_definition.models:
+            service = model.service
+            command = service.start_command if service else None
+            if service is None or not command or flag_pattern.search(command):
+                models.append(model)
+                continue
+            command_with_served_name = (
+                f"{command.rstrip()} {served_model_name_flag} {shlex.quote(served_model_name)}"
+            )
+            new_service = service.model_copy(update={"start_command": command_with_served_name})
+            models.append(model.model_copy(update={"service": new_service}))
+        return model_definition.model_copy(update={"models": models})
 
     @staticmethod
     def _ground_model_mount_perm(
@@ -561,9 +618,12 @@ class DeploymentController:
         Raises:
             EndpointNotFound: If the deployment does not exist.
             InvalidEndpointState: If the revision is already current.
+            RevisionMissingModelVFolder: If the revision's model vfolder was purged.
+            RevisionVFolderNotMountable: If a vfolder the revision mounts is not mountable.
         """
-        # 1. Validate revision exists
-        _revision = await self._deployment_repository.get_revision(revision_id)
+        # 1. Validate revision exists and its vfolders are still mountable
+        revision = await self._deployment_repository.get_revision(revision_id)
+        await self._ensure_revision_vfolders_mountable(revision)
 
         # 2. Validate deployment state
         deployment_info = await self._deployment_repository.get_endpoint_info(deployment_id)
@@ -586,11 +646,11 @@ class DeploymentController:
             sub_step=DeploymentLifecycleSubStep.DEPLOYING_INITIALIZING,
         )
 
-        log.info(
-            "Started deploying revision {} for deployment {} (current: {})",
-            revision_id,
-            deployment_id,
-            previous_revision_id,
+        log.trace(
+            "deployment revision deploying",
+            deployment_id=deployment_id,
+            revision_id=revision_id,
+            previous_revision_id=previous_revision_id,
         )
 
         # 5. Return result with updated info and policy
@@ -602,6 +662,34 @@ class DeploymentController:
             previous_revision_id=previous_revision_id,
             activated_revision_id=revision_id,
             deployment_policy=deployment_policy,
+        )
+
+    async def _ensure_revision_vfolders_mountable(self, revision: ModelRevisionData) -> None:
+        mount_config = revision.model_mount_config
+        if mount_config.vfolder_id is None:
+            raise RevisionMissingModelVFolder(
+                f"Revision #{revision.revision_number} (id: {revision.id}) cannot be "
+                "activated: its model vfolder has been purged."
+            )
+        vfolder_ids = [mount_config.vfolder_id] + [
+            mount.vfolder_id for mount in mount_config.extra_mounts
+        ]
+        availability = await self._deployment_repository.vfolder_mount_availability(vfolder_ids)
+        if availability.all_mountable:
+            return
+        reasons = [
+            f"{reason}: {sorted(str(vfid) for vfid in ids)}"
+            for reason, ids in (
+                ("purged", availability.missing),
+                ("in the trash", availability.trashed),
+                ("deleted", availability.deleted),
+                ("not ready", availability.not_ready),
+            )
+            if ids
+        ]
+        raise RevisionVFolderNotMountable(
+            f"Revision #{revision.revision_number} (id: {revision.id}) cannot be "
+            f"activated: vfolder(s) not mountable ({'; '.join(reasons)})."
         )
 
     async def resolve_legacy_revision_spec(
@@ -702,9 +790,7 @@ class DeploymentController:
             )
         except Exception:
             log.warning(
-                "Failed to prune revision history for deployment {}, skipping",
-                deployment_id,
-                exc_info=True,
+                "revision history pruning failed", deployment_id=deployment_id, exc_info=True
             )
 
     # ========== Deployment-level Preset Resolution ==========

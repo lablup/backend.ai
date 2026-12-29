@@ -9,17 +9,18 @@ from ai.backend.common.dto.clients.prometheus import (
     PrometheusResponse,
     QueryTimeRange,
 )
-from ai.backend.common.exception import (
-    FailedToGetMetric,
+from ai.backend.common.errors.prometheus import (
     PrometheusConnectionError,
 )
-from ai.backend.manager.clients.prometheus import (
+from ai.backend.common.exception import (
+    FailedToGetMetric,
+)
+from ai.backend.manager.clients.prometheus.client import PrometheusClient
+from ai.backend.manager.clients.prometheus.fixed_query_builder import (
     ContainerLiveStatQueryBuilder,
     ContainerMetricQueryBuilder,
-    LabelMatcher,
-    MetricPreset,
-    PrometheusClient,
 )
+from ai.backend.manager.clients.prometheus.preset import LabelMatcher, MetricPreset
 
 
 def create_mock_response(
@@ -430,13 +431,15 @@ class TestTimeout:
             step="60s",
         )
 
-    @pytest.fixture
-    def timeout_response(self, mock_session: Mock) -> AsyncMock:
-        """Create a response that simulates a timeout error."""
+    @pytest.fixture(
+        params=[aiohttp.ServerTimeoutError("Connection timeout"), TimeoutError()],
+        ids=["server-timeout-error", "builtin-timeout-error"],
+    )
+    def timeout_response(self, request: pytest.FixtureRequest, mock_session: Mock) -> AsyncMock:
+        """Create a response that simulates a timeout error. A request past its ClientTimeout
+        raises the built-in TimeoutError, which is not an aiohttp.ClientError."""
         mock_response = AsyncMock()
-        mock_response.__aenter__ = AsyncMock(
-            side_effect=aiohttp.ServerTimeoutError("Connection timeout")
-        )
+        mock_response.__aenter__ = AsyncMock(side_effect=request.param)
         mock_response.__aexit__ = AsyncMock(return_value=None)
         mock_session.post.return_value = mock_response
         return mock_response

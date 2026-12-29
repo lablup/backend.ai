@@ -18,18 +18,18 @@ from graphene.types.datetime import DateTime as GQLDateTime
 from graphql import Undefined
 from sqlalchemy.engine.row import Row
 
+from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import UserNotFound
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import AccessKey
+from ai.backend.manager.api.gql.base import resolve_entity_id
 from ai.backend.manager.data.user.types import (
     UserData,
 )
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.minilang import (
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.minilang.field_spec import (
     ExternalTableFilterSpec,
     FieldSpecItem,
     OrderSpecItem,
@@ -37,8 +37,14 @@ from ai.backend.manager.models.minilang import (
 )
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
-from ai.backend.manager.models.project import ProjectRow, groups
-from ai.backend.manager.models.user import (
+from ai.backend.manager.models.project.row import ProjectRow, groups
+from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
+from ai.backend.manager.models.specs.pagination import OffsetPagination
+from ai.backend.manager.models.ssh_keypair.scopes import UserSSHKeypairTarget
+from ai.backend.manager.models.ssh_keypair.searchable_fields import SSHKeypairSearchableFields
+from ai.backend.manager.models.ssh_keypair.searchers import SSHKeypairSearcher
+from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import (
     ACTIVE_USER_STATUSES,
     INACTIVE_USER_STATUSES,
     UserRole,
@@ -46,19 +52,20 @@ from ai.backend.manager.models.user import (
     UserStatus,
     users,
 )
-from ai.backend.manager.models.user.creators import UserCreator
 from ai.backend.manager.models.user.updaters import UserUpdater
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
     user_scope_membership_query,
 )
 from ai.backend.manager.services.domain.actions.lookup import LookupDomainAction
+from ai.backend.manager.services.ssh_key.actions.search import ScopedSearchSSHKeypairsAction
 from ai.backend.manager.services.user.actions.create_user import (
     CreateUserAction,
 )
 from ai.backend.manager.services.user.actions.delete_user import (
     DeleteUserAction,
 )
+from ai.backend.manager.services.user.actions.get_user import GetUserAction
 from ai.backend.manager.services.user.actions.keypair_ops import (
     GetDefaultKeypairsAction,
     SwitchDefaultAccessKeyAction,
@@ -66,6 +73,7 @@ from ai.backend.manager.services.user.actions.keypair_ops import (
 from ai.backend.manager.services.user.actions.purge_user import (
     PurgeUserAction,
 )
+from ai.backend.manager.services.user.actions.restore_user import RestoreUserAction
 from ai.backend.manager.services.user.actions.update_user import (
     UpdateUserAction,
     UpdateUserActionResult,
@@ -121,7 +129,8 @@ def _project_membership_join(base_table: sa.Table | sa.sql.Join) -> sa.sql.Join:
 def _default_access_key() -> sa.ScalarSelect[str]:
     """The owner's default keypair access key, correlated to the enclosing ``users`` row."""
     return (
-        sa.select(KeyPairRow.access_key)
+        sa
+        .select(KeyPairRow.access_key)
         .where((KeyPairRow.user == UserRow.uuid) & KeyPairRow.is_default)
         .correlate(UserRow)
         .scalar_subquery()
@@ -129,7 +138,7 @@ def _default_access_key() -> sa.ScalarSelect[str]:
 
 
 @graphene_federation.key("id")
-class UserNode(graphene.ObjectType):  # type: ignore[misc]
+class UserNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -225,10 +234,12 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
         )
 
     @classmethod
-    async def get_node(cls, info: graphene.ResolveInfo, id: str) -> Self:
+    async def get_node(cls, info: graphene.ResolveInfo, id: str) -> Self | None:
         graph_ctx: GraphQueryContext = info.context
+        if graph_ctx.user["role"] != UserRole.SUPERADMIN:
+            return None
 
-        _, user_id = AsyncNode.resolve_global_id(info, id)
+        user_id = resolve_entity_id(id, UserID)
         query = sa.select(UserRow).where(UserRow.uuid == user_id)
         async with graph_ctx.db.begin_readonly_session() as db_session:
             user_row = (await db_session.scalars(query)).first()
@@ -255,7 +266,6 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
         "totp_activated": ("totp_activated", None),
         "totp_activated_at": ("totp_activated_at", dtparse),
         "sudo_session_enabled": ("sudo_session_enabled", None),
-        "main_access_key": (ORMFieldItem(_default_access_key()), None),
     }
 
     # External table filter specifications
@@ -286,7 +296,6 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
         "totp_activated": ("totp_activated", None),
         "totp_activated_at": ("totp_activated_at", None),
         "sudo_session_enabled": ("sudo_session_enabled", None),
-        "main_access_key": (ORMFieldItem(_default_access_key()), None),
     }
 
     @staticmethod
@@ -424,7 +433,8 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
                 query = updated_query.distinct().where(ext_clause)
 
             cnt_query = (
-                sa.select(sa.func.count(sa.distinct(UserRow.uuid)))
+                sa
+                .select(sa.func.count(sa.distinct(UserRow.uuid)))
                 .select_from(join_clause)
                 .where(ext_clause)
             )
@@ -448,7 +458,7 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
         before: str | None = None,
         last: int | None = None,
     ) -> ConnectionResolverResult[GroupNode]:
-        from ai.backend.manager.models.project import ProjectRow
+        from ai.backend.manager.models.project.row import ProjectRow
 
         from .group import GroupNode
 
@@ -492,20 +502,22 @@ class UserNode(graphene.ObjectType):  # type: ignore[misc]
             total_cnt = await db_session.scalar(cnt_query)
             async for row in await db_session.stream_scalars(prj_query):
                 prj_row = cast(ProjectRow, row)
-                result.append(GroupNode.from_row(graph_ctx, prj_row))
+                result.append(GroupNode.from_data(ProjectSearchableFields.own.to_data(prj_row)))
             return ConnectionResolverResult(result, cursor, pagination_order, page_size, total_cnt)
 
-    async def __resolve_reference(self, info: graphene.ResolveInfo, **kwargs: Any) -> UserNode:
+    async def __resolve_reference(
+        self, info: graphene.ResolveInfo, **kwargs: Any
+    ) -> UserNode | None:
         return await UserNode.get_node(info, self.id)
 
 
 class UserConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = UserNode
         description = "Added in 24.03.0"
 
 
-class UserGroup(graphene.ObjectType):  # type: ignore[misc]
+class UserGroup(graphene.ObjectType):
     id = graphene.UUID()
     name = graphene.String()
 
@@ -526,7 +538,8 @@ class UserGroup(graphene.ObjectType):  # type: ignore[misc]
             ms = user_scope_membership_query(ProjectEntityType()).subquery()
             j = groups.join(ms, groups.c.id == ms.c.scope_id)
             query = (
-                sa.select(
+                sa
+                .select(
                     ms.c.user_id,
                     groups.c.name,
                     groups.c.id,
@@ -544,7 +557,7 @@ class UserGroup(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class User(graphene.ObjectType):  # type: ignore[misc]
+class User(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -568,12 +581,12 @@ class User(graphene.ObjectType):  # type: ignore[misc]
     sudo_session_enabled = graphene.Boolean()
     main_access_key = graphene.String(
         description=(
-            f"Added in 24.03.0. Deprecated since {NEXT_RELEASE_VERSION}. Use the keypair's is_default field. Used as the default authentication credential for"
+            "Added in 24.03.0. Deprecated since 26.9.0. Use the keypair's is_default field. Used as the default authentication credential for"
             " password-based logins and sets the user's total resource usage limit. User's"
             " main_access_key cannot be deleted, and only super-admin can replace"
             " main_access_key."
         ),
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use the keypair's is_default field.",
+        deprecation_reason="Deprecated since 26.9.0. Use the keypair's is_default field.",
     )
     container_uid = graphene.Int(
         description="Added in 25.2.0. The user ID (UID) assigned to processes running inside the container."
@@ -779,7 +792,8 @@ class User(graphene.ObjectType):  # type: ignore[misc]
         order: str | None = None,
     ) -> Sequence[User]:
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .limit(limit)
             .offset(offset)
@@ -821,7 +835,8 @@ class User(graphene.ObjectType):  # type: ignore[misc]
         if not emails:
             return []
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .where(users.c.email.in_(emails))
         )
@@ -855,7 +870,8 @@ class User(graphene.ObjectType):  # type: ignore[misc]
         if not user_ids:
             return []
         query = (
-            sa.select(users, _default_access_key().label("default_access_key"))
+            sa
+            .select(users, _default_access_key().label("default_access_key"))
             .select_from(users)
             .where(users.c.uuid.in_(user_ids))
         )
@@ -877,14 +893,14 @@ class User(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class UserList(graphene.ObjectType):  # type: ignore[misc]
+class UserList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(User, required=True)
 
 
-class UserInput(graphene.InputObjectType):  # type: ignore[misc]
+class UserInput(graphene.InputObjectType):
     username = graphene.String(required=True)
     password = graphene.String(required=True)
     need_password_change = graphene.Boolean(required=True)
@@ -953,7 +969,7 @@ class UserInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyUserInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyUserInput(graphene.InputObjectType):
     username = graphene.String(required=False)
     password = graphene.String(required=False)
     need_password_change = graphene.Boolean(required=False)
@@ -983,7 +999,9 @@ class ModifyUserInput(graphene.InputObjectType):  # type: ignore[misc]
         description="Added in 25.2.0. Supplementary group IDs assigned to processes running inside the container.",
     )
 
-    def to_action(self, user_id: UserID, graph_ctx: GraphQueryContext) -> UpdateUserAction:
+    def to_action(
+        self, user_id: UserID, graph_ctx: GraphQueryContext, status: UserStatus | None
+    ) -> UpdateUserAction:
         # Create PasswordInfo if password is being changed
         password_state = OptionalState[PasswordInfo].nop()
         if self.password is not Undefined and self.password is not None:
@@ -1014,11 +1032,7 @@ class ModifyUserInput(graphene.InputObjectType):  # type: ignore[misc]
             is_active=OptionalState[bool].from_graphql(
                 self.is_active,
             ),
-            status=OptionalState[UserStatus].from_graphql(
-                self.status
-                if (self.status is Undefined or self.status is None)
-                else UserStatus(self.status),
-            ),
+            status=OptionalState.nop() if status is None else OptionalState.update(status),
             domain_name=OptionalState[str].from_graphql(
                 self.domain_name,
             ),
@@ -1053,7 +1067,7 @@ class ModifyUserInput(graphene.InputObjectType):  # type: ignore[misc]
         return UpdateUserAction(updater=updater)
 
 
-class PurgeUserInput(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeUserInput(graphene.InputObjectType):
     purge_shared_vfolders = graphene.Boolean(required=False, default=False)
     delegate_endpoint_ownership = graphene.Boolean(
         required=False,
@@ -1077,7 +1091,7 @@ class PurgeUserInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class CreateUser(graphene.Mutation):  # type: ignore[misc]
+class CreateUser(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1105,14 +1119,26 @@ class CreateUser(graphene.Mutation):  # type: ignore[misc]
 
         graph_ctx: GraphQueryContext = info.context
         domain_id = (
-            await graph_ctx.processors.domain.lookup.run(
+            await graph_ctx.processors.domain.lookup_name.run(
                 LookupDomainAction(name=DomainName(str(props.domain_name)))
             )
         ).entity_id()
         action: CreateUserAction = props.to_action(email, graph_ctx, domain_id)
 
         action_result = await graph_ctx.processors.user.create_user.run(action)
-        keypair = KeyPair.from_data(action_result.data.keypair)
+        ssh_keypairs = await graph_ctx.processors.ssh_key.scoped_search.run(
+            ScopedSearchSSHKeypairsAction(
+                targets=[UserSSHKeypairTarget(user_id=UserID(action_result.data.user.id))],
+                searcher=SSHKeypairSearcher(
+                    pagination=OffsetPagination(limit=1),
+                    conditions=[SSHKeypairSearchableFields.own.is_default.filter.equals(True)],
+                ),
+            )
+        )
+        keypair = KeyPair.from_data(
+            action_result.data.keypair,
+            ssh_keypairs.items[0].public_key if ssh_keypairs.items else None,
+        )
 
         return cls(
             ok=True,
@@ -1122,7 +1148,7 @@ class CreateUser(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyUser(graphene.Mutation):  # type: ignore[misc]
+class ModifyUser(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1146,15 +1172,34 @@ class ModifyUser(graphene.Mutation):  # type: ignore[misc]
         validate_user_mutation_props(props)
 
         user_data = await graph_ctx.user_repository.get_by_email_validated(email)
-        action: UpdateUserAction = props.to_action(UserID(user_data.id), graph_ctx)
+        user_id = UserID(user_data.id)
+        current = UserStatus(user_data.status)
+        requested = (
+            None if props.status is Undefined or props.status is None else UserStatus(props.status)
+        )
+        if requested is not None and requested.restores_from(current):
+            await graph_ctx.processors.user.restore_user.run(RestoreUserAction(user_id=user_id))
+        action: UpdateUserAction = props.to_action(
+            user_id,
+            graph_ctx,
+            requested
+            if requested is not None and requested.is_updater_value_from(current)
+            else None,
+        )
         res: UpdateUserActionResult = await graph_ctx.processors.user.update_user.run(action)
+        data = res.data
         if props.main_access_key is not Undefined and props.main_access_key is not None:
             await graph_ctx.processors.user.switch_default_access_key.run(
                 SwitchDefaultAccessKeyAction(
-                    user_id=UserID(user_data.id),
+                    user_id=user_id,
                     access_key=AccessKey(props.main_access_key),
                 )
             )
+        if requested is not None and requested.deletes_from(current):
+            await graph_ctx.processors.user.delete_user.run(DeleteUserAction(user_id=user_id))
+            data = (
+                await graph_ctx.processors.user.get_user.run(GetUserAction(user_id=user_id))
+            ).user
 
         designated = await graph_ctx.processors.user.get_default_keypairs.run(
             GetDefaultKeypairsAction(user_ids=[UserID(user_data.id)])
@@ -1163,11 +1208,11 @@ class ModifyUser(graphene.Mutation):  # type: ignore[misc]
         return cls(
             ok=True,
             msg="success",
-            user=User.from_dto(res.data, main_access_key.access_key if main_access_key else None),
+            user=User.from_dto(data, main_access_key.access_key if main_access_key else None),
         )
 
 
-class DeleteUser(graphene.Mutation):  # type: ignore[misc]
+class DeleteUser(graphene.Mutation):
     """
     Instead of really deleting user, just mark the account as deleted status.
 
@@ -1200,7 +1245,7 @@ class DeleteUser(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class PurgeUser(graphene.Mutation):  # type: ignore[misc]
+class PurgeUser(graphene.Mutation):
     """
     Delete user as well as all user-related DB informations such as keypairs, kernels, etc.
 

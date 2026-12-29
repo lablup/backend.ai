@@ -48,7 +48,8 @@ class ModelCardResourceRequirementSearcher(
     @override
     def build_select(self) -> sa.sql.Select[Any]:
         return (
-            sa.select(ModelCardResourceRequirementRow)
+            sa
+            .select(ModelCardResourceRequirementRow)
             .join(
                 ResourceSlotTypeRow,
                 ModelCardResourceRequirementRow.slot_name == ResourceSlotTypeRow.slot_name,

@@ -96,11 +96,23 @@ class ProjectScope(BaseRequestModel):
     resource_group: list[UUIDScope] | None = Field(
         default=None, description="Resource groups whose projects are being read"
     )
+    container_registry: list[UUIDScope] | None = Field(
+        default=None,
+        description=(
+            "Added in 26.10.0. Container registries whose related projects are being read"
+        ),
+    )
 
     @model_validator(mode="after")
     def _require_non_empty(self) -> ProjectScope:
-        if not self.domain and not self.user and not self.resource_group:
+        if (
+            not self.domain
+            and not self.user
+            and not self.resource_group
+            and not self.container_registry
+        ):
             raise ValueError(
-                "ProjectScope requires a non-empty value for 'domain', 'user' or 'resource_group'"
+                "ProjectScope requires a non-empty value for 'domain', 'user', "
+                "'resource_group' or 'container_registry'"
             )
         return self

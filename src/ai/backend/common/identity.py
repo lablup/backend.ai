@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import socket
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from ipaddress import _BaseAddress as BaseIPAddress
@@ -21,7 +22,7 @@ import aiohttp
 import ifaddr
 import psutil
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .exception import CloudDetectionError
 from .networking import curl
@@ -37,7 +38,13 @@ __all__ = (
     "get_wsl_version",
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
+
+_METADATA_TIMEOUT = aiohttp.ClientTimeout(total=1.0, connect=0.3, sock_read=0.5)
+
+# ref: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+_AWS_TOKEN_URL = "http://169.254.169.254/latest/api/token"
+_AWS_TOKEN_TTL_SECONDS = 60
 
 
 class CloudProvider(enum.StrEnum):
@@ -57,9 +64,56 @@ def is_containerized() -> bool:
         return False
 
 
+async def _request_aws_token_headers(session: aiohttp.ClientSession) -> dict[str, str]:
+    """
+    Request an IMDSv2 session token and return the headers that carry it.
+    The headers are empty when no token is issued, which makes the caller use IMDSv1.
+    """
+    try:
+        async with session.put(
+            _AWS_TOKEN_URL,
+            headers={"X-aws-ec2-metadata-token-ttl-seconds": str(_AWS_TOKEN_TTL_SECONDS)},
+        ) as resp:
+            if resp.status != 200:
+                return {}
+            token = (await resp.text()).strip()
+    except aiohttp.SocketTimeoutError:
+        # The response does not arrive when it needs more network hops than the instance allows.
+        return {}
+    return {"X-aws-ec2-metadata-token": token}
+
+
+class _AWSTokenHeaders:
+    """
+    Keeps the headers of an issued IMDSv2 session token and reuses them for later reads.
+    A failed token request is not kept, so the next read requests a token again.
+    """
+
+    _headers: dict[str, str]
+    _reusable_until: float
+
+    def __init__(self) -> None:
+        self._headers = {}
+        self._reusable_until = 0.0
+
+    async def get(self) -> dict[str, str]:
+        now = time.monotonic()
+        if self._headers and now < self._reusable_until:
+            return self._headers
+        try:
+            async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
+                self._headers = await _request_aws_token_headers(session)
+        except (TimeoutError, aiohttp.ClientError):
+            self._headers = {}
+        # Stop reusing the token well before it expires, so a read does not carry an expired one.
+        self._reusable_until = now + _AWS_TOKEN_TTL_SECONDS / 2
+        return self._headers
+
+
 async def _detect_aws(session: aiohttp.ClientSession) -> CloudProvider:
     async with session.get(
         "http://169.254.169.254/latest/meta-data/",
+        headers=await _request_aws_token_headers(session),
     ) as resp:
         body = await resp.text()
         if resp.status != 200:
@@ -128,15 +182,13 @@ async def detect_cloud() -> CloudProvider | None:
     Detect the cloud provider using asyncio.staggered_race()
     to get the fastest returning result from multiple metadata URL detectors.
     """
-    async with aiohttp.ClientSession(
-        timeout=aiohttp.ClientTimeout(total=1.0, connect=0.3, sock_read=0.5),
-    ) as session:
+    async with aiohttp.ClientSession(timeout=_METADATA_TIMEOUT) as session:
         detection_tasks = [
             functools.partial(_detect_aws, session),
             functools.partial(_detect_azure, session),
             functools.partial(_detect_gcp, session),
         ]
-        winner_value, winner_index, exceptions = await asyncio.staggered.staggered_race(
+        winner_value, _winner_index, exceptions = await asyncio.staggered.staggered_race(
             detection_tasks,
             delay=0.001,
         )
@@ -145,7 +197,7 @@ async def detect_cloud() -> CloudProvider | None:
             return result
         for exc in exceptions:
             if exc is not None:
-                log.debug("Cloud detection failed: {}", exc)
+                log.debug("cloud detection failed", error=str(exc))
     return None
 
 
@@ -204,15 +256,16 @@ try:
         # No running loop, safe to use asyncio.run()
         current_provider = asyncio.run(detect_cloud())
 except Exception as e:
-    log.warning("Failed to detect cloud provider: {}", e)
+    log.warning("cloud provider detection failed", exc_info=e)
     current_provider = None
 
 if current_provider is None:
-    log.info("Detected environment: on-premise setup")
-    log.info("The agent node ID is set using the hostname.")
+    log.info("environment detected, node id follows the hostname")
 else:
-    log.info("Detected environment: {} cloud", current_provider)
-    log.info("The agent node ID will follow the instance ID.")
+    log.info(
+        "environment detected, node id follows the instance id",
+        cloud_provider=current_provider,
+    )
 
 _defined: bool = False
 get_instance_id: Callable[[], Awaitable[str]]
@@ -235,20 +288,35 @@ def _define_functions() -> None:
             # ref: http://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html
             _metadata_prefix = "http://169.254.169.254/latest/meta-data/"
             _dynamic_prefix = "http://169.254.169.254/latest/dynamic/"
+            _token_headers = _AWSTokenHeaders()
 
             async def _get_instance_id() -> str:
                 return await curl(
-                    _metadata_prefix + "instance-id", lambda: f"i-{socket.gethostname()}"
+                    _metadata_prefix + "instance-id",
+                    lambda: f"i-{socket.gethostname()}",
+                    headers=await _token_headers.get(),
                 )
 
             async def _get_instance_ip(_subnet_hint: BaseIPNetwork[Any] | None = None) -> str:
-                return await curl(_metadata_prefix + "local-ipv4", "127.0.0.1")
+                return await curl(
+                    _metadata_prefix + "local-ipv4",
+                    "127.0.0.1",
+                    headers=await _token_headers.get(),
+                )
 
             async def _get_instance_type() -> str:
-                return await curl(_metadata_prefix + "instance-type", "unknown")
+                return await curl(
+                    _metadata_prefix + "instance-type",
+                    "unknown",
+                    headers=await _token_headers.get(),
+                )
 
             async def _get_instance_region() -> str:
-                doc = await curl(_dynamic_prefix + "instance-identity/document", None)
+                doc = await curl(
+                    _dynamic_prefix + "instance-identity/document",
+                    None,
+                    headers=await _token_headers.get(),
+                )
                 if not doc:
                     return "amazon/unknown"
                 try:
@@ -401,8 +469,7 @@ def _define_functions() -> None:
                         family=socket.AF_INET,
                         type=socket.SOCK_STREAM,
                     )
-                    address: str = addrinfo[0][4][0]
-                    return address
+                    return str(addrinfo[0][4][0])
                 except (socket.gaierror, IndexError):
                     return "127.0.0.1"
 

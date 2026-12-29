@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import override
 
@@ -17,7 +17,7 @@ class UserVFolderTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         client_session = ClientSessionContext.current()
@@ -51,7 +51,7 @@ class ProjectVFolderTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         client_session = ClientSessionContext.current()
@@ -76,4 +76,4 @@ class ProjectVFolderTemplate(WrapperTestTemplate):
         finally:
             if vfolder:
                 await client_session.VFolder.delete_by_id(vfolder["id"])
-                await client_session.VFolder(vfolder["name"]).purge()
+                await client_session.VFolder(vfolder["name"]).purge()  # ty: ignore[deprecated]

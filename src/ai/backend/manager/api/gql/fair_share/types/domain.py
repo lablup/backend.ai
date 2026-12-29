@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Self
+from typing import TYPE_CHECKING, Annotated, Any, Self, override
 
 import strawberry
 from strawberry import Info
@@ -38,12 +39,12 @@ from ai.backend.common.dto.manager.v2.fair_share.response import (
 from ai.backend.common.dto.manager.v2.fair_share.response import (
     UpsertDomainFairShareWeightPayload as UpsertDomainFairShareWeightPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
@@ -90,12 +91,12 @@ class DomainFairShareGQL(PydanticNodeMixin[DomainFairShareNode]):
     created_at: datetime = gql_field(description="Timestamp when this record was created.")
     updated_at: datetime = gql_field(description="Timestamp when this record was last updated.")
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0",
             description="The domain entity associated with this fair share record.",
         )
-    )  # type: ignore[misc]
+    )
     async def domain(
         self,
         info: Info[StrawberryGQLContext],
@@ -106,14 +107,17 @@ class DomainFairShareGQL(PydanticNodeMixin[DomainFairShareNode]):
         ]
         | None
     ):
-        return await info.context.data_loaders.domain_loader.load(self.domain_name)
+        domain_id = await info.context.data_loaders.domain_id_by_name_loader.load(self.domain_name)
+        if domain_id is None:
+            return None
+        return await info.context.data_loaders.domain_by_id_loader.load(domain_id)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0",
             description="The resource group associated with this fair share record.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_group(
         self,
         info: Info[StrawberryGQLContext],
@@ -125,6 +129,18 @@ class DomainFairShareGQL(PydanticNodeMixin[DomainFairShareNode]):
         | None
     ):
         return await info.context.data_loaders.resource_group_loader.load(self.resource_group_name)
+
+    @classmethod
+    @override
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+        cls,
+        *,
+        info: Info[StrawberryGQLContext],
+        node_ids: Iterable[str],
+        required: bool = False,
+    ) -> Iterable[DomainFairShareGQL | None]:
+        """A fair share is computed per resource group and scope, with no row to read by id."""
+        return [None for _ in node_ids]
 
 
 DomainFairShareEdge = Edge[DomainFairShareGQL]
@@ -151,11 +167,11 @@ class DomainFairShareConnection(Connection[DomainFairShareGQL]):
 
 
 _DOMAIN_FILTER_DEPRECATION = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. A filter on another entity's columns cannot check"
+    "Deprecated since 26.9.0. A filter on another entity's columns cannot check"
     " whether the caller may read that row. Search domains first, then narrow by domainName."
 )
 _DOMAIN_ORDER_DEPRECATION = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. An order on another entity's columns cannot check"
+    "Deprecated since 26.9.0. An order on another entity's columns cannot check"
     " whether the caller may read that row. Search domains first, then order there."
 )
 

@@ -13,9 +13,11 @@ from ai.backend.common.dto.clients.prometheus.response import (
     LabelValueResponse,
     PrometheusResponse,
 )
+from ai.backend.common.errors.prometheus import (
+    PrometheusConnectionError,
+)
 from ai.backend.common.exception import (
     FailedToGetMetric,
-    PrometheusConnectionError,
 )
 from ai.backend.common.types import KernelId
 from ai.backend.manager.clients.prometheus.fixed_query_builder import (
@@ -224,3 +226,7 @@ class PrometheusClient:
                 raise FailedToGetMetric(f"{error_msg} (status={response.status}, path={path})")
         except aiohttp.ClientError as e:
             raise PrometheusConnectionError(str(e)) from e
+        except TimeoutError as e:
+            # aiohttp raises the built-in TimeoutError, not a ClientError, when a request
+            # runs past its ClientTimeout, and its message is empty.
+            raise PrometheusConnectionError(f"Request to Prometheus timed out ({path})") from e

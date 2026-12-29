@@ -27,12 +27,14 @@ class TestDatabaseProvider:
         postgres_container: tuple[str, HostPortPairModel],
     ) -> ServerConfig:
         """Create a coordinator config pointing to the test database."""
-        container_id, db_addr = postgres_container
+        _container_id, db_addr = postgres_container
 
         # Create DB config for testing
         db_config = DBConfig(
             type=DBType.POSTGRESQL,
-            addr=HostPortPair(host=db_addr.host, port=db_addr.port),
+            addr=None,
+            addrs=[HostPortPair(host=db_addr.host, port=db_addr.port)],
+            connect_timeout=10.0,
             name=POSTGRES_MAINTENANCE_DB,
             user=POSTGRES_USER,
             password=POSTGRES_PASSWORD,

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os.path
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Any, cast
 
@@ -15,6 +15,7 @@ from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
+from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
     MountPermission,
     VFolderHostPermission,
@@ -25,11 +26,11 @@ from ai.backend.common.types import (
     VFolderMountRequest,
     VFolderUsageMode,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.project.types import ProjectType as DataProjectType
-from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
-from ai.backend.manager.defs import VFOLDER_DSTPATHS_MAP
+from ai.backend.manager.data.vfolder.types import VFolderOperationStatus, VFolderOwnershipType
+from ai.backend.manager.data.vfolder_auto_mount.types import VFolderAutoMountData
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.storage import (
     InsufficientStoragePermission,
@@ -37,17 +38,13 @@ from ai.backend.manager.errors.storage import (
     VFolderOperationFailed,
     VFolderPermissionError,
 )
-from ai.backend.manager.models.project import groups as groups_table
+from ai.backend.manager.models.project.row import groups as groups_table
 from ai.backend.manager.models.scopes import OperationScope
 from ai.backend.manager.models.specs.orders.condition import ConditionOrder
 from ai.backend.manager.models.user.queries import joined_project_ids_query
 from ai.backend.manager.models.vfolder.row import (
-    DEAD_VFOLDER_STATUSES,
     VFolderRow,
     VFolderUserMountPolicyRow,
-    check_overlapping_mounts,
-    ensure_host_permission_allowed,
-    is_mount_duplicate,
     vfolders,
 )
 from ai.backend.manager.models.vfolder.scopes import (
@@ -55,10 +52,11 @@ from ai.backend.manager.models.vfolder.scopes import (
     UserVFolderTarget,
 )
 from ai.backend.manager.models.vfolder.searchable_fields import VFolderSearchableFields
+from ai.backend.manager.repositories.vfolder.host_permission import ensure_host_permission_allowed
 from ai.backend.manager.repositories.vfolder.mount_policy import resolve_mount_policy
 from ai.backend.manager.types import UserScope
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__: Sequence[str] = ("HeldPermissions", "prepare_vfolder_mounts", "query_reachable_vfolders")
 
@@ -79,13 +77,37 @@ def _normalize_mount_subpath(raw_subpath: str | None) -> str:
     Python ≥ 3.12, so the ``is_relative_to`` shorthand cannot be used
     as the escape guard — the explicit checks below are required.
     """
-    candidate = raw_subpath if raw_subpath else "."
+    candidate = raw_subpath or "."
     normed = os.path.normpath(candidate)
     if normed == ".." or normed.startswith("../") or PurePosixPath(normed).is_absolute():
         raise InvalidAPIParameters(
             f"The subpath '{candidate}' must not escape the vfolder root.",
         )
     return normed
+
+
+def check_overlapping_mounts(mounts: Iterable[str | PurePosixPath]) -> None:
+    for p1 in mounts:
+        for p2 in mounts:
+            _p1 = PurePosixPath(p1)
+            _p2 = PurePosixPath(p2)
+            if _p1 == _p2:
+                continue
+            if _p1.is_relative_to(_p2):
+                raise InvalidAPIParameters(
+                    f"VFolder path '{_p1}' overlaps with '{_p2}'",
+                )
+
+
+def is_mount_duplicate(
+    folder_id: VFolderID, subpath: PurePosixPath, mounts: Iterable[VFolderMount]
+) -> bool:
+    for mount in mounts:
+        if mount.vfid != folder_id:
+            continue
+        if subpath.is_relative_to(mount.vfsubpath) or mount.vfsubpath.is_relative_to(subpath):
+            return True
+    return False
 
 
 async def query_reachable_vfolders(
@@ -95,7 +117,8 @@ async def query_reachable_vfolders(
     held_permissions: HeldPermissions,
 ) -> list[dict[str, Any]]:
     """The vfolders matching ``conditions`` that the user's personal project or a joined
-    project holds and the user may read, the session's project first.
+    project holds and the user may read, the session's project first. A superadmin's session
+    project is searched even when the superadmin has not joined it.
 
     Each row carries the mount level the user gets on it: the folder's default, the
     user's own policy row over it, and read-write for the owner. ``none`` is kept on
@@ -105,11 +128,14 @@ async def query_reachable_vfolders(
     project_ids = (await conn.scalars(joined_project_ids_query(user_id))).all()
     scopes: list[OperationScope] = [UserVFolderTarget(user_id=user_id)]
     scopes.extend(ProjectVFolderTarget(project_id=pid) for pid in project_ids)
+    if user_scope.user_role == UserRole.SUPERADMIN:
+        scopes.append(ProjectVFolderTarget(project_id=ProjectID(user_scope.group_id)))
     membership = VFolderSearchableFields.linked.membership
     project_id = ProjectID(user_scope.group_id)
     rows = (
         await conn.execute(
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .where(conditions, sa.or_(*(scope.to_condition()() for scope in scopes)))
             .order_by(
                 ConditionOrder(membership.reached_by(ProjectEntityType(), project_id)).first(),
@@ -148,6 +174,17 @@ async def query_reachable_vfolders(
     return reachable
 
 
+def _is_local_folder_of_project(vfolder: Mapping[str, Any], project_id: ProjectID) -> bool:
+    """Whether ``vfolder`` is the project-owned ``.local`` folder of ``project_id``. It is mounted
+    into every session of the project without an auto-mount: each user gets their own
+    ``<user uuid hex>`` directory of it at ``/home/work/.local``, for user-installed packages."""
+    return bool(
+        vfolder["name"] == ".local"
+        and vfolder["ownership_type"] == VFolderOwnershipType.GROUP
+        and vfolder["group"] == project_id
+    )
+
+
 async def prepare_vfolder_mounts(
     conn: SAConnection,
     storage_manager: StorageSessionManager,
@@ -156,10 +193,14 @@ async def prepare_vfolder_mounts(
     resource_policy: Mapping[str, Any],
     mount_requests: Sequence[VFolderMountRequest],
     held_permissions: HeldPermissions,
+    auto_mounts: Sequence[VFolderAutoMountData] = (),
 ) -> Sequence[VFolderMount]:
     """
     Determine the actual mount information from the requested vfolder lists,
     vfolder configurations, and the given user scope.
+
+    ``auto_mounts`` follow the requests. One that may not be mounted, or whose destination
+    is already used, is left out instead of rejecting the session.
     """
     requested_mounts: list[str] = []
     requested_vfolder_names: dict[str | uuid.UUID | int, str] = {}
@@ -168,7 +209,6 @@ async def prepare_vfolder_mounts(
     requested_vfolder_dstpaths: dict[str | uuid.UUID | int, str] = {}
     requested_mount_options: dict[str | uuid.UUID | int, VFolderMountOptions] = {}
     matched_vfolder_mounts: list[VFolderMount] = []
-    _already_resolved: set[str] = set()
     # A vfolder referenced by UUID may be requested several times, each with a
     # different subpath/destination. Key each such request by its index in
     # ``mount_requests`` instead of the bare UUID so the entries no longer
@@ -196,7 +236,6 @@ async def prepare_vfolder_mounts(
             requested_mount_options[req.ref] = req.options
             requested_vfolder_names[req.ref] = name
             requested_vfolder_subpaths[req.ref] = os.path.normpath(subpath)
-            _already_resolved.add(name)
             if req.dst_path is not None:
                 requested_vfolder_dstpaths[req.ref] = req.dst_path
 
@@ -220,10 +259,22 @@ async def prepare_vfolder_mounts(
     _ms_result = await conn.execute(_ms_query)
     model_store_project_ids: set[uuid.UUID] = {row.id for row in _ms_result.fetchall()}
 
-    # Query the accessible vfolders that satisfy either:
-    # - the name matches with the requested vfolder name, or
-    # - the name starts with a dot (dot-prefixed vfolder) for automatic mounting.
-    extra_vf_conds = vfolders.c.name.startswith(".")
+    project_id = ProjectID(user_scope.group_id)
+    is_personal_project = (
+        await conn.scalar(sa.select(groups_table.c.type).where(groups_table.c.id == project_id))
+    ) == DataProjectType.PERSONAL
+    local_folder_of_project = sa.and_(
+        VFolderRow.name == ".local",
+        VFolderRow.ownership_type == VFolderOwnershipType.GROUP,
+        VFolderRow.group == project_id,
+    )
+    # The vfolders this session may mount: the auto-mounted ones, the project's ``.local`` and
+    # the requested ones, not deleted. ``query_reachable_vfolders`` narrows them to the ones
+    # the user can read.
+    extra_vf_conds: sa.ColumnElement[bool] = sa.or_(
+        VFolderRow.id.in_([auto_mount.vfolder_id for auto_mount in auto_mounts]),
+        local_folder_of_project,
+    )
     if requested_vfolder_names:
         extra_vf_conds = sa.or_(
             extra_vf_conds, vfolders.c.name.in_(requested_vfolder_names.values())
@@ -233,7 +284,9 @@ async def prepare_vfolder_mounts(
             extra_vf_conds,
             VFolderRow.id.in_(requested_vfolder_ids),
         )
-    extra_vf_conds = sa.and_(extra_vf_conds, VFolderRow.status.not_in(DEAD_VFOLDER_STATUSES))
+    extra_vf_conds = sa.and_(
+        extra_vf_conds, VFolderRow.status.not_in(VFolderOperationStatus.dead())
+    )
     accessible_vfolders = await query_reachable_vfolders(
         conn, user_scope, extra_vf_conds, held_permissions
     )
@@ -244,8 +297,26 @@ async def prepare_vfolder_mounts(
             raise VFolderNotFound("There is no accessible vfolders at all.")
         return []
 
-    requested_names = set(requested_vfolder_names.values())
+    # Reached by the session's project or its owner, shares included; the rest come only
+    # through another project the owner joined.
+    project_or_owner_vfolder_ids = set(
+        await conn.scalars(
+            sa.select(VFolderRow.id).where(
+                VFolderRow.id.in_([row["id"] for row in accessible_vfolders]),
+                sa.or_(
+                    ProjectVFolderTarget(project_id=project_id).to_condition()(),
+                    UserVFolderTarget(user_id=UserID(user_scope.user_uuid)).to_condition()(),
+                ),
+            )
+        )
+    )
+
     resolved_vfolder_ids: set[uuid.UUID] = set()
+    vfolders_by_uuid_request: dict[str | uuid.UUID | int, dict[str, Any]] = {
+        index: row
+        for row in accessible_vfolders
+        for index in uuid_request_indices.get(row["id"], ())
+    }
     for row in accessible_vfolders:
         vfid = row["id"]
         name = row["name"]
@@ -258,12 +329,6 @@ async def prepare_vfolder_mounts(
             # overlap for these is enforced later by ``is_mount_duplicate``.
             for index in uuid_request_indices.get(vfid, ()):
                 requested_vfolder_names[index] = name
-            continue
-        if name in _already_resolved:
-            continue
-        if name not in requested_names:
-            requested_vfolder_names[vfid] = name
-        requested_mounts.append(name)
 
     # A UUID-referenced request that matched no accessible vfolder would
     # otherwise be silently dropped (its index never enters the mount loop
@@ -275,27 +340,57 @@ async def prepare_vfolder_mounts(
             + ", ".join(sorted(str(vfid) for vfid in unresolved_vfolder_ids))
         )
 
-    # Check if there are overlapping mount sources
-    check_overlapping_mounts(requested_mounts)
-
     # add automount folder list into requested_vfolder_names
     # and requested_vfolder_subpath
-    for _vfolder in accessible_vfolders:
-        if _vfolder["name"].startswith("."):
-            requested_vfolder_names.setdefault(_vfolder["id"], _vfolder["name"])
-            requested_vfolder_subpaths.setdefault(_vfolder["id"], ".")
+    auto_mount_keys: set[str | uuid.UUID | int] = set()
+    for row in accessible_vfolders:
+        if _is_local_folder_of_project(row, project_id):
+            auto_mount_keys.add(row["id"])
+            vfolders_by_uuid_request[row["id"]] = row
+            requested_vfolder_names[row["id"]] = row["name"]
+            requested_vfolder_subpaths[row["id"]] = "."
+            requested_vfolder_dstpaths[row["id"]] = "/home/work/.local"
+    accessible_vfolders_by_id = {row["id"]: row for row in accessible_vfolders}
+    for index, auto_mount in enumerate(auto_mounts, start=len(mount_requests)):
+        if (vfolder := accessible_vfolders_by_id.get(auto_mount.vfolder_id)) is None:
+            continue
+        permission = MountPermission(auto_mount.mount_permission.value)
+        if vfolder["permission"] == VFolderMountPolicy.READ_ONLY:
+            permission = MountPermission.READ_ONLY
+        auto_mount_keys.add(index)
+        vfolders_by_uuid_request[index] = vfolder
+        requested_vfolder_names[index] = vfolder["name"]
+        requested_vfolder_subpaths[index] = _normalize_mount_subpath(auto_mount.subpath)
+        requested_vfolder_dstpaths[index] = str(
+            PurePosixPath("/home/work", auto_mount.mount_destination)
+        )
+        requested_mount_options[index] = VFolderMountOptions(permission=permission)
 
     # The session's project comes first, so its folder wins a name shared with another.
     accessible_vfolders_map: dict[str, dict[str, Any]] = {}
     for accessible_vfolder in accessible_vfolders:
         accessible_vfolders_map.setdefault(accessible_vfolder["name"], accessible_vfolder)
     for requested_key, vfolder_name in requested_vfolder_names.items():
-        if not (vfolder := accessible_vfolders_map.get(vfolder_name)):
+        vfolder = vfolders_by_uuid_request.get(requested_key) or accessible_vfolders_map.get(
+            vfolder_name
+        )
+        if vfolder is None:
             raise VFolderNotFound(f"VFolder {vfolder_name} is not found or accessible.")
+        is_auto_mount = requested_key in auto_mount_keys
+        # Two mounts at one destination reject the session, so the auto-mount gives way to the
+        # requested mounts and the auto-mounts before it there. One above or below another
+        # mount still rejects the session, as a requested mount does.
+        if is_auto_mount and any(
+            mount.kernel_path == PurePosixPath(requested_vfolder_dstpaths[requested_key])
+            for mount in matched_vfolder_mounts
+        ):
+            log.trace("auto-mount skipped, destination already used", vfolder_id=vfolder["id"])
+            continue
         if vfolder["permission"] == VFolderMountPolicy.NONE:
-            if vfolder["name"].startswith("."):
-                log.warning(
-                    "Skipping auto-mount VFolder '{}': it mounts to nobody", vfolder["name"]
+            if is_auto_mount:
+                log.trace(
+                    "auto-mount vfolder skipped, mount policy is none",
+                    vfolder_id=vfolder["id"],
                 )
                 continue
             raise VFolderPermissionError(f"VFolder {vfolder_name} is not permitted to be mounted.")
@@ -311,10 +406,10 @@ async def prepare_vfolder_mounts(
                 permission=VFolderHostPermission.MOUNT_IN_SESSION,
             )
         except InsufficientStoragePermission as e:
-            if vfolder["name"].startswith("."):
-                log.warning(
-                    "Skipping auto-mount VFolder '{}' due to insufficient permission",
-                    vfolder["name"],
+            if is_auto_mount:
+                log.trace(
+                    "auto-mount vfolder skipped, insufficient permission",
+                    vfolder_id=vfolder["id"],
                 )
                 continue
             raise InsufficientStoragePermission(
@@ -331,6 +426,8 @@ async def prepare_vfolder_mounts(
                 kernel_path = PurePosixPath(f"/home/work/{vfolder['name']}")
             else:
                 kernel_path = PurePosixPath(kernel_path_raw)
+                if not kernel_path.is_absolute():
+                    kernel_path = PurePosixPath("/home/work", kernel_path_raw)
             matched_vfolder_mounts.append(
                 VFolderMount(
                     name=vfolder["name"],
@@ -346,9 +443,18 @@ async def prepare_vfolder_mounts(
         # A personal folder also carries a project — its owner's personal project — so
         # project ownership is read off the ownership type, never off the column.
         is_project_vfolder = vfolder["ownership_type"] == VFolderOwnershipType.GROUP
-        is_cross_project = is_project_vfolder and vfolder["group"] != user_scope.group_id
+        # A request may name any vfolder id, so one outside the session's reach is left out below.
+        # An auto-mount skips that check:
+        # - The scope search returns only the auto-mounts of the session's project and owner,
+        #   and registering one requires its vfolder to be in that project or in the owner's
+        #   personal project.
+        is_outside_project_or_owner = (
+            is_project_vfolder
+            and vfolder["id"] not in project_or_owner_vfolder_ids
+            and not is_auto_mount
+        )
         is_model_store_vfolder = is_project_vfolder and vfolder["group"] in model_store_project_ids
-        if is_cross_project:
+        if is_outside_project_or_owner:
             if is_model_store_vfolder and vfolder["usage_mode"] == VFolderUsageMode.MODEL:
                 pass  # Allow cross-project MODEL_STORE model vfolders (read-only)
             else:
@@ -364,9 +470,9 @@ async def prepare_vfolder_mounts(
             mount_base_path = PurePosixPath(mount_path_result["path"])
         except VFolderOperationFailed as e:
             raise InvalidAPIParameters(e.extra_msg, e.extra_data) from None
-        if (_vfname := vfolder["name"]) in VFOLDER_DSTPATHS_MAP:
-            requested_vfolder_dstpaths[_vfname] = VFOLDER_DSTPATHS_MAP[_vfname]
-        if vfolder["name"] == ".local" and is_project_vfolder:
+        # A personal project has one user, so its ``.local`` is mounted whole: a directory per
+        # user would hide what is already in it.
+        if not is_personal_project and _is_local_folder_of_project(vfolder, project_id):
             vfid = VFolderID(vfolder["quota_scope_id"], vfolder["id"])
             vfsubpath = PurePosixPath(user_scope.user_uuid.hex)
             if is_mount_duplicate(vfid, vfsubpath, matched_vfolder_mounts):
@@ -406,7 +512,7 @@ async def prepare_vfolder_mounts(
                 if not kernel_path.is_absolute():
                     kernel_path = PurePosixPath("/home/work", kernel_path_raw)
             mount_opts = requested_mount_options.get(requested_key, VFolderMountOptions())
-            if is_cross_project and is_model_store_vfolder:
+            if is_outside_project_or_owner and is_model_store_vfolder:
                 mount_perm = MountPermission.READ_ONLY
             else:
                 match mount_opts.permission:

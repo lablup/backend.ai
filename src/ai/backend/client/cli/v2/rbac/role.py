@@ -12,7 +12,10 @@ from uuid import UUID
 import click
 
 from ai.backend.client.cli.v2.helpers import (
+    EntityLabelTerm,
     create_v2_registry,
+    entity_label_filter_options,
+    entity_label_relations,
     load_v2_config,
     parse_order_options,
     print_result,
@@ -67,6 +70,7 @@ def role() -> None:
     default=None,
     help="Filter roles assigned to this user id.",
 )
+@entity_label_filter_options
 def search(
     limit: int | None,
     offset: int | None,
@@ -77,6 +81,7 @@ def search(
     scope_type: str | None,
     scope_id: str | None,
     assigned_user_id: str | None,
+    label: tuple[EntityLabelTerm, ...],
 ) -> None:
     """Search roles."""
     from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
@@ -98,7 +103,7 @@ def search(
     if scope_type is not None or scope_id is not None:
         mapped_scope_dto = MappedScopeNestedFilter(
             scope_type=StringFilter(equals=scope_type) if scope_type is not None else None,
-            scope_id=StringFilter(equals=scope_id) if scope_id is not None else None,
+            scope_id=UUIDFilter(equals=UUID(scope_id)) if scope_id is not None else None,
         )
 
     # Build assigned-user nested filter only if the option is provided
@@ -107,8 +112,9 @@ def search(
         assigned_user_dto = UserNestedFilter(user_id=UUIDFilter(equals=UUID(assigned_user_id)))
 
     # Build filter only if any filter option is provided
+    relations = entity_label_relations(label)
     filter_dto: RoleFilter | None = None
-    if any([
+    if relations or any([
         name_contains is not None,
         source is not None,
         status is not None,
@@ -121,6 +127,7 @@ def search(
             status=RoleStatusFilter(equals=status) if status is not None else None,
             mapped_scope=mapped_scope_dto,
             assigned_user=assigned_user_dto,
+            AND=[RoleFilter(labels=rel) for rel in relations] or None,
         )
 
     # Build order only if --order-by is provided
@@ -320,14 +327,11 @@ def update(
 @click.argument("role_id", type=str)
 def delete(role_id: str) -> None:
     """Soft-delete a role."""
-    from ai.backend.common.dto.manager.v2.rbac.request import DeleteRoleInput
 
     async def _run() -> None:
         registry = await create_v2_registry(load_v2_config())
         try:
-            result = await registry.rbac.delete_role(
-                DeleteRoleInput(id=UUID(role_id)),
-            )
+            result = await registry.rbac.delete_role(UUID(role_id))
             print_result(result)
         finally:
             await registry.close()
@@ -457,6 +461,9 @@ def replace_permission(
     file_path: Path | None,
 ) -> None:
     """Replace the role's entire permission set with the entries supplied via --json or --from-file."""
+    from ai.backend.common.dto.manager.v2.rbac.request import ReplaceRolePermissionsInput
+    from ai.backend.common.exception import BackendAISchemaValidationFailed
+
     _validate_role_selector(role_id, by_name)
     if json_str is not None and file_path is not None:
         raise click.UsageError("--json and --from-file are mutually exclusive.")
@@ -475,11 +482,22 @@ def replace_permission(
         registry = await create_v2_registry(load_v2_config())
         try:
             resolved = await _resolve_role_id(registry, role_id, by_name)
-            raise click.ClickException(
-                f"Not yet wired to SDK (BA-5912 pending): "
-                f"role_id={resolved}, entries={len(payload)}.",
-            )
+            try:
+                replace_input = ReplaceRolePermissionsInput.model_validate({
+                    "role_id": resolved,
+                    "permissions": [{**entry, "role_id": resolved} for entry in payload],
+                })
+            except BackendAISchemaValidationFailed as e:
+                messages = [
+                    f"{'.'.join(str(loc) for loc in error['loc'])}: {error['msg']}"
+                    for error in e.errors()
+                ]
+                raise click.ClickException(
+                    "Invalid permission entries:\n  " + "\n  ".join(messages)
+                ) from e
+            result = await registry.rbac.replace_role_permissions(replace_input)
+            print_result(result)
         finally:
             await registry.close()
 
-    asyncio.run(_run())
+    run_async(_run)

@@ -20,6 +20,7 @@ from ai.backend.common.dto.manager.query import (
     ToManyFilter,
     UUIDFilter,
 )
+from ai.backend.common.dto.manager.v2.entity_label.request import EntityLabelNestedFilter
 from ai.backend.common.dto.manager.v2.keypair.request import KeypairFilter
 from ai.backend.common.dto.manager.v2.user.types import (
     OrderDirection,
@@ -121,71 +122,80 @@ class CreateUserInput(BaseRequestModel):
 class UpdateUserInput(BaseRequestModel):
     """Input for updating user information. All fields optional — only provided fields will be updated."""
 
-    username: str | None | Unset = Field(
+    username: str | Unset | None = Field(
         default=UNSET,
         description="New username. Omit to leave unchanged.",
     )
-    password: str | None | Unset = Field(
+    password: str | Unset | None = Field(
         default=UNSET,
         description="New password. Omit to leave unchanged.",
     )
-    full_name: str | None | Unset = Field(
+    old_password: str | Unset | None = Field(
+        default=UNSET,
+        repr=False,
+        description="Current password, required for own password changes. Added in 26.10.0.",
+    )
+    full_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated full display name. Omit to leave unchanged; null clears.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    status: UserStatus | None | Unset = Field(
+    status: UserStatus | Unset | None = Field(
         default=UNSET,
-        description="New account status. Omit to leave unchanged.",
+        description=(
+            "New account status, ACTIVE or INACTIVE. Omit to leave unchanged. "
+            "DELETED is deprecated since 26.10.0: it is handled as a user "
+            "delete, and ACTIVE on a deleted user as a user restore."
+        ),
     )
-    role: UserRole | None | Unset = Field(
+    role: UserRole | Unset | None = Field(
         default=UNSET,
         description="New user role. Omit to leave unchanged.",
     )
-    domain_name: str | None | Unset = Field(
+    domain_name: str | Unset | None = Field(
         default=UNSET,
         description="New domain assignment. Omit to leave unchanged.",
     )
-    group_ids: list[UUID] | None | Unset = Field(
+    group_ids: list[UUID] | Unset | None = Field(
         default=UNSET,
         description="Updated project (group) assignments, replacing the existing ones. Omit to leave unchanged.",
     )
-    allowed_client_ip: list[str] | None | Unset = Field(
+    allowed_client_ip: list[str] | Unset | None = Field(
         default=UNSET,
         description="Updated allowed client IP addresses or CIDR ranges. Omit to leave unchanged; null allows all.",
     )
-    need_password_change: bool | None | Unset = Field(
+    need_password_change: bool | Unset | None = Field(
         default=UNSET,
         description="Set password change requirement. Omit to leave unchanged.",
     )
-    resource_policy: str | None | Unset = Field(
+    resource_policy: str | Unset | None = Field(
         default=UNSET,
         description="New user resource policy name. Omit to leave unchanged.",
     )
-    sudo_session_enabled: bool | None | Unset = Field(
+    sudo_session_enabled: bool | Unset | None = Field(
         default=UNSET,
         description="Enable or disable sudo session capability. Omit to leave unchanged.",
     )
-    main_access_key: str | None | Unset = Field(
+    main_access_key: str | Unset | None = Field(
         default=UNSET,
         description="Updated primary API access key. Omit to leave unchanged; it cannot be cleared, so null is ignored.",
     )
-    container_uid: int | None | Unset = Field(
+    container_uid: int | Unset | None = Field(
         default=UNSET,
         description="Updated container user ID. Omit to leave unchanged; null clears.",
     )
-    container_main_gid: int | None | Unset = Field(
+    container_main_gid: int | Unset | None = Field(
         default=UNSET,
         description="Updated container primary group ID. Omit to leave unchanged; null clears.",
     )
-    container_gids: list[int] | None | Unset = Field(
+    container_gids: list[int] | Unset | None = Field(
         default=UNSET,
         description="Updated container supplementary group IDs. Omit to leave unchanged; null clears.",
     )
-    integration_name: str | None | Unset = Field(
+    integration_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated external integration identifier. Omit to leave unchanged; null clears.",
     )
@@ -322,7 +332,15 @@ class KeypairNestedFilter(ToManyFilter[KeypairFilter]):
 class UserFilter(BaseRequestModel):
     """Filter criteria for searching users."""
 
-    uuid: UUIDFilter | None = Field(default=None, description="Filter by user UUID.")
+    uuid: UUIDFilter | None = Field(
+        default=None,
+        description="Deprecated since 26.10.0. Use `entity_id`.",
+        deprecated=True,
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by user ID.",
+    )
     username: StringFilter | None = Field(default=None, description="Filter by username.")
     email: StringFilter | None = Field(default=None, description="Filter by email.")
     full_name: StringFilter | None = Field(default=None, description="Filter by full name.")
@@ -373,6 +391,10 @@ class UserFilter(BaseRequestModel):
     )
     project: UserProjectFilter | None = Field(
         default=None, description="Nested filter for projects a user belongs to."
+    )
+    labels: EntityLabelNestedFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by the labels on the entity.",
     )
     AND: list[UserFilter] | None = Field(
         default=None, description="Combine multiple filters with AND logic."
@@ -440,3 +462,16 @@ class AdminSearchUsersInput(BaseRequestModel):
     before: str | None = Field(default=None, description="Backward cursor pagination: cursor.")
     limit: int | None = Field(default=None, description="Offset pagination: maximum items.")
     offset: int | None = Field(default=None, description="Offset pagination: starting position.")
+
+
+class UpdatePasswordInput(BaseRequestModel):
+    """Credentials for changing the authenticated user's password."""
+
+    old_password: str = Field(
+        description="Current password. Added in 26.10.0.",
+        repr=False,
+    )
+    new_password: str = Field(
+        description="New password. Added in 26.10.0.",
+        repr=False,
+    )

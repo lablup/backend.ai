@@ -55,8 +55,10 @@ cd "$(git rev-parse --show-toplevel)"
 
 # Every pre-release of a series writes into the same file as its final release,
 # so only the final one is worth carrying over. Asked of the script that already
-# owns the rule.
-if [ "$(python3 scripts/determine-release-type.py "$version")" = "true" ]; then
+# owns the rule. Assigned on its own line: inside `[ ]` or a pipeline a version
+# it cannot classify would not stop the script.
+release_type=$(python3 scripts/determine-release-type.py "$version")
+if grep -qx 'IS_PRERELEASE=true' <<< "$release_type"; then
   echo "$version is a pre-release; its changelog reaches main with the final release."
   exit 0
 fi

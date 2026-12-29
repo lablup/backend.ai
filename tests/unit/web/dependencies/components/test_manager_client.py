@@ -48,7 +48,7 @@ class TestManagerClientProvider:
 
         provider = ManagerClientProvider()
 
-        async with provider.provide(config) as client_info:  # type: ignore[arg-type]
+        async with provider.provide(config) as client_info:  # ty: ignore[invalid-argument-type]
             assert isinstance(client_info, ManagerClientInfo)
             assert client_info.client_pool is mock_pool
             # CommaSeparatedStrList is a list subclass
@@ -76,7 +76,7 @@ class TestManagerClientProvider:
         provider = ManagerClientProvider()
 
         with pytest.raises(RuntimeError):
-            async with provider.provide(config) as client_info:  # type: ignore[arg-type]
+            async with provider.provide(config) as client_info:  # ty: ignore[invalid-argument-type]
                 assert isinstance(client_info, ManagerClientInfo)
                 raise RuntimeError("Test error")
 

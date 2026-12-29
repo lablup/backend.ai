@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 from ai.backend.client.v2.auth import HMACAuth
 from ai.backend.client.v2.config import ClientConfig
 from ai.backend.client.v2.v2_registry import V2ClientRegistry
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.resource_policy import (
@@ -32,7 +33,7 @@ from ai.backend.common.data.entity.role_preset import RolePresetID
 from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.types import AccessKey
-from ai.backend.manager.actions.monitors import ActionMonitors
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import GroupMeta, ProcessorDependencies
 from ai.backend.manager.actions.v2.bulk.validator.rbac import (
@@ -54,7 +55,7 @@ from ai.backend.manager.actions.v2.scope.validator.rbac import (
 from ai.backend.manager.actions.v2.single_entity.validator.rbac import (
     VirtualEntitySingleEntityActionRBACValidator,
 )
-from ai.backend.manager.actions.validators.rbac import VirtualEntityRBACValidators
+from ai.backend.manager.actions.validators.rbac.virtual_entity import VirtualEntityRBACValidators
 from ai.backend.manager.api.adapters.resource_policy.adapter import ResourcePolicyAdapter
 from ai.backend.manager.api.rest.routing import RouteRegistry
 from ai.backend.manager.api.rest.types import RouteDeps
@@ -63,20 +64,17 @@ from ai.backend.manager.api.rest.v2.resource_policy.registry import (
     register_v2_resource_policy_routes,
 )
 from ai.backend.manager.config.provider import ManagerConfigProvider
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.keypair.types import KeyPairSecrets
-from ai.backend.manager.data.permission.seed.loader import RoleSeedLoader
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.project import ProjectRow, association_groups_users
+from ai.backend.manager.models.keypair.row import keypairs
 from ai.backend.manager.models.project.creators import ProjectCreator
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.project.row import ProjectRow, association_groups_users
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.user import UserRole, UserStatus, users
 from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import UserRole, UserStatus, users
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.repository import OpsRepository
@@ -92,6 +90,7 @@ from ai.backend.manager.repositories.rbac.permission_check_repository import (
     RbacPermissionCheckRepository,
 )
 from ai.backend.manager.secret.types import SecretValue
+from ai.backend.manager.seed.role_preset.seed import RolePresetSeed
 from ai.backend.manager.services.keypair_resource_policy.processors import (
     KeypairResourcePolicyProcessors,
 )
@@ -109,7 +108,59 @@ if TYPE_CHECKING:
 
 # The seed roles a user created the way every user is comes to hold: their own scope's,
 # and the one every project puts on its roster.
-_AUTO_ASSIGNED: tuple[str, ...] = ("user_owner", "project_member")
+# The auto-assigned presets, as `seeds/manager/role_preset/` states them.
+_AUTO_ASSIGNED: tuple[dict[str, Any], ...] = (
+    {
+        "id": "776c1366-dcf3-5abd-b8de-bc3ad3b759ad",
+        "name": "user_owner",
+        "scope_type": "user",
+        "auto_assign": True,
+        "permissions": {
+            "agent": ["read"],
+            "app_config_fragment": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "container_registry": ["read"],
+            "deployment": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "domain": ["read"],
+            "entity_share": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "idle_checker": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "image": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "keypair_resource_policy": ["read"],
+            "network": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "project": ["read"],
+            "resource_group": ["read"],
+            "resource_preset": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "role": ["read"],
+            "session": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "session_group": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "session_template": ["read", "update", "create", "soft_delete", "hard_delete"],
+            "user": ["read", "update", "soft_delete", "hard_delete"],
+            "user_resource_policy": ["read"],
+            "vfolder": ["read", "update", "create", "soft_delete", "hard_delete"],
+        },
+    },
+    {
+        "id": "06057849-3534-546f-b74c-b79d5d3ecf5e",
+        "name": "project_member",
+        "scope_type": "project",
+        "auto_assign": True,
+        "permissions": {
+            "agent": ["read"],
+            "app_config_fragment": ["read"],
+            "container_registry": ["read"],
+            "deployment": ["create"],
+            "image": ["read"],
+            "model_card": ["read"],
+            "project": ["read"],
+            "project_resource_policy": ["read"],
+            "resource_group": ["read"],
+            "resource_preset": ["read"],
+            "session": ["create"],
+            "session_group": ["create"],
+            "user": ["read"],
+            "vfolder": ["read", "update", "create", "soft_delete", "hard_delete"],
+        },
+    },
+)
 
 _BITS: tuple[Permission, ...] = (
     Permission.READ,
@@ -189,9 +240,8 @@ def server_module_registries(
 
 @pytest.fixture()
 async def declared_presets(db_engine: SAEngine) -> AsyncIterator[list[RolePresetID]]:
-    """The auto-assigned presets and their grants as the seed declaration states them."""
-    seeds = [seed for seed in RoleSeedLoader().load() if seed.name in _AUTO_ASSIGNED]
-    assert len(seeds) == len(_AUTO_ASSIGNED)
+    """The auto-assigned presets and their grants."""
+    seeds = [RolePresetSeed.model_validate(declared) for declared in _AUTO_ASSIGNED]
     async with db_engine.begin() as conn:
         await conn.execute(
             sa.insert(RolePresetRow.__table__).values([
@@ -200,7 +250,6 @@ async def declared_presets(db_engine: SAEngine) -> AsyncIterator[list[RolePreset
                     "name": seed.name,
                     "scope_type": str(seed.scope_type),
                     "auto_assign": seed.auto_assign,
-                    "deleted": False,
                 }
                 for seed in seeds
             ])
@@ -323,8 +372,6 @@ async def seeded_caller(
                 keypair_secrets=KeyPairSecrets(
                     access_key=AccessKey(access_key),
                     secret_key=SecretValue(secret_key),
-                    ssh_public_key="ssh-rsa test",
-                    ssh_private_key="test-private-key",
                 ),
                 keypair_resource_policy=resource_policy_fixture,
             )

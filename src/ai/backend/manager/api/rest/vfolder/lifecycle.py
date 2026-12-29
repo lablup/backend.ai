@@ -13,9 +13,9 @@ import aiotools
 import attrs
 from aiohttp import web
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def storage_task_exception_handler(
@@ -23,19 +23,19 @@ async def storage_task_exception_handler(
     exc_obj: BaseException,
     exc_tb: TracebackType,  # noqa: ARG001
 ) -> None:
-    log.exception("Error while removing vFolder", exc_info=exc_obj)
+    log.error("vfolder removal failed", exc_info=exc_obj)
 
 
 @attrs.define(slots=True, auto_attribs=True, init=False)
 class PrivateContext:
-    database_ptask_group: aiotools.PersistentTaskGroup
-    storage_ptask_group: aiotools.PersistentTaskGroup
+    database_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
+    storage_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
 
 
 async def init(app: web.Application) -> None:
     app_ctx: PrivateContext = app["folders.context"]
-    app_ctx.database_ptask_group = aiotools.PersistentTaskGroup()
-    app_ctx.storage_ptask_group = aiotools.PersistentTaskGroup(
+    app_ctx.database_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
+    app_ctx.storage_ptask_group = aiotools.PersistentTaskGroup(  # ty: ignore[deprecated]
         exception_handler=storage_task_exception_handler
     )
 

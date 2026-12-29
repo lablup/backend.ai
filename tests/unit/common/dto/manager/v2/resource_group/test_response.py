@@ -6,9 +6,13 @@ import uuid
 from datetime import UTC, datetime
 
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
+from ai.backend.common.data.model_deployment.types import RouteHealthStatus
 from ai.backend.common.dto.manager.v2.deployment_options.response import (
     DeploymentHandlerOptionsInfo,
     DeploymentOptionsInfo,
+)
+from ai.backend.common.dto.manager.v2.deployment_options.response import (
+    HandlerOptionsInfo as DeploymentHandlerOptionsDefaultInfo,
 )
 from ai.backend.common.dto.manager.v2.resource_group.response import (
     CreateResourceGroupPayload,
@@ -19,6 +23,8 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
     ResourceGroupNetworkConfigInfo,
     ResourceGroupNode,
     ResourceGroupSchedulerConfigInfo,
+    ResourceGroupSchedulerOptionsConfigInfo,
+    ResourceGroupSchedulerOptionsInfo,
     ResourceGroupStatusInfo,
     UpdateResourceGroupPayload,
 )
@@ -36,7 +42,7 @@ from ai.backend.common.dto.manager.v2.session_options.types import (
     AgentSelectionPolicyEnum,
     FailurePolicyEnum,
 )
-from ai.backend.common.types import PreemptionOrder
+from ai.backend.common.types import AgentSelectionStrategy, PreemptionOrder, SessionTypes
 
 
 def _make_resource_group_node(name: str = "test-group") -> ResourceGroupNode:
@@ -78,12 +84,21 @@ def _make_resource_group_detail_node(name: str = "test-group") -> ResourceGroupD
                 mode=PreemptionModeDTO.TERMINATE,
                 preemption_min_runtime=0.0,
             ),
+            options=ResourceGroupSchedulerOptionsInfo(
+                allowed_session_types=[SessionTypes.INTERACTIVE, SessionTypes.BATCH],
+                pending_timeout=0.0,
+                config=ResourceGroupSchedulerOptionsConfigInfo(num_retries_to_skip=None),
+                agent_selection_strategy=AgentSelectionStrategy.DISPERSED,
+                allow_fractional_resource_fragmentation=True,
+                route_cleanup_target_statuses=[RouteHealthStatus.UNHEALTHY],
+            ),
         ),
         default_deployment_options=DeploymentOptionsInfo(
             handler_options=DeploymentHandlerOptionsInfo(
-                default=HandlerOptionsInfo(timeout_sec=None, max_retry_count=None),
+                default=DeploymentHandlerOptionsDefaultInfo(timeout_sec=None, max_retry_count=None),
                 by_handler=[],
             ),
+            agent_selection_policy=AgentSelectionPolicyEnum.PREFERRED,
         ),
         default_session_options=DefaultSessionOptionsInfo(
             priority=0,
@@ -172,11 +187,12 @@ class TestDeleteResourceGroupPayload:
 
     def test_valid_creation(self) -> None:
         rg_id = ResourceGroupID(uuid.uuid4())
-        payload = DeleteResourceGroupPayload(id=rg_id)
+        payload = DeleteResourceGroupPayload(id=rg_id, entity_id=rg_id)
         assert payload.id == rg_id
 
     def test_round_trip(self) -> None:
-        payload = DeleteResourceGroupPayload(id=ResourceGroupID(uuid.uuid4()))
+        rg_id = ResourceGroupID(uuid.uuid4())
+        payload = DeleteResourceGroupPayload(id=rg_id, entity_id=rg_id)
         json_data = payload.model_dump_json()
         restored = DeleteResourceGroupPayload.model_validate_json(json_data)
         assert restored.id == payload.id

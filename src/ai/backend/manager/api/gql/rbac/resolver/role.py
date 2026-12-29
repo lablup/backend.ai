@@ -9,19 +9,17 @@ import strawberry
 from strawberry import Info
 
 from ai.backend.common.contexts.user import current_user
-from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.v2.rbac.request import (
     SearchRoleAssignmentsInput,
     SearchRolesInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.manager.api.gql.base import encode_cursor
+from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
     gql_root_field,
 )
-from ai.backend.manager.api.gql.rbac.types import (
+from ai.backend.manager.api.gql.rbac.types.role import (
     AssignRoleInput,
     BulkAssignRoleInputGQL,
     BulkAssignRolePayloadGQL,
@@ -30,33 +28,38 @@ from ai.backend.manager.api.gql.rbac.types import (
     CreateRoleInput,
     DeleteRoleInput,
     DeleteRolePayload,
+    PartialBulkDeleteRolesInputGQL,
+    PartialBulkPurgeRolesInputGQL,
+    PartialBulkRestoreRolesInputGQL,
+    PartialBulkRolesPayloadGQL,
+    PartialBulkUpdateRolesInputGQL,
     PurgeRoleInput,
     PurgeRolePayload,
+    RestoreRolePayload,
     RevokeRoleInput,
     RoleAssignmentConnection,
+    RoleAssignmentEdge,
     RoleAssignmentFilter,
     RoleAssignmentGQL,
     RoleAssignmentOrderBy,
     RoleConnection,
+    RoleEdge,
     RoleFilter,
     RoleGQL,
     RoleOrderBy,
     RoleUsageGQL,
     UpdateRoleInput,
 )
-from ai.backend.manager.api.gql.rbac.types.role import RoleAssignmentEdge, RoleEdge
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.utils import check_admin_only
-from ai.backend.manager.models.rbac_models.role.scopes import (
-    ScopedRoleTarget,
-)
+from ai.backend.manager.errors.api import InvalidAPIParameters
 
 # ==================== Query Resolvers ====================
 
 
 @gql_root_field(
     BackendAIGQLMeta(added_version="26.3.0", description="Get a single role by ID (admin only).")
-)  # type: ignore[misc]
+)
 async def admin_role(
     info: Info[StrawberryGQLContext],
     id: uuid.UUID,
@@ -70,14 +73,14 @@ async def admin_role(
     BackendAIGQLMeta(
         added_version="26.3.0", description="List roles with filtering and pagination (admin only)."
     )
-)  # type: ignore[misc]
+)
 async def admin_roles(
     info: Info[StrawberryGQLContext],
     usage: Annotated[
         RoleUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; roles the caller cannot read "
                 "are left out."
             )
@@ -127,7 +130,7 @@ async def admin_roles(
         added_version="26.3.0",
         description="List role assignments with filtering and pagination (admin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_role_assignments(
     info: Info[StrawberryGQLContext],
     filter: RoleAssignmentFilter | None = None,
@@ -178,14 +181,13 @@ async def admin_role_assignments(
             "List the assignment rows joining the current authenticated user to the roles "
             "they hold."
         ),
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint="`myRolesV2`",
     ),
     deprecation_reason=(
-        f"Deprecated since {NEXT_RELEASE_VERSION}. Use `myRolesV2`, which answers with the "
-        "roles themselves."
+        "Deprecated since 26.9.0. Use `myRolesV2`, which answers with the roles themselves."
     ),
-)  # type: ignore[misc]
+)
 async def my_roles(
     info: Info[StrawberryGQLContext],
     filter: RoleAssignmentFilter | None = None,
@@ -236,17 +238,17 @@ async def my_roles(
 
 @gql_root_field(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="List the roles the current authenticated user holds.",
     )
-)  # type: ignore[misc]
+)
 async def my_roles_v2(
     info: Info[StrawberryGQLContext],
     usage: Annotated[
         RoleUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; roles the caller cannot read "
                 "are left out."
             )
@@ -295,7 +297,7 @@ async def my_roles_v2(
         added_version="26.4.2",
         description="List roles registered in a project scope.",
     )
-)  # type: ignore[misc]
+)
 async def project_roles(
     info: Info[StrawberryGQLContext],
     project_id: uuid.UUID,
@@ -303,7 +305,7 @@ async def project_roles(
         RoleUsageGQL | None,
         strawberry.argument(
             description=(
-                f"Added in {NEXT_RELEASE_VERSION}. Uses narrowing the result. Each listed "
+                "Added in 26.9.0. Uses narrowing the result. Each listed "
                 "entity must be readable by the caller; roles the caller cannot read "
                 "are left out."
             )
@@ -318,8 +320,8 @@ async def project_roles(
     limit: int | None = None,
     offset: int | None = None,
 ) -> RoleConnection | None:
-    result = await info.context.adapters.rbac.search_roles_in_scope(
-        [ScopedRoleTarget(scope=ProjectID(project_id))],
+    result = await info.context.adapters.rbac.project_search_roles(
+        project_id,
         SearchRolesInput(
             usage=usage.to_pydantic() if usage is not None else None,
             filter=filter.to_pydantic() if filter is not None else None,
@@ -364,19 +366,23 @@ async def admin_create_role(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.3.0", description="Update an existing role (admin only).")
+    BackendAIGQLMeta(added_version="26.3.0", description="Update an existing role (admin only)."),
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRole`.",
 )
 async def admin_update_role(
     info: Info[StrawberryGQLContext],
     input: UpdateRoleInput,
 ) -> RoleGQL | None:
     check_admin_only()
+    if not input.id:
+        raise InvalidAPIParameters("`id` is required.")
     payload = await info.context.adapters.rbac.update(input.id, input.to_pydantic())
     return RoleGQL.from_pydantic(payload.role)
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.3.0", description="Soft-delete a role (admin only).")
+    BackendAIGQLMeta(added_version="26.3.0", description="Soft-delete a role (admin only)."),
+    deprecation_reason="Deprecated since 26.10.0. Use `deleteRole`.",
 )
 async def admin_delete_role(
     info: Info[StrawberryGQLContext],
@@ -388,7 +394,8 @@ async def admin_delete_role(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.3.0", description="Permanently remove a role (admin only).")
+    BackendAIGQLMeta(added_version="26.3.0", description="Permanently remove a role (admin only)."),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRole`.",
 )
 async def admin_purge_role(
     info: Info[StrawberryGQLContext],
@@ -396,11 +403,14 @@ async def admin_purge_role(
 ) -> PurgeRolePayload | None:
     check_admin_only()
     result = await info.context.adapters.rbac.purge(input.id)
-    return PurgeRolePayload.from_pydantic(result)
+    return PurgeRolePayload.from_pydantic(
+        result, extra={"purged_id": to_global_id(RoleGQL, result.entity_id)}
+    )
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.3.0", description="Assign a role to a user (admin only).")
+    BackendAIGQLMeta(added_version="26.3.0", description="Assign a role to a user (admin only)."),
+    deprecation_reason="Deprecated since 26.10.0. Use `assignRole`.",
 )
 async def admin_assign_role(
     info: Info[StrawberryGQLContext],
@@ -412,7 +422,8 @@ async def admin_assign_role(
 
 
 @gql_mutation(
-    BackendAIGQLMeta(added_version="26.3.0", description="Revoke a role from a user (admin only).")
+    BackendAIGQLMeta(added_version="26.3.0", description="Revoke a role from a user (admin only)."),
+    deprecation_reason="Deprecated since 26.10.0. Use `revokeRole`.",
 )
 async def admin_revoke_role(
     info: Info[StrawberryGQLContext],
@@ -426,7 +437,8 @@ async def admin_revoke_role(
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Bulk assign a role to multiple users (admin only)."
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `partialBulkAssignRoles`.",
 )
 async def admin_bulk_assign_role(
     info: Info[StrawberryGQLContext],
@@ -440,12 +452,159 @@ async def admin_bulk_assign_role(
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.3.0", description="Bulk revoke a role from multiple users (admin only)."
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `partialBulkRevokeRoles`.",
 )
 async def admin_bulk_revoke_role(
     info: Info[StrawberryGQLContext],
     input: BulkRevokeRoleInputGQL,
 ) -> BulkRevokeRolePayloadGQL | None:
     check_admin_only()
+    result = await info.context.adapters.rbac.bulk_revoke_role(input.to_pydantic())
+    return BulkRevokeRolePayloadGQL.from_pydantic(result)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update a role. Only provided fields will be updated.",
+    )
+)
+async def update_role(
+    info: Info[StrawberryGQLContext],
+    id: uuid.UUID,
+    input: UpdateRoleInput,
+) -> RoleGQL:
+    payload = await info.context.adapters.rbac.update(id, input.to_pydantic())
+    return RoleGQL.from_pydantic(payload.role)
+
+
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Soft-delete a role."))
+async def delete_role(
+    info: Info[StrawberryGQLContext],
+    id: uuid.UUID,
+) -> DeleteRolePayload:
+    result = await info.context.adapters.rbac.delete(id)
+    return DeleteRolePayload.from_pydantic(result)
+
+
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Restore a soft-deleted role."))
+async def restore_role(
+    info: Info[StrawberryGQLContext],
+    id: uuid.UUID,
+) -> RestoreRolePayload:
+    result = await info.context.adapters.rbac.restore(id)
+    return RestoreRolePayload.from_pydantic(result)
+
+
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Permanently remove a role."))
+async def purge_role(
+    info: Info[StrawberryGQLContext],
+    id: uuid.UUID,
+) -> PurgeRolePayload:
+    result = await info.context.adapters.rbac.purge(id)
+    return PurgeRolePayload.from_pydantic(
+        result, extra={"purged_id": to_global_id(RoleGQL, result.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several roles, answering for each one.",
+    )
+)
+async def partial_bulk_update_roles(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateRolesInputGQL,
+) -> PartialBulkRolesPayloadGQL:
+    payload = await info.context.adapters.rbac.partial_bulk_update(input.to_pydantic())
+    return PartialBulkRolesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Soft-delete several roles, answering for each one.",
+    )
+)
+async def partial_bulk_delete_roles(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkDeleteRolesInputGQL,
+) -> PartialBulkRolesPayloadGQL:
+    payload = await info.context.adapters.rbac.partial_bulk_delete(input.to_pydantic())
+    return PartialBulkRolesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Restore several soft-deleted roles, answering for each one.",
+    )
+)
+async def partial_bulk_restore_roles(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkRestoreRolesInputGQL,
+) -> PartialBulkRolesPayloadGQL:
+    payload = await info.context.adapters.rbac.partial_bulk_restore(input.to_pydantic())
+    return PartialBulkRolesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Permanently remove several roles, answering for each one.",
+    )
+)
+async def partial_bulk_purge_roles(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeRolesInputGQL,
+) -> PartialBulkRolesPayloadGQL:
+    payload = await info.context.adapters.rbac.partial_bulk_purge(input.to_pydantic())
+    return PartialBulkRolesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Assign a role to a user."))
+async def assign_role(
+    info: Info[StrawberryGQLContext],
+    input: AssignRoleInput,
+) -> RoleAssignmentGQL:
+    result = await info.context.adapters.rbac.assign_role(input.to_pydantic())
+    return RoleAssignmentGQL.from_pydantic(result)
+
+
+@gql_mutation(BackendAIGQLMeta(added_version="26.10.0", description="Revoke a role from a user."))
+async def revoke_role(
+    info: Info[StrawberryGQLContext],
+    input: RevokeRoleInput,
+) -> RoleAssignmentGQL:
+    result = await info.context.adapters.rbac.revoke_role(input.to_pydantic())
+    return RoleAssignmentGQL.from_pydantic(result)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Assign a role to several users, answering for each one.",
+    )
+)
+async def partial_bulk_assign_roles(
+    info: Info[StrawberryGQLContext],
+    input: BulkAssignRoleInputGQL,
+) -> BulkAssignRolePayloadGQL:
+    result = await info.context.adapters.rbac.bulk_assign_role(input.to_pydantic())
+    return BulkAssignRolePayloadGQL.from_pydantic(result)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Revoke a role from several users, answering for each one.",
+    )
+)
+async def partial_bulk_revoke_roles(
+    info: Info[StrawberryGQLContext],
+    input: BulkRevokeRoleInputGQL,
+) -> BulkRevokeRolePayloadGQL:
     result = await info.context.adapters.rbac.bulk_revoke_role(input.to_pydantic())
     return BulkRevokeRolePayloadGQL.from_pydantic(result)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from unittest.mock import MagicMock, patch
 
@@ -40,6 +40,7 @@ class TestOrchestrationComposer:
             event_producer=MagicMock(),
             distributed_lock_factory=MagicMock(),
             valkey_profile_target=MagicMock(),
+            sentinel_monitors=MagicMock(),
             valkey_schedule=MagicMock(),
             valkey_live=MagicMock(),
             valkey_stat=MagicMock(),
@@ -52,10 +53,13 @@ class TestOrchestrationComposer:
             fair_share_repository=MagicMock(),
             resource_usage_repository=MagicMock(),
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
+            system_session_environ_repository=MagicMock(),
             agent_client_pool=MagicMock(),
             appproxy_client_pool=MagicMock(),
             network_plugin_ctx=MagicMock(),
             agent_selector=MagicMock(),
+            post_transition_hooks=MagicMock(),
             scheduling_controller=MagicMock(),
             deployment_controller=MagicMock(),
             route_controller=MagicMock(),
@@ -102,7 +106,7 @@ class TestOrchestrationComposer:
 
         def make_provide(name: str, result: MagicMock) -> object:
             @asynccontextmanager
-            async def _provide(setup_input: object) -> AsyncIterator[MagicMock]:
+            async def _provide(setup_input: object) -> AsyncGenerator[MagicMock]:
                 call_order.append(name)
                 yield result
 
@@ -123,6 +127,7 @@ class TestOrchestrationComposer:
             event_producer=MagicMock(),
             distributed_lock_factory=MagicMock(),
             valkey_profile_target=MagicMock(),
+            sentinel_monitors=MagicMock(),
             valkey_schedule=MagicMock(),
             valkey_live=MagicMock(),
             valkey_stat=MagicMock(),
@@ -135,10 +140,13 @@ class TestOrchestrationComposer:
             fair_share_repository=MagicMock(),
             resource_usage_repository=MagicMock(),
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
+            system_session_environ_repository=MagicMock(),
             agent_client_pool=MagicMock(),
             appproxy_client_pool=MagicMock(),
             network_plugin_ctx=MagicMock(),
             agent_selector=MagicMock(),
+            post_transition_hooks=MagicMock(),
             scheduling_controller=MagicMock(),
             deployment_controller=MagicMock(),
             route_controller=MagicMock(),

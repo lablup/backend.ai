@@ -37,6 +37,7 @@ from uuid import UUID
 import yarl
 from pydantic import ConfigDict, Field
 
+from ai.backend.common.config import ServiceArgumentInterpolation
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
@@ -109,8 +110,10 @@ class KernelSpecDraft(_DraftBaseModel):
     Cluster-layout and user-mapping fields are filled by their
     respective rules; ``execution_spec`` is eagerly initialized so a
     rule can ``model_copy`` just the execution-level sub-draft without
-    absence checks. ``vfolder_mounts`` is the per-kernel resolved slot
-    :class:`ResolveVFolderMountsRule` populates after expand.
+    absence checks. ``preopen_ports`` is copied from the kernel's
+    :class:`KernelGroupDraft` at expand; ``vfolder_mounts`` is the
+    per-kernel resolved slot :class:`ResolveVFolderMountsRule`
+    populates after expand.
     """
 
     cluster_role: str | None = None
@@ -167,6 +170,7 @@ class SessionOptionsDraft(_DraftBaseModel):
     scheduling_target: SchedulingTargetDraft = Field(default_factory=SchedulingTargetDraft)
     kernel_groups: tuple[KernelGroupDraft, ...] | None = None
     handler_options: SessionHandlerOptions | None = None
+    interpolation: ServiceArgumentInterpolation | None = None
 
 
 class SessionIdentityDraft(_DraftBaseModel):

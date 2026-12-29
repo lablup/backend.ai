@@ -19,7 +19,7 @@ import sqlalchemy as sa
 import yarl
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from sqlalchemy.dialects.postgresql import CIDR, ENUM, JSONB, UUID
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.types import CHAR, SchemaType, TypeDecorator, TypeEngine
 
 from ai.backend.appproxy.common.errors import InvalidAPIParameters
@@ -27,12 +27,12 @@ from ai.backend.appproxy.common.utils import ensure_json_serializable
 from ai.backend.appproxy.coordinator.errors import InvalidEnumTypeError
 from ai.backend.common.exception import InvalidIpAddressValue
 from ai.backend.common.types import BackendAISchema, ReadableCIDR
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 SAFE_MIN_INT = -9007199254740991
 SAFE_MAX_INT = 9007199254740991
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The common shared metadata instance
 convention = {
@@ -43,7 +43,6 @@ convention = {
     "pk": "pk_%(table_name)s",
 }
 metadata_obj = sa.MetaData(naming_convention=convention)
-T_StrEnum = TypeVar("T_StrEnum", bound=enum.Enum, covariant=True)
 
 
 Base = declarative_base(metadata=metadata_obj)
@@ -307,12 +306,12 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
         self._schema = schema
 
     @override
-    def coerce_compared_value(self, _op: Any, _value: Any) -> JSONB:
+    def coerce_compared_value(self, op: Any, value: Any) -> JSONB:
         return JSONB()
 
     @override
     def process_bind_param(
-        self, value: list[TBaseModel] | None, _dialect: sa.Dialect
+        self, value: list[TBaseModel] | None, dialect: sa.Dialect
     ) -> list[dict[str, Any]]:
         if value is not None:
             return [item.model_dump(mode="json") for item in value]
@@ -320,7 +319,7 @@ class PydanticListColumn[TBaseModel: BaseModel](TypeDecorator[list[TBaseModel]])
 
     @override
     def process_result_value(
-        self, value: list[dict[str, Any]] | str | None, _dialect: sa.Dialect
+        self, value: list[dict[str, Any]] | str | None, dialect: sa.Dialect
     ) -> list[TBaseModel]:
         # JSONB returns native Python objects, but legacy rows written
         # by StructuredJSONObjectListColumn stored a JSON string — handle

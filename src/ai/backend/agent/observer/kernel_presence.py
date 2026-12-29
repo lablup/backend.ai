@@ -6,13 +6,13 @@ from typing import TYPE_CHECKING, Any, override
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
 from ai.backend.common.observer.types import AbstractObserver
 from ai.backend.common.types import ContainerStatus, KernelId
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 if TYPE_CHECKING:
     from ai.backend.agent.agent import AbstractAgent
 
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class KernelPresenceObserver(AbstractObserver):
@@ -39,13 +39,13 @@ class KernelPresenceObserver(AbstractObserver):
 
     @override
     async def observe(self) -> None:
-        containers = await self._agent.enumerate_containers(ContainerStatus.active_set())
+        enumeration_result = await self._agent.enumerate_containers(ContainerStatus.active_set())
 
         # Only report RUNNING containers as healthy
         # Non-RUNNING containers will naturally become STALE (no updates)
         kernel_presences: dict[KernelId, bool] = {
             kernel_id: True
-            for kernel_id, container in containers
+            for kernel_id, container in enumeration_result.containers
             if container.status == ContainerStatus.RUNNING
         }
 

@@ -8,6 +8,8 @@ tests/component/notification/test_notification.py and exercise the HTTP API laye
 
 from __future__ import annotations
 
+import dataclasses
+import logging
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -15,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.notification import (
     NotificationChannelEntityType,
@@ -31,15 +33,20 @@ from ai.backend.common.data.notification.types import (
 )
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.manager.actions.registry.types import GroupMeta
-from ai.backend.manager.data.notification import (
+from ai.backend.manager.data.notification.types import (
+    MatchingNotificationRuleData,
     NotificationChannelData,
     NotificationRuleData,
 )
-from ai.backend.manager.data.notification.types import MatchingNotificationRuleData
+from ai.backend.manager.errors.notification import (
+    NotificationDeliveryFailure,
+    NotificationProcessingFailure,
+    WebhookConnectionFailure,
+)
 from ai.backend.manager.notification.notification_center import NotificationCenter
 from ai.backend.manager.notification.types import SendResult
 from ai.backend.manager.repositories.notification.repository import NotificationRepository
-from ai.backend.manager.services.notification.actions import (
+from ai.backend.manager.services.notification.actions.process_notification import (
     ProcessNotificationAction,
     ProcessNotificationActionResult,
 )
@@ -49,7 +56,7 @@ from ai.backend.testutils.processors import ops_processor_group
 
 
 @pytest.fixture()
-async def notification_center() -> AsyncGenerator[NotificationCenter, None]:
+async def notification_center() -> AsyncGenerator[NotificationCenter]:
     nc = NotificationCenter()
     yield nc
     await nc.close()
@@ -162,7 +169,7 @@ class TestNotificationProcessing:
                     status="RUNNING",
                 ),
             )
-            with with_user(superadmin):
+            with with_user_context(superadmin):
                 result = await notification_processors.process_notification.run(action)
 
         assert isinstance(result, ProcessNotificationActionResult)
@@ -248,10 +255,90 @@ class TestNotificationProcessing:
                     status="RUNNING",
                 ),
             )
-            with with_user(superadmin):
+            with with_user_context(superadmin):
                 result = await notification_processors.process_notification.run(action)
 
         assert isinstance(result, ProcessNotificationActionResult)
         assert result.rules_matched >= 2
         assert len(result.successes) >= 1
         assert len(result.errors) >= 1
+
+
+_TRACE_LEVEL = 5
+
+
+class TestRuleFailureLogLevel:
+    """Failures of a user-configured webhook are the user's; mail server and internal ones are not."""
+
+    @pytest.mark.parametrize(
+        ("channel_type", "error", "log_level"),
+        [
+            (
+                NotificationChannelType.WEBHOOK,
+                WebhookConnectionFailure("Failed to connect to the webhook URL"),
+                _TRACE_LEVEL,
+            ),
+            (
+                NotificationChannelType.WEBHOOK,
+                NotificationDeliveryFailure("Webhook delivery failed with status 404"),
+                _TRACE_LEVEL,
+            ),
+            (
+                NotificationChannelType.WEBHOOK,
+                NotificationProcessingFailure("internal"),
+                logging.ERROR,
+            ),
+            (
+                NotificationChannelType.EMAIL,
+                NotificationProcessingFailure("Email delivery failed"),
+                logging.ERROR,
+            ),
+            (
+                NotificationChannelType.EMAIL,
+                NotificationDeliveryFailure("SMTP authentication failed"),
+                logging.ERROR,
+            ),
+            (NotificationChannelType.WEBHOOK, RuntimeError("bug"), logging.ERROR),
+        ],
+    )
+    async def test_failure_level_follows_channel_and_cause(
+        self,
+        notification_processors: NotificationProcessors,
+        superadmin: UserData,
+        notification_center: NotificationCenter,
+        mock_repository: MagicMock,
+        sample_channel_data: NotificationChannelData,
+        sample_rule_data: NotificationRuleData,
+        caplog: pytest.LogCaptureFixture,
+        channel_type: NotificationChannelType,
+        error: BaseException,
+        log_level: int,
+    ) -> None:
+        channel = dataclasses.replace(sample_channel_data, channel_type=channel_type)
+        mock_repository.get_matching_rules = AsyncMock(
+            return_value=[MatchingNotificationRuleData(rule=sample_rule_data, channel=channel)]
+        )
+        action = ProcessNotificationAction(
+            rule_type=NotificationRuleType.SESSION_STARTED,
+            timestamp=datetime.now(UTC),
+            notification_data=SessionStartedMessage(
+                session_id=str(uuid.uuid4()),
+                session_name="failing-session",
+                session_type="batch",
+                cluster_mode="single-node",
+                status="RUNNING",
+            ),
+        )
+        with (
+            patch.object(notification_center, "process_rule", new=AsyncMock(side_effect=error)),
+            caplog.at_level(_TRACE_LEVEL, logger="ai.backend.manager.services.notification"),
+            with_user_context(superadmin),
+        ):
+            await notification_processors.process_notification.run(action)
+
+        failures = [
+            r
+            for r in caplog.records
+            if r.getMessage().startswith("notification rule processing failed")
+        ]
+        assert [r.levelno for r in failures] == [log_level]

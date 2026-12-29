@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import pytest
 
-from ai.backend.client.v2.exceptions import NotFoundError
+from ai.backend.client.v2.exceptions import NotFoundError, PermissionDeniedError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
 from ai.backend.common.dto.manager.template import (
     CreateClusterTemplateRequest,
@@ -26,11 +27,15 @@ from ai.backend.common.dto.manager.template import (
 )
 from ai.backend.testutils.fixtures import DomainFixtureData
 
+if TYPE_CHECKING:
+    from tests.component.conftest import UserFixtureData
 
-def _session_template_payload(name: str = "test-template") -> str:
+
+def _session_template_payload(name: str = "test-template", **item_owner: str) -> str:
     return json.dumps([
         {
             "name": name,
+            **item_owner,
             "template": {
                 "apiVersion": "v1",
                 "kind": "taskTemplate",
@@ -190,6 +195,50 @@ class TestListSessionTemplates:
         )
         assert isinstance(result.root, list)
 
+    async def test_owner_sees_their_template(
+        self,
+        user_registry: BackendAIClientRegistry,
+        domain_fixture: DomainFixtureData,
+        group_name_fixture: str,
+    ) -> None:
+        created = await user_registry.template.create_session_template(
+            CreateSessionTemplateRequest(
+                domain=domain_fixture.domain_name,
+                group=group_name_fixture,
+                payload=_session_template_payload("owned-by-user"),
+            ),
+        )
+
+        result = await user_registry.template.list_session_templates(
+            ListSessionTemplatesRequest(),
+        )
+
+        assert created.root[0].id in [item.id for item in result.root]
+
+    @pytest.mark.parametrize("list_all", [False, True], ids=["default", "asking-for-all"])
+    async def test_user_does_not_see_a_project_they_are_not_in(
+        self,
+        user_registry: BackendAIClientRegistry,
+        task_template_id_in_a_project_nobody_joined: str,
+        list_all: bool,
+    ) -> None:
+        result = await user_registry.template.list_session_templates(
+            ListSessionTemplatesRequest(all=list_all),
+        )
+
+        assert task_template_id_in_a_project_nobody_joined not in [item.id for item in result.root]
+
+    async def test_superadmin_asking_for_all_sees_every_template(
+        self,
+        admin_registry: BackendAIClientRegistry,
+        task_template_id_in_a_project_nobody_joined: str,
+    ) -> None:
+        result = await admin_registry.template.list_session_templates(
+            ListSessionTemplatesRequest(all=True),
+        )
+
+        assert task_template_id_in_a_project_nobody_joined in [item.id for item in result.root]
+
 
 class TestUpdateSessionTemplate:
     async def test_admin_updates_session_template(
@@ -220,6 +269,64 @@ class TestUpdateSessionTemplate:
 
         get_result = await admin_registry.template.get_session_template(template_id)
         assert get_result.name == "update-after"
+
+    async def test_admin_hands_a_template_to_a_project_member(
+        self,
+        admin_registry: BackendAIClientRegistry,
+        regular_user_fixture: UserFixtureData,
+        domain_fixture: DomainFixtureData,
+        group_name_fixture: str,
+    ) -> None:
+        create_result = await admin_registry.template.create_session_template(
+            CreateSessionTemplateRequest(
+                domain=domain_fixture.domain_name,
+                group=group_name_fixture,
+                payload=_session_template_payload(),
+            ),
+        )
+        template_id = create_result.root[0].id
+
+        await admin_registry.template.update_session_template(
+            template_id,
+            UpdateSessionTemplateRequest(
+                domain=domain_fixture.domain_name,
+                group=group_name_fixture,
+                payload=_session_template_payload(user_uuid=str(regular_user_fixture.user_uuid)),
+            ),
+        )
+
+        get_result = await admin_registry.template.get_session_template(template_id)
+        assert get_result.user_uuid == str(regular_user_fixture.user_uuid)
+
+    async def test_user_may_not_hand_their_template_to_another_user(
+        self,
+        user_registry: BackendAIClientRegistry,
+        regular_user_fixture: UserFixtureData,
+        admin_user_fixture: UserFixtureData,
+        domain_fixture: DomainFixtureData,
+        group_name_fixture: str,
+    ) -> None:
+        create_result = await user_registry.template.create_session_template(
+            CreateSessionTemplateRequest(
+                domain=domain_fixture.domain_name,
+                group=group_name_fixture,
+                payload=_session_template_payload(),
+            ),
+        )
+        template_id = create_result.root[0].id
+
+        with pytest.raises(PermissionDeniedError):
+            await user_registry.template.update_session_template(
+                template_id,
+                UpdateSessionTemplateRequest(
+                    domain=domain_fixture.domain_name,
+                    group=group_name_fixture,
+                    payload=_session_template_payload(user_uuid=str(admin_user_fixture.user_uuid)),
+                ),
+            )
+
+        get_result = await user_registry.template.get_session_template(template_id)
+        assert get_result.user_uuid == str(regular_user_fixture.user_uuid)
 
 
 class TestDeleteSessionTemplate:

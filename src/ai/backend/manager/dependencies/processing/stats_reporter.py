@@ -6,7 +6,7 @@ active users) at regular intervals.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
@@ -40,7 +40,7 @@ class StatsReporterDependency(NonMonitorableDependencyProvider[StatsReporterInpu
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: StatsReporterInput) -> AsyncIterator[LocalCron]:
+    async def provide(self, setup_input: StatsReporterInput) -> AsyncGenerator[LocalCron]:
         cron = LocalCron([
             StatsReporterTask(
                 setup_input.stats_monitor,

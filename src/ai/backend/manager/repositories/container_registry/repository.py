@@ -2,6 +2,7 @@ import logging
 import uuid
 
 import sqlalchemy as sa
+import yarl
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
 from ai.backend.common.container_registry import ContainerRegistryType
@@ -14,20 +15,20 @@ from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.container_registry.types import (
     ContainerRegistryData,
 )
 from ai.backend.manager.data.image.types import ImageStatus
 from ai.backend.manager.data.permission.global_entity import global_entity_id
 from ai.backend.manager.errors.image import ContainerRegistryNotFound
-from ai.backend.manager.models.container_registry import (
+from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
+from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
+from ai.backend.manager.models.container_registry.row import (
     ContainerRegistryRow,
     ContainerRegistryValidator,
     ContainerRegistryValidatorArgs,
 )
-from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
-from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
 from ai.backend.manager.models.container_registry.searchable_fields import (
     ContainerRegistrySearchableFields,
 )
@@ -35,13 +36,13 @@ from ai.backend.manager.models.container_registry.updaters import (
     ContainerRegistryGlobalUpdater,
     ContainerRegistryUpdater,
 )
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.rbac import ProjectScope
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.rbac.base import ProjectScope
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # How many images join or leave `public` per transaction when a registry is switched.
 IMAGE_MEMBERSHIP_CHUNK_SIZE = 1000
@@ -140,7 +141,8 @@ class ContainerRegistryRepository:
         while True:
             async with self._db.begin_readonly_session() as sess:
                 stmt = (
-                    sa.select(ImageRow.id)
+                    sa
+                    .select(ImageRow.id)
                     .where(ImageRow.registry_id == registry_id)
                     .order_by(ImageRow.id)
                     .limit(IMAGE_MEMBERSHIP_CHUNK_SIZE)
@@ -207,7 +209,8 @@ class ContainerRegistryRepository:
         async with self._db.begin_session() as session:
             # Clear images
             update_stmt = (
-                sa.update(ImageRow)
+                sa
+                .update(ImageRow)
                 .where(ImageRow.registry == registry_name)
                 .where(ImageRow.status != ImageStatus.DELETED)
                 .values(status=ImageStatus.DELETED)
@@ -225,18 +228,16 @@ class ContainerRegistryRepository:
 
     @container_registry_repository_resilience.apply()
     async def get_known_registries(self) -> dict[str, str]:
+        query = sa.select(
+            ContainerRegistryRow.project,
+            ContainerRegistryRow.registry_name,
+            ContainerRegistryRow.url,
+        ).where(ContainerRegistryRow.project.is_not(None))
         async with self._db.begin_readonly_session_read_committed() as session:
-            known_registries_map = await ContainerRegistryRow.get_known_container_registries(
-                session
-            )
-
-            known_registries = {}
-            for project, registries in known_registries_map.items():
-                for registry_name, url in registries.items():
-                    if project not in known_registries:
-                        known_registries[f"{project}/{registry_name}"] = url.human_repr()
-
-            return known_registries
+            rows = (await session.execute(query)).all()
+        return {
+            f"{row.project}/{row.registry_name}": yarl.URL(row.url).human_repr() for row in rows
+        }
 
     @container_registry_repository_resilience.apply()
     async def get_registry_by_url_and_project(

@@ -126,8 +126,6 @@ __all__ = (
     "CreateRolePayload",
     "DeletePermissionPayload",
     "DeleteRolePayload",
-    "EntityOperationCombinationInfo",
-    "OperationInfo",
     "PermissionNode",
     "PurgeRolePayload",
     "ReplaceRolePermissionFailureInfo",

@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.config import DefaultModelDefinition
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     PresetTarget,
@@ -16,7 +17,7 @@ from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
 from ai.backend.manager.data.runtime_variant_preset.types import RuntimeVariantPresetData
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
 from ai.backend.manager.models.runtime_variant_preset.creators import (
     RANK_GAP,
@@ -51,7 +52,7 @@ from ai.backend.testutils.db import with_tables
 @pytest.fixture
 async def db_with_cleanup(
     global_entity_ids: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(
         global_entity_ids,
         [
@@ -73,7 +74,7 @@ async def db_with_cleanup(
 @pytest.fixture
 async def runtime_variant_id(
     db_with_cleanup: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[uuid.UUID, None]:
+) -> AsyncGenerator[uuid.UUID]:
     variant_id = uuid.uuid4()
     async with db_with_cleanup.begin_session() as db_sess:
         db_sess.add(
@@ -81,6 +82,7 @@ async def runtime_variant_id(
                 id=variant_id,
                 name=f"test-variant-{variant_id.hex[:8]}",
                 description=None,
+                default_model_definition=DefaultModelDefinition(),
             )
         )
         await db_sess.flush()

@@ -4,15 +4,26 @@ import logging
 import uuid
 from typing import Any, Final
 
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.json import load_json
-from ai.backend.logging.utils import BraceStyleAdapter
-from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
-from ai.backend.manager.models.session_template.row import (
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.data.session_template.types import (
+    ClusterTemplate,
+    TaskTemplate,
     TemplateType,
-    check_cluster_template,
-    check_task_template,
 )
+from ai.backend.manager.errors.common import GenericForbidden
+from ai.backend.manager.errors.resource import (
+    DBOperationFailed,
+    InvalidSessionTemplateOwner,
+    ProjectNotFound,
+    SessionTemplateNotFound,
+)
+from ai.backend.manager.errors.user import UserNotFound
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.template.repository import TemplateRepository
+from ai.backend.manager.utils import check_if_requester_is_eligible_to_act_as_target_user
 
 from .actions.create_cluster_template import (
     CreateClusterTemplateAction,
@@ -39,6 +50,10 @@ from .actions.get_task_template import (
     GetTaskTemplateAction,
     GetTaskTemplateActionResult,
 )
+from .actions.global_list_task_templates import (
+    GlobalListTaskTemplatesAction,
+    GlobalListTaskTemplatesActionResult,
+)
 from .actions.list_cluster_templates import (
     ListClusterTemplatesAction,
     ListClusterTemplatesActionResult,
@@ -56,7 +71,7 @@ from .actions.update_task_template import (
     UpdateTaskTemplateActionResult,
 )
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class TemplateService:
@@ -66,6 +81,54 @@ class TemplateService:
         self._repository = repository
 
     # --- Task template operations ---
+
+    async def _check_template_owners(
+        self,
+        action: CreateTaskTemplateAction | UpdateTaskTemplateAction,
+        default_user_id: UserID,
+        default_project_id: ProjectID,
+    ) -> None:
+        """Check each distinct owner the items name, before anything is written."""
+        named_owners = {
+            (item.user_uuid or default_user_id, item.group_id or default_project_id)
+            for item in action.items
+            if item.user_uuid is not None or item.group_id is not None
+        }
+        for user_id, project_id in named_owners:
+            owner = await self._repository.get_template_owner(user_id, project_id)
+            if owner is None:
+                raise UserNotFound(str(user_id))
+            if user_id != action.requester_uuid:
+                try:
+                    check_if_requester_is_eligible_to_act_as_target_user(
+                        action.requester_role,
+                        action.requester_domain,
+                        owner.role,
+                        owner.domain_name,
+                    )
+                except RuntimeError as e:
+                    raise GenericForbidden(str(e)) from e
+            if owner.project_domain is None:
+                raise ProjectNotFound(str(project_id))
+            if owner.project_domain != action.domain_name:
+                raise GenericForbidden("The project of a template must be in its domain.")
+            if not owner.is_domain_active:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in an active domain.",
+                    operation=action.operation_type(),
+                )
+            if owner.role == UserRole.SUPERADMIN:
+                continue
+            if owner.domain_name != action.domain_name:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its domain.",
+                    operation=action.operation_type(),
+                )
+            if owner.role != UserRole.ADMIN and not owner.is_project_member:
+                raise InvalidSessionTemplateOwner(
+                    "The owner of a template must be in its project.",
+                    operation=action.operation_type(),
+                )
 
     async def create_task_template(
         self, action: CreateTaskTemplateAction
@@ -81,10 +144,11 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         items: list[dict[str, Any]] = []
         for item_input in action.items:
-            template_data = check_task_template(item_input.template)
+            template_data = TaskTemplate.check(item_input.template)
             template_id = uuid.uuid4().hex
             name = (
                 item_input.name
@@ -111,9 +175,21 @@ class TemplateService:
     async def list_task_templates(
         self, action: ListTaskTemplatesAction
     ) -> ListTaskTemplatesActionResult:
-        """List all active task templates."""
-        entries = await self._repository.list_task_templates(action.user_uuid)
+        """List the task templates the requester may see."""
+        entries = await self._repository.list_accessible_templates(
+            TemplateType.TASK,
+            action.user_uuid,
+            action.user_role,
+            action.domain_name,
+            allowed_types=["user", "group"],
+        )
         return ListTaskTemplatesActionResult(entries=entries)
+
+    async def global_list_task_templates(
+        self, action: GlobalListTaskTemplatesAction
+    ) -> GlobalListTaskTemplatesActionResult:
+        entries = await self._repository.list_task_templates(action.requester_id)
+        return GlobalListTaskTemplatesActionResult(entries=entries)
 
     async def get_task_template(self, action: GetTaskTemplateAction) -> GetTaskTemplateActionResult:
         """Get a single task template by ID."""
@@ -149,9 +225,10 @@ class TemplateService:
             requesting_project_id=action.requesting_project,
             owner_access_key=action.owner_access_key,
         )
+        await self._check_template_owners(action, UserID(default_user_uuid), default_group_id)
 
         for item_input in action.items:
-            template_data = check_task_template(item_input.template)
+            template_data = TaskTemplate.check(item_input.template)
             name = (
                 item_input.name
                 if item_input.name is not None
@@ -199,7 +276,7 @@ class TemplateService:
             owner_access_key=action.owner_access_key,
         )
 
-        template_data = check_cluster_template(action.template_data)
+        template_data = ClusterTemplate.check(action.template_data)
         name = template_data["metadata"]["name"]
         template_id = await self._repository.create_cluster_template(
             action.domain_name,
@@ -217,7 +294,8 @@ class TemplateService:
         if action.is_superadmin and action.list_all:
             entries = await self._repository.list_cluster_templates_all(action.user_uuid)
         else:
-            entries = await self._repository.list_accessible_cluster_templates(
+            entries = await self._repository.list_accessible_templates(
+                TemplateType.CLUSTER,
                 action.user_uuid,
                 action.user_role,
                 action.domain_name,
@@ -242,7 +320,7 @@ class TemplateService:
         exists = await self._repository.cluster_template_exists(str(action.template_id))
         if not exists:
             raise SessionTemplateNotFound
-        template_data = check_cluster_template(action.template_data)
+        template_data = ClusterTemplate.check(action.template_data)
         name = template_data["metadata"]["name"]
         rowcount = await self._repository.update_cluster_template(
             str(action.template_id), template_data, name

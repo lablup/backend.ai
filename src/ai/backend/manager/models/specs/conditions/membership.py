@@ -22,7 +22,7 @@ class MembershipConditions:
 
     def __init__(self, member_type: EntityType, member_id: FilterColumn) -> None:
         self._member_type = member_type
-        self._member_id = member_id
+        self._member_id = member_id  # ty: ignore[invalid-assignment]
 
     def reached_by(self, scope_type: EntityType, scope_id: uuid.UUID) -> QueryCondition:
         """The scope reaches the entity, the span a permission check walks."""

@@ -15,40 +15,43 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import text
 
+from ai.backend.common.data.entity.domain import DomainEntityType, DomainID, DomainName
 from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
 from ai.backend.manager.data.permission.global_entity import GlobalEntityIDCache
 from ai.backend.manager.data.user.types import UserStatus
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
     DeploymentAutoScalingPolicyRow,
 )
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
 from ai.backend.manager.models.domain.row import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import (
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import (
     ResourceGroupForDomainRow,
     ResourceGroupForKeypairsRow,
     ResourceGroupForProjectRow,
@@ -59,13 +62,13 @@ from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -83,8 +86,9 @@ from ai.backend.manager.repositories.rbac.relation_repository import RbacRelatio
 from ai.backend.manager.repositories.resource_group.repository import ResourceGroupRepository
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.services.resource_group.service import ResourceGroupService
-from ai.backend.testutils.db import with_global_entities, with_tables
-from ai.backend.testutils.fixtures import DomainFactory, DomainFixtureData
+from ai.backend.testutils.db import with_tables
+from ai.backend.testutils.db_global import with_global_entities
+from ai.backend.testutils.fixtures import DomainFixtureData
 
 
 @dataclass
@@ -212,7 +216,8 @@ def resource_group_repository(database_engine: ExtendedAsyncSAEngine) -> Resourc
 @pytest.fixture
 def resource_group_service(database_engine: ExtendedAsyncSAEngine) -> ResourceGroupService:
     return ResourceGroupService(
-        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine))
+        ResourceGroupRepository(database_engine, V2DBOpsProvider(database_engine)),
+        AsyncMock(),
     )
 
 
@@ -256,12 +261,33 @@ async def resource_policy_fixture(
 
 @pytest.fixture
 async def domain_fixture(
-    domain_factory: DomainFactory,
     database_engine: ExtendedAsyncSAEngine,
     database_fixture: None,
 ) -> DomainFixtureData:
     """Insert a test domain and yield its identifiers."""
-    return await domain_factory(database_engine, name=f"domain-{secrets.token_hex(6)}")
+    async with database_engine.begin() as conn:
+        result = await conn.execute(
+            sa
+            .insert(DomainRow.__table__)
+            .values(
+                name=f"domain-{secrets.token_hex(6)}",
+                description="Test domain",
+                is_active=True,
+                total_resource_slots=ResourceSlot({}),
+                allowed_vfolder_hosts=VFolderHostPermissionMap({}),
+                allowed_docker_registries=[],
+                dotfiles=b"",
+                integration_id=None,
+            )
+            .returning(DomainRow.__table__.c.id, DomainRow.__table__.c.name)
+        )
+        row = result.one()
+        await conn.execute(
+            sa.insert(VirtualEntityRow.__table__).values(
+                entity_type=DomainEntityType(), entity_id=row.id
+            )
+        )
+    return DomainFixtureData(domain_name=DomainName(row.name), domain_id=DomainID(row.id))
     # Cleanup handled by database_fixture TRUNCATE CASCADE
 
 
@@ -289,7 +315,8 @@ async def admin_user_fixture(
                 domain_name=domain_fixture.domain_name,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.SUPERADMIN,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture.domain_name)
                 .scalar_subquery(),
             )
@@ -344,7 +371,8 @@ async def regular_user_fixture(
                 domain_name=domain_fixture.domain_name,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture.domain_name)
                 .scalar_subquery(),
             )

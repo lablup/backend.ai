@@ -22,7 +22,6 @@ class GetEffectiveAllocationAction(BaseScopeAction):
     access_key: AccessKey
     user_id: UserID
     project_id: ProjectID
-    domain_name: str
     resource_policy: Mapping[str, Any]
     rg_name: str
     group_resource_visibility: bool

@@ -184,7 +184,8 @@ class TestTwoLevelNesting:
         """No foreign key backs ``box.spec_id``; a value naming no row simply matches nothing."""
         async with shelf_db.begin_session() as sess:
             await sess.execute(
-                sa.update(BoxRow)
+                sa
+                .update(BoxRow)
                 .where(BoxRow.id == seeded.boxes["B4"])
                 .values(spec_id=uuid.uuid4())
             )

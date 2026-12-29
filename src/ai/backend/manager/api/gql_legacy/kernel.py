@@ -27,29 +27,27 @@ from ai.backend.common.types import (
     ResourceSlot,
     SessionId,
 )
-from ai.backend.manager.api.gql_legacy.stat_converter import LegacyLiveStatConverter
+from ai.backend.manager.clients.prometheus.live_stat_converter import LegacyLiveStatConverter
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.resource_slot.types import ResourceAllocationAggregate
 from ai.backend.manager.defs import DEFAULT_ROLE
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import (
-    AGENT_RESOURCE_OCCUPYING_KERNEL_STATUSES,
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import (
     DEFAULT_KERNEL_ORDERING,
-    LIVE_STATUS,
     KernelRow,
     kernels,
 )
-from ai.backend.manager.models.minilang import JSONFieldItem
+from ai.backend.manager.models.minilang.field_spec import JSONFieldItem
 from ai.backend.manager.models.minilang.ordering import ColumnMapType, QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import (
     FieldSpecType,
     QueryFilterParser,
 )
-from ai.backend.manager.models.project import groups
+from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.resource_slot.aggregates import (
     batch_load_kernel_allocations,
 )
-from ai.backend.manager.models.user import UserRole, users
+from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.services.metric.actions.batch_get_kernel_live_stats import (
     BatchGetKernelLiveStatsAction,
 )
@@ -100,7 +98,7 @@ async def _batch_load_kernel_allocations(
     return [aggregates.get(kid) or ResourceAllocationAggregate.empty() for kid in kernel_ids]
 
 
-class KernelNode(graphene.ObjectType):  # type: ignore[misc]
+class KernelNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -183,7 +181,7 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
         else:
             hide_agents = ctx.config_provider.config.manager.hide_agents
         status_history = row.status_history or {}
-        return KernelNode(
+        return cls(
             id=row.id,  # auto-converted to Relay global ID
             row_id=row.id,
             cluster_idx=row.cluster_idx,
@@ -236,12 +234,12 @@ class KernelNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class KernelConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = KernelNode
         description = "Added in 24.09.0."
 
 
-class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainer(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -289,7 +287,7 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
 
         if row is None:
             raise DataTransformationFailed("Kernel row is None")
-        from ai.backend.manager.models.user import UserRole
+        from ai.backend.manager.models.user.row import UserRole
 
         is_superadmin = ctx.user["role"] == UserRole.SUPERADMIN
         if is_superadmin:
@@ -415,10 +413,12 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: str | None = None,
+        user_id: uuid.UUID | None = None,
         filter: str | None = None,
     ) -> int:
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(KernelRow)
             .where(KernelRow.session_id == session_id)
         )
@@ -430,6 +430,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(KernelRow.group_id == group_id)
         if access_key is not None:
             query = query.where(KernelRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(KernelRow.user_uuid == user_id)
         if filter is not None:
             qfparser = QueryFilterParser(cls._queryfilter_fieldspec)
             query = qfparser.append_filter(query, filter)
@@ -449,11 +451,13 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         filter: str | None = None,
         order: str | None = None,
     ) -> Sequence[ComputeContainer | None]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(KernelRow.session_id == session_id)
             .limit(limit)
             .offset(offset)
@@ -467,6 +471,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(KernelRow.group_id == group_id)
         if access_key is not None:
             query = query.where(KernelRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(KernelRow.user_uuid == user_id)
         if filter is not None:
             qfparser = QueryFilterParser(cls._queryfilter_fieldspec)
             query = qfparser.append_filter(query, filter)
@@ -485,7 +491,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         session_ids: Sequence[SessionId],
     ) -> Sequence[Sequence[ComputeContainer]]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             # TODO: use "owner session ID" when we implement multi-container session
             .where(KernelRow.session_id.in_(session_ids))
             .options(selectinload(KernelRow.image_row).options(selectinload(ImageRow.aliases)))
@@ -509,7 +516,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         status: KernelStatus | None = None,
     ) -> Sequence[Sequence[ComputeContainer]]:
         query_stmt = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(KernelRow.agent.in_(agent_ids))
             .options(selectinload(KernelRow.image_row).options(selectinload(ImageRow.aliases)))
         )
@@ -517,7 +525,7 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         if status is not None:
             kernel_status = (status,)
         else:
-            kernel_status = AGENT_RESOURCE_OCCUPYING_KERNEL_STATUSES
+            kernel_status = tuple(KernelStatus.current_resource_usage_statuses())
         query_stmt = query_stmt.where(KernelRow.status.in_(kernel_status))
         async with ctx.db.begin_readonly_session() as db_session:
             return await batch_multiresult_in_scalar_stream(
@@ -537,9 +545,11 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
     ) -> Sequence[ComputeContainer | None]:
         query = (
-            sa.select(KernelRow)
+            sa
+            .select(KernelRow)
             .where(
                 (KernelRow.id.in_(container_ids)),
             )
@@ -554,6 +564,8 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(KernelRow.domain_name == domain_name)
         if access_key is not None:
             query = query.where(KernelRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(KernelRow.user_uuid == user_id)
         async with ctx.db.begin_readonly_session() as conn:
             return await batch_result(
                 ctx,
@@ -565,7 +577,7 @@ class ComputeContainer(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeContainerList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
@@ -577,7 +589,7 @@ class ComputeContainerList(graphene.ObjectType):  # type: ignore[misc]
 MetricValueType = TypeVar("MetricValueType", int, float)
 
 
-class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSession(graphene.ObjectType):
     """
     Represents a main session.
     """
@@ -693,7 +705,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         if not hasattr(self, "status"):
             return None
         graph_ctx: GraphQueryContext = info.context
-        if KernelStatus[self.status] not in LIVE_STATUS:
+        if KernelStatus[self.status] != KernelStatus.RUNNING:
             if self.last_stat is None:
                 return convert_type(0)
             metric = self.last_stat.get(metric_key)
@@ -753,7 +765,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
 
         if row is None:
             raise DataTransformationFailed("Legacy compute session row is None")
-        from ai.backend.manager.models.user import UserRole
+        from ai.backend.manager.models.user.row import UserRole
 
         is_superadmin = ctx.user["role"] == UserRole.SUPERADMIN
         if is_superadmin:
@@ -825,6 +837,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | KernelStatus | None = None,
     ) -> int:
         status_list: list[KernelStatus] = []
@@ -833,7 +846,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         elif isinstance(status, str):
             status_list = [KernelStatus[s] for s in status.split(",")]
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(kernels)
             .where(kernels.c.cluster_role == DEFAULT_ROLE)
         )
@@ -843,6 +857,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(kernels.c.group_id == group_id)
         if access_key is not None:
             query = query.where(kernels.c.access_key == access_key)
+        if user_id is not None:
+            query = query.where(kernels.c.user_uuid == user_id)
         if status_list:
             query = query.where(kernels.c.status.in_(status_list))
         async with ctx.db.begin_readonly() as conn:
@@ -859,6 +875,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | KernelStatus | None = None,
         order_key: str | None = None,
         order_asc: bool = True,
@@ -877,7 +894,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where(kernels.c.cluster_role == DEFAULT_ROLE)
             .order_by(*_ordering)
@@ -890,6 +908,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(kernels.c.group_id == group_id)
         if access_key is not None:
             query = query.where(kernels.c.access_key == access_key)
+        if user_id is not None:
+            query = query.where(kernels.c.user_uuid == user_id)
         if status_list:
             query = query.where(kernels.c.status.in_(status_list))
         async with ctx.db.begin_readonly() as conn:
@@ -913,7 +933,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where(
                 (kernels.c.access_key.in_(access_keys)) & (kernels.c.cluster_role == DEFAULT_ROLE),
@@ -953,6 +974,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | KernelStatus | None = None,
     ) -> Sequence[Sequence[LegacyComputeSession]]:
         status_list: list[KernelStatus] = []
@@ -966,7 +988,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             users, users.c.uuid == kernels.c.user_uuid
         )
         query = (
-            sa.select(kernels, groups.c.name, users.c.email)
+            sa
+            .select(kernels, groups.c.name, users.c.email)
             .select_from(j)
             .where((kernels.c.cluster_role == DEFAULT_ROLE) & (kernels.c.session_id.in_(sess_ids)))
         )
@@ -974,6 +997,8 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(kernels.c.domain_name == domain_name)
         if access_key is not None:
             query = query.where(kernels.c.access_key == access_key)
+        if user_id is not None:
+            query = query.where(kernels.c.user_uuid == user_id)
         if status_list:
             query = query.where(kernels.c.status.in_(status_list))
         async with ctx.db.begin_readonly() as conn:
@@ -987,7 +1012,7 @@ class LegacyComputeSession(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class LegacyComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class LegacyComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

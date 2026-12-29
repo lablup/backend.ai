@@ -11,38 +11,37 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
-from ai.backend.common.types import ResourceSlot, SlotQuantity
+from ai.backend.common.types import ResourceSlot, SessionId, SlotQuantity
 from ai.backend.manager.data.agent.types import AgentStatus
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.errors.resource import ResourceGroupNotFound
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.resource_group import (
-    ResourceGroupOpts,
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_group.row import (
     ResourceGroupRow,
 )
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_slot import AgentResourceRow, ResourceSlotTypeRow
-from ai.backend.manager.models.session import SessionId, SessionRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.resource_slot.row import AgentResourceRow, ResourceSlotTypeRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.repositories.resource_group.db_source import ResourceGroupDBSource
+from ai.backend.manager.repositories.resource_group.db_source.db_source import ResourceGroupDBSource
 from ai.backend.testutils.db import with_tables
 
 
@@ -122,7 +121,7 @@ class TestResourceInfo:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with required tables."""
         async with with_tables(
             database_connection,
@@ -136,7 +135,6 @@ class TestResourceInfo:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
                 SessionRow,
                 AgentRow,
@@ -178,7 +176,7 @@ class TestResourceInfo:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         base_scaling_group_id: ResourceGroupID,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create a basic scaling group for testing."""
         sgroup_name = f"test-sgroup-{uuid.uuid4().hex[:8]}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -206,7 +204,7 @@ class TestResourceInfo:
         db_with_cleanup: ExtendedAsyncSAEngine,
         base_scaling_group: str,
         base_scaling_group_id: ResourceGroupID,
-    ) -> AsyncGenerator[tuple[str, list[ResourceSlot]], None]:
+    ) -> AsyncGenerator[tuple[str, list[ResourceSlot]]]:
         """Create scaling group with ALIVE, schedulable agents.
 
         Returns:
@@ -247,7 +245,7 @@ class TestResourceInfo:
         db_with_cleanup: ExtendedAsyncSAEngine,
         base_scaling_group: str,
         base_scaling_group_id: ResourceGroupID,
-    ) -> AsyncGenerator[tuple[str, ResourceSlot], None]:
+    ) -> AsyncGenerator[tuple[str, ResourceSlot]]:
         """Create scaling group with mixed agent statuses.
 
         Only ALIVE agents should be counted for capacity.
@@ -335,7 +333,7 @@ class TestResourceInfo:
         db_with_cleanup: ExtendedAsyncSAEngine,
         base_scaling_group: str,
         base_scaling_group_id: ResourceGroupID,
-    ) -> AsyncGenerator[tuple[str, ResourceSlot], None]:
+    ) -> AsyncGenerator[tuple[str, ResourceSlot]]:
         """Create scaling group with schedulable and non-schedulable agents.
 
         Only schedulable agents should be counted for capacity.
@@ -401,7 +399,7 @@ class TestResourceInfo:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain_id: DomainID,
-    ) -> AsyncGenerator[tuple[uuid.UUID, str, uuid.UUID], None]:
+    ) -> AsyncGenerator[tuple[uuid.UUID, str, uuid.UUID]]:
         """Create test domain, user, and group for kernel tests.
 
         Returns:
@@ -487,7 +485,7 @@ class TestResourceInfo:
         base_scaling_group_id: ResourceGroupID,
         test_domain_id: DomainID,
         test_user_domain_group: tuple[uuid.UUID, str, uuid.UUID],
-    ) -> AsyncGenerator[tuple[str, ResourceSlot, list[ResourceSlot]], None]:
+    ) -> AsyncGenerator[tuple[str, ResourceSlot, list[ResourceSlot]]]:
         """Create scaling group with agent and RUNNING/TERMINATING kernels.
 
         Returns:
@@ -590,7 +588,7 @@ class TestResourceInfo:
         base_scaling_group_id: ResourceGroupID,
         test_domain_id: DomainID,
         test_user_domain_group: tuple[uuid.UUID, str, uuid.UUID],
-    ) -> AsyncGenerator[tuple[str, ResourceSlot, ResourceSlot], None]:
+    ) -> AsyncGenerator[tuple[str, ResourceSlot, ResourceSlot]]:
         """Create scaling group with kernels in various statuses.
 
         Used is now sourced from agent_resources.used (not from kernel occupied_slots).

@@ -6,7 +6,7 @@ import inspect
 import queue
 import threading
 import warnings
-from collections.abc import AsyncIterator, Awaitable, Coroutine, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Coroutine, Iterator
 from contextvars import Context, ContextVar, copy_context
 from typing import (
     Any,
@@ -16,10 +16,9 @@ from typing import (
 )
 
 import aiohttp
-from multidict import CIMultiDict
 
 from .config import MIN_API_VERSION, APIConfig, get_config, parse_api_version
-from .exceptions import APIVersionWarning, BackendAPIError, BackendClientError
+from .exceptions import APIVersionWarning, BackendError
 from .types import Sentinel, sentinel
 
 __all__: tuple[str, ...] = (
@@ -36,26 +35,16 @@ from ai.backend.common.types import SSLContextType
 api_session: ContextVar[BaseSession] = ContextVar("api_session")
 
 
-async def _negotiate_api_version(
-    http_session: aiohttp.ClientSession,
-    config: APIConfig,
-) -> tuple[int, str]:
+async def _negotiate_api_version(config: APIConfig) -> tuple[int, str]:
+    from .request import Request
+
     client_version = parse_api_version(config.version)
+    if config.is_anonymous:
+        # Recent managers return the API version only to authenticated callers.
+        return client_version
     try:
-        timeout_config = aiohttp.ClientTimeout(
-            total=None,
-            connect=None,
-            sock_connect=config.connection_timeout,
-            sock_read=config.read_timeout,
-        )
-        headers = CIMultiDict([
-            ("User-Agent", config.user_agent),
-        ])
-        probe_url = (
-            config.endpoint / "func/" if config.endpoint_type == "session" else config.endpoint
-        )
-        async with http_session.get(probe_url, timeout=timeout_config, headers=headers) as resp:
-            resp.raise_for_status()
+        rqst = Request("GET", "/")
+        async with rqst.fetch() as resp:
             server_info = await resp.json()
             server_version = parse_api_version(server_info["version"])
             if server_version > client_version:
@@ -63,6 +52,7 @@ async def _negotiate_api_version(
                     "The server API version is higher than the client. "
                     "Please upgrade the client package.",
                     category=APIVersionWarning,
+                    stacklevel=2,
                 )
             if server_version < MIN_API_VERSION:
                 warnings.warn(
@@ -71,9 +61,10 @@ async def _negotiate_api_version(
                     " the server or downgrade/reinstall the client SDK with the same"
                     " major.minor release of the server.",
                     category=APIVersionWarning,
+                    stacklevel=2,
                 )
             return min(server_version, client_version)
-    except (TimeoutError, aiohttp.ClientError):
+    except (TimeoutError, aiohttp.ClientError, BackendError):
         # fallback to the configured API version
         return client_version
 
@@ -99,14 +90,14 @@ async def _close_aiohttp_session(session: aiohttp.ClientSession) -> None:
                 orig_lost = proto.connection_lost
                 orig_eof_received = proto.eof_received
 
-                def connection_lost(exc: Exception | None) -> None:
+                def connection_lost(exc: Exception | None, orig_lost: Any = orig_lost) -> None:
                     orig_lost(exc)
                     nonlocal transports
                     transports -= 1
                     if transports == 0:
                         all_is_lost.set()
 
-                def eof_received() -> None:
+                def eof_received(orig_eof_received: Any = orig_eof_received) -> None:
                     try:
                         orig_eof_received()
                     except AttributeError:
@@ -293,7 +284,7 @@ class BaseSession(metaclass=abc.ABCMeta):
         proxy_mode: bool = False,
     ) -> None:
         self._closed = False
-        self._config = config if config else get_config()
+        self._config = config or get_config()
         self._proxy_mode = proxy_mode
         self.api_version = parse_api_version(self._config.version)
 
@@ -378,14 +369,14 @@ class BaseSession(metaclass=abc.ABCMeta):
         return self._proxy_mode
 
     @abc.abstractmethod
-    def open(self) -> None | Awaitable[None]:
+    def open(self) -> Awaitable[None] | None:
         """
         Initializes the session and perform version negotiation.
         """
         raise NotImplementedError
 
     @abc.abstractmethod
-    def close(self) -> None | Awaitable[None]:
+    def close(self) -> Awaitable[None] | None:
         """
         Terminates the session and releases underlying resources.
         """
@@ -450,9 +441,7 @@ class Session(BaseSession):
     def open(self) -> None:
         self._context_token = api_session.set(self)
         if not self._proxy_mode:
-            self.api_version = self.worker_thread.execute(
-                _negotiate_api_version(self.aiohttp_session, self.config)
-            )
+            self.api_version = self.worker_thread.execute(_negotiate_api_version(self.config))
 
     @override
     def close(self) -> None:
@@ -484,14 +473,6 @@ class Session(BaseSession):
         if self.closed:
             raise RuntimeError("Cannot reuse closed session")
         self.open()
-        if self.config.announcement_handler:
-            try:
-                payload = self.Manager.get_announcement()
-                if payload["enabled"]:
-                    self.config.announcement_handler(payload["message"])
-            except (BackendClientError, BackendAPIError):
-                # The server may be an old one without announcement API.
-                pass
         return self
 
     @override
@@ -539,7 +520,7 @@ class AsyncSession(BaseSession):
     async def _aopen(self) -> None:
         self._context_token = api_session.set(self)
         if not self._proxy_mode:
-            self.api_version = await _negotiate_api_version(self.aiohttp_session, self.config)
+            self.api_version = await _negotiate_api_version(self.config)
 
     @override
     def open(self) -> Awaitable[None]:
@@ -562,14 +543,6 @@ class AsyncSession(BaseSession):
         if self.closed:
             raise RuntimeError("Cannot reuse closed session")
         await self.open()
-        if self.config.announcement_handler:
-            try:
-                payload = await self.Manager.get_announcement()
-                if payload["enabled"]:
-                    self.config.announcement_handler(payload["message"])
-            except (BackendClientError, BackendAPIError):
-                # The server may be an old one without announcement API.
-                pass
         return self
 
     @override
@@ -580,7 +553,7 @@ class AsyncSession(BaseSession):
 
 # TODO: Remove this after refactoring session management with contextvars
 @actxmgr
-async def set_api_context(session: BaseSession) -> AsyncIterator[None]:
+async def set_api_context(session: BaseSession) -> AsyncGenerator[None]:
     token = api_session.set(session)
     try:
         yield

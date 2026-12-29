@@ -14,18 +14,19 @@ from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.v2.user.response import UserNode
 from ai.backend.common.dto.manager.v2.user.types import UserFairShareScope, UserUsageScope
 from ai.backend.common.exception import InvalidAPIParameters
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_federation_type,
     gql_field,
     gql_pydantic_input,
+    gql_resolver,
 )
-from ai.backend.manager.api.gql.fair_share.types import UserFairShareGQL
+from ai.backend.manager.api.gql.fair_share.types.user import UserFairShareGQL
 from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin, PydanticNodeMixin
-from ai.backend.manager.api.gql.resource_usage.types import (
+from ai.backend.manager.api.gql.resource_usage.types.user_usage import (
     UserUsageBucketConnection,
     UserUsageBucketFilter,
     UserUsageBucketOrderBy,
@@ -52,6 +53,11 @@ if TYPE_CHECKING:
         ResourceGroupConnection,
         ResourceGroupFilterGQL,
         ResourceGroupOrderByGQL,
+    )
+    from ai.backend.manager.api.gql.vfolder_auto_mount.types import (
+        VFolderAutoMountConnectionGQL,
+        VFolderAutoMountFilterGQL,
+        VFolderAutoMountOrderByGQL,
     )
 
 
@@ -104,7 +110,7 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
     id: NodeID[str] = gql_field(description="Unique identifier for the user (UUID).")
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the user.",
         ),
     )
@@ -123,9 +129,9 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
     )
     timestamps: EntityTimestampsGQL = gql_field(description="Creation and modification timestamps.")
 
-    @gql_field(
+    @gql_resolver(
         description="Fair share record for this user in the specified resource group and project. Returns the scheduling priority configuration for this user. Always returns an object, even if no explicit configuration exists (in which case default values are used)."
-    )  # type: ignore[misc]
+    )
     async def fair_share(
         self,
         info: Info,
@@ -146,9 +152,9 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
 
         return UserFairShareGQL.from_pydantic(payload.item)
 
-    @gql_field(
+    @gql_resolver(
         description="Usage buckets for this user, filtered by resource group and project. Returns aggregated resource usage statistics over time."
-    )  # type: ignore[misc]
+    )
     async def usage_buckets(
         self,
         info: Info,
@@ -165,7 +171,7 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
         from strawberry.relay import PageInfo
 
         from ai.backend.manager.api.gql.base import encode_cursor
-        from ai.backend.manager.api.gql.resource_usage.types import (
+        from ai.backend.manager.api.gql.resource_usage.types.user_usage import (
             UserUsageBucketEdge,
             UserUsageBucketGQL,
         )
@@ -201,7 +207,7 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
             count=payload.total_count,
         )
 
-    @gql_field(description="The domain this user belongs to.")  # type: ignore[misc]
+    @gql_resolver(description="The domain this user belongs to.")
     async def domain(
         self,
         info: Info,
@@ -214,12 +220,17 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
     ):
         if self.organization.domain_name is None:
             return None
-        domain: DomainV2GQL | None = await info.context.data_loaders.domain_loader.load(
+        domain_id = await info.context.data_loaders.domain_id_by_name_loader.load(
             self.organization.domain_name
+        )
+        if domain_id is None:
+            return None
+        domain: DomainV2GQL | None = await info.context.data_loaders.domain_by_id_loader.load(
+            domain_id
         )
         return domain
 
-    @gql_field(description="Projects this user is a member of.")  # type: ignore[misc]
+    @gql_resolver(description="Projects this user is a member of.")
     async def projects(
         self,
         info: Info,
@@ -284,12 +295,12 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
             count=payload.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Resource groups this user may schedule on.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_groups(
         self,
         info: Info[StrawberryGQLContext],
@@ -358,9 +369,72 @@ class UserV2GQL(PydanticNodeMixin[UserNode]):
             count=payload.total_count,
         )
 
+    @gql_added_resolver(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "VFolders auto-mounted into every session this user creates. Those of the "
+                "user's personal project are not included."
+            ),
+        )
+    )
+    async def vfolder_auto_mounts(
+        self,
+        info: Info[StrawberryGQLContext],
+        filter: Annotated[
+            VFolderAutoMountFilterGQL,
+            strawberry.lazy("ai.backend.manager.api.gql.vfolder_auto_mount.types"),
+        ]
+        | None = None,
+        order_by: list[
+            Annotated[
+                VFolderAutoMountOrderByGQL,
+                strawberry.lazy("ai.backend.manager.api.gql.vfolder_auto_mount.types"),
+            ]
+        ]
+        | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        first: int | None = None,
+        last: int | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> (
+        Annotated[
+            VFolderAutoMountConnectionGQL,
+            strawberry.lazy("ai.backend.manager.api.gql.vfolder_auto_mount.types"),
+        ]
+        | None
+    ):
+        from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
+        from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
+            ScopedSearchVFolderAutoMountsInput,
+        )
+        from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import (
+            VFolderAutoMountScope,
+        )
+        from ai.backend.manager.api.gql.vfolder_auto_mount.resolver import (
+            build_vfolder_auto_mount_connection,
+        )
+
+        payload = await info.context.adapters.vfolder_auto_mount.scoped_search(
+            ScopedSearchVFolderAutoMountsInput(
+                scope=VFolderAutoMountScope(user=[UUIDScope(value=UUID(str(self.id)))]),
+                filter=filter.to_pydantic() if filter else None,
+                order=[o.to_pydantic() for o in order_by] if order_by else None,
+                first=first,
+                after=after,
+                last=last,
+                before=before,
+                limit=limit,
+                offset=offset,
+            )
+        )
+        return build_vfolder_auto_mount_connection(payload)
+
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],

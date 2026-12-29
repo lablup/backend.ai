@@ -10,7 +10,7 @@ override it.
 Scope:
 
   * option-level fields: ``priority``, ``job_priority``, ``is_preemptible``,
-    ``cluster_mode``, ``timeouts``,
+    ``cluster_mode``, ``timeouts``, ``interpolation``,
     ``scheduling_target.agent_selection_policy``
   * per-group ``execution_spec`` fields: ``image_id``, ``resources``,
     ``resource_opts``, ``environ``, ``mounts``, ``startup_command``,
@@ -21,6 +21,7 @@ Merge semantics (unchanged from prior split):
   * scalar draft value wins when not ``None``
   * collection draft value wins when not empty
   * RG default fills only the "draft did not set" slots
+  * ``bootstrap_script`` takes the owner's default bootstrap script before the RG default
 
 Runs before :class:`.expand_kernel_groups_rule.ExpandKernelGroupsRule`
 so downstream expansion and finalize see fully-resolved options.
@@ -89,12 +90,39 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                     if opts.handler_options is not None
                     else rg_defaults.handler_options
                 ),
+                "interpolation": (
+                    opts.interpolation
+                    if opts.interpolation is not None
+                    else rg_defaults.interpolation
+                ),
                 "scheduling_target": new_sched,
             }
         )
 
+        user_script = context.user.default_bootstrap_script
+        if user_script is not None and new_options.kernel_groups is not None:
+            new_options = new_options.model_copy(
+                update={
+                    "kernel_groups": tuple(
+                        group.model_copy(
+                            update={
+                                "execution_spec": group.execution_spec.model_copy(
+                                    update={"bootstrap_script": user_script}
+                                )
+                            }
+                        )
+                        if group.execution_spec.bootstrap_script is None
+                        else group
+                        for group in new_options.kernel_groups
+                    )
+                }
+            )
+
         # Per-group execution-spec fill — only when RG carries a baseline.
-        if rg_defaults.default_kernel_execution_spec is not None and opts.kernel_groups is not None:
+        if (
+            rg_defaults.default_kernel_execution_spec is not None
+            and new_options.kernel_groups is not None
+        ):
             rg_exec = rg_defaults.default_kernel_execution_spec
             merged_groups = tuple(
                 group.model_copy(
@@ -102,7 +130,7 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                         "execution_spec": self._merge_execution_spec(group.execution_spec, rg_exec),
                     }
                 )
-                for group in opts.kernel_groups
+                for group in new_options.kernel_groups
             )
             new_options = new_options.model_copy(update={"kernel_groups": merged_groups})
 
@@ -124,8 +152,7 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                         ),
                         "resources": (
                             draft_exec.resource_input.resources
-                            if draft_exec.resource_input.resources
-                            else tuple(rg_exec.resource_input.resources)
+                            or tuple(rg_exec.resource_input.resources)
                         ),
                         "resource_opts": (
                             draft_exec.resource_input.resource_opts
@@ -134,8 +161,8 @@ class MergeResourceGroupDefaultsRule(ResourceSpecDraftRule):
                         ),
                     }
                 ),
-                "environ": (draft_exec.environ if draft_exec.environ else dict(rg_exec.environ)),
-                "mounts": (draft_exec.mounts if draft_exec.mounts else tuple(rg_exec.mounts)),
+                "environ": (draft_exec.environ or dict(rg_exec.environ)),
+                "mounts": (draft_exec.mounts or tuple(rg_exec.mounts)),
                 "startup_command": (
                     draft_exec.startup_command
                     if draft_exec.startup_command is not None

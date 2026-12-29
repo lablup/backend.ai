@@ -48,7 +48,7 @@ class _Fixture:
 @pytest.fixture
 async def db(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(database_connection, _TABLES):
         yield database_connection
 
@@ -97,7 +97,8 @@ async def _read_edge(
         )
         lent = (
             await session.execute(
-                sa.select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
+                sa
+                .select(EntityMembershipCapRow.permission, EntityMembershipCapRow.all_fields)
                 .where(EntityMembershipCapRow.membership_id == membership_id)
                 .order_by(EntityMembershipCapRow.permission)
             )

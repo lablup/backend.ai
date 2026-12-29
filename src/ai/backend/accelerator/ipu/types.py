@@ -1,3 +1,5 @@
+from typing import Any
+
 from ai.backend.agent.resources import AbstractComputeDevice
 from ai.backend.common.types import DeviceId
 
@@ -7,7 +9,9 @@ class IPUDevice(AbstractComputeDevice):
     serial: DeviceId
     ip: str
 
-    def __init__(self, model_name: str, serial: DeviceId, ip: str, *args, **kwargs) -> None:
+    def __init__(
+        self, model_name: str, serial: DeviceId, ip: str, *args: Any, **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.model_name = model_name
         self.serial = serial

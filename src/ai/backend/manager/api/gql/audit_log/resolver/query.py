@@ -7,14 +7,14 @@ from ai.backend.common.dto.manager.v2.audit_log.request import (
     AdminSearchAuditLogsInput,
     ScopedSearchAuditLogsInput,
 )
-from ai.backend.manager.api.gql.audit_log.types import (
-    AuditLogFilterGQL,
-    AuditLogOrderByGQL,
-    AuditLogScopeGQL,
+from ai.backend.manager.api.gql.audit_log.types.filter import AuditLogFilterGQL
+from ai.backend.manager.api.gql.audit_log.types.node import (
     AuditLogV2ConnectionGQL,
     AuditLogV2EdgeGQL,
     AuditLogV2GQL,
 )
+from ai.backend.manager.api.gql.audit_log.types.order import AuditLogOrderByGQL
+from ai.backend.manager.api.gql.audit_log.types.scope import AuditLogScopeGQL
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -29,7 +29,7 @@ from ai.backend.manager.api.gql.utils import check_admin_only
         added_version="26.3.0",
         description="Query audit logs with pagination and filtering. (admin only)",
     )
-)  # type: ignore[misc]
+)
 async def admin_audit_logs_v2(
     info: Info[StrawberryGQLContext],
     filter: AuditLogFilterGQL | None = None,
@@ -76,7 +76,7 @@ async def admin_audit_logs_v2(
             "All scope items are OR'd; raises an error if every field is empty."
         ),
     )
-)  # type: ignore[misc]
+)
 async def scoped_audit_logs_v2(
     info: Info[StrawberryGQLContext],
     scope: AuditLogScopeGQL,

@@ -1,0 +1,42 @@
+name: ci-typecheck
+
+# ty over the whole tree, with `[tool.ty]` of `pyproject.toml`. Called by `ci.yml`.
+
+on:
+  workflow_call:
+    inputs:
+      annotate:
+        description: Print the diagnostics as GitHub annotations on the pull request (off for a fork)
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check out the revision
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
+        lfs: false
+    - name: Set up the venv
+      id: venv
+      uses: ./.github/actions/python-venv
+    - name: Install ty
+      run: uv pip install --system --group pyproject.toml:typecheck
+    - name: Typecheck
+      env:
+        ANNOTATE: ${{ inputs.annotate }}
+        VENV: ${{ steps.venv.outputs.venv }}
+      run: |
+        if [ "$ANNOTATE" == "true" ]; then
+          FORMAT=github
+        else
+          echo "(skipping annotations for fork pull request)"
+          FORMAT=concise
+        fi
+        ty check --python "$VENV" --output-format "$FORMAT"

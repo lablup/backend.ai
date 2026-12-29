@@ -1,11 +1,7 @@
 """Service-related errors for App Proxy.
 
-Every BackendAIError subclass MUST also inherit from a concrete
-``aiohttp.web.HTTP*`` class so that the resulting HTTP status code is
-well-defined. ``web.HTTPError.status_code`` defaults to ``-1``, which
-aiohttp falls back to ``200 OK`` for — meaning errors that miss the
-HTTP base class get returned to clients with a 200 status and an
-error body, which is impossible to handle correctly.
+Every BackendAIError subclass MUST also inherit a concrete ``aiohttp.web.HTTP*`` class:
+one without it answers with 500 instead of the status it means.
 """
 
 from __future__ import annotations
@@ -35,6 +31,36 @@ class WorkerNotAvailable(BackendAIError, web.HTTPServiceUnavailable):
             domain=ErrorDomain.AGENT,
             operation=ErrorOperation.ACCESS,
             error_detail=ErrorDetail.NOT_FOUND,
+        )
+
+
+class WorkerNotFound(BackendAIError, web.HTTPNotFound):
+    """Raised when service discovery holds no worker of an authority."""
+
+    error_type = "https://api.backend.ai/probs/appproxy/worker-not-found"
+    error_title = "Worker not found."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.APPPROXY,
+            operation=ErrorOperation.READ,
+            error_detail=ErrorDetail.NOT_FOUND,
+        )
+
+
+class WorkerFrontendLabelsInvalid(BackendAIError, web.HTTPInternalServerError):
+    """Raised when a worker registers frontend labels that do not parse."""
+
+    error_type = "https://api.backend.ai/probs/appproxy/worker-frontend-labels-invalid"
+    error_title = "Worker registered invalid frontend labels."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.APPPROXY,
+            operation=ErrorOperation.READ,
+            error_detail=ErrorDetail.INVALID_DATA_FORMAT,
         )
 
 

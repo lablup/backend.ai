@@ -11,7 +11,7 @@ from ai.backend.common.data.entity.deployment_revision import DeploymentRevision
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.schema.deployment import TargetGroupSpec
 from ai.backend.manager.data.deployment.types import ReplicaGroupData
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group_history.creators import (
     ReplicaGroupHistoryCreator,
 )
@@ -118,6 +118,11 @@ class ReplicaGroupScalingReconcileApply:
 @dataclass
 class ReplicaGroupLifecycleReconcileApply:
     """One lifecycle-reconcile tick's writes: each group's next desired counts + lifecycle
-    transition + history (no route create/drain — the scaling reconcile fills routes)."""
+    transition + history (no route create/drain — the scaling reconcile fills routes).
+
+    ``terminal_group_ids`` names the groups this tick transitions to a terminal
+    lifecycle; their session groups take that moment as the retention boundary.
+    """
 
     transitions: Sequence[ReplicaGroupReconcileTransition] = field(default_factory=list)
+    terminal_group_ids: Sequence[ReplicaGroupID] = field(default_factory=list)

@@ -24,7 +24,7 @@ else:
 if hasattr(asyncio, "all_tasks"):  # Python 3.7+
     all_tasks = asyncio.all_tasks
 else:
-    all_tasks = asyncio.Task.all_tasks  # type: ignore
+    all_tasks = asyncio.all_tasks
 
 
 def _cancel_all_tasks(loop: asyncio.AbstractEventLoop) -> None:
@@ -65,7 +65,7 @@ def _asyncio_run(coro: Any, *, debug: bool = False) -> Any:
 if hasattr(asyncio, "run"):  # Python 3.7+
     asyncio_run = asyncio.run
 else:
-    asyncio_run = _asyncio_run  # type: ignore[assignment]
+    asyncio_run = _asyncio_run
 
 
 def asyncio_run_forever(server_context: Any, *, debug: bool = False) -> Any:

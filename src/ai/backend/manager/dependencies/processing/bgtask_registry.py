@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -53,7 +53,7 @@ class BgtaskRegistryDependency(
     @override
     async def provide(
         self, setup_input: BgtaskRegistryInput
-    ) -> AsyncIterator[BackgroundTaskHandlerRegistry]:
+    ) -> AsyncGenerator[BackgroundTaskHandlerRegistry]:
         registry = BackgroundTaskHandlerRegistry()
         registry.register(RescanImagesHandler(setup_input.container_registry_service))
         registry.register(PurgeImagesHandler(setup_input.image_service))

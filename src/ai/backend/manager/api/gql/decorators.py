@@ -13,6 +13,8 @@ Decorator roles:
     gql_pydantic_interface — Interface types backed by a v2 Pydantic DTO.
     gql_field              — Fields introduced with the parent type (no separate version).
     gql_added_field        — Fields added after the parent type (own version via meta).
+    gql_resolver           — Resolver form of gql_field.
+    gql_added_resolver     — Resolver form of gql_added_field.
     gql_root_field         — Root query fields (always have their own version via meta).
     gql_enum               — Enum types with version metadata.
     gql_mutation           — Mutation resolvers with version metadata.
@@ -40,6 +42,7 @@ from strawberry.types.field import field as strawberry_field
 
 from ai.backend.common.meta import BackendAIGQLMeta
 from ai.backend.manager.api.gql.pydantic_compat import (
+    MissingKeepingFromPydantic,
     PydanticInputMixin,
     PydanticNodeMixin,
 )
@@ -64,6 +67,7 @@ __all__ = (
 T = TypeVar("T", bound="PydanticNodeMixin[Any]")
 T_conn = TypeVar("T_conn", bound="Connection[Any] | Edge[Any]")
 T_input = TypeVar("T_input", bound="PydanticInputMixin[Any]")
+_ResolverFn = TypeVar("_ResolverFn", bound=Callable[..., Any])
 
 
 def _build_description(meta: BackendAIGQLMeta) -> str:
@@ -92,7 +96,7 @@ def gql_node_type(
     Use for types that inherit PydanticNodeMixin and implement the Relay Node interface.
     For non-node output types backed by a Pydantic DTO, use gql_pydantic_type instead.
     """
-    return strawberry.type(
+    return strawberry.type(  # ty: ignore[invalid-explicit-return]
         name=name,
         description=_build_description(meta),
         directives=directives,
@@ -115,12 +119,31 @@ def gql_connection_type(
     """Decorator for GQL Connection and Edge types (``Connection[T]`` / ``Edge[T]``
     subclasses). An edge is a type of its own in the schema, so it carries its own
     version the same way."""
-    return strawberry.type(
+    return strawberry.type(  # ty: ignore[invalid-explicit-return]
         name=name,
         description=_build_description(meta),
         directives=directives,
         extend=extend,
     )
+
+
+def _reject_schema_defaults(cls: type, type_name: str) -> None:
+    """Reject a schema default on a ``@oneOf`` input field.
+
+    GraphQL forbids a default there, and a default puts every key into the coerced
+    input, so the server rejects the request whatever the client sends.
+    """
+    definition = get_object_definition(cls, strict=True)
+    offenders = [
+        f"{field.python_name}={field.default_value!r}"
+        for field in definition.fields
+        if field.default_value is not strawberry.UNSET
+    ]
+    if offenders:
+        raise ValueError(
+            f"{type_name} is a @oneOf input, so every field must default to UNSET: "
+            + ", ".join(offenders)
+        )
 
 
 @dataclass_transform(
@@ -151,15 +174,25 @@ def gql_pydantic_input(
     Always declare fields explicitly in the class body.
 
     When ``one_of=True``, injects the ``@oneOf`` directive so exactly one field
-    must be provided (mirrors ``@strawberry.input(one_of=True)`` behaviour).
+    must be provided (mirrors ``@strawberry.input(one_of=True)`` behaviour), and
+    rejects a field carrying a schema default at declaration time.
     """
     if one_of:
         directives = (*directives, OneOf())
-    return strawberry.input(
+    apply_input = strawberry.input(
         name=name,
         description=_build_description(meta),
         directives=directives,
     )
+    if not one_of:
+        return apply_input  # ty: ignore[invalid-explicit-return]
+
+    def decorate(cls: type[T_input]) -> type[T_input]:
+        processed = apply_input(cls)
+        _reject_schema_defaults(processed, name or cls.__name__)
+        return processed
+
+    return decorate
 
 
 @dataclass_transform(
@@ -237,6 +270,7 @@ def gql_pydantic_type[PydanticModel: BaseModel](
             declared = declared_descriptions.get(field.python_name)
             if declared is not None:
                 field.description = declared
+        MissingKeepingFromPydantic.wrap(model, wrapped)
         return wrapped
 
     return wrap
@@ -290,23 +324,60 @@ def gql_added_field(
     )
 
 
+def gql_resolver(
+    *,
+    description: str,
+    name: str | None = None,
+    deprecation_reason: str | None = None,
+) -> Callable[[_ResolverFn], _ResolverFn]:
+    """Resolver form of ``gql_field``."""
+    return cast(  # ty: ignore[invalid-explicit-return]
+        Callable[[_ResolverFn], _ResolverFn],
+        strawberry.field(
+            description=description,
+            name=name,
+            deprecation_reason=deprecation_reason,
+        ),
+    )
+
+
+def gql_added_resolver(
+    meta: BackendAIGQLMeta,
+    *,
+    name: str | None = None,
+    deprecation_reason: str | None = None,
+) -> Callable[[_ResolverFn], _ResolverFn]:
+    """Resolver form of ``gql_added_field``."""
+    return cast(  # ty: ignore[invalid-explicit-return]
+        Callable[[_ResolverFn], _ResolverFn],
+        strawberry.field(
+            description=_build_description(meta),
+            name=name,
+            deprecation_reason=deprecation_reason,
+        ),
+    )
+
+
 def gql_root_field(
     meta: BackendAIGQLMeta,
     *,
     name: str | None = None,
     deprecation_reason: str | None = None,
     directives: Sequence[object] = (),
-) -> Any:
+) -> Callable[[_ResolverFn], _ResolverFn]:
     """Root query/subscription field on the Query type (always has its own version).
 
     Use for top-level fields on the Query type that are independently versioned.
     ``directives`` forwards schema directives (e.g. federation ``@override``) onto the field.
     """
-    return strawberry.field(
-        description=_build_description(meta),
-        name=name,
-        deprecation_reason=deprecation_reason,
-        directives=directives,
+    return cast(  # ty: ignore[invalid-explicit-return]
+        Callable[[_ResolverFn], _ResolverFn],
+        strawberry.field(
+            description=_build_description(meta),
+            name=name,
+            deprecation_reason=deprecation_reason,
+            directives=directives,
+        ),
     )
 
 
@@ -319,7 +390,7 @@ def _apply_deprecated_values(
     ``strawberry.enum_value`` cannot be used on ``StrEnum`` members, whose values
     must be strings, so the reasons are written onto the enum definition instead.
     """
-    definition = cast(StrawberryEnumDefinition, enum_cls.__strawberry_definition__)  # type: ignore[attr-defined]
+    definition = cast(StrawberryEnumDefinition, enum_cls.__strawberry_definition__)  # ty: ignore[missing-attribute]
     known_names = {value.name for value in definition.values}
     unknown_names = set(deprecated_values) - known_names
     if unknown_names:
@@ -389,9 +460,6 @@ def gql_enum(
     return process
 
 
-_ResolverFn = TypeVar("_ResolverFn", bound=Callable[..., Any])
-
-
 def gql_mutation(
     meta: BackendAIGQLMeta,
     *,
@@ -405,7 +473,7 @@ def gql_mutation(
     rewrites the attribute into a :class:`StrawberryField`, but the
     type-checker only sees the pass-through contract.
     """
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.mutation(
             description=_build_description(meta),
@@ -422,7 +490,7 @@ def gql_subscription(
     deprecation_reason: str | None = None,
 ) -> Callable[[_ResolverFn], _ResolverFn]:
     """Subscription resolver with version metadata."""
-    return cast(
+    return cast(  # ty: ignore[invalid-explicit-return]
         Callable[[_ResolverFn], _ResolverFn],
         strawberry.subscription(
             description=_build_description(meta),

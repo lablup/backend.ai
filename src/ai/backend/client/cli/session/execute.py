@@ -130,7 +130,7 @@ def exec_loop_sync(
     """
     Old synchronous polling version of the execute loop.
     """
-    opts = opts if opts else {}
+    opts = opts or {}
     run_id = None  # use server-assigned run ID
     while True:
         result = compute_session.execute(run_id, code, mode=mode, opts=opts)
@@ -428,9 +428,9 @@ def run(
     stats: bool,
     tag: str | None,  # click_start_option
     quiet: bool,  # extra options
-    env_range: tuple[str, ...],
-    build_range: tuple[str, ...],
-    exec_range: tuple[str, ...],
+    env_range: tuple[tuple[str, Any], ...],
+    build_range: tuple[tuple[str, Any], ...],
+    exec_range: tuple[tuple[str, Any], ...],
     max_parallel: int,  # experiment support
     mount: tuple[str, ...],  # click_start_option
     scaling_group: str | None,  # click_start_option
@@ -480,9 +480,9 @@ def run(
         key: MountOption.model_validate(opts) for key, opts in raw_mount_options.items()
     }
 
-    env_ranges: dict[str, Any] = {v: r for v, r in env_range}  # type: ignore[has-type]
-    build_ranges: dict[str, Any] = {v: r for v, r in build_range}  # type: ignore[has-type]
-    exec_ranges: dict[str, Any] = {v: r for v, r in exec_range}  # type: ignore[has-type]
+    env_ranges: dict[str, Any] = {v: r for v, r in env_range}
+    build_ranges: dict[str, Any] = {v: r for v, r in build_range}
+    exec_ranges: dict[str, Any] = {v: r for v, r in exec_range}
 
     env_var_maps = [
         dict(zip(env_ranges.keys(), values, strict=True))
@@ -841,7 +841,7 @@ def run(
                 else:
                     _name = name_prefix
                 envs = dict(case[0])
-                clean_cmd = clean if clean else "*"
+                clean_cmd = clean or "*"
                 build_cmd = case[1]
                 exec_cmd = case[2]
                 t = loop.create_task(

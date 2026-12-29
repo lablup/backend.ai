@@ -88,6 +88,16 @@ class TestModelMountConfigInput:
                 "definition_path": "",
             })
 
+    def test_mount_destination_with_parent_segment_rejected(self) -> None:
+        with pytest.raises(
+            (BackendAISchemaValidationFailed, ValidationError),
+            match=r"mount_destination must not contain a '\.\.' segment",
+        ):
+            ModelMountConfigInput.model_validate({
+                "vfolder_id": str(uuid.uuid4()),
+                "mount_destination": "/models/../models",
+            })
+
 
 class TestExtraVFolderMountInput:
     """Tests for ExtraVFolderMountInput model."""
@@ -105,6 +115,23 @@ class TestExtraVFolderMountInput:
     def test_missing_vfolder_id_raises_validation_error(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
             ExtraVFolderMountInput.model_validate({})
+
+    def test_null_mount_destination_accepted(self) -> None:
+        mount = ExtraVFolderMountInput.model_validate({
+            "vfolder_id": str(uuid.uuid4()),
+            "mount_destination": None,
+        })
+        assert mount.mount_destination is None
+
+    def test_mount_destination_with_parent_segment_rejected(self) -> None:
+        with pytest.raises(
+            (BackendAISchemaValidationFailed, ValidationError),
+            match=r"mount_destination must not contain a '\.\.' segment",
+        ):
+            ExtraVFolderMountInput.model_validate({
+                "vfolder_id": str(uuid.uuid4()),
+                "mount_destination": "/home/work/../data",
+            })
 
 
 @dataclass(frozen=True)
@@ -616,7 +643,7 @@ class TestCreateAccessTokenInput:
     def test_missing_expires_at_raises_validation_error(self) -> None:
         # BA-5881: expires_at is required — there is no safe default lifetime.
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CreateAccessTokenInput(model_deployment_id=uuid.uuid4())  # type: ignore[call-arg]
+            CreateAccessTokenInput(model_deployment_id=uuid.uuid4())  # ty: ignore[missing-argument]
 
     def test_expires_at_none_raises_validation_error(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):

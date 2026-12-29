@@ -20,7 +20,7 @@ from ai.backend.common.events.event_types.bgtask.broadcast import (
 )
 from ai.backend.common.events.hub.propagators.cache import WithCachePropagator
 from ai.backend.common.events.types import EventCacheDomain, EventDomain
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_enum,
@@ -30,7 +30,7 @@ from ai.backend.manager.api.gql.decorators import (
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.errors.bgtask import InvalidBgtaskId
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @gql_enum(BackendAIGQLMeta(added_version="24.3.0", description="Type of background task event"))
@@ -73,7 +73,7 @@ class BackgroundTaskEventPayloadGQL:
             current_progress=event.current_progress,
             total_progress=event.total_progress,
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_done_event(cls, event: BgtaskDoneEvent) -> BackgroundTaskEventPayloadGQL:
@@ -83,7 +83,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.DONE,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_cancelled_event(cls, event: BgtaskCancelledEvent) -> BackgroundTaskEventPayloadGQL:
@@ -93,7 +93,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.CANCELLED,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
     @classmethod
     def from_failed_event(cls, event: BgtaskFailedEvent) -> BackgroundTaskEventPayloadGQL:
@@ -103,7 +103,7 @@ class BackgroundTaskEventPayloadGQL:
             event_type=BgtaskEventTypeDTO.FAILED,
             message=event.message or "",
         )
-        return cls.from_pydantic(dto)  # type: ignore[attr-defined, no-any-return]
+        return cls.from_pydantic(dto)  # ty: ignore[missing-attribute]
 
 
 @gql_subscription(
@@ -119,7 +119,7 @@ class BackgroundTaskEventPayloadGQL:
 async def background_task_events(
     task_id: strawberry.ID,
     info: Info[StrawberryGQLContext],
-) -> AsyncGenerator[BackgroundTaskEventPayloadGQL, None]:
+) -> AsyncGenerator[BackgroundTaskEventPayloadGQL]:
     """Subscribe to background task events for a specific task.
 
     Streams events for a background task, including:
@@ -139,7 +139,6 @@ async def background_task_events(
     try:
         task_uuid = uuid.UUID(task_id)
     except (ValueError, AttributeError) as e:
-        log.warning("Invalid task ID format: {}", task_id)
         raise InvalidBgtaskId(f"Invalid task ID format: {task_id}") from e
 
     event_hub = info.context.event_hub
@@ -173,8 +172,8 @@ async def background_task_events(
                 is_close_event = True
             else:
                 log.warning(
-                    "Unknown background task event type: {}",
-                    type(event).__name__,
+                    "unknown background task event type",
+                    event_type=type(event).__name__,
                 )
                 continue
 
@@ -183,7 +182,7 @@ async def background_task_events(
 
             # End subscription on close events
             if is_close_event:
-                log.debug("Received close event: {}", event.event_name())
+                log.trace("background task close event received", event_name=event.event_name())
                 break
 
     finally:

@@ -13,7 +13,7 @@ from ai.backend.common.types import (
     SessionId,
 )
 from ai.backend.manager.data.kernel.types import KernelStatus
-from ai.backend.manager.models.session import SessionStatus
+from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.views.sokovan.allocation import SchedulingFailure
 
 __all__ = ["ScheduleResult"]
@@ -61,6 +61,18 @@ class ScheduleResult:
     def success_count(self) -> int:
         """Get the count of successfully scheduled sessions."""
         return len(self.scheduled_session_ids)
+
+
+@dataclass(frozen=True)
+class SessionStartFailure:
+    session_id: SessionId
+    error: BaseException
+
+
+@dataclass(frozen=True)
+class SessionStartResult:
+    started_session_ids: list[SessionId]
+    failures: list[SessionStartFailure]
 
 
 # ============================================================================
@@ -132,6 +144,7 @@ class KernelTransitionInfo:
     """
 
     kernel_id: KernelId
+    session_id: SessionId
     from_status: KernelStatus
     reason: KernelLifecycleEventReason | None = None
 

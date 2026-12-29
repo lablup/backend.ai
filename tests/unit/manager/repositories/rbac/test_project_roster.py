@@ -9,40 +9,43 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
-from ai.backend.common.data.entity.domain import DomainID, DomainName
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
+from ai.backend.common.data.entity.domain import DomainEntityType, DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.role import RoleID
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.entity.user import UserEntityType, UserID
-from ai.backend.common.data.permission.types import Permission
+from ai.backend.common.data.permission.types import Permission, RoleStatus
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.project.types import ProjectType
-from ai.backend.manager.errors.resource import PersonalProjectMemberAdditionError
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.errors.resource import (
+    PersonalProjectMemberAdditionError,
+    ProjectMemberNotJoinableError,
+)
+from ai.backend.manager.errors.role import RoleNotFound
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -62,7 +65,8 @@ from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
 def _node(entity_id: uuid.UUID, scope_type: EntityType) -> sa.ScalarSelect[Any]:
     """The virtual entity node the id stands for."""
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == scope_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -87,7 +91,7 @@ class TestEnrollUsersInProject:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -104,7 +108,6 @@ class TestEnrollUsersInProject:
                 ProjectRow,
                 ContainerRegistryRow,
                 ImageRow,
-                VFolderRow,
                 EndpointRow,
                 SessionRow,
                 AgentRow,
@@ -350,6 +353,67 @@ class TestEnrollUsersInProject:
         return role_id
 
     @pytest.fixture
+    async def other_project_role(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        personal_project: ProjectID,
+    ) -> RoleID:
+        role_id = RoleID(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as session:
+            session.add(
+                RoleRow(
+                    id=role_id,
+                    name=f"other-role-{role_id.hex[:8]}",
+                    scope_type=ProjectEntityType(),
+                    scope_id=personal_project,
+                )
+            )
+            await session.commit()
+        return role_id
+
+    @pytest.fixture
+    async def domain_role(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain: DomainFixtureData,
+    ) -> RoleID:
+        role_id = RoleID(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as session:
+            await VirtualEntitySeeder().provision(
+                session, DomainEntityType(), test_domain.domain_id
+            )
+            session.add(
+                RoleRow(
+                    id=role_id,
+                    name=f"domain-role-{role_id.hex[:8]}",
+                    scope_type=DomainEntityType(),
+                    scope_id=test_domain.domain_id,
+                )
+            )
+            await session.commit()
+        return role_id
+
+    @pytest.fixture
+    async def inactive_project_role(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_project: ProjectID,
+    ) -> RoleID:
+        role_id = RoleID(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as session:
+            session.add(
+                RoleRow(
+                    id=role_id,
+                    name=f"inactive-role-{role_id.hex[:8]}",
+                    scope_type=ProjectEntityType(),
+                    scope_id=test_project,
+                    status=RoleStatus.INACTIVE,
+                )
+            )
+            await session.commit()
+        return role_id
+
+    @pytest.fixture
     def roster_repository(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -388,6 +452,69 @@ class TestEnrollUsersInProject:
                 )
             ).all()
             assert len(members) == 2
+
+    async def test_enroll_refuses_a_role_of_another_project(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        other_project_role: RoleID,
+        same_domain_user_1: UserID,
+    ) -> None:
+        """A role enrolled in another project is not granted through this project's
+        roster."""
+        with pytest.raises(RoleNotFound):
+            await roster_repository.join_members(
+                test_project, [same_domain_user_1], other_project_role
+            )
+
+        async with db_with_cleanup.begin_readonly_session() as session:
+            granted = await session.scalar(
+                sa.select(UserRoleRow).where(UserRoleRow.role_id == other_project_role)
+            )
+            assert granted is None
+
+    async def test_enroll_refuses_a_role_of_the_domain(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        domain_role: RoleID,
+        same_domain_user_1: UserID,
+    ) -> None:
+        """A role held at the domain scope, such as the domain's admin role, is not
+        granted through a project's roster."""
+        with pytest.raises(RoleNotFound):
+            await roster_repository.join_members(test_project, [same_domain_user_1], domain_role)
+
+        async with db_with_cleanup.begin_readonly_session() as session:
+            granted = await session.scalar(
+                sa.select(UserRoleRow).where(UserRoleRow.role_id == domain_role)
+            )
+            assert granted is None
+
+    async def test_enroll_refuses_an_inactive_role_of_the_project(
+        self,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        inactive_project_role: RoleID,
+        same_domain_user_1: UserID,
+    ) -> None:
+        with pytest.raises(RoleNotFound):
+            await roster_repository.join_members(
+                test_project, [same_domain_user_1], inactive_project_role
+            )
+
+    async def test_enroll_refuses_a_role_that_is_not_there(
+        self,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        same_domain_user_1: UserID,
+    ) -> None:
+        with pytest.raises(RoleNotFound):
+            await roster_repository.join_members(
+                test_project, [same_domain_user_1], RoleID(uuid.uuid4())
+            )
 
     async def test_enroll_empty_list_returns_empty(
         self,
@@ -597,6 +724,124 @@ class TestEnrollUsersInProject:
         with pytest.raises(PersonalProjectMemberAdditionError):
             await roster_repository.join_member(personal_project, same_domain_user_1)
 
+    async def _roster_place(
+        self, db: ExtendedAsyncSAEngine, project_id: ProjectID, user_id: UserID
+    ) -> tuple[uuid.UUID | None, set[Permission], set[uuid.UUID]]:
+        """The user's membership id in the project, its caps, and the project roles the
+        user holds."""
+        async with db.begin_readonly_session() as session:
+            membership_id = await session.scalar(
+                sa.select(EntityMembershipRow.id).where(
+                    EntityMembershipRow.virtual_entity_id == _node(project_id, ProjectEntityType()),
+                    EntityMembershipRow.member_entity_id == _node(user_id, UserEntityType()),
+                    EntityMembershipRow.capped.is_(True),
+                )
+            )
+            caps = (
+                await session.scalars(
+                    sa.select(EntityMembershipCapRow.permission).where(
+                        EntityMembershipCapRow.membership_id == membership_id
+                    )
+                )
+            ).all()
+            role_ids = (
+                await session.scalars(
+                    sa
+                    .select(UserRoleRow.role_id)
+                    .join(RoleRow, RoleRow.id == UserRoleRow.role_id)
+                    .where(
+                        UserRoleRow.user_id == user_id,
+                        RoleRow.scope_type == ProjectEntityType(),
+                        RoleRow.scope_id == project_id,
+                    )
+                )
+            ).all()
+        return membership_id, set(caps), set(role_ids)
+
+    async def test_join_one_leaves_a_member_already_on_the_roster(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        test_role: RoleID,
+        same_domain_user_1: UserID,
+    ) -> None:
+        """Joining a user already on the roster keeps the membership row and its caps."""
+        await roster_repository.join_members(test_project, [same_domain_user_1], test_role)
+        before = await self._roster_place(db_with_cleanup, test_project, same_domain_user_1)
+
+        await roster_repository.join_member(test_project, same_domain_user_1)
+
+        after = await self._roster_place(db_with_cleanup, test_project, same_domain_user_1)
+        assert before[0] is not None
+        assert after == before
+
+    async def test_join_one_and_join_many_leave_the_same_rows(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        same_domain_user_1: UserID,
+        same_domain_user_2: UserID,
+    ) -> None:
+        """Both primitives leave a read-capped membership and the same project roles."""
+        await roster_repository.join_member(test_project, same_domain_user_1)
+        await roster_repository.join_members(test_project, [same_domain_user_2])
+
+        _, caps_1, roles_1 = await self._roster_place(
+            db_with_cleanup, test_project, same_domain_user_1
+        )
+        _, caps_2, roles_2 = await self._roster_place(
+            db_with_cleanup, test_project, same_domain_user_2
+        )
+        assert caps_1 == caps_2 == {Permission.READ}
+        assert roles_1 == roles_2
+
+    async def test_join_one_refuses_cross_domain_user(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        cross_domain_user: UserID,
+    ) -> None:
+        """A user of another domain is refused and not put on the roster."""
+        with pytest.raises(ProjectMemberNotJoinableError):
+            await roster_repository.join_member(test_project, cross_domain_user)
+
+        membership_id, _, _ = await self._roster_place(
+            db_with_cleanup, test_project, cross_domain_user
+        )
+        assert membership_id is None
+
+    async def test_join_one_refuses_nonexistent_user(
+        self,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+    ) -> None:
+        """A user id naming no user is refused."""
+        with pytest.raises(ProjectMemberNotJoinableError):
+            await roster_repository.join_member(test_project, UserID(uuid.uuid4()))
+
+    async def test_join_each_fails_only_the_user_who_cannot_join(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        roster_repository: RbacRosterRepository,
+        test_project: ProjectID,
+        same_domain_user_1: UserID,
+        cross_domain_user: UserID,
+    ) -> None:
+        """A refused user is reported alone; the users before and after it still join."""
+        result = await roster_repository.join_each(
+            test_project, [cross_domain_user, same_domain_user_1]
+        )
+
+        assert result.joined == [same_domain_user_1]
+        assert [f.user_id for f in result.failures] == [cross_domain_user]
+        membership_id, _, _ = await self._roster_place(
+            db_with_cleanup, test_project, same_domain_user_1
+        )
+        assert membership_id is not None
+
 
 class TestWithdrawUsersFromProject:
     """Tests for RbacRosterRepository.leave_members"""
@@ -614,7 +859,7 @@ class TestWithdrawUsersFromProject:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -630,7 +875,6 @@ class TestWithdrawUsersFromProject:
                 ProjectRow,
                 ContainerRegistryRow,
                 ImageRow,
-                VFolderRow,
                 EndpointRow,
                 SessionRow,
                 AgentRow,

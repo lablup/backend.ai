@@ -26,28 +26,33 @@ from ai.backend.common.types import (
     SessionResult,
     SessionTypes,
 )
+from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.data.session.types import SchedulingResult, SessionStatus
 from ai.backend.manager.data.user.types import UserStatus
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
 from ai.backend.manager.models.scheduling_history.creators import SessionSchedulingHistoryCreator
 from ai.backend.manager.models.scheduling_history.row import SessionSchedulingHistoryRow
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.scheduler.db_source.db_source import ScheduleDBSource
 from ai.backend.manager.repositories.scheduler.types.session import SessionHistoryToCreate
+from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.manager.secret.types import SecretValue
+from ai.backend.manager.views.sokovan.session import SessionStatusTransition
 from ai.backend.testutils.db import with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 
@@ -59,7 +64,7 @@ class TestUpdateWithHistory:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -94,7 +99,7 @@ class TestUpdateWithHistory:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain_id: DomainID,
-    ) -> AsyncGenerator[DomainFixtureData, None]:
+    ) -> AsyncGenerator[DomainFixtureData]:
         """Create test domain and return domain name."""
         domain_name = f"test-domain-{uuid.uuid4().hex[:8]}"
 
@@ -117,7 +122,7 @@ class TestUpdateWithHistory:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_scaling_group_id: ResourceGroupID,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create test scaling group and return scaling group name."""
         sg_name = f"test-sgroup-{uuid.uuid4().hex[:8]}"
 
@@ -144,7 +149,7 @@ class TestUpdateWithHistory:
     async def test_resource_policy_name(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create test resource policy and return policy name."""
         policy_name = f"test-policy-{uuid.uuid4().hex[:8]}"
 
@@ -164,7 +169,7 @@ class TestUpdateWithHistory:
     async def test_user_resource_policy_name(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create test user resource policy and return policy name."""
         policy_name = f"test-user-policy-{uuid.uuid4().hex[:8]}"
 
@@ -185,7 +190,7 @@ class TestUpdateWithHistory:
     async def test_keypair_resource_policy_name(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create test keypair resource policy and return policy name."""
         policy_name = f"test-keypair-policy-{uuid.uuid4().hex[:8]}"
 
@@ -214,7 +219,7 @@ class TestUpdateWithHistory:
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain: DomainFixtureData,
         test_user_resource_policy_name: str,
-    ) -> AsyncGenerator[uuid.UUID, None]:
+    ) -> AsyncGenerator[uuid.UUID]:
         """Create test user and return user UUID."""
         user_uuid = uuid.uuid4()
 
@@ -240,7 +245,7 @@ class TestUpdateWithHistory:
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_user_uuid: uuid.UUID,
         test_keypair_resource_policy_name: str,
-    ) -> AsyncGenerator[AccessKey, None]:
+    ) -> AsyncGenerator[AccessKey]:
         """Create test keypair and return access key."""
         access_key = AccessKey(f"AKIA{uuid.uuid4().hex[:16].upper()}")
 
@@ -266,7 +271,7 @@ class TestUpdateWithHistory:
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain: DomainFixtureData,
         test_resource_policy_name: str,
-    ) -> AsyncGenerator[uuid.UUID, None]:
+    ) -> AsyncGenerator[uuid.UUID]:
         """Create test group and return group ID."""
         group_id = uuid.uuid4()
 
@@ -296,7 +301,7 @@ class TestUpdateWithHistory:
         test_scaling_group_name: str,
         test_group_id: uuid.UUID,
         test_user_uuid: uuid.UUID,
-    ) -> AsyncGenerator[SessionId, None]:
+    ) -> AsyncGenerator[SessionId]:
         """Create test session in PREPARING status and return session ID."""
         session_id = SessionId(uuid.uuid4())
 
@@ -329,6 +334,126 @@ class TestUpdateWithHistory:
 
         yield session_id
 
+    @pytest.fixture
+    async def cancelled_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+    ) -> SessionId:
+        """The test session, cancelled by a termination request."""
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.CANCELLED)
+            )
+        return test_session_id
+
+    @pytest.fixture
+    async def deprioritizing_session_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_domain_id: DomainID,
+        test_domain: DomainFixtureData,
+        test_scaling_group_id: ResourceGroupID,
+        test_scaling_group_name: str,
+        test_group_id: uuid.UUID,
+        test_user_uuid: uuid.UUID,
+    ) -> SessionId:
+        """A session still DEPRIORITIZING, as the deprioritize handler read it."""
+        session_id = SessionId(uuid.uuid4())
+        async with db_with_cleanup.begin_session() as db_sess:
+            db_sess.add(
+                SessionRow(
+                    id=session_id,
+                    creation_id=f"creation-{uuid.uuid4().hex[:8]}",
+                    name=f"test-session-{uuid.uuid4().hex[:8]}",
+                    session_type=SessionTypes.INTERACTIVE,
+                    domain_id=test_domain_id,
+                    domain_name=test_domain.domain_name,
+                    group_id=test_group_id,
+                    user_uuid=test_user_uuid,
+                    resource_group_id=test_scaling_group_id,
+                    scaling_group_name=test_scaling_group_name,
+                    status=SessionStatus.DEPRIORITIZING,
+                    status_info="deprioritizing",
+                    result=SessionResult.UNDEFINED,
+                    cluster_mode=ClusterMode.SINGLE_NODE,
+                    cluster_size=1,
+                    vfolder_mounts={},
+                    environ={},
+                    priority=0,
+                    created_at=datetime.now(tzutc()),
+                    num_queries=0,
+                    use_host_network=False,
+                )
+            )
+        return session_id
+
+    async def test_from_statuses_leaves_a_session_that_left_them(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        cancelled_session_id: SessionId,
+        deprioritizing_session_id: SessionId,
+    ) -> None:
+        """A session cancelled after the deprioritize handler read it stays CANCELLED
+        with no history of the skipped transition; one still DEPRIORITIZING moves."""
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        updater = SessionStatusBatchUpdater(
+            session_ids=[cancelled_session_id, deprioritizing_session_id],
+            to_status=SessionStatus.PENDING,
+            status_changed_at=datetime.now(tzutc()),
+            from_statuses=frozenset({SessionStatus.DEPRIORITIZING}),
+        )
+        histories = [
+            SessionHistoryToCreate(
+                session_id=SessionID(sid),
+                creator=SessionSchedulingHistoryCreator(
+                    phase="deprioritize-sessions",
+                    result=SchedulingResult.SUCCESS,
+                    message="deprioritize-sessions success",
+                    from_status=SessionStatus.DEPRIORITIZING,
+                    to_status=SessionStatus.PENDING,
+                ),
+            )
+            for sid in (cancelled_session_id, deprioritizing_session_id)
+        ]
+
+        updated = await db_source.update_with_history(updater, histories)
+
+        assert updated == [
+            SessionStatusTransition(
+                session_id=deprioritizing_session_id,
+                from_status=SessionStatus.DEPRIORITIZING,
+                to_status=SessionStatus.PENDING,
+            )
+        ]
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            rows = await db_sess.execute(
+                sa.select(SessionRow.id, SessionRow.status).where(
+                    SessionRow.id.in_([cancelled_session_id, deprioritizing_session_id])
+                )
+            )
+            statuses: dict[SessionId, SessionStatus] = {row.id: row.status for row in rows}
+            history_owners = (
+                await db_sess.scalars(
+                    sa.select(SessionSchedulingHistoryRow.session_id).where(
+                        SessionSchedulingHistoryRow.session_id.in_([
+                            cancelled_session_id,
+                            deprioritizing_session_id,
+                        ])
+                    )
+                )
+            ).all()
+        assert statuses[cancelled_session_id] == SessionStatus.CANCELLED
+        assert statuses[deprioritizing_session_id] == SessionStatus.PENDING
+        assert list(history_owners) == [deprioritizing_session_id]
+
     async def test_update_with_history_success(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -336,7 +461,11 @@ class TestUpdateWithHistory:
     ) -> None:
         """Test update_with_history updates session and creates history record atomically."""
         # Setup
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         from_status = SessionStatus.PREPARING
         to_status = SessionStatus.PREPARED
@@ -363,10 +492,14 @@ class TestUpdateWithHistory:
         ]
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, histories)
+        updated = await db_source.update_with_history(updater, histories)
 
-        # Verify - session should be updated
-        assert updated_count == 1
+        # Verify - the status change is returned with the status the row held before
+        assert updated == [
+            SessionStatusTransition(
+                session_id=test_session_id, from_status=from_status, to_status=to_status
+            )
+        ]
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check session status
@@ -388,6 +521,34 @@ class TestUpdateWithHistory:
             assert history_record.to_status == str(to_status)
             assert history_record.message == "Preparation completed successfully"
 
+    async def test_update_with_history_same_status_returns_unchanged_transition(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+    ) -> None:
+        """A session already in the target status is returned with from_status == to_status."""
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        updater = SessionStatusBatchUpdater(
+            session_ids=[test_session_id],
+            to_status=SessionStatus.PREPARING,
+            status_changed_at=datetime.now(tzutc()),
+            reason="test-same-status",
+        )
+
+        updated = await db_source.update_with_history(updater, [])
+
+        assert updated == [
+            SessionStatusTransition(
+                session_id=test_session_id,
+                from_status=SessionStatus.PREPARING,
+                to_status=SessionStatus.PREPARING,
+            )
+        ]
+
     async def test_update_with_history_failure(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -395,7 +556,11 @@ class TestUpdateWithHistory:
     ) -> None:
         """Test update_with_history records failure status correctly."""
         # Setup
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         from_status = SessionStatus.PREPARING
         to_status = SessionStatus.ERROR
@@ -423,10 +588,10 @@ class TestUpdateWithHistory:
         ]
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, histories)
+        updated = await db_source.update_with_history(updater, histories)
 
         # Verify
-        assert updated_count == 1
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check session status
@@ -489,7 +654,11 @@ class TestUpdateWithHistory:
                 db_sess.add(session)
 
         # Setup
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         from_status = SessionStatus.PREPARING
         to_status = SessionStatus.PREPARED
@@ -518,10 +687,10 @@ class TestUpdateWithHistory:
         ]
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, histories)
+        updated = await db_source.update_with_history(updater, histories)
 
         # Verify - all sessions should be updated
-        assert updated_count == 3
+        assert len(updated) == 3
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             # Check all sessions are updated
@@ -546,7 +715,11 @@ class TestUpdateWithHistory:
     ) -> None:
         """Test update_with_history when no sessions match the condition."""
         # Setup with non-existent session ID
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
         non_existent_id = SessionId(uuid.uuid4())
 
         updater = SessionStatusBatchUpdater(
@@ -570,11 +743,10 @@ class TestUpdateWithHistory:
         ]
 
         # Execute - should not fail, but update count should be 0
-        updated_count = await db_source.update_with_history(updater, histories)
+        updated = await db_source.update_with_history(updater, histories)
 
-        # Verify - no sessions updated, but history record is still created
-        # (This matches the current behavior where history is always created)
-        assert updated_count == 0
+        # Verify - no sessions updated, so no history is recorded either
+        assert len(updated) == 0
 
     async def test_update_with_history_empty_histories(
         self,
@@ -583,7 +755,11 @@ class TestUpdateWithHistory:
     ) -> None:
         """Test update_with_history with no history to record."""
         # Setup
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         to_status = SessionStatus.PREPARED
 
@@ -597,10 +773,10 @@ class TestUpdateWithHistory:
         histories: list[SessionHistoryToCreate] = []
 
         # Execute
-        updated_count = await db_source.update_with_history(updater, histories)
+        updated = await db_source.update_with_history(updater, histories)
 
         # Verify - session should be updated, no history records
-        assert updated_count == 1
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stmt = sa.select(SessionRow).where(SessionRow.id == test_session_id)
@@ -625,7 +801,11 @@ class TestUpdateWithHistory:
         Neither ``from_status`` nor which attempt result was recorded is part
         of the merge key — only attempt-vs-skip is (see the skip test below).
         """
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         # First call - creates history record
         updater1 = SessionStatusBatchUpdater(
@@ -733,7 +913,11 @@ class TestUpdateWithHistory:
         attempt record stays the number the give-up (deprioritization)
         classification is allowed to see.
         """
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         updater = SessionStatusBatchUpdater(
             session_ids=[test_session_id],
@@ -790,7 +974,11 @@ class TestUpdateWithHistory:
         test_session_id: SessionId,
     ) -> None:
         """Test that different phase creates new record (no merge)."""
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         # First call
         updater1 = SessionStatusBatchUpdater(
@@ -851,7 +1039,11 @@ class TestUpdateWithHistory:
         test_session_id: SessionId,
     ) -> None:
         """Test that different error_code creates new record (no merge)."""
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         # First call
         updater1 = SessionStatusBatchUpdater(
@@ -911,7 +1103,11 @@ class TestUpdateWithHistory:
         test_session_id: SessionId,
     ) -> None:
         """Test that different to_status creates new record (no merge)."""
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         # First call
         updater1 = SessionStatusBatchUpdater(
@@ -1007,7 +1203,11 @@ class TestUpdateWithHistory:
                 )
                 db_sess.add(session)
 
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
 
         # First batch call - creates 3 history records
         updater1 = SessionStatusBatchUpdater(
@@ -1132,9 +1332,13 @@ class TestUpdateWithHistory:
             )
         ]
 
-        db_source = ScheduleDBSource(db_with_cleanup, ReconcileOpsProvider(db_with_cleanup))
-        updated_count = await db_source.update_with_history(updater, histories)
-        assert updated_count == 1
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        updated = await db_source.update_with_history(updater, histories)
+        assert len(updated) == 1
 
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             stmt = sa.select(SessionRow).where(SessionRow.id == session_id)

@@ -10,7 +10,6 @@ from ai.backend.common.dto.manager.v2.vfolder.request import (
     PurgeVFolderInput,
     PurgeVFolderOptions,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.vfolder_v2.types.mount_policy import (
@@ -42,9 +41,15 @@ from ai.backend.manager.api.gql.vfolder_v2.types.mutations import (
     MkdirPayloadGQL,
     MoveFileInputGQL,
     MoveFilePayloadGQL,
+    PartialBulkDeleteVFoldersInputGQL,
+    PartialBulkRestoreVFoldersInputGQL,
+    PartialBulkUpdateVFoldersInputGQL,
+    PartialBulkVFoldersPayloadGQL,
     PurgeVFolderOptionsInputGQL,
     PurgeVFolderPayloadGQL,
     RestoreVFolderPayloadGQL,
+    UpdateVFolderInputGQL,
+    UpdateVFolderPayloadGQL,
     UploadSessionInputGQL,
     UploadSessionPayloadGQL,
 )
@@ -62,6 +67,63 @@ async def create_vfolder_v2(
 ) -> CreateVFolderPayloadGQL | None:
     payload = await info.context.adapters.vfolder.create(input.to_pydantic())
     return CreateVFolderPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update a virtual folder. Only provided fields will be updated.",
+    )
+)
+async def update_vfolder_v2(
+    info: Info[StrawberryGQLContext],
+    vfolder_id: UUID,
+    input: UpdateVFolderInputGQL,
+) -> UpdateVFolderPayloadGQL:
+    payload = await info.context.adapters.vfolder.update(vfolder_id, input.to_pydantic())
+    return UpdateVFolderPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several virtual folders, answering for each one.",
+    )
+)
+async def partial_bulk_update_vfolders_v2(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateVFoldersInputGQL,
+) -> PartialBulkVFoldersPayloadGQL:
+    payload = await info.context.adapters.vfolder.partial_bulk_update(input.to_pydantic())
+    return PartialBulkVFoldersPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Soft-delete several virtual folders, answering for each one.",
+    )
+)
+async def partial_bulk_delete_vfolders_v2(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkDeleteVFoldersInputGQL,
+) -> PartialBulkVFoldersPayloadGQL:
+    payload = await info.context.adapters.vfolder.partial_bulk_delete(input.to_pydantic())
+    return PartialBulkVFoldersPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Restore several soft-deleted virtual folders, answering for each one.",
+    )
+)
+async def partial_bulk_restore_vfolders_v2(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkRestoreVFoldersInputGQL,
+) -> PartialBulkVFoldersPayloadGQL:
+    payload = await info.context.adapters.vfolder.partial_bulk_restore(input.to_pydantic())
+    return PartialBulkVFoldersPayloadGQL.from_pydantic(payload)
 
 
 @gql_mutation(
@@ -241,7 +303,8 @@ async def vfolder_create_download_session_v2(
     BackendAIGQLMeta(
         added_version="26.4.2",
         description="Soft-delete multiple virtual folders.",
-    )
+    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `partialBulkDeleteVfoldersV2`."),
 )
 async def bulk_delete_vfolders_v2(
     info: Info[StrawberryGQLContext],
@@ -301,7 +364,7 @@ async def bulk_purge_vfolders_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description=(
             "Set the mount level one user gets on a virtual folder. "
             "Requires UPDATE on the folder; a requester who reaches the folder through a "
@@ -321,7 +384,7 @@ async def set_vfolder_mount_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Take back the mount level one user was given on a virtual folder.",
     ),
     name="unsetVFolderMountPolicy",

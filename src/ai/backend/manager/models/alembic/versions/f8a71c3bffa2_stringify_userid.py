@@ -71,7 +71,8 @@ def upgrade() -> None:
 
         for num_id_int, str_id_val in user_id_map.items():
             op.execute(
-                keypairs.update()
+                keypairs
+                .update()
                 .values({"user_id": str_id_val})
                 .where(keypairs.c.user_id == str(num_id_int))
             )

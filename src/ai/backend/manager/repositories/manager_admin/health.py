@@ -12,14 +12,14 @@ from pydantic import (
 
 from ai.backend.common import msgpack
 from ai.backend.common.types import BackendAISchema
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 if TYPE_CHECKING:
     from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
     from ai.backend.manager.config.provider import ManagerConfigProvider
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__: tuple[str, ...] = (
     "RedisObjectConnectionInfo",
@@ -84,8 +84,8 @@ async def get_sqlalchemy_connection_info(db: ExtendedAsyncSAEngine) -> SQLAlchem
     return SQLAlchemyConnectionInfo(
         pool_type=type(pool).__name__,
         status_description=pool.status(),
-        num_checkedout_cxn=pool.checkedout(),  # type: ignore[attr-defined]
-        num_checkedin_cxn=pool.checkedin(),  # type: ignore[attr-defined]
+        num_checkedout_cxn=pool.checkedout(),  # ty: ignore[missing-attribute]
+        num_checkedin_cxn=pool.checkedin(),  # ty: ignore[missing-attribute]
     )
 
 

@@ -14,13 +14,11 @@ from pathlib import Path
 from typing import (
     Any,
     TypeVar,
-    cast,
     override,
 )
 from uuid import UUID
 
 import humps
-import redis
 import yaml
 from aiohttp import web, web_response
 from aiohttp.typedefs import Handler
@@ -28,17 +26,16 @@ from aiohttp.web_log import AccessLogger
 from pydantic import BaseModel, ValidationError
 
 from ai.backend.appproxy.common.types import PydanticResponse
-from ai.backend.common import redis_helper
 from ai.backend.common.exception import BackendAISchemaValidationFailed
-from ai.backend.common.types import RedisConnectionInfo
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .config import HostPortPair, PermitHashConfig
+from .defs import PERMIT_COOKIE_NAME
 from .errors import InvalidAPIParameters
 
 # FIXME: merge majority of common definitions to ai.backend.common when ready
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 _danger_words = ["password", "passwd", "secret"]
 
 
@@ -47,7 +44,7 @@ def set_handler_attr(func: Callable[..., Any], key: str, value: Any) -> None:
     if attrs is None:
         attrs = {}
     attrs[key] = value
-    func._backend_attrs = attrs  # type: ignore[attr-defined]
+    func._backend_attrs = attrs  # ty: ignore[missing-attribute]
 
 
 def get_handler_attr(request: web.Request, key: str, default: Any = None) -> Any:
@@ -84,7 +81,31 @@ def calculate_permit_hash(config: PermitHashConfig, user_id: UUID) -> str:
 
 def is_permit_valid(config: PermitHashConfig, user_id: UUID, hash: str) -> bool:
     valid_hash = calculate_permit_hash(config, user_id)
-    return valid_hash == hash
+    return hmac.compare_digest(valid_hash.encode(), hash.encode("utf-8", "surrogateescape"))
+
+
+def revoked_token_key(claims: Mapping[str, Any]) -> str:
+    """Redis key marking an inference token revoked, from its verified claims.
+
+    Without ``jti`` the claims' SHA-256 is used: the token text changes with its encoding (trailing ``=``).
+    """
+    token_id = (
+        claims.get("jti")
+        or hashlib.sha256(
+            json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
+    return f"appproxy:token:revoked:{token_id}"
+
+
+def strip_permit_cookie(cookie_header: str) -> str | None:
+    """Return the Cookie header value without the permit cookie, or None if nothing remains."""
+    kept = [
+        pair.strip()
+        for pair in cookie_header.split(";")
+        if pair.strip() and pair.partition("=")[0].strip() != PERMIT_COOKIE_NAME
+    ]
+    return "; ".join(kept) if kept else None
 
 
 _burst_last_call: float = 0.0
@@ -103,7 +124,7 @@ async def call_non_bursty(
     Execute a coroutine once upon max_bursts bursty invocations or max_idle
     milliseconds after bursts smaller than max_bursts.
     """
-    global _burst_last_call, _burst_times, _burst_counts
+    global _burst_last_call
     if inspect.iscoroutine(coro):
         # Coroutine objects may not be called before garbage-collected
         # as this function throttles the frequency of invocation.
@@ -156,8 +177,8 @@ type THandlerFuncWithParam[TParamModel: BaseModel, TAnyResponse: web.StreamRespo
 ]
 
 
-def ensure_stream_response_type[TAnyResponse: web.StreamResponse](
-    response: PydanticResponse[Any] | TAnyResponse,
+def ensure_stream_response_type(
+    response: PydanticResponse[Any] | web.StreamResponse,
 ) -> web.StreamResponse:
     json_body: Any
     match response:
@@ -177,7 +198,7 @@ def ensure_stream_response_type[TAnyResponse: web.StreamResponse](
 
 
 def pydantic_api_response_handler(
-    handler: THandlerFuncWithoutParam,  # type: ignore[type-arg]
+    handler: THandlerFuncWithoutParam,
     is_deprecated: bool = False,
 ) -> Handler:
     """
@@ -204,9 +225,9 @@ def pydantic_api_handler[TParamModel: BaseModel, TQueryModel: BaseModel](
     loads: Callable[[str], Any] | None = None,
     query_param_checker: type[TQueryModel] | None = None,
     is_deprecated: bool = False,
-) -> Callable[[THandlerFuncWithParam], Handler]:  # type: ignore[type-arg]
+) -> Callable[[THandlerFuncWithParam], Handler]:
     def wrap(
-        handler: THandlerFuncWithParam,  # type: ignore[type-arg]
+        handler: THandlerFuncWithParam,
     ) -> Handler:
         @functools.wraps(handler)
         async def wrapped(
@@ -312,46 +333,22 @@ def mime_match(base_array: str, compare: str, strict: bool = False) -> bool:
 
 
 class BackendAIAccessLogger(AccessLogger):
+    _structured_logger: StructuredLogger
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        self._structured_logger = StructuredLogger(self.logger)
 
     @override
     def log(self, request: web.BaseRequest, response: web.StreamResponse, time: float) -> None:
         if request.get("do_not_print_access_log"):
             return
-
-        if "request_id" not in request:
-            self.logger.warn("Request ID not set at request object!")
-            prepend_to_log = ""
-        else:
-            prepend_to_log = f"#{request['request_id']} "
-        if not self.logger.isEnabledFor(logging.INFO):
+        if not self.logger.isEnabledFor(logging.DEBUG):
             # Avoid formatting the log line if it will not be emitted.
             return
         try:
             fmt_info = self._format_line(request, response, time)
-
-            values = list()
-            extra: dict[str, Any] = {}
-            for key, value in fmt_info:
-                values.append(value)
-
-                if isinstance(key, str):
-                    extra[key] = value
-                else:
-                    k1, k2 = key
-                    dct = extra.get(k1, {})
-                    dct[k2] = value
-                    extra[k1] = dct
-
-            self.logger.info((prepend_to_log + self._log_format) % tuple(values), extra=extra)
+            line = self._log_format % tuple(value for _, value in fmt_info)
+            self._structured_logger.debug("{}", line, request_id=request.get("request_id"))
         except Exception:
-            self.logger.exception("Error in logging")
-
-
-async def ping_redis_connection(connection: RedisConnectionInfo) -> bool:
-    try:
-        return cast(bool, await redis_helper.execute(connection, lambda r: r.ping()))
-    except (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError) as e:
-        log.exception("ping_redis_connection(): Connecting to redis failed: {}", e)
-        raise
+            self._structured_logger.exception("failed to write the access log")

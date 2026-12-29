@@ -5,12 +5,14 @@ Request DTOs for auto-scaling rule DTO v2.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Self
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.defs import DEFAULT_PAGE_LIMIT
+from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import AutoScalingMetricSource, AutoScalingRuleOrderField, OrderDirection
@@ -20,6 +22,8 @@ __all__ = (
     "AutoScalingRuleOrder",
     "CreateAutoScalingRuleInput",
     "DeleteAutoScalingRuleInput",
+    "PartialBulkPurgeAutoScalingRulesInput",
+    "PartialBulkUpdateAutoScalingRulesInput",
     "SearchAutoScalingRulesInput",
     "UpdateAutoScalingRuleInput",
 )
@@ -44,6 +48,19 @@ class CreateAutoScalingRuleInput(BaseRequestModel):
         description="ID of Prometheus query preset (required when metric_source is PROMETHEUS)",
     )
 
+    @model_validator(mode="after")
+    def _check_replica_bounds(self) -> Self:
+        if (
+            self.min_replicas is not None
+            and self.max_replicas is not None
+            and self.min_replicas > self.max_replicas
+        ):
+            raise ValueError(
+                f"min_replicas ({self.min_replicas}) must not be greater than"
+                f" max_replicas ({self.max_replicas})."
+            )
+        return self
+
 
 class UpdateAutoScalingRuleInput(BaseRequestModel):
     """Input for updating an auto-scaling rule.
@@ -52,35 +69,35 @@ class UpdateAutoScalingRuleInput(BaseRequestModel):
     """
 
     id: UUID = Field(description="ID of the auto-scaling rule to update")
-    metric_source: AutoScalingMetricSource | None | Unset = Field(
+    metric_source: AutoScalingMetricSource | Unset | None = Field(
         default=UNSET, description="Updated metric source. Omit to leave unchanged."
     )
-    metric_name: str | None | Unset = Field(
+    metric_name: str | Unset | None = Field(
         default=UNSET, description="Updated metric name. Omit to leave unchanged."
     )
-    min_threshold: Decimal | None | Unset = Field(
+    min_threshold: Decimal | Unset | None = Field(
         default=UNSET,
         description="Updated minimum threshold. Omit to leave unchanged; null clears.",
     )
-    max_threshold: Decimal | None | Unset = Field(
+    max_threshold: Decimal | Unset | None = Field(
         default=UNSET,
         description="Updated maximum threshold. Omit to leave unchanged; null clears.",
     )
-    step_size: int | None | Unset = Field(
+    step_size: int | Unset | None = Field(
         default=UNSET, description="Updated step size. Omit to leave unchanged."
     )
-    time_window: int | None | Unset = Field(
+    time_window: int | Unset | None = Field(
         default=UNSET, description="Updated time window in seconds. Omit to leave unchanged."
     )
-    min_replicas: int | None | Unset = Field(
+    min_replicas: int | Unset | None = Field(
         default=UNSET,
         description="Updated minimum replicas. Omit to leave unchanged; null clears.",
     )
-    max_replicas: int | None | Unset = Field(
+    max_replicas: int | Unset | None = Field(
         default=UNSET,
         description="Updated maximum replicas. Omit to leave unchanged; null clears.",
     )
-    prometheus_query_preset_id: UUID | None | Unset = Field(
+    prometheus_query_preset_id: UUID | Unset | None = Field(
         default=UNSET,
         description="Updated Prometheus query preset ID. Omit to leave unchanged; null clears.",
     )
@@ -96,6 +113,20 @@ class BulkDeleteAutoScalingRulesInput(BaseRequestModel):
     """Input for bulk deleting auto-scaling rules."""
 
     ids: list[UUID] = Field(description="List of auto-scaling rule UUIDs to delete.")
+
+
+class PartialBulkUpdateAutoScalingRulesInput(BaseRequestModel):
+    """Input for updating several auto-scaling rules, each answered for separately."""
+
+    items: NonEmptyList[UpdateAutoScalingRuleInput] = Field(
+        description="The rules to update, each naming its rule by `id`."
+    )
+
+
+class PartialBulkPurgeAutoScalingRulesInput(BaseRequestModel):
+    """Input for permanently removing several auto-scaling rules, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the auto-scaling rules to purge.")
 
 
 class AutoScalingRuleFilter(BaseRequestModel):

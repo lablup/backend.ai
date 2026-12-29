@@ -12,13 +12,19 @@ from ai.backend.common.dto.manager.v2.retention_policy.request import (
     RetentionPolicyOrder,
     SearchRetentionPoliciesInput,
 )
+from ai.backend.common.dto.manager.v2.retention_policy.response import (
+    DeleteRetentionPolicyPayload,
+)
 from ai.backend.common.dto.manager.v2.retention_policy.types import RetentionPolicyOrderField
-from ai.backend.manager.api.gql.base import encode_cursor
+from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import BackendAIGQLMeta, gql_mutation, gql_root_field
 from ai.backend.manager.api.gql.retention_policy.types import (
     CreateRetentionPolicyInputGQL,
     CreateRetentionPolicyPayloadGQL,
     DeleteRetentionPolicyPayloadGQL,
+    PartialBulkPurgeRetentionPoliciesInputGQL,
+    PartialBulkRetentionPoliciesPayloadGQL,
+    PartialBulkUpdateRetentionPoliciesInputGQL,
     PurgeRetentionPolicyPayloadGQL,
     RetentionPolicyConnection,
     RetentionPolicyEdge,
@@ -37,7 +43,7 @@ from ai.backend.manager.api.gql.utils import check_admin_only
         added_version="26.8.0",
         description="Search retention policies (superadmin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_retention_policies(
     info: Info[StrawberryGQLContext],
     filter: RetentionPolicyFilterGQL | None = None,
@@ -97,7 +103,7 @@ async def admin_retention_policies(
         added_version="26.8.0",
         description="Get a single retention policy by ID (superadmin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_retention_policy(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -125,9 +131,68 @@ async def admin_create_retention_policy(
 
 @gql_mutation(
     BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update a retention policy. Only provided fields will be updated.",
+    )
+)
+async def update_retention_policy(
+    info: Info[StrawberryGQLContext],
+    input: UpdateRetentionPolicyInputGQL,
+) -> UpdateRetentionPolicyPayloadGQL:
+    payload = await info.context.adapters.retention_policy.update(input.to_pydantic())
+    return UpdateRetentionPolicyPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Purge (permanently remove) a retention policy.",
+    )
+)
+async def purge_retention_policy(
+    info: Info[StrawberryGQLContext],
+    id: UUID,
+) -> PurgeRetentionPolicyPayloadGQL:
+    payload = await info.context.adapters.retention_policy.purge(RetentionPolicyID(id))
+    return PurgeRetentionPolicyPayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(RetentionPolicyGQL, payload.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several retention policies, answering for each one.",
+    )
+)
+async def partial_bulk_update_retention_policies(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateRetentionPoliciesInputGQL,
+) -> PartialBulkRetentionPoliciesPayloadGQL:
+    payload = await info.context.adapters.retention_policy.partial_bulk_update(input.to_pydantic())
+    return PartialBulkRetentionPoliciesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Purge several retention policies, answering for each one.",
+    )
+)
+async def partial_bulk_purge_retention_policies(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeRetentionPoliciesInputGQL,
+) -> PartialBulkRetentionPoliciesPayloadGQL:
+    payload = await info.context.adapters.retention_policy.partial_bulk_purge(input.to_pydantic())
+    return PartialBulkRetentionPoliciesPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
         added_version="26.8.0",
         description="Update a retention policy (superadmin only).",
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `updateRetentionPolicy`.",
 )
 async def admin_update_retention_policy(
     info: Info[StrawberryGQLContext],
@@ -143,22 +208,26 @@ async def admin_update_retention_policy(
     BackendAIGQLMeta(
         added_version="26.8.0",
         description="Delete a retention policy (superadmin only).",
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRetentionPolicy`.",
 )
 async def admin_delete_retention_policy(
     info: Info[StrawberryGQLContext],
     id: UUID,
 ) -> DeleteRetentionPolicyPayloadGQL | None:
     check_admin_only()
-    payload = await info.context.adapters.retention_policy.delete(RetentionPolicyID(id))
-    return DeleteRetentionPolicyPayloadGQL.from_pydantic(payload)
+    payload = await info.context.adapters.retention_policy.purge(RetentionPolicyID(id))
+    return DeleteRetentionPolicyPayloadGQL.from_pydantic(
+        DeleteRetentionPolicyPayload(id=payload.id, entity_id=payload.entity_id)
+    )
 
 
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.8.0",
         description="Purge (permanently remove) a retention policy (superadmin only).",
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeRetentionPolicy`.",
 )
 async def admin_purge_retention_policy(
     info: Info[StrawberryGQLContext],
@@ -166,4 +235,6 @@ async def admin_purge_retention_policy(
 ) -> PurgeRetentionPolicyPayloadGQL | None:
     check_admin_only()
     payload = await info.context.adapters.retention_policy.purge(RetentionPolicyID(id))
-    return PurgeRetentionPolicyPayloadGQL.from_pydantic(payload)
+    return PurgeRetentionPolicyPayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(RetentionPolicyGQL, payload.entity_id)}
+    )

@@ -13,16 +13,17 @@ import jwt
 import jwt.exceptions
 from aiohttp import web
 
+from ai.backend.common.clients.valkey_client.valkey_session.client import ValkeySessionClient
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.plugin.hook import HookHandler, HookPlugin, Reject
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.models.user.queriers import AuthorizingUserQuerier
 from ai.backend.manager.repositories.auth.repository import AuthRepository
 
 from .config import OIDCHookConfig
 
-log = BraceStyleAdapter(logging.getLogger(__name__))
+log = StructuredLogger(logging.getLogger(__name__))
 
 
 class OIDCHookPlugin(HookPlugin):
@@ -52,7 +53,7 @@ class OIDCHookPlugin(HookPlugin):
 
     @override
     def get_handlers(self) -> Sequence[tuple[str, HookHandler]]:
-        return [
+        return [  # ty: ignore[invalid-explicit-return]
             ("AUTHORIZE", self.pre_auth_hook),
         ]
 
@@ -65,22 +66,28 @@ class OIDCHookPlugin(HookPlugin):
         auth_repository = cast(AuthRepository, root_app["_auth_repository"])
         secret = self._config.secret
 
-        stoken = params.get("stoken") or params.get("sToken") or request.cookies.get("sToken")
+        stoken_in_params = params.get("stoken") or params.get("sToken")
+        stoken_from_cookie = not stoken_in_params
+        stoken = request.cookies.get("sToken") if stoken_from_cookie else stoken_in_params
         if not stoken:
-            log.debug(
-                "AUTHORIZE_HOOK(openid): no sToken found in params or cookies. proceeded with normal auth steps"
-            )
+            log.debug("openid auth token not found, proceeding with normal auth")
             return None
         try:
             payload = jwt.decode(stoken, secret, algorithms=["HS256"])
             user_id = UserID(uuid.UUID(payload["user"]))
             email = payload["email"]
-        except jwt.ExpiredSignatureError:
-            raise Reject("Expired authentication token") from None
-        except (jwt.PyJWTError, KeyError, ValueError):
+        except (jwt.PyJWTError, KeyError, ValueError) as e:
+            if stoken_from_cookie:
+                # Only a client calling the manager directly sends the cookie without the token in params, and it
+                # may be left from an earlier login and come with a password login that auth_keypair leaves
+                # unhandled, so an expired or invalid cookie leaves the login to password verification.
+                log.debug("openid auth cookie unusable, proceeding with password verification")
+                return None
+            if isinstance(e, jwt.ExpiredSignatureError):
+                raise Reject("Expired authentication token") from None
             raise Reject("Invalid authentication token") from None
 
-        log.debug("AUTHORIZE_HOOK(openid): auth token {}", stoken)
+        log.debug("openid auth token decoded", user_id=user_id)
 
         user = await auth_repository.query_user_data(AuthorizingUserQuerier(user_id))
         if user is None:
@@ -89,11 +96,10 @@ class OIDCHookPlugin(HookPlugin):
             raise Reject("user is inactivated")
 
         if payload.get("force", False):
-            await auth_repository.invalidate_active_login_sessions(user_id)
-            log.info(
-                "AUTHORIZE_HOOK(openid): force-invalidated existing login sessions for {}",
-                email,
-            )
+            invalidated_tokens = await auth_repository.invalidate_active_login_sessions(user_id)
+            valkey_session = cast(ValkeySessionClient, root_app["_valkey_session"])
+            await valkey_session.delete_login_sessions(invalidated_tokens)
+            log.trace("openid login sessions force-invalidated", user_email=email)
 
-        log.info("AUTHORIZE_HOOK(openid): {} authenticated by auth token", email)
+        log.trace("openid user authenticated by auth token", user_email=email)
         return user

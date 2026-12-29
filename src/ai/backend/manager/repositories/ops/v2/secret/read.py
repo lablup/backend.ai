@@ -64,7 +64,8 @@ class SecretReadOps(V2ReadOps):
         table = target.table()
         key_column = table.c[target.key_column]
         stmt = (
-            sa.select(key_column, table.c[target.secret_column])
+            sa
+            .select(key_column, table.c[target.secret_column])
             .order_by(key_column.asc())
             .limit(limit)
         )

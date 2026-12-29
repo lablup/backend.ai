@@ -12,7 +12,7 @@ from ai.backend.common.dto.manager.v2.resource_preset.request import (
     AdminSearchResourcePresetsInput,
 )
 from ai.backend.common.types import ResourceSlot
-from ai.backend.manager.api.gql.base import encode_cursor
+from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -25,6 +25,10 @@ from .types import (
     CreateResourcePresetInputGQL,
     CreateResourcePresetPayloadGQL,
     DeleteResourcePresetPayloadGQL,
+    PartialBulkPurgeResourcePresetsInputGQL,
+    PartialBulkResourcePresetsPayloadGQL,
+    PartialBulkUpdateResourcePresetsInputGQL,
+    PurgeResourcePresetPayloadGQL,
     ResourcePresetConnection,
     ResourcePresetEdge,
     ResourcePresetFilterGQL,
@@ -42,7 +46,7 @@ from .types import (
         added_version="26.4.2",
         description="List resource presets (admin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_resource_presets_v2(
     info: Info[StrawberryGQLContext],
     filter: ResourcePresetFilterGQL | None = None,
@@ -92,7 +96,7 @@ async def admin_resource_presets_v2(
         added_version="26.4.2",
         description="Get a single resource preset by ID (admin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_resource_preset_v2(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -132,9 +136,65 @@ async def admin_create_resource_preset_v2(
 
 @gql_mutation(
     BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update a resource preset. Only provided fields will be updated.",
+    )
+)
+async def update_resource_preset_v2(
+    info: Info[StrawberryGQLContext],
+    input: UpdateResourcePresetInputGQL,
+) -> UpdateResourcePresetPayloadGQL:
+    payload = await info.context.adapters.resource_preset.update(input.to_pydantic())
+    return UpdateResourcePresetPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(added_version="26.10.0", description="Permanently delete a resource preset.")
+)
+async def purge_resource_preset_v2(
+    info: Info[StrawberryGQLContext],
+    id: UUID,
+) -> PurgeResourcePresetPayloadGQL:
+    payload = await info.context.adapters.resource_preset.purge(id)
+    return PurgeResourcePresetPayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(ResourcePresetGQL, payload.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Update several resource presets, answering for each one.",
+    )
+)
+async def partial_bulk_update_resource_presets_v2(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkUpdateResourcePresetsInputGQL,
+) -> PartialBulkResourcePresetsPayloadGQL:
+    payload = await info.context.adapters.resource_preset.partial_bulk_update(input.to_pydantic())
+    return PartialBulkResourcePresetsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Permanently delete several resource presets, answering for each one.",
+    )
+)
+async def partial_bulk_purge_resource_presets_v2(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeResourcePresetsInputGQL,
+) -> PartialBulkResourcePresetsPayloadGQL:
+    payload = await info.context.adapters.resource_preset.partial_bulk_purge(input.to_pydantic())
+    return PartialBulkResourcePresetsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
         added_version="26.4.2",
         description="Update a resource preset (admin only).",
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `updateResourcePresetV2`.",
 )
 async def admin_update_resource_preset_v2(
     info: Info[StrawberryGQLContext],
@@ -151,12 +211,13 @@ async def admin_update_resource_preset_v2(
     BackendAIGQLMeta(
         added_version="26.4.2",
         description="Delete a resource preset (admin only).",
-    )
+    ),
+    deprecation_reason="Deprecated since 26.10.0. Use `purgeResourcePresetV2`.",
 )
 async def admin_delete_resource_preset_v2(
     info: Info[StrawberryGQLContext],
     id: UUID,
 ) -> DeleteResourcePresetPayloadGQL | None:
     check_admin_only()
-    payload = await info.context.adapters.resource_preset.delete(id)
+    payload = await info.context.adapters.resource_preset.purge(id)
     return DeleteResourcePresetPayloadGQL.from_pydantic(payload)

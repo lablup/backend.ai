@@ -5,15 +5,16 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 
-from ai.backend.manager.models.minilang import ORMFieldItem
+from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.models.minilang.field_spec import ORMFieldItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.utils import agg_to_array
 
 
 @pytest.fixture
-async def virtual_grid_db(database_connection: Any) -> AsyncGenerator[tuple[Any, Any, Any], None]:
+async def virtual_grid_db(database_connection: Any) -> AsyncGenerator[tuple[Any, Any, Any]]:
     base = declarative_base()
     metadata = base.metadata
     grid = sa.Table(
@@ -119,7 +120,7 @@ async def test_select_queries(virtual_grid_db: tuple[Any, Any, Any]) -> None:
     assert test_ret == actual_ret
 
     # invalid syntax
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidAPIParameters):
         parser.append_ordering(
             sa.select(grid.c.id).select_from(grid),
             "xxx",
@@ -143,7 +144,7 @@ async def test_column_map(virtual_grid_db: tuple[Any, Any, Any]) -> None:
     assert test_ret == actual_ret
 
     # non-existent column in the column map
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidAPIParameters):
         parser.append_ordering(
             sa.select(grid.c.id).select_from(grid),
             "-data1,+data2",
@@ -157,7 +158,8 @@ async def test_aggregated_foreign_fields(virtual_grid_db: tuple[Any, Any, Any]) 
     })
 
     orig_query = (
-        sa.select(
+        sa
+        .select(
             grid.c.id,
             agg_to_array(foreign_grid.c.name).label("dogs_name"),
         )
@@ -176,7 +178,8 @@ async def test_aggregated_foreign_fields(virtual_grid_db: tuple[Any, Any, Any]) 
 async def test_orm_field_ordering(virtual_grid_db: tuple[Any, Any, Any]) -> None:
     conn, grid, foreign_grid = virtual_grid_db
     first_dog_name = (
-        sa.select(foreign_grid.c.name)
+        sa
+        .select(foreign_grid.c.name)
         .where(foreign_grid.c.user_id == grid.c.id)
         .order_by(foreign_grid.c.name)
         .limit(1)
@@ -198,3 +201,18 @@ async def test_orm_field_ordering(virtual_grid_db: tuple[Any, Any, Any]) -> None
     actual_ret = list(await conn.execute(sa_query))
     test_ret = [(1,), (2,)]
     assert test_ret == actual_ret
+
+
+@pytest.mark.parametrize(
+    "order_expr",
+    [
+        pytest.param("+", id="syntax-error"),
+        pytest.param("+xyz", id="unknown-field"),
+    ],
+)
+def test_order_parse_failure_is_an_invalid_request(order_expr: str) -> None:
+    table = sa.Table("grid", sa.MetaData(), sa.Column("id", sa.Integer))
+    parser = QueryOrderParser({"id": ("id", None)})
+
+    with pytest.raises(InvalidAPIParameters, match="Query ordering parsing error"):
+        parser.parse_order(table, order_expr)

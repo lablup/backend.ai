@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from ai.backend.common.data.entity.types import EntityData, EntityType, FieldType
-from ai.backend.manager.actions.monitors import ActionMonitors
-from ai.backend.manager.actions.types import ActionBacking, ActionGate, ActionKind
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
+from ai.backend.manager.actions.spec import ActionBacking, ActionGate, ActionKind
 from ai.backend.manager.actions.v2.validators import ActionValidators
 from ai.backend.manager.repositories.ops.repository import OpsRepository
 
@@ -29,6 +29,7 @@ class Concern(enum.StrEnum):
 
     APP_CONFIG = "app_config"
     ARTIFACT_REGISTRY = "artifact_registry"
+    AUTO_GENERATED_FILE = "auto_generated_file"
     CONTAINER_REGISTRY = "container_registry"
     DEPLOYMENT = "deployment"
     ENTITY_LABEL = "label"
@@ -50,6 +51,8 @@ class Concern(enum.StrEnum):
                 return "the domain storing the settings the frontend builds its screens from"
             case Concern.ARTIFACT_REGISTRY:
                 return "the domain pulling artifacts in from outside and storing them"
+            case Concern.AUTO_GENERATED_FILE:
+                return "the domain of the files an entity of any kind places in its sessions"
             case Concern.CONTAINER_REGISTRY:
                 return "the domain reading the images a session runs from"
             case Concern.DEPLOYMENT:

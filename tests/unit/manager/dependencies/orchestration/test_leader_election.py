@@ -50,11 +50,13 @@ class TestLeaderElectionDependency:
         dependency = LeaderElectionDependency()
         election_input = LeaderElectionInput(
             valkey_profile_target=mock_valkey_profile_target,
+            sentinel_monitors=MagicMock(),
             pidx=0,
             config_provider=mock_config_provider,
             event_producer=mock_event_producer,
             sokovan_orchestrator=mock_orchestrator,
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
             valkey_live=MagicMock(),
         )
 
@@ -93,11 +95,13 @@ class TestLeaderElectionDependency:
         dependency = LeaderElectionDependency()
         election_input = LeaderElectionInput(
             valkey_profile_target=MagicMock(),
+            sentinel_monitors=MagicMock(),
             pidx=1,
             config_provider=mock_config_provider,
             event_producer=MagicMock(),
             sokovan_orchestrator=mock_orchestrator,
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
             valkey_live=MagicMock(),
         )
 
@@ -131,11 +135,13 @@ class TestLeaderElectionDependency:
         dependency = LeaderElectionDependency()
         election_input = LeaderElectionInput(
             valkey_profile_target=MagicMock(),
+            sentinel_monitors=MagicMock(),
             pidx=0,
             config_provider=mock_config_provider,
             event_producer=MagicMock(),
             sokovan_orchestrator=mock_orchestrator,
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
             valkey_live=MagicMock(),
         )
 
@@ -151,7 +157,7 @@ class TestLeaderElectionDependency:
     @patch("ai.backend.manager.dependencies.orchestration.leader_election.EventProducerTask")
     async def test_the_agent_lost_check_runs_under_the_election(
         self,
-        _mock_event_producer_task: MagicMock,
+        mock_event_producer_task: MagicMock,
         mock_leader_cron_class: MagicMock,
         mock_election_class: MagicMock,
         mock_leader_client_class: MagicMock,
@@ -172,11 +178,13 @@ class TestLeaderElectionDependency:
         dependency = LeaderElectionDependency()
         election_input = LeaderElectionInput(
             valkey_profile_target=MagicMock(),
+            sentinel_monitors=MagicMock(),
             pidx=0,
             config_provider=mock_config_provider,
             event_producer=MagicMock(),
             sokovan_orchestrator=mock_orchestrator,
             retention_repository=MagicMock(),
+            project_repository=MagicMock(),
             valkey_live=MagicMock(),
         )
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,27 +8,66 @@ from typing import override
 
 from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.logging.types import LogLevel
-from ai.backend.manager.plugin.monitor import ManagerErrorPluginContext, ManagerStatsPluginContext
-from ai.backend.manager.sokovan.scheduler.provisioner.selectors.pool import (
-    create_agent_selector,
+from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.dependencies.agents.composer import (
+    AgentsComposer,
+    AgentsInput,
+    AgentsResources,
 )
-
-from .agents import AgentsComposer, AgentsInput, AgentsResources
-from .bootstrap import BootstrapComposer, BootstrapInput, BootstrapResources
-from .components import ComponentsComposer, ComponentsInput, ComponentsResources
-from .domain import DomainComposer, DomainInput, DomainResources
-from .infrastructure import (
+from ai.backend.manager.dependencies.bootstrap.composer import (
+    BootstrapComposer,
+    BootstrapInput,
+    BootstrapResources,
+)
+from ai.backend.manager.dependencies.components.composer import (
+    ComponentsComposer,
+    ComponentsInput,
+    ComponentsResources,
+)
+from ai.backend.manager.dependencies.domain.composer import (
+    DomainComposer,
+    DomainInput,
+    DomainResources,
+)
+from ai.backend.manager.dependencies.infrastructure.composer import (
     InfrastructureComposer,
     InfrastructureInput,
     InfrastructureResources,
 )
-from .messaging import MessagingComposer, MessagingInput, MessagingResources
-from .orchestration import OrchestrationComposer, OrchestrationInput, OrchestrationResources
-from .plugins import PluginsComposer, PluginsResources
+from ai.backend.manager.dependencies.messaging.composer import (
+    MessagingComposer,
+    MessagingInput,
+    MessagingResources,
+)
+from ai.backend.manager.dependencies.orchestration.composer import (
+    OrchestrationComposer,
+    OrchestrationInput,
+    OrchestrationResources,
+)
+from ai.backend.manager.dependencies.plugins.composer import PluginsComposer, PluginsResources
+from ai.backend.manager.dependencies.processing.composer import (
+    ProcessingComposer,
+    ProcessingInput,
+    ProcessingResources,
+)
+from ai.backend.manager.dependencies.system.composer import (
+    SystemComposer,
+    SystemInput,
+    SystemResources,
+)
+from ai.backend.manager.plugin.monitor import ManagerErrorPluginContext, ManagerStatsPluginContext
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
+    PostTransitionHookRegistry,
+)
+from ai.backend.manager.sokovan.scheduler.hooks.session_notification import (
+    SessionNotificationHook,
+)
+from ai.backend.manager.sokovan.scheduler.provisioner.selectors.pool import (
+    create_agent_selector,
+)
+
 from .plugins.base import PluginsInput
 from .plugins.monitoring import ErrorMonitorDependency, MonitoringInput, StatsMonitorDependency
-from .processing import ProcessingComposer, ProcessingInput, ProcessingResources
-from .system import SystemComposer, SystemInput, SystemResources
 from .system.prometheus_client import PrometheusClientDependency
 
 
@@ -114,7 +153,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
         self,
         stack: DependencyStack,
         setup_input: DependencyInput,
-    ) -> AsyncIterator[DependencyResources]:
+    ) -> AsyncGenerator[DependencyResources]:
         """Compose all dependencies in order using the provided stack.
 
         Args:
@@ -167,7 +206,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
         # Stage 5: Messaging (event hub, message queue, event producer, event fetcher)
         messaging = await stack.enter_composer(
             MessagingComposer(),
-            MessagingInput(config=config),
+            MessagingInput(config=config, sentinel_monitors=infrastructure.sentinel_monitors),
         )
 
         # Stage 5.5: Prometheus client (depends only on config, needed by Domain and System)
@@ -187,6 +226,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 valkey_schedule=infrastructure.valkey.schedule,
                 valkey_image=infrastructure.valkey.image,
                 prometheus_client=prometheus_client,
+                sentinel_monitors=infrastructure.sentinel_monitors,
             ),
         )
 
@@ -220,6 +260,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 db=infrastructure.db,
                 event_producer=messaging.event_producer,
                 valkey_profile_target=config.redis.to_valkey_profile_target(),
+                sentinel_monitors=infrastructure.sentinel_monitors,
                 prometheus_client=prometheus_client,
             ),
         )
@@ -227,6 +268,13 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
             bootstrap.config_provider.config.manager.agent_selection_resource_priority
         )
         agent_selector = create_agent_selector(resource_priority)
+        post_transition_hooks = PostTransitionHookRegistry()
+        post_transition_hooks.register(
+            SessionNotificationHook(
+                domain.repositories.scheduler.repository, messaging.event_producer
+            ),
+            [SessionStatus.RUNNING, SessionStatus.TERMINATED],
+        )
 
         # Stage 8: Agents (controllers, client pools, agent registry)
         agents = await stack.enter_composer(
@@ -247,6 +295,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 deployment_revision_preset_repository=domain.repositories.deployment_revision_preset.repository,
                 runtime_variant_repository=domain.repositories.runtime_variant.repository,
                 agent_selector=agent_selector,
+                post_transition_hooks=post_transition_hooks,
                 ops_provider=domain.repositories.v2_ops_provider,
             ),
         )
@@ -260,6 +309,7 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 event_producer=messaging.event_producer,
                 distributed_lock_factory=domain.distributed_lock_factory,
                 valkey_profile_target=config.redis.to_valkey_profile_target(),
+                sentinel_monitors=infrastructure.sentinel_monitors,
                 valkey_schedule=infrastructure.valkey.schedule,
                 valkey_live=infrastructure.valkey.live,
                 valkey_stat=infrastructure.valkey.stat,
@@ -272,10 +322,13 @@ class ManagerDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 fair_share_repository=domain.repositories.fair_share.repository,
                 resource_usage_repository=domain.repositories.resource_usage_history.repository,
                 retention_repository=domain.repositories.retention.repository,
+                project_repository=domain.repositories.project.repository,
+                system_session_environ_repository=domain.repositories.system_session_environ.repository,
                 agent_client_pool=agents.agent_client_pool,
                 appproxy_client_pool=agents.appproxy_client_pool,
                 network_plugin_ctx=plugins.network_plugin_ctx,
                 agent_selector=agent_selector,
+                post_transition_hooks=post_transition_hooks,
                 scheduling_controller=agents.scheduling_controller,
                 deployment_controller=agents.deployment_controller,
                 route_controller=agents.route_controller,

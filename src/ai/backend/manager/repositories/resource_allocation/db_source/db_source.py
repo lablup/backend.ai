@@ -19,7 +19,7 @@ from ai.backend.common.types import (
     SlotQuantity,
     SlotTypes,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.resource_allocation.types import (
@@ -33,14 +33,15 @@ from ai.backend.manager.errors.resource import (
     ProjectNotFound,
     ResourceGroupNotFound,
 )
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.domain import domains
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import groups
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import KeyPairResourcePolicyRow
-from ai.backend.manager.models.resource_slot import (
+from ai.backend.manager.errors.user import KeyPairNotFound
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.domain.row import domains
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import groups
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import KeyPairResourcePolicyRow
+from ai.backend.manager.models.resource_slot.row import (
     AgentResourceRow,
     ResourceAllocationRow,
     ResourceSlotTypeRow,
@@ -60,7 +61,7 @@ from ai.backend.manager.repositories.resource_slot.types import (
     subtract_quantities,
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourceAllocationDBSource:
@@ -79,7 +80,8 @@ class ResourceAllocationDBSource:
         """
         async with self._db.begin_readonly_session() as session:
             query = (
-                sa.select(
+                sa
+                .select(
                     KeyPairRow.access_key,
                     KeyPairResourcePolicyRow.total_resource_slots,
                     KeyPairResourcePolicyRow.default_for_unspecified,
@@ -94,7 +96,7 @@ class ResourceAllocationDBSource:
             result = await session.execute(query)
             row = result.first()
             if row is None:
-                raise PermissionError(f"No default keypair found for user (id: {user_id})")
+                raise KeyPairNotFound(f"No default keypair found for user (id: {user_id})")
             return KeypairContextData(
                 access_key=AccessKey(row.access_key),
                 resource_policy={
@@ -199,7 +201,8 @@ class ResourceAllocationDBSource:
                 rst, AgentResourceRow.slot_name == rst.c.slot_name
             )
             query = (
-                sa.select(
+                sa
+                .select(
                     AgentRow.id.label("agent_id"),
                     AgentResourceRow.slot_name,
                     AgentResourceRow.capacity,
@@ -247,8 +250,8 @@ class ResourceAllocationDBSource:
             total_free: list[SlotQuantity] = []
             agent_free_list: list[list[SlotQuantity]] = []
 
-            for aid in agent_capacity:
-                total_capacity = add_quantities(total_capacity, agent_capacity[aid])
+            for aid, capacity in agent_capacity.items():
+                total_capacity = add_quantities(total_capacity, capacity)
                 total_used = add_quantities(total_used, agent_used[aid])
                 total_free = add_quantities(total_free, agent_free[aid])
                 agent_free_list.append(agent_free[aid])
@@ -267,7 +270,6 @@ class ResourceAllocationDBSource:
         access_key: AccessKey,
         user_id: UUID,
         project_id: UUID,
-        domain_name: str,
         resource_policy: Mapping[str, Any],
         rg_name: str,
         known_slot_types: Mapping[SlotName, SlotTypes],
@@ -275,7 +277,13 @@ class ResourceAllocationDBSource:
         hide_agents: bool,
         is_admin: bool,
     ) -> EffectiveAllocationData:
-        """Compute effective allocation across all scopes."""
+        """Compute effective allocation across all scopes, in the project's domain."""
+        async with self._db.begin_readonly_session_read_committed() as session:
+            domain_name = await session.scalar(
+                sa.select(groups.c.domain_name).where(groups.c.id == project_id)
+            )
+        if domain_name is None:
+            raise ProjectNotFound(f"Project not found (id: {project_id})")
         keypair_usage = await self.get_keypair_usage(access_key, resource_policy, known_slot_types)
         project_usage = await self.get_project_usage(project_id, known_slot_types)
         domain_usage = await self.get_domain_usage(domain_name, known_slot_types)
@@ -334,7 +342,8 @@ class ResourceAllocationDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
             )

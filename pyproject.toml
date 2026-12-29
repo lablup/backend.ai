@@ -1,10 +1,44 @@
 [project]
-requires-python = "~=3.13.7"
+requires-python = "~=3.13.18"
 name = "backend.ai"
 dynamic = ["version"]
 
+[dependency-groups]
+lint = ["ruff==0.17.5", "flake8==7.5.0", "flake8-pyproject==1.2.4", "flake8-bai", "import-linter==2.16"]
+typecheck = ["ty==1.2.0"]
+
+[tool.uv]
+# CI pins the exact version in the `version` input of astral-sh/setup-uv.
+required-version = ">=0.13.4"
+
+[tool.uv.sources]
+flake8-bai = { path = "tools/flake8-plugins", editable = true }
+
+[tool.flake8]
+# The repository plugin's rules that are on (tools/flake8-plugins/README.md); ruff covers the rest.
+select = ["BAI001", "BAI104", "BAI401"]
+filename = ["*.py", "*.pyi"]
+# The paths pants_ignore keeps out of Pants (pants.toml) and the gitignored directories, since
+# flake8 does not read .gitignore. A directory pattern ends in /* so that it also excludes a file
+# named on the command line (the pre-commit hook).
+extend-exclude = [
+    "./.*",
+    "./*/.*",
+    "./dist/*",
+    "./docker/*",
+    "./docs/*",
+    "./plugins/*",
+    "./proposals/*",
+    "./scripts/*",
+    "./tools/pants-plugins/*",
+    "./wheelhouse/*",
+    "./venv/*",
+    "./*/venv/*",
+    "./*.egg-info/*",
+]
+
 [tool.towncrier]
-package = "ai.backend.manager"  # reference point for getting __version__
+package = "ai.backend.manager.version"  # reference point for getting __version__
 # Releases go to the per-version-branch file instead: scripts/run-towncrier.py
 # overrides this with CHANGELOG/<version>.md on every run. The value is kept
 # because towncrier picks the markdown template from this suffix, and because
@@ -13,7 +47,7 @@ filename = "CHANGELOG.md"
 directory = "changes/"
 title_format = ""  # embedded inside the template
 template = "changes/template.md"
-ignore = ["KNOWLEDGE.md"]
+ignore = ["KNOWLEDGE.md", "KNOWLEDGE.ko.md", "epics"]
 start_string = "<!-- towncrier release notes start -->\n"
 issue_format = "([#{issue}](https://github.com/lablup/backend.ai/issues/{issue}))"
 underlines = ["", "", ""]
@@ -85,31 +119,61 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff]
 line-length = 100
 src = ["src"]
+# BUILD files are formatted as Python and not linted (`lint.exclude`).
+extend-include = ["**/BUILD"]
+# The paths pants_ignore keeps out of Pants (pants.toml).
+extend-exclude = ["docs", "plugins", "proposals", "scripts", "tools/pants-plugins", "wheelhouse"]
 
 [tool.ruff.lint]
+exclude = ["**/BUILD"]
 extend-safe-fixes = ["UP030", "UP031", "UP037", "UP040", "UP046", "UP047", "PLC0415"]
 select = [
     "E",      # pycodestyle errors: PEP8 style violations
+    "PLR5501",  # collapsible-else-if: `else: if` can be `elif`
+    "PLR1730",  # if-stmt-min-max: `if` assignment can be `min`/`max`
+    "PLW0120",  # useless-else-on-loop: `else` on a loop without `break`
+    "PLW1510",  # subprocess-run-without-check: explicit `check=` for `subprocess.run`
+    "PLR1711",  # useless-return: bare `return None` at the end of a function
+    "PLC1802",  # len-test: `len(x)` as a truth test
+    "FAST",   # fastapi: FastAPI route misuse
+    "ICN",    # flake8-import-conventions: conventional import aliases
+    "YTT",    # flake8-2020: `sys.version` misuse
     "W",      # pycodestyle warnings: PEP8 style warnings
     "F",      # pyflakes: detects unused imports, undefined names, and other logical errors
     "I",      # isort: enforces consistent import ordering
     "T10",    # flake8-debugger: prevents debugger statements (pdb, breakpoint) in production code
+    "TRY400", # tryceratops: use logging.exception instead of logging.error inside except
+    "TRY401", # tryceratops: do not repeat the exception object in logging.exception
     "FA",     # flake8-future-annotations: enforces `from __future__ import annotations`
     "ISC",    # flake8-implicit-str-concat: detects implicit string concatenation bugs
     "EXE",    # flake8-executable: validates shebang and file permissions consistency
     "LOG",    # flake8-logging: enforces logging best practices (warn -> warning, etc.)
+    "TRY201", # tryceratops: use bare `raise` to re-raise
+    "TRY203", # tryceratops: remove except blocks that only re-raise
     "FLY",    # flynt: converts old-style string formatting to f-strings
     "PIE",    # flake8-pie: catches misc. code smells (duplicate class fields, unnecessary pass, etc.)
     "FURB",   # refurb: suggests modern Python idioms (Path.read_text, etc.)
     "RSE",    # flake8-raise: enforces proper raise statement usage
+    "G",      # flake8-logging-format: logging calls must not format their message eagerly
+    "PLW0127",  # self-assigning-variable
+    "PLW1641",  # eq-without-hash
+    "PLW0602",  # global-variable-not-assigned
+    "PLC0105",  # type-name-incorrect-variance
+    "PLE0604",  # invalid-all-object
+    "PLC0206",  # dict-index-missing-items
+    "PLR1722",  # sys-exit-alias
+    "N805",   # invalid-first-argument-name-for-method
+    "S112",   # try-except-continue
     "PERF",   # perflint: detects performance anti-patterns
     "SIM",    # flake8-simplify: suggests code simplification
     "RUF",    # ruff-specific: Ruff's own linting rules
     "C4",     # flake8-comprehensions: optimizes list/set/dict comprehensions
+    "PGH004", # pygrep-hooks: requires specific rule codes in noqa
     "B",      # flake8-bugbear: detects likely bugs and design issues
     "UP",     # pyupgrade: modernizes Python syntax to latest version
     "A",      # flake8-builtins: prevents shadowing Python builtins
     "RET",    # flake8-return: enforces consistent return statement usage
+    "PGH003", # pygrep-hooks: forbids blanket type: ignore without rule codes
     "T20",    # flake8-print: detects print statements (should use logging)
     "TID251", # flake8-tidy-imports: enforce banned imports (pytest.mark.asyncio)
     "TID252", # flake8-tidy-imports: prefer absolute imports over parent relative imports
@@ -120,6 +184,10 @@ select = [
     "ASYNC",  # flake8-async: async/await best practices
     "PTH",    # flake8-use-pathlib: use pathlib instead of os.path
     "ARG",    # flake8-unused-arguments: unused function arguments
+    "PT003",  # flake8-pytest-style: `scope="function"` is implied in `@pytest.fixture`
+    "PT019",  # flake8-pytest-style: a fixture without value is requested with `usefixtures`
+    "PT030",  # flake8-pytest-style: `pytest.warns()` needs `match` for a broad warning class
+    "INP001", # flake8-no-pep420: a package directory needs __init__.py
 ]
 ignore = [
     "E203",   # whitespace before ':' - conflicts with Black formatter
@@ -145,7 +213,6 @@ ignore = [
     "SIM102", # collapsible-if - nested if statements often improve readability
     "SIM105", # suppressible-exception - explicit try-except is clearer for error handling
     "SIM108", # if-else-block-instead-of-if-exp - ternary can reduce readability for complex conditions
-    "SIM110", # reimplemented-builtin - explicit loops are sometimes clearer than any()/all()
     "SIM115", # open-file-with-context-handler - some file operations need explicit close control
     "SIM117", # multiple-with-statements - nested with statements often improve readability
     "SIM118", # in-dict-keys - explicit .keys() is sometimes clearer
@@ -157,34 +224,29 @@ ignore = [
     "RUF015", # unnecessary-iterable-allocation-for-first-element - [0] is clearer than next(iter())
     "RUF022", # unsorted-dunder-all - semantic ordering may be preferred over alphabetical
     "RUF032", # decimal-from-float-literal - intentional float to Decimal conversion
-    "RUF059", # unused-unpacked-variable - _ convention not always followed
     # C4
     "C408",  # unnecessary-collection-call - dict()/tuple()/list() can be clearer than literals in some cases
     "C416",  # unnecessary-comprehension - explicit comprehension can be clearer
     "C417",  # unnecessary-map - map() is valid Python and sometimes preferred
     # B (bugbear)
     "B007",  # unused-loop-control-variable - intentional in many cases (e.g., async for chunk in stream)
-    "B010",  # set-attr-with-constant - setattr with constant needed for mypy compatibility on dynamic attributes
+    "B010",  # set-attr-with-constant - setattr with constant needed for type checker compatibility on dynamic attributes
     "B012",  # return-in-finally - intentional pattern in some response handlers
     "B017",  # assert-raises-exception - testing generic Exception is sometimes needed
-    "B023",  # function-uses-loop-variable - many false positives with for-else, nested functions
     "B024",  # abstract-base-class-without-abstract-method - intentional design pattern
     "B027",  # empty-method-without-abstract-decorator - intentional empty methods for extensibility
-    "B028",  # no-explicit-stacklevel - stacklevel can be omitted in many logging calls
     "B911",  # batched-without-explicit-strict - Python 3.13+ feature
-    # UP (pyupgrade) - defer large-scale changes for gradual adoption
-    "UP043",  # unnecessary-default-type-args - defer for review (256 violations)
     # A (builtins) - GraphQL API uses id/filter/input as standard parameter names
     "A001",  # builtin-variable-shadowing - mostly id/filter/input in GraphQL (75 violations)
     "A002",  # builtin-argument-shadowing - mostly id/filter/input in GraphQL (297 violations)
-    # ANN (annotations) - defer for gradual migration, mypy handles type checking
-    "ANN002",  # missing-type-args - *args type annotation, low practical value
-    "ANN003",  # missing-type-kwargs - **kwargs type annotation, low practical value
+    # ANN (annotations)
     "ANN401",  # dynamically-typed-expression - Any needed for GraphQL resolvers, dynamic APIs
     # ARG (unused arguments) - exceptions for common patterns
     "ARG002",  # unused-method-argument - Protocol/ABC methods may not use all arguments
     # PTH (pathlib) - defer some conversions
     # ASYNC (async best practices) - exceptions
+    "ASYNC240",  # blocking-path-method-in-async-function - mostly one-off file checks at startup
+    "ASYNC250",  # blocking-input-in-async-function - interactive CLI prompts
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -199,14 +261,44 @@ ignore = [
 "strawberry.experimental.pydantic.type" = {msg = "Use gql_pydantic_type from decorators.py."}
 "strawberry.experimental.pydantic.input" = {msg = "Use gql_pydantic_input from decorators.py."}
 "strawberry.experimental.pydantic.interface" = {msg = "Use gql_pydantic_interface from decorators.py."}
+"ai.backend.logging.BraceStyleAdapter" = {msg = "Deprecated; use ai.backend.logging.structured.StructuredLogger."}
+"ai.backend.logging.utils.BraceStyleAdapter" = {msg = "Deprecated; use ai.backend.logging.structured.StructuredLogger."}
+"ai.backend.common.logging.BraceStyleAdapter" = {msg = "Deprecated; use ai.backend.logging.structured.StructuredLogger."}
+"ai.backend.common.logging_utils.BraceStyleAdapter" = {msg = "Deprecated; use ai.backend.logging.structured.StructuredLogger."}
+"ai.backend.logging.utils.with_log_context_fields" = {msg = "Deprecated; use ai.backend.logging.structured.with_log_context."}
+"pydantic.validator" = {msg = "Pydantic v1 API; use pydantic.field_validator."}
+"pydantic.root_validator" = {msg = "Pydantic v1 API; use pydantic.model_validator."}
+"sqlalchemy.ext.declarative" = {msg = "Deprecated; use sqlalchemy.orm.declarative_base."}
+"pydantic_core.MISSING" = {msg = "Use UNSET and Unset from ai.backend.common.tristate.unset."}
+"pydantic.experimental.missing_sentinel.MISSING" = {msg = "Use UNSET and Unset from ai.backend.common.tristate.unset."}
+"typing_extensions.Sentinel" = {msg = "Use UNSET and Unset from ai.backend.common.tristate.unset."}
 
 [tool.ruff.lint.isort]
-known-first-party = ["ai.backend", "bai_scenario"]
+known-first-party = ["ai.backend", "bai_scenario", "flake8_bai"]
 known-local-folder = ["src"]
-known-third-party = ["alembic", "redis", "kubernetes"]
+known-third-party = ["alembic", "kubernetes"]
 split-on-trailing-comma = true
 
 [tool.ruff.lint.per-file-ignores]
+# INP001: directories read by path, not imported as packages
+"tests/**" = ["INP001"]
+"stubs/**" = ["INP001"]
+"src/ai/backend/appproxy/coordinator/models/alembic/versions/*.py" = ["INP001"]
+"tools/build-macros.py" = ["INP001"]
+# FURB192: `sorted()[0]` and `sorted()[-1]` kept as they are
+"src/ai/backend/agent/alloc_map.py" = ["FURB192"]
+"src/ai/backend/manager/models/alembic/versions/d3f8c74bf148_user_main_keypair.py" = ["FURB192"]
+"tests/scenario/bai_scenario/components/role_preset.py" = ["FURB192"]
+# vendored third-party code
+"src/ai/backend/kernel/vendor/**" = ["ANN002", "ANN003"]
+# unset.py defines UNSET and Unset from pydantic MISSING
+"src/ai/backend/common/tristate/unset.py" = ["TID251"]
+# released migration cannot be edited in place
+"src/ai/backend/manager/models/alembic/versions/305e3ddc20a7_update_auditlog_table.py" = ["TRY400", "TRY401"]
+# __all__ is the sum of the submodules' __all__
+"src/ai/backend/appproxy/coordinator/models/__init__.py" = ["PLE0604"]
+"src/ai/backend/account_manager/models/__init__.py" = ["PLE0604"]
+"src/ai/backend/client/__init__.py" = ["PLE0604"]
 # decorators.py wraps strawberry.type and strawberry.experimental.pydantic.type directly
 "src/ai/backend/manager/api/gql/decorators.py" = ["TID251"]
 # schema.py defines GQL schema roots (Query, Mutation, Subscription) using @strawberry.type
@@ -215,10 +307,17 @@ split-on-trailing-comma = true
 "tests/unit/manager/api/gql/test_pydantic_compat.py" = ["TID251"]
 # dataloader conftest defines a test-only probe GQL schema with raw strawberry decorators
 "tests/component/dataloader/conftest.py" = ["TID251"]
+# BraceStyleAdapter is kept for external plugins: its re-exports, its own tests, and the unmaintained account manager
+"src/ai/backend/logging/__init__.py" = ["TID251"]
+"src/ai/backend/common/logging.py" = ["TID251"]
+"src/ai/backend/common/logging_utils.py" = ["TID251"]
+"tests/unit/logging/test_adapter.py" = ["TID251"]
+"src/ai/backend/account_manager/**/*.py" = ["TID251"]
 "src/ai/backend/manager/config.py" = ["E402"]
 "src/ai/backend/manager/models/alembic/env.py" = ["E402"]
 "src/ai/backend/logging/otel.py" = ["LOG015"]  # root logger usage is intentional for OTEL initialization
 "src/ai/backend/kernel/python/sitecustomize.py" = ["UP036"]  # Python 2 compatibility is intentional for kernel environments
+"src/ai/backend/manager/models/alembic/versions/b5be363ab05c_.py" = ["RUF059"]  # a released migration cannot be edited in place
 # UP040 (type alias) exceptions - cannot use `type` statement when used as callable or base class
 "src/ai/backend/storage/volumes/netapp/netappclient.py" = ["UP040"]  # StorageID/VolumeID/QTreeID used as callables
 "src/ai/backend/manager/api/utils.py" = ["UP040"]  # LegacyBaseRequestModel used as base class
@@ -227,9 +326,19 @@ split-on-trailing-comma = true
 # PLC0415 (import-outside-toplevel) exceptions for CLI lazy loading:
 # - CLI modules are allowed to use print for user-facing output and lazy imports for startup performance
 "src/ai/backend/cli/**/*.py" = ["T20", "PLC0415"]
-"src/ai/backend/*/cli/**/*.py" = ["T20", "PLC0415"]
+"src/ai/backend/*/cli/**/*.py" = ["PLC0415"]
 "src/ai/backend/*/*/cli/**/*.py" = ["T20", "PLC0415"]
-"src/ai/backend/client/cli/**/*.py" = ["T20", "PLC0415"]
+"src/ai/backend/account_manager/cli/**/*.py" = ["T20"]
+"src/ai/backend/agent/cli/**/*.py" = ["T20"]
+"src/ai/backend/manager/cli/**/*.py" = ["T20"]
+"src/ai/backend/storage/cli/**/*.py" = ["T20"]
+"src/ai/backend/test/cli/**/*.py" = ["T20"]
+"src/ai/backend/web/cli/**/*.py" = ["T20"]
+# - Client CLI v2 does not print; the interactive chat and the legacy CLI (all but v2/) do.
+#   `*` in these globs also matches `/`.
+"src/ai/backend/client/cli/[!v]*.py" = ["T20"]
+"src/ai/backend/client/cli/vfolder.py" = ["T20"]
+"src/ai/backend/client/cli/v2/deployment/chat/*.py" = ["T20"]
 "src/ai/backend/plugin/cli.py" = ["T20", "PLC0415"]
 # - Client output module is designed for console printing and uses lazy imports for optional dependencies
 "src/ai/backend/client/output/*.py" = ["T20", "PLC0415"]
@@ -243,9 +352,9 @@ split-on-trailing-comma = true
 "src/ai/backend/manager/api/vfolder.py" = ["PLC0415"]
 # - Client func vfolder has progress printing
 "src/ai/backend/client/func/vfolder.py" = ["T20"]
-# - Alembic migrations may print progress and have standard signatures
-"src/ai/backend/*/models/alembic/**/*.py" = ["T20", "ANN", "PLC0415", "S101"]
-"src/ai/backend/*/*/models/alembic/**/*.py" = ["T20", "ANN", "PLC0415", "S101"]
+# - Alembic migrations may print progress and have standard signatures; released ones are not edited for G004
+"src/ai/backend/*/models/alembic/**/*.py" = ["T20", "ANN", "PLC0415", "S101", "G004"]
+"src/ai/backend/*/*/models/alembic/**/*.py" = ["T20", "ANN", "PLC0415", "S101", "G004"]
 # - Model modules may have circular dependencies between Row classes
 "src/ai/backend/*/models/**/*.py" = ["PLC0415"]
 "src/ai/backend/*/*/models/**/*.py" = ["PLC0415"]
@@ -284,11 +393,11 @@ split-on-trailing-comma = true
 # - Logging modules use lazy imports for optional driver dependencies (logstash, graylog, otel)
 "src/ai/backend/logging/logger.py" = ["PLC0415"]
 "src/ai/backend/logging/utils.py" = ["PLC0415"]
-# - Test files may use print for debugging, have flexible type annotations, and unused fixtures
-"tests/**/*.py" = ["T20", "ANN", "S101", "ARG", "PTH", "ASYNC"]
+# - Test files may use print for debugging and have unused fixtures
+"tests/**/*.py" = ["T20", "S101", "ARG", "PTH", "ASYNC"]
 # domain_factory imports the domains table lazily to avoid registering DomainRow
 # on the global SQLAlchemy registry for tests that never use a domain.
-"tests/unit/manager/conftest.py" = ["PLC0415"]
+"tests/unit/manager/repositories/conftest.py" = ["PLC0415"]
 "src/ai/backend/test/**/*.py" = ["T20", "ANN", "S101", "ARG", "PTH", "ASYNC"]
 # - GraphQL legacy and modern resolvers may have unused parameters for GraphQL interface compatibility
 "src/ai/backend/manager/api/gql_legacy/**/*.py" = ["ARG"]
@@ -326,75 +435,71 @@ split-on-trailing-comma = true
 [tool.ruff.format]
 preview = true  # enable the black's preview style
 
-[tool.black]
-# unused for our codebase but preserved for `pants tailor`
-line-length = 100
-preview = true
+[tool.ty.environment]
+python = "dist/export/python/virtualenvs/python-default/3.13.18"
+python-version = "3.13"
+python-platform = "linux"
+# The Pants source roots (`[source].root_patterns` of pants.toml)
+root = ["src", "tests/scenario", "stubs", "tools/flake8-plugins", "."]
 
-[tool.mypy]
-plugins = ["pydantic.mypy", "strawberry.ext.mypy_plugin"]
-strict = true
-mypy_path = "stubs:src"
-namespace_packages = true
-explicit_package_bases = true
-python_executable = "dist/export/python/virtualenvs/python-default/3.13.7/bin/python"
-disable_error_code = ["typeddict-unknown-key", "import-untyped"]
-enable_error_code = [
-    "possibly-undefined",
-    "explicit-override",
-    "truthy-iterable",
-    "truthy-bool",
+[tool.ty.src]
+include = ["src", "tests"]
+exclude = [
+    "src/ai/backend/webui",
+    "src/ai/backend/web/static",
+    # Alembic migrations: frozen once merged, and main takes no new one
+    "src/ai/backend/*/models/alembic/versions",
+    "src/ai/backend/*/*/models/alembic/versions",
+    # Vendor code, accelerators, and build tools
+    "src/ai/backend/kernel/vendor",
+    "src/ai/backend/accelerator",
+    "tools/build-macros.py",
 ]
-warn_unreachable = true
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+missing-override-decorator = "error"
+missing-type-argument = "error"
+possibly-unresolved-reference = "error"
+
+[tool.ty.analysis]
+# graphene ships no type information; the legacy GraphQL API (gql_legacy) uses it.
+# etcd_client ships a compiled module without stubs, so ty sees none of its members.
+replace-imports-with-any = ["graphene.**", "etcd_client.**"]
 
 # Disable errors in client CLI, web server, and tests
 # Client SDK will be rewritten, so defer all type fixes
-# "None not callable" errors occur because mypy doesn't understand the APIFunctionMeta metaclass magic
-# that wraps async API functions to work in both sync (Session) and async (AsyncSession) contexts
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.client.cli.*",
-    "ai.backend.client.session",
-    "ai.backend.client.helper",
-    "ai.backend.client.func.resource",
-    "ai.backend.web.server",
-    "ai.backend.test.*",
-    "tests.unit.client.*",
+[[tool.ty.overrides]]
+include = [
+    "src/ai/backend/client/cli/**",
+    "src/ai/backend/client/session.py",
+    "src/ai/backend/client/helper.py",
+    "src/ai/backend/client/func/resource.py",
+    "src/ai/backend/web/server.py",
+    "src/ai/backend/test/**",
+    "tests/unit/client/**",
 ]
-disable_error_code = ["misc", "arg-type", "attr-defined", "assignment", "operator", "index"]
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+missing-attribute = "ignore"
+invalid-assignment = "ignore"
+unsupported-operator = "ignore"
+not-subscriptable = "ignore"
+not-callable = "ignore"
 
 # ServerAddr.face is typed as HostPortPair | None but __post_init__ always sets it
-# Disable union-attr errors for install module until types are properly refactored
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.install.*",
-]
-disable_error_code = ["union-attr", "misc"]
+[[tool.ty.overrides]]
+include = ["src/ai/backend/install/**"]
+[tool.ty.overrides.rules]
+missing-union-attribute = "ignore"
 
 # gql_enum() function-call results are valid types at runtime (strawberry handles them)
-# but mypy cannot recognise dynamically-wrapped enum variables as types
-[[tool.mypy.overrides]]
-module = "ai.backend.manager.api.gql.*"
-disable_error_code = ["valid-type"]
-
-# Ignore errors in vendor code, accelerators, and build tools
-# These are external/generated code or low-priority plugins
-[[tool.mypy.overrides]]
-module = [
-    "ai.backend.kernel.vendor.*",
-    "ai.backend.accelerator.*",
-    "tools.build-macros",
-]
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "ai.backend.client.cli.pretty"
-disable_error_code = ["explicit-override"]
-
-# glide ships py.typed but leaves Script.__init__ unannotated
-[[tool.mypy.overrides]]
-module = "ai.backend.common.clients.valkey_client.*"
-disable_error_code = ["no-untyped-call"]
+[[tool.ty.overrides]]
+include = ["src/ai/backend/manager/api/gql/**"]
+[tool.ty.overrides.rules]
+invalid-type-form = "ignore"
 
 [tool.pyright]
 pythonVersion = "3.13"
@@ -411,14 +516,301 @@ exclude = [
     "src/ai/backend/web/static",
 ]
 venvPath = "dist/export/python/virtualenvs/python-default"
-venv = "3.13.7"
+venv = "3.13.18"
 typeCheckingMode = "standard"
 reportMatchNotExhaustive = "error"
 
-[tool.pydantic-mypy]
-init_forbid_extra = true
-init_typed = true
-warn_required_dynamic_aliases = false
-
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
+
+[tool.importlinter]
+root_package = "ai.backend"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "manager-layers"
+name = "Manager layer order: api > services > repositories > models"
+type = "layers"
+layers = [
+    "ai.backend.manager.api",
+    "ai.backend.manager.services",
+    "ai.backend.manager.repositories",
+    "ai.backend.manager.models",
+]
+ignore_imports = [
+    "ai.backend.manager.models.alembic.versions.592dedb4a39c_put_auto_generated_files_in_the_graph -> ai.backend.manager.cli.role_fixture",
+    "ai.backend.manager.models.alembic.versions.995eabef0eac_revoke_members_read_on_system_session_environ -> ai.backend.manager.cli.role_fixture",
+    "ai.backend.manager.models.alembic.versions.bf07cae92d86_grant_role_presets_on_system_session_environ -> ai.backend.manager.cli.role_fixture",
+]
+
+[[tool.importlinter.contracts]]
+id = "rest-v2-layer"
+name = "REST v2 imports no models, repositories or services"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.api.rest.v2"]
+forbidden_modules = [
+    "ai.backend.manager.models",
+    "ai.backend.manager.repositories",
+    "ai.backend.manager.services",
+]
+
+[[tool.importlinter.contracts]]
+id = "no-gql-legacy"
+name = "gql and REST v2 import no gql_legacy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.api.gql", "ai.backend.manager.api.rest.v2"]
+forbidden_modules = ["ai.backend.manager.api.gql_legacy"]
+
+[[tool.importlinter.contracts]]
+id = "services-layer"
+name = "services import no manager.dto or sqlalchemy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.services"]
+forbidden_modules = ["ai.backend.manager.dto", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+id = "repositories-layer"
+name = "repositories import no manager.dto"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.repositories"]
+forbidden_modules = ["ai.backend.manager.dto"]
+
+[[tool.importlinter.contracts]]
+id = "models-layer"
+name = "models import no server, sokovan, clients or dto"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.models"]
+forbidden_modules = [
+    "ai.backend.manager.server",
+    "ai.backend.manager.sokovan",
+    "ai.backend.manager.clients",
+    "ai.backend.manager.dto",
+]
+
+[[tool.importlinter.contracts]]
+id = "data-layer"
+name = "manager/data imports no upper layer"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.data"]
+forbidden_modules = [
+    "ai.backend.manager.models",
+    "ai.backend.manager.repositories",
+    "ai.backend.manager.services",
+    "ai.backend.manager.api",
+]
+
+[[tool.importlinter.contracts]]
+id = "dto-layer"
+name = "DTOs import no ORM row or data type"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.manager.dto", "ai.backend.common.dto.*"]
+forbidden_modules = ["ai.backend.manager.models", "ai.backend.manager.data"]
+
+[[tool.importlinter.contracts]]
+id = "common-inward"
+name = "common imports no component"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.common"]
+forbidden_modules = [
+    "ai.backend.manager",
+    "ai.backend.agent",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+    "ai.backend.account_manager",
+    "ai.backend.web",
+    "ai.backend.client",
+    "ai.backend.cli",
+    "ai.backend.kernel",
+    "ai.backend.accelerator",
+]
+
+[[tool.importlinter.contracts]]
+id = "common-schema"
+name = "common.schema imports no common.dto or component"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.common.schema"]
+forbidden_modules = [
+    "ai.backend.common.dto",
+    "ai.backend.manager",
+    "ai.backend.agent",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+]
+
+[[tool.importlinter.contracts]]
+id = "common-tristate"
+name = "common.tristate imports no other common module"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.common.tristate"]
+forbidden_modules = ["ai.backend.common.*"]
+
+[[tool.importlinter.contracts]]
+id = "component-independence"
+name = "manager, agent, storage and appproxy are independent"
+type = "independence"
+modules = [
+    "ai.backend.manager",
+    "ai.backend.agent",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+]
+
+[[tool.importlinter.contracts]]
+id = "accelerator-independence"
+name = "accelerator plugins are independent"
+type = "independence"
+modules = ["ai.backend.accelerator.*"]
+
+[[tool.importlinter.contracts]]
+id = "no-accelerator"
+name = "agent and kernel import no accelerator"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.agent", "ai.backend.kernel"]
+forbidden_modules = ["ai.backend.accelerator"]
+
+[[tool.importlinter.contracts]]
+id = "accelerator-kernel-outward"
+name = "accelerator and kernel import no manager, storage, appproxy, web or client"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.accelerator", "ai.backend.kernel"]
+forbidden_modules = [
+    "ai.backend.manager",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+    "ai.backend.web",
+    "ai.backend.client",
+]
+
+[[tool.importlinter.contracts]]
+id = "agent-docker"
+name = "agent docker imports no kubernetes or dummy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.agent.docker"]
+forbidden_modules = ["ai.backend.agent.kubernetes", "ai.backend.agent.dummy"]
+
+[[tool.importlinter.contracts]]
+id = "agent-kubernetes"
+name = "agent kubernetes imports no docker or dummy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.agent.kubernetes"]
+forbidden_modules = ["ai.backend.agent.docker", "ai.backend.agent.dummy"]
+
+[[tool.importlinter.contracts]]
+id = "agent-dummy"
+name = "agent dummy imports no docker or kubernetes"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.agent.dummy"]
+forbidden_modules = ["ai.backend.agent.docker", "ai.backend.agent.kubernetes"]
+
+[[tool.importlinter.contracts]]
+id = "storage-no-sqlalchemy"
+name = "storage imports no sqlalchemy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.storage"]
+forbidden_modules = ["sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+id = "appproxy-independence"
+name = "appproxy coordinator and worker are independent"
+type = "independence"
+modules = ["ai.backend.appproxy.coordinator", "ai.backend.appproxy.worker"]
+
+[[tool.importlinter.contracts]]
+id = "appproxy-common"
+name = "appproxy.common imports no coordinator or worker"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.appproxy.common"]
+forbidden_modules = ["ai.backend.appproxy.coordinator", "ai.backend.appproxy.worker"]
+
+[[tool.importlinter.contracts]]
+id = "appproxy-worker-no-sqlalchemy"
+name = "appproxy worker imports no sqlalchemy"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.appproxy.worker"]
+forbidden_modules = ["sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+id = "client-outward"
+name = "client and cli import no server component"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.client", "ai.backend.cli"]
+forbidden_modules = [
+    "ai.backend.manager",
+    "ai.backend.agent",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+    "ai.backend.account_manager",
+    "ai.backend.web",
+    "ai.backend.kernel",
+    "ai.backend.accelerator",
+]
+
+[[tool.importlinter.contracts]]
+id = "no-client"
+name = "server components, common and cli import no client"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "ai.backend.manager",
+    "ai.backend.agent",
+    "ai.backend.storage",
+    "ai.backend.appproxy",
+    "ai.backend.account_manager",
+    "ai.backend.kernel",
+    "ai.backend.accelerator",
+    "ai.backend.common",
+    "ai.backend.cli",
+]
+forbidden_modules = ["ai.backend.client"]
+
+[[tool.importlinter.contracts]]
+id = "sdk-v2"
+name = "SDK v2 imports no legacy cli, func, session or output"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.client.v2"]
+forbidden_modules = [
+    "ai.backend.client.cli",
+    "ai.backend.client.func",
+    "ai.backend.client.session",
+    "ai.backend.client.output",
+]
+
+[[tool.importlinter.contracts]]
+id = "legacy-sdk"
+name = "legacy SDK imports no client.cli"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.client.func", "ai.backend.client.session"]
+forbidden_modules = ["ai.backend.client.cli"]
+
+[[tool.importlinter.contracts]]
+id = "cli-v2"
+name = "CLI v2 imports no legacy SDK or aiohttp"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["ai.backend.client.cli.v2"]
+forbidden_modules = [
+    "ai.backend.client.func",
+    "ai.backend.client.session",
+    "aiohttp",
+]

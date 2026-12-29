@@ -3,17 +3,17 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, override
 
 from aiohttp import web
 
 from ai.backend.common.clients.valkey_client.valkey_session.client import ValkeySessionClient
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-from . import AbstractStorage, Session, extra_config_headers, get_time
+from . import DEFAULT_SESSION_AGE, AbstractStorage, Session, extra_config_headers, get_time
 
-log = BraceStyleAdapter(logging.getLogger("ai.backend.web.server"))
+log = StructuredLogger(logging.getLogger("ai.backend.web.server"))
 
 
 class RedisStorage(AbstractStorage):
@@ -51,21 +51,25 @@ class RedisStorage(AbstractStorage):
     async def get_redis_time(self) -> int:
         return await self._valkey_client.get_server_time_second()
 
-    @override
-    async def load_session(self, request: web.Request) -> Session:
+    def _load_session_id(self, request: web.Request) -> str | None:
         # If X-BackendAI-SessionID exists in request, login will use the value as SessionID,
         # instead of Cookie value.
         request_headers = extra_config_headers.check(request.headers)
-        sessionId = request_headers.get("X-BackendAI-SessionID", None)
+        session_id = request_headers.get("X-BackendAI-SessionID", None)
+        if session_id is not None:
+            return str(session_id)
+        cookie = self.load_cookie(request)
+        if cookie is None:
+            return None
+        return str(cookie)
+
+    @override
+    async def load_session(self, request: web.Request) -> Session:
         config = request.app["config"]
         lifespan = config.session.login_session_extension_sec
-        if sessionId is not None:
-            key = str(sessionId)
-        else:
-            cookie = self.load_cookie(request)
-            if cookie is None:
-                return Session(None, data=None, new=True, max_age=self.max_age, lifespan=lifespan)
-            key = str(cookie)
+        key = self._load_session_id(request)
+        if key is None:
+            return Session(None, data=None, new=True, max_age=self.max_age, lifespan=lifespan)
         data_bytes = await self._valkey_client.get_session_data(self.cookie_name + "_" + key)
         if data_bytes is None:
             return Session(None, data=None, new=True, max_age=self.max_age, lifespan=lifespan)
@@ -91,7 +95,7 @@ class RedisStorage(AbstractStorage):
         if key is None:
             # New login case
             key = self._key_factory()
-            response._headers["X-BackendAI-SessionID"] = key
+            response.headers["X-BackendAI-SessionID"] = key
             # session.set_new_identity(key)
             self.save_cookie(
                 response=response,
@@ -99,30 +103,64 @@ class RedisStorage(AbstractStorage):
                 max_age=self.max_age,
                 expiration_dt=session.expiration_dt,
             )
+        elif session.empty:
+            # Logout or refresh
+            self.save_cookie(
+                response=response,
+                cookie_data="",
+                max_age=self.max_age,
+                expiration_dt=session.expiration_dt,
+            )
+            # response.headers.set('X-BackendAI-SessionID', "")
         else:
-            if session.empty:
-                # Logout or refresh
-                self.save_cookie(
-                    response=response,
-                    cookie_data="",
-                    max_age=self.max_age,
-                    expiration_dt=session.expiration_dt,
-                )
-                # response.headers.set('X-BackendAI-SessionID', "")
-            else:
-                key = str(key)
-                response._headers["X-BackendAI-SessionID"] = key
-                self.save_cookie(
-                    response=response,
-                    cookie_data=key,
-                    max_age=self.max_age,
-                    expiration_dt=session.expiration_dt,
-                )
-                # response.headers.set('X-BackendAI-SessionID', key)
+            key = str(key)
+            response.headers["X-BackendAI-SessionID"] = key
+            self.save_cookie(
+                response=response,
+                cookie_data=key,
+                max_age=self.max_age,
+                expiration_dt=session.expiration_dt,
+            )
+            # response.headers.set('X-BackendAI-SessionID', key)
 
         data_str = self._encoder(self._get_session_data(session))
         await self._valkey_client.set_session_data(
             self.cookie_name + "_" + key,
             data_str,
-            self.max_age or 3600,  # Default to 1 hour if max_age is not set
+            self.max_age or DEFAULT_SESSION_AGE,
+        )
+
+    @override
+    async def update_session(
+        self,
+        request: web.Request,
+        response: web.StreamResponse,
+        values: Mapping[str, Any],
+        session_extension: int | None = None,
+    ) -> None:
+        key = self._load_session_id(request)
+        if key is None:
+            return
+        storage_key = self.cookie_name + "_" + key
+        data_bytes = await self._valkey_client.get_session_data(storage_key)
+        if data_bytes is None:
+            return
+        try:
+            data = self._decoder(data_bytes.decode("utf-8"))
+        except ValueError:
+            return
+        config = request.app["config"]
+        lifespan = config.session.login_session_extension_sec
+        session = Session(key, data=data, new=False, max_age=self.max_age, lifespan=lifespan)
+        if session.empty:
+            return
+        session.update(values)
+        if session_extension is not None:
+            session.expiration_dt = get_time() + session_extension
+        # Skipped when the stored value changed after the read.
+        await self._valkey_client.compare_and_set_session_data(
+            storage_key,
+            data_bytes,
+            self._encoder(self._get_session_data(session)),
+            self.max_age or DEFAULT_SESSION_AGE,
         )

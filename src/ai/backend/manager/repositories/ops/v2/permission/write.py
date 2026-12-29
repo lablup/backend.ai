@@ -22,7 +22,7 @@ from ai.backend.common.data.entity.role import RoleID
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.common.data.permission.id import FieldPath
 from ai.backend.common.data.permission.types import Permission
-from ai.backend.manager.errors.permission import InvalidFieldPermission
+from ai.backend.manager.errors.permission_field import InvalidFieldPermission
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
 from ai.backend.manager.models.rbac_models.permission.permission_field import PermissionFieldRow
 from ai.backend.manager.models.specs.permission import (
@@ -99,7 +99,8 @@ class PermissionWriteOps(V2WriteOps, PermissionReadOps, V2CapOps):
                     await self._insert_bit_row(role_id, entry, bit, True, ())
                 elif not row.all_fields:
                     await self._sess.execute(
-                        sa.update(PermissionRow)
+                        sa
+                        .update(PermissionRow)
                         .values(all_fields=True)
                         .where(PermissionRow.id == row.id)
                     )
@@ -189,7 +190,8 @@ class PermissionWriteOps(V2WriteOps, PermissionReadOps, V2CapOps):
         read-merge-write."""
         rows = (
             await self._sess.execute(
-                sa.select(PermissionRow.id, PermissionRow.permission, PermissionRow.all_fields)
+                sa
+                .select(PermissionRow.id, PermissionRow.permission, PermissionRow.all_fields)
                 .where(
                     PermissionRow.role_id == role_id,
                     PermissionRow.entity_type == entity_type,

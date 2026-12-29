@@ -19,7 +19,8 @@ from ai.backend.common.data.entity.virtual_entity import VirtualEntityID
 from ai.backend.common.types import ResourceSlot
 from ai.backend.manager.data.permission.global_entity import global_entity_id
 from ai.backend.manager.data.resource_preset.types import ResourcePresetData
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
 from ai.backend.manager.models.resource_preset.creators import ResourcePresetCreator
 from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
 from ai.backend.manager.models.resource_preset.updaters import (
@@ -48,7 +49,7 @@ OTHER_GROUP_NAME = "other-group"
 @pytest.fixture
 async def db(
     global_entity_ids: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(
         global_entity_ids,
         [
@@ -116,7 +117,8 @@ async def _create(
 
 def _node(entity: EntityIdentifier) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity.entity_type(),
             VirtualEntityRow.entity_id == entity,

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, override
 
+from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session_template import SessionTemplateID
+from ai.backend.common.data.entity.types import EntityIdentifier
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.manager.actions.types import ActionOperationType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 
 from .base import TemplateProjectScopeAction, TemplateScopeActionResult
 
@@ -17,8 +21,8 @@ class TaskTemplateItemInput:
 
     template: Mapping[str, Any]
     name: str | None = None
-    group_id: uuid.UUID | None = None
-    user_uuid: uuid.UUID | None = None
+    group_id: ProjectID | None = None
+    user_uuid: UserID | None = None
 
 
 @dataclass
@@ -51,9 +55,19 @@ class CreateTaskTemplateAction(TemplateProjectScopeAction):
     def operation_type(cls) -> ActionOperationType:
         return ActionOperationType.CREATE
 
+    @override
+    def scope_targets(self) -> Sequence[EntityIdentifier]:
+        """The requested project, and every project an item names in its place."""
+        item_projects = (item.group_id for item in self.items if item.group_id is not None)
+        return tuple(dict.fromkeys((self.requesting_project, *item_projects)))
+
 
 @dataclass
 class CreateTaskTemplateActionResult(TemplateScopeActionResult):
     """Result of creating task templates."""
 
     created: list[CreatedTaskTemplateItem] = field(default_factory=list)
+
+    @override
+    def entity_ids(self) -> Sequence[EntityIdentifier]:
+        return tuple(SessionTemplateID(uuid.UUID(item.id)) for item in self.created)

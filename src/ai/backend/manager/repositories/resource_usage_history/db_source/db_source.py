@@ -16,19 +16,19 @@ from sqlalchemy.engine import CursorResult
 from ai.backend.common.data.entity.kernel import KernelID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.types import ResourceSlot
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.resource_usage_history.types import (
     KernelUsageRecordData,
 )
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.resource_usage_history import (
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.resource_usage_history.creators import KernelUsageRecordCreator
+from ai.backend.manager.models.resource_usage_history.row import (
     DomainUsageBucketRow,
     KernelUsageRecordRow,
     ProjectUsageBucketRow,
     UsageBucketEntryRow,
     UserUsageBucketRow,
 )
-from ai.backend.manager.models.resource_usage_history.creators import KernelUsageRecordCreator
 from ai.backend.manager.models.resource_usage_history.scopes import (
     DomainUsageBucketTarget,
     ProjectUsageBucketTarget,
@@ -52,7 +52,7 @@ from ai.backend.manager.repositories.resource_usage_history.types import (
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
-    from ai.backend.manager.data.fair_share import (
+    from ai.backend.manager.data.fair_share.types import (
         DomainUsageBucketKey,
         ProjectUsageBucketKey,
         UsageBucketAggregationResult,
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     )
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = ("ResourceUsageHistoryDBSource",)
 
@@ -142,7 +142,7 @@ class ResourceUsageHistoryDBSource:
         Returns:
             Tuple of (created records data, number of kernels with updated observation times)
         """
-        async with self._db.begin_session() as db_sess:
+        async with self._db.begin_session_read_committed() as db_sess:
             # Step 1: Bulk create kernel usage records
             records = await self._add_usage_records(db_sess, creations)
 
@@ -156,7 +156,8 @@ class ResourceUsageHistoryDBSource:
 
                 for observed_at, kernel_ids in time_to_kernels.items():
                     update_stmt = (
-                        sa.update(KernelRow)
+                        sa
+                        .update(KernelRow)
                         .where(KernelRow.id.in_(kernel_ids))
                         .values(last_observed_at=observed_at)
                     )
@@ -194,21 +195,19 @@ class ResourceUsageHistoryDBSource:
             Tuple of (created records data, number of kernels with updated observation times)
         """
         log.debug(
-            "[DBSource] record_fair_share_observation: specs_count={}, "
-            "kernel_observation_times_count={}, user_deltas={}, project_deltas={}, "
-            "domain_deltas={}",
-            len(creations),
-            len(kernel_observation_times),
-            len(aggregation_result.user_usage_deltas),
-            len(aggregation_result.project_usage_deltas),
-            len(aggregation_result.domain_usage_deltas),
+            "fair share observation recording",
+            usage_record_count=len(creations),
+            observed_kernel_count=len(kernel_observation_times),
+            user_delta_count=len(aggregation_result.user_usage_deltas),
+            project_delta_count=len(aggregation_result.project_usage_deltas),
+            domain_delta_count=len(aggregation_result.domain_usage_deltas),
         )
 
-        async with self._db.begin_session() as db_sess:
+        async with self._db.begin_session_read_committed() as db_sess:
             # Step 1: Bulk create kernel usage records
             records = await self._add_usage_records(db_sess, creations)
 
-            log.debug("[DBSource] Created {} kernel usage records", len(records))
+            log.debug("kernel usage records created", usage_record_count=len(records))
 
             # Step 2: Update last_observed_at for kernels
             updated_count = 0
@@ -219,14 +218,15 @@ class ResourceUsageHistoryDBSource:
 
                 for observed_at, kernel_ids in time_to_kernels.items():
                     update_stmt = (
-                        sa.update(KernelRow)
+                        sa
+                        .update(KernelRow)
                         .where(KernelRow.id.in_(kernel_ids))
                         .values(last_observed_at=observed_at)
                     )
                     update_result = await db_sess.execute(update_stmt)
                     updated_count += cast(CursorResult[Any], update_result).rowcount
 
-            log.debug("[DBSource] Updated last_observed_at for {} kernels", updated_count)
+            log.debug("kernel last observation time updated", kernel_count=updated_count)
 
             # Step 3: Increment usage buckets
             await self._increment_user_usage_buckets(
@@ -239,7 +239,7 @@ class ResourceUsageHistoryDBSource:
                 db_sess, aggregation_result.domain_usage_deltas, decay_unit_days
             )
 
-            log.debug("[DBSource] Incremented usage buckets successfully")
+            log.debug("usage buckets incremented")
 
             return records, updated_count
 
@@ -348,7 +348,8 @@ class ResourceUsageHistoryDBSource:
         """Fetch and aggregate user usage via normalized entries."""
         ube = UsageBucketEntryRow.__table__
         query = (
-            sa.select(
+            sa
+            .select(
                 UserUsageBucketRow.user_uuid,
                 UserUsageBucketRow.project_id,
                 ube.c.slot_name,
@@ -399,7 +400,8 @@ class ResourceUsageHistoryDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             ube = UsageBucketEntryRow.__table__
             query = (
-                sa.select(
+                sa
+                .select(
                     ProjectUsageBucketRow.project_id,
                     ube.c.slot_name,
                     sa.func.sum(ube.c.resource_usage).label("total_resource_usage"),
@@ -447,7 +449,8 @@ class ResourceUsageHistoryDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             ube = UsageBucketEntryRow.__table__
             query = (
-                sa.select(
+                sa
+                .select(
                     DomainUsageBucketRow.domain_name,
                     ube.c.slot_name,
                     sa.func.sum(ube.c.resource_usage).label("total_resource_usage"),
@@ -508,7 +511,7 @@ class ResourceUsageHistoryDBSource:
         ):
             return
 
-        async with self._db.begin_session() as db_sess:
+        async with self._db.begin_session_read_committed() as db_sess:
             # Process user buckets
             await self._increment_user_usage_buckets(
                 db_sess, aggregation_result.user_usage_deltas, decay_unit_days
@@ -832,7 +835,7 @@ class ResourceUsageHistoryDBSource:
 
         entry_table = UsageBucketEntryRow.__table__
 
-        async with self._db.begin_session() as db_sess:
+        async with self._db.begin_session_read_committed() as db_sess:
             for slot_name, capacity in capacity_by_slot.items():
                 # Update entries across all bucket types for this scaling group
                 for bucket_row_cls in (
@@ -843,12 +846,14 @@ class ResourceUsageHistoryDBSource:
                     parent_table = bucket_row_cls.__table__
                     # Subquery: bucket_ids in this scaling group
                     bucket_ids_subq = (
-                        sa.select(parent_table.c.id)
+                        sa
+                        .select(parent_table.c.id)
                         .where(parent_table.c.resource_group_id == resource_group_id)
                         .scalar_subquery()
                     )
                     stmt = (
-                        sa.update(entry_table)
+                        sa
+                        .update(entry_table)
                         .where(
                             sa.and_(
                                 entry_table.c.bucket_id.in_(bucket_ids_subq),

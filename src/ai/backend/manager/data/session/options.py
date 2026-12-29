@@ -20,6 +20,10 @@ from typing import Any, Protocol
 
 from pydantic import ConfigDict, Field
 
+from ai.backend.common.config import (
+    ServiceArgumentInterpolation,
+    ServiceArgumentInterpolationDelimiter,
+)
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.types import (
     AgentId,
@@ -236,8 +240,8 @@ class ResourceOpts(_OptionsBaseModel):
 class SchedulingTarget(_OptionsBaseModel):
     """Where and how the session may be placed.
 
-    ``designated_agents`` maps to the ``SessionRow.designated_agent_ids``
-    column while ``agent_selection_policy`` lives inside
+    ``designated_agents`` maps to ``session_designated_agents`` rows
+    while ``agent_selection_policy`` lives inside
     ``SessionRow.options`` JSONB. The resource group itself is kept on
     ``SessionRow.scaling_group_name`` so existing queries do not need
     a JSONB path operator.
@@ -317,7 +321,10 @@ class KernelExecutionSpec(_OptionsBaseModel):
             "repository resolves each entry to a typed ``VFolderMount`` "
             "and stamps the result onto ``KernelSpec.vfolder_mounts`` "
             "— per-kernel override (task #33) is expressible by "
-            "emitting different entries per kernel group."
+            "emitting different entries per kernel group. "
+            "``ResolveVFolderMountsRule`` writes the resolved entries "
+            "back here before expansion, so a stored group holds them "
+            "rather than the request."
         ),
     )
     startup_command: str | None = Field(
@@ -376,6 +383,13 @@ class KernelGroup(_OptionsBaseModel):
     )
     execution_spec: KernelExecutionSpec = Field(
         description="Resolved execution spec shared by every replica.",
+    )
+    preopen_ports: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Ports every replica of this group exposes without an "
+            "explicit service start. Copied onto each expanded kernel."
+        ),
     )
     failure_policy: FailurePolicy = Field(
         default=FailurePolicy.STRICT,
@@ -458,6 +472,14 @@ class DefaultSessionOptions(_OptionsBaseModel):
             "when the request does not override it."
         ),
     )
+    interpolation: ServiceArgumentInterpolation = Field(
+        default_factory=lambda: ServiceArgumentInterpolation(
+            delimiters=[
+                ServiceArgumentInterpolationDelimiter(start="${{", end="}}"),
+            ]
+        ),
+        description="Default variable syntax of the service arguments, frozen onto new sessions.",
+    )
 
 
 class SessionStoredOptions(_OptionsBaseModel):
@@ -466,10 +488,11 @@ class SessionStoredOptions(_OptionsBaseModel):
 
     The fields that already have dedicated ``SessionRow`` columns
     (``priority``, ``is_preemptible``, ``cluster_mode``, ``cluster_size``,
-    ``scaling_group_name``, ``designated_agent_ids``) deliberately do
-    not live here — keeping them as columns preserves existing
-    ``WHERE`` / ``ORDER BY`` queries and indexes without JSONB path
-    operators. Everything else is stored in this blob.
+    ``scaling_group_name``) deliberately do not live here — keeping them
+    as columns preserves existing ``WHERE`` / ``ORDER BY`` queries and
+    indexes without JSONB path operators. The designated agents do not
+    either; they are ``session_designated_agents`` rows. Everything else
+    is stored in this blob.
 
     This is the ORM-facing shape plugged into ``PydanticColumn``. The
     full logical view is ``SessionOptions`` which composes this JSONB
@@ -496,6 +519,13 @@ class SessionStoredOptions(_OptionsBaseModel):
             "existing queries never filter by this field."
         ),
     )
+    interpolation: ServiceArgumentInterpolation | None = Field(
+        default=None,
+        description=(
+            "Frozen variable syntax of the service arguments. `None` on sessions enqueued "
+            "before it was stored; their kernels use the legacy syntax."
+        ),
+    )
 
 
 class SessionOptions(_OptionsBaseModel):
@@ -511,7 +541,7 @@ class SessionOptions(_OptionsBaseModel):
       | ``is_preemptible``                             | ``SessionRow.is_preemptible`` column           |
       | ``cluster_mode``                               | ``SessionRow.cluster_mode`` column             |
       | ``cluster_size``                               | ``SessionRow.cluster_size`` column             |
-      | ``scheduling_target.designated_agents``        | ``SessionRow.designated_agent_ids`` column     |
+      | ``scheduling_target.designated_agents``        | ``session_designated_agents`` rows             |
       | ``scheduling_target.agent_selection_policy``   | ``SessionRow.options`` JSONB                   |
       | ``kernel_groups``                              | ``SessionRow.options`` JSONB                   |
       | ``handler_options``                            | ``SessionRow.options`` JSONB                   |
@@ -542,4 +572,8 @@ class SessionOptions(_OptionsBaseModel):
     )
     handler_options: SessionHandlerOptions = Field(
         description="Frozen handler-keyed scheduler policy (timeout + retry).",
+    )
+    interpolation: ServiceArgumentInterpolation | None = Field(
+        default=None,
+        description="Frozen variable syntax of the service arguments.",
     )

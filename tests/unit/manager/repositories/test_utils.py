@@ -10,44 +10,46 @@ import sqlalchemy as sa
 from dateutil.tz import tzutc
 from sqlalchemy.engine import Row
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.types import ResourceSlot
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.defs import DEFAULT_ROLE
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow, kernels
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
+    DeploymentAutoScalingPolicyRow,
+)
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow, kernels
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import (
     ExtendedAsyncSAEngine,
     agg_to_array,
     agg_to_str,
     sql_json_merge,
 )
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.testutils.db import with_tables
 
 
@@ -64,7 +66,7 @@ def create_test_password_info(password: str) -> PasswordInfo:
 @pytest.fixture
 async def db_with_cleanup(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     """Database connection with tables created for test_utils tests."""
     async with with_tables(
         database_connection,
@@ -78,7 +80,6 @@ async def db_with_cleanup(
             RoleRow,
             UserRoleRow,
             UserRow,
-            KeyPairRow,
             ProjectRow,
             ContainerRegistryRow,
             ImageRow,
@@ -103,7 +104,7 @@ async def db_with_cleanup(
 @pytest.fixture
 async def session_info(
     db_with_cleanup: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[tuple[str, Any], None]:
+) -> AsyncGenerator[tuple[str, Any]]:
     """Create test session data for sql_json_merge and aggregate function tests."""
     user_uuid = str(uuid.uuid4()).replace("-", "")
     postfix = str(uuid.uuid4()).split("-")[1]
@@ -207,7 +208,7 @@ async def _select_kernel_row(
 ) -> Row[Any]:
     query = kernels.select().select_from(kernels).where(kernels.c.session_id == session_id)
     result = await conn.execute(query)
-    return result.first()  # type: ignore[no-any-return]
+    return result.first()
 
 
 async def test_sql_json_merge__default(session_info: tuple[str, Any]) -> None:
@@ -230,7 +231,8 @@ async def test_sql_json_merge__deeper_object(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -263,7 +265,8 @@ async def test_sql_json_merge__append_values(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -278,7 +281,8 @@ async def test_sql_json_merge__append_values(session_info: tuple[str, Any]) -> N
     )
     await conn.execute(query)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -307,7 +311,8 @@ async def test_sql_json_merge__kernel_status_history(session_info: tuple[str, An
         "TERMINATED": timestamp,
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -322,7 +327,8 @@ async def test_sql_json_merge__kernel_status_history(session_info: tuple[str, An
     )
     await conn.execute(query)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -351,7 +357,8 @@ async def test_sql_json_merge__mixed_formats(session_info: tuple[str, Any]) -> N
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -366,7 +373,8 @@ async def test_sql_json_merge__mixed_formats(session_info: tuple[str, Any]) -> N
     await conn.execute(query)
     await _select_kernel_row(conn, session_id)
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -400,7 +408,8 @@ async def test_sql_json_merge__json_serializable_types(session_info: tuple[str, 
         },
     }
     query = (
-        kernels.update()
+        kernels
+        .update()
         .values({
             "status_history": sql_json_merge(
                 kernels.c.status_history,
@@ -455,7 +464,8 @@ async def test_agg_to_str(session_info: tuple[str, Any]) -> None:
 
     # Fetch Session's kernel and check `kernels_tag` field
     query = (
-        sa.select(SessionRow, agg_to_str(KernelRow.tag).label("kernels_tag"))
+        sa
+        .select(SessionRow, agg_to_str(KernelRow.tag).label("kernels_tag"))
         .select_from(sa.join(SessionRow, KernelRow))
         .where(SessionRow.id == session_id)
         .group_by(*SessionRow.__table__.c)
@@ -517,7 +527,8 @@ async def test_agg_to_array(session_info: tuple[str, Any]) -> None:
 
     # Fetch Session's kernel and check `kernels_tag` field
     query = (
-        sa.select(SessionRow, agg_to_array(KernelRow.tag).label("kernels_tag"))
+        sa
+        .select(SessionRow, agg_to_array(KernelRow.tag).label("kernels_tag"))
         .select_from(sa.join(SessionRow, KernelRow))
         .where(SessionRow.id == session_id)
         .group_by(*SessionRow.__table__.c)

@@ -7,12 +7,13 @@ from typing import Any, override
 import yarl
 
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.defs.session import JOB_PRIORITY_DEFAULT
 from ai.backend.common.types import AccessKey, ClusterMode, SessionTypes
 from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.data.common.sentinel import Undefined
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.session.base import (
     SessionScopeAction,
     SessionScopeActionResult,
@@ -43,11 +44,13 @@ class CreateFromTemplateActionParams:
     reuse_if_exists: bool
     startup_command: str | None
     batch_timeout: timedelta | None
-    bootstrap_script: str | None | Undefined
+    bootstrap_script: str | Undefined | None
     dependencies: list[uuid.UUID] | None
     callback_url: yarl.URL | None
     # Scope-local preemption priority (ranks the requester's own sessions).
     job_priority: int = JOB_PRIORITY_DEFAULT
+    # The project named by id, in any domain. When set, it replaces the template's group.
+    project_id: ProjectID | None = None
 
 
 @dataclass
@@ -87,3 +90,7 @@ class CreateFromTemplateActionResult(SessionScopeActionResult):
 
     # TODO: Add proper type
     result: Mapping[str, Any]
+
+    @override
+    def entity_ids(self) -> Sequence[EntityIdentifier]:
+        return (SessionID(self.session_id),)

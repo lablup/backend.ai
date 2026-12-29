@@ -28,7 +28,7 @@ class MockTask(PeriodicTask):
         interval: float = 1.0,
         initial_delay: float = 0.0,
         run_func: AsyncMock | None = None,
-    ):
+    ) -> None:
         self._name = name
         self._interval = interval
         self._initial_delay = initial_delay
@@ -147,7 +147,7 @@ class TestLeaderCron:
 
         # Verify everything was stopped
         assert leader_cron._stopped is True
-        assert len(leader_cron._task_runners) == 0  # type: ignore[unreachable]
+        assert len(leader_cron._task_runners) == 0
 
     async def test_tasks_execute_as_leader(self, mock_tasks: list[MockTask]) -> None:
         """Test that tasks execute when server is leader."""

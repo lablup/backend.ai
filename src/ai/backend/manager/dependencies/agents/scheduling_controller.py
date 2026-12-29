@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -8,11 +8,14 @@ from typing import override
 from ai.backend.common.clients.valkey_client.valkey_schedule.client import ValkeyScheduleClient
 from ai.backend.common.dependencies import NonMonitorableDependencyProvider
 from ai.backend.common.events.dispatcher import EventProducer
-from ai.backend.common.plugin.hook import HookPluginContext
+from ai.backend.common.plugin.hook_context import HookPluginContext
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.plugin.network import NetworkPluginContext
 from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
+    PostTransitionHookRegistry,
+)
 from ai.backend.manager.sokovan.scheduler.provisioner.selectors.selector import AgentSelector
 from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller import (
     SchedulingController,
@@ -32,6 +35,7 @@ class SchedulingControllerInput:
     network_plugin_ctx: NetworkPluginContext
     hook_plugin_ctx: HookPluginContext
     agent_selector: AgentSelector
+    post_transition_hooks: PostTransitionHookRegistry
 
 
 class SchedulingControllerDependency(
@@ -48,7 +52,7 @@ class SchedulingControllerDependency(
     @override
     async def provide(
         self, setup_input: SchedulingControllerInput
-    ) -> AsyncIterator[SchedulingController]:
+    ) -> AsyncGenerator[SchedulingController]:
         """Initialize and provide a scheduling controller.
 
         Args:
@@ -67,6 +71,7 @@ class SchedulingControllerDependency(
                 network_plugin_ctx=setup_input.network_plugin_ctx,
                 hook_plugin_ctx=setup_input.hook_plugin_ctx,
                 agent_selector=setup_input.agent_selector,
+                post_transition_hooks=setup_input.post_transition_hooks,
             )
         )
         yield controller

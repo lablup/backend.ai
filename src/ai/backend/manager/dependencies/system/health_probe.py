@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -46,7 +46,7 @@ class HealthProbeDependency(DependencyProvider[HealthProbeInput, HealthProbe]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: HealthProbeInput) -> AsyncIterator[HealthProbe]:
+    async def provide(self, setup_input: HealthProbeInput) -> AsyncGenerator[HealthProbe]:
         probe = HealthProbe(options=HealthProbeOptions(check_interval=60))
 
         # Readiness-only: failure should drain traffic, but no restart is warranted.

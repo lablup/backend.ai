@@ -14,8 +14,25 @@ from strawberry.relay import Connection, Edge, NodeID
 
 from ai.backend.common.data.entity.resource_group import ResourceGroupEntityType, ResourceGroupID
 from ai.backend.common.data.entity.types import RuntimeEntityID
+from ai.backend.common.data.model_deployment.types import RouteHealthStatus
+from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
 from ai.backend.common.dto.manager.v2.resource_group.request import (
     CreateResourceGroupInput as CreateResourceGroupInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    CreateResourceGroupSchedulerOptionsConfigInput as CreateResourceGroupSchedulerOptionsConfigInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    CreateResourceGroupSchedulerOptionsInput as CreateResourceGroupSchedulerOptionsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    PartialBulkPurgeResourceGroupsInput as PartialBulkPurgeResourceGroupsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    PartialBulkUpdateResourceGroupItemInput as PartialBulkUpdateResourceGroupItemInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    PartialBulkUpdateResourceGroupsInput as PartialBulkUpdateResourceGroupsInputDTO,
 )
 from ai.backend.common.dto.manager.v2.resource_group.request import (
     PreemptionConfigInputDTO,
@@ -50,6 +67,15 @@ from ai.backend.common.dto.manager.v2.resource_group.request import (
 from ai.backend.common.dto.manager.v2.resource_group.request import (
     UpdateResourceGroupFairShareSpecInput as UpdateResourceGroupFairShareSpecInputDTO,
 )
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    UpdateResourceGroupInput as UpdateResourceGroupInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    UpdateResourceGroupSchedulerOptionsConfigInput as UpdateResourceGroupSchedulerOptionsConfigInputDTO,
+)
+from ai.backend.common.dto.manager.v2.resource_group.request import (
+    UpdateResourceGroupSchedulerOptionsInput as UpdateResourceGroupSchedulerOptionsInputDTO,
+)
 from ai.backend.common.dto.manager.v2.resource_group.response import (
     AllowedDomainsPayload as AllowedDomainsPayloadDTO,
 )
@@ -72,6 +98,8 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
     ResourceGroupMetadataInfo,
     ResourceGroupNetworkConfigInfo,
     ResourceGroupSchedulerConfigInfo,
+    ResourceGroupSchedulerOptionsConfigInfo,
+    ResourceGroupSchedulerOptionsInfo,
     ResourceGroupStatusInfo,
     ResourceInfoNode,
     UpdateResourceGroupConfigPayloadNode,
@@ -83,13 +111,19 @@ from ai.backend.common.dto.manager.v2.resource_group.response import (
 from ai.backend.common.dto.manager.v2.resource_group.response import (
     ReplaceResourceGroupDefaultSessionOptionsPayload as ReplaceResourceGroupDefaultSessionOptionsPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.common.types import PreemptionOrder, PreemptionVictimScope
-from ai.backend.manager.api.gql.base import OrderDirection, StringFilter
+from ai.backend.common.types import (
+    AgentSelectionStrategy,
+    PreemptionOrder,
+    PreemptionVictimScope,
+    SessionTypes,
+)
+from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
+from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
@@ -101,13 +135,14 @@ from ai.backend.manager.api.gql.deployment.types.deployment_options import (
     DeploymentOptionsInfoGQL,
     DeploymentOptionsInputGQL,
 )
-from ai.backend.manager.api.gql.entity_label.types import (
-    EntityLabelConnection,
+from ai.backend.manager.api.gql.deployment.types.replica import ReplicaHealthStatusGQL
+from ai.backend.manager.api.gql.entity_label.types.field import resolve_entity_labels
+from ai.backend.manager.api.gql.entity_label.types.filters import (
     EntityLabelFilterGQL,
     EntityLabelNestedFilterGQL,
     EntityLabelOrderByGQL,
-    resolve_entity_labels,
 )
+from ai.backend.manager.api.gql.entity_label.types.node import EntityLabelConnection
 from ai.backend.manager.api.gql.fair_share.types.common import (
     ResourceSlotGQL,
     ResourceWeightEntryGQL,
@@ -121,6 +156,9 @@ from ai.backend.manager.api.gql.session_options.types import (
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 
 __all__ = (
+    "AgentSelectionStrategyGQL",
+    "CreateResourceGroupSchedulerOptionsConfigInputGQL",
+    "CreateResourceGroupSchedulerOptionsInputGQL",
     "FairShareResourceGroupSpecGQL",
     "PreemptionConfigGQL",
     "PreemptionConfigInput",
@@ -134,6 +172,8 @@ __all__ = (
     "ResourceGroupOrderByGQL",
     "ResourceGroupOrderFieldGQL",
     "ResourceGroupSchedulerConfigGQL",
+    "ResourceGroupSchedulerOptionsConfigGQL",
+    "ResourceGroupSchedulerOptionsGQL",
     "ResourceGroupStatusGQL",
     "ResourceInfoGQL",
     "SchedulerTypeGQL",
@@ -141,6 +181,8 @@ __all__ = (
     "UpdateResourceGroupFairShareSpecPayload",
     "UpdateResourceGroupInput",
     "UpdateResourceGroupPayload",
+    "UpdateResourceGroupSchedulerOptionsConfigInputGQL",
+    "UpdateResourceGroupSchedulerOptionsInputGQL",
 )
 
 
@@ -202,6 +244,16 @@ PreemptionVictimScopeGQL: type[PreemptionVictimScope] = gql_enum(
 )
 
 
+AgentSelectionStrategyGQL: type[AgentSelectionStrategy] = gql_enum(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="How agents are chosen for a session's kernels.",
+    ),
+    AgentSelectionStrategy,
+    name="AgentSelectionStrategy",
+)
+
+
 @gql_pydantic_type(
     BackendAIGQLMeta(
         added_version="26.3.0",
@@ -249,11 +301,27 @@ class PreemptionConfigGQL(PydanticOutputMixin[PreemptionConfigInfo]):
         added_version="26.2.0", description="Status information for a resource group."
     ),
     model=ResourceGroupStatusInfo,
-    all_fields=True,
     name="ResourceGroupStatus",
 )
 class ResourceGroupStatusGQL(PydanticOutputMixin[ResourceGroupStatusInfo]):
-    pass
+    """Status information for a resource group."""
+
+    is_active: bool = gql_field(
+        description="Whether the resource group is active and can accept new sessions."
+    )
+    is_public: bool = gql_field(
+        description="Whether the resource group is publicly accessible to all users."
+    )
+    is_default: bool = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.8.0",
+            description=(
+                "Whether this is the default resource group. At most one resource group is the"
+                " default at a time; an agent registering for the first time without a resolvable"
+                " resource group name falls back to it."
+            ),
+        )
+    )
 
 
 @gql_pydantic_type(
@@ -280,6 +348,55 @@ class ResourceGroupNetworkConfigGQL(PydanticOutputMixin[ResourceGroupNetworkConf
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="The config section of a resource group's scheduler options.",
+    ),
+    model=ResourceGroupSchedulerOptionsConfigInfo,
+    name="ResourceGroupSchedulerOptionsConfig",
+)
+class ResourceGroupSchedulerOptionsConfigGQL(
+    PydanticOutputMixin[ResourceGroupSchedulerOptionsConfigInfo]
+):
+    num_retries_to_skip: int | None = gql_field(
+        description="Number of scheduling retries before a pending session is skipped."
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Scheduler options of a resource group, other than the preemption configuration."
+        ),
+    ),
+    model=ResourceGroupSchedulerOptionsInfo,
+    name="ResourceGroupSchedulerOptions",
+)
+class ResourceGroupSchedulerOptionsGQL(PydanticOutputMixin[ResourceGroupSchedulerOptionsInfo]):
+    allowed_session_types: list[SessionTypes] = gql_field(
+        description="Session types that may be created in the resource group."
+    )
+    pending_timeout: float = gql_field(
+        description="Seconds a session may stay pending before it is cancelled (0 = no timeout)."
+    )
+    config: ResourceGroupSchedulerOptionsConfigGQL = gql_field(
+        description="The config section of the scheduler options."
+    )
+    agent_selection_strategy: AgentSelectionStrategyGQL = gql_field(
+        description="How agents are chosen for a session's kernels."
+    )
+    allow_fractional_resource_fragmentation: bool = gql_field(
+        description=(
+            "Whether an agent may start a kernel that fragments a fractional resource request."
+        )
+    )
+    route_cleanup_target_statuses: list[ReplicaHealthStatusGQL] = gql_field(
+        description="Route health statuses whose routes are cleaned up automatically."
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
         added_version="26.2.0", description="Scheduler configuration for a resource group."
     ),
     model=ResourceGroupSchedulerConfigInfo,
@@ -294,6 +411,12 @@ class ResourceGroupSchedulerConfigGQL(PydanticOutputMixin[ResourceGroupScheduler
     preemption: PreemptionConfigGQL = gql_added_field(
         BackendAIGQLMeta(
             added_version="26.3.0", description="Preemption configuration for this resource group."
+        )
+    )
+    options: ResourceGroupSchedulerOptionsGQL = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Scheduler options other than the preemption configuration.",
         )
     )
 
@@ -376,7 +499,7 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the resource group.",
         ),
     )
@@ -427,7 +550,7 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -438,12 +561,12 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
             ResourceGroupID(UUID(nid)) for nid in node_ids
         ])
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.1.0",
             description="Fair share calculation configuration for this resource group. Defines decay parameters and resource weights for fair share factor computation. Resource weights are merged with capacity and include default indicators.",
         )
-    )  # type: ignore[misc]
+    )
     async def fair_share_spec(
         self, info: Info[StrawberryGQLContext, None]
     ) -> FairShareResourceGroupSpecGQL | None:
@@ -452,24 +575,24 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
         dto = await ctx.adapters.resource_group.get_fair_share_spec(self.name)
         return FairShareResourceGroupSpecGQL.from_pydantic(dto)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.1.0",
             description="Resource usage information for this resource group. Provides aggregated metrics for capacity, used, and free resources. This is a lazy-loaded field that queries agent and kernel data on demand.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_info(self, info: Info[StrawberryGQLContext, None]) -> ResourceInfoGQL | None:
         """Get resource information for this resource group."""
         ctx = info.context
         resource_info_dto = await ctx.adapters.resource_group.get_resource_info(self.name)
         return ResourceInfoGQL.from_pydantic(resource_info_dto)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Domains this resource group serves.",
         )
-    )  # type: ignore[misc]
+    )
     async def domains(
         self,
         info: Info[StrawberryGQLContext],
@@ -533,12 +656,12 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
             count=payload.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Projects this resource group serves.",
         )
-    )  # type: ignore[misc]
+    )
     async def projects(
         self,
         info: Info[StrawberryGQLContext],
@@ -605,12 +728,12 @@ class ResourceGroupGQL(PydanticNodeMixin[ResourceGroupDetailNode]):
             count=payload.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="The labels on this resource group.",
         )
-    )  # type: ignore[misc]
+    )
     async def entity_labels(
         self,
         info: Info[StrawberryGQLContext],
@@ -694,9 +817,13 @@ class ResourceGroupFilterGQL(PydanticInputMixin[ResourceGroupFilterDTO]):
     is_default: bool | None = None
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Select entities by the labels on them.",
         ),
+        default=None,
+    )
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by resource group ID."),
         default=None,
     )
 
@@ -760,6 +887,74 @@ class PreemptionConfigInput(PydanticInputMixin[PreemptionConfigInputDTO]):
             ),
         ),
         default=PreemptionVictimScopeGQL.USER,
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for updating the config section of a resource group's scheduler options.",
+    ),
+    name="UpdateResourceGroupSchedulerOptionsConfigInput",
+)
+class UpdateResourceGroupSchedulerOptionsConfigInputGQL(
+    PydanticInputMixin[UpdateResourceGroupSchedulerOptionsConfigInputDTO]
+):
+    num_retries_to_skip: int | None = gql_field(
+        description=(
+            "Number of scheduling retries before a pending session is skipped."
+            " Omit to leave unchanged; null clears."
+        ),
+        default=UNSET,
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Input for updating a resource group's scheduler options. Omitted keys are kept."
+        ),
+    ),
+    name="UpdateResourceGroupSchedulerOptionsInput",
+)
+class UpdateResourceGroupSchedulerOptionsInputGQL(
+    PydanticInputMixin[UpdateResourceGroupSchedulerOptionsInputDTO]
+):
+    allowed_session_types: list[SessionTypes] | None = gql_field(
+        description=(
+            "Session types that may be created in the resource group. Omit to leave unchanged."
+        ),
+        default=UNSET,
+    )
+    pending_timeout: float | None = gql_field(
+        description=(
+            "Seconds a session may stay pending before it is cancelled (0 = no timeout)."
+            " Omit to leave unchanged."
+        ),
+        default=UNSET,
+    )
+    config: UpdateResourceGroupSchedulerOptionsConfigInputGQL | None = gql_field(
+        description="The config section of the scheduler options. Omit to leave unchanged.",
+        default=UNSET,
+    )
+    agent_selection_strategy: AgentSelectionStrategyGQL | None = gql_field(
+        description="How agents are chosen for a session's kernels. Omit to leave unchanged.",
+        default=UNSET,
+    )
+    allow_fractional_resource_fragmentation: bool | None = gql_field(
+        description=(
+            "Whether an agent may start a kernel that fragments a fractional resource request."
+            " Omit to leave unchanged."
+        ),
+        default=UNSET,
+    )
+    route_cleanup_target_statuses: list[ReplicaHealthStatusGQL] | None = gql_field(
+        description=(
+            "Route health statuses whose routes are cleaned up automatically."
+            " Omit to leave unchanged."
+        ),
+        default=UNSET,
     )
 
 
@@ -841,7 +1036,7 @@ class UpdateResourceGroupInput(PydanticInputMixin[UpdateResourceGroupConfigInput
     )
     is_default: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description=(
                 "Whether this is the default resource group. At most one resource group may"
                 " hold the flag, so setting it to true is rejected while another one holds it;"
@@ -881,6 +1076,13 @@ class UpdateResourceGroupInput(PydanticInputMixin[UpdateResourceGroupConfigInput
         ),
         default=UNSET,
     )
+    scheduler_options: UpdateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Scheduler options. Omit to leave unchanged; omitted keys are kept.",
+        ),
+        default=UNSET,
+    )
 
 
 @gql_pydantic_type(
@@ -898,7 +1100,197 @@ class UpdateResourceGroupPayload(PydanticOutputMixin[UpdateResourceGroupConfigPa
     )
 
 
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Fields to update on a resource group. Only provided fields are updated.",
+    ),
+    name="UpdateResourceGroupV2Input",
+)
+class UpdateResourceGroupV2InputGQL(PydanticInputMixin[UpdateResourceGroupInputDTO]):
+    is_active: bool | None = gql_field(
+        description="Whether the resource group is active. Omit to leave unchanged.",
+        default=UNSET,
+    )
+    is_public: bool | None = gql_field(
+        description="Whether the resource group is public. Omit to leave unchanged.",
+        default=UNSET,
+    )
+    is_default: bool | None = gql_field(
+        description=(
+            "Whether this is the default resource group. At most one resource group may hold"
+            " the flag, so setting it to true is rejected while another one holds it; clear"
+            " that one first. Omit to leave unchanged."
+        ),
+        default=UNSET,
+    )
+    description: str | None = gql_field(
+        description="Human-readable description. Omit to leave unchanged; null clears.",
+        default=UNSET,
+    )
+    app_proxy_addr: str | None = gql_field(
+        description="App proxy address. Omit to leave unchanged; null clears.", default=UNSET
+    )
+    appproxy_api_token: str | None = gql_field(
+        description="App proxy API token. Omit to leave unchanged; null clears.", default=UNSET
+    )
+    use_host_network: bool | None = gql_field(
+        description="Whether to use host network mode. Omit to leave unchanged.",
+        default=UNSET,
+    )
+    scheduler_type: SchedulerTypeGQL | None = gql_field(
+        description="Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE). Omit to leave unchanged.",
+        default=UNSET,
+    )
+    preemption: PreemptionConfigInput | None = gql_field(
+        description=(
+            "Preemption configuration. When provided, replaces the entire preemption config."
+            " Omit to leave unchanged."
+        ),
+        default=UNSET,
+    )
+    scheduler_options: UpdateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Scheduler options. Omit to leave unchanged; omitted keys are kept.",
+        ),
+        default=UNSET,
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="One resource group of a partial bulk update and the fields to update on it.",
+    ),
+    name="PartialBulkUpdateResourceGroupItemInput",
+)
+class PartialBulkUpdateResourceGroupItemInputGQL(
+    PydanticInputMixin[PartialBulkUpdateResourceGroupItemInputDTO]
+):
+    id: UUID = gql_field(description="ID of the resource group to update.")
+    input: UpdateResourceGroupV2InputGQL = gql_field(
+        description="Fields to update on the resource group."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for updating several resource groups, each answered for separately.",
+    ),
+    name="PartialBulkUpdateResourceGroupsInput",
+)
+class PartialBulkUpdateResourceGroupsInputGQL(
+    PydanticInputMixin[PartialBulkUpdateResourceGroupsInputDTO]
+):
+    items: list[PartialBulkUpdateResourceGroupItemInputGQL] = gql_field(
+        description="The resource groups to update, each with its fields."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for purging several resource groups, each answered for separately.",
+    ),
+    name="PartialBulkPurgeResourceGroupsInput",
+)
+class PartialBulkPurgeResourceGroupsInputGQL(
+    PydanticInputMixin[PartialBulkPurgeResourceGroupsInputDTO]
+):
+    ids: list[UUID] = gql_field(description="IDs of the resource groups to purge.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Result of a partial bulk resource group operation: the resource groups processed"
+            " and the ones that failed."
+        ),
+    ),
+    model=PartialBulkPayload[ResourceGroupDetailNode],
+    name="PartialBulkResourceGroupsPayload",
+)
+class PartialBulkResourceGroupsPayloadGQL(
+    PydanticOutputMixin[PartialBulkPayload[ResourceGroupDetailNode]]
+):
+    """Payload for partial bulk resource group mutations."""
+
+    successes: list[ResourceGroupGQL] = gql_field(
+        description="The resource groups processed, as they now stand."
+    )
+    failed: list[PartialBulkFailureGQL] = gql_field(
+        description="The resource groups not processed, each with the reason."
+    )
+
+
 # Create/Delete types
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for the config section of a new resource group's scheduler options.",
+    ),
+    name="CreateResourceGroupSchedulerOptionsConfigInput",
+)
+class CreateResourceGroupSchedulerOptionsConfigInputGQL(
+    PydanticInputMixin[CreateResourceGroupSchedulerOptionsConfigInputDTO]
+):
+    num_retries_to_skip: int | None = gql_field(
+        description="Number of scheduling retries before a pending session is skipped.",
+        default=None,
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for a new resource group's scheduler options.",
+    ),
+    name="CreateResourceGroupSchedulerOptionsInput",
+)
+class CreateResourceGroupSchedulerOptionsInputGQL(
+    PydanticInputMixin[CreateResourceGroupSchedulerOptionsInputDTO]
+):
+    allowed_session_types: list[SessionTypes] = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Session types that may be created in the resource group.",
+        ),
+        default_factory=lambda: [
+            SessionTypes.INTERACTIVE,
+            SessionTypes.BATCH,
+            SessionTypes.INFERENCE,
+        ],
+    )
+    pending_timeout: float = gql_field(
+        description="Seconds a session may stay pending before it is cancelled (0 = no timeout).",
+        default=0.0,
+    )
+    config: CreateResourceGroupSchedulerOptionsConfigInputGQL | None = gql_field(
+        description="The config section of the scheduler options.",
+        default=None,
+    )
+    agent_selection_strategy: AgentSelectionStrategyGQL = gql_field(
+        description="How agents are chosen for a session's kernels.",
+        default=AgentSelectionStrategy.DISPERSED,
+    )
+    allow_fractional_resource_fragmentation: bool = gql_field(
+        description=(
+            "Whether an agent may start a kernel that fragments a fractional resource request."
+        ),
+        default=True,
+    )
+    route_cleanup_target_statuses: list[ReplicaHealthStatusGQL] = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Route health statuses whose routes are cleaned up automatically.",
+        ),
+        default_factory=lambda: [RouteHealthStatus.UNHEALTHY],
+    )
 
 
 @gql_pydantic_input(
@@ -914,13 +1306,41 @@ class CreateResourceGroupInputGQL(PydanticInputMixin[CreateResourceGroupInputDTO
     description: str | None = gql_field(default=None, description="Optional description.")
     is_default: bool = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description=(
                 "Make this the default resource group. At most one resource group may hold"
                 " the flag, so this is rejected while another one holds it; clear that one first."
             ),
         ),
         default=False,
+    )
+    is_active: bool = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Whether the resource group is active.",
+        ),
+        default=True,
+    )
+    is_public: bool = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Whether the resource group is public.",
+        ),
+        default=True,
+    )
+    scheduler_type: SchedulerTypeGQL = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Scheduler type (FIFO, LIFO, DRF, FAIR_SHARE).",
+        ),
+        default=SchedulerTypeGQL.FIFO,
+    )
+    scheduler_options: CreateResourceGroupSchedulerOptionsInputGQL | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Scheduler options. Omit to use the defaults.",
+        ),
+        default=None,
     )
 
 
@@ -951,6 +1371,19 @@ class DeleteResourceGroupPayloadGQL(PydanticOutputMixin[DeleteResourceGroupPaylo
             " Since 26.8.0, the value is the UUID instead of the name."
         )
     )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for resource group purge.",
+    ),
+    model=DeleteResourceGroupPayloadDTO,
+    name="PurgeResourceGroupPayload",
+)
+class PurgeResourceGroupPayloadGQL(PydanticOutputMixin[DeleteResourceGroupPayloadDTO]):
+    purged_id: strawberry.ID = gql_field(description="Global ID of the purged resource group.")
+    entity_id: UUID = gql_field(description="UUID of the purged resource group.")
 
 
 # Allow / Disallow types

@@ -128,3 +128,16 @@ class BulkUnregisterRoutesRequest(BaseRequestModel):
             "returns a matching per-entry result."
         ),
     )
+
+
+class RevokeEndpointTokensRequest(BaseRequestModel):
+    """Revoke inference tokens before they expire.
+
+    The worker rejects a revoked token until its ``exp``. A token that is expired or not
+    signed with the coordinator's ``jwt_secret`` is skipped, as the worker rejects it already.
+    """
+
+    tokens: list[str] = Field(
+        ...,
+        description="JWTs minted by the coordinator to revoke.",
+    )

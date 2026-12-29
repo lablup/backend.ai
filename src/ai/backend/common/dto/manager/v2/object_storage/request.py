@@ -10,6 +10,7 @@ from pydantic import Field, field_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter
+from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.dto.manager.v2.object_storage.types import (
     ObjectStorageOrderField,
     OrderDirection,
@@ -24,6 +25,8 @@ __all__ = (
     "GetPresignedUploadURLInput",
     "ObjectStorageFilter",
     "ObjectStorageOrder",
+    "PartialBulkPurgeObjectStoragesInput",
+    "PartialBulkUpdateObjectStoragesInput",
     "UpdateObjectStorageInput",
 )
 
@@ -51,22 +54,22 @@ class UpdateObjectStorageInput(BaseRequestModel):
     """Input for updating an object storage."""
 
     id: UUID = Field(description="Object storage ID to update")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated name of the object storage. Omit to leave unchanged."
     )
-    host: str | None | Unset = Field(
+    host: str | Unset | None = Field(
         default=UNSET, description="Updated host address. Omit to leave unchanged."
     )
-    access_key: str | None | Unset = Field(
+    access_key: str | Unset | None = Field(
         default=UNSET, description="Updated access key. Omit to leave unchanged."
     )
-    secret_key: str | None | Unset = Field(
+    secret_key: str | Unset | None = Field(
         default=UNSET, description="Updated secret key. Omit to leave unchanged."
     )
-    endpoint: str | None | Unset = Field(
+    endpoint: str | Unset | None = Field(
         default=UNSET, description="Updated endpoint URL. Omit to leave unchanged."
     )
-    region: str | None | Unset = Field(
+    region: str | Unset | None = Field(
         default=UNSET,
         description="Updated region. Omit to leave unchanged; null clears.",
     )
@@ -76,6 +79,20 @@ class DeleteObjectStorageInput(BaseRequestModel):
     """Input for deleting an object storage."""
 
     id: UUID = Field(description="Object storage ID to delete")
+
+
+class PartialBulkUpdateObjectStoragesInput(BaseRequestModel):
+    """Input for updating several object storages, each answered for separately."""
+
+    items: NonEmptyList[UpdateObjectStorageInput] = Field(
+        description="The object storages to update, each with its ID and fields."
+    )
+
+
+class PartialBulkPurgeObjectStoragesInput(BaseRequestModel):
+    """Input for permanently purging several object storages, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the object storages to purge.")
 
 
 class GetPresignedUploadURLInput(BaseRequestModel):

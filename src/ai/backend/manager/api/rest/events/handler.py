@@ -29,12 +29,10 @@ from ai.backend.common.events.hub import WILDCARD
 from ai.backend.common.events.hub.propagators.cache import WithCachePropagator
 from ai.backend.common.events.types import EventCacheDomain, EventDomain
 from ai.backend.common.json import dump_json_str
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.dto.context import RequestCtx, UserContext
-from ai.backend.manager.errors.common import GenericForbidden
 from ai.backend.manager.errors.resource import NoCurrentTaskContext
 from ai.backend.manager.exceptions import InvalidArgument
-from ai.backend.manager.models.user import UserRole
 from ai.backend.manager.services.project.actions.lookup import LookupProjectAction
 from ai.backend.manager.services.session.actions.lookup import LookupSessionAction
 
@@ -45,7 +43,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.project.processors import ProjectProcessors
     from ai.backend.manager.services.session.processors import SessionProcessors
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @attrs.define(slots=True, auto_attribs=True)
@@ -89,12 +87,6 @@ class EventsHandler:
         scope = params.scope
         user_role = request["user"]["role"]
         user_uuid = user_ctx.user_uuid
-        access_key = params.owner_access_key
-        if access_key is None:
-            access_key = user_ctx.access_key
-        if user_role == UserRole.USER:
-            if access_key != user_ctx.access_key:
-                raise GenericForbidden
         group_name = params.group_name
         if scope == "*":
             scope = "session,kernel"
@@ -115,8 +107,11 @@ class EventsHandler:
             resolved_session_id = resolve_result.entity_id()
 
         # Resolve group name to group ID
-        if group_name == "*":
-            group_id: Any = WILDCARD
+        group_id: Any
+        if params.project_id is not None:
+            group_id = params.project_id
+        elif group_name == "*":
+            group_id = WILDCARD
         else:
             group_result = await self._project.lookup.run(
                 LookupProjectAction(
@@ -124,16 +119,14 @@ class EventsHandler:
                     project_name=group_name,
                 )
             )
-            group_id = group_result.entity_id
+            group_id = group_result.entity_id()
 
         filters = {
             "user_role": user_role,
             "user_uuid": user_uuid,
             "domain_name": request["user"]["domain_name"],
             "group_id": group_id,
-            "session_name": session_name,
             "session_id": resolved_session_id,
-            "access_key": access_key,
         }
         aliases: list[tuple[EventDomain, str]] = []
         for item in scope.split(","):
@@ -221,8 +214,8 @@ class EventsHandler:
                     user_event = event.user_event()
                     if user_event is None:
                         log.warning(
-                            "Received unsupported user event: {}",
-                            event.event_name(),
+                            "unsupported user event received",
+                            event_name=event.event_name(),
                         )
                         continue
                     await resp.send(
@@ -231,9 +224,9 @@ class EventsHandler:
                         retry=user_event.retry_count(),
                     )
                     if user_event.is_close_event():
-                        log.debug(
-                            "Received close event: {}",
-                            user_event.event_name(),
+                        log.trace(
+                            "background task close event received",
+                            event_name=user_event.event_name(),
                         )
                         break
                 # Skip the trailing send if the client already disconnected

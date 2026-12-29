@@ -19,6 +19,7 @@ from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 from sqlalchemy.orm import joinedload, selectinload
 
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.clients.valkey_client.valkey_image.client import ValkeyImageClient
 from ai.backend.common.clients.valkey_client.valkey_live.client import ValkeyLiveClient
 from ai.backend.common.clients.valkey_client.valkey_schedule.client import ValkeyScheduleClient
@@ -32,13 +33,14 @@ from ai.backend.common.exception import (
     PermissionDeniedError,
 )
 from ai.backend.common.metrics.metric import GraphQLMetricObserver
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.plugin.network import NetworkPluginContext
 from ai.backend.manager.services.keypair_resource_policy.actions.lookup import (
     LookupKeypairResourcePolicyAction,
 )
 from ai.backend.manager.services.processors import Processors
+from ai.backend.manager.services.project.actions.search_projects import GetProjectAction
 from ai.backend.manager.services.project_resource_policy.actions.lookup import (
     LookupProjectResourcePolicyAction,
 )
@@ -79,8 +81,8 @@ set_input_object_type_default_value(Undefined)
 
 from ai.backend.common.types import QuotaScopeID, SessionId
 from ai.backend.manager.defs import DEFAULT_IMAGE_ARCH
-from ai.backend.manager.models.rbac import ContainerRegistryScope
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.rbac.base import ContainerRegistryScope
+from ai.backend.manager.models.session.row import SessionRow
 
 from .container_registry import (
     ContainerRegistry,
@@ -133,21 +135,25 @@ from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.errors.agent import AgentNotFound
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.auth import InsufficientPrivilege
+from ai.backend.manager.errors.common import InternalServerError
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.errors.kernel import TooManyKernelsFound
+from ai.backend.manager.errors.repository import RepositoryIntegrityError
 from ai.backend.manager.errors.resource import DomainNotFound
 from ai.backend.manager.models.image.row import (
     ImageLoadFilter,
     PublicImageLoadFilter,
 )
-from ai.backend.manager.models.rbac import ProjectScope, ScopeType, SystemScope
+from ai.backend.manager.models.rbac.base import ProjectScope, ScopeType, SystemScope
 from ai.backend.manager.models.resource_group.row import (
     ResourceGroupRow,
     and_names,
 )
-from ai.backend.manager.models.vfolder import ensure_quota_scope_accessible_by_user
 from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 from ai.backend.manager.repositories.ops.repository import OpsRepository
+from ai.backend.manager.repositories.vfolder.quota_scope import (
+    ensure_quota_scope_accessible_by_user,
+)
 from ai.backend.manager.secret.pool import KeyProviderPool
 
 from .acl import PredefinedAtomicPermission
@@ -311,7 +317,7 @@ from .vfolder import (
 )
 from .viewer import Viewer
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_legacy_mutation(mutation_cls: Any) -> bool:
@@ -337,6 +343,7 @@ class GraphQueryContext:
     valkey_live: ValkeyLiveClient
     valkey_image: ValkeyImageClient
     valkey_schedule: ValkeyScheduleClient  # TODO: Remove this client from here
+    sentinel_monitors: SentinelMonitorSet
     manager_status: ManagerStatus
     known_slot_types: Mapping[SlotName, SlotTypes]
     background_task_manager: BackgroundTaskManager
@@ -351,7 +358,7 @@ class GraphQueryContext:
     network_repository: OpsRepository[NetworkData]
 
 
-class Mutation(graphene.ObjectType):  # type: ignore[misc]
+class Mutation(graphene.ObjectType):
     """
     All available GraphQL mutations.
     Type name changed from 'Mutations' to 'Mutation' in 25.13.0
@@ -383,9 +390,15 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
     rescan_gpu_alloc_maps = RescanGPUAllocMaps.Field(description="Added in 25.4.0.")
 
     # admin only
-    create_keypair = CreateKeyPair.Field()
-    modify_keypair = ModifyKeyPair.Field()
-    delete_keypair = DeleteKeyPair.Field()
+    create_keypair = CreateKeyPair.Field(
+        deprecation_reason="Deprecated since 26.10.0. Use `adminCreateKeypairV2` instead."
+    )
+    modify_keypair = ModifyKeyPair.Field(
+        deprecation_reason="Deprecated since 26.10.0. Use `adminUpdateKeypairV2` instead."
+    )
+    delete_keypair = DeleteKeyPair.Field(
+        deprecation_reason="Deprecated since 26.10.0. Use `adminDeleteKeypairV2` instead."
+    )
 
     # admin only
     rescan_images = RescanImages.Field()
@@ -430,7 +443,9 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
     delete_resource_preset = DeleteResourcePreset.Field()
 
     # super-admin only
-    modify_service_config = ModifyServiceConfigNode.Field()
+    modify_service_config = ModifyServiceConfigNode.Field(
+        deprecation_reason="Deprecated since 26.10.0. The manager no longer reads the config it writes to etcd."
+    )
 
     # super-admin only
     create_scaling_group = CreateScalingGroup.Field()
@@ -527,7 +542,7 @@ class Mutation(graphene.ObjectType):  # type: ignore[misc]
     delete_network = DeleteNetwork.Field()
 
 
-class Query(graphene.ObjectType):  # type: ignore[misc]
+class Query(graphene.ObjectType):
     """
     All available GraphQL queries.
     Type name changed from 'Queries' to 'Query' in 25.14.0
@@ -1445,6 +1460,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             last=last,
         )
 
+    @staticmethod
     async def resolve_agent_nodes(
         root: Any,
         info: graphene.ResolveInfo,
@@ -1567,11 +1583,10 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             # for backward compatibility.
             # TODO: remove this part after `project_id` argument is fully deprecated
             _scope_id = ProjectScope(project_id)
+        elif scope_id is None:
+            _scope_id = SystemScope()
         else:
-            if scope_id is None:
-                _scope_id = SystemScope()
-            else:
-                _scope_id = scope_id
+            _scope_id = scope_id
         return await VirtualFolderNode.get_accessible_connection(
             info,
             _scope_id,
@@ -1692,6 +1707,13 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
     ) -> Sequence[Group]:
         if type is None:
             type = [ProjectType.GENERAL.name]
+        try:
+            project_types = [ProjectType(t) for t in type]
+        except ValueError as e:
+            allowed_types = ", ".join(t.name for t in ProjectType)
+            raise InvalidAPIParameters(
+                f"{e}. All elements of `type` should be one of ({allowed_types})"
+            ) from e
         ctx: GraphQueryContext = info.context
         client_role = ctx.user["role"]
         client_domain = ctx.user["domain_name"]
@@ -1703,19 +1725,20 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
                 raise InsufficientPrivilege
             domain_name = client_domain
         elif client_role == UserRole.USER:
-            loader = ctx.dataloader_manager.get_loader(
+            (user_projects,) = await Group.batch_load_by_user(
                 ctx,
-                "Group.by_user",
+                [client_user_id],
+                type=project_types,
                 is_active=is_active,
             )
-            return cast(Sequence[Group], await loader.load(client_user_id))
+            return cast(Sequence[Group], user_projects)
         else:
             raise InvalidAPIParameters("Unknown client role")
         return await Group.load_all(
             info.context,
             domain_name=domain_name,
             is_active=is_active,
-            type=[ProjectType(t) for t in type],
+            type=project_types,
         )
 
     @staticmethod
@@ -2297,7 +2320,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         return await ScalingGroup.load_all(info.context, is_active=is_active)
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=True, user_key="access_key")
     async def resolve_accessible_scaling_groups(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2311,6 +2334,11 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         domain_name = domain_name or ctx.user["domain_name"]
         owner = await ctx.processors.user.lookup_keypair_owner.run(
             LookupKeypairOwnerByAccessKeyAction(access_key=access_key)
+        )
+        # `scoped_query()` pins the domain and the access key but not the project, so the
+        # read permission on the project answers for it.
+        await ctx.processors.project.get_project.run(
+            GetProjectAction(project_id=ProjectID(project_id))
         )
         domain_id = await ctx.scheduler_repository.get_domain_id_by_name(DomainName(domain_name))
         allowed = await ctx.scheduler_repository.query_allowed_resource_groups(
@@ -2608,11 +2636,10 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             # for backward compatibility.
             # TODO: remove this part after `project_id` argument is fully deprecated
             final_scope_id = ProjectScope(project_id)
+        elif scope_id is None:
+            final_scope_id = SystemScope()
         else:
-            if scope_id is None:
-                final_scope_id = SystemScope()
-            else:
-                final_scope_id = scope_id
+            final_scope_id = scope_id
         return await ComputeSessionNode.get_accessible_connection(
             info,
             final_scope_id,
@@ -2646,7 +2673,8 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         result: list[ComputeSessionNode] = []
         async with graph_ctx.db.begin_readonly_session() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(pending_sessions))
                 .options(selectinload(SessionRow.kernels), joinedload(SessionRow.user))
             )
@@ -2662,7 +2690,10 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             result = result[offset:]
         if after is not None:
             _, raw_session_id = AsyncNode.resolve_global_id(info, after)
-            target_id = uuid.UUID(raw_session_id)
+            try:
+                target_id = uuid.UUID(raw_session_id)
+            except ValueError as e:
+                raise InvalidAPIParameters(f"Invalid cursor value: {after}") from e
             idx = 0
             for idx, session_node in enumerate(result):
                 if session_node.id == target_id:
@@ -2674,7 +2705,10 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             page_size = first
         if before is not None:
             _, raw_session_id = AsyncNode.resolve_global_id(info, before)
-            target_id = uuid.UUID(raw_session_id)
+            try:
+                target_id = uuid.UUID(raw_session_id)
+            except ValueError as e:
+                raise InvalidAPIParameters(f"Invalid cursor value: {before}") from e
             idx = len(result)
             for idx, session_node in enumerate(result):
                 if session_node.id == target_id:
@@ -2693,7 +2727,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         )
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_compute_container_list(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2707,6 +2741,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
     ) -> ComputeContainerList:
         # TODO: adopt the generic queryfilter language
         total_count = await ComputeContainer.load_count(
@@ -2715,7 +2750,8 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             cluster_role=role,  # filter
             domain_name=domain_name,  # scope
             group_id=group_id,  # scope
-            access_key=access_key,  # scope
+            access_key=access_key,  # filter
+            user_id=user_id,  # scope
             filter=filter,
         )
         items = await ComputeContainer.load_slice(
@@ -2726,14 +2762,15 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             cluster_role=role,  # filter
             domain_name=domain_name,  # scope
             group_id=group_id,  # scope
-            access_key=access_key,  # scope
+            access_key=access_key,  # filter
+            user_id=user_id,  # scope
             filter=filter,
             order=order,
         )
         return ComputeContainerList(items, total_count)
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_compute_container(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2741,6 +2778,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
     ) -> ComputeContainer:
         # We need to check the group membership of the designated kernel,
         # but practically a user cannot guess the IDs of kernels launched
@@ -2752,11 +2790,12 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             "ComputeContainer.detail",
             domain_name=domain_name,
             access_key=access_key,
+            user_id=user_id,
         )
         return cast(ComputeContainer, await loader.load(id))
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_compute_session_list(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2768,6 +2807,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | None = None,
     ) -> ComputeSessionList:
         total_count = await ComputeSession.load_count(
@@ -2775,7 +2815,8 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             status=status,  # filter
             domain_name=domain_name,  # scope
             group_id=group_id,  # scope
-            access_key=access_key,  # scope
+            access_key=access_key,  # filter
+            user_id=user_id,  # scope
             filter=filter,
         )
         items = await ComputeSession.load_slice(
@@ -2785,14 +2826,15 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             status=status,  # filter
             domain_name=domain_name,  # scope
             group_id=group_id,  # scope
-            access_key=access_key,  # scope
+            access_key=access_key,  # filter
+            user_id=user_id,  # scope
             filter=filter,
             order=order,
         )
         return ComputeSessionList(items, total_count)
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_compute_session(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2800,6 +2842,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
     ) -> ComputeSession:
         # We need to check the group membership of the designated kernel,
         # but practically a user cannot guess the IDs of kernels launched
@@ -2811,11 +2854,12 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             "ComputeSession.detail",
             domain_name=domain_name,
             access_key=access_key,
+            user_id=user_id,
         )
         return cast(ComputeSession, await loader.load(id))
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_legacy_compute_session_list(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2825,6 +2869,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | None = None,
         order_key: str | None = None,
         order_asc: bool = True,
@@ -2834,6 +2879,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             domain_name=domain_name,
             group_id=group_id,
             access_key=access_key,
+            user_id=user_id,
             status=status,
         )
         items = await LegacyComputeSession.load_slice(
@@ -2843,6 +2889,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             domain_name=domain_name,
             group_id=group_id,
             access_key=access_key,
+            user_id=user_id,
             status=status,
             order_key=order_key,
             order_asc=order_asc,
@@ -2850,7 +2897,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         return LegacyComputeSessionList(items, total_count)
 
     @staticmethod
-    @scoped_query(autofill_user=False, user_key="access_key")
+    @scoped_query(autofill_user=False, user_key="user_id")
     async def resolve_legacy_compute_session(
         root: Any,
         info: graphene.ResolveInfo,
@@ -2858,6 +2905,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: AccessKey | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | None = None,
     ) -> LegacyComputeSession | None:
         # We need to check the group membership of the designated kernel,
@@ -2870,6 +2918,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             "LegacyComputeSession.detail",
             domain_name=domain_name,
             access_key=access_key,
+            user_id=user_id,
             status=status,
         )
 
@@ -3242,6 +3291,7 @@ class Query(graphene.ObjectType):  # type: ignore[misc]
             last,
         )
 
+    @staticmethod
     async def resolve_model_card(
         root: Any,
         info: graphene.ResolveInfo,
@@ -3375,7 +3425,9 @@ class GQLMutationPrivilegeCheckMiddleware:
             allowed_roles = getattr(mutation_cls, "allowed_roles", [])
             if graph_ctx.user["role"] not in allowed_roles:
                 if _is_legacy_mutation(mutation_cls):
-                    return mutation_cls(False, f"no permission to execute {info.path.key}")  # type: ignore
+                    return cast(Any, mutation_cls)(
+                        False, f"no permission to execute {info.path.key}"
+                    )
                 raise PermissionDeniedError()
         return next(root, info, **args)
 
@@ -3388,10 +3440,12 @@ class GQLExceptionMiddleware:
             res = next(root, info, **args)
         except GraphQLError:
             raise
+        except RepositoryIntegrityError as e:
+            raise self._wrap_integrity_error(e) from e
         except BackendAIError as e:
             raise self._wrap_backend_error(e) from e
         except Exception as e:
-            raise self._wrap_unexpected_error(e) from e
+            raise self._wrap_backend_error(InternalServerError(), cause=e) from e
         if asyncio.iscoroutine(res):
             # Async resolvers raise while being awaited by graphql-core,
             # outside this try block; wrap the coroutine to catch them.
@@ -3403,31 +3457,27 @@ class GQLExceptionMiddleware:
             return await coro
         except GraphQLError:
             raise
+        except RepositoryIntegrityError as e:
+            raise self._wrap_integrity_error(e) from e
         except BackendAIError as e:
             raise self._wrap_backend_error(e) from e
         except BaseException as e:
-            raise self._wrap_unexpected_error(e) from e
+            raise self._wrap_backend_error(InternalServerError(), cause=e) from e
 
-    def _wrap_backend_error(self, e: BackendAIError) -> GraphQLError:
-        if e.status_code // 100 == 4:
-            log.debug("GraphQL client error: {}", e)
-        elif e.status_code // 100 == 5:
-            log.exception("GraphQL Server error: {}", e)
-        return GraphQLError(
-            message=str(e),
-            extensions={
-                "code": str(e.error_code()),
-            },
-        )
+    def _wrap_integrity_error(self, e: RepositoryIntegrityError) -> GraphQLError:
+        # Its message carries the PostgreSQL diagnostic; answer with the title only.
+        log.trace("graphql client error", error_code=str(e.error_code()), error_message=str(e))
+        return GraphQLError(message=e.error_title, extensions={"code": str(e.error_code())})
 
-    def _wrap_unexpected_error(self, e: BaseException) -> GraphQLError:
-        log.exception("GraphQL unexpected error: {}", e)
-        return GraphQLError(
-            message=str(e),
-            extensions={
-                "code": str(ErrorCode.default()),
-            },
-        )
+    def _wrap_backend_error(
+        self, e: BackendAIError, cause: BaseException | None = None
+    ) -> GraphQLError:
+        if e.is_client_error():
+            log.trace("graphql client error", error_code=str(e.error_code()), error_message=str(e))
+            return GraphQLError(message=str(e), extensions={"code": str(e.error_code())})
+        # `cause` is the exception `e` replaces, for the traceback.
+        log.error("graphql server error", error_code=str(e.error_code()), exc_info=cause or e)
+        return GraphQLError(message=e.error_title, extensions={"code": str(e.error_code())})
 
 
 class GQLMetricMiddleware:
@@ -3443,6 +3493,8 @@ class GQLMetricMiddleware:
         operation_name = (
             info.operation.name.value if info.operation.name is not None else "anonymous"
         )
+        # Metrics cover root fields only; nested fields stay in the trace.
+        is_root_field = info.path.prev is None
 
         tracer = trace.get_tracer(__name__)
         span = tracer.start_span(
@@ -3464,6 +3516,8 @@ class GQLMetricMiddleware:
                 span.end()
 
         def _observe(*, duration: float, error: BaseException | None = None) -> None:
+            if not is_root_field:
+                return
             match error:
                 case None:
                     error_code = None
@@ -3475,7 +3529,6 @@ class GQLMetricMiddleware:
                 operation_type=operation_type,
                 field_name=field_name,
                 parent_type=parent_type,
-                operation_name=operation_name,
                 error_code=error_code,
                 success=error is None,
                 duration=duration,

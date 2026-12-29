@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from pprint import pformat
 from typing import TYPE_CHECKING, Any, Self
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.config.bootstrap import BootstrapConfig
     from ai.backend.manager.config.provider import ManagerConfigProvider
     from ai.backend.manager.config.unified import ManagerUnifiedConfig
+    from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
     from .types import RedisConnectionSet
 
@@ -71,38 +72,16 @@ class CLIContext:
 
 
 @contextlib.asynccontextmanager
-async def etcd_ctx(cli_ctx: CLIContext) -> AsyncIterator[AsyncEtcd]:
-    from ai.backend.common.etcd import AsyncEtcd, ConfigScopes
-    from ai.backend.common.exception import ConfigurationError
+async def etcd_ctx(cli_ctx: CLIContext) -> AsyncGenerator[AsyncEtcd]:
+    from ai.backend.common.etcd import AsyncEtcd
 
     bootstrap_config = await cli_ctx.get_bootstrap_config()
-    etcd_config_data = bootstrap_config.etcd.to_dataclass()
-    creds = None
-    if etcd_config_data.user:
-        if not etcd_config_data.password:
-            raise ConfigurationError({
-                "etcd": "password is required when user is set",
-            })
-
-        creds = {
-            "user": etcd_config_data.user,
-            "password": etcd_config_data.password,
-        }
-    scope_prefix_map = {
-        ConfigScopes.GLOBAL: "",
-        # TODO: provide a way to specify other scope prefixes
-    }
-    async with AsyncEtcd(
-        [addr.to_legacy() for addr in etcd_config_data.addrs],
-        etcd_config_data.namespace,
-        scope_prefix_map,
-        credentials=creds,
-    ) as etcd:
+    async with AsyncEtcd.create_from_config(bootstrap_config.etcd.to_dataclass()) as etcd:
         yield etcd
 
 
 @contextlib.asynccontextmanager
-async def config_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerUnifiedConfig]:
+async def config_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ManagerUnifiedConfig]:
     from ai.backend.common.etcd import AsyncEtcd
     from ai.backend.manager.config.loader.legacy_etcd_loader import LegacyEtcdLoader
     from ai.backend.manager.config.unified import ManagerUnifiedConfig
@@ -114,12 +93,12 @@ async def config_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerUnifiedConfig]
     async with AsyncEtcd.create_from_config(etcd_config_data) as etcd:
         etcd_loader = LegacyEtcdLoader(etcd)
         redis_config = await etcd_loader.load()
-        unified_config = ManagerUnifiedConfig(**redis_config)
+        unified_config = ManagerUnifiedConfig(**redis_config, etcd=bootstrap_config.etcd)
     yield unified_config
 
 
 @contextlib.asynccontextmanager
-async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfigProvider]:
+async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ManagerConfigProvider]:
     """Build a full ManagerConfigProvider for one-shot CLI commands.
 
     Mirrors ``dependencies.config.provider.ConfigProviderDependency`` so CLI
@@ -128,7 +107,6 @@ async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfi
     """
     from ai.backend.common.configs.loader import (
         ConfigOverrider,
-        EtcdConfigLoader,
         EtcdConfigWatcher,
         LoaderChain,
         TomlConfigLoader,
@@ -150,8 +128,6 @@ async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfi
         legacy_etcd_loader = LegacyEtcdLoader(etcd)
         loaders.append(legacy_etcd_loader)
         loaders.append(LegacyEtcdVolumesLoader(etcd))
-        loaders.append(EtcdConfigLoader(etcd, prefix="ai/backend/config/common"))
-        loaders.append(EtcdConfigLoader(etcd, prefix="ai/backend/config/manager"))
         overrides: list[tuple[tuple[str, ...], Any]] = [
             (("debug", "enabled"), cli_ctx.log_level == LogLevel.DEBUG),
         ]
@@ -174,11 +150,28 @@ async def config_provider_ctx(cli_ctx: CLIContext) -> AsyncIterator[ManagerConfi
 
 
 @contextlib.asynccontextmanager
-async def redis_ctx(cli_ctx: CLIContext) -> AsyncIterator[RedisConnectionSet]:
+async def db_ctx(cli_ctx: CLIContext) -> AsyncGenerator[ExtendedAsyncSAEngine]:
+    """Connect to the manager DB and load the global entity ids, as the server DI does."""
+    from ai.backend.manager.repositories.db.engine import connect_database
+    from ai.backend.manager.repositories.global_entity.loader import GlobalEntityIDLoader
+
+    bootstrap_config = await cli_ctx.get_bootstrap_config()
+    async with connect_database(bootstrap_config.db) as db:
+        await GlobalEntityIDLoader(db).load()
+        yield db
+
+
+@contextlib.asynccontextmanager
+async def redis_ctx(cli_ctx: CLIContext) -> AsyncGenerator[RedisConnectionSet]:
+    from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import (
+        SentinelMonitorSet,
+    )
     from ai.backend.common.clients.valkey_client.valkey_image.client import ValkeyImageClient
     from ai.backend.common.clients.valkey_client.valkey_live.client import ValkeyLiveClient
     from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
     from ai.backend.common.clients.valkey_client.valkey_stream.client import ValkeyStreamClient
+    from ai.backend.common.config import find_config_file
+    from ai.backend.common.configs.loader import TomlConfigLoader
     from ai.backend.common.configs.redis import RedisConfig
     from ai.backend.common.defs import (
         REDIS_IMAGE_DB,
@@ -187,46 +180,55 @@ async def redis_ctx(cli_ctx: CLIContext) -> AsyncIterator[RedisConnectionSet]:
         REDIS_STREAM_DB,
         RedisRole,
     )
-    from ai.backend.common.etcd import AsyncEtcd
-    from ai.backend.manager.config.loader.legacy_etcd_loader import LegacyEtcdLoader
 
     from .types import RedisConnectionSet
 
-    bootstrap_config = await cli_ctx.get_bootstrap_config()
-    etcd_config_data = bootstrap_config.etcd.to_dataclass()
-    async with AsyncEtcd.create_from_config(etcd_config_data) as etcd:
-        loader = LegacyEtcdLoader(etcd, config_prefix="config/redis")
-        raw_redis_config = await loader.load()
-        redis_config = RedisConfig(**raw_redis_config)
-        redis_profile_target = redis_config.to_redis_profile_target()
+    # The Redis config is read only from the local config file.
+    config_path = cli_ctx.config_path or find_config_file("manager")
+    raw_config = await TomlConfigLoader(config_path, "manager").load()
+    redis_config = RedisConfig.model_validate(raw_config.get("redis", {}))
+    redis_profile_target = redis_config.to_redis_profile_target()
 
-    valkey_live_client = await ValkeyLiveClient.create(
-        redis_profile_target.profile_target(RedisRole.LIVE).to_valkey_target(),
-        db_id=REDIS_LIVE_DB,
-        human_readable_name="mgr_cli.live",
-    )
-    valkey_stat_client = await ValkeyStatClient.create(
-        redis_profile_target.profile_target(RedisRole.STATISTICS).to_valkey_target(),
-        db_id=REDIS_STATISTICS_DB,
-        human_readable_name="mgr_cli.stat",
-    )
-    valkey_image_client = await ValkeyImageClient.create(
-        redis_profile_target.profile_target(RedisRole.IMAGE).to_valkey_target(),
-        db_id=REDIS_IMAGE_DB,
-        human_readable_name="mgr_cli.image",
-    )
-    valkey_stream_client = await ValkeyStreamClient.create(
-        redis_profile_target.profile_target(RedisRole.STREAM).to_valkey_target(),
-        db_id=REDIS_STREAM_DB,
-        human_readable_name="mgr_cli.stream",
-    )
-    yield RedisConnectionSet(
-        live=valkey_live_client,
-        stat=valkey_stat_client,
-        image=valkey_image_client,
-        stream=valkey_stream_client,
-    )
-    await valkey_stream_client.close()
-    await valkey_image_client.close()
-    await valkey_stat_client.close()
-    await valkey_live_client.close()
+    live_target = redis_profile_target.profile_target(RedisRole.LIVE).to_valkey_target()
+    stat_target = redis_profile_target.profile_target(RedisRole.STATISTICS).to_valkey_target()
+    image_target = redis_profile_target.profile_target(RedisRole.IMAGE).to_valkey_target()
+    stream_target = redis_profile_target.profile_target(RedisRole.STREAM).to_valkey_target()
+    sentinel_monitors = SentinelMonitorSet(redis_profile_target.valkey_targets())
+    await sentinel_monitors.start()
+    try:
+        valkey_live_client = await ValkeyLiveClient.create(
+            live_target,
+            db_id=REDIS_LIVE_DB,
+            human_readable_name="mgr_cli.live",
+            sentinel_monitor=sentinel_monitors.monitor_for(live_target),
+        )
+        valkey_stat_client = await ValkeyStatClient.create(
+            stat_target,
+            db_id=REDIS_STATISTICS_DB,
+            human_readable_name="mgr_cli.stat",
+            sentinel_monitor=sentinel_monitors.monitor_for(stat_target),
+        )
+        valkey_image_client = await ValkeyImageClient.create(
+            image_target,
+            db_id=REDIS_IMAGE_DB,
+            human_readable_name="mgr_cli.image",
+            sentinel_monitor=sentinel_monitors.monitor_for(image_target),
+        )
+        valkey_stream_client = await ValkeyStreamClient.create(
+            stream_target,
+            db_id=REDIS_STREAM_DB,
+            human_readable_name="mgr_cli.stream",
+            sentinel_monitor=sentinel_monitors.monitor_for(stream_target),
+        )
+        yield RedisConnectionSet(
+            live=valkey_live_client,
+            stat=valkey_stat_client,
+            image=valkey_image_client,
+            stream=valkey_stream_client,
+        )
+        await valkey_stream_client.close()
+        await valkey_image_client.close()
+        await valkey_stat_client.close()
+        await valkey_live_client.close()
+    finally:
+        await sentinel_monitors.close()

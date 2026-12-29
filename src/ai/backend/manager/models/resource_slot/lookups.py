@@ -60,7 +60,8 @@ class AgentResourceOwnerLookup(FieldOwnerLookup[AgentResourceID, AgentUUID]):
         self, field_ids: Sequence[AgentResourceID]
     ) -> sa.sql.Select[tuple[AgentResourceID, AgentUUID]]:
         return (
-            sa.select(AgentResourceRow.id, AgentRow.uuid)
+            sa
+            .select(AgentResourceRow.id, AgentRow.uuid)
             .join(AgentRow, AgentRow.id == AgentResourceRow.agent_id)
             .where(AgentResourceRow.id.in_(field_ids))
         )
@@ -76,7 +77,8 @@ class ResourceAllocationOwnerLookup(FieldOwnerLookup[ResourceAllocationID, Sessi
     @override
     def build_query(self, field_ids: Sequence[ResourceAllocationID]) -> sa.sql.Select[Any]:
         return (
-            sa.select(ResourceAllocationRow.id, KernelRow.session_id)
+            sa
+            .select(ResourceAllocationRow.id, KernelRow.session_id)
             .join(KernelRow, KernelRow.id == ResourceAllocationRow.kernel_id)
             .where(ResourceAllocationRow.id.in_(field_ids))
         )

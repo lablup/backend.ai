@@ -2,15 +2,15 @@
 
 ## Service Overview
 
-The Metric Service provides container utilization metrics collection and management for Backend.AI. It interfaces with Prometheus to query time-series data for various resource metrics including CPU, memory, network, and disk usage. The service is designed to support flexible querying, aggregation, and filtering of metrics data.
+The Metric Service collects and manages container utilization metrics for Backend.AI. It calls Prometheus to query time-series data for resource metrics such as CPU, memory, network and disk usage. The service supports flexible querying, aggregation and filtering of metric data.
 
 ## Key Features and Capabilities
 
-- **Metric Metadata Query**: Retrieve available metric names from the system
-- **Time-Series Data Query**: Fetch historical metric data with customizable time ranges and intervals
-- **Flexible Filtering**: Support for label-based filtering (kernel_id, agent_id, user_id, project_id, etc.)
+- **Metric Metadata Query**: Get the available metric names from the system
+- **Time-Series Data Query**: Get historical metric data with customizable time ranges and intervals
+- **Flexible Filtering**: Support for label-based filtering (kernel_id, agent_id, user_id, project_id and others)
 - **Metric Type Detection**: Automatic detection and handling of different metric types (GAUGE, RATE, DIFF)
-- **Aggregation Support**: Sum metrics by various dimensions for project/user level analysis
+- **Aggregation Support**: Sum metrics by various dimensions for project-level and user-level analysis
 - **Prometheus Integration**: Direct integration with Prometheus for reliable metric storage and querying
 
 ## Operation Scenarios
@@ -28,9 +28,7 @@ action = SearchUserContainerMetricsAction(
     user_id=user_id,
     metric_name="container_cpu_percent",
     value_type=ValueType.CURRENT,
-    time_range=QueryTimeRange(
-        start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"
-    ),
+    time_range=QueryTimeRange(start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"),
 )
 result = await metric_service.search_user_container_metrics(action)
 ```
@@ -40,9 +38,7 @@ result = await metric_service.search_user_container_metrics(action)
 action = GlobalSearchContainerMetricsAction(
     metric_name="container_cpu_percent",
     labels=ContainerMetricOptionalLabel(kernel_id=kernel_id, value_type=ValueType.CURRENT),
-    time_range=QueryTimeRange(
-        start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"
-    ),
+    time_range=QueryTimeRange(start="2024-01-01T00:00:00", end="2024-01-01T01:00:00", step="60s"),
 )
 result = await metric_service.global_search_container_metrics(action)
 ```

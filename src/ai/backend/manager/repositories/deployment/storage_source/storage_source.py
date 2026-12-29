@@ -1,5 +1,6 @@
 """Storage source implementation for deployment repository."""
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, override
@@ -11,10 +12,14 @@ from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.exception import BackendAIError, InvalidAPIParameters
 from ai.backend.common.types import BackendAISchema, SchemaValidationFailureInfo, VFolderID
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.deployment.types import FetchedModelDefinition
 from ai.backend.manager.data.vfolder.types import VFolderLocation
 from ai.backend.manager.errors.deployment import DeploymentDefinitionFileReadError
+from ai.backend.manager.errors.storage import StorageProxyFileContentEmpty
+
+log = StructuredLogger(logging.getLogger(__name__))
 
 
 @dataclass(frozen=True)
@@ -129,7 +134,16 @@ class DeploymentStorageSource:
                 raw_bytes = await manager_client.fetch_file_content(
                     volume_name, str(vfid), filename
                 )
+            except StorageProxyFileContentEmpty:
+                # The storage proxy answers a missing file like an empty one; the config
+                # files are optional, so a missing candidate is the usual case.
+                continue
             except Exception:
+                log.exception(
+                    "Failed to read deployment config file",
+                    vfolder_id=str(vfolder_location.id),
+                    filename=filename,
+                )
                 continue
             if not raw_bytes:
                 continue

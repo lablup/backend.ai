@@ -72,9 +72,15 @@ class DomainScope(BaseRequestModel):
     resource_group: list[UUIDScope] | None = Field(
         default=None, description="Resource groups whose domains are being read"
     )
+    container_registry: list[UUIDScope] | None = Field(
+        default=None,
+        description=("Added in 26.10.0. Container registries whose related domains are being read"),
+    )
 
     @model_validator(mode="after")
     def _require_non_empty(self) -> DomainScope:
-        if not self.resource_group:
-            raise ValueError("DomainScope requires a non-empty value for 'resource_group'")
+        if not self.resource_group and not self.container_registry:
+            raise ValueError(
+                "DomainScope requires a non-empty value for 'resource_group' or 'container_registry'"
+            )
         return self

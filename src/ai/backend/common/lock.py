@@ -4,18 +4,18 @@ import abc
 import asyncio
 import fcntl
 import logging
+import os
+import uuid
 from collections.abc import Mapping
 from io import IOBase
 from pathlib import Path
+from types import TracebackType
 from typing import Any, ClassVar, override
 
 import trafaret as t
 from etcd_client import Client as EtcdClient
 from etcd_client import Communicator as EtcdCommunicator
 from etcd_client import EtcdLockOption
-from redis.asyncio import Redis
-from redis.asyncio.lock import Lock as AsyncRedisLock
-from redis.exceptions import LockError, LockNotOwnedError
 from tenacity import (
     AsyncRetrying,
     RetryError,
@@ -26,12 +26,12 @@ from tenacity import (
     wait_random,
 )
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.clients.valkey_client.valkey_lock.client import ValkeyLockClient
+from ai.backend.logging.structured import StructuredLogger
 
 from .etcd import AsyncEtcd
-from .types import RedisConnectionInfo
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AbstractDistributedLock(metaclass=abc.ABCMeta):
@@ -48,7 +48,12 @@ class AbstractDistributedLock(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         raise NotImplementedError
 
 
@@ -83,16 +88,13 @@ class FileLock(AbstractDistributedLock):
         if self._file is not None:
             self._debug = False
             self.release()
-            log.debug("file lock implicitly released: {}", self._path)
+            log.debug("file lock implicitly released", lock_path=self._path)
 
     async def acquire(self) -> None:
         if self._file is not None:
             raise RuntimeError("File is already opened")
         if self._locked:
             raise RuntimeError("Lock is already acquired")
-        if not self._path.exists():
-            self._path.touch()
-        self._file = self._path.open("wb")
         stop_func = stop_never if self._timeout <= 0 else stop_after_delay(self._timeout)
         try:
             async for attempt in AsyncRetrying(
@@ -101,16 +103,34 @@ class FileLock(AbstractDistributedLock):
                 stop=stop_func,
             ):
                 with attempt:
+                    if self._file is None:
+                        self._file = self._path.open("wb")
                     fcntl.flock(self._file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    try:
+                        path_stat = self._path.stat()
+                    except FileNotFoundError:
+                        path_stat = None
+                    if path_stat is None or not os.path.samestat(
+                        path_stat, os.fstat(self._file.fileno())
+                    ):
+                        # The holder removed the file while this one waited: lock the file now at the path.
+                        self._file.close()
+                        self._file = None
+                        raise BlockingIOError(f"lock file was replaced: {self._path}")
                     self._locked = True
                     if self._lifetime is not None:
                         self._watchdog_task = asyncio.create_task(
                             self._watchdog_timer(ttl=self._lifetime),
                         )
                     if self._debug:
-                        log.debug("file lock acquired: {}", self._path)
+                        log.debug("file lock acquired", lock_path=self._path)
         except RetryError as e:
             raise TimeoutError(f"failed to lock file: {self._path}") from e
+        finally:
+            # Close the file of a failed attempt so the instance can try again.
+            if not self._locked and self._file is not None:
+                self._file.close()
+                self._file = None
 
     def release(self) -> None:
         if self._file is None:
@@ -119,16 +139,14 @@ class FileLock(AbstractDistributedLock):
             if not task.done():
                 task.cancel()
         if self._locked:
+            # Remove the file while still holding the lock, so no one locks a removed file.
+            if self._remove_when_unlock:
+                self._path.unlink(missing_ok=True)
             fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
             self._locked = False
             if self._debug:
-                log.debug("file lock explicitly released: {}", self._path)
+                log.debug("file lock explicitly released", lock_path=self._path)
         self._file.close()
-        if self._remove_when_unlock:
-            try:
-                self._path.unlink()
-            except FileNotFoundError:
-                pass
         self._file = None
 
     @override
@@ -137,7 +155,12 @@ class FileLock(AbstractDistributedLock):
         return self
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         self.release()
         return None
 
@@ -149,7 +172,7 @@ class FileLock(AbstractDistributedLock):
             fcntl.flock(self._file.fileno(), fcntl.LOCK_UN)
             self._locked = False
             if self._debug:
-                log.debug("file lock implicitly released by watchdog: {}", self._path)
+                log.debug("file lock implicitly released by watchdog", lock_path=self._path)
 
     @property
     def is_locked(self) -> bool:
@@ -200,10 +223,15 @@ class EtcdLock(AbstractDistributedLock):
         return etcd_communicator
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
         if self._etcd_client is None:
             raise RuntimeError("Etcd client is not initialized")
-        await self._etcd_client.__aexit__(*exc_info)
+        await self._etcd_client.__aexit__(exc_type, exc_val, exc_tb)
 
         if self._debug:
             log.debug("etcd lock released")
@@ -214,9 +242,9 @@ class EtcdLock(AbstractDistributedLock):
 
 class RedisLock(AbstractDistributedLock):
     debug: bool
-    _redis: Redis[Any]
-    _timeout: float | None
-    _lock: AsyncRedisLock | None
+    _client: ValkeyLockClient
+    _timeout: float
+    _token: str | None
 
     default_timeout = 9600
     default_lock_retry_interval = 1.0
@@ -231,7 +259,7 @@ class RedisLock(AbstractDistributedLock):
     def __init__(
         self,
         lock_name: str,
-        redis: RedisConnectionInfo,
+        client: ValkeyLockClient,
         *,
         timeout: float | None = None,
         lifetime: float | None = None,
@@ -240,7 +268,7 @@ class RedisLock(AbstractDistributedLock):
     ) -> None:
         super().__init__(lifetime=lifetime)
         self.lock_name = lock_name
-        self._redis = redis.client
+        self._client = client
         self._timeout = timeout if timeout is not None else self.default_timeout
         self._debug = debug
         self._lock_retry_interval = (
@@ -248,37 +276,37 @@ class RedisLock(AbstractDistributedLock):
             if lock_retry_interval is not None
             else self.default_lock_retry_interval
         )
+        self._token = None
 
     @override
     async def __aenter__(self) -> None:
-        self._lock = AsyncRedisLock(
-            self._redis,
-            self.lock_name,
-            blocking_timeout=self._timeout,
-            timeout=self._lifetime,
-            thread_local=False,
-            sleep=self._lock_retry_interval,
-        )
-        try:
-            await self._lock.__aenter__()
-        except LockError as e:
-            raise TimeoutError(str(e)) from e
+        token = uuid.uuid1().hex
+        lifetime_ms = int(self._lifetime * 1000) if self._lifetime else None
+        loop = asyncio.get_running_loop()
+        stop_trying_at = loop.time() + self._timeout
+        while not await self._client.acquire(self.lock_name, token, lifetime_ms):
+            if loop.time() + self._lock_retry_interval > stop_trying_at:
+                raise TimeoutError(
+                    f"Unable to acquire lock {self.lock_name} within {self._timeout}s"
+                )
+            await asyncio.sleep(self._lock_retry_interval)
+        self._token = token
         if self._debug:
-            log.debug("RedisLock.__aenter__(): lock acquired")
+            log.debug("redis lock acquired")
 
     @override
-    async def __aexit__(self, *exc_info: Any) -> bool | None:
-        if self._lock is None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool | None:
+        if self._token is None:
             raise RuntimeError("Lock is not initialized")
-        try:
-            val = await self._lock.__aexit__(*exc_info)  # type: ignore[func-returns-value]
-        except LockNotOwnedError:
-            log.exception("Lock no longer owned. Skip.")
-            return True
-        except LockError:
-            log.exception("Already unlocked. Skip.")
+        token, self._token = self._token, None
+        if not await self._client.release(self.lock_name, token):
+            log.warning("redis lock no longer owned, skipped release", lock_name=self.lock_name)
             return True
         if self._debug:
-            log.debug("RedisLock.__aexit__(): lock released")
-
-        return val
+            log.debug("redis lock released")
+        return None

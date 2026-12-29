@@ -9,6 +9,7 @@ import uuid
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.dto.manager.infra.request import (
     CheckPresetsRequest,
     DeleteConfigRequest,
@@ -55,7 +56,7 @@ class TestGetConfigRequest:
 
     def test_missing_key_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            GetConfigRequest()  # type: ignore[call-arg]
+            GetConfigRequest()  # ty: ignore[missing-argument]
 
     def test_serialization_roundtrip(self) -> None:
         req = GetConfigRequest(key="a/b", prefix=True)
@@ -76,7 +77,7 @@ class TestSetConfigRequest:
 
     def test_missing_key_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            SetConfigRequest(value="val")  # type: ignore[call-arg]
+            SetConfigRequest(value="val")  # ty: ignore[missing-argument]
 
 
 class TestDeleteConfigRequest:
@@ -113,7 +114,7 @@ class TestListScalingGroupsRequest:
 
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ListScalingGroupsRequest()  # type: ignore[call-arg]
+            ListScalingGroupsRequest()
 
 
 class TestGetWSProxyVersionRequest:
@@ -153,9 +154,19 @@ class TestCheckPresetsRequest:
         req = CheckPresetsRequest(group="g1", scaling_group="sg1")
         assert req.scaling_group == "sg1"
 
+    def test_with_project_id(self) -> None:
+        gid = ProjectID(uuid.uuid4())
+        req = CheckPresetsRequest(project_id=gid)
+        assert req.group is None
+        assert req.project_id == gid
+
     def test_missing_group_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            CheckPresetsRequest()  # type: ignore[call-arg]
+            CheckPresetsRequest()
+
+    def test_group_and_project_id_together_raise(self) -> None:
+        with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
+            CheckPresetsRequest(group="my-group", project_id=ProjectID(uuid.uuid4()))
 
 
 class TestUsagePerMonthRequest:
@@ -170,7 +181,7 @@ class TestUsagePerMonthRequest:
 
     def test_missing_group_ids_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            UsagePerMonthRequest(month="202006")  # type: ignore[call-arg]
+            UsagePerMonthRequest(month="202006")  # ty: ignore[missing-argument]
 
     def test_invalid_month_pattern(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
@@ -227,7 +238,7 @@ class TestWatcherAgentRequest:
 
     def test_missing_agent_id_raises(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            WatcherAgentRequest()  # type: ignore[call-arg]
+            WatcherAgentRequest()  # ty: ignore[missing-argument]
 
     def test_serialization_roundtrip(self) -> None:
         req = WatcherAgentRequest(agent_id="i-agent003")

@@ -16,7 +16,6 @@ from decimal import Decimal
 from functools import partial
 from http import HTTPStatus
 from importlib.resources import files
-from io import StringIO
 from pathlib import Path
 from subprocess import CalledProcessError
 from subprocess import run as subprocess_run
@@ -56,32 +55,33 @@ from ai.backend.agent.config.unified import (
     ContainerSandboxType,
     ScratchType,
 )
+from ai.backend.agent.config_file import (
+    BaseKernelConfigFile,
+    DockerCredsFile,
+    EnvironFile,
+    ResourceFile,
+    SessionNameFile,
+)
+from ai.backend.agent.defs import SESSION_NAME_CONFIG_FILENAME
+from ai.backend.agent.dotfile import DotfileTargetResolver
 from ai.backend.agent.errors import (
     ContainerCreationError,
     InvalidArgumentError,
     UnsupportedBaseDistroError,
     UnsupportedResource,
 )
+from ai.backend.agent.errors.agent import ImagePullFailedError
 from ai.backend.agent.errors.resources import PortPoolExhaustedError
 from ai.backend.agent.etcd import AgentEtcdClientView
 from ai.backend.agent.fs import create_scratch_filesystem, destroy_scratch_filesystem
 from ai.backend.agent.kernel import AbstractKernel, KernelRegistry
-from ai.backend.agent.kernel_registry.adapter import (
-    KernelRecoveryDataAdapter,
-    KernelRecoveryDataAdapterTarget,
-)
 from ai.backend.agent.kernel_registry.container.creator import (
     ContainerBasedKernelRegistryCreatorArgs,
     ContainerBasedLoaderWriterCreator,
 )
-from ai.backend.agent.kernel_registry.pickle.creator import (
-    PickleBasedKernelRegistryCreatorArgs,
-    PickleBasedLoaderWriterCreator,
-)
 from ai.backend.agent.kernel_registry.recovery.docker_recovery import (
     DockerKernelRegistryRecovery,
 )
-from ai.backend.agent.kernel_registry.writer.types import KernelRegistrySaveMetadata
 from ai.backend.agent.plugin.network import (
     ContainerNetworkCapability,
     ContainerNetworkInfo,
@@ -97,9 +97,11 @@ from ai.backend.agent.resources import (
     known_slot_types,
 )
 from ai.backend.agent.scratch import create_loop_filesystem, destroy_loop_filesystem
+from ai.backend.agent.scratch.utils import RestartStateStore, force_rmtree
 from ai.backend.agent.types import (
     AgentEventData,
     Container,
+    EnumerateContainersResult,
     KernelOwnershipData,
     LifecycleEvent,
     MountInfo,
@@ -107,6 +109,8 @@ from ai.backend.agent.types import (
     VolumeInfo,
 )
 from ai.backend.agent.utils import (
+    SECRET_MASK,
+    ContainerSSHFileWriter,
     closing_async,
     container_pid_to_host_pid,
     get_arch_name,
@@ -116,12 +120,13 @@ from ai.backend.agent.utils import (
     update_nested_dict,
 )
 from ai.backend.common.arch import arch_name_aliases
-from ai.backend.common.asyncio import current_loop
+from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.cgroup import (
     CgroupController,
     get_cgroup_path_of_pid,
     get_container_main_pid,
 )
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.data.image.types import InstalledImageInfo
 from ai.backend.common.docker import (
     MAX_KERNELSPEC,
@@ -130,6 +135,7 @@ from ai.backend.common.docker import (
     KernelFeatures,
     LabelName,
 )
+from ai.backend.common.dotfile import InvalidDotfilePath
 from ai.backend.common.dto.agent.response import PurgeImageResp, PurgeImagesResp
 from ai.backend.common.dto.manager.rpc_request import PurgeImagesReq
 from ai.backend.common.events.dispatcher import EventProducer
@@ -141,21 +147,24 @@ from ai.backend.common.json import (
     dump_json_str,
     load_json,
 )
+from ai.backend.common.kernel_creation_config import KernelCreationConfig
 from ai.backend.common.plugin.monitor import ErrorPluginContext, StatsPluginContext
 from ai.backend.common.types import (
+    PID,
     AgentId,
     AutoPullBehavior,
     BinarySize,
     ClusterInfo,
     ClusterSSHPortMapping,
     ContainerId,
+    ContainerPID,
     ContainerStatus,
     DeviceId,
     DeviceName,
+    HostPID,
     ImageCanonical,
     ImageConfig,
     ImageRegistry,
-    KernelCreationConfig,
     KernelId,
     MountPermission,
     MountTypes,
@@ -167,8 +176,8 @@ from ai.backend.common.types import (
     SlotName,
     current_resource_slots,
 )
-from ai.backend.logging import BraceStyleAdapter
 from ai.backend.logging.formatter import pretty
+from ai.backend.logging.structured import StructuredLogger
 
 from .kernel import DockerKernel
 from .utils import PersistentServiceContainer
@@ -176,7 +185,7 @@ from .utils import PersistentServiceContainer
 if TYPE_CHECKING:
     from ai.backend.common.auth import PublicKey
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 eof_sentinel = Sentinel.TOKEN
 
 LDD_GLIBC_REGEX = re.compile(r"^ldd \([^\)]+\) (\d+(?:\.\d+)?)[\d\.]*$")
@@ -187,6 +196,7 @@ LIBC_BANNER_GLIBC_REGEX = re.compile(r"^GNU C Library .*release version (\d+\.\d
 # Upper bound for one libc probe container (start, run, exit). The probe executes paths
 # from an untrusted image, so a hang must not stall session creation.
 _LIBC_PROBE_TIMEOUT_SEC: Final[float] = 30.0
+_KERNEL_WORK_DIR: Final[Path] = Path("/home/work")
 # Docker reports these when the probe command does not exist or cannot be executed in the
 # image; anything else from the daemon is a real error and must surface as such.
 _LIBC_PROBE_EXEC_FAILURE_MARKERS: Final[tuple[str, ...]] = (
@@ -205,6 +215,12 @@ _SECCOMP_PROFILE_FILENAME: Final[str] = "seccomp.json"
 _SECCOMP_PATH_ENGINES: Final[frozenset[str]] = frozenset({"Podman Engine"})
 # Cached per container, so the capacity is the number of containers an agent may host.
 _CGROUP_PATH_CACHE_SIZE: Final[int] = 2048
+
+# Docker `HostConfig.NetworkMode` value for host networking.
+_HOST_NETWORK_MODE: Final[str] = "host"
+
+_SOCKET_RELAY_UID: Final[int] = 65534
+_SOCKET_RELAY_GID: Final[int] = 65534
 
 # Docker splits the configured total container-log size across this many files.
 _CONTAINER_LOG_FILE_COUNT: Final[int] = 5
@@ -334,7 +350,7 @@ deeplearning_sample_volume = VolumeInfo(
 
 
 async def get_extra_volumes(docker: Docker, lang: str) -> list[VolumeInfo]:
-    avail_volumes = (await docker.volumes.list())["Volumes"]  # type: ignore[no-untyped-call]
+    avail_volumes = (await docker.volumes.list())["Volumes"]
     if not avail_volumes:
         return []
     avail_volume_names = {v["Name"] for v in avail_volumes}
@@ -353,11 +369,7 @@ async def get_extra_volumes(docker: Docker, lang: str) -> list[VolumeInfo]:
         if vol.name in avail_volume_names:
             mount_list.append(vol)
         else:
-            log.info(
-                "skipped attaching extra volume {0} to a kernel based on image {1}",
-                vol.name,
-                lang,
-            )
+            log.debug("extra volume skipped", volume_name=vol.name, image_name=lang)
     return mount_list
 
 
@@ -383,7 +395,6 @@ def container_from_docker_container(src: DockerContainer) -> Container:
 
 
 async def _clean_scratch(
-    loop: asyncio.AbstractEventLoop,
     scratch_type: str,
     scratch_root: Path,
     kernel_id: KernelId,
@@ -394,12 +405,12 @@ async def _clean_scratch(
         if sys.platform.startswith("linux") and scratch_type == "memory":
             await destroy_scratch_filesystem(scratch_dir)
             await destroy_scratch_filesystem(tmp_dir)
-            await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
-            await loop.run_in_executor(None, shutil.rmtree, tmp_dir)
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
+            await run_in_executor_with_context(None, force_rmtree, tmp_dir)
         elif sys.platform.startswith("linux") and scratch_type == "hostfile":
             await destroy_loop_filesystem(scratch_root, kernel_id)
         else:
-            await loop.run_in_executor(None, shutil.rmtree, scratch_dir)
+            await run_in_executor_with_context(None, force_rmtree, scratch_dir)
     except CalledProcessError:
         pass
     except FileNotFoundError:
@@ -506,9 +517,8 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
 
     @override
     async def prepare_resource_spec(self) -> tuple[KernelResourceSpec, Mapping[str, Any] | None]:
-        loop = current_loop()
         if self.restarting:
-            resource_spec = await loop.run_in_executor(
+            resource_spec = await run_in_executor_with_context(
                 None, self._kernel_resource_spec_read, self.config_dir / "resource.txt"
             )
             resource_opts = None
@@ -551,33 +561,38 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     int_gid = int(valid_gid)
                 except (TypeError, ValueError):
                     log.exception(
-                        "invalid uid/gid to chown: {}/{}, skip chown", valid_uid, valid_gid
+                        "chown skipped for invalid uid/gid", uid=str(valid_uid), gid=str(valid_gid)
                     )
                     continue
                 try:
                     os.chown(p, int_uid, int_gid)
-                except OSError as e:
-                    log.exception(
-                        "failed to chown {} to {}/{} (error: {})", p, int_uid, int_gid, repr(e)
-                    )
+                except OSError:
+                    log.exception("chown failed", file_path=p, uid=int_uid, gid=int_gid)
+
+    @override
+    async def destroy_scratch(self) -> None:
+        """Take back what `prepare_scratch` made, through the same path a teardown uses."""
+        await _clean_scratch(
+            self.local_config.container.scratch_type,
+            self.local_config.container.scratch_root,
+            self.kernel_id,
+        )
 
     @override
     async def prepare_scratch(self) -> None:
-        loop = current_loop()
-
         # Create the scratch, config, and work directories.
         scratch_type = self.local_config.container.scratch_type
         scratch_root = self.local_config.container.scratch_root
         scratch_size = self.local_config.container.scratch_size
 
         if sys.platform.startswith("linux") and scratch_type == "memory":
-            await loop.run_in_executor(None, partial(self.tmp_dir.mkdir, exist_ok=True))
+            await run_in_executor_with_context(None, partial(self.tmp_dir.mkdir, exist_ok=True))
             await create_scratch_filesystem(self.scratch_dir, 64)
             await create_scratch_filesystem(self.tmp_dir, 64)
         elif sys.platform.startswith("linux") and scratch_type == "hostfile":
             await create_loop_filesystem(scratch_root, scratch_size, self.kernel_id)
         else:
-            await loop.run_in_executor(None, partial(self.scratch_dir.mkdir, exist_ok=True))
+            await run_in_executor_with_context(None, partial(self.scratch_dir.mkdir, exist_ok=True))
 
         def _create_scratch_dirs() -> None:
             self.config_dir.mkdir(parents=True, exist_ok=True)
@@ -585,7 +600,7 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             self.work_dir.mkdir(parents=True, exist_ok=True)
             self.work_dir.chmod(0o755)
 
-        await loop.run_in_executor(None, _create_scratch_dirs)
+        await run_in_executor_with_context(None, _create_scratch_dirs)
 
         if not self.restarting:
             # Since these files are bind-mounted inside a bind-mounted directory,
@@ -650,19 +665,16 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
 
                 if do_override:
                     chown_scratch(ouid, ogid)
-                else:
-                    if KernelFeatures.UID_MATCH in self.kernel_features:
-                        chown_scratch(
-                            self.local_config.container.kernel_uid,
-                            self.local_config.container.kernel_gid,
-                        )
+                elif KernelFeatures.UID_MATCH in self.kernel_features:
+                    chown_scratch(
+                        self.local_config.container.kernel_uid,
+                        self.local_config.container.kernel_gid,
+                    )
 
-            await loop.run_in_executor(None, _clone_dotfiles)
+            await run_in_executor_with_context(None, _clone_dotfiles)
 
     @override
     async def get_intrinsic_mounts(self) -> Sequence[Mount]:
-        loop = current_loop()
-
         # scratch/config/tmp mounts
         mounts: list[Mount] = [
             Mount(
@@ -766,14 +778,14 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
         # domain-socket proxy mount
         # (used for special service containers such image importer)
         for host_sock_path in self.internal_data.get("domain_socket_proxies", []):
-            await loop.run_in_executor(
+            await run_in_executor_with_context(
                 None, partial((ipc_base_path / "proxy").mkdir, parents=True, exist_ok=True)
             )
             host_proxy_path = ipc_base_path / "proxy" / f"{secrets.token_hex(12)}.sock"
             proxy_server = await asyncio.start_unix_server(
                 aiotools.apartial(proxy_connection, host_sock_path), str(host_proxy_path)
             )
-            await loop.run_in_executor(None, host_proxy_path.chmod, 0o666)
+            await run_in_executor_with_context(None, host_proxy_path.chmod, 0o666)
             self.domain_socket_proxies.append(
                 DomainSocketProxy(
                     Path(host_sock_path),
@@ -907,16 +919,13 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                         stderr = e.stderr.decode("utf-8", "replace") if e.stderr else ""
                         stdout = e.stdout.decode("utf-8", "replace") if e.stdout else ""
                         log.warning(
-                            "dropbearkey failed. Host key will regenerate on container startup. Return code {code}, stdout: {stdout}, stderr: {stderr}",
-                            code=e.returncode,
+                            "dropbear host key generation failed",
+                            return_code=e.returncode,
                             stdout=stdout,
                             stderr=stderr,
                         )
                     except OSError as e:
-                        log.warning(
-                            "failed to execute dropbearmulti for host key generation. Host key will regenerate on container startup: {}",
-                            repr(e),
-                        )
+                        log.warning("dropbearmulti execution failed", exc_info=e)
                 paths_to_chown.append(host_key_path)
 
                 # Write provided SSH keypair for cluster access if exists
@@ -944,12 +953,14 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                         self.local_config.container.kernel_gid,
                     )
             except Exception:
-                log.exception("error while writing SSH keys")
+                log.exception("ssh key write failed")
 
-        await current_loop().run_in_executor(None, _write_config)
+        await run_in_executor_with_context(None, _write_config)
 
     @override
     async def process_mounts(self, mounts: Sequence[Mount]) -> None:
+        await run_in_executor_with_context(None, self._create_mount_points_in_work_dir, mounts)
+
         def fix_unsupported_perm(folder_perm: MountPermission) -> MountPermission:
             if folder_perm == MountPermission.RW_DELETE:
                 # TODO: enforce readable/writable but not deletable
@@ -967,13 +978,25 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                         "ReadOnly": (
                             fix_unsupported_perm(mount.permission) == MountPermission.READ_ONLY
                         ),
-                        f"{mount.type.value.capitalize()}Options": mount.opts if mount.opts else {},
+                        f"{mount.type.value.capitalize()}Options": mount.opts or {},
                     }
                     for mount in mounts
                 ],
             },
         }
         self.container_configs.append(container_config)
+
+    def _create_mount_points_in_work_dir(self, mounts: Sequence[Mount]) -> None:
+        # With Docker running as root and the agent as a non-root user, runc creates a missing
+        # mount point below /home/work as root inside the scratch work directory, and the agent
+        # cannot remove a nested one (e.g. /home/work/a/b) when it cleans the scratch.
+        for mount in mounts:
+            if mount.type != MountTypes.BIND or _KERNEL_WORK_DIR not in mount.target.parents:
+                continue
+            if mount.source is None or not mount.source.is_dir():
+                continue
+            mount_point = self.work_dir / mount.target.relative_to(_KERNEL_WORK_DIR)
+            mount_point.mkdir(parents=True, exist_ok=True)
 
     @override
     async def apply_accelerator_allocation(
@@ -1005,7 +1028,6 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
         service_ports: list[ServicePort],
         cluster_info: ClusterInfo,
     ) -> DockerKernel:
-        loop = current_loop()
         ouid = self.get_overriding_uid()
         ogid = self.get_overriding_gid()
 
@@ -1019,40 +1041,35 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     (self.work_dir / "bootstrap.sh").write_text(bootstrap)
                     if ouid is not None or ogid is not None:
                         self._chown_paths_if_root([self.work_dir / "bootstrap.sh"], ouid, ogid)
-                    else:
-                        if KernelFeatures.UID_MATCH in self.kernel_features:
-                            self._chown_paths_if_root(
-                                [self.work_dir / "bootstrap.sh"],
-                                self.local_config.container.kernel_uid,
-                                self.local_config.container.kernel_gid,
-                            )
+                    elif KernelFeatures.UID_MATCH in self.kernel_features:
+                        self._chown_paths_if_root(
+                            [self.work_dir / "bootstrap.sh"],
+                            self.local_config.container.kernel_uid,
+                            self.local_config.container.kernel_gid,
+                        )
 
-                await loop.run_in_executor(None, _write_user_bootstrap_script)
+                await run_in_executor_with_context(None, _write_user_bootstrap_script)
 
-            with StringIO() as buf:
-                for k, v in environ.items():
-                    buf.write(f"{k}={v}\n")
-                accel_envs = self.computer_docker_args.get("Env", [])
-                for env in accel_envs:
-                    buf.write(f"{env}\n")
-                await loop.run_in_executor(
-                    None,
-                    (self.config_dir / "environ.txt").write_bytes,
-                    buf.getvalue().encode("utf8"),
-                )
-
-            with StringIO() as buf:
-                resource_spec.write_to_file(buf)
-                for dev_type, device_alloc in resource_spec.allocations.items():
-                    device_plugin = self.computers[dev_type].instance
-                    kvpairs = await device_plugin.generate_resource_data(device_alloc)
-                    for k, v in kvpairs.items():
-                        buf.write(f"{k}={v}\n")
-                await loop.run_in_executor(
-                    None,
-                    (self.config_dir / "resource.txt").write_bytes,
-                    buf.getvalue().encode("utf8"),
-                )
+            config_files: list[BaseKernelConfigFile] = [
+                EnvironFile(
+                    path=self.config_dir / "environ.txt",
+                    environ=environ,
+                    extra_lines=self.computer_docker_args.get("Env", []),
+                    encoding="utf8",
+                ),
+                SessionNameFile(
+                    path=self.config_dir / SESSION_NAME_CONFIG_FILENAME,
+                    session_name=self.kernel_config["session_name"],
+                ),
+                ResourceFile(
+                    path=self.config_dir / "resource.txt",
+                    resource_spec=resource_spec,
+                    computers=self.computers,
+                    encoding="utf8",
+                ),
+            ]
+            for config_file in config_files:
+                await config_file.write()
 
         shutil.copyfile(self.config_dir / "environ.txt", self.config_dir / "environ_base.txt")
         shutil.copyfile(self.config_dir / "resource.txt", self.config_dir / "resource_base.txt")
@@ -1060,11 +1077,11 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
         # TODO: refactor out dotfiles/sshkey initialization to the base agent?
         docker_creds = self.internal_data.get("docker_credentials")
         if docker_creds:
-            await loop.run_in_executor(
-                None,
-                (self.config_dir / "docker-creds.json").write_bytes,
-                dump_json(docker_creds),
-            )
+            await DockerCredsFile(
+                path=self.config_dir / "docker-creds.json",
+                docker_creds=docker_creds,
+                encoding="utf8",
+            ).write()
 
         # Create SSH keypair only if ssh_keypair internal_data exists and
         # /home/work/.ssh folder is not mounted.
@@ -1076,71 +1093,49 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             else:
                 pubkey = self.internal_data["ssh_keypair"]["public_key"].encode("ascii")
                 privkey = self.internal_data["ssh_keypair"]["private_key"].encode("ascii")
-                ssh_dir = self.work_dir / ".ssh"
 
-                def _populate_ssh_config() -> None:
-                    ssh_dir.mkdir(parents=True, exist_ok=True)
-                    ssh_dir.chmod(0o700)
-                    (ssh_dir / "authorized_keys").write_bytes(pubkey)
-                    (ssh_dir / "authorized_keys").chmod(0o600)
-                    if not (ssh_dir / "id_rsa").is_file():
-                        (ssh_dir / "id_rsa").write_bytes(privkey)
-                        (ssh_dir / "id_rsa").chmod(0o600)
-                    (self.work_dir / "id_container").write_bytes(privkey)
-                    (self.work_dir / "id_container").chmod(0o600)
+                def _populate_ssh_config(pubkey: bytes = pubkey, privkey: bytes = privkey) -> None:
+                    paths = ContainerSSHFileWriter(self.work_dir, pubkey, privkey).write()
 
                     def chown_idfile(uid: int | None, gid: int | None) -> None:
-                        paths = [
-                            ssh_dir,
-                            ssh_dir / "authorized_keys",
-                            ssh_dir / "id_rsa",
-                            self.work_dir / "id_container",
-                        ]
                         self._chown_paths_if_root(paths, uid, gid)
 
                     if ouid is not None or ogid is not None:
                         chown_idfile(ouid, ogid)
-                    else:
-                        if KernelFeatures.UID_MATCH in self.kernel_features:
-                            chown_idfile(
-                                self.local_config.container.kernel_uid,
-                                self.local_config.container.kernel_gid,
-                            )
+                    elif KernelFeatures.UID_MATCH in self.kernel_features:
+                        chown_idfile(
+                            self.local_config.container.kernel_uid,
+                            self.local_config.container.kernel_gid,
+                        )
 
-                await loop.run_in_executor(None, _populate_ssh_config)
+                await run_in_executor_with_context(None, _populate_ssh_config)
 
         # higher priority dotfiles are stored last to support overwriting
+        dotfile_targets = DotfileTargetResolver(self.work_dir)
         for dotfile in self.internal_data.get("dotfiles", []):
-            if dotfile["path"].startswith("/"):
-                if dotfile["path"].startswith("/home/"):
-                    path_arr = dotfile["path"].split("/")
-                    file_path: Path = self.scratch_dir / "/".join(path_arr[2:])
-                else:
-                    file_path = Path(dotfile["path"])
-            else:
-                file_path = self.work_dir / dotfile["path"]
+            try:
+                file_path = dotfile_targets.resolve(dotfile["path"])
+            except InvalidDotfilePath:
+                log.warning("dotfile skipped by the path rule", path=dotfile["path"])
+                continue
             file_path.parent.mkdir(parents=True, exist_ok=True)
 
             dotfile_content = dotfile["data"]
             if not dotfile_content.endswith("\n"):
                 dotfile_content += "\n"
-            await loop.run_in_executor(None, file_path.write_text, dotfile_content)
+            await run_in_executor_with_context(None, file_path.write_text, dotfile_content)
 
-            tmp = Path(file_path)
-            tmp_paths: list[Path] = []
-            while tmp != self.work_dir:
+            tmp_paths = dotfile_targets.paths_below_work_dir(file_path)
+            for tmp in tmp_paths:
                 tmp.chmod(int(dotfile["perm"], 8))
-                tmp_paths.append(tmp)
-                tmp = tmp.parent
             if ouid is not None or ogid is not None:
                 self._chown_paths_if_root(tmp_paths, ouid, ogid)
-            else:
-                if KernelFeatures.UID_MATCH in self.kernel_features:
-                    self._chown_paths_if_root(
-                        tmp_paths,
-                        self.local_config.container.kernel_uid,
-                        self.local_config.container.kernel_gid,
-                    )
+            elif KernelFeatures.UID_MATCH in self.kernel_features:
+                self._chown_paths_if_root(
+                    tmp_paths,
+                    self.local_config.container.kernel_uid,
+                    self.local_config.container.kernel_gid,
+                )
 
         return DockerKernel(
             self.ownership_data,
@@ -1168,15 +1163,13 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             case ResourceGroupType.COMPUTE:
                 return ()
             case ResourceGroupType.STORAGE:
-                return ("ttyd",)
+                return ("ttyd", "etty")
 
     async def _apply_seccomp_profile(self, container_config: MutableMapping[str, Any]) -> None:
         default_seccomp_path = self.resolve_krunner_filepath("runner/default-seccomp.json")
 
         if not default_seccomp_path.exists():
-            log.warning(
-                "Default seccomp profile file not found in the expected path! Skipped the application of additional syscalls."
-            )
+            log.warning("default seccomp profile not found", file_path=default_seccomp_path)
             return
 
         async with aiofiles.open(default_seccomp_path) as fp:
@@ -1197,12 +1190,75 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             profile_path = self.scratch_dir / _SECCOMP_PROFILE_FILENAME
             async with aiofiles.open(profile_path, "w") as fp:
                 await fp.write(dump_json_str(seccomp_profile))
-            await current_loop().run_in_executor(None, profile_path.chmod, 0o644)
+            await run_in_executor_with_context(None, profile_path.chmod, 0o644)
             security_opt = f"seccomp={profile_path}"
         else:
             security_opt = f"seccomp={dump_json_str(seccomp_profile)}"
 
         container_config["HostConfig"]["SecurityOpt"] = [security_opt]
+
+    async def _provision_or_name_the_container(
+        self,
+        docker: Docker,
+        container: DockerContainer,
+        cid: str,
+        cluster_info: ClusterInfo,
+        resource_spec: KernelResourceSpec,
+    ) -> None:
+        """`_provision_started_container`, raising every failure as a `ContainerCreationError`
+        that names the already-running container.
+        """
+        try:
+            await self._provision_started_container(
+                docker, container, cid, cluster_info, resource_spec
+            )
+        except ContainerCreationError:
+            raise
+        except Exception as e:
+            raise ContainerCreationError(
+                container_id=cid,
+                message=f"failed after the container was started: {e!r}",
+            ) from e
+
+    async def _provision_started_container(
+        self,
+        docker: Docker,
+        container: DockerContainer,
+        cid: str,
+        cluster_info: ClusterInfo,
+        resource_spec: KernelResourceSpec,
+    ) -> None:
+        """Everything done to a container that is already running.
+
+        The caller turns anything raised here into a `ContainerCreationError` naming the container.
+        """
+        if self.internal_data.get("sudo_session_enabled", False):
+            exec = await container.exec(
+                [
+                    # file ownership is guaranteed to be set as root:root since command is
+                    # executed on behalf of root user
+                    "sh",
+                    "-c",
+                    (
+                        'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" >'
+                        " /etc/sudoers.d/01-bai-work"
+                    ),
+                ],
+                user="root",
+            )
+            shell_response = await exec.start(detach=True)
+            if shell_response:
+                raise ContainerCreationError(
+                    container_id=cid,
+                    message=f"sudoers provision failed: {shell_response.decode()}",
+                )
+
+        additional_network_names: set[str] = set()
+        for dev_name, device_alloc in resource_spec.allocations.items():
+            n = await self.computers[dev_name].instance.get_docker_networks(device_alloc)
+            additional_network_names |= set(n)
+
+        await self._attach_additional_networks(docker, container, additional_network_names)
 
     async def _attach_additional_networks(
         self,
@@ -1247,7 +1303,6 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
         preopen_ports: list[int],
         cluster_info: ClusterInfo,
     ) -> Mapping[str, Any]:
-        loop = current_loop()
         resource_spec = kernel_obj.resource_spec
         service_ports = kernel_obj.service_ports
         environ = kernel_obj.environ
@@ -1262,7 +1317,11 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                 f"(remaining ports: {self.port_pool.remaining()})"
             )
         exposed_ports = [*self.repl_ports]
-        host_ports = [self.port_pool.acquire() for _ in self.repl_ports]
+        # Recorded as they are taken: the kernel's CLEAN is the only path that gives them back.
+        host_ports: list[int] = []
+        kernel_obj["host_ports"] = host_ports
+        for _ in self.repl_ports:
+            host_ports.append(self.port_pool.acquire())
         host_ips = []
         for sport in service_ports:
             exposed_ports.extend(sport["container_ports"])
@@ -1358,6 +1417,9 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             },
         }
 
+        if (entrypoint_user := self.local_config.container.entrypoint_user) is not None:
+            container_config["User"] = entrypoint_user
+
         await self._apply_seccomp_profile(container_config)
 
         # merge all container configs generated during prior preparation steps
@@ -1408,16 +1470,21 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
 
         # The final container config is settled down here.
         if self.local_config.debug.log_kernel_config:
-            log.debug("full container config: {!r}", pretty(container_config))
+            # Env carries the session's environ, so only the variable names are logged.
+            dumped = {
+                **container_config,
+                "Env": [
+                    f"{env.split('=', 1)[0]}={SECRET_MASK}"
+                    for env in container_config.get("Env", [])
+                ],
+            }
+            log.debug("full container config: {!r}", pretty(dumped))
 
         async def _rollback_container_creation() -> None:
-            await _clean_scratch(
-                loop,
-                self.local_config.container.scratch_type,
-                self.local_config.container.scratch_root,
-                self.kernel_id,
-            )
-            self.port_pool.release_many(host_ports)
+            """Free the devices of a container that was never created.
+
+            Scratch and ports are given back once, by the kernel's CLEAN.
+            """
             async with self.resource_lock:
                 for dev_name, device_alloc in resource_spec.allocations.items():
                     self.computers[dev_name].alloc_map.free(device_alloc)
@@ -1426,15 +1493,17 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
         async with closing_async(Docker()) as docker:
             container: DockerContainer | None = None
             try:
-                container = await docker.containers.create(
-                    config=container_config, name=kernel_name
-                )
-                if container is None:
+                created = await docker.containers.create(config=container_config, name=kernel_name)
+                if created is None or not created._id:
+                    # Treated as no container: there is no id to record or destroy by.
                     raise ContainerCreationError(
                         container_id="",
-                        message="Docker API returned None when creating container",
+                        message="Docker API returned no container id when creating container",
                     )
+                container = created
                 cid = container._id
+                # Recorded at once: the agent's failure handler destroys the kernel by this id.
+                kernel_obj.set_container_id(ContainerId(cid))
                 async with AsyncFileWriter(
                     target_filename=self.config_dir / "resource.txt",
                     access_mode="a",
@@ -1449,9 +1518,9 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                     ) from e
                 raise
             except Exception as e:
-                # Oops, we have to restore the allocated resources!
-                await _rollback_container_creation()
-                if container is not None:
+                if container is None:
+                    await _rollback_container_creation()
+                else:
                     raise ContainerCreationError(
                         container_id=ContainerId(container.id),
                         message=f"Unexpected error during container creation: {e!r}",
@@ -1461,44 +1530,21 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             try:
                 await container.start()
             except asyncio.CancelledError as e:
-                await _rollback_container_creation()
+                # A cancelled `docker start` may still have started the container.
                 raise ContainerCreationError(
                     container_id=cid,
                     message="Container start was cancelled",
                 ) from e
             except Exception as e:
-                await _rollback_container_creation()
                 raise ContainerCreationError(
                     container_id=cid,
                     message=f"Unexpected error during container start: {e!r}",
                 ) from e
 
-            if self.internal_data.get("sudo_session_enabled", False):
-                exec = await container.exec(
-                    [
-                        # file ownership is guaranteed to be set as root:root since command is executed on behalf of root user
-                        "sh",
-                        "-c",
-                        'mkdir -p /etc/sudoers.d && echo "work ALL=(ALL:ALL) NOPASSWD:ALL" > /etc/sudoers.d/01-bai-work',
-                    ],
-                    user="root",
-                )
-                shell_response = await exec.start(detach=True)
-                if shell_response:
-                    await _rollback_container_creation()
-                    raise ContainerCreationError(
-                        container_id=cid,
-                        message=f"sudoers provision failed: {shell_response.decode()}",
-                    )
+            await self._provision_or_name_the_container(
+                docker, container, cid, cluster_info, resource_spec
+            )
 
-            additional_network_names: set[str] = set()
-            for dev_name, device_alloc in resource_spec.allocations.items():
-                n = await self.computers[dev_name].instance.get_docker_networks(device_alloc)
-                additional_network_names |= set(n)
-
-            await self._attach_additional_networks(docker, container, additional_network_names)
-
-            kernel_obj.set_container_id(ContainerId(cid))
             container_network_info: ContainerNetworkInfo | None = None
             if (mode := cluster_info["network_config"].get("mode")) and mode != "bridge":
                 try:
@@ -1536,6 +1582,9 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                         port_map[sport["name"]][cport] for cport in sport["container_ports"]
                     )
                     sport["host_ports"] = created_host_ports
+                    if container_config["HostConfig"].get("NetworkMode") == _HOST_NETWORK_MODE:
+                        # The kernel runner binds services on `container_ports`.
+                        sport["container_ports"] = created_host_ports
             else:
                 kernel_host = advertised_kernel_host or container_bind_host
                 ctnr_host_port_map: MutableMapping[int, int] = {}
@@ -1550,7 +1599,6 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
                         )
                     host_port = int(ports[0]["HostPort"])
                     if host_port != host_ports[idx]:
-                        await _rollback_container_creation()
                         raise ContainerCreationError(
                             container_id=cid,
                             message=f"Port mapping mismatch. {host_port = }, {host_ports[idx] = }",
@@ -1585,6 +1633,7 @@ class DockerKernelCreationContext(AbstractKernelCreationContext[DockerKernel]):
             "host_ports": host_ports,
             "domain_socket_proxies": self.domain_socket_proxies,
             "block_service_ports": self.internal_data.get("block_service_ports", False),
+            "service_interpolation": self.internal_data.get("service_interpolation"),
         }
 
 
@@ -1594,7 +1643,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
     monitor_docker_task: asyncio.Task[Any]
     agent_sockpath: Path
     agent_sock_task: asyncio.Task[Any]
-    docker_ptask_group: aiotools.PersistentTaskGroup
+    docker_ptask_group: aiotools.PersistentTaskGroup  # ty: ignore[deprecated]
     gwbridge_subnet: str | None
     checked_invalid_images: set[str]
     _seccomp_profile_as_path: bool
@@ -1615,6 +1664,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         computers: Mapping[DeviceName, ComputerContext],
         slots: Mapping[SlotName, Decimal],
         agent_class: AgentClass,
+        sentinel_monitors: SentinelMonitorSet,
     ) -> None:
         super().__init__(
             etcd,
@@ -1627,37 +1677,20 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
             computers=computers,
             slots=slots,
             agent_class=agent_class,
+            sentinel_monitors=sentinel_monitors,
         )
         self.checked_invalid_images = set()
         self._seccomp_profile_as_path = False
         self._cgroup_path_cache = LRUCache(maxsize=_CGROUP_PATH_CACHE_SIZE)
-        pickle_loader_writer_creator = PickleBasedLoaderWriterCreator.create(
-            PickleBasedKernelRegistryCreatorArgs(
-                scratch_root=local_config.container.scratch_root,
-                ipc_base_path=local_config.agent.ipc_base_path,
-                var_base_path=local_config.agent.var_base_path,
-                agent_class=self.agent_class,
-                agent_id=self.id,
-                local_instance_id=self.local_instance_id,
-            ),
-        )
-        pickle_loader = pickle_loader_writer_creator.create_loader()
-        pickle_writer = pickle_loader_writer_creator.create_writer()
         container_loader_writer_creator = ContainerBasedLoaderWriterCreator(
             ContainerBasedKernelRegistryCreatorArgs(
                 scratch_root=local_config.container.scratch_root,
                 agent=self,
             )
         )
-        container_loader = container_loader_writer_creator.create_loader()
-        container_writer = container_loader_writer_creator.create_writer()
         self._kernel_recovery = DockerKernelRegistryRecovery(
-            loader=container_loader,
-            writers=[pickle_writer, container_writer],
-        )
-        self._kernel_recovery_adapter = KernelRecoveryDataAdapter(
-            pickle_loader,
-            [KernelRecoveryDataAdapterTarget(container_loader, container_writer)],
+            loader=container_loader_writer_creator.create_loader(),
+            writers=[container_loader_writer_creator.create_writer()],
         )
 
     @override
@@ -1673,7 +1706,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     docker_host = connector.path
                 case _:
                     docker_host = "(unknown)"
-            log.info("accessing the local Docker daemon via {}", docker_host)
+            log.info("docker daemon connected", docker_host=docker_host)
             docker_version = await docker.version()
             engine_components = [
                 name
@@ -1681,10 +1714,10 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                 if (name := component.get("Name")) is not None
             ]
             log.info(
-                "running with Docker {0} with API {1} (components: {2})",
-                docker_version["Version"],
-                docker_version["ApiVersion"],
-                ", ".join(engine_components),
+                "docker engine detected",
+                docker_version=docker_version["Version"],
+                docker_api_version=docker_version["ApiVersion"],
+                engine_components=", ".join(engine_components),
             )
             self._seccomp_profile_as_path = any(
                 component in _SECCOMP_PATH_ENGINES for component in engine_components
@@ -1700,12 +1733,11 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
             if "CgroupVersion" not in docker_info:
                 docker_info["CgroupVersion"] = "1"
             log.info(
-                "Cgroup Driver: {0}, Cgroup Version: {1}",
-                docker_info["CgroupDriver"],
-                docker_info["CgroupVersion"],
+                "cgroup detected",
+                cgroup_driver=str(docker_info["CgroupDriver"]),
+                cgroup_version=str(docker_info["CgroupVersion"]),
             )
             self.docker_info = docker_info
-        await self._kernel_recovery_adapter.adapt_recovery_data()
         await super().__ainit__()
         try:
             async with Docker() as docker:
@@ -1719,31 +1751,71 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         self.agent_sockpath = ipc_base_path / "container" / f"agent.{self.id}.sock"
         # Workaround for Docker Desktop for Mac's UNIX socket mount failure with virtiofs
         if sys.platform != "darwin":
+            socket_dir = ipc_base_path / "container"
+            relay_config = self.local_config.agent.socket_relay
+            relay_user: str | None
+            if relay_config.run_as_non_root:
+                if os.geteuid() == 0:
+                    os.chown(socket_dir, _SOCKET_RELAY_UID, _SOCKET_RELAY_GID)
+                    relay_user = f"{_SOCKET_RELAY_UID}:{_SOCKET_RELAY_GID}"
+                else:
+                    relay_user = f"{os.geteuid()}:{os.getegid()}"
+            else:
+                relay_user = None
+            relay_container_sockpath = f"/ipc/{self.agent_sockpath.name}"
+            listen_address = f"UNIX-LISTEN:{relay_container_sockpath},unlink-early,fork,mode=777"
+            relay_host_config: dict[str, Any] = {
+                "Mounts": [
+                    {
+                        "Type": "bind",
+                        "Source": str(socket_dir),
+                        "Target": "/ipc",
+                    },
+                ],
+                "NetworkMode": "host",
+            }
+            if relay_config.no_new_privileges:
+                relay_host_config["SecurityOpt"] = ["no-new-privileges"]
+            if relay_config.drop_all_capabilities:
+                relay_host_config["CapDrop"] = ["ALL"]
+            if relay_config.read_only_rootfs:
+                relay_host_config["ReadonlyRootfs"] = True
+            # Unset limits are left out rather than sent as 0, which Podman applies literally.
+            if relay_config.max_children is not None:
+                listen_address += f",max-children={relay_config.max_children}"
+            if relay_config.pids_limit is not None:
+                relay_host_config["PidsLimit"] = relay_config.pids_limit
+            if relay_config.memory is not None:
+                relay_host_config["Memory"] = int(relay_config.memory)
+            if relay_config.cpus is not None:
+                relay_host_config["NanoCpus"] = int(relay_config.cpus * 1_000_000_000)
+            relay_container_config: dict[str, Any] = {
+                "Cmd": [
+                    listen_address,
+                    f"TCP-CONNECT:127.0.0.1:{self.local_config.agent.agent_sock_port}",
+                ],
+                "HostConfig": relay_host_config,
+            }
+            if relay_user is not None:
+                relay_container_config["User"] = relay_user
+            relay_health_check_config = relay_config.health_check
+            if relay_health_check_config.enable:
+                relay_container_config["Healthcheck"] = {
+                    "Test": ["CMD", "test", "-S", relay_container_sockpath],
+                    "Interval": int(relay_health_check_config.interval * 1_000_000_000),
+                    "Timeout": int(relay_health_check_config.timeout * 1_000_000_000),
+                    "Retries": relay_health_check_config.retries,
+                }
             socket_relay_name = f"backendai-socket-relay.{self.id}"
             socket_relay_container = PersistentServiceContainer(
                 "backendai-socket-relay:latest",
-                {
-                    "Cmd": [
-                        f"UNIX-LISTEN:/ipc/{self.agent_sockpath.name},unlink-early,fork,mode=777",
-                        f"TCP-CONNECT:127.0.0.1:{self.local_config.agent.agent_sock_port}",
-                    ],
-                    "HostConfig": {
-                        "Mounts": [
-                            {
-                                "Type": "bind",
-                                "Source": str(ipc_base_path / "container"),
-                                "Target": "/ipc",
-                            },
-                        ],
-                        "NetworkMode": "host",
-                    },
-                },
+                relay_container_config,
                 name=socket_relay_name,
             )
             await socket_relay_container.ensure_running_latest()
         self.agent_sock_task = asyncio.create_task(self.handle_agent_socket())
         self.monitor_docker_task = asyncio.create_task(self.monitor_docker_events())
-        self.docker_ptask_group = aiotools.PersistentTaskGroup()
+        self.docker_ptask_group = aiotools.PersistentTaskGroup()  # ty: ignore[deprecated]
 
         # For legacy accelerator plugins
         self.docker = Docker()
@@ -1782,12 +1854,8 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         return await self._kernel_recovery.load_kernel_registry()
 
     @override
-    async def _write_kernel_registry_to_recovery(
-        self,
-        kernel_registry: MutableMapping[KernelId, AbstractKernel],
-        metadata: KernelRegistrySaveMetadata,
-    ) -> None:
-        await self._kernel_recovery.save_kernel_registry(kernel_registry, metadata)
+    async def _write_kernel_to_recovery(self, kernel: AbstractKernel) -> None:
+        await self._kernel_recovery.save_kernel(kernel)
 
     @override
     async def get_cgroup_path(
@@ -1835,14 +1903,20 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
     async def enumerate_containers(
         self,
         status_filter: frozenset[ContainerStatus] = ACTIVE_STATUS_SET,
-    ) -> Sequence[tuple[KernelId, Container]]:
+    ) -> EnumerateContainersResult:
         result = []
+        failed_kernel_ids: set[KernelId] = set()
         fetch_tasks = []
         async with closing_async(Docker()) as docker:
             for container in await docker.containers.list():
 
                 async def _fetch_container_info(container: DockerContainer) -> None:
                     kernel_id_str: str = "(unknown)"
+                    # An inspection replaces the listed fields.
+                    listed_kernel_id = await get_kernel_id_from_container(
+                        # Docker adds more names only for container links, which kernels do not use.
+                        container._container["Names"][0]
+                    )
                     try:
                         kernel_id = await get_kernel_id_from_container(container)
                         if kernel_id is None:
@@ -1862,22 +1936,38 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                                 )
                     except DockerError as e:
                         if e.status == HTTPStatus.NOT_FOUND:
-                            log.warning(e.message)
+                            log.debug(
+                                "container vanished during enumeration",
+                                container_id=container._id,
+                                kernel_id=kernel_id_str,
+                            )
                             return
+                        if listed_kernel_id is not None:
+                            failed_kernel_ids.add(listed_kernel_id)
+                        log.exception(
+                            "container info fetch failed",
+                            container_id=container._id,
+                            kernel_id=kernel_id_str,
+                        )
                         raise
                     except asyncio.CancelledError:
                         pass
                     except Exception:
+                        if listed_kernel_id is not None:
+                            failed_kernel_ids.add(listed_kernel_id)
                         log.exception(
-                            "error while fetching container information (cid:{}, k:{})",
-                            container._id,
-                            kernel_id_str,
+                            "container info fetch failed",
+                            container_id=container._id,
+                            kernel_id=kernel_id_str,
                         )
 
                 fetch_tasks.append(_fetch_container_info(container))
 
             await asyncio.gather(*fetch_tasks, return_exceptions=True)
-        return result
+        return EnumerateContainersResult(
+            containers=result,
+            failed_kernel_ids=frozenset(failed_kernel_ids),
+        )
 
     @override
     async def resolve_image_distro(self, image: ImageConfig) -> str:
@@ -1946,26 +2036,36 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     await container.start()
                     await container.wait()
                     container_log = await container.log(stdout=True, stderr=True, follow=False)
-                log.debug("libc probe {!r} on {}: {}", cmd, image_name, container_log)
+                log.debug(
+                    "libc probe finished",
+                    image_name=image_name,
+                    probe_command=" ".join(cmd),
+                    probe_output=str(container_log),
+                )
                 return container_log
             except DockerError as e:
                 if not _is_libc_probe_exec_failure(e):
                     raise
-                log.debug("libc probe {!r} cannot run on {}: {}", cmd, image_name, e.message)
+                log.debug(
+                    "libc probe not runnable",
+                    image_name=image_name,
+                    probe_command=" ".join(cmd),
+                    error_message=e.message,
+                )
                 return None
             except TimeoutError:
                 log.warning(
-                    "libc probe {!r} on {} did not finish within {}s; skipping it",
-                    cmd,
-                    image_name,
-                    _LIBC_PROBE_TIMEOUT_SEC,
+                    "libc probe timed out",
+                    image_name=image_name,
+                    probe_command=" ".join(cmd),
+                    timeout_sec=_LIBC_PROBE_TIMEOUT_SEC,
                 )
                 return None
         finally:
             try:
                 await asyncio.shield(container.delete(force=True))
             except (DockerError, aiohttp.ClientError, TimeoutError) as e:
-                log.warning("failed to delete the libc probe container of {}: {!r}", image_name, e)
+                log.warning("libc probe container delete failed", image_name=image_name, exc_info=e)
 
     @override
     async def scan_images(self) -> ScanImagesResult:
@@ -1984,9 +2084,9 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     except (InvalidImageName, InvalidImageTag) as e:
                         if repo_tag not in self.checked_invalid_images:
                             log.warning(
-                                "Image name {} does not conform to Backend.AI's image naming rule. This image will be ignored. Details: {}",
-                                repo_tag,
-                                e,
+                                "nonconforming image name ignored",
+                                image_name=repo_tag,
+                                error_message=str(e),
                             )
                             self.checked_invalid_images.add(repo_tag)
                         continue
@@ -2005,10 +2105,10 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                             )
                         )
             for added_image in scanned_images.keys() - self.images.keys():
-                log.debug("found kernel image: {0}", added_image)
+                log.debug("kernel image found", image_name=str(added_image))
 
             for removed_image in self.images.keys() - scanned_images.keys():
-                log.debug("removed kernel image: {0}", removed_image)
+                log.debug("kernel image removed", image_name=str(removed_image))
                 removed_images[removed_image] = self.images[removed_image]
 
             return ScanImagesResult(
@@ -2056,7 +2156,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     try:
                         if msg[0] == b"host-pid-to-container-pid":
                             container_id = msg[1].decode()
-                            host_pid = struct.unpack("i", msg[2])[0]
+                            host_pid = HostPID(PID(struct.unpack("i", msg[2])[0]))
                             container_pid = await host_pid_to_container_pid(
                                 container_id,
                                 host_pid,
@@ -2067,7 +2167,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                             ]
                         elif msg[0] == b"container-pid-to-host-pid":
                             container_id = msg[1].decode()
-                            container_pid = struct.unpack("i", msg[2])[0]
+                            container_pid = ContainerPID(PID(struct.unpack("i", msg[2])[0]))
                             host_pid = await container_pid_to_host_pid(container_id, container_pid)
                             reply = [
                                 struct.pack("i", 0),
@@ -2092,19 +2192,19 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                         terminating = True
                         raise
                     except Exception as e:
-                        log.exception("handle_agent_socket(): internal error")
+                        log.exception("agent socket request failed")
                         reply = [struct.pack("i", -1), f"Error: {e}".encode()]
                     await agent_sock.send_multipart(reply)
             except asyncio.CancelledError:
                 terminating = True
                 return
             except zmq.ZMQError:
-                log.exception("handle_agent_socket(): zmq error")
+                log.exception("agent socket zmq error")
                 raise
             finally:
                 agent_sock.close()
                 if not terminating:
-                    log.info("handle_agent_socket(): rebinding the socket")
+                    log.warning("agent socket rebinding")
                 else:
                     zmq_ctx.destroy()
 
@@ -2114,14 +2214,14 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         image_ref: ImageRef,
         registry_conf: ImageRegistry,
         *,
-        timeout_seconds: float | None | Sentinel = Sentinel.TOKEN,
+        timeout_seconds: float | Sentinel | None = Sentinel.TOKEN,
     ) -> None:
         if image_ref.is_local:
             return
         auth_config = None
         reg_user = registry_conf.get("username")
         reg_passwd = registry_conf.get("password")
-        log.info("pushing image {} to registry", image_ref.canonical)
+        log.debug("image push started", image_name=str(image_ref.canonical))
         if reg_user and reg_passwd:
             encoded_creds = base64.b64encode(f"{reg_user}:{reg_passwd}".encode()).decode("ascii")
             auth_config = {
@@ -2155,23 +2255,25 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
             auth_config = {
                 "auth": encoded_creds,
             }
-        log.info("pulling image {} from registry", image_ref.canonical)
+        log.debug("image pull started", image_name=str(image_ref.canonical))
         async with closing_async(Docker()) as docker:
             result = await docker.images.pull(
                 image_ref.canonical, auth=auth_config, timeout=timeout_seconds
             )
 
             if not result:
-                raise RuntimeError("Failed to pull image: unexpected return value from aiodocker")
+                raise ImagePullFailedError(
+                    "Failed to pull image: unexpected return value from aiodocker"
+                )
             if error := result[-1].get("error"):
-                raise RuntimeError(f"Failed to pull image: {error}")
+                raise ImagePullFailedError(f"Failed to pull image: {error}")
 
     async def _purge_image(self, docker: Docker, request: DockerPurgeImageReq) -> PurgeImageResp:
         try:
             await docker.images.delete(request.image, force=request.force, noprune=request.noprune)
             return PurgeImageResp.success(image=request.image)
         except Exception as e:
-            log.error('Failed to purge image "{}": {}', request.image, e)
+            log.trace("image purge failed", image_name=request.image, error_repr=repr(e))
             return PurgeImageResp.failure(image=request.image, error=str(e))
 
     @override
@@ -2206,7 +2308,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                 if auto_pull == AutoPullBehavior.DIGEST:
                     if image_info["Id"] != image_id:
                         return True
-            log.info("found the local up-to-date image for {}", image_ref.canonical)
+            log.debug("local image up to date", image_name=str(image_ref.canonical))
         except DockerError as e:
             if e.status == HTTPStatus.NOT_FOUND:
                 if auto_pull == AutoPullBehavior.DIGEST or auto_pull == AutoPullBehavior.TAG:
@@ -2252,12 +2354,8 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         kernel_id: KernelId,
         name: str,
     ) -> bytes:
-        loop = current_loop()
-        scratch_dir = (self.local_config.container.scratch_root / str(kernel_id)).resolve()
-        config_dir = scratch_dir / "config"
-        return await loop.run_in_executor(
-            None,
-            (config_dir / name).read_bytes,
+        return await RestartStateStore(self.local_config.container.scratch_root, kernel_id).load(
+            name
         )
 
     @override
@@ -2267,17 +2365,8 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         name: str,
         data: bytes,
     ) -> None:
-        loop = current_loop()
-        scratch_dir = (self.local_config.container.scratch_root / str(kernel_id)).resolve()
-        config_dir = scratch_dir / "config"
-
-        def _write_bytes(data: bytes) -> None:
-            (config_dir / name).write_bytes(data)
-
-        return await loop.run_in_executor(
-            None,
-            _write_bytes,
-            data,
+        await RestartStateStore(self.local_config.container.scratch_root, kernel_id).store(
+            name, data
         )
 
     @override
@@ -2297,16 +2386,14 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         except DockerError as e:
             if e.status == HTTPStatus.CONFLICT and "is not running" in e.message:
                 # already dead
-                log.warning("destroy_kernel(k:{0}) already dead", kernel_id)
+                log.debug("container already stopped", container_id=container_id)
                 await self.reconstruct_resource_usage()
             elif e.status == HTTPStatus.NOT_FOUND:
                 # missing
-                log.warning(
-                    "destroy_kernel(k:{0}) kernel missing, forgetting this kernel", kernel_id
-                )
+                log.warning("container missing on destroy", container_id=container_id)
                 await self.reconstruct_resource_usage()
             else:
-                log.exception("destroy_kernel(k:{0}) kill error", kernel_id)
+                log.exception("container stop failed", container_id=container_id)
                 await self.error_monitor.capture_exception()
 
     @override
@@ -2316,20 +2403,19 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
         container_id: ContainerId | None,
         restarting: bool,
     ) -> None:
-        loop = current_loop()
         if container_id is not None:
             self._invalidate_cgroup_path_cache(container_id)
         async with closing_async(Docker()) as docker:
             if container_id is not None:
                 container = docker.containers.container(container_id)
 
-                async def log_iter() -> AsyncGenerator[bytes, None]:
+                async def log_iter() -> AsyncGenerator[bytes]:
                     it = container.log(
                         stdout=True,
                         stderr=True,
                         follow=True,
                     )
-                    async with aiotools.aclosing(it):  # type: ignore[type-var]
+                    async with aiotools.aclosing(it):  # ty: ignore[invalid-argument-type]
                         async for line in it:
                             yield line.encode("utf-8")
 
@@ -2338,25 +2424,14 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                         await self.collect_logs(kernel_id, container_id, log_iter())
                 except DockerError as e:
                     if e.status == HTTPStatus.NOT_FOUND:
-                        log.warning(
-                            "container is already cleaned or missing (k:{}, cid:{})",
-                            kernel_id,
-                            container_id,
-                        )
+                        log.debug("container already removed", container_id=container_id)
                     else:
                         raise
                 except TimeoutError:
-                    log.warning(
-                        "timeout for collecting container logs (k:{}, cid:{})",
-                        kernel_id,
-                        container_id,
-                    )
+                    log.warning("container log collection timed out", container_id=container_id)
                 except Exception as e:
                     log.warning(
-                        "error while collecting container logs (k:{}, cid:{})",
-                        kernel_id,
-                        container_id,
-                        exc_info=e,
+                        "container log collection failed", container_id=container_id, exc_info=e
                     )
 
             kernel_obj = self.kernel_registry.get(kernel_id)
@@ -2376,21 +2451,19 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                     with timeout(90):
                         await container.delete(force=True, v=True)
                 except DockerError as e:
-                    if (
-                        e.status == HTTPStatus.CONFLICT and "already in progress" in e.message
-                    ) or e.status == HTTPStatus.NOT_FOUND:
+                    if e.status == HTTPStatus.CONFLICT and "already in progress" in e.message:
+                        # Whoever is removing the container also cleans what is left.
                         return
-                    log.exception(
-                        "unexpected docker error while deleting container (k:{}, c:{})",
-                        kernel_id,
-                        container_id,
-                    )
+                    if e.status == HTTPStatus.NOT_FOUND:
+                        # Already gone: carry on so its scratch is still cleaned.
+                        log.debug("container already removed", container_id=container_id)
+                    else:
+                        log.exception("container delete failed", container_id=container_id)
                 except TimeoutError:
-                    log.warning("container deletion timeout (k:{}, c:{})", kernel_id, container_id)
+                    log.warning("container delete timed out", container_id=container_id)
 
             if not restarting:
                 await _clean_scratch(
-                    loop,
                     self.local_config.container.scratch_type,
                     self.local_config.container.scratch_root,
                     kernel_id,
@@ -2436,7 +2509,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                 else:
                     raise
 
-    @preserve_termination_log  # type: ignore[misc]
+    @preserve_termination_log
     async def monitor_docker_events(self) -> None:
         async def handle_action_start(
             session_id: SessionId, kernel_id: KernelId, evdata: Mapping[str, Any]
@@ -2485,7 +2558,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
 
         while True:
             async with closing_async(Docker()) as docker:
-                subscriber = docker.events.subscribe(create_task=True)  # type: ignore[no-untyped-call]
+                subscriber = docker.events.subscribe(create_task=True)
                 try:
                     while True:
                         try:
@@ -2493,10 +2566,7 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                             evdata = await subscriber.get()
                             if evdata is None:
                                 # Break out to the outermost loop when the connection is closed
-                                log.info(
-                                    "monitor_docker_events(): "
-                                    "restarting aiodocker event subscriber",
-                                )
+                                log.warning("docker event subscriber restarting")
                                 break
                             if evdata["Type"] != "container":
                                 # Our interest is the container-related events
@@ -2511,9 +2581,11 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                                 "oom",
                             ):
                                 log.debug(
-                                    "docker-event: action={}, actor={}",
-                                    evdata["Action"],
-                                    evdata["Actor"],
+                                    "docker event received",
+                                    event_action=evdata["Action"],
+                                    kernel_id=kernel_id,
+                                    container_name=container_name,
+                                    event_actor=str(evdata["Actor"]),
                                 )
                             session_id = SessionId(
                                 UUID(evdata["Actor"]["Attributes"][LabelName.SESSION_ID])
@@ -2541,10 +2613,10 @@ class DockerAgent(AbstractAgent[DockerKernel, DockerKernelCreationContext]):
                             # We are shutting down...
                             return
                         except Exception:
-                            log.exception("monitor_docker_events(): unexpected error")
+                            log.exception("docker event handling failed")
                 finally:
                     await asyncio.shield(
                         self.docker_ptask_group.create_task(
-                            docker.events.stop(),  # type: ignore[no-untyped-call]
+                            docker.events.stop(),
                         )
                     )

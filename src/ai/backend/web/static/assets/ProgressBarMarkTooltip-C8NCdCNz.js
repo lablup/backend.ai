@@ -1,0 +1,1 @@
+import{r as e}from"./framework-CVPMN6D0.js";import{Go as t}from"./astryx-Bz8_Hhsn.js";var n=e();function r({content:e,children:r}){return(0,n.jsx)(t,{content:e,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

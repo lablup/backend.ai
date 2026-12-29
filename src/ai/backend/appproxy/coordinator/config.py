@@ -2,15 +2,24 @@ import enum
 import os
 import socket
 import sys
+from collections.abc import Mapping
+from ipaddress import ip_address
 from pathlib import Path
 from pprint import pformat
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
 
 import click
-from pydantic import Field, FilePath, IPvAnyNetwork, ValidationError, model_validator
+from pydantic import (
+    Field,
+    FilePath,
+    IPvAnyNetwork,
+    ValidationError,
+    model_validator,
+)
 
 from ai.backend.appproxy.common.config import (
     BaseSchema,
+    ContentEncodingConfig,
     DebugConfig,
     GroupIDValidator,
     HostPortPair,
@@ -22,6 +31,7 @@ from ai.backend.appproxy.common.config import (
 )
 from ai.backend.appproxy.common.errors import ConfigValidationError
 from ai.backend.appproxy.common.types import EventLoopType
+from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.common import config
 from ai.backend.common.configs import (
     EtcdConfig,
@@ -29,11 +39,8 @@ from ai.backend.common.configs import (
     PyroscopeConfig,
     ServiceDiscoveryConfig,
 )
-from ai.backend.common.meta import (
-    BackendAIConfigMeta,
-    CompositeType,
-    ConfigExample,
-)
+from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ServiceDiscoveryType
 from ai.backend.logging import LogLevel
 from ai.backend.logging.config import LoggingConfig
@@ -91,16 +98,42 @@ class DBConfig(BaseSchema):
         ),
     ]
     addr: Annotated[
-        HostPortPair,
-        Field(),
+        HostPortPair | None,
+        Field(default=None),
         BackendAIConfigMeta(
             description=(
                 "The network address (host:port) of the PostgreSQL database server. "
-                "In local development, typically points to localhost. "
-                "In production, should point to your PostgreSQL server or cluster endpoint."
+                "Read as a one-member addrs list when addrs is not set."
             ),
             added_version="25.9.0",
+            deprecated_version="26.9.0",
+            deprecation_hint="Use addrs instead.",
+        ),
+    ]
+    addrs: Annotated[
+        list[HostPortPair],
+        Field(min_length=1),
+        BackendAIConfigMeta(
+            description=(
+                "Addresses of the PostgreSQL cluster members. "
+                "List every member of an HA cluster, or a single address of a standalone "
+                "server or a proxy in front of the cluster."
+            ),
+            added_version="26.9.0",
+            composite=CompositeType.LIST,
             example=ConfigExample(local="127.0.0.1:5432", prod="db-server:5432"),
+        ),
+    ]
+    connect_timeout: Annotated[
+        float,
+        Field(default=10.0, gt=0),
+        BackendAIConfigMeta(
+            description=(
+                "Timeout in seconds for connecting to one member of addrs. "
+                "When it expires, the next member is tried."
+            ),
+            added_version="26.9.0",
+            example=ConfigExample(local="10", prod="5"),
         ),
     ]
     name: Annotated[
@@ -188,15 +221,25 @@ class DBConfig(BaseSchema):
         BackendAIConfigMeta(
             description=(
                 "Whether to test connections with a lightweight ping before using them. "
-                "Detects stale or disconnected connections at pool checkout and transparently "
-                "reconnects them with clean transaction state, preventing 'SAVEPOINT can only be "
-                "used in transaction blocks' errors after a Postgres connection drop or failover. "
+                "Detects connections closed by the server or the network at pool checkout "
+                "and replaces them. "
                 "Adds a small overhead per checkout but is recommended for production."
             ),
             added_version="26.8.0",
             example=ConfigExample(local="true", prod="true"),
         ),
     ]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_addr_as_addrs(cls, data: Any) -> Any:
+        if (
+            not isinstance(data, Mapping)
+            or data.get("addr") is None
+            or data.get("addrs") is not None
+        ):
+            return data
+        return {**data, "addrs": [data["addr"]]}
 
 
 class ClientIPStrategyConfig(BaseSchema):
@@ -246,13 +289,14 @@ class ClientIPStrategyConfig(BaseSchema):
 
 class TraefikConfig(BaseSchema):
     etcd: Annotated[
-        EtcdConfig,
-        Field(default_factory=lambda: EtcdConfig(namespace="traefik")),
+        EtcdConfig | None,
+        Field(default=None),
         BackendAIConfigMeta(
             description=(
                 "Configuration for the etcd connection used by Traefik integration. "
                 "Traefik uses etcd as its configuration backend to dynamically update routing rules. "
-                "The namespace should be set to 'traefik' to isolate Traefik's configuration keys."
+                "The namespace should be set to 'traefik' to isolate Traefik's configuration keys. "
+                "Required when enable_traefik is enabled."
             ),
             added_version="25.9.0",
             composite=CompositeType.FIELD,
@@ -271,6 +315,63 @@ class TraefikConfig(BaseSchema):
             composite=CompositeType.FIELD,
         ),
     ]
+
+
+class AllowedTargetsConfig(BaseSchema):
+    networks: Annotated[
+        list[IPvAnyNetwork],
+        Field(default_factory=list),
+        BackendAIConfigMeta(
+            description=(
+                "Networks that the host of a proxy target must belong to, such as "
+                '["10.0.0.0/16"]. Set them to the networks of the agents\' advertised or bind '
+                "hosts. When set, the host must be an IP address; a hostname is rejected. Leave it "
+                "empty to accept any host."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="[]", prod="[]"),
+        ),
+    ]
+    port_range: Annotated[
+        tuple[Annotated[int, Field(ge=1, le=65535)], Annotated[int, Field(ge=1, le=65535)]] | None,
+        Field(default=None),
+        BackendAIConfigMeta(
+            description=(
+                "Inclusive range of ports that a proxy target must use. Set it to the agents' "
+                "[container] port-range. Leave it unset to accept any port."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="", prod="[30000, 31000]"),
+        ),
+    ]
+
+    @model_validator(mode="after")
+    def validate_port_range(self) -> Self:
+        if self.port_range is not None and self.port_range[0] > self.port_range[1]:
+            raise ConfigValidationError(
+                "allowed_targets: the start of 'port_range' is greater than its end"
+            )
+        return self
+
+    def ensure_allowed(self, host: str, port: int) -> None:
+        if self.networks:
+            try:
+                address = ip_address(host)
+            except ValueError as e:
+                # The proxy resolves a hostname when it connects, after this check.
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target host {host!r} is not an IP address"
+                ) from e
+            if not any(address in network for network in self.networks):
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target host {host} is not in the allowed networks"
+                )
+        if self.port_range is not None:
+            start, end = self.port_range
+            if not start <= port <= end:
+                raise ProxyTargetNotAllowedError(
+                    extra_msg=f"The proxy target port {port} is not in the allowed port range"
+                )
 
 
 class ProxyCoordinatorConfig(BaseSchema):
@@ -370,6 +471,15 @@ class ProxyCoordinatorConfig(BaseSchema):
             ),
             added_version="25.9.0",
             example=ConfigExample(local="0.0.0.0:10200", prod="0.0.0.0:10200"),
+        ),
+    ]
+    max_header_field_size: Annotated[
+        int,
+        Field(default=8190, gt=0),
+        BackendAIConfigMeta(
+            description="Maximum bytes of a single request header. Larger ones get 400.",
+            added_version="26.10.0",
+            example=ConfigExample(local="8190", prod="8190"),
         ),
     ]
     advertised_addr: Annotated[
@@ -477,6 +587,35 @@ class ProxyCoordinatorConfig(BaseSchema):
             ),
             added_version="25.9.0",
             example=ConfigExample(local="false", prod="false"),
+        ),
+    ]
+
+    allowed_targets: Annotated[
+        AllowedTargetsConfig,
+        Field(default_factory=lambda: AllowedTargetsConfig()),
+        BackendAIConfigMeta(
+            description=(
+                "Hosts and ports that proxy traffic may go to. The coordinator checks every "
+                "target registered through /v2/conf, the endpoint route APIs and the ingress API, "
+                "and rejects a request with a target outside them with 400. Targets stored before "
+                "a change are not checked again."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            composite=CompositeType.FIELD,
+        ),
+    ]
+
+    content_encoding: Annotated[
+        ContentEncodingConfig,
+        Field(default_factory=lambda: ContentEncodingConfig()),
+        BackendAIConfigMeta(
+            description=(
+                "Rules applied to the Content-Encoding of requests before they are forwarded to "
+                "session apps. Applies to both the built-in proxy workers and Traefik. Built-in "
+                "workers read it when they register, so restart them after changing it."
+            ),
+            added_version="26.10.0",
+            composite=CompositeType.FIELD,
         ),
     ]
 
@@ -759,18 +898,6 @@ class ServerConfig(BaseSchema):
             composite=CompositeType.FIELD,
         ),
     ]
-    etcd: Annotated[
-        EtcdConfig,
-        Field(default_factory=EtcdConfig),
-        BackendAIConfigMeta(
-            description=(
-                "etcd connection configuration for distributed coordination and configuration management. "
-                "Used for service discovery (if etcd-based) and Traefik integration."
-            ),
-            added_version="25.9.0",
-            composite=CompositeType.FIELD,
-        ),
-    ]
     pyroscope: Annotated[
         PyroscopeConfig,
         Field(default_factory=PyroscopeConfig),
@@ -805,9 +932,9 @@ def load(config_path: Path | None = None, log_level: LogLevel = LogLevel.NOTSET)
                 server_config.profiling.pyroscope_config.application_name = (
                     f"proxy-coordinator-{server_config.proxy_coordinator.bind_addr.port}"
                 )
-        if (
-            server_config.proxy_coordinator.enable_traefik
-            and not server_config.proxy_coordinator.traefik
+        if server_config.proxy_coordinator.enable_traefik and (
+            server_config.proxy_coordinator.traefik is None
+            or server_config.proxy_coordinator.traefik.etcd is None
         ):
             raise ConfigValidationError("Traefik enabled but configuration is not populated")
         if server_config.debug.enabled:

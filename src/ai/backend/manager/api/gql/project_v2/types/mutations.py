@@ -6,8 +6,30 @@ from uuid import UUID
 
 from strawberry import UNSET
 
+from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
+from ai.backend.common.dto.manager.v2.group.request import (
+    CreateProjectContainerRegistryRelationsInput as CreateProjectContainerRegistryRelationsInputDTO,
+)
 from ai.backend.common.dto.manager.v2.group.request import (
     CreateProjectInput as CreateProjectInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    PartialBulkDeleteProjectsInput as PartialBulkDeleteProjectsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    PartialBulkRestoreProjectsInput as PartialBulkRestoreProjectsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    PartialBulkUpdateProjectItemInput as PartialBulkUpdateProjectItemInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    PartialBulkUpdateProjectsInput as PartialBulkUpdateProjectsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    ProjectContainerRegistryRelationInput as ProjectContainerRegistryRelationInputDTO,
+)
+from ai.backend.common.dto.manager.v2.group.request import (
+    PurgeProjectContainerRegistryRelationsInput as PurgeProjectContainerRegistryRelationsInputDTO,
 )
 from ai.backend.common.dto.manager.v2.group.request import (
     UnassignUsersFromProjectInput as UnassignUsersFromProjectInputDTO,
@@ -16,10 +38,22 @@ from ai.backend.common.dto.manager.v2.group.request import (
     UpdateProjectInput as UpdateProjectInputDTO,
 )
 from ai.backend.common.dto.manager.v2.group.response import (
+    CreateProjectContainerRegistryRelationsPayload as CreateProjectContainerRegistryRelationsPayloadDTO,
+)
+from ai.backend.common.dto.manager.v2.group.response import (
     DeleteProjectPayload as DeleteProjectPayloadDTO,
 )
 from ai.backend.common.dto.manager.v2.group.response import (
+    ProjectContainerRegistryRelation as ProjectContainerRegistryRelationDTO,
+)
+from ai.backend.common.dto.manager.v2.group.response import (
+    ProjectNode,
+)
+from ai.backend.common.dto.manager.v2.group.response import (
     ProjectPayload as ProjectPayloadDTO,
+)
+from ai.backend.common.dto.manager.v2.group.response import (
+    PurgeProjectContainerRegistryRelationsPayload as PurgeProjectContainerRegistryRelationsPayloadDTO,
 )
 from ai.backend.common.dto.manager.v2.group.response import (
     PurgeProjectPayload as PurgeProjectPayloadDTO,
@@ -33,9 +67,10 @@ from ai.backend.common.dto.manager.v2.group.response import (
 from ai.backend.common.dto.manager.v2.group.response import (
     UnassignUsersFromProjectPayload as UnassignUsersFromProjectPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
+from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
+    gql_added_field,
     gql_field,
     gql_pydantic_input,
     gql_pydantic_type,
@@ -80,11 +115,71 @@ class UpdateProjectInputGQL(PydanticInputMixin[UpdateProjectInputDTO]):
 
     name: str | None = gql_field(default=UNSET, description="New project name.")
     description: str | None = gql_field(default=UNSET, description="New description.")
-    is_active: bool | None = gql_field(default=UNSET, description="Updated active status.")
+    is_active: bool | None = gql_field(
+        default=UNSET,
+        description=(
+            "`false` runs `deleteProjectV2` and `true` runs `restoreProjectV2`; nothing happens "
+            "when the project is already in that state."
+        ),
+        deprecation_reason=(
+            "Deprecated since 26.10.0. Use `deleteProjectV2` or `restoreProjectV2`."
+        ),
+    )
     integration_name: str | None = gql_field(
         default=UNSET, description="New external integration identifier."
     )
     resource_policy: str | None = gql_field(default=UNSET, description="New resource policy name.")
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="One project of a partial bulk update and the fields to update on it.",
+    ),
+    name="PartialBulkUpdateProjectItemInput",
+)
+class PartialBulkUpdateProjectItemInputGQL(
+    PydanticInputMixin[PartialBulkUpdateProjectItemInputDTO]
+):
+    id: UUID = gql_field(description="ID of the project to update.")
+    input: UpdateProjectInputGQL = gql_field(description="Fields to update on the project.")
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for updating several projects, each answered for separately.",
+    ),
+    name="PartialBulkUpdateProjectsInput",
+)
+class PartialBulkUpdateProjectsInputGQL(PydanticInputMixin[PartialBulkUpdateProjectsInputDTO]):
+    items: list[PartialBulkUpdateProjectItemInputGQL] = gql_field(
+        description="The projects to update, each with its fields."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for soft-deleting several projects, each answered for separately.",
+    ),
+    name="PartialBulkDeleteProjectsInput",
+)
+class PartialBulkDeleteProjectsInputGQL(PydanticInputMixin[PartialBulkDeleteProjectsInputDTO]):
+    ids: list[UUID] = gql_field(description="IDs of the projects to soft-delete.")
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Input for restoring several soft-deleted projects, each answered for separately."
+        ),
+    ),
+    name="PartialBulkRestoreProjectsInput",
+)
+class PartialBulkRestoreProjectsInputGQL(PydanticInputMixin[PartialBulkRestoreProjectsInputDTO]):
+    ids: list[UUID] = gql_field(description="IDs of the projects to restore.")
 
 
 # --- Payloads ---
@@ -115,12 +210,18 @@ class ProjectPayloadGQL(PydanticOutputMixin[ProjectPayloadDTO]):
 class DeleteProjectPayloadGQL(PydanticOutputMixin[DeleteProjectPayloadDTO]):
     """Payload for project soft-delete."""
 
-    deleted: bool = gql_field(description="Whether the deletion was successful.")
+    deleted: bool = gql_field(
+        description="Whether the deletion was successful.",
+        deprecation_reason="Deprecated since 26.10.0. Use `project`.",
+    )
+    project: ProjectV2GQL = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="The soft-deleted project."),
+    )
 
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Payload for project restore mutation.",
     ),
     model=RestoreProjectPayloadDTO,
@@ -129,7 +230,13 @@ class DeleteProjectPayloadGQL(PydanticOutputMixin[DeleteProjectPayloadDTO]):
 class RestoreProjectPayloadGQL(PydanticOutputMixin[RestoreProjectPayloadDTO]):
     """Payload for project restore."""
 
-    restored: bool = gql_field(description="Whether the restore was successful.")
+    restored: bool = gql_field(
+        description="Whether the restore was successful.",
+        deprecation_reason="Deprecated since 26.10.0. Use `project`.",
+    )
+    project: ProjectV2GQL = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="The restored project."),
+    )
 
 
 @gql_pydantic_type(
@@ -193,4 +300,115 @@ class UnassignUsersFromProjectPayloadGQL(PydanticOutputMixin[UnassignUsersFromPr
     )
     failed: list[UnassignUserErrorGQL] = gql_field(
         description="List of errors for users that could not be unassigned.",
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Result of a partial bulk project operation: the projects processed and the ones "
+            "that failed."
+        ),
+    ),
+    model=PartialBulkPayload[ProjectNode],
+    name="PartialBulkProjectsPayload",
+)
+class PartialBulkProjectsPayloadGQL(PydanticOutputMixin[PartialBulkPayload[ProjectNode]]):
+    """Payload for partial bulk project mutations."""
+
+    successes: list[ProjectV2GQL] = gql_field(
+        description="The projects processed, as they now stand."
+    )
+    failed: list[PartialBulkFailureGQL] = gql_field(
+        description="The projects not processed, each with the reason."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="One project and one container registry, the two ends of a relation.",
+    ),
+    name="ProjectContainerRegistryRelationInput",
+)
+class ProjectContainerRegistryRelationInputGQL(
+    PydanticInputMixin[ProjectContainerRegistryRelationInputDTO]
+):
+    project_id: UUID = gql_field(description="ID of the project.")
+    container_registry_id: UUID = gql_field(description="ID of the container registry.")
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for creating relations between projects and container registries.",
+    ),
+    name="CreateProjectContainerRegistryRelationsInput",
+)
+class CreateProjectContainerRegistryRelationsInputGQL(
+    PydanticInputMixin[CreateProjectContainerRegistryRelationsInputDTO]
+):
+    items: list[ProjectContainerRegistryRelationInputGQL] = gql_field(
+        description="The project and container registry pairs to relate. At least one."
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Input for purging relations between projects and container registries.",
+    ),
+    name="PurgeProjectContainerRegistryRelationsInput",
+)
+class PurgeProjectContainerRegistryRelationsInputGQL(
+    PydanticInputMixin[PurgeProjectContainerRegistryRelationsInputDTO]
+):
+    items: list[ProjectContainerRegistryRelationInputGQL] = gql_field(
+        description="The project and container registry pairs whose relations to purge. At least one."
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="A relation between one project and one container registry.",
+    ),
+    model=ProjectContainerRegistryRelationDTO,
+    name="ProjectContainerRegistryRelation",
+)
+class ProjectContainerRegistryRelationGQL(PydanticOutputMixin[ProjectContainerRegistryRelationDTO]):
+    project_id: UUID = gql_field(description="ID of the project.")
+    container_registry_id: UUID = gql_field(description="ID of the container registry.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for creating relations between projects and container registries.",
+    ),
+    model=CreateProjectContainerRegistryRelationsPayloadDTO,
+    name="CreateProjectContainerRegistryRelationsPayload",
+)
+class CreateProjectContainerRegistryRelationsPayloadGQL(
+    PydanticOutputMixin[CreateProjectContainerRegistryRelationsPayloadDTO]
+):
+    items: list[ProjectContainerRegistryRelationGQL] = gql_field(
+        description="The relations this request created. A relation that already exists is left out."
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for purging relations between projects and container registries.",
+    ),
+    model=PurgeProjectContainerRegistryRelationsPayloadDTO,
+    name="PurgeProjectContainerRegistryRelationsPayload",
+)
+class PurgeProjectContainerRegistryRelationsPayloadGQL(
+    PydanticOutputMixin[PurgeProjectContainerRegistryRelationsPayloadDTO]
+):
+    items: list[ProjectContainerRegistryRelationGQL] = gql_field(
+        description="The relations this request purged. A relation that does not exist is left out."
     )

@@ -6,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import ParamSpec, TypeVar, override
 
+from aiohttp import web
+
 from ai.backend.common.exception import (
     BackendAIError,
     ErrorCode,
@@ -14,15 +16,15 @@ from ai.backend.common.exception import (
     ErrorOperation,
 )
 from ai.backend.common.resilience.policy import Policy
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 P = ParamSpec("P")
 R = TypeVar("R")
 
 
-class ResilienceTimeoutError(BackendAIError):
+class ResilienceTimeoutError(BackendAIError, web.HTTPGatewayTimeout):
     """Raised when an operation exceeds its timeout in resilience policy."""
 
     error_type = "https://api.backend.ai/probs/resilience-timeout"
@@ -79,5 +81,4 @@ class TimeoutPolicy(Policy):
             async with asyncio.timeout(self._timeout):
                 return await next_call(*args, **kwargs)
         except TimeoutError as e:
-            log.warning("Operation exceeded timeout of {:.3f}s", self._timeout)
             raise ResilienceTimeoutError(f"Operation exceeded timeout of {self._timeout}s") from e

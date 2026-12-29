@@ -93,6 +93,10 @@ class RecordingDateTimeConditions(DateTimeConditions):
         return Recorded("equals", value)
 
     @override
+    def not_equals(self, value: datetime) -> QueryCondition:
+        return Recorded("not_equals", value)
+
+    @override
     def before(self, value: datetime) -> QueryCondition:
         return Recorded("before", value)
 
@@ -383,6 +387,7 @@ class TestApplyDateTimeFilter:
         ("filter_input", "expected"),
         [
             ({"equals": EARLIER}, Recorded("equals", EARLIER)),
+            ({"not_equals": EARLIER}, Recorded("not_equals", EARLIER)),
             ({"before": EARLIER}, Recorded("before", EARLIER)),
             ({"after": EARLIER}, Recorded("after", EARLIER)),
         ],
@@ -403,31 +408,28 @@ class TestApplyDateTimeFilter:
     @pytest.mark.parametrize(
         ("filter_input", "expected"),
         [
-            ({"before": LATER, "equals": EARLIER}, Recorded("equals", EARLIER)),
-            ({"after": LATER, "before": EARLIER}, Recorded("before", EARLIER)),
+            (
+                {"before": LATER, "equals": EARLIER},
+                [Recorded("equals", EARLIER), Recorded("before", LATER)],
+            ),
+            (
+                {"after": EARLIER, "before": LATER},
+                [Recorded("before", LATER), Recorded("after", EARLIER)],
+            ),
         ],
     )
-    def test_only_the_first_set_field_applies(
+    def test_every_set_field_applies_in_order(
         self,
         adapter: BaseFilterAdapter,
         column: sa.sql.expression.ColumnClause[Any],
         filter_input: dict[str, Any],
-        expected: Recorded,
+        expected: list[Recorded],
     ) -> None:
         applied = adapter.apply_datetime_filter(
             DateTimeFilter.model_validate(filter_input), RecordingDateTimeConditions(column)
         )
 
-        assert applied == [expected]
-
-    def test_not_equals_is_not_applied(
-        self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
-    ) -> None:
-        applied = adapter.apply_datetime_filter(
-            DateTimeFilter(not_equals=EARLIER), RecordingDateTimeConditions(column)
-        )
-
-        assert applied == []
+        assert applied == expected
 
     def test_none_applies_nothing(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
@@ -463,23 +465,32 @@ class TestApplyIntFilter:
     @pytest.mark.parametrize(
         ("filter_input", "expected"),
         [
-            ({"not_equals": 1, "equals": 2}, Recorded("equals", 2)),
-            ({"less_than": 1, "greater_than": 2}, Recorded("greater_than", 2)),
-            ({"less_than_or_equal": 1, "less_than": 2}, Recorded("less_than", 2)),
+            (
+                {"not_equals": 1, "equals": 2},
+                [Recorded("equals", 2), Recorded("not_equals", 1)],
+            ),
+            (
+                {"less_than": 1, "greater_than": 2},
+                [Recorded("greater_than", 2), Recorded("less_than", 1)],
+            ),
+            (
+                {"less_than_or_equal": 1, "less_than": 2},
+                [Recorded("less_than", 2), Recorded("less_than_or_equal", 1)],
+            ),
         ],
     )
-    def test_only_the_first_set_field_applies(
+    def test_every_set_field_applies_in_order(
         self,
         adapter: BaseFilterAdapter,
         column: sa.sql.expression.ColumnClause[Any],
         filter_input: dict[str, Any],
-        expected: Recorded,
+        expected: list[Recorded],
     ) -> None:
         applied = adapter.apply_int_filter(
             IntFilter.model_validate(filter_input), RecordingIntConditions(column)
         )
 
-        assert applied == [expected]
+        assert applied == expected
 
     def test_zero_is_a_set_value(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]

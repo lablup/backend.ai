@@ -35,9 +35,11 @@ class ResourcePresetNameLookup(DataLookup[ResourcePresetRow, ResourcePresetID]):
     def conditions(self) -> Sequence[QueryCondition]:
         return [
             lambda: ResourcePresetRow.name == self.name,
-            lambda: ResourcePresetRow.scaling_group_name.is_(None)
-            if self.resource_group_name is None
-            else ResourcePresetRow.scaling_group_name == self.resource_group_name,
+            lambda: (
+                ResourcePresetRow.scaling_group_name.is_(None)
+                if self.resource_group_name is None
+                else ResourcePresetRow.scaling_group_name == self.resource_group_name
+            ),
         ]
 
     @override

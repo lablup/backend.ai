@@ -9,45 +9,46 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Backend.AI Client SDK for Python 18.12\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2024-03-29 16:51+0900\n"
+"POT-Creation-Date: 2026-12-06 07:40+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: ko\n"
+"Language-Team: ko <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.14.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 # dc7e45bc0f1e421188c938440a2f0caf
-#: ../../client/index.rst:2 833f59dfb3dc4f54a225cbc9daac7226
+#: ../../client/index.rst:2 ad49f465c71b4b1cbfd0633970c1d95a
 msgid "Backend.AI Client SDK for Python"
 msgstr "Python용 Backend.AI 클라이언트 SDK"
 
 # b7cf23769a684d6192ecc9a581d20cc3
-#: ../../client/index.rst:4 d907bfe3955447eca29488a95a7e80fe
+#: ../../client/index.rst:4 543d195c5fca4bf78bd44413a5e47ff0
 #, fuzzy
 msgid "Python 3.8 or higher is required."
 msgstr "Python 3.5.3 또는 그보다 최신 버전이 필요합니다."
 
 # 8ca1127c323949e48e7e663a602f97d4
-#: ../../client/index.rst:6 a24475ce4be74550b3b56449dae9025a
+#: ../../client/index.rst:6 ffbacd5b54e54e7ea93c41a72cac36c6
 msgid ""
 "You can download `its official installer from python.org "
 "<https://www.python.org/downloads/>`_, or use a 3rd-party package/version"
 " manager such as `homebrew <http://brew.sh/index_ko.html>`_, `miniconda "
-"<http://conda.pydata.org/miniconda.html>`_, or `pyenv "
-"<https://github.com/pyenv/pyenv>`_.  It works on Linux, macOS, and "
-"Windows."
+"<http://conda.pydata.org/miniconda.html>`_, or `uv "
+"<https://docs.astral.sh/uv/>`_.  It works on Linux, macOS, and Windows."
 msgstr ""
 "`python.org에서 공식 설치 패키지 <https://www.python.org/downloads/>`_\\ 를 "
 "다운로드하거나, 사용 중인 운영환경에 적합한 별도의 패키지 관리자(예: `homebrew "
 "<http://brew.sh/index_ko.html>`_, `miniconda "
-"<http://conda.pydata.org/miniconda.html>`_, `pyenv "
-"<https://github.com/pyenv/pyenv>`_ 등)를 이용할 수 있습니다. 이 클라이언트 SDK는 Linux, "
+"<http://conda.pydata.org/miniconda.html>`_, `uv "
+"<https://docs.astral.sh/uv/>`_ 등)를 이용할 수 있습니다. 이 클라이언트 SDK는 Linux, "
 "macOS, Windows 환경에서 테스트되었습니다."
 
 # 3f48b69b5aaa4c9d99cb26f93cf8b67a
-#: ../../client/index.rst:12 5f3045a610cc49c2927a4345b675b5f8
+#: ../../client/index.rst:12 13e940bf87ce414d94176d54b2ae67e1
 msgid ""
 "We recommend to create a virtual environment for isolated, unobtrusive "
 "installation of the client SDK library and tools."
@@ -56,11 +57,11 @@ msgstr ""
 "environment)을 만드실 것을 권장합니다."
 
 # 4247c91bca0e46b490dd8828c9540ed9
-#: ../../client/index.rst:21 75d99ea74b6f41ef96ab3f60a6ec29fc
+#: ../../client/index.rst:21 aaf50a07123a4264a16cdfde0bd5eebc
 msgid "Then install the client library from PyPI."
 msgstr "PyPI로부터 클라이언트 라이브러리를 설치합니다."
 
-#: ../../client/index.rst:30 433a5107145d40feb2f480fbfdefaff4
+#: ../../client/index.rst:30 ece784ec92ab4e5bae54bdf56c11659c
 msgid ""
 "We recommend to install the client library with the same version as the "
 "server. You can check the server version by visiting the server's webui, "
@@ -68,21 +69,21 @@ msgid ""
 "\"About Backend.AI\" menu. Then install the client library with the same "
 "version as the server."
 msgstr ""
-"서버와 동일한 버전의 클라이언트 라이브러리를 설치하는 것이 좋습니다. 서버 버전은 "
-"webui에 접속하신 후 우측 상단의 프로필 아이콘을 클릭하신 후 \"Backend.AI에 관하여\" 메뉴를 "
-"클릭하시면 확인하실 수 있습니다. 그런 다음 서버와 동일한 버전으로 클라이언트 라이브러리를 설치합니다."
+"서버와 동일한 버전의 클라이언트 라이브러리를 설치하는 것이 좋습니다. 서버 버전은 webui에 접속하신 후 우측 상단의 프로필 "
+"아이콘을 클릭하신 후 \"Backend.AI에 관하여\" 메뉴를 클릭하시면 확인하실 수 있습니다. 그런 다음 서버와 동일한 버전으로"
+" 클라이언트 라이브러리를 설치합니다."
 
 # 1914cd4407134b87896f0ddfbec6d922
-#: ../../client/index.rst:38 3ccd74de431f44c7bad9a9b6491feee2
+#: ../../client/index.rst:38 ade6d8b470a240b7a02552535d73755c
 msgid "Set your API keypair as environment variables:"
 msgstr "자신의 API keypair를 다음과 같이 환경변수에 설정합니다:"
 
 # e95d33615c444bfab3ba5208bcc99981
-#: ../../client/index.rst:45 fcd58d182f9347baa1b0a3dc9c14f6fb
+#: ../../client/index.rst:45 2aaad54818b84e489da2fa9f8fe61498
 msgid "And then try the first commands:"
 msgstr "그 다음엔 첫 명령어를 실행해봅니다:"
 
-#: ../../client/index.rst:54 9ec46d5e83fa4a7184d81f03b1090a52
+#: ../../client/index.rst:54 2129d620bb33415b80b3a1170a9e0dc5
 msgid "Check out more details with the below table of contents."
 msgstr ""
 

@@ -18,7 +18,7 @@ class EnumConditions[E: Enum]:
     _enum_type: type[E]
 
     def __init__(self, column: FilterColumn, enum_type: type[E]) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
         self._enum_type = enum_type
 
     def to_value(self, value: object) -> E:

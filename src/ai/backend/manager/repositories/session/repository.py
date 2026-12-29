@@ -7,31 +7,38 @@ from typing import Any
 
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
-from ai.backend.common.data.entity.container_registry import ContainerRegistryID
+from ai.backend.common.data.entity.container_registry import (
+    ContainerRegistryID,
+    ContainerRegistryName,
+    ContainerRegistryProjectName,
+)
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session import SessionID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
-from ai.backend.common.types import AccessKey, KernelId, SessionId
+from ai.backend.common.types import AccessKey, AgentId, KernelId, SessionId
 from ai.backend.manager.data.container_registry.types import ContainerRegistryData
 from ai.backend.manager.data.image.types import ImageData
+from ai.backend.manager.data.resource.types import ResourceGroupProxyConnectionInfo
 from ai.backend.manager.data.resource_slot.types import ResourceAllocationAggregate
 from ai.backend.manager.data.session.types import (
     SessionData,
+    SessionEntityData,
     SessionRoutingInfo,
 )
 from ai.backend.manager.data.user.types import SessionOwnerContext, UserData
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.session import KernelLoadingStrategy, SessionRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.session.row import KernelLoadingStrategy, SessionRow
 from ai.backend.manager.models.session.updaters import SessionUpdater
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.container_registry.db_source import ContainerRegistryDBSource
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
-from ai.backend.manager.repositories.session.db_source import SessionDBSource
+from ai.backend.manager.repositories.session.db_source.db_source import SessionDBSource
 
 session_repository_resilience = Resilience(
     policies=[
@@ -108,7 +115,7 @@ class SessionRepository:
         self,
         id_or_name_prefix: str,
         owner_access_key: AccessKey,
-    ) -> list[SessionRow]:
+    ) -> list[SessionEntityData]:
         return await self._db_source.match_sessions(id_or_name_prefix, owner_access_key)
 
     @session_repository_resilience.apply()
@@ -150,8 +157,11 @@ class SessionRepository:
         registry_hostname: str,
         registry_project: str | None,
     ) -> ContainerRegistryData:
-        registry_id = await self._registry_db_source.lookup_id_by_name_and_project(
-            registry_hostname, registry_project
+        registry_id = await self._registry_db_source.lookup_id_by_name_and_registry_project(
+            ContainerRegistryName(registry_hostname),
+            ContainerRegistryProjectName(registry_project)
+            if registry_project is not None
+            else None,
         )
         return await self._registry_db_source.fetch_by_id(registry_id)
 
@@ -193,11 +203,11 @@ class SessionRepository:
         return await self._db_source.get_group_name_by_domain_and_id(domain_name, group_id)
 
     @session_repository_resilience.apply()
-    async def get_resource_group_wsproxy_addr(
+    async def resource_group_proxy_connection_info(
         self,
         resource_group_name: str,
-    ) -> str | None:
-        return await self._db_source.get_resource_group_wsproxy_addr(resource_group_name)
+    ) -> ResourceGroupProxyConnectionInfo | None:
+        return await self._db_source.resource_group_proxy_connection_info(resource_group_name)
 
     @session_repository_resilience.apply()
     async def get_session_by_id(
@@ -211,7 +221,7 @@ class SessionRepository:
         self,
         updater: SessionUpdater,
         session_name: str | None = None,
-    ) -> SessionRow | None:
+    ) -> SessionData:
         return await self._db_source.update_session(updater, session_name)
 
     @session_repository_resilience.apply()
@@ -223,7 +233,7 @@ class SessionRepository:
         domain_name: str,
         keypair_resource_policy: dict[str, Any] | None,
         query_domain_name: str,
-        group_name: str | None,
+        requesting_project: str | uuid.UUID | None,
         query_on_behalf_of: AccessKey | None = None,
     ) -> SessionOwnerContext:
         return await self._db_source.query_userinfo(
@@ -233,7 +243,7 @@ class SessionRepository:
             domain_name,
             keypair_resource_policy,
             query_domain_name,
-            group_name,
+            requesting_project,
             query_on_behalf_of,
         )
 
@@ -253,6 +263,14 @@ class SessionRepository:
         return await self._db_source.get_target_session_ids(session_id, recursive)
 
     @session_repository_resilience.apply()
+    async def batch_get_owner_id_by_session(
+        self,
+        session_ids: Sequence[SessionId],
+    ) -> dict[SessionId, UserID]:
+        """Read the user id owning each session; one not found is absent."""
+        return await self._db_source.batch_get_owner_id_by_session(session_ids)
+
+    @session_repository_resilience.apply()
     async def find_dependency_sessions(
         self,
         session_id: SessionId,
@@ -266,7 +284,6 @@ class SessionRepository:
         kernel_loading_strategy: KernelLoadingStrategy = KernelLoadingStrategy.MAIN_KERNEL_ONLY,
         allow_stale: bool = False,
     ) -> SessionRow:
-        """Get session with group information eagerly loaded"""
         return await self._db_source.get_session_with_group(
             session_id, kernel_loading_strategy, allow_stale
         )
@@ -281,6 +298,14 @@ class SessionRepository:
         Pure lookup; session access authorization is the caller's responsibility.
         """
         return await self._db_source.get_session_with_routing_minimal(session_id)
+
+    @session_repository_resilience.apply()
+    async def bulk_get_designated_agent_ids_by_session(
+        self,
+        session_ids: Sequence[SessionID],
+    ) -> dict[SessionID, list[AgentId]]:
+        """Read the agent ids each session designates; one with none is absent."""
+        return await self._db_source.bulk_get_designated_agent_ids_by_session(session_ids)
 
     @session_repository_resilience.apply()
     async def batch_get_resource_allocation_by_session(
@@ -305,14 +330,6 @@ class SessionRepository:
     ) -> ImageRow:
         """Resolve an image by its UUID."""
         return await self._db_source.resolve_image_by_id(image_id)
-
-    @session_repository_resilience.apply()
-    async def get_keypair_resource_policy(
-        self,
-        access_key: AccessKey,
-    ) -> dict[str, Any]:
-        """Fetch the keypair resource policy for the given access key."""
-        return await self._db_source.get_keypair_resource_policy(access_key)
 
     @session_repository_resilience.apply()
     async def get_session_data_by_id(

@@ -24,10 +24,11 @@ from ai.backend.common.data.entity.types import EntityIdentifier, EntityType
 from ai.backend.common.data.entity.virtual_entity import VirtualEntityID
 from ai.backend.common.data.permission.id import EntityMembershipID, FieldPath
 from ai.backend.common.data.permission.types import Permission
-from ai.backend.manager.errors.permission import InvalidFieldPermission, VirtualEntityNotFound
+from ai.backend.manager.errors.permission_field import InvalidFieldPermission
+from ai.backend.manager.errors.virtual_entity import VirtualEntityNotFound
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -275,7 +276,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
         )
         return (
             await self._sess.execute(
-                sa.insert(EntityMembershipRow)
+                sa
+                .insert(EntityMembershipRow)
                 .values({
                     "virtual_entity_id": scope_node,
                     "member_entity_id": entity_node,
@@ -370,7 +372,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
                 pg_insert(EntityMembershipFieldRow)
                 .from_select(
                     ["cap_id", "path"],
-                    sa.select(EntityMembershipCapRow.id, requested.c.path)
+                    sa
+                    .select(EntityMembershipCapRow.id, requested.c.path)
                     .select_from(requested)
                     .join(
                         EntityMembershipCapRow,
@@ -464,7 +467,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
             return
         cap_ids = (
             await self._sess.execute(
-                sa.insert(EntityMembershipCapRow)
+                sa
+                .insert(EntityMembershipCapRow)
                 .values([
                     {"membership_id": membership_id, "permission": bit, "all_fields": paths is None}
                     for bit, paths in caps.items()
@@ -491,7 +495,8 @@ class V2GraphWriteOpsBase(V2WriteOpsBase):
         """The entity's virtual entity id as a scalar subquery; NULL without one, so a
         comparison on it matches nothing."""
         return (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == entity.entity_type(),
                 VirtualEntityRow.entity_id == entity,

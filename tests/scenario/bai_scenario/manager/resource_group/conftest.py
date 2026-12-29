@@ -11,10 +11,11 @@ from typing import Any
 
 import pytest
 
+from ai.backend.common.data.entity.container_registry import ContainerRegistryEntityType
 from ai.backend.common.data.entity.domain import DomainEntityType
 from ai.backend.common.data.entity.resource_group import ResourceGroupEntityType
 from ai.backend.common.data.entity.user import UserEntityType
-from ai.backend.manager.actions.monitors import ActionMonitors
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import (
     Concern,
@@ -24,6 +25,7 @@ from ai.backend.manager.actions.registry.types import (
 )
 from ai.backend.manager.actions.v2.validators import ActionValidators as V2ActionValidators
 from ai.backend.manager.api.adapters.resource_group.adapter import ResourceGroupAdapter
+from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.repositories.domain.repository import DomainRepository
 from ai.backend.manager.repositories.ops.repository import OpsRepository
 from ai.backend.manager.repositories.ops.v2.domain.provider import DomainOpsProvider
@@ -90,6 +92,7 @@ async def adapter(
     engine: Any,
     validators: V2ActionValidators,
     monitors: ActionMonitors,
+    config: ManagerConfigProvider,
     deployment_handlers: Sequence[DeploymentHandler],
     lifecycle_handlers: Sequence[SessionLifecycleHandler],
 ) -> ResourceGroupAdapter:
@@ -106,7 +109,7 @@ async def adapter(
     return ResourceGroupAdapter(
         ResourceGroupProcessors(
             registry.group(GroupMeta(ResourceGroupEntityType())),
-            ResourceGroupService(ResourceGroupRepository(engine, provider)),
+            ResourceGroupService(ResourceGroupRepository(engine, provider), config),
         ),
         RbacProcessors(
             rbac_groups.relation_group(),
@@ -117,6 +120,8 @@ async def adapter(
         ),
         DomainProcessors(
             registry.group(GroupMeta(DomainEntityType())),
+            registry.concern(ConcernMeta(Concern.ORGANIZATION)).relation_group(),
+            registry.group(GroupMeta(ContainerRegistryEntityType())),
             DomainService(DomainRepository(engine, DomainOpsProvider(engine))),
         ),
         FakeDeploymentCoordinator(deployment_handlers),

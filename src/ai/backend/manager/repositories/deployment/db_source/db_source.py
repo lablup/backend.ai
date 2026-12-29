@@ -3,7 +3,7 @@
 import logging
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncGenerator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -12,41 +12,49 @@ from typing import Any, cast
 
 import sqlalchemy as sa
 from sqlalchemy.engine import CursorResult
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy.orm import aliased, contains_eager
 
 from ai.backend.common.config import ModelHealthCheck
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
+from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image import ImageID
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.prometheus_query_preset import PrometheusQueryPresetID
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.data.filter_specs import UUIDEqualMatchSpec, UUIDInMatchSpec
+from ai.backend.common.data.filter_specs import (
+    StringMatchSpec,
+    UUIDEqualMatchSpec,
+    UUIDInMatchSpec,
+)
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     PresetTarget,
     PresetValueType,
 )
+from ai.backend.common.errors.prometheus import PrometheusQueryPresetNotFound
 from ai.backend.common.exception import UnreachableError
 from ai.backend.common.types import (
     AccessKey,
+    AgentId,
     KernelId,
     SessionId,
     SlotName,
     VFolderMountPolicy,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.deployment.creator import DeploymentPolicyConfig
@@ -60,8 +68,10 @@ from ai.backend.manager.data.deployment.scale_modifier import (
     ModelDeploymentAutoScalingRuleModifier,
 )
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     AccessTokenSearchResult,
     DeploymentHandlerCategory,
+    DeploymentHandlerOptions,
     DeploymentInfo,
     DeploymentInfoSearchResult,
     DeploymentInfoWithAutoScalingRules,
@@ -75,11 +85,13 @@ from ai.backend.manager.data.deployment.types import (
     LegacyRevisionCreateReadBundle,
     ModelDeploymentAccessTokenData,
     ModelDeploymentAutoScalingRuleData,
+    ModelDeploymentData,
     ModelRevisionData,
     ReplicaGroupLifecycle,
     ReplicaGroupScalingStatus,
     ResourceGroupCleanupConfig,
     RevisionSearchResult,
+    RouteData,
     RouteHandlerCategory,
     RouteHealthStatus,
     RouteInfo,
@@ -97,8 +109,10 @@ from ai.backend.manager.data.session.creation import (
     ResolvedPresetValues,
     UserContext,
 )
+from ai.backend.manager.data.session.options import AgentSelectionPolicy
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.vfolder.types import VFolderLocation
+from ai.backend.manager.defs import DEFAULT_ROLE
 from ai.backend.manager.errors.deployment import (
     DeploymentHasNoTargetRevision,
     DeploymentRevisionNotFound,
@@ -121,16 +135,23 @@ from ai.backend.manager.errors.service import (
     NoUpdatesToApply,
 )
 from ai.backend.manager.errors.storage import VFolderNotFound
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.clauses import QueryCondition
+from ai.backend.manager.models.deployment_designated_agent.row import (
+    DeploymentDesignatedAgentRow,
+)
 from ai.backend.manager.models.deployment_policy.creators import DeploymentPolicyCreator
 from ai.backend.manager.models.deployment_policy.purgers import DeploymentPolicyPurger
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_policy.scopes import DeploymentPolicyTarget
 from ai.backend.manager.models.deployment_policy.searchable_fields import (
     DeploymentPolicySearchableFields,
 )
+from ai.backend.manager.models.deployment_policy.searchers import DeploymentPolicySearcher
 from ai.backend.manager.models.deployment_policy.upserters import DeploymentPolicyUpserter
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
 from ai.backend.manager.models.deployment_revision.creators import DeploymentRevisionCreator
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision.scopes import DeploymentRevisionTarget
 from ai.backend.manager.models.deployment_revision.searchable_fields import (
     ModelRevisionSearchableFields,
 )
@@ -141,17 +162,18 @@ from ai.backend.manager.models.deployment_revision_preset.row import (
 from ai.backend.manager.models.deployment_revision_preset.searchable_fields import (
     DeploymentPresetSearchableFields,
 )
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import (
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.creators import DeploymentCreator
+from ai.backend.manager.models.endpoint.purgers import DeploymentPurger
+from ai.backend.manager.models.endpoint.row import (
     EndpointAutoScalingRuleRow,
     EndpointRow,
     EndpointTokenRow,
 )
-from ai.backend.manager.models.endpoint.creators import DeploymentCreator
-from ai.backend.manager.models.endpoint.purgers import DeploymentPurger
 from ai.backend.manager.models.endpoint.searchable_fields import (
     AutoScalingRuleSearchableFields,
     DeploymentAccessTokenSearchableFields,
+    DeploymentSearchableFields,
 )
 from ai.backend.manager.models.endpoint.searchers import (
     DeploymentAccessTokenSearcher,
@@ -164,21 +186,27 @@ from ai.backend.manager.models.endpoint.updaters import (
     EndpointLifecycleBatchUpdater,
     EndpointReplicaGroupUpdater,
 )
+from ai.backend.manager.models.image.row import ImageRow
 from ai.backend.manager.models.image.searchers import ReferenceImageSearcher
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.project import ProjectRow, groups
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.kernel.scopes import SessionKernelTarget
+from ai.backend.manager.models.kernel.searchable_fields import KernelSearchableFields
+from ai.backend.manager.models.kernel.searchers import KernelSearcher
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.row import ProjectRow, groups
+from ai.backend.manager.models.prometheus_query_preset.row import PrometheusQueryPresetRow
 from ai.backend.manager.models.replica_group.creators import ReplicaGroupCreator
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group.updaters import ReplicaGroupRevisionSwapUpdater
-from ai.backend.manager.models.resource_group import ResourceGroupRow, resource_groups
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow, resource_groups
 from ai.backend.manager.models.resource_slot.row import (
+    DeploymentRevisionResourceSlotRow,
     PresetResourceSlotRow,
     ResourceSlotTypeRow,
 )
 from ai.backend.manager.models.resource_slot.searchers import RevisionResourceSlotSearcher
-from ai.backend.manager.models.routing import RoutingRow
 from ai.backend.manager.models.routing.creators import ReplicaCreator
+from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.searchable_fields import ReplicaSearchableFields
 from ai.backend.manager.models.routing.searchers import RouteDataSearcher, RouteInfoSearcher
 from ai.backend.manager.models.routing.updaters import ReplicaBatchUpdater, ReplicaUpdater
@@ -187,7 +215,7 @@ from ai.backend.manager.models.runtime_variant.searchable_fields import (
     RuntimeVariantSearchableFields,
 )
 from ai.backend.manager.models.runtime_variant_preset.row import RuntimeVariantPresetRow
-from ai.backend.manager.models.scheduling_history import (
+from ai.backend.manager.models.scheduling_history.row import (
     DeploymentHistoryRow,
     RouteHistoryRow,
 )
@@ -197,23 +225,25 @@ from ai.backend.manager.models.scheduling_history.searchable_fields import (
 from ai.backend.manager.models.scheduling_history.updaters import (
     DeploymentHistoryAttemptUpdater,
 )
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionSearcher
 from ai.backend.manager.models.session_group.creators import SessionGroupCreator
+from ai.backend.manager.models.session_group.row import SessionGroupRow
 from ai.backend.manager.models.specs.creator import FieldToCreate
 from ai.backend.manager.models.specs.pagination import NoPagination
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher, SearcherResult
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow, VFolderUserMountPolicyRow
-from ai.backend.manager.repositories.deployment.types import (
+from ai.backend.manager.models.vfolder.row import VFolderRow, VFolderUserMountPolicyRow
+from ai.backend.manager.repositories.deployment.types.endpoint import (
     DeploymentHistoryToCreate,
-    RouteData,
     RouteHistoryToCreate,
     RouteServiceDiscoveryInfo,
     RouteSessionInfo,
     RouteSessionKernelInfo,
 )
+from ai.backend.manager.repositories.ops.v2.read import V2ReadOps
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.reconciler.write import ReconcileTransition
 from ai.backend.manager.repositories.vfolder.mount_policy import MountPolicyInputs
@@ -237,7 +267,7 @@ class _DeploymentUserResolution:
     access_key: AccessKey
 
 
-log = BraceStyleAdapter(logging.getLogger(__name__))
+log = StructuredLogger(logging.getLogger(__name__))
 
 # How many times a revision create re-picks its number after losing the race for it.
 _REVISION_NUMBER_ATTEMPTS = 3
@@ -272,7 +302,7 @@ class DeploymentDBSource:
         self._storage_manager = storage_manager
 
     @actxmgr
-    async def _begin_readonly_read_committed(self) -> AsyncIterator[SAConnection]:
+    async def _begin_readonly_read_committed(self) -> AsyncGenerator[SAConnection]:
         """
         Begin a read-only connection with READ COMMITTED isolation level.
         """
@@ -286,7 +316,7 @@ class DeploymentDBSource:
                 yield conn_with_isolation
 
     @actxmgr
-    async def _begin_readonly_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_readonly_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-only session with READ COMMITTED isolation level.
         """
@@ -306,7 +336,7 @@ class DeploymentDBSource:
                 yield session
 
     @actxmgr
-    async def _begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-write session with READ COMMITTED isolation level.
         """
@@ -359,7 +389,6 @@ class DeploymentDBSource:
             # placement policy of its replicas.
             primary_session_group = await w.create_entity(
                 SessionGroupCreator.for_replica_group(
-                    domain_name=deployment.metadata.domain,
                     project_id=ProjectID(deployment.metadata.project),
                     owner_user_id=UserID(deployment.metadata.session_owner),
                 )
@@ -384,19 +413,8 @@ class DeploymentDBSource:
                 )
             )
 
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            stmt = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == deployment_id)
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
-            result = await db_sess.execute(stmt)
-            endpoint_result: EndpointRow = result.scalar_one()
-            return endpoint_result.to_deployment_info()
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._get_deployment_info(r, deployment_id)
 
     async def _check_group_exists(
         self,
@@ -405,7 +423,8 @@ class DeploymentDBSource:
         group_id: uuid.UUID,
     ) -> None:
         query = (
-            sa.select(groups.c.id)
+            sa
+            .select(groups.c.id)
             .where(
                 sa.and_(
                     groups.c.domain_name == domain_name,
@@ -418,6 +437,106 @@ class DeploymentDBSource:
         result = await db_sess.execute(query)
         if result.first() is None:
             raise ProjectNotFound(f"Project {group_id} not found in domain {domain_name}")
+
+    async def _search_deployment_infos(
+        self, r: V2ReadOps, conditions: list[QueryCondition]
+    ) -> list[DeploymentInfo]:
+        """The deployments matching ``conditions``, with their revisions and policy."""
+        result = await r.search_in_global(
+            DeploymentInfoSearcher(pagination=NoPagination(), conditions=conditions)
+        )
+        return await self._attach_revisions_and_policy(r, result.items)
+
+    async def _get_deployment_info(
+        self, r: V2ReadOps, deployment_id: DeploymentID
+    ) -> DeploymentInfo:
+        """The deployment ``deployment_id``, with its revisions and policy."""
+        infos = await self._search_deployment_infos(
+            r,
+            [
+                DeploymentSearchableFields.own.entity_id.filter.equals(
+                    UUIDEqualMatchSpec(value=deployment_id, negated=False)
+                )
+            ],
+        )
+        if not infos:
+            raise EndpointNotFound(f"Endpoint {deployment_id} not found")
+        return infos[0]
+
+    async def _attach_revisions_and_policy(
+        self, r: V2ReadOps, infos: Sequence[DeploymentInfo]
+    ) -> list[DeploymentInfo]:
+        """Fill the current and deploying revisions and the policy of ``infos``.
+
+        A revision whose row is missing leaves its id ``None``.
+        """
+        revisions = await self._read_revisions(r, infos)
+        policies = await self._read_policies(r, [info.id for info in infos])
+        attached: list[DeploymentInfo] = []
+        for info in infos:
+            current = None
+            if info.current_revision_id is not None:
+                current = revisions.get(info.current_revision_id)
+            deploying = None
+            if info.deploying_revision_id is not None:
+                deploying = revisions.get(info.deploying_revision_id)
+            attached.append(
+                info.with_revisions_and_policy(
+                    current_revision_id=current.id if current is not None else None,
+                    deploying_revision_id=deploying.id if deploying is not None else None,
+                    current_revision=current,
+                    deploying_revision=deploying,
+                    policy=policies.get(info.id),
+                )
+            )
+        return attached
+
+    async def _read_revisions(
+        self, r: V2ReadOps, infos: Sequence[DeploymentInfo]
+    ) -> dict[DeploymentRevisionID, ModelRevisionData]:
+        """The current and deploying revisions of ``infos``, by their id."""
+        scopes: list[DeploymentRevisionTarget] = []
+        revision_ids: list[DeploymentRevisionID] = []
+        for info in infos:
+            scopes.append(DeploymentRevisionTarget(deployment_id=info.id))
+            if info.current_revision_id is not None:
+                revision_ids.append(info.current_revision_id)
+            if info.deploying_revision_id is not None:
+                revision_ids.append(info.deploying_revision_id)
+        if not revision_ids:
+            return {}
+        result = await r.search_with_scopes(
+            scopes,
+            ModelRevisionSearcher(
+                pagination=NoPagination(),
+                conditions=[
+                    ModelRevisionSearchableFields.own.field_id.filter.in_(
+                        UUIDInMatchSpec(values=revision_ids, negated=False)
+                    )
+                ],
+            ),
+        )
+        revisions: dict[DeploymentRevisionID, ModelRevisionData] = {}
+        for revision in result.items:
+            revisions[revision.id] = revision
+        return revisions
+
+    async def _read_policies(
+        self, r: V2ReadOps, deployment_ids: Sequence[DeploymentID]
+    ) -> dict[DeploymentID, DeploymentPolicyData]:
+        """The policy of each deployment that has one, by the deployment id."""
+        if not deployment_ids:
+            return {}
+        scopes: list[DeploymentPolicyTarget] = []
+        for deployment_id in deployment_ids:
+            scopes.append(DeploymentPolicyTarget(deployment_id=deployment_id))
+        result = await r.search_with_scopes(
+            scopes, DeploymentPolicySearcher(pagination=NoPagination())
+        )
+        policies: dict[DeploymentID, DeploymentPolicyData] = {}
+        for policy in result.items:
+            policies[DeploymentID(policy.endpoint)] = policy
+        return policies
 
     async def get_image_id(self, image: ImageIdentifier) -> ImageID:
         """The live image the canonical names for the architecture, or that carries it as an
@@ -436,61 +555,25 @@ class DeploymentDBSource:
         self,
         endpoint_id: DeploymentID,
     ) -> DeploymentInfo:
-        """Get endpoint by ID (modern, light: revision *ids* only).
-
-        Loads the replica groups for the revision ids but not the full
-        revision rows. For the full revision data (REST v1) use
-        :meth:`get_legacy_endpoint`.
+        """Get endpoint by ID with its revisions and policy.
 
         Raises:
             EndpointNotFound: If the endpoint does not exist
         """
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == endpoint_id)
-                .options(
-                    selectinload(EndpointRow.primary_replica_group_row),
-                    selectinload(EndpointRow.target_replica_group_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
-            result = await db_sess.execute(query)
-            row: EndpointRow | None = result.scalar_one_or_none()
-
-            if not row:
-                raise EndpointNotFound(f"Endpoint {endpoint_id} not found")
-
-            return row.to_modern_deployment_info()
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._get_deployment_info(r, endpoint_id)
 
     async def get_legacy_endpoint(
         self,
         endpoint_id: DeploymentID,
     ) -> DeploymentInfo:
-        """Get endpoint by ID (legacy, full: includes the current/deploying
-        revision rows). DO NOT USE in new code — the REST v1 surface needs the
-        embedded revision; v2 uses :meth:`get_endpoint`.
+        """Get endpoint by ID with its revisions and policy, for the REST v1 surface.
 
         Raises:
             EndpointNotFound: If the endpoint does not exist
         """
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == endpoint_id)
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
-            result = await db_sess.execute(query)
-            row: EndpointRow | None = result.scalar_one_or_none()
-
-            if not row:
-                raise EndpointNotFound(f"Endpoint {endpoint_id} not found")
-
-            return row.to_deployment_info()
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._get_deployment_info(r, endpoint_id)
 
     async def get_deployments_by_ids(
         self,
@@ -500,25 +583,17 @@ class DeploymentDBSource:
         if not deployment_ids:
             return []
 
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(EndpointRow)
-                .where(
-                    sa.and_(
-                        EndpointRow.id.in_(deployment_ids),
-                        EndpointRow.lifecycle_stage.in_(EndpointLifecycle.active_states()),
-                    )
-                )
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
+        deployment_fields = DeploymentSearchableFields.own
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._search_deployment_infos(
+                r,
+                [
+                    deployment_fields.entity_id.filter.in_(
+                        UUIDInMatchSpec(values=list(deployment_ids), negated=False)
+                    ),
+                    deployment_fields.lifecycle_stage.filter.in_(EndpointLifecycle.active_states()),
+                ],
             )
-            result = await db_sess.execute(query)
-            rows: Sequence[EndpointRow] = result.scalars().all()
-
-            return [row.to_deployment_info() for row in rows]
 
     async def get_resource_group_default_deployment_options(
         self, resource_group_name: ResourceGroupName
@@ -562,18 +637,12 @@ class DeploymentDBSource:
 
             cleanup_configs: dict[str, ResourceGroupCleanupConfig] = {}
             for row in result:
-                # Convert str to RouteHealthStatus
-                status_strs = row.scheduler_opts.route_cleanup_target_statuses
-                statuses: list[RouteHealthStatus] = []
-                for status_str in status_strs:
-                    try:
-                        statuses.append(RouteHealthStatus(status_str))
-                    except ValueError:
-                        # Skip invalid status strings
-                        pass
-
                 cleanup_configs[row.name] = ResourceGroupCleanupConfig(
-                    resource_group_name=row.name, cleanup_target_statuses=statuses
+                    resource_group_name=row.name,
+                    cleanup_target_statuses=[
+                        RouteHealthStatus(status.value)
+                        for status in row.scheduler_opts.route_cleanup_target_statuses
+                    ],
                 )
 
             return cleanup_configs
@@ -596,7 +665,7 @@ class DeploymentDBSource:
         """
         async with self._reconcile_ops.read_ops() as r:
             result = await r.search_in_global(searcher)
-        deployments = result.items
+            deployments = await self._attach_revisions_and_policy(r, result.items)
         if not deployments:
             return []
         async with self._begin_readonly_session_read_committed() as db_sess:
@@ -619,35 +688,6 @@ class DeploymentDBSource:
             results.append(DeploymentWithHistory(deployment_info=info, last_history=last_history))
         return results
 
-    async def list_endpoints_by_name(
-        self,
-        session_owner_id: uuid.UUID,
-        name: str | None = None,
-    ) -> list[DeploymentInfo]:
-        """List endpoints owned by a specific user with optional name filter."""
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            # Build query with base conditions
-            query = (
-                sa.select(EndpointRow)
-                .where(
-                    EndpointRow.session_owner == session_owner_id,
-                    EndpointRow.lifecycle_stage == EndpointLifecycle.CREATED,
-                )
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                )
-            )
-
-            # Add name filter if provided
-            if name is not None:
-                query = query.where(EndpointRow.name == name)
-
-            result = await db_sess.execute(query)
-            rows = result.scalars().all()
-
-            return [row.to_deployment_info() for row in rows]
-
     async def update_endpoint_lifecycle(
         self,
         endpoint_id: DeploymentID,
@@ -662,7 +702,8 @@ class DeploymentDBSource:
         """
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(EndpointRow.lifecycle_values(lifecycle))
             )
@@ -691,18 +732,10 @@ class DeploymentDBSource:
         Raises:
             EndpointNotFound: If the endpoint does not exist
         """
+        async with self._reconcile_ops.read_ops() as r:
+            loaded = await self._get_deployment_info(r, endpoint_id)
         async with self._begin_readonly_session_read_committed() as db_sess:
-            # Fetch existing endpoint with all relationships needed by to_deployment_info()
-            # to avoid lazy-load attempts after apply_to_row dirties the row.
-            query = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == endpoint_id)
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
+            query = sa.select(EndpointRow).where(EndpointRow.id == endpoint_id)
             result = await db_sess.execute(query)
             existing_row: EndpointRow | None = result.scalar_one_or_none()
 
@@ -712,7 +745,13 @@ class DeploymentDBSource:
             # Apply the values to the loaded row without writing them.
             for column, value in updater.build_values().items():
                 setattr(existing_row, column, value)
-            return existing_row.to_deployment_info()
+            return existing_row.to_bare_deployment_info().with_revisions_and_policy(
+                current_revision_id=loaded.current_revision_id,
+                deploying_revision_id=loaded.deploying_revision_id,
+                current_revision=loaded.current_revision,
+                deploying_revision=loaded.deploying_revision,
+                policy=loaded.policy,
+            )
 
     async def update_endpoint_with_spec(
         self,
@@ -733,19 +772,8 @@ class DeploymentDBSource:
             result = await w.update_data(updater)
         if result is None:
             raise EndpointNotFound(f"Endpoint {updater.deployment_id} not found")
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            stmt = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == updater.deployment_id)
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
-            query_result = await db_sess.execute(stmt)
-            row: EndpointRow = query_result.scalar_one()
-            return row.to_deployment_info()
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._get_deployment_info(r, updater.deployment_id)
 
     async def update_endpoint_lifecycle_bulk(
         self,
@@ -759,7 +787,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(
                     sa.and_(
                         EndpointRow.id.in_(endpoint_ids),
@@ -831,7 +860,8 @@ class DeploymentDBSource:
             return {}
 
         query = (
-            sa.select(DeploymentHistoryRow)
+            sa
+            .select(DeploymentHistoryRow)
             .where(
                 DeploymentHistoryRow.deployment_id.in_(deployment_ids),
                 DeploymentHistoryRow.handler_category == category,
@@ -876,7 +906,18 @@ class DeploymentDBSource:
             if not endpoint:
                 raise EndpointNotFound(f"Endpoint {endpoint_id} not found")
 
-            row = EndpointAutoScalingRuleRow.from_creator(endpoint_id=endpoint_id, creator=creator)
+            row = EndpointAutoScalingRuleRow(
+                endpoint=endpoint_id,
+                metric_source=creator.condition.metric_source,
+                metric_name=creator.condition.metric_name,
+                min_threshold=creator.condition.scale_down_threshold,
+                max_threshold=creator.condition.scale_up_threshold,
+                step_size=creator.action.step_size,
+                cooldown_seconds=creator.action.cooldown_seconds,
+                min_replicas=creator.action.min_replicas,
+                max_replicas=creator.action.max_replicas,
+                prometheus_query_preset_id=creator.condition.prometheus_query_preset_id,
+            )
             db_sess.add(row)
             await db_sess.flush()
             return row.to_autoscaling_rule()
@@ -913,7 +954,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointAutoScalingRuleRow)
+                sa
+                .update(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id == rule_id)
                 .values(**updates)
                 .returning(EndpointAutoScalingRuleRow)
@@ -946,7 +988,8 @@ class DeploymentDBSource:
             return []
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.delete(EndpointAutoScalingRuleRow)
+                sa
+                .delete(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id.in_(rule_ids))
                 .returning(EndpointAutoScalingRuleRow.id)
             )
@@ -954,6 +997,15 @@ class DeploymentDBSource:
             return [row[0] for row in result.fetchall()]
 
     # New Model Deployment Auto-scaling Rule methods (using new types)
+
+    async def _ensure_prometheus_query_preset_exists(
+        self, db_sess: SASession, preset_id: PrometheusQueryPresetID
+    ) -> None:
+        query = sa.select(PrometheusQueryPresetRow.id).where(
+            PrometheusQueryPresetRow.id == preset_id
+        )
+        if await db_sess.scalar(query) is None:
+            raise PrometheusQueryPresetNotFound(f"Prometheus query preset {preset_id} not found")
 
     async def create_model_deployment_autoscaling_rule(
         self,
@@ -967,8 +1019,23 @@ class DeploymentDBSource:
             endpoint = result.scalar_one_or_none()
             if not endpoint:
                 raise EndpointNotFound(f"Endpoint {creator.model_deployment_id} not found")
+            if creator.prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, PrometheusQueryPresetID(creator.prometheus_query_preset_id)
+                )
 
-            row = EndpointAutoScalingRuleRow.from_model_deployment_creator(creator)
+            row = EndpointAutoScalingRuleRow(
+                endpoint=creator.model_deployment_id,
+                metric_source=creator.metric_source,
+                metric_name=creator.metric_name,
+                min_threshold=creator.min_threshold,
+                max_threshold=creator.max_threshold,
+                step_size=creator.step_size,
+                cooldown_seconds=creator.time_window,
+                min_replicas=creator.min_replicas,
+                max_replicas=creator.max_replicas,
+                prometheus_query_preset_id=creator.prometheus_query_preset_id,
+            )
             db_sess.add(row)
             await db_sess.flush()
             return AutoScalingRuleSearchableFields.own.to_data(row)
@@ -988,8 +1055,14 @@ class DeploymentDBSource:
 
             if not row:
                 raise AutoScalingRuleNotFound(f"Autoscaling rule {rule_id} not found")
+            prometheus_query_preset_id = modifier.prometheus_query_preset_id.optional_value()
+            if prometheus_query_preset_id is not None:
+                await self._ensure_prometheus_query_preset_exists(
+                    db_sess, PrometheusQueryPresetID(prometheus_query_preset_id)
+                )
 
-            row.apply_model_deployment_modifier(modifier)
+            for column_name, value in modifier.fields_to_update().items():
+                setattr(row, column_name, value)
             await db_sess.flush()
             return AutoScalingRuleSearchableFields.own.to_data(row)
 
@@ -1105,7 +1178,8 @@ class DeploymentDBSource:
         """Update route traffic ratio."""
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(RoutingRow.id == route_id)
                 .values(traffic_ratio=traffic_ratio)
             )
@@ -1166,12 +1240,37 @@ class DeploymentDBSource:
         """
         async with self._reconcile_ops.read_ops() as r:
             result = await r.search_in_global(searcher)
+            items = await self._attach_revisions_and_policy(r, result.items)
         return DeploymentInfoSearchResult(
-            items=result.items,
+            items=items,
             total_count=result.total_count,
             has_next_page=result.has_next_page,
             has_previous_page=result.has_previous_page,
         )
+
+    async def scoped_search_deployments(
+        self, scoped: ScopedSearcher[EndpointRow, ModelDeploymentData]
+    ) -> SearcherResult[ModelDeploymentData]:
+        """A page of the deployments the scopes reach, each with its policy."""
+        async with self._reconcile_ops.read_ops() as r:
+            result = await r.scoped_search(scoped)
+            return await self._attach_policies(r, result)
+
+    async def global_search_deployments(
+        self, global_searcher: GlobalSearcher[EndpointRow, ModelDeploymentData]
+    ) -> SearcherResult[ModelDeploymentData]:
+        """A page of every deployment, each with its policy."""
+        async with self._reconcile_ops.read_ops() as r:
+            result = await r.global_search(global_searcher)
+            return await self._attach_policies(r, result)
+
+    async def _attach_policies(
+        self, r: V2ReadOps, result: SearcherResult[ModelDeploymentData]
+    ) -> SearcherResult[ModelDeploymentData]:
+        """``result`` with the policy of each deployment that has one."""
+        policies = await self._read_policies(r, [item.id for item in result.items])
+        items = [replace(item, policy=policies.get(item.id)) for item in result.items]
+        return replace(result, items=items)
 
     async def get_endpoint_id_by_session(
         self,
@@ -1212,7 +1311,8 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # Join route -> session -> kernel -> endpoint to get all needed info
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id.label("route_id"),
                     RoutingRow.endpoint.label("endpoint_id"),
                     EndpointRow.name.label("endpoint_name"),
@@ -1314,24 +1414,19 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # Fetch endpoints that have autoscaling rules
             query = (
-                sa.select(EndpointRow)
+                sa
+                .select(EndpointRow.id)
                 .where(EndpointRow.lifecycle_stage.in_(EndpointLifecycle.need_scaling_states()))
                 .join(
                     EndpointAutoScalingRuleRow,
                     EndpointRow.id == EndpointAutoScalingRuleRow.endpoint,
                 )
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                )
                 .distinct()
             )
-            endpoint_result = await db_sess.execute(query)
-            endpoint_rows: Sequence[EndpointRow] = endpoint_result.scalars().all()
-            if not endpoint_rows:
+            endpoint_ids: list[DeploymentID] = list(await db_sess.scalars(query))
+            if not endpoint_ids:
                 return []
             # Fetch all rules for these endpoints
-            endpoint_ids = [row.id for row in endpoint_rows]
             rules_query = sa.select(EndpointAutoScalingRuleRow).where(
                 EndpointAutoScalingRuleRow.endpoint.in_(endpoint_ids)
             )
@@ -1345,20 +1440,25 @@ class DeploymentDBSource:
                     rules_by_endpoint[rule_row.endpoint] = []
                 rules_by_endpoint[rule_row.endpoint].append(rule_row.to_autoscaling_rule())
 
-            # Build result
-            result = []
-            for endpoint_row in endpoint_rows:
-                # Convert to DeploymentInfo
-                deployment_info = endpoint_row.to_deployment_info()
-                rules = rules_by_endpoint.get(endpoint_row.id, [])
-                result.append(
-                    DeploymentInfoWithAutoScalingRules(
-                        deployment_info=deployment_info,
-                        rules=rules,
+        async with self._reconcile_ops.read_ops() as r:
+            deployment_infos = await self._search_deployment_infos(
+                r,
+                [
+                    DeploymentSearchableFields.own.entity_id.filter.in_(
+                        UUIDInMatchSpec(values=endpoint_ids, negated=False)
                     )
+                ],
+            )
+        result = []
+        for deployment_info in deployment_infos:
+            rules = rules_by_endpoint.get(deployment_info.id, [])
+            result.append(
+                DeploymentInfoWithAutoScalingRules(
+                    deployment_info=deployment_info,
+                    rules=rules,
                 )
-
-            return result
+            )
+        return result
 
     async def batch_update_desired_replicas(
         self,
@@ -1371,7 +1471,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for endpoint_id, desired_replicas in updates.items():
                 query = (
-                    sa.update(EndpointRow)
+                    sa
+                    .update(EndpointRow)
                     .where(
                         sa.and_(
                             EndpointRow.id == endpoint_id,
@@ -1390,7 +1491,8 @@ class DeploymentDBSource:
         """Update the last triggered time for an autoscaling rule."""
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(EndpointAutoScalingRuleRow)
+                sa
+                .update(EndpointAutoScalingRuleRow)
                 .where(EndpointAutoScalingRuleRow.id == rule_id)
                 .values(last_triggered_at=triggered_at)
             )
@@ -1469,7 +1571,8 @@ class DeploymentDBSource:
     ) -> Mapping[str, ResourceGroupProxyTarget | None]:
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(
+                sa
+                .select(
                     resource_groups.c.name,
                     resource_groups.c.wsproxy_addr,
                     resource_groups.c.wsproxy_api_token,
@@ -1610,7 +1713,8 @@ class DeploymentDBSource:
 
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(
                     sa.and_(
                         RoutingRow.id.in_(route_ids),
@@ -1673,7 +1777,8 @@ class DeploymentDBSource:
             return {}
 
         query = (
-            sa.select(RouteHistoryRow)
+            sa
+            .select(RouteHistoryRow)
             .where(
                 RouteHistoryRow.route_id.in_(route_ids),
                 RouteHistoryRow.category == category,
@@ -1704,7 +1809,8 @@ class DeploymentDBSource:
             return
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.update(RoutingRow)
+                sa
+                .update(RoutingRow)
                 .where(
                     RoutingRow.id.in_(route_ids),
                 )
@@ -1723,7 +1829,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for endpoint_id, desired_replicas in replica_updates.items():
                 query = (
-                    sa.update(EndpointRow)
+                    sa
+                    .update(EndpointRow)
                     .where(
                         sa.and_(
                             EndpointRow.id == endpoint_id,
@@ -1764,7 +1871,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for route_id, session_id in route_session_ids.items():
                 query = (
-                    sa.update(RoutingRow)
+                    sa
+                    .update(RoutingRow)
                     .where(sa.and_(RoutingRow.id == route_id, RoutingRow.session.is_(None)))
                     .values(session=session_id)
                 )
@@ -1775,7 +1883,8 @@ class DeploymentDBSource:
                 # serving another), and `replica_id IS NULL` keeps first-bind-wins
                 # to match the migration backfill.
                 await db_sess.execute(
-                    sa.update(SessionRow)
+                    sa
+                    .update(SessionRow)
                     .where(
                         sa.and_(
                             SessionRow.id == session_id,
@@ -1826,7 +1935,8 @@ class DeploymentDBSource:
         async with self._begin_session_read_committed() as db_sess:
             for route_id, kernel in updates.items():
                 query = (
-                    sa.update(RoutingRow)
+                    sa
+                    .update(RoutingRow)
                     .where(RoutingRow.id == route_id)
                     .values(replica_host=kernel.replica_host, replica_port=kernel.replica_port)
                 )
@@ -1893,7 +2003,8 @@ class DeploymentDBSource:
         # The default keypair, else the earliest active one. The marker is backfilled
         # only from the former main_access_key and can be absent.
         active_stmt = (
-            sa.select(UserRow, keypairs.c.access_key)
+            sa
+            .select(UserRow, keypairs.c.access_key)
             .select_from(sa.join(UserRow, keypairs, UserRow.uuid == keypairs.c.user))
             .where(UserRow.uuid == user_uuid)
             .where(keypairs.c.is_active.is_(True))
@@ -1993,18 +2104,16 @@ class DeploymentDBSource:
                 db_sess, deployment_info
             )
 
-            revision_query = (
-                sa.select(DeploymentRevisionRow)
-                .where(DeploymentRevisionRow.id == revision_id)
-                .options(selectinload(DeploymentRevisionRow.image_row))
-            )
-            revision_result = await db_sess.execute(revision_query)
-            revision_row = revision_result.scalar_one_or_none()
-            if revision_row is None or revision_row.image_row is None:
+            revision_row = await db_sess.get(DeploymentRevisionRow, revision_id)
+            if revision_row is None or revision_row.image is None:
                 raise DeploymentHasNoTargetRevision(
                     f"Revision {revision_id} not found or has no image"
                 )
-            image_row = revision_row.image_row
+            image_row = await db_sess.get(ImageRow, revision_row.image)
+            if image_row is None:
+                raise ImageNotFound(
+                    f"Image {revision_row.image} of revision {revision_id} not found"
+                )
 
             # Resolve runtime variant preset values from revision
             resolved_presets: ResolvedPresetValues | None = None
@@ -2083,7 +2192,8 @@ class DeploymentDBSource:
         async with self._begin_readonly_session_read_committed() as db_sess:
             # One LEFT JOIN reads the route and its session together.
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id,
                     SessionRow.status,
                 )
@@ -2116,7 +2226,8 @@ class DeploymentDBSource:
 
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(RoutingRow.id, ReplicaGroupRow.session_group_id)
+                sa
+                .select(RoutingRow.id, ReplicaGroupRow.session_group_id)
                 .select_from(RoutingRow)
                 .join(ReplicaGroupRow, RoutingRow.replica_group_id == ReplicaGroupRow.id)
                 .where(RoutingRow.id.in_(route_ids))
@@ -2148,7 +2259,8 @@ class DeploymentDBSource:
 
         async with self._begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(
+                sa
+                .select(
                     RoutingRow.id,
                     SessionRow.status,
                     KernelRow.kernel_host,
@@ -2243,36 +2355,52 @@ class DeploymentDBSource:
                     )
                 )
             ).items
-        live_session_ids = {session.id for session in live_sessions}
-        route_by_session: dict[SessionId, RouteInfo] = {
-            route.session_id: route
-            for route in routes
-            if route.session_id is not None and route.session_id in live_session_ids
-        }
-        if not route_by_session:
-            return result_map
+            live_session_ids = {session.id for session in live_sessions}
+            route_by_session: dict[SessionId, RouteInfo] = {
+                route.session_id: route
+                for route in routes
+                if route.session_id is not None and route.session_id in live_session_ids
+            }
+            if not route_by_session:
+                return result_map
+            main_kernels = (
+                await r.search_with_scopes(
+                    [
+                        SessionKernelTarget(session_id=SessionID(session_id))
+                        for session_id in route_by_session
+                    ],
+                    KernelSearcher(
+                        pagination=NoPagination(),
+                        conditions=[
+                            KernelSearchableFields.own.cluster_role.filter.equals(
+                                StringMatchSpec(
+                                    value=DEFAULT_ROLE, case_insensitive=False, negated=False
+                                )
+                            )
+                        ],
+                    ),
+                )
+            ).items
 
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            kernels = await KernelRow.batch_load_main_kernels_by_session_id(
-                db_sess, list(route_by_session.keys())
-            )
-
-        for kernel in kernels:
-            route = route_by_session.get(kernel.session_id)
-            if route is None or kernel.service_ports is None or not kernel.kernel_host:
+        for kernel in main_kernels:
+            session_id = SessionId(uuid.UUID(kernel.session.session_id))
+            route = route_by_session.get(session_id)
+            service_ports = kernel.network.service_ports
+            kernel_host = kernel.network.kernel_host
+            if route is None or service_ports is None or not kernel_host:
                 continue
             # First inference port wins (legacy single-inference-port
             # contract preserved during the row-method removal).
             inference_port = next(
-                (p for p in kernel.service_ports if p.get("is_inference")),
+                (p for p in service_ports if p.get("is_inference")),
                 None,
             )
             if inference_port is None or not inference_port.get("host_ports"):
                 continue
             entry = AppProxyRouteEntry(
-                session_id=kernel.session_id,
+                session_id=session_id,
                 route_id=route.route_id,
-                kernel_host=kernel.kernel_host,
+                kernel_host=kernel_host,
                 kernel_port=inference_port["host_ports"][0],
             )
             result_map.setdefault(uuid.UUID(str(route.deployment_id)), []).append(entry)
@@ -2299,24 +2427,32 @@ class DeploymentDBSource:
 
         Returns exactly what is persisted on the active revision's
         ``model_definition`` — the merge result from variant baseline,
-        preset, yaml, and user overrides. ``_find_active_revision`` falls
-        back to ``deploying_revision`` while the initial rollout has not
-        completed, so AppProxy picks up the health-check config of the
-        spec being deployed. No vfolder re-reads at runtime.
+        preset, yaml, and user overrides. The active revision falls back to
+        the deploying revision while the initial rollout has not completed,
+        so AppProxy picks up the health-check config of the spec being
+        deployed. No vfolder re-reads at runtime.
         """
         async with self._begin_readonly_session_read_committed() as db_sess:
-            try:
-                endpoint = await EndpointRow.get(
-                    db_sess,
-                    endpoint_id,
-                    load_revisions=True,
+            endpoint = await db_sess.get(EndpointRow, endpoint_id)
+            if endpoint is None:
+                raise EndpointNotFound(str(endpoint_id))
+            current_revision_ids = sa.select(ReplicaGroupRow.current_revision_id).where(
+                ReplicaGroupRow.id == endpoint.primary_replica_group_id
+            )
+            # The current revision wins; the deploying one stands in until it is set.
+            model_definition = await db_sess.scalar(
+                sa
+                .select(DeploymentRevisionRow.model_definition)
+                .where(
+                    DeploymentRevisionRow.id.in_(current_revision_ids)
+                    | (DeploymentRevisionRow.id == endpoint.deploying_revision_id)
                 )
-            except NoResultFound as e:
-                raise EndpointNotFound(str(endpoint_id)) from e
-            active_rev = endpoint._find_active_revision()
-            if active_rev is None or active_rev.model_definition is None:
+                .order_by(sa.case((DeploymentRevisionRow.id.in_(current_revision_ids), 0), else_=1))
+                .limit(1)
+            )
+            if model_definition is None:
                 return None
-            return active_rev.model_definition.health_check_config()
+            return model_definition.health_check_config()
 
     async def vfolder_mount_policy_inputs(
         self, user_id: UserID, vfolder_ids: Sequence[VFolderUUID]
@@ -2328,7 +2464,8 @@ class DeploymentDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             rows = (
                 await db_sess.execute(
-                    sa.select(
+                    sa
+                    .select(
                         VFolderRow.id,
                         VFolderRow.user,
                         VFolderRow.default_mount_permission,
@@ -2471,19 +2608,30 @@ class DeploymentDBSource:
     async def _fetch_latest_revision_row(
         session: SASession, endpoint_id: DeploymentID
     ) -> DeploymentRevisionRow:
+        latest_revision_id = (
+            sa
+            .select(DeploymentRevisionRow.id)
+            .where(DeploymentRevisionRow.endpoint == endpoint_id)
+            .order_by(DeploymentRevisionRow.revision_number.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
         row = (
-            await session.execute(
-                sa.select(DeploymentRevisionRow)
-                .where(DeploymentRevisionRow.endpoint == endpoint_id)
-                .order_by(DeploymentRevisionRow.revision_number.desc())
-                .limit(1)
-                .options(
-                    selectinload(DeploymentRevisionRow.resource_slot_rows),
-                    selectinload(DeploymentRevisionRow.runtime_variant_row),
-                    selectinload(DeploymentRevisionRow.image_row),
+            (
+                await session.execute(
+                    sa
+                    .select(DeploymentRevisionRow)
+                    .where(DeploymentRevisionRow.id == latest_revision_id)
+                    .outerjoin(
+                        DeploymentRevisionResourceSlotRow,
+                        DeploymentRevisionResourceSlotRow.revision_id == DeploymentRevisionRow.id,
+                    )
+                    .options(contains_eager(DeploymentRevisionRow.resource_slot_rows))
                 )
             )
-        ).scalar_one_or_none()
+            .unique()
+            .scalar_one_or_none()
+        )
         if row is None:
             raise DeploymentRevisionNotFound(f"No revisions exist for endpoint {endpoint_id}")
         return row
@@ -2610,7 +2758,8 @@ class DeploymentDBSource:
         async with self._db.begin_readonly_session() as db_sess:
             # Current revision lives on the primary replica group.
             endpoint_query = (
-                sa.select(ReplicaGroupRow.current_revision_id)
+                sa
+                .select(ReplicaGroupRow.current_revision_id)
                 .select_from(EndpointRow)
                 .join(
                     ReplicaGroupRow,
@@ -2684,42 +2833,46 @@ class DeploymentDBSource:
             result = await w.update_data(updater)
         if result is None:
             raise EndpointNotFound(f"Endpoint {updater.deployment_id} not found")
-        async with self._begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(EndpointRow)
-                .where(EndpointRow.id == updater.deployment_id)
-                .options(
-                    selectinload(EndpointRow.current_revision_row),
-                    selectinload(EndpointRow.deploying_revision_row),
-                    selectinload(EndpointRow.deployment_policy),
-                )
-            )
-            query_result = await db_sess.execute(query)
-            row: EndpointRow = query_result.scalar_one()
-
-            return row.to_deployment_info()
+        async with self._reconcile_ops.read_ops() as r:
+            return await self._get_deployment_info(r, updater.deployment_id)
 
     async def replace_deployment_options(
         self,
         deployment_id: DeploymentID,
-        options: DeploymentOptions,
+        handler_options: DeploymentHandlerOptions,
+        agent_selection_policy: AgentSelectionPolicy | None,
     ) -> DeploymentOptions:
         """Replace the ``endpoints.options`` JSONB column for a deployment
-        and return the stored value in a single round-trip (``UPDATE ...
-        RETURNING``).
+        and return the stored value (``UPDATE ... RETURNING``).
 
         The column is typed as :class:`PydanticColumn` so the domain model
-        is persisted verbatim. This is a full-replace — callers are
-        expected to pass the complete new value.
+        is persisted verbatim. This is a full-replace except the agent
+        selection policy, which a ``None`` keeps as stored.
 
         Raises:
             EndpointNotFound: If the endpoint does not exist.
         """
         async with self._begin_session_read_committed() as db_sess:
+            if agent_selection_policy is None:
+                stored_options = await db_sess.scalar(
+                    sa
+                    .select(EndpointRow.options)
+                    .where(EndpointRow.id == deployment_id)
+                    .with_for_update()
+                )
+                if stored_options is None:
+                    raise EndpointNotFound(f"Endpoint {deployment_id} not found")
+                agent_selection_policy = stored_options.agent_selection_policy
             stmt = (
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == deployment_id)
-                .values(options=options)
+                .values(
+                    options=DeploymentOptions(
+                        handler_options=handler_options,
+                        agent_selection_policy=agent_selection_policy,
+                    )
+                )
                 .returning(EndpointRow.options)
             )
             result = await db_sess.execute(stmt)
@@ -2728,6 +2881,62 @@ class DeploymentDBSource:
                 raise EndpointNotFound(f"Endpoint {deployment_id} not found")
             stored: DeploymentOptions = row[0]
             return stored
+
+    async def set_designated_agents(
+        self,
+        deployment_id: DeploymentID,
+        agent_uuids: set[AgentUUID],
+    ) -> None:
+        """Make ``agent_uuids`` the agents the deployment designates.
+
+        Locks the deployment row so concurrent writes run one after another.
+        """
+        async with self._begin_session_read_committed() as db_sess:
+            locked = await db_sess.scalar(
+                sa.select(EndpointRow.id).where(EndpointRow.id == deployment_id).with_for_update()
+            )
+            if locked is None:
+                raise EndpointNotFound(f"Endpoint {deployment_id} not found")
+            await db_sess.execute(
+                sa.delete(DeploymentDesignatedAgentRow).where(
+                    DeploymentDesignatedAgentRow.endpoint_id == deployment_id
+                )
+            )
+            if agent_uuids:
+                await db_sess.execute(
+                    sa.insert(DeploymentDesignatedAgentRow),
+                    [
+                        {"endpoint_id": deployment_id, "agent_uuid": agent_uuid}
+                        for agent_uuid in agent_uuids
+                    ],
+                )
+
+    async def fetch_designated_agent_ids_by_deployment_ids(
+        self,
+        deployment_ids: set[DeploymentID],
+    ) -> Mapping[DeploymentID, list[AgentId]]:
+        """Fetch the agent ids each deployment designates, ordered by agent id.
+
+        A deployment with none maps to ``[]``.
+        """
+        if not deployment_ids:
+            return {}
+
+        async with self._begin_readonly_session_read_committed() as db_sess:
+            query = (
+                sa
+                .select(DeploymentDesignatedAgentRow.endpoint_id, AgentRow.id)
+                .join(AgentRow, AgentRow.uuid == DeploymentDesignatedAgentRow.agent_uuid)
+                .where(DeploymentDesignatedAgentRow.endpoint_id.in_(deployment_ids))
+                .order_by(AgentRow.id)
+            )
+            result = await db_sess.execute(query)
+            agent_ids_by_deployment: dict[DeploymentID, list[AgentId]] = {
+                deployment_id: [] for deployment_id in deployment_ids
+            }
+            for endpoint_id, agent_id in result:
+                agent_ids_by_deployment[endpoint_id].append(agent_id)
+            return agent_ids_by_deployment
 
     async def activate_revision(
         self,
@@ -2754,7 +2963,8 @@ class DeploymentDBSource:
             # the primary replica group.
             previous_current_revision_id = (
                 await db_sess.execute(
-                    sa.select(ReplicaGroupRow.current_revision_id)
+                    sa
+                    .select(ReplicaGroupRow.current_revision_id)
                     .select_from(EndpointRow)
                     .join(
                         ReplicaGroupRow,
@@ -2765,7 +2975,8 @@ class DeploymentDBSource:
             ).scalar_one_or_none()
 
             result = await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == endpoint_id)
                 .values(
                     deploying_revision_id=revision_id,
@@ -2799,7 +3010,8 @@ class DeploymentDBSource:
             primary_group = aliased(ReplicaGroupRow)
             target_group = aliased(ReplicaGroupRow)
             endpoint_query = (
-                sa.select(
+                sa
+                .select(
                     primary_group.current_revision_id,
                     target_group.target_revision_id,
                 )
@@ -2827,7 +3039,8 @@ class DeploymentDBSource:
 
             # Find revisions to keep (newest N by revision_number)
             keep_query = (
-                sa.select(DeploymentRevisionRow.id)
+                sa
+                .select(DeploymentRevisionRow.id)
                 .where(DeploymentRevisionRow.endpoint == endpoint_id)
                 .order_by(DeploymentRevisionRow.revision_number.desc())
                 .limit(revision_history_limit)
@@ -2840,7 +3053,8 @@ class DeploymentDBSource:
 
             # Delete everything else
             delete_query = (
-                sa.delete(DeploymentRevisionRow)
+                sa
+                .delete(DeploymentRevisionRow)
                 .where(
                     DeploymentRevisionRow.endpoint == endpoint_id,
                     DeploymentRevisionRow.id.notin_(keep_ids),
@@ -2850,11 +3064,11 @@ class DeploymentDBSource:
             delete_result = await db_sess.execute(delete_query)
             deleted_count = len(delete_result.all())
             if deleted_count > 0:
-                log.info(
-                    "Pruned {} old revisions for deployment {} (limit={})",
-                    deleted_count,
-                    endpoint_id,
-                    revision_history_limit,
+                log.debug(
+                    "old deployment revisions pruned",
+                    deployment_id=endpoint_id,
+                    deleted_count=deleted_count,
+                    revision_history_limit=revision_history_limit,
                 )
             return deleted_count
 
@@ -2924,6 +3138,26 @@ class DeploymentDBSource:
                 created_at=row.created_at,
             )
 
+    async def get_access_token_revocation_targets(
+        self,
+        token_ids: list[uuid.UUID],
+    ) -> list[AccessTokenRevocationTarget]:
+        """Get each existing access token with its deployment's resource group."""
+        if not token_ids:
+            return []
+        async with self._begin_readonly_session_read_committed() as db_sess:
+            query = (
+                sa
+                .select(EndpointTokenRow.token, EndpointRow.resource_group)
+                .join(EndpointRow, EndpointTokenRow.endpoint == EndpointRow.id)
+                .where(EndpointTokenRow.id.in_(token_ids))
+            )
+            result = await db_sess.execute(query)
+            return [
+                AccessTokenRevocationTarget(token=row.token, resource_group=row.resource_group)
+                for row in result.all()
+            ]
+
     async def delete_access_token(
         self,
         token_id: uuid.UUID,
@@ -2943,7 +3177,8 @@ class DeploymentDBSource:
             return []
         async with self._begin_session_read_committed() as db_sess:
             query = (
-                sa.delete(EndpointTokenRow)
+                sa
+                .delete(EndpointTokenRow)
                 .where(EndpointTokenRow.id.in_(token_ids))
                 .returning(EndpointTokenRow)
             )
@@ -3010,14 +3245,18 @@ class DeploymentDBSource:
 
         Marking the live (non-DRAINED) groups DRAINING with zeroed desired counts stops the
         reconcile from provisioning replicas for the destroyed endpoint; the group draining
-        reconcile then retires them to DRAINED. Done in one transaction so the destroy cleanup
-        cannot leave a group requesting replicas while its endpoint is gone.
+        reconcile then retires them to DRAINED. The owning session groups take the destroy
+        moment as their retention boundary, so the sweep still collects them when the
+        replica group rows are purged before the drain reaches DRAINED. Done in one
+        transaction so the destroy cleanup cannot leave a group requesting replicas while
+        its endpoint is gone.
         """
         if not deployment_ids:
             return
         async with self._begin_session_read_committed() as db_sess:
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id.in_(deployment_ids))
                 .where(ReplicaGroupRow.lifecycle != ReplicaGroupLifecycle.DRAINED)
                 .values(
@@ -3028,7 +3267,21 @@ class DeploymentDBSource:
                 )
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(SessionGroupRow)
+                .where(
+                    SessionGroupRow.id.in_(
+                        sa.select(ReplicaGroupRow.session_group_id).where(
+                            ReplicaGroupRow.deployment_id.in_(deployment_ids)
+                        )
+                    ),
+                    SessionGroupRow.deleted_at.is_(None),
+                )
+                .values(deleted_at=sa.func.now())
+            )
+            await db_sess.execute(
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id.in_(deployment_ids))
                 .values(
                     deploying_revision_id=None,
@@ -3055,12 +3308,14 @@ class DeploymentDBSource:
                 EndpointRow.id.in_(deployment_ids)
             )
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.id.in_(primary_group_ids))
                 .values(target_revision_id=None)
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id.in_(deployment_ids))
                 .values(
                     deploying_revision_id=None,

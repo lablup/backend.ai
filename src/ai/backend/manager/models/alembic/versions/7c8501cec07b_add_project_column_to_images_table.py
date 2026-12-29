@@ -114,7 +114,8 @@ def upgrade() -> None:
     ContainerRegistryRow = get_container_registry_row_schema()
 
     update_stmt = (
-        sa.update(ImageRow)
+        sa
+        .update(ImageRow)
         .values(project=ContainerRegistryRow.project)
         .where(ImageRow.registry_id == ContainerRegistryRow.id)
     )

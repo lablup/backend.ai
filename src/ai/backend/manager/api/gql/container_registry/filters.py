@@ -17,6 +17,7 @@ from ai.backend.common.dto.manager.v2.container_registry.types import (
 from ai.backend.manager.api.gql.base import (
     OrderDirection,
     StringFilter,
+    UUIDFilter,
 )
 from ai.backend.manager.api.gql.container_registry.types import ContainerRegistryTypeGQL
 from ai.backend.manager.api.gql.decorators import (
@@ -54,6 +55,10 @@ class ContainerRegistryV2Filter(PydanticInputMixin[ContainerRegistryFilterDTO]):
     registry_name: StringFilter | None = None
     type: ContainerRegistryTypeFilterGQL | None = None
     is_global: bool | None = None
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by container registry ID."),
+        default=None,
+    )
     AND: list[Self] | None = gql_added_field(
         BackendAIGQLMeta(added_version="26.7.0", description="Match all of the given sub-filters."),
         default=None,

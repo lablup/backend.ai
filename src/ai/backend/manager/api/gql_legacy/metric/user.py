@@ -15,6 +15,7 @@ from ai.backend.common.exception import UnreachableError
 from ai.backend.manager.clients.prometheus.metric_types import (
     ContainerMetricOptionalLabel,
     ContainerMetricResult,
+    ensure_container_metric_name,
 )
 from ai.backend.manager.services.metric.actions.search_container_metrics import (
     GlobalSearchContainerMetricsAction,
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.api.gql_legacy.schema import GraphQueryContext
 
 
-class UserUtilizationMetricQueryInput(graphene.InputObjectType):  # type: ignore[misc]
+class UserUtilizationMetricQueryInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 25.6.0."
 
@@ -55,6 +56,7 @@ class UserUtilizationMetricQueryInput(graphene.InputObjectType):  # type: ignore
     )
 
     def metric_query_param(self) -> MetricQueryParameter:
+        ensure_container_metric_name(self.metric_name)
         return MetricQueryParameter(
             metric_name=self.metric_name,
             value_type=self.value_type,
@@ -64,7 +66,7 @@ class UserUtilizationMetricQueryInput(graphene.InputObjectType):  # type: ignore
         )
 
 
-class UserUtilizationMetric(graphene.ObjectType):  # type: ignore[misc]
+class UserUtilizationMetric(graphene.ObjectType):
     class Meta:
         description = "Added in 25.6.0."
 

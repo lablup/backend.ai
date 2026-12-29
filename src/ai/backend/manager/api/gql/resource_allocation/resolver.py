@@ -23,6 +23,8 @@ from .types import (
     KeypairResourceAllocationPayloadGQL,
     ProjectResourceAllocationPayloadGQL,
     ResourceGroupResourceAllocationPayloadGQL,
+    UserConcurrencyPayloadGQL,
+    UserResourceAllocationPayloadGQL,
 )
 
 
@@ -30,13 +32,32 @@ from .types import (
     BackendAIGQLMeta(
         added_version="26.4.2",
         description="Get my keypair resource allocation (current user).",
-    )
-)  # type: ignore[misc]
+        deprecated_version="26.10.0",
+        deprecation_hint="`myUserResourceAllocationV2`",
+    ),
+    deprecation_reason=(
+        "Deprecated since 26.10.0. Use `myUserResourceAllocationV2`, "
+        "which counts sessions from all of the user's keypairs."
+    ),
+)
 async def my_keypair_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
 ) -> KeypairResourceAllocationPayloadGQL | None:
-    payload = await info.context.adapters.resource_allocation.my_keypair_usage_for_current_user()
+    payload = await info.context.adapters.resource_allocation.my_keypair_usage()
     return KeypairResourceAllocationPayloadGQL.from_pydantic(payload)
+
+
+@gql_root_field(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Get my resource allocation summed across all of my keypairs.",
+    )
+)
+async def my_user_resource_allocation_v2(
+    info: Info[StrawberryGQLContext],
+) -> UserResourceAllocationPayloadGQL | None:
+    payload = await info.context.adapters.resource_allocation.my_user_usage()
+    return UserResourceAllocationPayloadGQL.from_pydantic(payload)
 
 
 @gql_root_field(
@@ -44,7 +65,7 @@ async def my_keypair_resource_allocation_v2(
         added_version="26.4.2",
         description="Get project resource allocation (project usage).",
     )
-)  # type: ignore[misc]
+)
 async def project_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
     project_id: UUID,
@@ -60,7 +81,7 @@ async def project_resource_allocation_v2(
         added_version="26.4.2",
         description="Get domain resource allocation (admin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_domain_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
     domain_name: str,
@@ -77,7 +98,7 @@ async def admin_domain_resource_allocation_v2(
         added_version="26.4.2",
         description="Get resource group resource allocation.",
     )
-)  # type: ignore[misc]
+)
 async def resource_group_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
     resource_group_name: str,
@@ -93,7 +114,7 @@ async def resource_group_resource_allocation_v2(
         added_version="26.4.2",
         description="Get effective resource allocation for the current user.",
     )
-)  # type: ignore[misc]
+)
 async def effective_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
     input: EffectiveResourceAllocationInputGQL,
@@ -109,7 +130,7 @@ async def effective_resource_allocation_v2(
         added_version="26.4.2",
         description="Get effective resource allocation for a specific user (admin only).",
     )
-)  # type: ignore[misc]
+)
 async def admin_effective_resource_allocation_v2(
     info: Info[StrawberryGQLContext],
     input: AdminEffectiveResourceAllocationInputGQL,
@@ -126,7 +147,7 @@ async def admin_effective_resource_allocation_v2(
         added_version="26.4.2",
         description="Check which resource presets are available for session creation.",
     )
-)  # type: ignore[misc]
+)
 async def check_preset_availability_v2(
     info: Info[StrawberryGQLContext],
     input: CheckPresetAvailabilityInputGQL,
@@ -137,3 +158,16 @@ async def check_preset_availability_v2(
         )
     )
     return CheckPresetAvailabilityPayloadGQL.from_pydantic(payload)
+
+
+@gql_root_field(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Get the number of sessions the current user is running.",
+    )
+)
+async def my_concurrency(
+    info: Info[StrawberryGQLContext],
+) -> UserConcurrencyPayloadGQL:
+    payload = await info.context.adapters.resource_allocation.my_concurrency()
+    return UserConcurrencyPayloadGQL.from_pydantic(payload)

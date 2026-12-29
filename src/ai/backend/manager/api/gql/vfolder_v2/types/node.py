@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Any, override
+from typing import Any, Self, cast, override
 from uuid import UUID
 
 from strawberry import Info
@@ -13,23 +13,28 @@ from ai.backend.common.data.entity.types import RuntimeEntityID
 from ai.backend.common.data.entity.vfolder import VFolderEntityType, VFolderUUID
 from ai.backend.common.dto.manager.v2.model_card.request import SearchModelCardsInput
 from ai.backend.common.dto.manager.v2.model_card.types import ModelCardUsage, ModelCardUses
+from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 from ai.backend.common.dto.manager.v2.vfolder.response import VFolderNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
+from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
+    ScopedSearchVFolderAutoMountsInput,
+)
+from ai.backend.common.dto.manager.v2.vfolder_auto_mount.types import VFolderAutoMountScope
 from ai.backend.manager.api.gql.base import encode_cursor
 from ai.backend.manager.api.gql.common_types import BinarySizeInfoGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_field,
     gql_node_type,
 )
-from ai.backend.manager.api.gql.entity_label.types import (
-    EntityLabelConnection,
+from ai.backend.manager.api.gql.entity_label.types.field import resolve_entity_labels
+from ai.backend.manager.api.gql.entity_label.types.filters import (
     EntityLabelFilterGQL,
     EntityLabelOrderByGQL,
-    resolve_entity_labels,
 )
+from ai.backend.manager.api.gql.entity_label.types.node import EntityLabelConnection
 from ai.backend.manager.api.gql.model_card.types import (
     ModelCardFilterGQL,
     ModelCardGQL,
@@ -40,7 +45,18 @@ from ai.backend.manager.api.gql.model_card.types import (
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin
 from ai.backend.manager.api.gql.rbac.types.scope import PermissionBitGQL
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
-from ai.backend.manager.api.gql.vfolder_v2.types.enum import VFolderOperationStatusGQL
+from ai.backend.manager.api.gql.vfolder_auto_mount.resolver import (
+    build_vfolder_auto_mount_connection,
+)
+from ai.backend.manager.api.gql.vfolder_auto_mount.types import (
+    VFolderAutoMountConnectionGQL,
+    VFolderAutoMountFilterGQL,
+    VFolderAutoMountOrderByGQL,
+)
+from ai.backend.manager.api.gql.vfolder_v2.types.enum import (
+    VFolderMountPermissionGQL,
+    VFolderOperationStatusGQL,
+)
 
 from .nested import (
     VFolderAccessControlInfoGQL,
@@ -69,14 +85,14 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
     id: NodeID[str] = gql_field(description="Unique identifier of the virtual folder.")
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the vfolder.",
         ),
     )
     status: VFolderOperationStatusGQL = gql_field(
         description=(
             "Current operation status. "
-            "READY, CLONING, "
+            "READY, CREATING, CLONING, "
             "DELETE_PENDING, DELETE_ONGOING, DELETE_COMPLETE, or DELETE_ERROR."
         )
     )
@@ -87,7 +103,10 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
         description="Descriptive metadata including name, usage mode, quota scope, timestamps, and clone eligibility."
     )
     access_control: VFolderAccessControlInfoGQL = gql_field(
-        description="Access control including permission level and ownership type."
+        description=(
+            "Access control including the folder's default mount permission level "
+            "and ownership type."
+        )
     )
     ownership: VFolderOwnershipInfoGQL = gql_field(
         description=(
@@ -103,7 +122,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
         )
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description=(
@@ -115,7 +134,7 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
                 "Null for unmanaged vfolders."
             ),
         )
-    )  # type: ignore[misc]
+    )
     async def usage(
         self,
         info: Info[StrawberryGQLContext],
@@ -128,18 +147,17 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
             used_bytes=BinarySizeInfoGQL.from_pydantic(result.used_bytes),
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description="Model cards backed by this vfolder.",
-            deprecated_version=NEXT_RELEASE_VERSION,
+            deprecated_version="26.9.0",
             deprecation_hint="a model card search narrowed by `usedBy: { vfolder }`",
         ),
         deprecation_reason=(
-            f"Deprecated since {NEXT_RELEASE_VERSION}. Use a model card search narrowed by "
-            "`usedBy: { vfolder }`."
+            "Deprecated since 26.9.0. Use a model card search narrowed by `usedBy: { vfolder }`."
         ),
-    )  # type: ignore[misc]
+    )
     async def model_cards(
         self,
         info: Info[StrawberryGQLContext],
@@ -182,12 +200,12 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
             count=result.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="The labels on this vfolder.",
         )
-    )  # type: ignore[misc]
+    )
     async def entity_labels(
         self,
         info: Info[StrawberryGQLContext],
@@ -213,12 +231,16 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
             offset=offset,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
-            description="The permission bits the current user holds on this vfolder.",
+            added_version="26.9.0",
+            description=(
+                "The permission bits the current user holds on this vfolder. On a folder shared "
+                "to them, capped by the share's `EntityShare.permissions`. Separate from the "
+                "mount level (`mountPermission`)."
+            ),
         )
-    )  # type: ignore[misc]
+    )
     async def permissions(
         self,
         info: Info[StrawberryGQLContext],
@@ -227,19 +249,75 @@ class VFolderGQL(PydanticNodeMixin[VFolderNode]):
             VFolderUUID(UUID(self.id))
         )
 
+    @gql_added_resolver(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "The level the current user mounts this vfolder at: NONE without read access, "
+                "READ_WRITE on a personal folder they own, otherwise their own mount policy "
+                "or the folder's default (`accessControl.permission`)."
+            ),
+        )
+    )
+    async def mount_permission(
+        self,
+        info: Info[StrawberryGQLContext],
+    ) -> VFolderMountPermissionGQL | None:
+        mount_permission = await info.context.data_loaders.vfolder_mount_permission_loader.load(
+            VFolderUUID(UUID(self.id))
+        )
+        if mount_permission is None:
+            return None
+        return VFolderMountPermissionGQL(mount_permission.value)
+
+    @gql_added_resolver(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "The auto-mounts set on this vfolder, in every project or user they are set on."
+            ),
+        )
+    )
+    async def vfolder_auto_mounts(
+        self,
+        info: Info[StrawberryGQLContext],
+        filter: VFolderAutoMountFilterGQL | None = None,
+        order_by: list[VFolderAutoMountOrderByGQL] | None = None,
+        before: str | None = None,
+        after: str | None = None,
+        first: int | None = None,
+        last: int | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> VFolderAutoMountConnectionGQL | None:
+        payload = await info.context.adapters.vfolder_auto_mount.scoped_search(
+            ScopedSearchVFolderAutoMountsInput(
+                scope=VFolderAutoMountScope(vfolder=[UUIDScope(value=UUID(self.id))]),
+                filter=filter.to_pydantic() if filter else None,
+                order=[o.to_pydantic() for o in order_by] if order_by else None,
+                first=first,
+                after=after,
+                last=last,
+                before=before,
+                limit=limit,
+                offset=offset,
+            )
+        )
+        return build_vfolder_auto_mount_connection(payload)
+
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
-        info: None = None,
-        node_ids: Iterable[str] | None = None,
+        info: Info[StrawberryGQLContext],
+        node_ids: Iterable[str],
         required: bool = False,
-    ) -> Iterable[VFolderGQL | None]:
-        # Stub: returns None for each requested ID until a data loader is wired in.
-        if node_ids is None:
-            return []
-        return [None for _ in node_ids]
+    ) -> Iterable[Self | None]:
+        results = await info.context.data_loaders.vfolder_loader.load_many([
+            VFolderUUID(UUID(nid)) for nid in node_ids
+        ])
+        return cast(list[Self | None], results)
 
 
 VFolderEdge = Edge[VFolderGQL]

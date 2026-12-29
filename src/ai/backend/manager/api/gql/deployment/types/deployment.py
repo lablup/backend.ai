@@ -109,7 +109,6 @@ from ai.backend.common.dto.manager.v2.scheduling_history.request import (
 from ai.backend.common.dto.manager.v2.scheduling_history.types import (
     ReplicaGroupHistoryScopeDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     IntFilter,
@@ -123,12 +122,14 @@ from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.deployment.types.access_token import (
     AccessToken,
@@ -170,13 +171,13 @@ from ai.backend.manager.api.gql.deployment.types.revision import (
     ModelRevisionOrderBy,
 )
 from ai.backend.manager.api.gql.domain import Domain
-from ai.backend.manager.api.gql.entity_label.types import (
-    EntityLabelConnection,
+from ai.backend.manager.api.gql.entity_label.types.field import resolve_entity_labels
+from ai.backend.manager.api.gql.entity_label.types.filters import (
     EntityLabelFilterGQL,
     EntityLabelNestedFilterGQL,
     EntityLabelOrderByGQL,
-    resolve_entity_labels,
 )
+from ai.backend.manager.api.gql.entity_label.types.node import EntityLabelConnection
 from ai.backend.manager.api.gql.project import Project
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin, PydanticOutputMixin
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
@@ -249,6 +250,15 @@ class DeploymentStrategyGQL:
 )
 class ReplicaState:
     desired_replica_count: int
+    replica_count: int = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "The replica count the user set. Autoscaling changes only desiredReplicaCount,"
+                " so the two differ when an autoscaling rule set the count."
+            ),
+        )
+    )
 
 
 @gql_pydantic_type(
@@ -273,12 +283,12 @@ class ModelDeploymentMetadata:
         )
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description="The resource group this deployment runs in.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_group(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -290,21 +300,21 @@ class ModelDeploymentMetadata:
     ):
         return await info.context.data_loaders.resource_group_loader.load(self.resource_group_name)
 
-    @gql_field(
+    @gql_resolver(
         description="The project of this entity.",
         deprecation_reason="Use project_v2 instead.",
-    )  # type: ignore[misc]
+    )
     async def project(self, info: Info[StrawberryGQLContext]) -> Project | None:
         # Federated GroupNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
         return Project(id=ID(str(UUID(str(self.project_id)))))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The project this deployment belongs to.",
         )
-    )  # type: ignore[misc]
+    )
     async def project_v2(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -318,21 +328,21 @@ class ModelDeploymentMetadata:
             ProjectID(UUID(str(self.project_id)))
         )
 
-    @gql_field(
+    @gql_resolver(
         description="The domain of this entity.",
         deprecation_reason="Use domain_v2 instead.",
-    )  # type: ignore[misc]
+    )
     async def domain(self, info: Info[StrawberryGQLContext]) -> Domain | None:
         # Federated DomainNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
         return Domain(id=ID(str(self.domain_name)))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The domain this deployment belongs to.",
         )
-    )  # type: ignore[misc]
+    )
     async def domain_v2(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -342,7 +352,10 @@ class ModelDeploymentMetadata:
         ]
         | None
     ):
-        return await info.context.data_loaders.domain_loader.load(self.domain_name)
+        domain_id = await info.context.data_loaders.domain_id_by_name_loader.load(self.domain_name)
+        if domain_id is None:
+            return None
+        return await info.context.data_loaders.domain_by_id_loader.load(domain_id)
 
 
 @gql_pydantic_type(
@@ -369,7 +382,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
     id: NodeID[str]
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the deployment.",
         ),
     )
@@ -394,12 +407,12 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
         )
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The current active revision of this deployment.",
         )
-    )  # type: ignore[misc]
+    )
     async def current_revision(self, info: Info[StrawberryGQLContext]) -> ModelRevision | None:
         if self.current_revision_id is None:
             return None
@@ -407,12 +420,12 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             DeploymentRevisionID(UUID(str(self.current_revision_id)))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The revision currently being deployed (in progress, not yet active).",
         )
-    )  # type: ignore[misc]
+    )
     async def deploying_revision(self, info: Info[StrawberryGQLContext]) -> ModelRevision | None:
         if self.deploying_revision_id is None:
             return None
@@ -420,12 +433,12 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             DeploymentRevisionID(UUID(str(self.deploying_revision_id)))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The user who created this deployment.",
         )
-    )  # type: ignore[misc]
+    )
     async def creator(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -439,9 +452,9 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             UserID(UUID(str(self.created_user_id)))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="25.19.0", description="Deployment policy configuration.")
-    )  # type: ignore[misc]
+    )
     async def deployment_policy(
         self, info: Info[StrawberryGQLContext]
     ) -> DeploymentPolicyGQL | None:
@@ -453,7 +466,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             return None
         return policy_data
 
-    @gql_field(description="The revision history of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The revision history of this entity.")
     async def revision_history(
         self,
         info: Info[StrawberryGQLContext],
@@ -494,7 +507,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             ),
         )
 
-    @gql_field(description="The replicas of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The replicas of this entity.")
     async def replicas(
         self,
         info: Info[StrawberryGQLContext],
@@ -535,7 +548,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             ),
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.8.0",
             description=(
@@ -544,7 +557,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
                 " field points to."
             ),
         )
-    )  # type: ignore[misc]
+    )
     async def replica_group_histories(
         self,
         info: Info[StrawberryGQLContext],
@@ -614,7 +627,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             ),
         )
 
-    @gql_field(description="The auto scaling rules of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The auto scaling rules of this entity.")
     async def auto_scaling_rules(
         self,
         info: Info[StrawberryGQLContext],
@@ -657,7 +670,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             ),
         )
 
-    @gql_field(description="The access tokens of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The access tokens of this entity.")
     async def access_tokens(
         self,
         info: Info[StrawberryGQLContext],
@@ -698,12 +711,12 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
             ),
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="The labels on this deployment.",
         )
-    )  # type: ignore[misc]
+    )
     async def entity_labels(
         self,
         info: Info[StrawberryGQLContext],
@@ -731,7 +744,7 @@ class ModelDeployment(PydanticNodeMixin[DeploymentNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -782,7 +795,7 @@ class ProjectDeploymentScopeGQL(PydanticInputMixin[ProjectDeploymentScopeDTO]):
 class ReplicaNestedFilterGQL(PydanticInputMixin[ReplicaNestedFilterDTO]):
     exists: bool | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description=(
                 "Matches parents that have at least one replica when true, and parents "
                 "with none when false. Says nothing about what the replicas hold."
@@ -810,7 +823,7 @@ class ReplicaNestedFilterGQL(PydanticInputMixin[ReplicaNestedFilterDTO]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Filter for the deployment scaling state.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="ScalingStateFilter",
 )
@@ -882,28 +895,27 @@ class DeploymentFilter(PydanticInputMixin[DeploymentFilterDTO]):
 
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Select entities by the labels on them.",
         ),
         default=None,
     )
     entity_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by deployment ID."
-        ),
+        BackendAIGQLMeta(added_version="26.9.0", description="Filter by deployment ID."),
         default=None,
     )
     desired_replicas: IntFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
-            description="Filter by the requested replica count.",
+            added_version="26.9.0",
+            description=(
+                "Filter by the desired replica count."
+                " Falls back to the user-set replica count until autoscaling sets one."
+            ),
         ),
         default=None,
     )
     scaling_state: ScalingStateFilterGQL | None = gql_added_field(
-        BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by scaling state."
-        ),
+        BackendAIGQLMeta(added_version="26.9.0", description="Filter by scaling state."),
         default=None,
     )
 
@@ -948,7 +960,16 @@ class UpdateDeploymentPayload:
     model=DeleteDeploymentPayloadDTO,
 )
 class DeleteDeploymentPayload:
-    id: ID
+    id: ID = gql_field(
+        description="ID of the deleted deployment.",
+        deprecation_reason="Deprecated since 26.10.0. Use `deployment`.",
+    )
+    deployment: ModelDeployment = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="The soft-deleted deployment.",
+        ),
+    )
 
 
 @gql_pydantic_type(
@@ -971,6 +992,16 @@ class ModelDeploymentMetadataInput(PydanticInputMixin[ModelDeploymentMetadataInp
     resource_group_name: str
     name: str | None = None
     tags: list[str] | None = None
+    designated_agent_ids: list[UUID] | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "UUIDs of the agents the route sessions are placed on. Each must belong to"
+                " the resource group."
+            ),
+        ),
+        default=None,
+    )
 
 
 @gql_pydantic_input(
@@ -1023,6 +1054,16 @@ class UpdateDeploymentInput(PydanticInputMixin[UpdateDeploymentInputDTO]):
     replica_count: int | None = UNSET
     name: str | None = UNSET
     preferred_domain_name: str | None = UNSET
+    designated_agent_ids: list[UUID] | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "Replaces the designated agent UUIDs; an empty list clears them. Each must"
+                " belong to the deployment's resource group. Omit to leave unchanged."
+            ),
+        ),
+        default=UNSET,
+    )
 
 
 @gql_pydantic_input(
@@ -1099,10 +1140,11 @@ class AdminRefreshDeploymentRevisionsPayload:
 # Replace deployment options types
 @gql_pydantic_input(
     BackendAIGQLMeta(
-        added_version="26.4.4",
+        added_version="26.10.0",
         description=(
             "Input for the replaceDeploymentOptions mutation. Full-replace"
-            " semantics — the supplied payload is the complete new value."
+            " semantics — the supplied payload is the complete new value,"
+            " except an omitted agent selection policy, which keeps the stored one."
         ),
     ),
     name="ReplaceDeploymentOptionsInput",
@@ -1114,12 +1156,10 @@ class ReplaceDeploymentOptionsInputGQL(PydanticInputMixin[ReplaceDeploymentOptio
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
-        added_version="26.4.4",
+        added_version="26.10.0",
         description=(
             "Payload returned after replacing a deployment's options. Only"
-            " the refreshed options surface is returned; the server path uses"
-            " ``UPDATE ... RETURNING`` and does not re-read the surrounding"
-            " deployment node."
+            " the refreshed options surface is returned."
         ),
     ),
     model=ReplaceDeploymentOptionsPayloadDTO,

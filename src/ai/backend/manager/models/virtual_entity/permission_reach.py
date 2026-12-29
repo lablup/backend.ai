@@ -54,9 +54,11 @@ def user_permission_reaches(
         sa.func.coalesce(govern.c.permission_cap, int(Permission.full()))
     )
     return sa.exists(
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .select_from(
-            own.join(entity, entity.c.id == own.c.member_entity_id)
+            own
+            .join(entity, entity.c.id == own.c.member_entity_id)
             .join(govern, govern.c.virtual_entity_id == own.c.virtual_entity_id)
             .join(governor, governor.c.id == govern.c.scope_entity_id)
             .join(

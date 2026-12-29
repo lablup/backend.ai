@@ -12,6 +12,7 @@ from ai.backend.common.configs.loader import (
     TomlConfigLoader,
 )
 from ai.backend.common.configs.pyroscope import PyroscopeConfig
+from ai.backend.common.configs.wheelhouse import WheelhouseConfig
 from ai.backend.common.types import BackendAISchema
 from ai.backend.logging.config import LoggingConfig
 from ai.backend.logging.types import LogLevel
@@ -27,7 +28,7 @@ from .constant import MANAGER_LOCAL_CFG_OVERRIDE_ENVS
 # TODO: Remove useless config fields from this
 class BootstrapConfig(BackendAISchema):
     db: DatabaseConfig = Field(
-        default_factory=DatabaseConfig,  # type: ignore[arg-type]
+        default_factory=DatabaseConfig,
         description="""
         Database configuration settings.
         Defines how the manager connects to its PostgreSQL database.
@@ -35,7 +36,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     etcd: EtcdConfig = Field(
-        default_factory=EtcdConfig,  # type: ignore[arg-type]
+        default_factory=EtcdConfig,
         description="""
         Etcd configuration settings.
         Used for distributed coordination between manager instances.
@@ -43,7 +44,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     manager: ManagerConfig = Field(
-        default_factory=ManagerConfig,  # type: ignore[arg-type]
+        default_factory=ManagerConfig,
         description="""
         Core manager service configuration.
         Controls how the manager operates, communicates, and scales.
@@ -51,7 +52,7 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     logging: LoggingConfig = Field(
-        default_factory=LoggingConfig,  # type: ignore[arg-type]
+        default_factory=LoggingConfig,
         description="""
         Logging system configuration.
         Controls how logs are formatted, filtered, and stored.
@@ -59,15 +60,22 @@ class BootstrapConfig(BackendAISchema):
         """,
     )
     pyroscope: PyroscopeConfig = Field(
-        default_factory=PyroscopeConfig,  # type: ignore[arg-type]
+        default_factory=PyroscopeConfig,
         description="""
         Pyroscope profiling configuration.
         Controls integration with the Pyroscope performance profiling tool.
         Used for monitoring and analyzing application performance.
         """,
     )
+    wheelhouse: WheelhouseConfig = Field(
+        default=WheelhouseConfig.model_validate({}),
+        description="""
+        Plugin wheel loading configuration.
+        Read from here so that etcd cannot turn it on.
+        """,
+    )
     debug: DebugConfig = Field(
-        default_factory=DebugConfig,  # type: ignore[arg-type]
+        default_factory=DebugConfig,
         description="""
         Debugging options configuration.
         Controls various debugging features and tools.

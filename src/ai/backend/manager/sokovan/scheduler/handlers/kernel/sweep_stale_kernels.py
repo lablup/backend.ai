@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, override
+from uuid import UUID
 
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.types import SessionId
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.kernel.types import KernelInfo, KernelStatus
 from ai.backend.manager.defs import LockID
 from ai.backend.manager.sokovan.scheduler.handlers.kernel.base import KernelLifecycleHandler
@@ -21,7 +23,7 @@ from ai.backend.manager.sokovan.scheduler.results import (
 if TYPE_CHECKING:
     from ai.backend.manager.sokovan.scheduler.terminator.terminator import SessionTerminator
 
-log = BraceStyleAdapter(logging.getLogger(__name__))
+log = StructuredLogger(logging.getLogger(__name__))
 
 
 class SweepStaleKernelsKernelHandler(KernelLifecycleHandler):
@@ -76,7 +78,7 @@ class SweepStaleKernelsKernelHandler(KernelLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         kernels: Sequence[KernelInfo],
     ) -> KernelExecutionResult:
         """Sweep kernels with stale presence status.
@@ -105,6 +107,7 @@ class SweepStaleKernelsKernelHandler(KernelLifecycleHandler):
                 result.failures.append(
                     KernelTransitionInfo(
                         kernel_id=kernel_id,
+                        session_id=SessionId(UUID(kernel_info.session.session_id)),
                         from_status=kernel_info.lifecycle.status,
                         reason=KernelLifecycleEventReason.STALE_KERNEL,
                     )
@@ -114,6 +117,7 @@ class SweepStaleKernelsKernelHandler(KernelLifecycleHandler):
                 result.successes.append(
                     KernelTransitionInfo(
                         kernel_id=kernel_id,
+                        session_id=SessionId(UUID(kernel_info.session.session_id)),
                         from_status=kernel_info.lifecycle.status,
                         reason=None,
                     )

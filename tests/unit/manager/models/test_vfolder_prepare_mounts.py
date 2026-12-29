@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import enum
 import uuid
 from collections.abc import AsyncGenerator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
+import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.types import EntityIdentifier
@@ -26,42 +30,45 @@ from ai.backend.common.types import (
     VFolderMountPolicy,
     VFolderMountRequest,
 )
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.data.vfolder.types import VFolderOwnershipType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.storage import VFolderNotFound, VFolderPermissionError
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
+    DeploymentAutoScalingPolicyRow,
+)
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
-from ai.backend.manager.models.vfolder import (
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.vfolder.row import (
     VFolderRow,
     VFolderUserMountPolicyRow,
 )
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
+from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
+    EntityMembershipCapRow,
+)
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.vfolder.mount import prepare_vfolder_mounts
@@ -71,6 +78,62 @@ from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
 
 if TYPE_CHECKING:
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+
+
+class _VFolderOwner(enum.Enum):
+    USER = enum.auto()
+    SESSION_PROJECT = enum.auto()
+
+
+@dataclass(frozen=True)
+class _MountOfOwner:
+    owner: _VFolderOwner
+    mount_destination: str | None
+
+
+@dataclass(frozen=True)
+class _SameNamedVFoldersCase:
+    name: str
+    vfolder_name: str
+    requested_mounts: list[_MountOfOwner]
+    expected_mounts: list[_MountOfOwner]
+
+
+@dataclass(frozen=True)
+class _SameNamedVFolders:
+    user_scope: UserScope
+    vfolder_ids: dict[_VFolderOwner, UUID]
+
+
+class _FolderProject(enum.Enum):
+    OWNER_PERSONAL = enum.auto()
+    OTHER = enum.auto()
+    SHARED_TO_OWNER = enum.auto()
+    SHARED_TO_SESSION_PROJECT = enum.auto()
+
+
+@dataclass(frozen=True)
+class _ProjectFolderMountCase:
+    folder_project: _FolderProject
+    mounted: bool
+
+
+@dataclass(frozen=True)
+class _ProjectFoldersOutsideSession:
+    user_scope: UserScope
+    vfolder_ids: dict[_FolderProject, UUID]
+
+
+@dataclass(frozen=True)
+class _UnmanagedMountPathCase:
+    requested_mount_path: str
+    expected_kernel_path: PurePosixPath
+
+
+@dataclass(frozen=True)
+class _UnmanagedVFolderOfUser:
+    user_scope: UserScope
+    vfolder_id: UUID
 
 
 async def _held_in_full(
@@ -137,7 +200,7 @@ class TestPrepareVFolderMountsSubpathFlow:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -149,7 +212,6 @@ class TestPrepareVFolderMountsSubpathFlow:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
                 AgentRow,
                 VFolderRow,
@@ -169,6 +231,7 @@ class TestPrepareVFolderMountsSubpathFlow:
                 RoutingRow,
                 VirtualEntityRow,
                 EntityMembershipRow,
+                EntityMembershipCapRow,
                 ScopeBindingRow,
             ],
         ):
@@ -178,7 +241,7 @@ class TestPrepareVFolderMountsSubpathFlow:
     async def fixture_vfolder(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[tuple[UUID, str, UUID, UUID], None]:
+    ) -> AsyncGenerator[tuple[UUID, str, UUID, UUID]]:
         """Provision the minimum row chain (domain → policies → user → group → vfolder)
         with a host name whose volume part matches ``NOOP_STORAGE_VOLUME_NAME``
         so ``ensure_host_permission_allowed`` short-circuits.
@@ -298,6 +361,7 @@ class TestPrepareVFolderMountsSubpathFlow:
         """
         client = MagicMock()
         client.get_mount_path = AsyncMock(return_value={"path": "/data/mount-base"})
+        client.mkdir = AsyncMock()
         sm = MagicMock()
         sm.get_proxy_and_volume = MagicMock(return_value=("proxy", "volume"))
         sm.get_manager_facing_client = MagicMock(return_value=client)
@@ -471,6 +535,107 @@ class TestPrepareVFolderMountsSubpathFlow:
         assert len(mounts) == 1
         assert mounts[0].vfsubpath == PurePosixPath("shards/a")
 
+    @pytest.fixture
+    async def same_named_vfolders(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        fixture_vfolder: tuple[UUID, str, UUID, UUID],
+        case: _SameNamedVFoldersCase,
+    ) -> _SameNamedVFolders:
+        user_uuid, domain_name, session_project_id, personal_vfolder_id = fixture_vfolder
+        project_vfolder_id = uuid4()
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(VFolderRow)
+                .where(VFolderRow.id == personal_vfolder_id)
+                .values(name=case.vfolder_name)
+            )
+            db_sess.add(
+                VFolderRow(
+                    id=project_vfolder_id,
+                    host="proxy:noop",
+                    domain_name=domain_name,
+                    quota_scope_id=QuotaScopeID.parse(f"project:{session_project_id}"),
+                    name=case.vfolder_name,
+                    ownership_type=VFolderOwnershipType.GROUP,
+                    user=None,
+                    group=session_project_id,
+                    default_mount_permission=VFolderMountPolicy.READ_WRITE,
+                )
+            )
+            await db_sess.flush()
+            seeder = VirtualEntitySeeder()
+            await seeder.enroll_user_in_project(db_sess, session_project_id, user_uuid)
+            await seeder.create_in(
+                db_sess,
+                VFolderEntityType(),
+                project_vfolder_id,
+                [(ProjectEntityType(), session_project_id)],
+            )
+        return _SameNamedVFolders(
+            user_scope=UserScope(
+                domain_name=domain_name,
+                group_id=session_project_id,
+                user_uuid=user_uuid,
+                user_role=UserRole.USER,
+            ),
+            vfolder_ids={
+                _VFolderOwner.USER: personal_vfolder_id,
+                _VFolderOwner.SESSION_PROJECT: project_vfolder_id,
+            },
+        )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _SameNamedVFoldersCase(
+                name="both-requested",
+                vfolder_name="data",
+                requested_mounts=[
+                    _MountOfOwner(_VFolderOwner.USER, "/home/work/in1"),
+                    _MountOfOwner(_VFolderOwner.SESSION_PROJECT, "/home/work/in2"),
+                ],
+                expected_mounts=[
+                    _MountOfOwner(_VFolderOwner.USER, "/home/work/in1"),
+                    _MountOfOwner(_VFolderOwner.SESSION_PROJECT, "/home/work/in2"),
+                ],
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_a_request_mounts_the_vfolder_of_its_own_id(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        mock_storage_manager: MagicMock,
+        same_named_vfolders: _SameNamedVFolders,
+        case: _SameNamedVFoldersCase,
+    ) -> None:
+        async with db_with_cleanup.connect() as conn:
+            mounts = await prepare_vfolder_mounts(
+                conn=conn,
+                storage_manager=mock_storage_manager,
+                allowed_vfolder_types=["user", "group"],
+                user_scope=same_named_vfolders.user_scope,
+                resource_policy={
+                    "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
+                },
+                held_permissions=_held_in_full,
+                mount_requests=[
+                    VFolderMountRequest(
+                        ref=same_named_vfolders.vfolder_ids[requested.owner],
+                        dst_path=requested.mount_destination,
+                    )
+                    for requested in case.requested_mounts
+                ],
+            )
+
+        assert {str(mount.kernel_path): mount.vfid.folder_id for mount in mounts} == {
+            expected.mount_destination: same_named_vfolders.vfolder_ids[expected.owner]
+            for expected in case.expected_mounts
+        }
+        assert len(mounts) == len(case.expected_mounts)
+
     async def test_inaccessible_uuid_request_raises_not_found(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
@@ -512,6 +677,207 @@ class TestPrepareVFolderMountsSubpathFlow:
                         ),
                     ],
                 )
+
+    @pytest.fixture
+    async def unmanaged_vfolder_of_user(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        fixture_vfolder: tuple[UUID, str, UUID, UUID],
+    ) -> _UnmanagedVFolderOfUser:
+        user_uuid, domain_name, group_id, vfolder_id = fixture_vfolder
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(VFolderRow)
+                .where(VFolderRow.id == vfolder_id)
+                .values(unmanaged_path="/mnt/unmanaged/data")
+            )
+        return _UnmanagedVFolderOfUser(
+            user_scope=UserScope(
+                domain_name=domain_name,
+                group_id=group_id,
+                user_uuid=user_uuid,
+                user_role=UserRole.USER,
+            ),
+            vfolder_id=vfolder_id,
+        )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _UnmanagedMountPathCase(
+                requested_mount_path="data",
+                expected_kernel_path=PurePosixPath("/home/work/data"),
+            ),
+            _UnmanagedMountPathCase(
+                requested_mount_path="/opt/data",
+                expected_kernel_path=PurePosixPath("/opt/data"),
+            ),
+        ],
+        ids=lambda case: case.requested_mount_path,
+    )
+    async def test_an_unmanaged_vfolder_mounts_at_the_requested_path(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        mock_storage_manager: MagicMock,
+        unmanaged_vfolder_of_user: _UnmanagedVFolderOfUser,
+        case: _UnmanagedMountPathCase,
+    ) -> None:
+        async with db_with_cleanup.connect() as conn:
+            mounts = await prepare_vfolder_mounts(
+                conn=conn,
+                storage_manager=mock_storage_manager,
+                allowed_vfolder_types=["user"],
+                user_scope=unmanaged_vfolder_of_user.user_scope,
+                resource_policy={
+                    "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
+                },
+                held_permissions=_held_in_full,
+                mount_requests=[
+                    VFolderMountRequest(
+                        ref=unmanaged_vfolder_of_user.vfolder_id,
+                        dst_path=case.requested_mount_path,
+                    ),
+                ],
+            )
+
+        assert [mount.kernel_path for mount in mounts] == [case.expected_kernel_path]
+
+    @pytest.fixture
+    async def project_folders_outside_session(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        fixture_vfolder: tuple[UUID, str, UUID, UUID],
+    ) -> _ProjectFoldersOutsideSession:
+        """Project folders outside the session's project: the owner's personal one, one of
+        another joined project, and another user's shared to the owner or to the session's
+        project."""
+        user_uuid, domain_name, session_project_id, _ = fixture_vfolder
+        other_project_id = uuid4()
+        sharer_project_id = uuid4()
+        vfolder_ids = {folder_project: uuid4() for folder_project in _FolderProject}
+        async with db_with_cleanup.begin_session() as db_sess:
+            personal_project = await db_sess.scalar(
+                sa.select(ProjectRow).where(
+                    ProjectRow.creator_id == user_uuid,
+                    ProjectRow.type == ProjectType.PERSONAL,
+                )
+            )
+            assert personal_project is not None
+            db_sess.add(
+                ProjectRow(
+                    id=other_project_id,
+                    name=f"other-{other_project_id.hex[:6]}",
+                    description="",
+                    is_active=True,
+                    domain_name=domain_name,
+                    resource_policy=personal_project.resource_policy,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts={"proxy:noop": ["mount-in-session"]},
+                )
+            )
+            db_sess.add(
+                ProjectRow(
+                    id=sharer_project_id,
+                    name=f"sharer-{sharer_project_id.hex[:6]}",
+                    description="",
+                    is_active=True,
+                    domain_name=domain_name,
+                    resource_policy=personal_project.resource_policy,
+                    total_resource_slots=ResourceSlot(),
+                    allowed_vfolder_hosts={},
+                    type=ProjectType.PERSONAL,
+                )
+            )
+            await db_sess.flush()
+            folder_projects = {
+                _FolderProject.OWNER_PERSONAL: personal_project.id,
+                _FolderProject.OTHER: other_project_id,
+                _FolderProject.SHARED_TO_OWNER: sharer_project_id,
+                _FolderProject.SHARED_TO_SESSION_PROJECT: sharer_project_id,
+            }
+            share_recipients = {
+                _FolderProject.SHARED_TO_OWNER: personal_project.id,
+                _FolderProject.SHARED_TO_SESSION_PROJECT: session_project_id,
+            }
+            for folder_project, project_id in folder_projects.items():
+                db_sess.add(
+                    VFolderRow(
+                        id=vfolder_ids[folder_project],
+                        host="proxy:noop",
+                        domain_name=domain_name,
+                        quota_scope_id=QuotaScopeID.parse(f"project:{project_id}"),
+                        name=f"pf-{vfolder_ids[folder_project].hex[:6]}",
+                        ownership_type=VFolderOwnershipType.GROUP,
+                        user=None,
+                        group=project_id,
+                        default_mount_permission=VFolderMountPolicy.READ_WRITE,
+                    )
+                )
+            await db_sess.flush()
+            seeder = VirtualEntitySeeder()
+            await seeder.enroll_user_in_project(db_sess, session_project_id, user_uuid)
+            await seeder.enroll_user_in_project(db_sess, other_project_id, user_uuid)
+            for folder_project, project_id in folder_projects.items():
+                await seeder.create_in(
+                    db_sess,
+                    VFolderEntityType(),
+                    vfolder_ids[folder_project],
+                    [(ProjectEntityType(), project_id)],
+                )
+            for folder_project, recipient_id in share_recipients.items():
+                await seeder.cap_edge(
+                    db_sess,
+                    await seeder.get_or_create_node(db_sess, ProjectEntityType(), recipient_id),
+                    await seeder.get_or_create_node(
+                        db_sess, VFolderEntityType(), vfolder_ids[folder_project]
+                    ),
+                    Permission.READ,
+                )
+        return _ProjectFoldersOutsideSession(
+            user_scope=UserScope(
+                domain_name=domain_name,
+                group_id=session_project_id,
+                user_uuid=user_uuid,
+                user_role=UserRole.USER,
+            ),
+            vfolder_ids=vfolder_ids,
+        )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _ProjectFolderMountCase(folder_project=_FolderProject.OWNER_PERSONAL, mounted=True),
+            _ProjectFolderMountCase(folder_project=_FolderProject.OTHER, mounted=False),
+            _ProjectFolderMountCase(folder_project=_FolderProject.SHARED_TO_OWNER, mounted=True),
+            _ProjectFolderMountCase(
+                folder_project=_FolderProject.SHARED_TO_SESSION_PROJECT, mounted=True
+            ),
+        ],
+        ids=lambda case: case.folder_project.name.lower(),
+    )
+    async def test_a_project_folder_outside_the_session_mounts_when_the_session_or_its_owner_reaches_it(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        mock_storage_manager: MagicMock,
+        project_folders_outside_session: _ProjectFoldersOutsideSession,
+        case: _ProjectFolderMountCase,
+    ) -> None:
+        vfolder_id = project_folders_outside_session.vfolder_ids[case.folder_project]
+        async with db_with_cleanup.connect() as conn:
+            mounts = await prepare_vfolder_mounts(
+                conn=conn,
+                storage_manager=mock_storage_manager,
+                allowed_vfolder_types=["user", "group"],
+                user_scope=project_folders_outside_session.user_scope,
+                resource_policy={
+                    "allowed_vfolder_hosts": {"proxy:noop": ["mount-in-session"]},
+                },
+                held_permissions=_held_in_full,
+                mount_requests=[VFolderMountRequest(ref=vfolder_id, dst_path="/home/work/data")],
+            )
+
+        assert [mount.vfid.folder_id for mount in mounts] == ([vfolder_id] if case.mounted else [])
 
 
 class TestPrepareVFolderMountsPolicy(TestPrepareVFolderMountsSubpathFlow):

@@ -21,7 +21,7 @@ from ai.backend.common.dto.manager.prometheus_query_preset import (
     SearchQueryDefinitionsRequest,
     SearchQueryDefinitionsResponse,
 )
-from ai.backend.manager.data.prometheus_query_preset import (
+from ai.backend.manager.data.prometheus_query_preset.types import (
     ExecutePresetOptions,
 )
 from ai.backend.manager.models.prometheus_query_preset.creators import (
@@ -158,7 +158,7 @@ class PrometheusQueryPresetHandler:
             group_labels=body.parsed.options.group_labels,
         )
 
-        action_result = await self._processor.execute_preset.run(
+        action_result = await self._processor.global_execute_preset.run(
             ExecutePresetAction(
                 preset_id=PrometheusQueryPresetID(path.parsed.id),
                 options=options,

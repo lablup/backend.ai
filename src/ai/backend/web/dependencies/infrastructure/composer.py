@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
 
+from ai.backend.common.clients.valkey_client.sentinel_monitor.dependency import (
+    SentinelMonitorDependency,
+)
 from ai.backend.common.clients.valkey_client.valkey_session.client import ValkeySessionClient
 from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.web.config.unified import WebServerUnifiedConfig
 
-from .redis import RedisProvider
+from .redis import RedisProvider, RedisProviderInput
 
 
 @dataclass
@@ -37,10 +40,17 @@ class InfrastructureComposer(DependencyComposer[WebServerUnifiedConfig, Infrastr
         self,
         stack: DependencyStack,
         setup_input: WebServerUnifiedConfig,
-    ) -> AsyncIterator[InfrastructureResources]:
+    ) -> AsyncGenerator[InfrastructureResources]:
         """
         Compose infrastructure dependencies.
         """
-        redis = await stack.enter_dependency(RedisProvider(), setup_input)
+        sentinel_monitors = await stack.enter_dependency(
+            SentinelMonitorDependency(),
+            setup_input.session.redis.to_valkey_profile_target().targets(),
+        )
+        redis = await stack.enter_dependency(
+            RedisProvider(),
+            RedisProviderInput(config=setup_input, sentinel_monitors=sentinel_monitors),
+        )
 
         yield InfrastructureResources(redis=redis)

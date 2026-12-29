@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Self, override
 from uuid import UUID
 
-from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.types import EntityData
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.user.types import UserRole
@@ -54,6 +54,28 @@ class UserStatus(enum.StrEnum):
         """Statuses a purge is working through. Writes are refused while in one."""
         return frozenset({cls.PURGING, cls.PURGE_ERROR})
 
+    @classmethod
+    def auth_denied(cls) -> frozenset[UserStatus]:
+        """Statuses whose owner may not authenticate, by password login or by an API request."""
+        return frozenset({
+            cls.INACTIVE,
+            cls.DELETED,
+            cls.BEFORE_VERIFICATION,
+            *cls.purge_in_progress(),
+        })
+
+    def deletes_from(self, current: UserStatus) -> bool:
+        """Whether an update asking for this status soft-deletes a user in ``current``."""
+        return self is UserStatus.DELETED and current is not UserStatus.DELETED
+
+    def restores_from(self, current: UserStatus) -> bool:
+        """Whether an update asking for this status restores a user in ``current``."""
+        return self is UserStatus.ACTIVE and current is UserStatus.DELETED
+
+    def is_updater_value_from(self, current: UserStatus) -> bool:
+        """Whether an update asking for this status hands it to ``UserUpdater``."""
+        return self is not UserStatus.DELETED and not self.restores_from(current)
+
 
 @dataclass
 class UserInfoContext:
@@ -69,6 +91,8 @@ class SessionOwnerContext:
     group_id: UUID
     resource_policy: dict[str, Any]
     owner_role: UserRole
+    session_domain: DomainName
+    """The domain the session lands in: the domain of the project ``group_id``."""
 
 
 @dataclass

@@ -2,16 +2,22 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, noload, selectinload
+from sqlalchemy.orm import noload, selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from ai.backend.common.data.entity.session import SessionID
-from ai.backend.common.data.filter_specs import StringMatchSpec, UUIDEqualMatchSpec
+from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.data.filter_specs import (
+    StringMatchSpec,
+    UUIDEqualMatchSpec,
+    UUIDInMatchSpec,
+)
 from ai.backend.common.types import (
     AccessKey,
     AgentId,
@@ -20,9 +26,11 @@ from ai.backend.common.types import (
     SessionId,
 )
 from ai.backend.manager.data.image.types import ImageData, ImageStatus
+from ai.backend.manager.data.resource.types import ResourceGroupProxyConnectionInfo
 from ai.backend.manager.data.resource_slot.types import ResourceAllocationAggregate
 from ai.backend.manager.data.session.types import (
     SessionData,
+    SessionEntityData,
     SessionRoutingInfo,
     SessionStatus,
 )
@@ -38,36 +46,39 @@ from ai.backend.manager.errors.kernel import (
     TooManyKernelsFound,
     TooManySessionsMatched,
 )
-from ai.backend.manager.models.image import ImageRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.condition_utils import combine_conditions_or
+from ai.backend.manager.models.image.row import ImageRow
 from ai.backend.manager.models.image.searchers import (
     CanonicalImageSearcher,
     ReferenceImageSearcher,
 )
-from ai.backend.manager.models.kernel import KernelRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.kernel.scopes import SessionKernelTarget
 from ai.backend.manager.models.kernel.searchable_fields import KernelSearchableFields
 from ai.backend.manager.models.kernel.searchers import KernelSearcher
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import groups
-from ai.backend.manager.models.resource_group import resource_groups
-from ai.backend.manager.models.resource_policy import KeyPairResourcePolicyRow
-from ai.backend.manager.models.resource_slot import ResourceAllocationRow
-from ai.backend.manager.models.session import (
-    DEAD_SESSION_STATUSES,
+from ai.backend.manager.models.kernel.updaters import KernelSessionNameBatchUpdater
+from ai.backend.manager.models.project.row import groups
+from ai.backend.manager.models.resource_group.row import resource_groups
+from ai.backend.manager.models.resource_slot.row import ResourceAllocationRow
+from ai.backend.manager.models.session.row import (
     TERMINAL_SESSION_STATUSES,
     KernelLoadingStrategy,
     SessionDependencyRow,
     SessionRow,
 )
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
-from ai.backend.manager.models.session.searchers import SessionSearcher
+from ai.backend.manager.models.session.searchers import (
+    SessionSearcher,
+)
 from ai.backend.manager.models.session.updaters import SessionUpdater
-from ai.backend.manager.models.session_template import SessionTemplateRow
-from ai.backend.manager.models.specs.pagination import NoPagination
-from ai.backend.manager.models.user import UserRole, UserRow
+from ai.backend.manager.models.session_designated_agent.row import SessionDesignatedAgentRow
+from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.specs.pagination import NoPagination, OffsetPagination
+from ai.backend.manager.models.user.row import UserRole, UserRow
 from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
-from ai.backend.manager.repositories.ops.v2.write import V2WriteOps
 from ai.backend.manager.repositories.session.dependency_graph import find_dependency_sessions
 from ai.backend.manager.utils import query_userinfo
 
@@ -151,7 +162,8 @@ class SessionDBSource:
     async def get_session_owner(self, session_id: str | SessionId) -> UserData:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(UserRow)
+                sa
+                .select(UserRow)
                 .join(SessionRow, SessionRow.user_uuid == UserRow.uuid)
                 .where(SessionRow.id == session_id)
             )
@@ -187,7 +199,7 @@ class SessionDBSource:
     ) -> SessionRow:
         options: list[_AbstractLoad] = [*eager_loading_op]
         if kernel_loading_strategy != KernelLoadingStrategy.NONE:
-            # MAIN_KERNEL_ONLY loads every kernel as well, the same as SessionRow.get_session.
+            # MAIN_KERNEL_ONLY loads every kernel as well.
             options.extend([
                 noload("*"),
                 selectinload(SessionRow.kernels).options(
@@ -195,12 +207,12 @@ class SessionDBSource:
                     selectinload(KernelRow.agent_row).noload("*"),
                 ),
             ])
-        options.append(joinedload(SessionRow.user))
         cond = SessionRow.id == session_id
         if not allow_stale:
-            cond = cond & ~SessionRow.status.in_(DEAD_SESSION_STATUSES)
+            cond = cond & ~SessionRow.status.in_(SessionStatus.terminal_statuses())
         query = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .where(cond)
             .options(*options)
             .execution_options(populate_existing=True)
@@ -214,13 +226,49 @@ class SessionDBSource:
         self,
         id_or_name_prefix: str,
         owner_access_key: AccessKey,
-    ) -> list[SessionRow]:
-        async with self._db.begin_readonly_session_read_committed() as db_sess:
-            return await SessionRow.match_sessions(
-                db_sess,
-                id_or_name_prefix,
-                owner_access_key,
+    ) -> list[SessionEntityData]:
+        """The sessions of ``owner_access_key`` whose id or name equals ``id_or_name_prefix``.
+
+        An id match shuts out the name matches; up to 10 name matches come newest first.
+        """
+        fields = SessionSearchableFields.own
+        owned = fields.access_key.filter.equals(
+            StringMatchSpec(owner_access_key, case_insensitive=False, negated=False)
+        )
+        async with self._ops_provider.read_ops() as r:
+            try:
+                session_id = uuid.UUID(id_or_name_prefix)
+            except ValueError:
+                pass
+            else:
+                by_id = await r.search_in_global(
+                    SessionSearcher(
+                        pagination=NoPagination(),
+                        conditions=[
+                            owned,
+                            fields.id.filter.equals(
+                                UUIDEqualMatchSpec(value=session_id, negated=False)
+                            ),
+                        ],
+                    )
+                )
+                if by_id.items:
+                    return list(by_id.items)
+            by_name = await r.search_in_global(
+                SessionSearcher(
+                    pagination=OffsetPagination(limit=10),
+                    conditions=[
+                        owned,
+                        fields.name.filter.equals(
+                            StringMatchSpec(
+                                id_or_name_prefix, case_insensitive=False, negated=False
+                            )
+                        ),
+                    ],
+                    orders=[fields.created_at.order.apply(ascending=False)],
+                )
             )
+        return list(by_name.items)
 
     async def get_template_by_id(
         self,
@@ -228,7 +276,8 @@ class SessionDBSource:
     ) -> dict[str, Any] | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(SessionTemplateRow.template)
+                sa
+                .select(SessionTemplateRow.template)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id) & SessionTemplateRow.is_active,
@@ -242,7 +291,8 @@ class SessionDBSource:
     ) -> dict[str, Any] | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(SessionTemplateRow.__table__)
+                sa
+                .select(SessionTemplateRow.__table__)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id) & SessionTemplateRow.is_active,
@@ -266,19 +316,19 @@ class SessionDBSource:
             )
             if session_row.status != SessionStatus.RUNNING:
                 raise InvalidAPIParameters("Can't change name of not running session")
-            if session_row.access_key is not None:
-                # The name is unique among the live sessions of the target session's owner.
-                duplicate = await db_sess.scalar(
-                    sa.select(SessionRow.id)
-                    .where(
-                        (SessionRow.name == new_name)
-                        & (SessionRow.access_key == session_row.access_key)
-                        & (~SessionRow.status.in_(DEAD_SESSION_STATUSES))
-                    )
-                    .limit(1)
+            # The name is unique among the live sessions of the target session's owner.
+            duplicate = await db_sess.scalar(
+                sa
+                .select(SessionRow.id)
+                .where(
+                    (SessionRow.name == new_name)
+                    & (SessionRow.user_uuid == session_row.user_uuid)
+                    & (~SessionRow.status.in_(TERMINAL_SESSION_STATUSES))
                 )
-                if duplicate is not None:
-                    raise SessionAlreadyExists(f"Session with name '{new_name}' already exists")
+                .limit(1)
+            )
+            if duplicate is not None:
+                raise SessionAlreadyExists(f"Session with name '{new_name}' already exists")
 
             session_row.name = new_name
             for kernel in session_row.kernels:
@@ -310,7 +360,8 @@ class SessionDBSource:
         """How many live customized images were committed for the user."""
         async with self._db.begin_readonly_session_read_committed() as sess:
             query = (
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ImageRow)
                 .where(
                     self._committed_for(user_id),
@@ -335,7 +386,7 @@ class SessionDBSource:
                     ImageRow.status == ImageStatus.ALIVE,
                 )
             )
-            return cast(ImageRow | None, await sess.scalar(query))
+            return await sess.scalar(query)
 
     def _committed_for(self, user_id: uuid.UUID) -> sa.ColumnElement[bool]:
         """The image is customized and was committed for this user."""
@@ -348,7 +399,8 @@ class SessionDBSource:
     ) -> str | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(groups.c.name)
+                sa
+                .select(groups.c.name)
                 .select_from(groups)
                 .where(
                     (groups.c.domain_name == domain_name) & (groups.c.id == group_id),
@@ -356,19 +408,27 @@ class SessionDBSource:
             )
             return await conn.scalar(query)
 
-    async def get_resource_group_wsproxy_addr(
+    async def resource_group_proxy_connection_info(
         self,
         resource_group_name: str,
-    ) -> str | None:
+    ) -> ResourceGroupProxyConnectionInfo | None:
         async with self._db.begin_readonly() as conn:
             query = (
-                sa.select(resource_groups.c.wsproxy_addr)
+                sa
+                .select(resource_groups.c.wsproxy_addr, resource_groups.c.wsproxy_api_token)
                 .select_from(resource_groups)
                 .where(resource_groups.c.name == resource_group_name)
             )
             result = await conn.execute(query)
-            sgroup = result.first()
-            return sgroup.wsproxy_addr if sgroup else None
+            resource_group = result.first()
+            if resource_group is None:
+                return None
+            if not resource_group.wsproxy_addr:
+                return None
+            return ResourceGroupProxyConnectionInfo(
+                addr=resource_group.wsproxy_addr,
+                api_token=resource_group.wsproxy_api_token,
+            )
 
     async def get_session_by_id(
         self,
@@ -376,61 +436,106 @@ class SessionDBSource:
     ) -> SessionRow | None:
         async with self._db.begin_readonly_session_read_committed() as db_session:
             stmt = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id == session_id)
                 .options(
                     selectinload(SessionRow.kernels),
                 )
             )
-            return cast(SessionRow | None, await db_session.scalar(stmt))
+            return await db_session.scalar(stmt)
 
     async def update_session(
         self,
         updater: SessionUpdater,
         session_name: str | None = None,
-    ) -> SessionRow | None:
+    ) -> SessionData:
         session_id = updater.session_id
-
-        async with self._db.begin_session() as db_session:
-            query_stmt = sa.select(SessionRow).where(SessionRow.id == session_id)
-            session_row = await db_session.scalar(query_stmt)
-            if session_row is None:
+        session_fields = SessionSearchableFields.own
+        async with self._ops_provider.write_ops() as w:
+            found = await w.search_in_global(
+                SessionSearcher(
+                    pagination=NoPagination(),
+                    conditions=[
+                        session_fields.id.filter.equals(
+                            UUIDEqualMatchSpec(value=session_id, negated=False)
+                        )
+                    ],
+                )
+            )
+            if not found.items:
                 raise SessionNotFound(f"Session not found (id:{session_id})")
+            access_key = found.items[0].access_key
 
-            if session_name and session_row.access_key is not None:
+            if session_name and access_key is not None:
                 # Check the owner of the target session has any session with the same name
-                try:
-                    sess = await SessionRow.get_session(
-                        db_session,
-                        session_name,
-                        AccessKey(session_row.access_key),
+                named = [
+                    session_fields.name.filter.equals(
+                        StringMatchSpec(session_name, case_insensitive=False, negated=False)
                     )
-                except SessionNotFound:
+                ]
+                try:
+                    named_id = uuid.UUID(session_name)
+                except ValueError:
                     pass
                 else:
+                    named.append(
+                        session_fields.id.filter.equals(
+                            UUIDEqualMatchSpec(value=named_id, negated=False)
+                        )
+                    )
+                matches = (
+                    await w.search_in_global(
+                        SessionSearcher(
+                            pagination=NoPagination(),
+                            conditions=[
+                                session_fields.access_key.filter.equals(
+                                    StringMatchSpec(
+                                        access_key, case_insensitive=False, negated=False
+                                    )
+                                ),
+                                combine_conditions_or(named),
+                                session_fields.status.filter.not_in(
+                                    SessionStatus.terminal_statuses()
+                                ),
+                            ],
+                        )
+                    )
+                ).items
+                if matches:
                     raise SessionAlreadyExists(
-                        f"Duplicate session name. Session(id:{sess.id}) already has the name"
+                        f"Duplicate session name. Session(id:{matches[0].id}) already has the name"
                     )
 
-            updated = await V2WriteOps(db_session).update_data(updater)
+            updated = await w.update_data(updater)
             if updated is None:
                 raise SessionNotFound(f"Session not found (id:{session_id})")
 
             if session_name:
-                await db_session.execute(
-                    sa.update(KernelRow)
-                    .values(session_name=session_name)
-                    .where(KernelRow.session_id == session_id)
+                await w.batch_update_in_global(
+                    KernelSessionNameBatchUpdater(session_id=session_id, session_name=session_name)
                 )
 
-            # Re-fetch with kernels loaded for the return value
-            select_stmt = (
-                sa.select(SessionRow)
-                .options(selectinload(SessionRow.kernels))
-                .execution_options(populate_existing=True)
-                .where(SessionRow.id == session_id)
-            )
-            return cast(SessionRow | None, await db_session.scalar(select_stmt))
+            main_kernels = (
+                await w.search_with_scopes(
+                    [SessionKernelTarget(session_id=session_id)],
+                    KernelSearcher(
+                        pagination=NoPagination(),
+                        conditions=[
+                            KernelSearchableFields.own.cluster_role.filter.equals(
+                                StringMatchSpec(
+                                    value=DEFAULT_ROLE, case_insensitive=False, negated=False
+                                )
+                            )
+                        ],
+                    ),
+                )
+            ).items
+        service_ports = main_kernels[0].network.service_ports if main_kernels else None
+        return replace(
+            updated.to_session_data(),
+            service_ports=str(service_ports) if service_ports else None,
+        )
 
     async def query_userinfo(
         self,
@@ -440,11 +545,11 @@ class SessionDBSource:
         domain_name: str,
         keypair_resource_policy: dict[str, Any] | None,
         query_domain_name: str,
-        group_name: str | None,
+        requesting_project: str | uuid.UUID | None,
         query_on_behalf_of: AccessKey | None = None,
     ) -> SessionOwnerContext:
-        if group_name is None:
-            raise GenericBadRequest("group_name cannot be None")
+        if requesting_project is None:
+            raise GenericBadRequest("requesting_project cannot be None")
         async with self._db.begin_readonly() as conn:
             return await query_userinfo(
                 conn,
@@ -454,7 +559,7 @@ class SessionDBSource:
                 domain_name,
                 keypair_resource_policy,
                 query_domain_name,
-                group_name,
+                requesting_project,
                 query_on_behalf_of=query_on_behalf_of,
             )
 
@@ -532,6 +637,33 @@ class SessionDBSource:
 
             return session_ids
 
+    async def batch_get_owner_id_by_session(
+        self,
+        session_ids: Sequence[SessionId],
+    ) -> dict[SessionId, UserID]:
+        """Read the user id owning each session; one not found is absent."""
+        if not session_ids:
+            return {}
+        fields = SessionSearchableFields.own
+        async with self._ops_provider.read_ops() as r:
+            sessions = (
+                await r.search_in_global(
+                    SessionSearcher(
+                        pagination=NoPagination(),
+                        conditions=[
+                            fields.id.filter.in_(
+                                UUIDInMatchSpec(values=list(session_ids), negated=False)
+                            )
+                        ],
+                    )
+                )
+            ).items
+        return {
+            SessionId(session.id): UserID(session.user_uuid)
+            for session in sessions
+            if session.user_uuid is not None
+        }
+
     async def find_dependency_sessions(
         self,
         session_id: SessionId,
@@ -545,14 +677,12 @@ class SessionDBSource:
         kernel_loading_strategy: KernelLoadingStrategy = KernelLoadingStrategy.MAIN_KERNEL_ONLY,
         allow_stale: bool = False,
     ) -> SessionRow:
-        """Get session with group information eagerly loaded"""
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             return await self._session_by_id(
                 db_sess,
                 session_id,
                 kernel_loading_strategy=kernel_loading_strategy,
                 allow_stale=allow_stale,
-                eager_loading_op=[selectinload(SessionRow.group)],
             )
 
     async def get_session_with_routing_minimal(
@@ -562,12 +692,11 @@ class SessionDBSource:
         """Resolve a live session by ``session_id`` into its routing info.
 
         This is a pure lookup; session access authorization is the caller's
-        responsibility. Dead (terminated/cancelled) sessions are excluded. The main
+        responsibility. Errored, terminated and cancelled sessions are excluded. The main
         kernel's routing fields are read separately: a searcher answers with one
         entity's own columns.
         """
         session_fields = SessionSearchableFields.own
-        kernel_fields = KernelSearchableFields.own
         async with self._ops_provider.read_ops() as r:
             sessions = (
                 await r.search_in_global(
@@ -577,7 +706,9 @@ class SessionDBSource:
                             session_fields.id.filter.equals(
                                 UUIDEqualMatchSpec(value=session_id, negated=False)
                             ),
-                            session_fields.status.filter.not_in(list(DEAD_SESSION_STATUSES)),
+                            session_fields.status.filter.not_in(
+                                list(SessionStatus.terminal_statuses())
+                            ),
                         ],
                     )
                 )
@@ -586,18 +717,18 @@ class SessionDBSource:
                 raise SessionNotFound(f"Session (id={session_id}) does not exist.")
             session = sessions[0]
             kernels = (
-                await r.search_in_global(
+                await r.search_with_scopes(
+                    [SessionKernelTarget(session_id=session.id)],
                     KernelSearcher(
                         pagination=NoPagination(),
                         conditions=[
-                            kernel_fields.session_id.filter.equals(
-                                UUIDEqualMatchSpec(value=session.id, negated=False)
-                            ),
-                            kernel_fields.cluster_role.filter.equals(
-                                StringMatchSpec(DEFAULT_ROLE, case_insensitive=False, negated=False)
-                            ),
+                            KernelSearchableFields.own.cluster_role.filter.equals(
+                                StringMatchSpec(
+                                    value=DEFAULT_ROLE, case_insensitive=False, negated=False
+                                )
+                            )
                         ],
-                    )
+                    ),
                 )
             ).items
         if len(kernels) > 1:
@@ -626,7 +757,8 @@ class SessionDBSource:
         ra = ResourceAllocationRow.__table__
         requested_expr = sa.func.sum(ra.c.requested).label("requested")
         used_expr = (
-            sa.func.sum(sa.func.coalesce(ra.c.used, ra.c.requested))
+            sa.func
+            .sum(sa.func.coalesce(ra.c.used, ra.c.requested))
             .filter(ra.c.free_at.is_(None))
             .label("used")
         )
@@ -658,6 +790,26 @@ class SessionDBSource:
             for key in keys
         }
 
+    async def bulk_get_designated_agent_ids_by_session(
+        self,
+        session_ids: Sequence[SessionID],
+    ) -> dict[SessionID, list[AgentId]]:
+        """Read the agent ids each session designates; one with none is absent."""
+        if not session_ids:
+            return {}
+        stmt = (
+            sa
+            .select(SessionDesignatedAgentRow.session_id, AgentRow.id)
+            .join(AgentRow, AgentRow.uuid == SessionDesignatedAgentRow.agent_uuid)
+            .where(SessionDesignatedAgentRow.session_id.in_(session_ids))
+            .order_by(AgentRow.id)
+        )
+        designated: dict[SessionID, list[AgentId]] = {}
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            for session_id, agent_id in await db_sess.execute(stmt):
+                designated.setdefault(SessionID(session_id), []).append(AgentId(agent_id))
+        return designated
+
     async def batch_get_resource_allocation_by_session(
         self,
         session_ids: Sequence[SessionId],
@@ -673,7 +825,8 @@ class SessionDBSource:
         kernels = KernelRow.__table__
         requested_expr, used_expr, allocated_expr = self._resource_allocation_aggregates()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 kernels.c.session_id.label("session_id"),
                 ra.c.slot_name,
                 requested_expr,
@@ -699,7 +852,8 @@ class SessionDBSource:
         ra = ResourceAllocationRow.__table__
         requested_expr, used_expr, allocated_expr = self._resource_allocation_aggregates()
         stmt = (
-            sa.select(
+            sa
+            .select(
                 ra.c.kernel_id.label("kernel_id"),
                 ra.c.slot_name,
                 requested_expr,
@@ -721,7 +875,8 @@ class SessionDBSource:
         """Resolve an image by its UUID. Raises ImageNotFound if not found or not alive."""
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             query = (
-                sa.select(ImageRow)
+                sa
+                .select(ImageRow)
                 .where(ImageRow.id == image_id)
                 .where(ImageRow.status == ImageStatus.ALIVE)
             )
@@ -730,27 +885,6 @@ class SessionDBSource:
                 raise ImageNotFound(f"Image not found: {image_id}")
             return row
 
-    async def get_keypair_resource_policy(
-        self,
-        access_key: AccessKey,
-    ) -> dict[str, Any]:
-        """Fetch the keypair resource policy dict for the given access key."""
-        async with self._db.begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(KeyPairResourcePolicyRow)
-                .join(
-                    KeyPairRow,
-                    KeyPairRow.resource_policy == KeyPairResourcePolicyRow.name,
-                )
-                .where(KeyPairRow.access_key == access_key)
-            )
-            row = await db_sess.scalar(query)
-            if row is None:
-                return {}
-            return {
-                "allowed_vfolder_hosts": row.allowed_vfolder_hosts,
-            }
-
     async def get_session_data_by_id(
         self,
         session_id: SessionId,
@@ -758,7 +892,8 @@ class SessionDBSource:
         """Get session data by session ID."""
         async with self._db.begin_readonly_session() as db_sess:
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .options(selectinload(SessionRow.kernels))
                 .where(SessionRow.id == session_id)
             )

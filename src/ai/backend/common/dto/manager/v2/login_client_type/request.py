@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from typing import Self
+from uuid import UUID
 
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
-from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter
-from ai.backend.common.dto.manager.v2.common import String64
+from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
+from ai.backend.common.dto.manager.v2.common import NonEmptyList, String64
 from ai.backend.common.dto.manager.v2.login_client_type.types import (
     LoginClientTypeOrderField,
     OrderDirection,
@@ -20,6 +21,9 @@ __all__ = (
     "CreateLoginClientTypeInput",
     "LoginClientTypeFilter",
     "LoginClientTypeOrder",
+    "PartialBulkPurgeLoginClientTypesInput",
+    "PartialBulkUpdateLoginClientTypeItemInput",
+    "PartialBulkUpdateLoginClientTypesInput",
     "UpdateLoginClientTypeInput",
 )
 
@@ -44,14 +48,37 @@ class UpdateLoginClientTypeInput(BaseRequestModel):
     Every field defaults to UNSET (no change). ``description`` accepts ``null`` to clear.
     """
 
-    name: String64 | None | Unset = Field(
+    name: String64 | Unset | None = Field(
         default=UNSET,
         description="Updated name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
+
+
+class PartialBulkUpdateLoginClientTypeItemInput(BaseRequestModel):
+    """One login client type of a partial bulk update and the fields to update on it."""
+
+    id: UUID = Field(description="ID of the login client type to update.")
+    input: UpdateLoginClientTypeInput = Field(
+        description="Fields to update on the login client type."
+    )
+
+
+class PartialBulkUpdateLoginClientTypesInput(BaseRequestModel):
+    """Input for updating several login client types, each answered for separately."""
+
+    items: NonEmptyList[PartialBulkUpdateLoginClientTypeItemInput] = Field(
+        description="The login client types to update, each with its fields."
+    )
+
+
+class PartialBulkPurgeLoginClientTypesInput(BaseRequestModel):
+    """Input for purging several login client types, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the login client types to purge.")
 
 
 class LoginClientTypeFilter(BaseRequestModel):
@@ -64,6 +91,10 @@ class LoginClientTypeFilter(BaseRequestModel):
     )
     modified_at: DateTimeFilter | None = Field(
         default=None, description="Filter by last modification datetime."
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by login client type ID.",
     )
     AND: list[Self] | None = None
     OR: list[Self] | None = None

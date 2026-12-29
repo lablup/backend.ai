@@ -3,16 +3,14 @@ pants_version = "2.32.0"
 pythonpath = ["%(buildroot)s/tools/pants-plugins"]
 backend_packages = [
     "pants.backend.python",
-    "pants.backend.python.typecheck.mypy",
     "pants.backend.shell",
     "pants.backend.experimental.python",
-    "pants.backend.experimental.python.lint.ruff.check",
-    "pants.backend.experimental.python.lint.ruff.format",
     "pants.backend.experimental.visibility",
     "pants.backend.plugin_development",
     "setupgen",
     "platform_resources",
     "accelerator_wheels",
+    "ty_check",
 ]
 pants_ignore = [
     ".*/",
@@ -21,6 +19,7 @@ pants_ignore = [
     "__pycache__",
     "*~",  # vim swap/backup files
     "/scripts/",
+    "/get-pants.sh",  # run by init-pants before Pants starts
     "/plugins/",
     "/docs/",  # TODO: docs build config
     "/proposals/",
@@ -49,6 +48,7 @@ root_patterns = [
     "/tests/scenario",
     "/stubs",
     "/tools/pants-plugins",
+    "/tools/flake8-plugins",
 ]
 
 [subprocess-environment]
@@ -70,26 +70,22 @@ timeout_default = 180
 # per batch. CI shards hold 10-31 files on 4 cores; 5 keeps every shard at 2+ batches.
 batch_size = 5
 
-[lint]
-# Batch more files per linter invocation to reduce ruff process startup overhead.
-# Default is 128; raising it cuts the number of spawned ruff processes ~8x.
-batch_size = 1024
-
 [python]
 enable_resolves = true
-# When changing this main Python version:
+# When changing this main Python version (full steps: BUILDING.md, "Changing the Python version"):
 # * Update and commit:
 #   - Regenerate lockfiles
-#   - pyproject.toml: [tool.mypy].python_executable
+#   - pyproject.toml: [tool.ty.environment].python, [tool.pyright].venv
 # * Let other developers do:
-#   - Run `pants export` again
+#   - Update [python-bootstrap].search_path in .pants.rc and run `pants export` again
 #   - Update their local IDE/editor's interpreter path configurations
-interpreter_constraints = ["CPython==3.13.7"]
+interpreter_constraints = ["CPython==3.13.18"]
 resolver = "uv"
+pip_version = "26.2.2"
 tailor_pex_binary_targets = false
 
 [python-bootstrap]
-search_path = ["<PYENV>"]
+search_path = ["<PATH>"]
 
 [python-infer]
 use_rust_parser = true
@@ -104,59 +100,57 @@ unowned_dependency_behavior = "error"
 python-default = "python.lock"
 python-kernel = "python-kernel.lock"
 pants-plugins = "tools/pants-plugins.lock"
-black = "tools/black.lock"
-pytest = "tools/pytest.lock"
 coverage-py = "tools/coverage-py.lock"
-mypy = "tools/mypy.lock"
 towncrier = "tools/towncrier.lock"
 setuptools = "tools/setuptools.lock"
-
-[export]
-bin = [
-    "ruff",
-]
 
 # [setup-py-generation]
 # first_party_depenency_version_scheme = "exact"
 
 [pex-cli]
 # Pin the PEX version to get benefits from a-scie/lift#116.
-version = "v2.95.1"
+version = "v2.104.1"
 known_versions = [
-    "v2.95.1|macos_arm64|2cc018cf1a112ae7f94e78456f90da2d15c1a3c1327da4c73c98701ab1f8f732|5124990",
-    "v2.95.1|macos_x86_64|2cc018cf1a112ae7f94e78456f90da2d15c1a3c1327da4c73c98701ab1f8f732|5124990",
-    "v2.95.1|linux_arm64|2cc018cf1a112ae7f94e78456f90da2d15c1a3c1327da4c73c98701ab1f8f732|5124990",
-    "v2.95.1|linux_x86_64|2cc018cf1a112ae7f94e78456f90da2d15c1a3c1327da4c73c98701ab1f8f732|5124990",
+    "v2.104.1|macos_arm64|09b82471a777606cc1b74af13c3a4c8d09982dfb2d448d5dd0ce5d408ea1035b|5408285",
+    "v2.104.1|macos_x86_64|09b82471a777606cc1b74af13c3a4c8d09982dfb2d448d5dd0ce5d408ea1035b|5408285",
+    "v2.104.1|linux_arm64|09b82471a777606cc1b74af13c3a4c8d09982dfb2d448d5dd0ce5d408ea1035b|5408285",
+    "v2.104.1|linux_x86_64|09b82471a777606cc1b74af13c3a4c8d09982dfb2d448d5dd0ce5d408ea1035b|5408285",
 ]
 # When trying a new pex version, you could find out the hash and size-in-bytes as follows:
 # $ curl -s -L https://github.com/pantsbuild/pex/releases/download/v2.28.1/pex | tee >(wc -c) >(shasum -a 256) >/dev/null
 # As of PEX v2.18, the GitHub release descriptions include the checksum and size for reference.
 
-[black]
-install_from_resolve = "black"
-
-[ruff]
-version = "0.14.0"
-# take tar.gz files and their checksums from the GitHub release (darwin and linux-musl)
+[uv]
+version = "0.13.4"
 known_versions = [
-    "0.14.0|macos_arm64|0b7c193d5c45eda02226720eb75239fabeca995d5a0eb3830fd2973caa3030ec|12364514",
-    "0.14.0|macos_x86_64|880ae046b435eb306cd557a7481eed6da463b85f283ba1f2c1e2ad7c139ed6c5|13149751",
-    "0.14.0|linux_arm64|34a25398f03e7d32a4ec406c5c841c6e183fa0a96fbdd40b7e7eec1f177b360e|12465179",
-    "0.14.0|linux_x86_64|ed6d1b8407a1d228dc332fb19057e86e04a6cd3c2beacdb324ad6ff2a3f9071b|13647531",
+    "0.13.4|macos_arm64|e0b1d4743ce64c55d9f0f4a444afa6b81125680070ee04e853fcd0f6c1ebf8f1|14326193",
+    "0.13.4|macos_x86_64|7be2dcd316122f4b3e5a0a7889f6248266c14425374e105ff7dc9779184603a6|17217446",
+    "0.13.4|linux_arm64|253a17cadcb659ae77a0fe3b9a2f1c14297528d480c421899e61e64d64f24e8f|17045416",
+    "0.13.4|linux_x86_64|28d4385f9f9d1d1c7654d85b3855e0e2615b2f6cc13136a2edff858bbdc16ff1|18450841",
 ]
 
+[update-build-files]
+# ruff formats BUILD files (pyproject.toml).
+fmt = false
+
 [pytest]
-install_from_resolve = "pytest"
+install_from_resolve = "python-default"
+requirements = [
+    "pytest",
+    "pytest-aiohttp",
+    "pytest-asyncio",
+    "pytest-cov",
+    "pytest-custom_exit_code",
+    "pytest-dependency",
+    "pytest-mock",
+    "pytest-timeout",
+]
 args = ["-v", "--suppress-no-test-exit-code"]
 execution_slot_var = "BACKEND_TEST_EXEC_SLOT"
 
 [coverage-py]
 install_from_resolve = "coverage-py"
 report = ["xml", "console"]
-
-[mypy]
-install_from_resolve = "mypy"
-config = "pyproject.toml"
 
 [setuptools]
 install_from_resolve = "setuptools"

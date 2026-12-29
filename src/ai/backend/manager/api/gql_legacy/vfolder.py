@@ -27,7 +27,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from ai.backend.common.config import ModelDefinition, ModelMetadata
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.user import UserEntityType
-from ai.backend.common.data.entity.vfolder import VFolderEntityType
+from ai.backend.common.data.entity.vfolder import VFolderEntityType, VFolderUUID
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.exception import ModelDefinitionValidationError, VFolderNotFound
 from ai.backend.common.types import (
@@ -37,11 +37,14 @@ from ai.backend.common.types import (
     VFolderMountPolicy,
     VFolderUsageMode,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.api.gql.base import resolve_entity_id
 from ai.backend.manager.data.entity_share.types import EntityShareStatus
 from ai.backend.manager.data.permission.permission_defs import (
     VFolderPermission as VFolderRBACPermission,
 )
+from ai.backend.manager.data.vfolder.types import VFolderOperationStatus, VFolderOwnershipType
+from ai.backend.manager.defs import is_unmanaged
 from ai.backend.manager.errors.storage import (
     ModelCardParseError,
     QuotaScopeNotFoundError,
@@ -49,28 +52,29 @@ from ai.backend.manager.errors.storage import (
     VFolderOperationFailed,
 )
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.minilang import FieldSpecItem, OrderSpecItem
+from ai.backend.manager.models.minilang.field_spec import FieldSpecItem, OrderSpecItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
-from ai.backend.manager.models.project import ProjectRow, ProjectType
-from ai.backend.manager.models.rbac import (
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.rbac.base import (
     ScopeType,
     SystemScope,
 )
 from ai.backend.manager.models.rbac.context import ClientContext
-from ai.backend.manager.models.user import UserRow
-from ai.backend.manager.models.vfolder import (
-    DEAD_VFOLDER_STATUSES,
-    VFolderOperationStatus,
-    VFolderOwnershipType,
+from ai.backend.manager.models.user.row import UserRow
+from ai.backend.manager.models.vfolder.row import (
     VFolderRow,
-    ensure_quota_scope_accessible_by_user,
+    VFolderUserMountPolicyRow,
     get_permission_ctx,
-    is_unmanaged,
     vfolders,
 )
-from ai.backend.manager.models.vfolder.row import VFolderUserMountPolicyRow
 from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_query
+from ai.backend.manager.repositories.vfolder.quota_scope import (
+    ensure_quota_scope_accessible_by_user,
+)
+from ai.backend.manager.services.vfolder.actions.bulk_load_mount_levels import (
+    BulkLoadVFolderMountLevelsAction,
+)
 
 # Re-export for backward compatibility
 __all__ = (
@@ -105,7 +109,7 @@ from .gql_relay import AsyncNode, Connection, ConnectionResolverResult
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _lent_to_users() -> sa.sql.ColumnElement[bool]:
@@ -123,7 +127,7 @@ def _legacy_permission(policy: VFolderMountPolicy) -> str | None:
     return None if policy == VFolderMountPolicy.NONE else policy.value
 
 
-class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class VFolderPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in VFolderRBACPermission]}."
 
@@ -145,7 +149,7 @@ class VFolderPermissionValueField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.03.4"
@@ -243,6 +247,34 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
         except ParserError:
             return cast(datetime, self.created_at)
 
+    async def resolve_permission(self, info: graphene.ResolveInfo) -> str | None:
+        if self.row_id is None:
+            return None
+        graph_ctx: GraphQueryContext = info.context
+        loader = graph_ctx.dataloader_manager.get_loader_by_func(
+            graph_ctx, VirtualFolderNode.batch_load_mount_levels
+        )
+        level: str | None = await loader.load(self.row_id)
+        return level
+
+    @classmethod
+    async def batch_load_mount_levels(
+        cls,
+        graph_ctx: GraphQueryContext,
+        vfolder_ids: Sequence[uuid.UUID],
+    ) -> list[str | None]:
+        """The mount level the caller gets on each folder, null where they get none."""
+        result = await graph_ctx.processors.vfolder.bulk_load_mount_levels.run(
+            BulkLoadVFolderMountLevelsAction(
+                vfolder_ids=[VFolderUUID(vfolder_id) for vfolder_id in vfolder_ids]
+            )
+        )
+        levels = result.values()
+        return [
+            _legacy_permission(levels.get(VFolderUUID(vfolder_id), VFolderMountPolicy.NONE))
+            for vfolder_id in vfolder_ids
+        ]
+
     @classmethod
     def from_row(
         cls,
@@ -264,7 +296,6 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
             creator=row.creator,
             unmanaged_path=row.unmanaged_path or None,
             usage_mode=row.usage_mode,
-            permission=_legacy_permission(row.default_mount_permission),
             ownership_type=row.ownership_type,
             max_files=row.max_files,
             max_size=row.max_size,  # in B
@@ -284,7 +315,8 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
         folder_ids: Sequence[uuid.UUID],
     ) -> Sequence[Sequence[Self]]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(folder_ids))
             .options(
                 joinedload(VFolderRow.user_row),
@@ -305,7 +337,6 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
         permission: VFolderRBACPermission = VFolderRBACPermission.READ_ATTRIBUTE,
     ) -> Self | None:
         graph_ctx: GraphQueryContext = info.context
-        _, vfolder_row_id = AsyncNode.resolve_global_id(info, id)
         query = sa.select(VFolderRow).options(
             joinedload(VFolderRow.user_row),
             joinedload(VFolderRow.group_row),
@@ -321,7 +352,8 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
             cond = permission_ctx.query_condition
             if cond is None:
                 return None
-            query = query.where(sa.and_(cond, VFolderRow.id == uuid.UUID(vfolder_row_id)))
+            vfolder_id = resolve_entity_id(id, VFolderUUID)
+            query = query.where(sa.and_(cond, VFolderRow.id == vfolder_id))
             async with graph_ctx.db.begin_readonly_session(db_conn) as db_session:
                 vfolder_row = await db_session.scalar(query)
         if vfolder_row is None:
@@ -468,13 +500,13 @@ class VirtualFolderNode(graphene.ObjectType):  # type: ignore[misc]
 
 
 class VirtualFolderConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = VirtualFolderNode
         description = "Added in 24.03.4"
 
 
 @graphene_federation.key("id")
-class ModelCard(graphene.ObjectType):  # type: ignore[misc]
+class ModelCard(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -619,11 +651,10 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
         try:
             return await cls.parse_row(graph_ctx, vfolder_row)
         except Exception as e:
-            log.exception(
-                "Failed to parse model card from vfolder (id: {}, error: {})",
-                vfolder_row.id,
-                repr(e),
-            )
+            if isinstance(e, (ModelCardParseError, UnicodeDecodeError)):
+                log.trace("model card parse failed: {}", e, vfolder_id=vfolder_row.id)
+            else:
+                log.warning("model card load failed", exc_info=e, vfolder_id=vfolder_row.id)
             if (
                 graph_ctx.user["role"] in (UserRole.SUPERADMIN, UserRole.ADMIN)
                 or vfolder_row.creator == graph_ctx.user["email"]
@@ -721,23 +752,41 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
 
     @classmethod
     async def get_node(cls, info: graphene.ResolveInfo, id: str) -> Self | None:
+        """The model card of the vfolder, ``None`` when the requester may not read it."""
         graph_ctx: GraphQueryContext = info.context
 
-        _, vfolder_row_id = AsyncNode.resolve_global_id(info, id)
+        vfolder_id = resolve_entity_id(id, VFolderUUID)
+        visible = cls._visible_condition(graph_ctx.user["domain_name"])
+        query = (
+            sa
+            .select(VFolderRow)
+            .where(visible & (VFolderRow.id == vfolder_id))
+            .options(selectinload(VFolderRow.user_row), selectinload(VFolderRow.group_row))
+        )
         async with graph_ctx.db.begin_readonly_session() as db_session:
-            vfolder_row = await VFolderRow.get(
-                db_session, uuid.UUID(vfolder_row_id), load_user=True, load_group=True
-            )
+            vfolder_row = await db_session.scalar(query)
+            if vfolder_row is None:
+                return None
             if vfolder_row.usage_mode != VFolderUsageMode.MODEL:
                 raise ValueError(
                     f"The vfolder is not model. expect: {VFolderUsageMode.MODEL.value}, got:"
-                    f" {vfolder_row.usage_mode.value}. (id: {vfolder_row_id})"
+                    f" {vfolder_row.usage_mode.value}. (id: {vfolder_id})"
                 )
-            if vfolder_row.status in DEAD_VFOLDER_STATUSES:
+            if vfolder_row.status in VFolderOperationStatus.dead():
                 raise ValueError(
-                    f"The vfolder is deleted. (id: {vfolder_row_id}, status: {vfolder_row.status})"
+                    f"The vfolder is deleted. (id: {vfolder_id}, status: {vfolder_row.status})"
                 )
         return await cls.from_row(graph_ctx, vfolder_row)
+
+    @staticmethod
+    def _visible_condition(domain_name: str) -> sa.ColumnElement[bool]:
+        """The vfolders of the model store projects in the requester's domain."""
+        return VFolderRow.group.in_(
+            sa.select(ProjectRow.id).where(
+                (ProjectRow.type == ProjectType.MODEL_STORE)
+                & (ProjectRow.domain_name == domain_name)
+            )
+        )
 
     @classmethod
     async def get_connection(
@@ -782,21 +831,9 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
             last=last,
         )
         async with graph_ctx.db.begin_readonly_session() as db_session:
-            model_store_project_gids = (
-                (
-                    await db_session.execute(
-                        sa.select(ProjectRow.id).where(
-                            (ProjectRow.type == ProjectType.MODEL_STORE)
-                            & (ProjectRow.domain_name == graph_ctx.user["domain_name"])
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            additional_cond = (VFolderRow.status.not_in(DEAD_VFOLDER_STATUSES)) & (
-                VFolderRow.group.in_(model_store_project_gids)
-            )
+            additional_cond = (
+                VFolderRow.status.not_in(VFolderOperationStatus.dead())
+            ) & cls._visible_condition(graph_ctx.user["domain_name"])
             query = query.where(additional_cond)
             cnt_query = cnt_query.where(additional_cond)
             query = query.options(
@@ -815,7 +852,7 @@ class ModelCard(graphene.ObjectType):  # type: ignore[misc]
 
 
 class ModelCardConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ModelCard
         description = "Added in 24.03.4"
 
@@ -823,7 +860,7 @@ class ModelCardConnection(Connection):
 # Legacy GraphQL classes (moved from models.vfolder.row)
 
 
-class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolder(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -870,7 +907,6 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
                     domain_name=row.domain_name,
                     unmanaged_path=row.unmanaged_path or None,
                     usage_mode=row.usage_mode,
-                    permission=_legacy_permission(row.default_mount_permission),
                     ownership_type=row.ownership_type,
                     max_files=row.max_files,
                     max_size=row.max_size,  # in MiB
@@ -894,7 +930,6 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
                     domain_name=row.domain_name,
                     unmanaged_path=row.unmanaged_path or None,
                     usage_mode=row.usage_mode,
-                    permission=_legacy_permission(row.default_mount_permission),
                     ownership_type=row.ownership_type,
                     max_files=row.max_files,
                     max_size=row.max_size,  # in MiB
@@ -921,7 +956,6 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             creator=row.creator,
             unmanaged_path=row.unmanaged_path or None,
             usage_mode=row.usage_mode,
-            permission=_legacy_permission(row.default_mount_permission),
             ownership_type=row.ownership_type,
             max_files=row.max_files,
             max_size=row.max_size,
@@ -931,6 +965,14 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             status=row.status,
             cur_size=row.cur_size,
         )
+
+    async def resolve_permission(self, info: graphene.ResolveInfo) -> str | None:
+        graph_ctx: GraphQueryContext = info.context
+        loader = graph_ctx.dataloader_manager.get_loader_by_func(
+            graph_ctx, VirtualFolderNode.batch_load_mount_levels
+        )
+        level: str | None = await loader.load(self.id)
+        return level
 
     async def resolve_num_files(self, info: graphene.ResolveInfo) -> int:
         # TODO: measure on-the-fly
@@ -1004,8 +1046,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         user_id: uuid.UUID | None = None,
         filter: str | None = None,
     ) -> int:
-        from ai.backend.manager.models.project import groups
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.project.row import groups
+        from ai.backend.manager.models.user.row import users
 
         j = vfolders.join(users, vfolders.c.user == users.c.uuid, isouter=True).join(
             groups, vfolders.c.group == groups.c.id, isouter=True
@@ -1037,14 +1079,15 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
         order: str | None = None,
     ) -> Sequence[VirtualFolder]:
-        from ai.backend.manager.models.project import groups
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.project.row import groups
+        from ai.backend.manager.models.user.row import users
 
         j = vfolders.join(users, vfolders.c.user == users.c.uuid, isouter=True).join(
             groups, vfolders.c.group == groups.c.id, isouter=True
         )
         query = (
-            sa.select(vfolders, users.c.email, groups.c.name.label("groups_name"))
+            sa
+            .select(vfolders, users.c.email, groups.c.name.label("groups_name"))
             .select_from(j)
             .limit(limit)
             .offset(offset)
@@ -1082,7 +1125,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
     ) -> Sequence[VirtualFolder | None]:
         query = (
-            sa.select(VFolderRow)
+            sa
+            .select(VFolderRow)
             .where(VFolderRow.id.in_(ids))
             .options(joinedload(VFolderRow.user_row), joinedload(VFolderRow.group_row))
             .order_by(sa.desc(VFolderRow.created_at))
@@ -1115,12 +1159,13 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
     ) -> Sequence[Sequence[VirtualFolder]]:
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.user.row import users
 
         # TODO: num_attached count group-by
         j = sa.join(vfolders, users, vfolders.c.user == users.c.uuid)
         query = (
-            sa.select(vfolders)
+            sa
+            .select(vfolders)
             .select_from(j)
             .where(vfolders.c.user.in_(user_uuids))
             .order_by(sa.desc(vfolders.c.created_at))
@@ -1149,7 +1194,7 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         user_id: uuid.UUID | None = None,
         filter: str | None = None,
     ) -> int:
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.user.row import users
 
         shares = EntityShareRow.__table__
         j = vfolders.join(
@@ -1160,7 +1205,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1189,7 +1235,7 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
         order: str | None = None,
     ) -> list[VirtualFolder]:
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.user.row import users
 
         shares = EntityShareRow.__table__
         j = vfolders.join(
@@ -1200,7 +1246,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             shares.c.recipient_entity_id == users.c.uuid,
         )
         query = (
-            sa.select(vfolders, users.c.email)
+            sa
+            .select(vfolders, users.c.email)
             .select_from(j)
             .where(
                 (shares.c.recipient_entity_id == user_id)
@@ -1236,7 +1283,7 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         user_id: uuid.UUID | None = None,
         filter: str | None = None,
     ) -> int:
-        from ai.backend.manager.models.project import groups
+        from ai.backend.manager.models.project.row import groups
 
         membership_query = user_scope_membership_query(ProjectEntityType(), user_id)
 
@@ -1247,7 +1294,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         group_ids = [g.scope_id for g in grps]
         j = sa.join(vfolders, groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(j)
             .where(
                 (vfolders.c.ownership_type == VFolderOwnershipType.GROUP)
@@ -1277,7 +1325,7 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         filter: str | None = None,
         order: str | None = None,
     ) -> list[VirtualFolder]:
-        from ai.backend.manager.models.project import groups
+        from ai.backend.manager.models.project.row import groups
 
         membership_query = user_scope_membership_query(ProjectEntityType(), user_id)
         async with graph_ctx.db.begin_readonly() as conn:
@@ -1286,7 +1334,8 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
         group_ids = [g.scope_id for g in grps]
         j = vfolders.join(groups, vfolders.c.group == groups.c.id)
         query = (
-            sa.select(
+            sa
+            .select(
                 vfolders,
                 groups.c.name.label("groups_name"),
             )
@@ -1316,14 +1365,14 @@ class VirtualFolder(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class VirtualFolderList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolder, required=True)
 
 
-class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionGQL(graphene.ObjectType):
     """Legacy VirtualFolderPermission GraphQL type (renamed to avoid conflict with VFolderPermission enum)."""
 
     class Meta:
@@ -1371,14 +1420,13 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
     @classmethod
     def _shared_join(cls) -> sa.sql.Join:
         """Folders lent to a person, with the level each is set to get."""
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.user.row import users
 
         shares = EntityShareRow.__table__
         policies = VFolderUserMountPolicyRow.__table__
         return (
-            shares.join(
-                vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users())
-            )
+            shares
+            .join(vfolders, sa.and_(vfolders.c.id == shares.c.target_entity_id, _lent_to_users()))
             .join(users, users.c.uuid == shares.c.recipient_entity_id)
             .outerjoin(
                 policies,
@@ -1391,7 +1439,7 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
 
     @classmethod
     def _shared_select(cls) -> sa.sql.Select[Any]:
-        from ai.backend.manager.models.user import users
+        from ai.backend.manager.models.user.row import users
 
         shares = EntityShareRow.__table__
         policies = VFolderUserMountPolicyRow.__table__
@@ -1457,20 +1505,20 @@ class VirtualFolderPermissionGQL(graphene.ObjectType):  # type: ignore[misc]
 VirtualFolderPermission = VirtualFolderPermissionGQL
 
 
-class VirtualFolderPermissionList(graphene.ObjectType):  # type: ignore[misc]
+class VirtualFolderPermissionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(VirtualFolderPermissionGQL, required=True)
 
 
-class QuotaDetails(graphene.ObjectType):  # type: ignore[misc]
+class QuotaDetails(graphene.ObjectType):
     usage_bytes = BigInt(required=False)
     usage_count = BigInt(required=False)
     hard_limit_bytes = BigInt(required=False)
 
 
-class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
+class QuotaScope(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1478,13 +1526,6 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
     quota_scope_id = graphene.String(required=True)
     storage_host_name = graphene.String(required=True)
     details = graphene.NonNull(QuotaDetails)
-
-    @classmethod
-    def from_vfolder_row(cls, ctx: GraphQueryContext, row: VFolderRow) -> QuotaScope:
-        return QuotaScope(
-            quota_scope_id=str(row.quota_scope_id),
-            storage_host_name=row.host,
-        )
 
     def resolve_id(self, info: graphene.ResolveInfo) -> str:
         return f"QuotaScope:{self.storage_host_name}/{self.quota_scope_id}"
@@ -1512,7 +1553,8 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
                 await ensure_quota_scope_accessible_by_user(sess, qsid, graph_ctx.user)
                 if qsid.scope_type == QuotaScopeType.USER:
                     user_query = (
-                        sa.select(UserRow)
+                        sa
+                        .select(UserRow)
                         .where(UserRow.uuid == qsid.scope_id)
                         .options(selectinload(UserRow.resource_policy_row))
                     )
@@ -1526,7 +1568,8 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
                     )
                 else:
                     group_query = (
-                        sa.select(ProjectRow)
+                        sa
+                        .select(ProjectRow)
                         .where(ProjectRow.id == qsid.scope_id)
                         .options(selectinload(ProjectRow.resource_policy_row))
                     )
@@ -1546,11 +1589,11 @@ class QuotaScope(graphene.ObjectType):  # type: ignore[misc]
             )
 
 
-class QuotaScopeInput(graphene.InputObjectType):  # type: ignore[misc]
+class QuotaScopeInput(graphene.InputObjectType):
     hard_limit_bytes = BigInt(required=False)
 
 
-class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class SetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
@@ -1600,7 +1643,7 @@ class SetQuotaScope(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class UnsetQuotaScope(graphene.Mutation):  # type: ignore[misc]
+class UnsetQuotaScope(graphene.Mutation):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,

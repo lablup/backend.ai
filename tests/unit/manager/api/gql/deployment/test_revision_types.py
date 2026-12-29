@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, MagicMock
+
 from ai.backend.common.config import ModelDefinitionDraft
 from ai.backend.manager.api.gql.deployment.types.revision import (
     ModelConfigInputGQL,
     ModelDefinitionInputGQL,
     ModelHealthCheckInputGQL,
+    ModelRevision,
     ModelServiceConfigInputGQL,
 )
 
@@ -45,7 +48,7 @@ class TestModelDefinitionInputGQL:
                         health_check=ModelHealthCheckInputGQL(
                             enable=True,
                             interval=1.0,
-                            path="1",
+                            path="/1",
                             max_retries=1,
                             max_wait_time=1.0,
                             expected_status_code=101,
@@ -69,5 +72,24 @@ class TestModelDefinitionInputGQL:
         assert service.port == 8000
         assert service.start_command == "/models/start.sh"
         assert service.health_check is not None
-        assert service.health_check.path == "1"
+        assert service.health_check.path == "/1"
         assert service.health_check.expected_status_code == 101
+
+
+class TestModelRevisionImageRemoved:
+    @staticmethod
+    def _revision_without_image() -> ModelRevision:
+        revision = object.__new__(ModelRevision)
+        revision.image_id = None
+        return revision
+
+    async def test_image_is_null_when_image_id_is_null(self) -> None:
+        revision = self._revision_without_image()
+        assert await ModelRevision.image(revision, MagicMock()) is None
+
+    async def test_image_v2_is_null_when_image_id_is_null(self) -> None:
+        revision = self._revision_without_image()
+        info = MagicMock()
+        info.context.data_loaders.image_loader.load = AsyncMock()
+        assert await ModelRevision.image_v2(revision, info) is None
+        info.context.data_loaders.image_loader.load.assert_not_called()

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
 
 from ai.backend.common.dependencies import NonMonitorableDependencyProvider
 from ai.backend.manager.agent_cache import AgentRPCCache
-from ai.backend.manager.clients.agent import AgentClientPool, AgentPoolSpec
+from ai.backend.manager.clients.agent.pool import AgentClientPool
+from ai.backend.manager.clients.agent.types import AgentPoolSpec
 
 
 @dataclass
@@ -29,7 +30,7 @@ class AgentClientPoolDependency(
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentClientPoolInput) -> AsyncIterator[AgentClientPool]:
+    async def provide(self, setup_input: AgentClientPoolInput) -> AsyncGenerator[AgentClientPool]:
         """Initialize and provide an agent client pool.
 
         Args:

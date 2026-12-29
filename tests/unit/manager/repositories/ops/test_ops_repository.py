@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, override
 
@@ -43,21 +44,20 @@ from ai.backend.manager.data.role_preset.types import RolePresetData
 from ai.backend.manager.errors.base.entity import EntityNotFoundError
 from ai.backend.manager.errors.repository import AmbiguousEntityKeyError, EmptyOperationScopeError
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_preset.purgers import RolePresetPurger
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
 from ai.backend.manager.models.rbac_models.role_preset.searchable_fields import (
     RolePresetSearchableFields,
 )
 from ai.backend.manager.models.rbac_models.role_preset.updaters import (
-    RolePresetSoftDeleteUpdater,
     RolePresetUpdater,
 )
-from ai.backend.manager.models.resource_policy import UserResourcePolicyRow
+from ai.backend.manager.models.resource_policy.row import UserResourcePolicyRow
 from ai.backend.manager.models.scopes import ExistenceCheck, OperationScope, ScopeTarget
 from ai.backend.manager.models.specs.creator import GlobalEntityCreator
 from ai.backend.manager.models.specs.lookup import BulkDataLookup, DataLookup
@@ -70,10 +70,11 @@ from ai.backend.manager.models.specs.querier import (
 )
 from ai.backend.manager.models.specs.search.usage import UsedBy
 from ai.backend.manager.models.specs.searcher import ScopedSearcher, Searcher
+from ai.backend.manager.models.specs.soft_delete import RestoreUpdater, SoftDeleteUpdater
 from ai.backend.manager.models.specs.types import ConflictCheck, IntegrityErrorCheck
 from ai.backend.manager.models.specs.updater import DataBatchUpdater
 from ai.backend.manager.models.specs.upserter import GlobalEntityUpserter
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -86,6 +87,8 @@ from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingR
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.repository import OpsRepository
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
+from ai.backend.manager.repositories.ops.v2.read import V2ReadOps
+from ai.backend.manager.repositories.ops.v2.write import V2WriteOps
 from ai.backend.manager.services.ops.service import SearchService
 from ai.backend.manager.types import OptionalState
 from ai.backend.testutils.db import with_tables
@@ -147,7 +150,7 @@ class _PresetUpserter(GlobalEntityUpserter[RolePresetRow, RolePresetData]):
             "name": self.name,
             "scope_type": DomainEntityType(),
             "auto_assign": False,
-            "deleted": False,
+            "deleted_at": None,
         }
 
     @override
@@ -273,7 +276,7 @@ class _PresetBatchUpdater(DataBatchUpdater[RolePresetRow, RolePresetData]):
 
     @override
     def build_values(self) -> dict[str, Any]:
-        return {"deleted": self.deleted}
+        return {"deleted_at": sa.func.now() if self.deleted else None}
 
     @override
     def conditions(self) -> list[QueryCondition]:
@@ -366,7 +369,7 @@ class _PresetSearcher(Searcher[RolePresetRow, _PresetView]):
 @pytest.fixture
 async def database(
     global_entity_ids: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(
         global_entity_ids,
         [
@@ -417,7 +420,7 @@ class TestCreate:
 
         assert isinstance(created, RolePresetData)
         assert created.name == "analysts"
-        assert created.deleted is False
+        assert created.deleted_at is None
 
     async def test_created_row_is_readable_back(
         self, repository: OpsRepository[RolePresetData], preset: RolePresetData
@@ -561,11 +564,41 @@ class TestUpdate:
     async def test_soft_delete_is_an_update(
         self, repository: OpsRepository[RolePresetData], preset: RolePresetData
     ) -> None:
-        # What ``DeleteService`` runs: the domain's own deleted-flag updater, because
-        # which column marks a row deleted is not something ops can know.
-        deleted = await repository.update(RolePresetSoftDeleteUpdater(preset_id=preset.id))
+        # What ``DeleteService`` runs: the shared soft delete updater.
+        deleted = await repository.update(
+            SoftDeleteUpdater(
+                target_row=RolePresetRow,
+                target_column=RolePresetRow.id,
+                target_id=preset.id,
+                converter=RolePresetSearchableFields.own,
+            )
+        )
 
-        assert deleted.deleted is True
+        assert deleted.deleted_at is not None
+
+    async def test_restore_clears_the_soft_delete(
+        self, repository: OpsRepository[RolePresetData], preset: RolePresetData
+    ) -> None:
+        await repository.update(
+            SoftDeleteUpdater(
+                target_row=RolePresetRow,
+                target_column=RolePresetRow.id,
+                target_id=preset.id,
+                converter=RolePresetSearchableFields.own,
+            )
+        )
+
+        restored = await repository.update(
+            RestoreUpdater(
+                target_row=RolePresetRow,
+                target_column=RolePresetRow.id,
+                target_id=preset.id,
+                converter=RolePresetSearchableFields.own,
+            )
+        )
+
+        assert restored.deleted_at is None
+        assert (await repository.get(_PresetQuerier(target=preset.id))).deleted_at is None
 
     async def test_missing_row_raises(self, repository: OpsRepository[RolePresetData]) -> None:
         with pytest.raises(EntityNotFoundError):
@@ -628,7 +661,7 @@ class TestBatchUpdate:
 
         # The two domain-scoped rows, not the project-scoped one.
         assert sorted(u.name for u in updated) == ["default", "other"]
-        assert all(u.deleted for u in updated)
+        assert all(u.deleted_at is not None for u in updated)
 
     async def test_no_match_returns_nothing(
         self, repository: OpsRepository[RolePresetData]
@@ -922,3 +955,90 @@ class TestFullStack:
         # What the run reached reaches the audit trail; how much of it is recorded is
         # the audit policy's call.
         assert result.entity_ids() == (preset.id,)
+
+
+# =============================================================================
+# Retry when a session cannot be opened.
+# =============================================================================
+
+
+class _ProviderTimingOutFirstOpen(V2DBOpsProvider):
+    sessions_opened: int
+
+    def __init__(self, db: ExtendedAsyncSAEngine) -> None:
+        super().__init__(db)
+        self.sessions_opened = 0
+
+    @override
+    @asynccontextmanager
+    async def read_ops(self) -> AsyncGenerator[V2ReadOps]:
+        self._count_and_time_out_first_open()
+        async with super().read_ops() as r:
+            yield r
+
+    @override
+    @asynccontextmanager
+    async def write_ops(self) -> AsyncGenerator[V2WriteOps]:
+        self._count_and_time_out_first_open()
+        async with super().write_ops() as w:
+            yield w
+
+    def _count_and_time_out_first_open(self) -> None:
+        self.sessions_opened += 1
+        if self.sessions_opened == 1:
+            raise TimeoutError
+
+
+@pytest.fixture
+def provider_timing_out_first_open(database: ExtendedAsyncSAEngine) -> _ProviderTimingOutFirstOpen:
+    return _ProviderTimingOutFirstOpen(database)
+
+
+@pytest.fixture
+def repository_timing_out_first_open(
+    provider_timing_out_first_open: _ProviderTimingOutFirstOpen,
+) -> OpsRepository[RolePresetData]:
+    return OpsRepository[RolePresetData](provider_timing_out_first_open)
+
+
+@pytest.fixture
+async def stored_preset_id(database: ExtendedAsyncSAEngine) -> RolePresetID:
+    async with database.begin_session() as sess:
+        row = RolePresetRow(name="stored", scope_type=DomainEntityType())
+        sess.add(row)
+        await sess.flush()
+        return row.id
+
+
+class TestRetryOnSessionOpenFailure:
+    async def test_read_is_retried(
+        self,
+        provider_timing_out_first_open: _ProviderTimingOutFirstOpen,
+        repository_timing_out_first_open: OpsRepository[RolePresetData],
+        stored_preset_id: RolePresetID,
+    ) -> None:
+        read_back = await repository_timing_out_first_open.get(
+            _PresetQuerier(target=stored_preset_id)
+        )
+
+        assert read_back.id == stored_preset_id
+        assert provider_timing_out_first_open.sessions_opened == 2
+
+    async def test_write_is_retried_and_written_once(
+        self,
+        database: ExtendedAsyncSAEngine,
+        provider_timing_out_first_open: _ProviderTimingOutFirstOpen,
+        repository_timing_out_first_open: OpsRepository[RolePresetData],
+    ) -> None:
+        created = await repository_timing_out_first_open.create_global_entity(
+            _PresetCreator(name="retried", scope_type=DomainEntityType())
+        )
+
+        async with database.begin_readonly_session() as sess:
+            ids = (
+                await sess.scalars(
+                    sa.select(RolePresetRow.id).where(RolePresetRow.name == "retried")
+                )
+            ).all()
+        assert ids == [created.id]
+        assert provider_timing_out_first_open.sessions_opened == 2

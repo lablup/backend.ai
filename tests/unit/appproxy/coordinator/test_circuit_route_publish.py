@@ -69,6 +69,7 @@ class TestUpdateCircuitRoutesBulk:
         assert traefik_etcd.delete_prefix.await_count == 0
         assert traefik_etcd.put_prefix.await_count == 0
 
+        assert traefik_etcd.atomic_replace_prefixes.await_args is not None
         replacements = traefik_etcd.atomic_replace_prefixes.await_args.args[0]
         expected_prefix = f"worker_worker-1/http/services/bai_service_{circuit.id}"
         assert set(replacements.keys()) == {expected_prefix}
@@ -90,6 +91,7 @@ class TestUpdateCircuitRoutesBulk:
             CircuitRouteUpdateItem(circuit=circuit, old_routes=[])
         ])
 
+        assert traefik_etcd.atomic_replace_prefixes.await_args is not None
         replacements = traefik_etcd.atomic_replace_prefixes.await_args.args[0]
         expected_prefix = f"worker_worker-1/http/services/bai_service_{circuit.id}"
         assert replacements == {expected_prefix: {}}
@@ -107,6 +109,7 @@ class TestUpdateCircuitRoutesBulk:
             CircuitRouteUpdateItem(circuit=c2, old_routes=[]),
         ])
 
+        assert traefik_etcd.atomic_replace_prefixes.await_args is not None
         replacements = traefik_etcd.atomic_replace_prefixes.await_args.args[0]
         assert set(replacements.keys()) == {
             f"worker_worker-1/http/services/bai_service_{c1.id}",
@@ -141,6 +144,7 @@ class TestInitializeTraefikCircuits:
 
         assert traefik_etcd.atomic_replace_prefixes.await_count == 1
         assert traefik_etcd.put_prefix.await_count == 0
+        assert traefik_etcd.atomic_replace_prefixes.await_args is not None
         replacements = traefik_etcd.atomic_replace_prefixes.await_args.args[0]
         assert set(replacements.keys()) == {
             f"worker_worker-1/http/routers/bai_router_{circuit.id}",

@@ -3,9 +3,9 @@ import logging
 from abc import ABC, abstractmethod
 from typing import TypeVar, override
 
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 TSpec = TypeVar("TSpec")
@@ -89,11 +89,11 @@ class ProvisionStage(Stage[TSpec, TResource]):
     It waits for the spec to be ready and then uses the provisioner to set up the resource.
     """
 
-    _provisioner: Provisioner  # type: ignore[type-arg]
+    _provisioner: Provisioner  # ty: ignore[missing-type-argument]
     _resource: TResource | None
     _setup_completed: asyncio.Event
 
-    def __init__(self, provisioner: Provisioner) -> None:  # type: ignore[type-arg]
+    def __init__(self, provisioner: Provisioner) -> None:  # ty: ignore[missing-type-argument]
         self._provisioner = provisioner
         self._resource = None
         self._setup_completed = asyncio.Event()
@@ -107,8 +107,8 @@ class ProvisionStage(Stage[TSpec, TResource]):
         try:
             resource = await self._provisioner.setup(spec)
             self._resource = resource
-        except Exception as e:
-            log.error("Failed to setup resource: %s", e)
+        except Exception:
+            log.exception("stage resource setup failed")
         finally:
             self._setup_completed.set()
 

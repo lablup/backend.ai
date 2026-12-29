@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio.engine import create_async_engine
 from ai.backend.client.v2.auth import HMACAuth
 from ai.backend.client.v2.config import ClientConfig
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.configs.etcd import EtcdConfig
 from ai.backend.common.configs.pyroscope import PyroscopeConfig
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
@@ -36,8 +37,10 @@ from ai.backend.logging import LocalLogger, LogLevel
 from ai.backend.logging.config import ConsoleConfig, LogDriver, LoggingConfig
 from ai.backend.logging.types import LogFormat
 from ai.backend.manager.api.rest.app import build_root_app
-from ai.backend.manager.api.rest.middleware import build_auth_middleware, build_exception_middleware
+from ai.backend.manager.api.rest.middleware.auth import build_auth_middleware
+from ai.backend.manager.api.rest.middleware.exception import build_exception_middleware
 from ai.backend.manager.api.rest.setup import setup_api
+from ai.backend.manager.api.rest.shutdown import ServerDrainNotifier
 from ai.backend.manager.cli.context import CLIContext
 from ai.backend.manager.cli.dbschema import oneshot as cli_schema_oneshot
 from ai.backend.manager.cli.etcd import delete as cli_etcd_delete
@@ -48,30 +51,37 @@ from ai.backend.manager.config.unified import (
     DebugConfig,
     ManagerConfig,
 )
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.dependencies.composer import DependencyInput, ManagerDependencyComposer
 from ai.backend.manager.models.base import pgsql_connect_opts
-from ai.backend.manager.models.domain import DomainRow, domains
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageAliasRow, ImageRow
-from ai.backend.manager.models.kernel import kernels
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.project import ProjectRow, association_groups_users
-from ai.backend.manager.models.resource_group import resource_groups, sgroups_for_domains
-from ai.backend.manager.models.resource_group.row import ResourceGroupOpts
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.domain.row import DomainRow, domains
+from ai.backend.manager.models.image.row import ImageAliasRow, ImageRow
+from ai.backend.manager.models.kernel.row import kernels
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.row import ProjectRow, association_groups_users
+from ai.backend.manager.models.resource_group.row import (
+    resource_groups,
+    sgroups_for_domains,
+)
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
     keypair_resource_policies,
 )
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.session_template import SessionTemplateRow
-from ai.backend.manager.models.user import users
-from ai.backend.manager.models.vfolder import vfolders
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.user.row import users
+from ai.backend.manager.models.vfolder.row import vfolders
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.server import webapp_plugin_ctx
-from ai.backend.testutils.bootstrap import POSTGRES_MAINTENANCE_DB, POSTGRES_PASSWORD, POSTGRES_USER
+from ai.backend.testutils.bootstrap import (
+    ETCD_PASSWORD,
+    ETCD_USER,
+    POSTGRES_MAINTENANCE_DB,
+    POSTGRES_PASSWORD,
+    POSTGRES_USER,
+)
 from ai.backend.testutils.pants import get_parallel_slot
 
 # Import testcontainer fixtures (etcd_container, redis_container, postgres_container)
@@ -216,6 +226,8 @@ def bootstrap_config(
         etcd=EtcdConfig.model_validate({
             "namespace": test_id,
             "addr": HostPortPairModel(host=etcd_addr.host, port=etcd_addr.port),
+            "user": ETCD_USER,
+            "password": ETCD_PASSWORD,
         }),
         db=DatabaseConfig.model_validate({
             "addr": postgres_addr,
@@ -265,10 +277,16 @@ def bootstrap_config(
 @pytest.fixture(scope="session")
 def bootstrap_config_path(
     bootstrap_config: BootstrapConfig,
+    redis_container: tuple[str, HostPortPairModel],
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Path:
     """Write the bootstrap config to a temp TOML file for ManagerDependencyComposer."""
     data = json.loads(bootstrap_config.model_dump_json(by_alias=True))
+    # The manager reads the Redis config only from the local config file, not from etcd.
+    redis_addr = redis_container[1]
+    data["redis"] = {"addr": f"{redis_addr.host}:{redis_addr.port}"}
+    # The signup scenarios need the manager's signup API on.
+    data["auth"] = {"enable-signup": True}
     config_dir = tmp_path_factory.mktemp("config")
     config_path = config_dir / "manager.toml"
     with open(config_path, "wb") as f:
@@ -285,13 +303,10 @@ def bootstrap_config_path(
 def etcd_fixture(
     test_id: str,
     bootstrap_config: BootstrapConfig,
-    redis_container: tuple[str, HostPortPairModel],
     vfolder_mount: Path,
     vfolder_fsprefix: Path,
     vfolder_host: str,
 ) -> Iterator[None]:
-    redis_addr = redis_container[1]
-
     cli_ctx = CLIContext(log_level=LogLevel.DEBUG)
     cli_ctx._bootstrap_config = bootstrap_config
     with tempfile.NamedTemporaryFile(mode="w", suffix=".etcd.json") as f:
@@ -313,9 +328,6 @@ def etcd_fixture(
             "nodes": {},
             "config": {
                 "docker": {},
-                "redis": {
-                    "addr": f"{redis_addr.host}:{redis_addr.port}",
-                },
                 "plugins": {
                     "cloudia": {
                         "base_url": "127.0.0.1:8090",
@@ -348,8 +360,9 @@ def database(
     request: pytest.FixtureRequest, bootstrap_config: BootstrapConfig, test_db: str
 ) -> None:
     db_url = (
-        yarl.URL(f"postgresql+asyncpg://{bootstrap_config.db.addr.host}/{POSTGRES_MAINTENANCE_DB}")
-        .with_port(bootstrap_config.db.addr.port)
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{POSTGRES_MAINTENANCE_DB}")
+        .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
     if bootstrap_config.db.password is not None:
@@ -453,8 +466,9 @@ async def db_engine(
 ) -> AsyncIterator[SAEngine]:
     """Provide a function-scoped SQLAlchemy async engine connected to the test database."""
     db_url = (
-        yarl.URL(f"postgresql+asyncpg://{bootstrap_config.db.addr.host}/{test_db}")
-        .with_port(bootstrap_config.db.addr.port)
+        yarl
+        .URL(f"postgresql+asyncpg://{bootstrap_config.db.addrs[0].host}/{test_db}")
+        .with_port(bootstrap_config.db.addrs[0].port)
         .with_user(bootstrap_config.db.user)
     )
     if bootstrap_config.db.password is not None:
@@ -646,7 +660,8 @@ async def admin_user_fixture(
                 domain_name=domain_fixture,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.SUPERADMIN,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture)
                 .scalar_subquery(),
             )
@@ -727,7 +742,8 @@ async def regular_user_fixture(
                 domain_name=domain_fixture,
                 resource_policy=resource_policy_fixture,
                 role=UserRole.USER,
-                domain_id=sa.select(DomainRow.id)
+                domain_id=sa
+                .select(DomainRow.id)
                 .where(DomainRow.name == domain_fixture)
                 .scalar_subquery(),
             )
@@ -830,7 +846,7 @@ async def server_factory(
         )
 
         # Build and mount the API module tree
-        setup_api(root_app, r, 0)
+        setup_api(root_app, r, 0, drain_notifier=ServerDrainNotifier())
 
         # Plugin webapps
         await init_stack.enter_async_context(webapp_plugin_ctx(root_app, dep_resources=r, pidx=0))

@@ -13,6 +13,7 @@ from pydantic import Field, NonNegativeInt, field_validator
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.clients.prometheus.defs import PROMETHEUS_DURATION_PATTERN
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
+from ai.backend.common.dto.manager.v2.common import NonEmptyList
 from ai.backend.common.tristate.unset import UNSET, Unset
 
 from .types import OrderDirection, QueryDefinitionOrderField
@@ -26,6 +27,9 @@ __all__ = (
     "CreateQueryDefinitionInput",
     "ModifyQueryDefinitionInput",
     "DeleteQueryDefinitionInput",
+    "PartialBulkUpdateQueryDefinitionItemInput",
+    "PartialBulkUpdateQueryDefinitionsInput",
+    "PartialBulkPurgeQueryDefinitionsInput",
     # Search
     "QueryDefinitionFilter",
     "QueryDefinitionOrder",
@@ -88,10 +92,10 @@ class ModifyQueryDefinitionOptionsInput(BaseRequestModel):
     Each field is optional — only provided fields are updated.
     """
 
-    filter_labels: list[str] | None | Unset = Field(
+    filter_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed filter label keys. Omit to leave unchanged."
     )
-    group_labels: list[str] | None | Unset = Field(
+    group_labels: list[str] | Unset | None = Field(
         default=UNSET, description="Allowed group-by label keys. Omit to leave unchanged."
     )
 
@@ -102,41 +106,41 @@ class ModifyQueryDefinitionInput(BaseRequestModel):
     Every field defaults to ``Unset``; only fields the caller sends are updated.
     """
 
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated human-readable name. Omit to leave unchanged."
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    rank: NonNegativeInt | None | Unset = Field(
+    rank: NonNegativeInt | Unset | None = Field(
         default=UNSET, description="Updated sort rank. Omit to leave unchanged."
     )
-    category_id: UUID | None | Unset = Field(
+    category_id: UUID | Unset | None = Field(
         default=UNSET,
         description="Updated category ID. Omit to leave unchanged; null clears.",
     )
-    metric_name: str | None | Unset = Field(
+    metric_name: str | Unset | None = Field(
         default=UNSET, description="Updated Prometheus metric name. Omit to leave unchanged."
     )
-    query_template: str | None | Unset = Field(
+    query_template: str | Unset | None = Field(
         default=UNSET,
         description=(
             "Updated PromQL template with placeholders (${{labels}}, ${{window}}, ${{group_by}}). "
             "Omit to leave unchanged."
         ),
     )
-    time_window: str | None | Unset = Field(
+    time_window: str | Unset | None = Field(
         default=UNSET,
         description="Updated default time window. Omit to leave unchanged; null clears.",
     )
-    options: ModifyQueryDefinitionOptionsInput | None | Unset = Field(
+    options: ModifyQueryDefinitionOptionsInput | Unset | None = Field(
         default=UNSET, description="Updated query definition options. Omit to leave unchanged."
     )
 
     @field_validator("name")
     @classmethod
-    def name_must_not_be_blank(cls, v: str | None | Unset) -> str | None | Unset:
+    def name_must_not_be_blank(cls, v: str | Unset | None) -> str | Unset | None:
         if not isinstance(v, str):
             return v
         stripped = v.strip()
@@ -158,11 +162,38 @@ class DeleteQueryDefinitionInput(BaseRequestModel):
     id: UUID = Field(description="Query definition ID to delete")
 
 
+class PartialBulkUpdateQueryDefinitionItemInput(BaseRequestModel):
+    """One query definition of a partial bulk update and the fields to update on it."""
+
+    id: UUID = Field(description="ID of the query definition to update.")
+    input: ModifyQueryDefinitionInput = Field(
+        description="Fields to update on the query definition."
+    )
+
+
+class PartialBulkUpdateQueryDefinitionsInput(BaseRequestModel):
+    """Input for updating several query definitions, each answered for separately."""
+
+    items: NonEmptyList[PartialBulkUpdateQueryDefinitionItemInput] = Field(
+        description="The query definitions to update, each with its fields."
+    )
+
+
+class PartialBulkPurgeQueryDefinitionsInput(BaseRequestModel):
+    """Input for purging several query definitions, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the query definitions to purge.")
+
+
 class QueryDefinitionFilter(BaseRequestModel):
     """Filter for prometheus query definition search."""
 
     name: StringFilter | None = Field(default=None, description="Filter by name")
     category_id: UUIDFilter | None = Field(default=None, description="Filter by category ID")
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by query definition ID",
+    )
     AND: list[QueryDefinitionFilter] | None = Field(
         default=None, description="AND logical combinator."
     )
@@ -216,12 +247,12 @@ class MetricLabelEntry(BaseRequestModel):
 class ExecuteQueryDefinitionOptionsInput(BaseRequestModel):
     """Execution options for a prometheus query definition."""
 
-    filter_labels: list[MetricLabelEntry] = Field(
-        default_factory=list,
+    filter_labels: list[MetricLabelEntry] | None = Field(
+        default=None,
         description="Filter labels as key-value pairs",
     )
-    group_labels: list[str] = Field(
-        default_factory=list,
+    group_labels: list[str] | None = Field(
+        default=None,
         description="Group-by labels",
     )
 

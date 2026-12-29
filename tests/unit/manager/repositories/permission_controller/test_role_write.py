@@ -15,20 +15,20 @@ from ai.backend.common.data.permission.types import RoleSource
 from ai.backend.manager.data.permission.role import RoleData
 from ai.backend.manager.data.permission.status import RoleStatus
 from ai.backend.manager.errors.base.entity import EntityNotFoundError
-from ai.backend.manager.errors.permission import VirtualEntityNotFound
 from ai.backend.manager.errors.role_preset import SystemRoleNotEditable
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.errors.virtual_entity import VirtualEntityNotFound
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
 from ai.backend.manager.models.rbac_models.role.creators import RoleCreator
 from ai.backend.manager.models.rbac_models.role.purgers import RolePurger
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role.updaters import RoleSoftDeleteUpdater, RoleUpdater
-from ai.backend.manager.models.resource_group import ResourceGroupForDomainRow
-from ai.backend.manager.models.resource_policy import UserResourcePolicyRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow
+from ai.backend.manager.models.resource_policy.row import UserResourcePolicyRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -70,7 +70,7 @@ class TestRoleWrite:
     async def db_with_tables(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(database_connection, TABLES):
             yield database_connection
 
@@ -154,7 +154,7 @@ class TestRoleCreate:
     async def db_with_tables(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(database_connection, TABLES):
             yield database_connection
 
@@ -171,7 +171,8 @@ class TestRoleCreate:
 
     async def _owning_scope_ids(self, db: ExtendedAsyncSAEngine, role_id: RoleID) -> set[uuid.UUID]:
         role_node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == RoleEntityType(),
                 VirtualEntityRow.entity_id == role_id,
@@ -180,7 +181,8 @@ class TestRoleCreate:
         )
         async with db.begin_readonly_session() as db_sess:
             rows = await db_sess.scalars(
-                sa.select(VirtualEntityRow.entity_id)
+                sa
+                .select(VirtualEntityRow.entity_id)
                 .join(
                     EntityMembershipRow,
                     EntityMembershipRow.virtual_entity_id == VirtualEntityRow.id,

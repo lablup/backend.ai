@@ -4,7 +4,7 @@ import asyncio
 import itertools
 import logging
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from contextlib import asynccontextmanager as actxmgr
 from dataclasses import dataclass, field
@@ -19,6 +19,7 @@ from uuid import UUID
 
 import aiohttp_cors
 import attrs
+from etcd_client import ClientError as EtcdClientError
 from pydantic import AliasChoices, Field, TypeAdapter
 
 from ai.backend.appproxy.common.errors import ServerMisconfiguredError, ServiceUnavailable
@@ -30,7 +31,11 @@ from ai.backend.appproxy.common.events import (
     AppProxyWorkerCircuitAddedEvent,
 )
 from ai.backend.appproxy.common.types import ProxyProtocol, RouteInfo, SerializableCircuit
+from ai.backend.appproxy.coordinator.errors.ingress import TraefikEtcdRequestFailedError
+from ai.backend.common.clients.http_client.client_pool import ClientPool
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.clients.valkey_client.valkey_live.client import ValkeyLiveClient
+from ai.backend.common.clients.valkey_client.valkey_lock.client import ValkeyLockClient
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
 from ai.backend.common.events.dispatcher import EventDispatcher, EventProducer
 from ai.backend.common.health_checker.probe import HealthProbe
@@ -42,8 +47,9 @@ from ai.backend.common.metrics.metric import (
     SystemMetricObserver,
 )
 from ai.backend.common.metrics.multiprocess import generate_latest_multiprocess
-from ai.backend.common.types import AgentId, BackendAISchema, RedisConnectionInfo
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.service_discovery.service_discovery import ServiceDiscovery
+from ai.backend.common.types import AgentId, BackendAISchema
+from ai.backend.logging.structured import StructuredLogger
 
 from .config import ServerConfig
 from .defs import LockID
@@ -52,9 +58,12 @@ from .models.utils import ExtendedAsyncSAEngine
 from .models.worker import Worker
 
 if TYPE_CHECKING:
+    from ai.backend.appproxy.coordinator.clients.worker.traefik.client import TraefikWorkerClient
+    from ai.backend.appproxy.coordinator.services.ingress import IngressService
+
     from .services.endpoint import EndpointService
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class CoordinatorMetricRegistry:
@@ -76,7 +85,6 @@ class CoordinatorMetricRegistry:
         return cls._instance
 
     def to_prometheus(self) -> str:
-        self.system.observe()
         return generate_latest_multiprocess().decode("utf-8")
 
 
@@ -116,7 +124,7 @@ class CircuitManager:
         self._circuit_locks.pop(circuit_id, None)
 
     @actxmgr
-    async def circuit_lock(self, circuit_id: UUID) -> AsyncIterator[None]:
+    async def circuit_lock(self, circuit_id: UUID) -> AsyncGenerator[None]:
         async with self._get_lock(circuit_id):
             yield
 
@@ -150,7 +158,10 @@ class CircuitManager:
                     replacements[f"{etcd_prefix}/middlewares/{name}"] = convert_to_etcd_dict(body)
 
             log.debug("traefik_etcd atomic_replace_prefixes {}", replacements)
-            await self.traefik_etcd.atomic_replace_prefixes(replacements)
+            try:
+                await self.traefik_etcd.atomic_replace_prefixes(replacements)
+            except EtcdClientError as e:
+                raise TraefikEtcdRequestFailedError(str(e)) from e
             log.debug("initialize_traefik_circuits(): end")
 
     async def initialize_legacy_circuit(self, circuit: Circuit) -> None:
@@ -263,7 +274,7 @@ class CircuitManager:
                     else:
                         await self.unload_legacy_circuit(circuit)
             except Exception:
-                log.exception("Failed to unload circuit {}", circuit.id)
+                log.exception("failed to unload circuit", circuit_id=circuit.id)
             finally:
                 self._release_circuit_lock(circuit.id)
 
@@ -334,8 +345,7 @@ class CircuitManager:
                     existing = await self.traefik_etcd.get_prefix(services_prefix)
                 except Exception:
                     log.exception(
-                        "reconcile_traefik_etcd_state: failed to list etcd services at {}",
-                        services_prefix,
+                        "failed to list traefik etcd services", etcd_prefix=services_prefix
                     )
                     continue
 
@@ -372,19 +382,18 @@ class CircuitManager:
                             await self.traefik_etcd.delete_prefix(prefix)
                         except Exception:
                             log.exception(
-                                "reconcile_traefik_etcd_state: delete_prefix {} failed",
-                                prefix,
+                                "failed to delete stale traefik etcd prefix", etcd_prefix=prefix
                             )
                     log.info(
-                        "reconcile_traefik_etcd_state: dropped stale circuit {} from worker={} protocol={}",
-                        stale_id,
-                        worker.authority,
-                        protocol,
+                        "stale circuit dropped from traefik etcd",
+                        circuit_id=stale_id,
+                        worker_id=worker.authority,
+                        protocol_type=protocol,
                     )
                     dropped += 1
 
         if dropped:
-            log.info("reconcile_traefik_etcd_state: dropped {} stale circuit(s)", dropped)
+            log.debug("stale traefik etcd circuits dropped", circuit_count=dropped)
 
     async def unload_legacy_circuit(self, circuit: Circuit) -> None:
         event = AppProxyCircuitRemovedEvent(
@@ -404,8 +413,9 @@ class RootContext:
     core_event_dispatcher: EventDispatcher
     core_event_producer: EventProducer
 
+    sentinel_monitors: SentinelMonitorSet
     valkey_live: ValkeyLiveClient
-    redis_lock: RedisConnectionInfo
+    valkey_lock: ValkeyLockClient
     core_valkey_live: ValkeyLiveClient
     valkey_schedule: ValkeyScheduleClient
     local_config: ServerConfig
@@ -414,6 +424,10 @@ class RootContext:
 
     circuit_manager: CircuitManager
     endpoint_service: EndpointService
+    worker_client_pool: ClientPool
+    traefik_worker_client: TraefikWorkerClient | None
+    ingress_service: IngressService
+    worker_service_discovery: ServiceDiscovery
 
     metrics: CoordinatorMetricRegistry
     health_probe: HealthProbe

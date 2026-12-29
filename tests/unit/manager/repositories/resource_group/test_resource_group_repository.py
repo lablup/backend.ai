@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
 from ai.backend.common.exception import ResourceGroupConflict
@@ -16,56 +17,59 @@ from ai.backend.common.types import (
     ResourceSlot,
     SessionTypes,
 )
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
+from ai.backend.manager.data.deployment.types import DeploymentHandlerOptions
 from ai.backend.manager.data.resource_group.types import PreemptionConfig as DataPreemptionConfig
+from ai.backend.manager.data.session.options import AgentSelectionPolicy
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.errors.resource import (
     DefaultResourceGroupAlreadyExists,
     ResourceGroupNotFound,
 )
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
+    DeploymentAutoScalingPolicyRow,
+)
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
 from ai.backend.manager.models.entity_share.row import EntityShareRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import (
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.creators import ResourceGroupCreator
+from ai.backend.manager.models.resource_group.row import (
     ResourceGroupForDomainRow,
     ResourceGroupForKeypairsRow,
     ResourceGroupForProjectRow,
-    ResourceGroupOpts,
     ResourceGroupRow,
 )
-from ai.backend.manager.models.resource_group.creators import ResourceGroupCreator
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
 from ai.backend.manager.models.resource_group.updaters import ResourceGroupUpdater
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -76,7 +80,7 @@ from ai.backend.manager.models.virtual_entity.entity_membership_field import (
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
-from ai.backend.manager.repositories.resource_group import ResourceGroupRepository
+from ai.backend.manager.repositories.resource_group.repository import ResourceGroupRepository
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.types import OptionalState, TriState
 from ai.backend.testutils.db import with_tables
@@ -90,7 +94,7 @@ class TestScalingGroupRepositoryDB:
     async def db_with_cleanup(
         self,
         global_entity_ids: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             global_entity_ids,
@@ -203,7 +207,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_groups_small(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         """Create 5 sample scaling groups for basic testing"""
         yield await self._create_scaling_groups(db_with_cleanup, 5)
 
@@ -211,7 +215,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_groups_for_pagination(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         """Create 25 sample scaling groups for pagination testing"""
         yield await self._create_scaling_groups(db_with_cleanup, 25)
 
@@ -219,7 +223,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_groups_mixed_active(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         """Create 20 sample scaling groups (10 active, 10 inactive) for filter testing"""
         yield await self._create_scaling_groups(
             db_with_cleanup, 20, is_active_func=lambda i: i % 2 == 0
@@ -229,7 +233,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_groups_medium(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[str], None]:
+    ) -> AsyncGenerator[list[str]]:
         """Create 15 sample scaling groups for no-pagination testing"""
         yield await self._create_scaling_groups(db_with_cleanup, 15)
 
@@ -237,7 +241,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_group_for_update(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create a single scaling group for update testing"""
         sgroup_name = f"{uuid.uuid4()}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -263,7 +267,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_group_for_purge(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[tuple[ResourceGroupID, str], None]:
+    ) -> AsyncGenerator[tuple[ResourceGroupID, str]]:
         """Create a single scaling group for purge testing"""
         sgroup_id = ResourceGroupID(uuid.uuid4())
         sgroup_name = f"{uuid.uuid4()}"
@@ -291,7 +295,7 @@ class TestScalingGroupRepositoryDB:
     async def resource_group_for_update(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create a single scaling group for update testing"""
         sgroup_name = f"test-sgroup-update-{uuid.uuid4().hex[:8]}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -317,7 +321,7 @@ class TestScalingGroupRepositoryDB:
     async def test_user_domain_group(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[tuple[uuid.UUID, str, uuid.UUID], None]:
+    ) -> AsyncGenerator[tuple[uuid.UUID, str, uuid.UUID]]:
         """Create test user, domain, and group for cascade delete testing.
 
         Returns:
@@ -403,7 +407,7 @@ class TestScalingGroupRepositoryDB:
     async def resource_group_repository(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ResourceGroupRepository, None]:
+    ) -> AsyncGenerator[ResourceGroupRepository]:
         """Create ResourceGroupRepository instance with database"""
         repo = ResourceGroupRepository(db_with_cleanup, V2DBOpsProvider(db_with_cleanup))
         yield repo
@@ -421,7 +425,7 @@ class TestScalingGroupRepositoryDB:
     async def sample_scaling_group_for_association(
         self,
         resource_group_repository: ResourceGroupRepository,
-    ) -> AsyncGenerator[tuple[ResourceGroupID, str], None]:
+    ) -> AsyncGenerator[tuple[ResourceGroupID, str]]:
         """Create a sample scaling group for association testing"""
         sgroup_name = "test-sgroup-associate-domain"
         creator = self._create_scaling_group_creator(
@@ -546,6 +550,22 @@ class TestScalingGroupRepositoryDB:
         assert result.scheduler.options.preemption.enabled is True
         assert result.scheduler.options.preemption.victim_scope == PreemptionVictimScope.DOMAIN
 
+    async def test_replacing_default_deployment_options_without_a_policy_keeps_it(
+        self,
+        resource_group_repository: ResourceGroupRepository,
+        sample_scaling_group_for_update: str,
+    ) -> None:
+        name = ResourceGroupName(sample_scaling_group_for_update)
+        await resource_group_repository.replace_default_deployment_options(
+            name, DeploymentHandlerOptions(), AgentSelectionPolicy.STRICT
+        )
+
+        stored = await resource_group_repository.replace_default_deployment_options(
+            name, DeploymentHandlerOptions(), None
+        )
+
+        assert stored.agent_selection_policy == AgentSelectionPolicy.STRICT
+
     async def test_update_scaling_group_not_found(
         self,
         resource_group_repository: ResourceGroupRepository,
@@ -568,7 +588,7 @@ class TestScalingGroupRepositoryDB:
     async def existing_default_scaling_group(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """Create a scaling group that is already the default one"""
         sgroup_name = f"test-sgroup-default-{uuid.uuid4().hex[:8]}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -716,7 +736,7 @@ class TestScalingGroupRepositoryDB:
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_user_domain_group: tuple[uuid.UUID, str, uuid.UUID],
-    ) -> AsyncGenerator[AccessKey, None]:
+    ) -> AsyncGenerator[AccessKey]:
         """Create a test keypair for association testing.
 
         Returns:

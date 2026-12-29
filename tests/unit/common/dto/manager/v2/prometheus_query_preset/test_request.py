@@ -393,14 +393,13 @@ class TestExecuteQueryDefinitionOptionsInput:
 
     def test_default_values(self) -> None:
         opts = ExecuteQueryDefinitionOptionsInput()
-        assert opts.filter_labels == []
-        assert opts.group_labels == []
+        assert opts.filter_labels is None
+        assert opts.group_labels is None
 
     def test_creation_with_filter_labels(self) -> None:
         labels = [MetricLabelEntry(key="instance", value="host1")]
         opts = ExecuteQueryDefinitionOptionsInput(filter_labels=labels)
-        assert len(opts.filter_labels) == 1
-        assert opts.filter_labels[0].key == "instance"
+        assert opts.filter_labels == labels
 
     def test_creation_with_group_labels(self) -> None:
         opts = ExecuteQueryDefinitionOptionsInput(group_labels=["instance", "env"])
@@ -428,7 +427,7 @@ class TestExecuteQueryDefinitionInput:
         labels = [MetricLabelEntry(key="env", value="prod")]
         opts = ExecuteQueryDefinitionOptionsInput(filter_labels=labels, group_labels=["env"])
         inp = ExecuteQueryDefinitionInput(options=opts)
-        assert len(inp.options.filter_labels) == 1
+        assert inp.options.filter_labels == labels
 
     def test_round_trip_serialization(self) -> None:
         inp = ExecuteQueryDefinitionInput(time_window="1h")

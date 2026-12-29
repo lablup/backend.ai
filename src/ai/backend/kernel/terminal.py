@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import fcntl
+import inspect
 import logging
 import os
 import pty
@@ -97,7 +98,7 @@ class Terminal:
         try:
             if code_txt.startswith("%"):
                 args = self.cmdparser.parse_args(shlex.split(code_txt[1:], comments=True))
-                if asyncio.iscoroutine(args.func) or asyncio.iscoroutinefunction(args.func):
+                if asyncio.iscoroutine(args.func) or inspect.iscoroutinefunction(args.func):
                     result_async: int = await args.func(args)
                     return result_async
                 result_sync: int = args.func(args)

@@ -7,11 +7,11 @@ from abc import ABCMeta, abstractmethod
 from collections.abc import MutableMapping
 from typing import Any
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .exception import LibraryError
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))
 
 
 class hipDeviceArch_t(ctypes.Structure):
@@ -164,7 +164,7 @@ class rsmiVersionProp(ctypes.Structure):
 def _load_library(name: str) -> ctypes.CDLL | None:
     try:
         if platform.system() == "Windows":
-            return ctypes.windll.LoadLibrary(name)  # type: ignore[attr-defined]
+            return ctypes.windll.LoadLibrary(name)
         return ctypes.cdll.LoadLibrary(name)
     except OSError:
         pass
@@ -190,10 +190,7 @@ class LibraryBase(metaclass=ABCMeta):
 
     @classmethod
     def invoke(cls, func_name: str, *args: Any, check_rc: bool = True) -> int:
-        try:
-            cls._ensure_lib()
-        except ImportError:
-            raise
+        cls._ensure_lib()
         func = getattr(cls._lib, func_name)
         rc = func(*args)
         if check_rc and rc != 0:

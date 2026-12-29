@@ -1,3 +1,5 @@
+from typing import Any
+
 from ai.backend.agent.resources import AbstractComputeDevice
 
 __all__ = ("ROCmDevice",)
@@ -19,8 +21,8 @@ class ROCmDevice(AbstractComputeDevice):
         unique_id: str,
         sku: str,
         xcds: list[ROCmXCD],
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.model_name = model_name

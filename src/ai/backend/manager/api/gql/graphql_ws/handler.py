@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final
 
 from aiohttp import web
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.dto.context import RequestCtx
 
 from .connection import GraphQLWSConnection
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
     from ai.backend.manager.api.rest.types import GQLContextDeps
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _DEFAULT_CONNECTION_INIT_TIMEOUT: Final = 10.0  # seconds
 
@@ -77,10 +77,12 @@ class GraphQLTransportWSHandler:
                         await subs.start(message)
                     case ClientCompleteMessage():
                         subs.cancel(message)
-                    case PingMessage() | PongMessage():
+                    case PingMessage():
                         await sender.send_pong()
-        except Exception as e:
-            log.exception("GQL WS: unexpected error ({})", repr(e))
+                    case PongMessage():
+                        pass
+        except Exception:
+            log.exception("graphql-ws connection failed")
         finally:
             await subs.cancel_all()
         return conn.handler_return

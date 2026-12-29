@@ -17,14 +17,12 @@ from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.types import (
     QuotaScopeID,
     QuotaScopeType,
-    VFolderHostPermissionMap,
     VFolderMountPolicy,
     VFolderUsageMode,
 )
 from ai.backend.manager.data.project.types import ProjectResourceInfo
 from ai.backend.manager.data.vfolder.dto import UserIdentity
 from ai.backend.manager.data.vfolder.types import (
-    UserWithVFolderHostPermissions,
     VFolderData,
     VFolderOperationStatus,
     VFolderOwnershipType,
@@ -38,8 +36,8 @@ from ai.backend.manager.errors.storage import (
     VFolderInvalidParameter,
     VFolderNotFound,
 )
-from ai.backend.manager.models.project import ProjectType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.project.row import ProjectType
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.models.vfolder.creators import (
     PersonalVFolderCreator,
     ProjectVFolderCreator,
@@ -204,15 +202,7 @@ class TestCreateVFolderAction:
         repository: MagicMock,
         project_info: ProjectResourceInfo,
     ) -> None:
-        repository.get_user_with_keypair_policy_vfolder_hosts = AsyncMock(
-            return_value=UserWithVFolderHostPermissions(
-                email="test@example.com",
-                role=UserRole.USER,
-                allowed_vfolder_hosts=VFolderHostPermissionMap(),
-            )
-        )
         repository.get_group_resource_info = AsyncMock(return_value=project_info)
-        repository.get_user_resource_info = AsyncMock(return_value=(10, 0, None))
         repository.ensure_host_permission_allowed = AsyncMock()
         repository.create_vfolder_with_permission = AsyncMock()
 
@@ -228,7 +218,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=PersonalVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, user_uuid)),
                 host=host or "",
                 creator_id=user_uuid,
@@ -250,7 +239,6 @@ class TestCreateVFolderAction:
         return CreateVFolderAction(
             creator=ProjectVFolderCreator(
                 name=name,
-                domain_name="default",
                 quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, project_id)),
                 host="local:volume1",
                 creator_id=user_uuid,
@@ -1011,7 +999,7 @@ class TestCloneVFolderV2Action:
             target_name="cloned-vfolder",
             target_host=None,
             usage_mode="general",
-            permission="rw",
+            permission=VFolderMountPolicy.READ_WRITE,
             cloneable=True,
         )
 

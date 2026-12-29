@@ -9,10 +9,10 @@ from dateutil.parser import parse as dtparse
 
 from ai.backend.common.data.entity.types import EntityType
 from ai.backend.manager.actions.types import OperationStatus
-from ai.backend.manager.models.audit_log import (
+from ai.backend.manager.models.audit_log.row import (
     AuditLogRow,
 )
-from ai.backend.manager.models.minilang import FieldSpecItem, OrderSpecItem
+from ai.backend.manager.models.minilang.field_spec import FieldSpecItem, OrderSpecItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
 
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
 
-class AuditLogSchema(graphene.ObjectType):  # type: ignore[misc]
+class AuditLogSchema(graphene.ObjectType):
     """
     A schema that contains metadata related to the AuditLogNode.
     It provides a list of values, such as entity_type and status, that can be used in the AuditLog, allowing clients to retrieve them.
@@ -49,7 +49,7 @@ class AuditLogSchema(graphene.ObjectType):  # type: ignore[misc]
         return list(OperationStatus.__members__.values())
 
 
-class AuditLogNode(graphene.ObjectType):  # type: ignore[misc]
+class AuditLogNode(graphene.ObjectType):
     """
     Added in 25.6.0.
     """
@@ -128,7 +128,7 @@ class AuditLogNode(graphene.ObjectType):  # type: ignore[misc]
         first: int | None = None,
         before: str | None = None,
         last: int | None = None,
-    ) -> ConnectionResolverResult[AuditLogNode]:
+    ) -> ConnectionResolverResult[Self]:
         graph_ctx: GraphQueryContext = info.context
         _filter_arg = (
             FilterExprArg(filter_expr, QueryFilterParser(cls._queryfilter_fieldspec))
@@ -169,6 +169,6 @@ class AuditLogNode(graphene.ObjectType):  # type: ignore[misc]
 class AuditLogConnection(Connection):
     """Added in 25.6.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = AuditLogNode
         description = "Added in 25.6.0."

@@ -11,9 +11,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.entity_share import EntityShareID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.user.types import UserData as ContextUserData
 from ai.backend.common.data.user.types import UserRole as ContextUserRole
@@ -22,6 +23,7 @@ from ai.backend.manager.data.user.types import UserData
 from ai.backend.manager.data.vfolder.types import (
     VFolderData,
     VFolderInvitationData,
+    VFolderInvitationState,
     VFolderOperationStatus,
     VFolderOwnershipType,
 )
@@ -34,8 +36,7 @@ from ai.backend.manager.errors.storage import (
     VFolderInvitationNotFound,
     VFolderNotFound,
 )
-from ai.backend.manager.models.user import UserRole
-from ai.backend.manager.models.vfolder import VFolderInvitationState
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.user.repository import UserRepository
 from ai.backend.manager.repositories.vfolder.repository import VfolderRepository
 from ai.backend.manager.services.vfolder.actions.invite import (
@@ -78,7 +79,7 @@ def requester_context(user_uuid: uuid.UUID) -> Iterator[None]:
         domain_name="default",
         domain_id=DomainID(uuid.uuid4()),
     )
-    with with_user(user):
+    with with_user_context(user):
         yield
 
 
@@ -158,6 +159,7 @@ def _make_vfolder_data(
     vf.id = vfolder_uuid
     vf.name = name
     vf.host = host
+    vf.domain_name = "default"
     vf.group = group or uuid.uuid4()
     vf.ownership_type = ownership_type
     vf.status = VFolderOperationStatus.READY
@@ -539,6 +541,7 @@ class TestInviteVFolderAction:
             keypair_resource_policy={},
             user_uuid=user_uuid,
             vfolder_uuid=VFolderUUID(vfolder_uuid),
+            owner_scope=UserID(user_uuid),
             mount_permission=VFolderMountPolicy.READ_ONLY,
             invitee_emails=["invitee@test.com"],
         )
@@ -546,30 +549,6 @@ class TestInviteVFolderAction:
 
         assert result.vfolder_uuid == vfolder_uuid
         assert invitation_id in result.invitation_ids
-
-    async def test_invite_dot_prefix_raises_forbidden(
-        self,
-        invite_service: VFolderInviteService,
-        mock_vfolder_repo: MagicMock,
-        mock_user_repo: MagicMock,
-        user_uuid: uuid.UUID,
-        vfolder_uuid: uuid.UUID,
-    ) -> None:
-        mock_user_repo.get_user_by_uuid = AsyncMock(return_value=_make_user_data(user_uuid))
-        mock_vfolder_repo.get_by_id = AsyncMock(
-            return_value=_make_vfolder_data(vfolder_uuid, name=".hidden-folder")
-        )
-
-        action = InviteVFolderAction(
-            keypair_resource_policy={},
-            user_uuid=user_uuid,
-            vfolder_uuid=VFolderUUID(vfolder_uuid),
-            mount_permission=VFolderMountPolicy.READ_ONLY,
-            invitee_emails=["invitee@test.com"],
-        )
-
-        with pytest.raises(Forbidden, match="dot-prefixed"):
-            await invite_service.invite(action)
 
     async def test_invite_address_without_account_gets_the_offer_alone(
         self,
@@ -590,6 +569,7 @@ class TestInviteVFolderAction:
             keypair_resource_policy={},
             user_uuid=user_uuid,
             vfolder_uuid=VFolderUUID(vfolder_uuid),
+            owner_scope=UserID(user_uuid),
             mount_permission=VFolderMountPolicy.READ_ONLY,
             invitee_emails=["nobody@test.com"],
         )
@@ -619,6 +599,7 @@ class TestInviteVFolderAction:
             keypair_resource_policy={},
             user_uuid=user_uuid,
             vfolder_uuid=VFolderUUID(vfolder_uuid),
+            owner_scope=UserID(user_uuid),
             mount_permission=VFolderMountPolicy.READ_ONLY,
             invitee_emails=["invitee@test.com"],
         )
@@ -646,6 +627,7 @@ class TestInviteVFolderAction:
             keypair_resource_policy={},
             user_uuid=user_uuid,
             vfolder_uuid=VFolderUUID(vfolder_uuid),
+            owner_scope=UserID(user_uuid),
             mount_permission=VFolderMountPolicy.READ_ONLY,
             invitee_emails=["invitee@test.com"],
         )
@@ -675,9 +657,7 @@ class TestAcceptInvitationAction:
         invitation_data.permission = VFolderMountPolicy.READ_ONLY.value
 
         mock_vfolder_repo.get_invitation_by_id = AsyncMock(return_value=invitation_data)
-        mock_vfolder_repo.get_user_by_email = AsyncMock(
-            return_value=(invitee_uuid, "invitee@test.com")
-        )
+        mock_vfolder_repo.get_user_email_by_id = AsyncMock(return_value="invitee@test.com")
 
         vfolder_data = _make_vfolder_data(vfolder_uuid, name="accepted-folder")
         mock_vfolder_repo.get_by_id = AsyncMock(return_value=vfolder_data)
@@ -720,9 +700,7 @@ class TestAcceptInvitationAction:
         invitation_data.invitee = "invitee@test.com"
 
         mock_vfolder_repo.get_invitation_by_id = AsyncMock(return_value=invitation_data)
-        mock_vfolder_repo.get_user_by_email = AsyncMock(
-            return_value=(invitee_uuid, "invitee@test.com")
-        )
+        mock_vfolder_repo.get_user_email_by_id = AsyncMock(return_value="invitee@test.com")
         mock_vfolder_repo.get_by_id = AsyncMock(
             return_value=_make_vfolder_data(vfolder_uuid, name="existing-name")
         )
@@ -1168,6 +1146,7 @@ class TestEmptyEmailAccountInvitationScenarios:
             keypair_resource_policy={},
             user_uuid=user_uuid,
             vfolder_uuid=VFolderUUID(vfolder_uuid),
+            owner_scope=UserID(user_uuid),
             mount_permission=VFolderMountPolicy.READ_ONLY,
             invitee_emails=["invitee@test.com"],
         )
@@ -1199,7 +1178,7 @@ class TestEmptyEmailAccountInvitationScenarios:
         invitation_uuid: uuid.UUID,
     ) -> AcceptInvitationAction:
         mock_vfolder_repo.get_invitation_by_id = AsyncMock(return_value=empty_invitee_invitation)
-        mock_vfolder_repo.get_user_by_email = AsyncMock(return_value=(invitee_uuid, None))
+        mock_vfolder_repo.get_user_email_by_id = AsyncMock(return_value="")
         mock_vfolder_repo.get_by_id = AsyncMock(
             return_value=_make_vfolder_data(vfolder_uuid, name="shared-folder")
         )

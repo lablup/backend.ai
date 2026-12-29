@@ -56,32 +56,6 @@ def main(
     ctx.obj = ctx.with_resource(CLIContext(config_path=config_path, log_level=LogLevel(log_level)))
 
 
-@main.command()
-@click.option(
-    "--output",
-    "-o",
-    default=None,
-    type=click.Path(dir_okay=False, writable=True),
-    help="Output file path (default: stdout)",
-)
-def generate_example_configuration(output: Path | None) -> None:
-    """
-    Generates example TOML configuration file for Backend.AI Proxy Worker.
-    """
-    import tomli_w
-
-    from ai.backend.appproxy.common.config import generate_example_json
-    from ai.backend.appproxy.common.utils import ensure_json_serializable
-    from ai.backend.appproxy.worker.config import ServerConfig
-
-    generated_example = generate_example_json(ServerConfig)
-    if output is None:
-        print(tomli_w.dumps(ensure_json_serializable(generated_example)))
-    else:
-        with output.open(mode="w") as fw:
-            fw.write(tomli_w.dumps(ensure_json_serializable(generated_example)))
-
-
 async def _generate() -> dict[str, Any]:
     import importlib
 
@@ -92,7 +66,7 @@ async def _generate() -> dict[str, Any]:
     from ai.backend.appproxy.worker.server import global_subapp_pkgs
 
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -110,7 +84,7 @@ async def _generate() -> dict[str, Any]:
     "--output",
     "-o",
     default=None,
-    type=click.Path(dir_okay=False, writable=True),
+    type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="Output file path (default: stdout)",
 )
 def generate_openapi_spec(output: Path | None) -> None:
@@ -129,19 +103,19 @@ def generate_openapi_spec(output: Path | None) -> None:
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.dependencies:cli")
-def dependencies() -> click.Group:  # type: ignore[empty-body]
+def dependencies() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for dependency verification and validation."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.health:cli")
-def health() -> click.Group:  # type: ignore[empty-body]
+def health() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for health checking."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.worker.cli.config:cli")
-def config() -> click.Group:  # type: ignore[empty-body]
+def config() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Configuration management commands."""
     ...
 

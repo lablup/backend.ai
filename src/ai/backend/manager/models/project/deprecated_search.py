@@ -12,11 +12,14 @@ from __future__ import annotations
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 
+from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.user.row import UserRow
+from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 
 __all__ = (
     "DeprecatedProjectConditions",
@@ -45,15 +48,14 @@ class DeprecatedProjectConditions:
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             subq = (
-                sa.select(sa.literal(1))
-                .select_from(
-                    sa.join(
-                        AssocGroupUserRow.__table__,
-                        UserRow.__table__,
-                        AssocGroupUserRow.user_id == UserRow.uuid,
-                    )
+                sa
+                .select(sa.literal(1))
+                .select_from(UserRow)
+                .where(
+                    user_scope_membership_exists(
+                        ProjectEntityType(), ProjectRow.id, UserRow.uuid
+                    ).correlate(ProjectRow, UserRow)
                 )
-                .where(AssocGroupUserRow.group_id == ProjectRow.id)
             )
             for cond in user_conditions:
                 subq = subq.where(cond())
@@ -70,15 +72,14 @@ class DeprecatedProjectOrders:
         column: sa.ColumnElement[Any] | sa.orm.InstrumentedAttribute[Any],
     ) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(sa.func.min(column))
-            .select_from(
-                sa.join(
-                    AssocGroupUserRow.__table__,
-                    UserRow.__table__,
-                    AssocGroupUserRow.user_id == UserRow.uuid,
-                )
+            sa
+            .select(sa.func.min(column))
+            .select_from(UserRow)
+            .where(
+                user_scope_membership_exists(
+                    ProjectEntityType(), ProjectRow.id, UserRow.uuid
+                ).correlate(ProjectRow, UserRow)
             )
-            .where(AssocGroupUserRow.group_id == ProjectRow.id)
             .correlate(ProjectRow)
             .scalar_subquery()
         )

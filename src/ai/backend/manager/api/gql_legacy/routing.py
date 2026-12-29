@@ -12,19 +12,19 @@ from sqlalchemy.exc import NoResultFound
 from ai.backend.common.exception import DeprecatedAPI
 from ai.backend.manager.data.deployment.types import RouteStatus
 from ai.backend.manager.errors.service import RoutingNotFound
-from ai.backend.manager.models.routing import RoutingRow
+from ai.backend.manager.models.routing.row import RoutingRow
 
 from .base import InferenceSessionError, Item, PaginatedList
 
 if TYPE_CHECKING:
-    from ai.backend.manager.models.endpoint import EndpointRow
+    from ai.backend.manager.models.endpoint.row import EndpointRow
 
     from .schema import GraphQueryContext
 
 __all__ = ("Routing", "RoutingList")
 
 
-class Routing(graphene.ObjectType):  # type: ignore[misc]
+class Routing(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -115,7 +115,8 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
         user_uuid: uuid.UUID | None = None,
     ) -> Sequence[Routing]:
         query = (
-            sa.select(RoutingRow)
+            sa
+            .select(RoutingRow)
             .limit(limit)
             .offset(offset)
             .order_by(sa.desc(RoutingRow.created_at))
@@ -141,26 +142,6 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
             return [
                 await cls.from_row(ctx, row) async for row in (await session.stream_scalars(query))
             ]
-
-    @classmethod
-    async def load_all(
-        cls,
-        ctx: GraphQueryContext,
-        endpoint_id: uuid.UUID,
-        *,
-        project: uuid.UUID | None = None,
-        domain_name: str | None = None,
-        user_uuid: uuid.UUID | None = None,
-    ) -> Sequence[Routing]:
-        async with ctx.db.begin_readonly_session() as session:
-            rows = await RoutingRow.list(
-                session,
-                endpoint_id,
-                project=project,
-                domain=domain_name,
-                user_uuid=user_uuid,
-            )
-        return [await Routing.from_row(ctx, row) for row in rows]
 
     @classmethod
     async def load_item(
@@ -203,7 +184,7 @@ class Routing(graphene.ObjectType):  # type: ignore[misc]
         raise DeprecatedAPI(extra_msg="Routing live_stat is no longer supported.")
 
 
-class RoutingList(graphene.ObjectType):  # type: ignore[misc]
+class RoutingList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

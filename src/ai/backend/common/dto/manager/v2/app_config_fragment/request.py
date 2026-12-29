@@ -4,31 +4,36 @@ from __future__ import annotations
 
 from typing import Any, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.app_config.types import AppConfigScopeType
 from ai.backend.common.data.entity.app_config import AppConfigScopeID
 from ai.backend.common.data.entity.app_config_fragment import AppConfigFragmentID
-from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter
+from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.app_config_fragment.types import (
     AppConfigFragmentOrderField,
     AppConfigScopeTypeFilter,
 )
-from ai.backend.common.dto.manager.v2.common import OrderDirection
+from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection
 from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 
 __all__ = (
     "AdminSearchAppConfigFragmentInput",
+    "AppConfigFragmentEntry",
     "AppConfigFragmentFilter",
     "AppConfigFragmentOrder",
+    "AppConfigFragmentPatch",
     "AppConfigFragmentScope",
     "AppConfigFragmentUpsertItem",
     "AppConfigScopeRef",
     "BulkPurgeAppConfigFragmentInput",
     "MyAppConfigFragmentsByNamesInput",
+    "MyPatchAppConfigFragmentsInput",
     "MyUpsertAppConfigFragmentsInput",
+    "PartialBulkPurgeAppConfigFragmentsInput",
     "ScopedAppConfigFragmentsByNamesInput",
+    "ScopedPatchAppConfigFragmentsInput",
     "ScopedSearchAppConfigFragmentInput",
     "ScopedUpsertAppConfigFragmentsInput",
 )
@@ -107,10 +112,87 @@ class MyUpsertAppConfigFragmentsInput(BaseRequestModel):
     )
 
 
+class AppConfigFragmentEntry(BaseRequestModel):
+    """One top-level key of a fragment document and the value it is set to."""
+
+    key: str = Field(
+        min_length=1,
+        description="Added in 26.10.0. Top-level key; never read as a path.",
+    )
+    value: Any = Field(
+        description=(
+            "Added in 26.10.0. The value the key is set to, as a whole. "
+            "Never null; remove a key with `unset`."
+        ),
+    )
+
+    @field_validator("value")
+    @classmethod
+    def _reject_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("A value must not be null; use 'unset' to remove the key.")
+        return value
+
+
+class AppConfigFragmentPatch(BaseRequestModel):
+    """Set and unset top-level keys of one fragment, leaving its other keys as they are."""
+
+    config_name: str = Field(
+        min_length=1,
+        max_length=128,
+        description="Added in 26.10.0. Registered config name.",
+    )
+    set: list[AppConfigFragmentEntry] | None = Field(
+        default=None,
+        description="Added in 26.10.0. Keys to set, each replacing its whole value.",
+    )
+    unset: list[str] | None = Field(
+        default=None,
+        description="Added in 26.10.0. Keys to remove.",
+    )
+
+    @model_validator(mode="after")
+    def _check_keys(self) -> Self:
+        set_keys = [entry.key for entry in self.set or []]
+        unset_keys = self.unset or []
+        if not set_keys and not unset_keys:
+            raise ValueError("A patch needs at least one key in 'set' or 'unset'.")
+        if len(set(set_keys)) != len(set_keys):
+            raise ValueError("A key appears more than once in 'set'.")
+        if len(set(unset_keys)) != len(unset_keys):
+            raise ValueError("A key appears more than once in 'unset'.")
+        if overlap := set(set_keys) & set(unset_keys):
+            raise ValueError(f"Keys in both 'set' and 'unset': {sorted(overlap)}.")
+        return self
+
+
+class ScopedPatchAppConfigFragmentsInput(BaseRequestModel):
+    """Patch many fragments at one scope; the scope is named once for all items."""
+
+    scope: AppConfigScopeRef = Field(description="Scope the fragments are written at.")
+    items: list[AppConfigFragmentPatch] = Field(
+        min_length=1, description="The fragment patches, one per config name."
+    )
+
+
+class MyPatchAppConfigFragmentsInput(BaseRequestModel):
+    """Patch many fragments at the current user's own user scope."""
+
+    items: list[AppConfigFragmentPatch] = Field(
+        min_length=1, description="The fragment patches, one per config name."
+    )
+
+
 class BulkPurgeAppConfigFragmentInput(BaseRequestModel):
     """Input for purging many fragments (per-item partial success)."""
 
     ids: list[AppConfigFragmentID] = Field(min_length=1, description="Fragment ids to purge.")
+
+
+class PartialBulkPurgeAppConfigFragmentsInput(BaseRequestModel):
+    """Input for purging several fragments, each answered for separately."""
+
+    ids: NonEmptyList[AppConfigFragmentID] = Field(description="IDs of the fragments to purge.")
 
 
 class AppConfigFragmentFilter(BaseRequestModel):
@@ -125,6 +207,10 @@ class AppConfigFragmentFilter(BaseRequestModel):
     )
     updated_at: DateTimeFilter | None = Field(
         default=None, description="Filter by last update datetime."
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by fragment ID.",
     )
     AND: list[Self] | None = Field(default=None, description="Match all of the given sub-filters.")
     OR: list[Self] | None = Field(default=None, description="Match any of the given sub-filters.")

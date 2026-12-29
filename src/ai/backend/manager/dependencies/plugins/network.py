@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.plugin.network import NetworkPluginContext
 
 from .base import PluginDependency, PluginsInput
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class NetworkPluginDependency(PluginDependency[NetworkPluginContext]):
@@ -23,7 +23,7 @@ class NetworkPluginDependency(PluginDependency[NetworkPluginContext]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: PluginsInput) -> AsyncIterator[NetworkPluginContext]:
+    async def provide(self, setup_input: PluginsInput) -> AsyncGenerator[NetworkPluginContext]:
         """Initialize and provide a NetworkPluginContext.
 
         Args:
@@ -38,7 +38,7 @@ class NetworkPluginDependency(PluginDependency[NetworkPluginContext]):
             allowlist=setup_input.allowed_plugins,
             blocklist=setup_input.disabled_plugins,
         )
-        log.info("NetworkPluginContext initialized with plugins: {}", list(ctx.plugins.keys()))
+        log.info("network plugins initialized", plugin_names=", ".join(ctx.plugins.keys()))
         try:
             yield ctx
         finally:

@@ -19,8 +19,8 @@ from ai.backend.common.dto.manager.group.request import (
     RegistryQuotaRequest,
 )
 from ai.backend.common.dto.manager.group.response import ReadRegistryQuotaResponse
-from ai.backend.logging import BraceStyleAdapter
-from ai.backend.manager.models.rbac import ProjectScope
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.models.rbac.base import ProjectScope
 from ai.backend.manager.services.container_registry.actions.create_registry_quota import (
     CreateRegistryQuotaAction,
 )
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
         ContainerRegistryProcessors,
     )
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GroupHandler:

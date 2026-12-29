@@ -21,14 +21,14 @@ from ai.backend.common.dto.manager.v2.keypair.request import (
 )
 from ai.backend.common.dto.manager.v2.keypair.response import SearchMyKeypairsPayload
 from ai.backend.common.types import AccessKey
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.rest.v2.path_params import AccessKeyPathParam
 from ai.backend.manager.dto.context import UserContext
 
 if TYPE_CHECKING:
     from ai.backend.manager.api.adapters.user.adapter import UserAdapter
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class V2KeypairHandler:
@@ -138,7 +138,7 @@ class V2KeypairHandler:
         self,
         body: BodyParam[AdminRegisterSSHKeypairInput],
     ) -> APIResponse:
-        """Register (overwrite) a user's SSH keypair (admin only)."""
+        """Register (overwrite) a user's SSH public key (admin only)."""
         result = await self._adapter.admin_register_ssh_keypair(body.parsed)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=result)
 

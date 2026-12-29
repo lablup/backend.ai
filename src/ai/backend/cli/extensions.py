@@ -2,7 +2,7 @@ import os
 import signal
 import sys
 from collections.abc import Callable
-from typing import Any, override
+from typing import Any, overload, override
 
 import click
 from click.exceptions import Abort, ClickException
@@ -20,12 +20,12 @@ class InterruptAwareCommandMixin(click.Command):
     """
 
     @override
-    def main(self, *args: Any, **kwargs: Any) -> None:  # type: ignore[override]
+    def main(self, *args: Any, **kwargs: Any) -> None:  # ty: ignore[incompatible-method-override]
         _interrupted = False
         try:
             kwargs.pop("standalone_mode", None)
             kwargs.pop("prog_name", None)
-            super().main(  # type: ignore[call-overload]
+            super().main(
                 *args,
                 standalone_mode=False,
                 prog_name="backend.ai",
@@ -81,11 +81,23 @@ class AliasGroupMixin(click.Group):
         self._commands: dict[str, click.Command] = {}
         self._aliases: dict[str, str] = {}
 
+    @overload
+    def command(self, __func: Callable[..., Any]) -> click.Command: ...
+
+    @overload
+    def command(
+        self, *args: Any, **kwargs: Any
+    ) -> Callable[[Callable[..., Any]], click.Command]: ...
+
     @override
-    def command(self, *args: Any, **kwargs: Any) -> Any:
+    def command(
+        self, *args: Any, **kwargs: Any
+    ) -> Callable[[Callable[..., Any]], click.Command] | click.Command:
         aliases = kwargs.pop("aliases", [])
-        decorator = super().command(*args, **kwargs)
-        if not aliases:
+        decorator: Callable[[Callable[..., Any]], click.Command] | click.Command = super().command(
+            *args, **kwargs
+        )
+        if not aliases or isinstance(decorator, click.Command):
             return decorator
 
         def _decorator(f: Callable[..., Any]) -> click.Command:
@@ -98,14 +110,24 @@ class AliasGroupMixin(click.Group):
 
         return _decorator
 
+    @overload
+    def group(self, __func: Callable[..., Any]) -> click.Group: ...
+
+    @overload
+    def group(self, *args: Any, **kwargs: Any) -> Callable[[Callable[..., Any]], click.Group]: ...
+
     @override
-    def group(self, *args: Any, **kwargs: Any) -> Any:
+    def group(
+        self, *args: Any, **kwargs: Any
+    ) -> Callable[[Callable[..., Any]], click.Group] | click.Group:
         aliases = kwargs.pop("aliases", [])
         # keep the same class type unless explicitly specified
         if "cls" not in kwargs:
             kwargs["cls"] = type(self)
-        decorator = super().group(*args, **kwargs)
-        if not aliases:
+        decorator: Callable[[Callable[..., Any]], click.Group] | click.Group = super().group(
+            *args, **kwargs
+        )
+        if not aliases or isinstance(decorator, click.Group):
             return decorator
 
         def _decorator(f: Callable[..., Any]) -> click.Group:
@@ -138,12 +160,12 @@ class AliasGroupMixin(click.Group):
             if cmd.hidden:
                 continue
             if subcommand in self._commands:
-                aliases = ",".join(sorted(self._commands[subcommand]))  # type: ignore[call-overload]
+                aliases = ",".join(sorted(self._commands[subcommand]))  # ty: ignore[invalid-argument-type]
                 subcommand = f"{subcommand} ({aliases})"
             commands.append((subcommand, cmd))
 
         # allow for 3 times the default spacing
-        if len(commands):
+        if commands:
             limit = formatter.width - 6 - max(len(cmd[0]) for cmd in commands)
             rows = []
             for subcommand, cmd in commands:

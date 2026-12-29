@@ -14,21 +14,23 @@ from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
 )
-from ai.backend.manager.api.gql.keypair.types import (
+from ai.backend.manager.api.gql.keypair.types.inputs import (
     AdminCreateKeypairInputGQL,
+    AdminRegisterSSHKeypairInputGQL,
+    AdminUpdateKeypairInputGQL,
+    RevokeMyKeypairInputGQL,
+    SwitchMyMainAccessKeyInputGQL,
+    UpdateMyKeypairInputGQL,
+)
+from ai.backend.manager.api.gql.keypair.types.payloads import (
     AdminCreateKeypairPayloadGQL,
     AdminDeleteKeypairPayloadGQL,
     AdminDeleteSSHKeypairPayloadGQL,
-    AdminRegisterSSHKeypairInputGQL,
     AdminRegisterSSHKeypairPayloadGQL,
-    AdminUpdateKeypairInputGQL,
     AdminUpdateKeypairPayloadGQL,
     IssueMyKeypairPayloadGQL,
-    RevokeMyKeypairInputGQL,
     RevokeMyKeypairPayloadGQL,
-    SwitchMyMainAccessKeyInputGQL,
     SwitchMyMainAccessKeyPayloadGQL,
-    UpdateMyKeypairInputGQL,
     UpdateMyKeypairPayloadGQL,
 )
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
@@ -155,7 +157,7 @@ async def admin_delete_keypair_v2(
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.4.2",
-        description="Admin registers (overwrites) a user's SSH keypair.",
+        description="Admin registers (overwrites) a user's SSH public key.",
     )
 )
 async def admin_register_ssh_keypair_v2(

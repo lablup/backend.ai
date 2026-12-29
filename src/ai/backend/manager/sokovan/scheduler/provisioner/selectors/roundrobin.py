@@ -48,7 +48,7 @@ class RoundRobinAgentSelector(AbstractAgentSelector):
     def select_tracker_by_strategy(
         self,
         trackers: Sequence[AgentStateTracker],
-        _resource_req: ResourceRequirements,
+        resource_req: ResourceRequirements,
     ) -> AgentStateTracker:
         """
         Select an agent tracker using round-robin.

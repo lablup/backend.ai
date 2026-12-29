@@ -20,7 +20,7 @@ from ai.backend.manager.data.permission.status import RoleStatus
 from ai.backend.manager.data.permission.types import Permission
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
@@ -147,18 +147,20 @@ class TestProjectPurgeRBACCleanup:
         for the project, so the per-project SYSTEM roles do not end up with
         dangling scope references that resolve to NULL via GraphQL.
         """
-        project_id, scope_id = project_with_rbac_rows
+        project_id, _scope_id = project_with_rbac_rows
 
         await admin_v2_registry.project.admin_purge(PurgeProjectInput(group_id=project_id))
 
         async with db_engine.connect() as conn:
             group_row = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(ProjectRow)
                 .where(ProjectRow.id == project_id)
             )
             permissions_after = await conn.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(PermissionRow)
                 .join(RoleRow, RoleRow.id == PermissionRow.role_id)
                 .where(

@@ -1,27 +1,37 @@
 from __future__ import annotations
 
 import enum
+import errno
 import logging
+import os
 import urllib.parse
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager as actxmgr
+from contextlib import contextmanager
 from datetime import UTC, datetime
-from pathlib import PurePath
-from typing import Any
+from pathlib import Path, PurePath, PurePosixPath
+from typing import TYPE_CHECKING, Any, Final
 
 import trafaret as t
 from aiohttp import hdrs, web
 
 from ai.backend.common.json import dump_json_str
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .errors import (
     InvalidConfigurationSourceError,
     InvalidPathError,
+    InvalidSubpathError,
 )
 from .volumes.types import LoggingInternalMeta
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+if TYPE_CHECKING:
+    from ai.backend.common.types import VFolderID
+
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
+
+# The errnos of an O_NOFOLLOW open whose path is a symlink or not a directory.
+NOFOLLOW_REFUSED_ERRNOS: Final = frozenset({errno.ELOOP, errno.ENOTDIR})
 
 
 class CheckParamSource(enum.Enum):
@@ -33,6 +43,29 @@ def fstime2datetime(t: float | int) -> datetime:
     return datetime.fromtimestamp(t, tz=UTC)
 
 
+@contextmanager
+def open_dir_nofollow(path: Path) -> Generator[int]:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def resolve_upload_target(
+    vfid: VFolderID,
+    vfpath: Path,
+    relpath: str | PurePosixPath,
+    dst_dir: str | None = None,
+) -> Path:
+    """Return the resolved upload destination, which must be strictly inside ``vfpath``."""
+    root = vfpath.resolve()
+    target = (root / (dst_dir or "") / relpath).resolve()
+    if target == root or not target.is_relative_to(root):
+        raise InvalidSubpathError(vfid, PurePosixPath(dst_dir or "", relpath))
+    return target
+
+
 @actxmgr
 async def check_params(
     request: web.Request,
@@ -40,7 +73,7 @@ async def check_params(
     *,
     read_from: CheckParamSource = CheckParamSource.BODY,
     _auth_required: bool = True,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     raw_params: Any = None
     if checker is None:
         if request.can_read_body:
@@ -53,20 +86,19 @@ async def check_params(
                 ),
                 content_type="application/problem+json",
             )
+    elif read_from == CheckParamSource.BODY:
+        raw_params = await request.json()
+    elif read_from == CheckParamSource.QUERY:
+        raw_params = request.query
     else:
-        if read_from == CheckParamSource.BODY:
-            raw_params = await request.json()
-        elif read_from == CheckParamSource.QUERY:
-            raw_params = request.query
-        else:
-            raise InvalidConfigurationSourceError("Invalid source for check_params() helper")
+        raise InvalidConfigurationSourceError("Invalid source for check_params() helper")
     try:
         if checker is None:
             yield None
         else:
             yield checker.check(raw_params)
     except t.DataError as e:
-        log.debug("check_params IV error", exc_info=e)
+        log.trace("invalid API parameters: {}", e)
         raise web.HTTPBadRequest(
             text=dump_json_str(
                 {
@@ -90,13 +122,13 @@ async def check_params(
 
 
 async def log_manager_api_entry(
-    log: logging.Logger | BraceStyleAdapter,
+    log: StructuredLogger,
     name: str,
     params: Any,
 ) -> None:
     if params is not None:
         if "src_vfid" in params and "dst_vfid" in params:
-            log.info(
+            log.debug(
                 "ManagerAPI::{}(v:{}, f:{} -> dst_v: {}, dst_f:{})",
                 name.upper(),
                 params["src_volume"],
@@ -107,7 +139,7 @@ async def log_manager_api_entry(
         elif "relpaths" in params:
             relpaths = params["relpaths"]
             paths_summary = str(relpaths[0]) + "..." if relpaths else "(empty)"
-            log.info(
+            log.debug(
                 "ManagerAPI::{}(v:{}, f:{}, p*:{})",
                 name.upper(),
                 params["volume"],
@@ -115,7 +147,7 @@ async def log_manager_api_entry(
                 paths_summary,
             )
         elif "relpath" in params:
-            log.info(
+            log.debug(
                 "ManagerAPI::{}(v:{}, f:{}, p:{})",
                 name.upper(),
                 params["volume"],
@@ -123,43 +155,43 @@ async def log_manager_api_entry(
                 params["relpath"],
             )
         elif "vfid" in params:
-            log.info(
+            log.debug(
                 "ManagerAPI::{}(v:{}, f:{})",
                 name.upper(),
                 params["volume"],
                 params["vfid"],
             )
         elif "volume" in params:
-            log.info(
+            log.debug(
                 "ManagerAPI::{}(v:{})",
                 name.upper(),
                 params["volume"],
             )
         return
-    log.info(
+    log.debug(
         "ManagerAPI::{}()",
         name.upper(),
     )
 
 
 async def log_manager_api_entry_new(
-    log: logging.Logger | BraceStyleAdapter,
+    log: StructuredLogger,
     name: str,
     params: Any,
 ) -> None:
     if params is None:
-        log.info(
+        log.debug(
             "ManagerAPI::{}()",
             name.upper(),
         )
     elif isinstance(params, LoggingInternalMeta):
-        log.info(
+        log.debug(
             "ManagerAPI::{}({})",
             name.upper(),
             params.to_logging_str(),
         )
     else:
-        log.info(
+        log.debug(
             "ManagerAPI::{}({})",
             name.upper(),
             str(params),
@@ -167,23 +199,23 @@ async def log_manager_api_entry_new(
 
 
 async def log_client_api_entry(
-    log: logging.Logger | BraceStyleAdapter,
+    log: StructuredLogger,
     name: str,
     params: Any,
 ) -> None:
     if params is None:
-        log.info(
+        log.debug(
             "ClientFacingAPI::{}()",
             name.upper(),
         )
     elif isinstance(params, LoggingInternalMeta):
-        log.info(
+        log.debug(
             "ClientFacingAPI::{}({})",
             name.upper(),
             params.to_logging_str(),
         )
     else:
-        log.info(
+        log.debug(
             "ClientFacingAPI::{}({})",
             name.upper(),
             str(params),

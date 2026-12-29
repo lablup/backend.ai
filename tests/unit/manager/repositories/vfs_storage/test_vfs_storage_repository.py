@@ -12,7 +12,7 @@ import pytest
 
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfs_storage import VFSStorageRow
+from ai.backend.manager.models.vfs_storage.row import VFSStorageRow
 from ai.backend.manager.models.vfs_storage.searchers import VFSStorageSearcher
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.vfs_storage.repository import VFSStorageRepository
@@ -30,7 +30,7 @@ class TestVFSStorageRepository:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -50,7 +50,7 @@ class TestVFSStorageRepository:
     async def sample_vfs_storage_id(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[uuid.UUID, None]:
+    ) -> AsyncGenerator[uuid.UUID]:
         """Create sample VFS storage directly in DB and return its ID"""
         storage_id = uuid.uuid4()
 
@@ -70,7 +70,7 @@ class TestVFSStorageRepository:
     async def sample_vfs_storages_for_filtering(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[dict[str, uuid.UUID], None]:
+    ) -> AsyncGenerator[dict[str, uuid.UUID]]:
         """Create sample VFS storages with different hosts for filter testing"""
         storage_map: dict[str, uuid.UUID] = {}
         hosts = ["host-a", "host-b"]
@@ -94,7 +94,7 @@ class TestVFSStorageRepository:
     async def sample_vfs_storages_for_ordering(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[uuid.UUID], None]:
+    ) -> AsyncGenerator[list[uuid.UUID]]:
         """Create sample VFS storages with predictable names for ordering tests"""
         storage_ids = []
         names = ["alpha-storage", "beta-storage", "gamma-storage", "delta-storage"]
@@ -118,7 +118,7 @@ class TestVFSStorageRepository:
     async def sample_vfs_storages_for_pagination(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[uuid.UUID], None]:
+    ) -> AsyncGenerator[list[uuid.UUID]]:
         """Create 25 VFS storages for pagination testing"""
         storage_ids = []
 

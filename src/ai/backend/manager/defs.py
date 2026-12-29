@@ -9,12 +9,19 @@ from ai.backend.common.arch import CURRENT_ARCH
 from ai.backend.common.arch import DEFAULT_IMAGE_ARCH as DEFAULT_IMAGE_ARCH_
 from ai.backend.common.arch import arch_name_aliases as arch_name_aliases_
 from ai.backend.common.defs import NOOP_STORAGE_VOLUME_NAME
+from ai.backend.common.dto.manager.artifact_registry.request import (
+    ARTIFACT_MAX_SCAN_LIMIT as ARTIFACT_MAX_SCAN_LIMIT_,
+)
 from ai.backend.common.types import SlotName, SlotTypes
 
 
 def is_noop_host(vfolder_host: str) -> bool:
     _, _, volume_name = vfolder_host.partition(":")
     return volume_name == NOOP_STORAGE_VOLUME_NAME
+
+
+def is_unmanaged(unmanaged_path: str | None) -> bool:
+    return (unmanaged_path is not None) and unmanaged_path != ""
 
 
 INTRINSIC_SLOTS: Final = {
@@ -40,13 +47,6 @@ DEFAULT_CHUNK_SIZE: Final = 16 * (2**20)  # 16 MiB
 DEFAULT_ROLE: Final = "main"
 
 PASSWORD_PLACEHOLDER: Final = "*****"
-
-RESERVED_DOTFILES = [".terminfo", ".jupyter", ".ssh", ".ssh/authorized_keys", ".local", ".config"]
-
-# Mapping between vfolder names and their in-container paths.
-VFOLDER_DSTPATHS_MAP = {
-    ".linuxbrew": "/home/linuxbrew/.linuxbrew",
-}
 
 
 # The unique identifiers for distributed locks.
@@ -126,4 +126,4 @@ START_SESSION_TIMEOUT_SEC: Final[float] = 60 * 30  # 30 min
 
 DEFAULT_METRIC_RANGE_VECTOR_TIMEWINDOW: Final[str] = "5m"
 
-ARTIFACT_MAX_SCAN_LIMIT: Final[int] = 500
+ARTIFACT_MAX_SCAN_LIMIT: Final[int] = ARTIFACT_MAX_SCAN_LIMIT_

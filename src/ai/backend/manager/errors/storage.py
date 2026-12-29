@@ -327,6 +327,19 @@ class DotfileNotFound(ObjectNotFound):
         )
 
 
+class DefaultDotfilePurgeForbidden(BackendAIError, web.HTTPForbidden):
+    error_type = "https://api.backend.ai/probs/default-dotfile-purge-forbidden"
+    error_title = "The default auto-generated file of a path cannot be purged."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.DOTFILE,
+            operation=ErrorOperation.HARD_DELETE,
+            error_detail=ErrorDetail.FORBIDDEN,
+        )
+
+
 class DotfileVFolderPathConflict(BackendAIError, web.HTTPBadRequest):
     error_type = "https://api.backend.ai/probs/dotfile-vfolder-path-conflict"
     error_title = "The dotfile path conflicts with a virtual folder path."
@@ -389,6 +402,21 @@ class UnexpectedStorageProxyResponseError(BackendAIError, web.HTTPInternalServer
             domain=ErrorDomain.STORAGE_PROXY,
             operation=ErrorOperation.REQUEST,
             error_detail=ErrorDetail.UNREACHABLE,
+        )
+
+
+class StorageProxyFileContentEmpty(BackendAIError, web.HTTPInternalServerError):
+    """Raised when the storage proxy sends no content for a file: the file is missing or empty."""
+
+    error_type = "https://api.backend.ai/probs/storage-proxy-file-content-empty"
+    error_title = "The storage proxy sent no content for the file."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.STORAGE_PROXY,
+            operation=ErrorOperation.READ,
+            error_detail=ErrorDetail.NOT_FOUND,
         )
 
 

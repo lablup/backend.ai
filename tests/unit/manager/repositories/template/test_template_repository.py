@@ -7,34 +7,34 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateEntityType
-from ai.backend.common.data.entity.user import UserEntityType
+from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import AssocGroupUserRow, ProjectRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.session_template import SessionTemplateRow, TemplateType
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import EntityMembershipCapRow
@@ -56,9 +56,11 @@ async def _owning_scopes(db: ExtendedAsyncSAEngine, template_id: str) -> set[tup
     binding = ScopeBindingRow.__table__
     async with db.begin_readonly_session() as session:
         rows = await session.execute(
-            sa.select(scope_node.c.entity_type, scope_node.c.entity_id)
+            sa
+            .select(scope_node.c.entity_type, scope_node.c.entity_id)
             .select_from(
-                template_node.join(
+                template_node
+                .join(
                     membership,
                     sa.and_(
                         membership.c.member_entity_id == template_node.c.id,
@@ -102,7 +104,7 @@ class TestTemplateRepository:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -119,7 +121,6 @@ class TestTemplateRepository:
                 ContainerRegistryRow,
                 ImageRow,
                 SessionRow,
-                KernelRow,
                 SessionTemplateRow,
                 VirtualEntityRow,
                 EntityMembershipRow,
@@ -851,8 +852,84 @@ class TestTemplateRepository:
         assert await template_repository.cluster_template_exists(template_id) is False
 
     # =========================================================================
-    # list_accessible_cluster_templates Tests
+    # list_accessible_templates Tests
     # =========================================================================
+
+    async def test_list_accessible_task_templates_leave_out_what_the_user_cannot_see(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_superadmin: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        group_id, _ = test_group
+        own_template = {"apiVersion": "v1", "kind": "taskTemplate"}
+        own_template_id = uuid.uuid4().hex
+        await template_repository.create_task_templates(
+            test_domain.domain_name,
+            [
+                {
+                    "id": own_template_id,
+                    "user_uuid": test_user,
+                    "group_id": group_id,
+                    "name": "own-task",
+                    "template": own_template,
+                },
+                {
+                    "id": uuid.uuid4().hex,
+                    "user_uuid": test_superadmin,
+                    "group_id": group_id,
+                    "name": "task-of-a-project-the-user-is-not-in",
+                    "template": {"apiVersion": "v1", "kind": "taskTemplate"},
+                },
+            ],
+        )
+        await template_repository.create_cluster_template(
+            test_domain.domain_name, group_id, test_user, "own-cluster", {"data": True}
+        )
+
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.TASK, test_user, UserRole.USER, test_domain.domain_name, ["user", "group"]
+        )
+
+        assert [entry["id"].hex for entry in entries] == [own_template_id]
+        assert entries[0]["type"] == TemplateType.TASK
+        assert entries[0]["template"] == own_template
+
+    async def test_list_accessible_task_templates_include_a_project_the_user_is_in(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_superadmin: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+    ) -> None:
+        group_id, group_name = test_group
+        project_template = {"apiVersion": "v1", "kind": "taskTemplate"}
+        await template_repository.create_task_templates(
+            test_domain.domain_name,
+            [
+                {
+                    "id": uuid.uuid4().hex,
+                    "user_uuid": test_superadmin,
+                    "group_id": group_id,
+                    "name": "task-of-the-project",
+                    "template": project_template,
+                },
+            ],
+        )
+
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.TASK, test_user, UserRole.USER, test_domain.domain_name, ["user", "group"]
+        )
+
+        assert len(entries) == 1
+        assert entries[0]["group_name"] == group_name
+        assert entries[0]["is_owner"] is False
+        assert entries[0]["type"] == TemplateType.TASK
+        assert entries[0]["template"] == project_template
 
     async def test_list_accessible_user_templates(
         self,
@@ -867,8 +944,8 @@ class TestTemplateRepository:
             test_domain.domain_name, group_id, test_user, "my-cluster", {"data": True}
         )
 
-        entries = await template_repository.list_accessible_cluster_templates(
-            test_user, UserRole.USER, test_domain.domain_name, ["user"]
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.CLUSTER, test_user, UserRole.USER, test_domain.domain_name, ["user"]
         )
 
         assert len(entries) == 1
@@ -891,8 +968,12 @@ class TestTemplateRepository:
             test_domain.domain_name, group_id, test_superadmin, "admin-cluster", {"data": True}
         )
 
-        entries = await template_repository.list_accessible_cluster_templates(
-            test_user, UserRole.USER, test_domain.domain_name, ["user", "group"]
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.CLUSTER,
+            test_user,
+            UserRole.USER,
+            test_domain.domain_name,
+            ["user", "group"],
         )
 
         group_entries = [e for e in entries if e["group_name"] == group_name]
@@ -912,13 +993,19 @@ class TestTemplateRepository:
         )
 
         # Filter by the correct group
-        entries = await template_repository.list_accessible_cluster_templates(
-            test_user, UserRole.USER, test_domain.domain_name, ["user"], group_id_filter=group_id
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.CLUSTER,
+            test_user,
+            UserRole.USER,
+            test_domain.domain_name,
+            ["user"],
+            group_id_filter=group_id,
         )
         assert len(entries) == 1
 
         # Filter by a different group
-        entries = await template_repository.list_accessible_cluster_templates(
+        entries = await template_repository.list_accessible_templates(
+            TemplateType.CLUSTER,
             test_user,
             UserRole.USER,
             test_domain.domain_name,
@@ -992,3 +1079,44 @@ class TestTemplateRepository:
                 requesting_domain=test_domain.domain_name,
                 requesting_project_id=ProjectID(uuid.uuid4()),
             )
+
+    # =========================================================================
+    # get_template_owner Tests
+    # =========================================================================
+
+    async def test_get_template_owner(
+        self,
+        template_repository: TemplateRepository,
+        test_domain: DomainFixtureData,
+        test_user: uuid.UUID,
+        test_group: tuple[uuid.UUID, str],
+        test_user_in_group: None,
+        other_group: uuid.UUID,
+    ) -> None:
+        user_id = UserID(test_user)
+        member = await template_repository.get_template_owner(user_id, ProjectID(test_group[0]))
+        outsider = await template_repository.get_template_owner(user_id, ProjectID(other_group))
+        unknown_project = await template_repository.get_template_owner(
+            user_id, ProjectID(uuid.uuid4())
+        )
+
+        assert member == SessionTemplateOwnerData(
+            role=UserRole.USER,
+            domain_name=test_domain.domain_name,
+            is_domain_active=True,
+            project_domain=test_domain.domain_name,
+            is_project_member=True,
+        )
+        assert outsider == replace(member, is_project_member=False)
+        assert unknown_project == replace(member, project_domain=None, is_project_member=False)
+
+    async def test_get_template_owner_unknown_user(
+        self,
+        template_repository: TemplateRepository,
+        test_group: tuple[uuid.UUID, str],
+    ) -> None:
+        owner = await template_repository.get_template_owner(
+            UserID(uuid.uuid4()), ProjectID(test_group[0])
+        )
+
+        assert owner is None

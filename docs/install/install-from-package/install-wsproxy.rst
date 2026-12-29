@@ -77,16 +77,8 @@ First, create a runner script at ``${HOME}/bin/run-wsproxy.sh``:
       export HOME="/home/bai"
    fi
 
-   # -- If you have installed using static python --
+   # -- If you have installed using static python or uv --
    source .venv/bin/activate
-
-   # -- If you have installed using pyenv --
-   if [ -z "$PYENV_ROOT" ]; then
-      export PYENV_ROOT="$HOME/.pyenv"
-      export PATH="$PYENV_ROOT/bin:$PATH"
-   fi
-   eval "$(pyenv init --path)"
-   eval "$(pyenv virtualenv-init -)"
 
    if [ "$#" -eq 0 ]; then
       exec python -m ai.backend.wsproxy.server -f ${HOME}/.config/backend.ai/wsproxy.toml
@@ -121,7 +113,7 @@ Then, create a systemd service file at
    KillMode=process
    KillSignal=SIGTERM
    PrivateTmp=false
-   Restart=on-failure
+   Restart=always
    RestartSec=10
    LimitNOFILE=5242880
    LimitNPROC=131072

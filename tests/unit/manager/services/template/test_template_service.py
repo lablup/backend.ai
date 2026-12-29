@@ -7,18 +7,27 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.manager.errors.resource import DBOperationFailed, SessionTemplateNotFound
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
+from ai.backend.manager.errors.common import GenericForbidden
+from ai.backend.manager.errors.resource import (
+    DBOperationFailed,
+    InvalidSessionTemplateOwner,
+    ProjectNotFound,
+    SessionTemplateNotFound,
+)
+from ai.backend.manager.errors.user import UserNotFound
 from ai.backend.manager.exceptions import InvalidArgument
-from ai.backend.manager.models.session_template import TemplateType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.template.repository import TemplateRepository
 from ai.backend.manager.services.template.actions.create_cluster_template import (
     CreateClusterTemplateAction,
@@ -39,6 +48,9 @@ from ai.backend.manager.services.template.actions.get_cluster_template import (
 from ai.backend.manager.services.template.actions.get_task_template import (
     GetTaskTemplateAction,
 )
+from ai.backend.manager.services.template.actions.global_list_task_templates import (
+    GlobalListTaskTemplatesAction,
+)
 from ai.backend.manager.services.template.actions.list_cluster_templates import (
     ListClusterTemplatesAction,
 )
@@ -52,6 +64,14 @@ from ai.backend.manager.services.template.actions.update_task_template import (
     UpdateTaskTemplateAction,
 )
 from ai.backend.manager.services.template.service import TemplateService
+
+OWNER = SessionTemplateOwnerData(
+    role=UserRole.USER,
+    domain_name=DomainName("default"),
+    is_domain_active=True,
+    project_domain=DomainName("default"),
+    is_project_member=True,
+)
 
 
 def _template_id(name: str) -> SessionTemplateID:
@@ -150,13 +170,14 @@ class TestCreateTaskTemplateAction:
         mock_repo: MagicMock,
         base_action_kwargs: dict[str, Any],
     ) -> None:
-        owner1 = uuid.uuid4()
-        owner2 = uuid.uuid4()
-        group1 = uuid.uuid4()
-        group2 = uuid.uuid4()
+        owner1 = UserID(uuid.uuid4())
+        owner2 = UserID(uuid.uuid4())
+        group1 = ProjectID(uuid.uuid4())
+        group2 = ProjectID(uuid.uuid4())
         default_owner = uuid.uuid4()
         default_group = uuid.uuid4()
         mock_repo.resolve_owner = AsyncMock(return_value=(default_owner, default_group))
+        mock_repo.get_template_owner = AsyncMock(return_value=OWNER)
         mock_repo.create_task_templates = AsyncMock(
             return_value=[
                 {"id": "id1", "user": owner1.hex},
@@ -164,6 +185,7 @@ class TestCreateTaskTemplateAction:
             ]
         )
 
+        base_action_kwargs["requester_role"] = UserRole.ADMIN
         action = CreateTaskTemplateAction(
             **base_action_kwargs,
             items=[
@@ -188,6 +210,150 @@ class TestCreateTaskTemplateAction:
         assert items_arg[0]["group_id"] == group1
         assert items_arg[1]["user_uuid"] == owner2
         assert items_arg[1]["group_id"] == group2
+
+    @pytest.mark.parametrize(
+        ("requester_role", "owner", "error"),
+        [
+            pytest.param(UserRole.USER, OWNER, GenericForbidden, id="user-names-another-user"),
+            pytest.param(
+                UserRole.USER,
+                replace(OWNER, role=UserRole.SUPERADMIN),
+                GenericForbidden,
+                id="user-names-a-superadmin",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, role=UserRole.SUPERADMIN),
+                GenericForbidden,
+                id="admin-names-a-superadmin",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, domain_name=DomainName("other")),
+                GenericForbidden,
+                id="admin-names-a-user-of-another-domain",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, project_domain=DomainName("other")),
+                GenericForbidden,
+                id="project-of-another-domain",
+            ),
+            pytest.param(UserRole.ADMIN, None, UserNotFound, id="unknown-user"),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, project_domain=None, is_project_member=False),
+                ProjectNotFound,
+                id="unknown-project",
+            ),
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, is_project_member=False),
+                InvalidSessionTemplateOwner,
+                id="owner-not-in-the-project",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(OWNER, domain_name=DomainName("other")),
+                InvalidSessionTemplateOwner,
+                id="superadmin-names-a-user-of-another-domain",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(OWNER, is_domain_active=False),
+                InvalidSessionTemplateOwner,
+                id="owner-of-an-inactive-domain",
+            ),
+        ],
+    )
+    async def test_writes_nothing_when_the_named_owner_is_rejected(
+        self,
+        service: TemplateService,
+        mock_repo: MagicMock,
+        base_action_kwargs: dict[str, Any],
+        requester_role: UserRole,
+        owner: SessionTemplateOwnerData | None,
+        error: type[Exception],
+    ) -> None:
+        mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
+        mock_repo.get_template_owner = AsyncMock(return_value=owner)
+
+        base_action_kwargs["requester_role"] = requester_role
+        action = CreateTaskTemplateAction(
+            **base_action_kwargs,
+            items=[
+                TaskTemplateItemInput(template=_make_valid_task_template("t1")),
+                TaskTemplateItemInput(
+                    template=_make_valid_task_template("t2"), user_uuid=UserID(uuid.uuid4())
+                ),
+            ],
+        )
+        with pytest.raises(error):
+            await service.create_task_template(action)
+
+        mock_repo.create_task_templates.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("requester_role", "owner"),
+        [
+            pytest.param(
+                UserRole.ADMIN,
+                replace(OWNER, role=UserRole.ADMIN, is_project_member=False),
+                id="domain-admin-not-in-the-project",
+            ),
+            pytest.param(
+                UserRole.SUPERADMIN,
+                replace(
+                    OWNER,
+                    role=UserRole.SUPERADMIN,
+                    domain_name=DomainName("other"),
+                    is_project_member=False,
+                ),
+                id="superadmin-of-another-domain",
+            ),
+        ],
+    )
+    async def test_an_admin_owner_needs_no_project_membership(
+        self,
+        service: TemplateService,
+        mock_repo: MagicMock,
+        base_action_kwargs: dict[str, Any],
+        requester_role: UserRole,
+        owner: SessionTemplateOwnerData,
+    ) -> None:
+        owner_id = UserID(uuid.uuid4())
+        mock_repo.resolve_owner = AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))
+        mock_repo.get_template_owner = AsyncMock(return_value=owner)
+        mock_repo.create_task_templates = AsyncMock(
+            return_value=[{"id": uuid.uuid4().hex, "user": owner_id.hex}]
+        )
+
+        base_action_kwargs["requester_role"] = requester_role
+        action = CreateTaskTemplateAction(
+            **base_action_kwargs,
+            items=[TaskTemplateItemInput(template=_make_valid_task_template(), user_uuid=owner_id)],
+        )
+        await service.create_task_template(action)
+
+        written = mock_repo.create_task_templates.call_args[0][1]
+        assert [item["user_uuid"] for item in written] == [owner_id]
+
+    def test_scope_targets_hold_every_named_project(
+        self,
+        base_action_kwargs: dict[str, Any],
+    ) -> None:
+        """The permission check covers the project a template is created in."""
+        item_project = ProjectID(uuid.uuid4())
+        action = CreateTaskTemplateAction(
+            **base_action_kwargs,
+            items=[
+                TaskTemplateItemInput(template=_make_valid_task_template()),
+                TaskTemplateItemInput(template=_make_valid_task_template(), group_id=item_project),
+                TaskTemplateItemInput(template=_make_valid_task_template(), group_id=item_project),
+            ],
+        )
+
+        assert action.scope_targets() == (base_action_kwargs["requesting_project"], item_project)
 
     async def test_invalid_kind_raises_error(
         self,
@@ -347,35 +513,56 @@ class TestListTaskTemplatesAction:
     def service(self, mock_repo: MagicMock) -> TemplateService:
         return TemplateService(repository=mock_repo)
 
-    async def test_returns_filtered_entries(
+    async def test_returns_only_the_accessible_templates(
         self,
         service: TemplateService,
         mock_repo: MagicMock,
     ) -> None:
-        user_uuid = UserID(uuid.uuid4())
-        entries = [
-            {"name": "t1", "id": "id1", "user_uuid": user_uuid},
-            {"name": "t2", "id": "id2", "user_uuid": user_uuid},
-        ]
+        user_uuid = uuid.uuid4()
+        entries = [{"name": "my-task"}]
+        mock_repo.list_accessible_templates = AsyncMock(return_value=entries)
+
+        action = ListTaskTemplatesAction(
+            user_uuid=UserID(user_uuid),
+            user_role=UserRole.USER,
+            domain_name="default",
+        )
+        result = await service.list_task_templates(action)
+
+        assert result.entries == entries
+        mock_repo.list_accessible_templates.assert_called_once_with(
+            TemplateType.TASK,
+            user_uuid,
+            UserRole.USER,
+            "default",
+            allowed_types=["user", "group"],
+        )
+
+
+class TestGlobalListTaskTemplatesAction:
+    @pytest.fixture
+    def mock_repo(self) -> MagicMock:
+        return MagicMock(spec=TemplateRepository)
+
+    @pytest.fixture
+    def service(self, mock_repo: MagicMock) -> TemplateService:
+        return TemplateService(repository=mock_repo)
+
+    async def test_returns_every_template(
+        self,
+        service: TemplateService,
+        mock_repo: MagicMock,
+    ) -> None:
+        requester_id = UserID(uuid.uuid4())
+        entries = [{"name": "t1"}, {"name": "t2"}]
         mock_repo.list_task_templates = AsyncMock(return_value=entries)
 
-        action = ListTaskTemplatesAction(user_uuid=user_uuid)
-        result = await service.list_task_templates(action)
+        result = await service.global_list_task_templates(
+            GlobalListTaskTemplatesAction(requester_id=requester_id)
+        )
 
-        assert len(result.entries) == 2
-        mock_repo.list_task_templates.assert_called_once_with(user_uuid)
-
-    async def test_empty_returns_empty_entries(
-        self,
-        service: TemplateService,
-        mock_repo: MagicMock,
-    ) -> None:
-        mock_repo.list_task_templates = AsyncMock(return_value=[])
-
-        action = ListTaskTemplatesAction(user_uuid=UserID(uuid.uuid4()))
-        result = await service.list_task_templates(action)
-
-        assert result.entries == []
+        assert result.entries == entries
+        mock_repo.list_task_templates.assert_called_once_with(requester_id)
 
 
 class TestUpdateTaskTemplateAction:
@@ -690,7 +877,7 @@ class TestListClusterTemplatesAction:
     ) -> None:
         user_uuid = uuid.uuid4()
         entries = [{"name": "my-cluster"}]
-        mock_repo.list_accessible_cluster_templates = AsyncMock(return_value=entries)
+        mock_repo.list_accessible_templates = AsyncMock(return_value=entries)
 
         action = ListClusterTemplatesAction(
             user_uuid=UserID(user_uuid),
@@ -703,7 +890,8 @@ class TestListClusterTemplatesAction:
         result = await service.list_cluster_templates(action)
 
         assert len(result.entries) == 1
-        mock_repo.list_accessible_cluster_templates.assert_called_once_with(
+        mock_repo.list_accessible_templates.assert_called_once_with(
+            TemplateType.CLUSTER,
             user_uuid,
             UserRole.USER,
             "default",
@@ -718,7 +906,7 @@ class TestListClusterTemplatesAction:
     ) -> None:
         user_uuid = uuid.uuid4()
         group_id = uuid.uuid4()
-        mock_repo.list_accessible_cluster_templates = AsyncMock(return_value=[])
+        mock_repo.list_accessible_templates = AsyncMock(return_value=[])
 
         action = ListClusterTemplatesAction(
             user_uuid=UserID(user_uuid),
@@ -730,7 +918,8 @@ class TestListClusterTemplatesAction:
         )
         await service.list_cluster_templates(action)
 
-        mock_repo.list_accessible_cluster_templates.assert_called_once_with(
+        mock_repo.list_accessible_templates.assert_called_once_with(
+            TemplateType.CLUSTER,
             user_uuid,
             UserRole.USER,
             "default",

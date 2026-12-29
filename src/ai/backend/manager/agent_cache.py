@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any
 
@@ -17,13 +17,13 @@ from ai.backend.common import msgpack
 from ai.backend.common.auth import ManagerAuthHandler, PublicKey, SecretKey
 from ai.backend.common.clients.agent.peer import PeerInvoker
 from ai.backend.common.types import AgentId
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.models.agent.row import agents
 
 from .exceptions import AgentError, RPCError
-from .models.agent import agents
 from .models.utils import ExtendedAsyncSAEngine, execute_with_retry
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class AgentRPCCache:
@@ -62,7 +62,8 @@ class AgentRPCCache:
         async def _fetch_agent() -> Row[Any] | None:
             async with self.db.begin_readonly() as conn:
                 query = (
-                    sa.select(agents.c.addr, agents.c.public_key)
+                    sa
+                    .select(agents.c.addr, agents.c.public_key)
                     .select_from(agents)
                     .where(
                         agents.c.id == agent_id,
@@ -83,12 +84,11 @@ class AgentRPCCache:
         *,
         invoke_timeout: float | None = None,
         _order_key: str | None = None,
-    ) -> AsyncIterator[PeerInvoker]:
+    ) -> AsyncGenerator[PeerInvoker]:
         agent_addr, agent_public_key = await self.get_rpc_args(agent_id)
         keepalive_retry_count = 3
         keepalive_interval = self.rpc_keepalive_timeout // keepalive_retry_count
-        if keepalive_interval < 2:
-            keepalive_interval = 2
+        keepalive_interval = max(keepalive_interval, 2)
         if agent_public_key:
             auth_handler = ManagerAuthHandler(
                 "local",
@@ -99,10 +99,10 @@ class AgentRPCCache:
         else:
             auth_handler = None
         log.debug(
-            "rpc_context(): calling ag:{} via {}, with agent_public_key:{!r}",
-            agent_id,
-            agent_addr,
-            agent_public_key.decode() if agent_public_key else None,
+            "agent rpc calling",
+            agent_id=agent_id,
+            agent_addr=agent_addr,
+            agent_public_key=agent_public_key.decode() if agent_public_key else None,
         )
         peer = PeerInvoker(
             connect=ZeroMQAddress(agent_addr),

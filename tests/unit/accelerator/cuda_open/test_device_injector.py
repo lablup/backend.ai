@@ -266,7 +266,7 @@ class TestGenerateDockerArgs:
         plugin.enabled = True
         plugin.device_mask = []
         plugin._device_injector = CDIInjector()
-        plugin.list_devices = AsyncMock(  # type: ignore[method-assign]
+        plugin.list_devices = AsyncMock(
             return_value=[_make_device("0", DEVICE_0_UUID), _make_device("1", DEVICE_1_UUID)],
         )
         return plugin
@@ -324,4 +324,4 @@ class TestGenerateDockerArgs:
         cuda_plugin.enabled = False
         docker_args = await cuda_plugin.generate_docker_args(AsyncMock(), _device_alloc("0"))
         assert docker_args == {}
-        cuda_plugin.list_devices.assert_not_awaited()  # type: ignore[attr-defined]
+        cuda_plugin.list_devices.assert_not_awaited()  # ty: ignore[missing-attribute]

@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from ai.backend.common.container_registry import ContainerRegistryType
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.image_alias import ImageAliasID
@@ -30,21 +30,23 @@ from ai.backend.manager.data.image.types import (
     ImageData,
     ImageLabelsData,
     ImageResourcesData,
+    ImageStatus,
+    ImageType,
     RescanImagesResult,
     ResourceLimitInput,
 )
+from ai.backend.manager.errors.api import NotImplementedAPI
 from ai.backend.manager.errors.image import (
     ImageAccessForbiddenError,
     ImageAliasNotFound,
     ImageNotFound,
 )
-from ai.backend.manager.models.image import ImageStatus, ImageType
 from ai.backend.manager.models.image.creators import ImageAliasCreator
 from ai.backend.manager.models.image.scopes import VisibleImageTarget
 from ai.backend.manager.models.image.searchers import ImageSearcher
 from ai.backend.manager.models.image.updaters import ImageUpdate
 from ai.backend.manager.models.specs.pagination import NoPagination
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.image.repository import ImageRepository
 from ai.backend.manager.services.image.actions.alias_image import (
     AliasImageAction,
@@ -324,7 +326,7 @@ class TestForgetImage(ImageServiceBaseFixtures):
             architecture=image_data.architecture,
         )
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             result = await image_service.forget_image(action)
 
         assert result.image.status == ImageStatus.DELETED
@@ -348,7 +350,7 @@ class TestForgetImage(ImageServiceBaseFixtures):
             architecture=image_data.architecture,
         )
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             result = await image_service.forget_image(action)
 
         assert result.image.status == ImageStatus.DELETED
@@ -371,7 +373,7 @@ class TestForgetImage(ImageServiceBaseFixtures):
             architecture=image_data.architecture,
         )
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             with pytest.raises(ImageAccessForbiddenError):
                 await image_service.forget_image(action)
 
@@ -389,7 +391,7 @@ class TestForgetImage(ImageServiceBaseFixtures):
             architecture="x86_64",
         )
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             with pytest.raises(ImageNotFound):
                 await image_service.forget_image(action)
 
@@ -410,7 +412,7 @@ class TestForgetImageById(ImageServiceBaseFixtures):
 
         action = ForgetImageByIdAction(image_id=image_data.id)
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             result = await image_service.forget_image_by_id(action)
 
         assert result.image.status == ImageStatus.DELETED
@@ -430,7 +432,7 @@ class TestForgetImageById(ImageServiceBaseFixtures):
 
         action = ForgetImageByIdAction(image_id=image_data.id)
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             result = await image_service.forget_image_by_id(action)
 
         assert result.image.status == ImageStatus.DELETED
@@ -449,7 +451,7 @@ class TestForgetImageById(ImageServiceBaseFixtures):
 
         action = ForgetImageByIdAction(image_id=image_data.id)
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             with pytest.raises(ImageAccessForbiddenError):
                 await image_service.forget_image_by_id(action)
 
@@ -464,7 +466,7 @@ class TestForgetImageById(ImageServiceBaseFixtures):
 
         action = ForgetImageByIdAction(image_id=ImageID(uuid.uuid4()))
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             with pytest.raises(ImageNotFound):
                 await image_service.forget_image_by_id(action)
 
@@ -601,7 +603,7 @@ class TestPurgeImageById(ImageServiceBaseFixtures):
 
         action = PurgeImageByIdAction(image_id=image_data.id)
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             result = await image_service.purge_image_by_id(action)
 
         assert result.image == image_data
@@ -620,7 +622,7 @@ class TestPurgeImageById(ImageServiceBaseFixtures):
 
         action = PurgeImageByIdAction(image_id=image_data.id)
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             result = await image_service.purge_image_by_id(action)
 
         assert result.image == image_data
@@ -639,7 +641,7 @@ class TestPurgeImageById(ImageServiceBaseFixtures):
 
         action = PurgeImageByIdAction(image_id=image_data.id)
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             with pytest.raises(ImageAccessForbiddenError):
                 await image_service.purge_image_by_id(action)
 
@@ -654,7 +656,7 @@ class TestPurgeImageById(ImageServiceBaseFixtures):
 
         action = PurgeImageByIdAction(image_id=ImageID(uuid.uuid4()))
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             with pytest.raises(ImageNotFound):
                 await image_service.purge_image_by_id(action)
 
@@ -768,7 +770,7 @@ class TestUntagImageFromRegistry(ImageServiceBaseFixtures):
             image_id=image_data.id,
         )
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             result = await image_service.untag_image_from_registry(action)
 
         assert result.image == image_data
@@ -789,7 +791,7 @@ class TestUntagImageFromRegistry(ImageServiceBaseFixtures):
             image_id=image_data.id,
         )
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             result = await image_service.untag_image_from_registry(action)
 
         assert result.image == image_data
@@ -810,7 +812,7 @@ class TestUntagImageFromRegistry(ImageServiceBaseFixtures):
             image_id=image_data.id,
         )
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             with pytest.raises(ImageAccessForbiddenError):
                 await image_service.untag_image_from_registry(action)
 
@@ -827,9 +829,18 @@ class TestUntagImageFromRegistry(ImageServiceBaseFixtures):
             image_id=ImageID(uuid.uuid4()),
         )
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             with pytest.raises(ImageNotFound):
                 await image_service.untag_image_from_registry(action)
+
+
+class TestUntagImageFromRegistryAction:
+    """Checked against the image it names, not the global scope."""
+
+    def test_untagging_is_checked_against_the_image_it_names(self) -> None:
+        image_id = ImageID(uuid.uuid4())
+
+        assert UntagImageFromRegistryAction(image_id=image_id).entity_id() == image_id
 
 
 class TestClearImageCustomResourceLimit(ImageServiceBaseFixtures):
@@ -1017,41 +1028,41 @@ class TestPreloadImage(ImageServiceBaseFixtures):
         image_service: ImageService,
         image_data: ImageData,
     ) -> None:
-        """PreloadImageAction currently raises NotImplementedError."""
+        """PreloadImageAction currently raises NotImplementedAPI."""
         action = PreloadImageAction(
             image_ids=[image_data.id],
             agents=["agent-001"],
         )
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(NotImplementedAPI):
             await image_service.preload_image(action)
 
     async def test_preload_image_empty_lists_raises_not_implemented(
         self,
         image_service: ImageService,
     ) -> None:
-        """Empty image/agent lists still raises NotImplementedError."""
+        """Empty image/agent lists still raises NotImplementedAPI."""
         action = PreloadImageAction(image_ids=[], agents=[])
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(NotImplementedAPI):
             await image_service.preload_image(action)
 
     async def test_preload_image_multiple_images_agents_raises_not_implemented(
         self,
         image_service: ImageService,
     ) -> None:
-        """Multiple image/agent combinations raises NotImplementedError."""
+        """Multiple image/agent combinations raises NotImplementedAPI."""
         action = PreloadImageAction(
             image_ids=[ImageID(uuid.uuid4()), ImageID(uuid.uuid4())],
             agents=["agent-001", "agent-002"],
         )
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(NotImplementedAPI):
             await image_service.preload_image(action)
 
 
 class TestScanImage(ImageServiceBaseFixtures):
-    """Tests for ImageService.scan_image"""
+    """Tests for ImageService.scan_already_registered_image"""
 
     async def test_scan_image_success(
         self,
@@ -1069,7 +1080,7 @@ class TestScanImage(ImageServiceBaseFixtures):
             architecture=image_data.architecture,
         )
 
-        result = await image_service.scan_image(action)
+        result = await image_service.scan_already_registered_image(action)
 
         assert result.image == image_data
         assert result.errors == []
@@ -1094,7 +1105,7 @@ class TestScanImage(ImageServiceBaseFixtures):
             architecture=image_data.architecture,
         )
 
-        result = await image_service.scan_image(action)
+        result = await image_service.scan_already_registered_image(action)
 
         assert result.image == image_data
         assert result.errors == scan_errors
@@ -1113,7 +1124,7 @@ class TestScanImage(ImageServiceBaseFixtures):
         )
 
         with pytest.raises(ImageNotFound):
-            await image_service.scan_image(action)
+            await image_service.scan_already_registered_image(action)
 
 
 class TestGetImageInstalledAgents(ImageServiceBaseFixtures):
@@ -1188,7 +1199,7 @@ class TestSearchImagesWithInstallStatus(ImageServiceBaseFixtures):
     ) -> None:
         mock_image_repository.search_images_with_install_status = AsyncMock(return_value=[])
 
-        with with_user(superadmin_user_data):
+        with with_user_context(superadmin_user_data):
             await image_service.search_images_with_install_status(
                 self._action(superadmin_user_data.user_id)
             )
@@ -1205,7 +1216,7 @@ class TestSearchImagesWithInstallStatus(ImageServiceBaseFixtures):
         mock_image_repository.search_images_with_install_status = AsyncMock(return_value=[])
         action = self._action(regular_user_data.user_id)
 
-        with with_user(regular_user_data):
+        with with_user_context(regular_user_data):
             await image_service.search_images_with_install_status(action)
 
         scopes, _searcher = mock_image_repository.search_images_with_install_status.call_args.args

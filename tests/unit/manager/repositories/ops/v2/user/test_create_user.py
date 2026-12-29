@@ -9,6 +9,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import Table
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainEntityType, DomainID, DomainName
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
@@ -19,29 +20,27 @@ from ai.backend.common.data.entity.vfolder import VFolderEntityType
 from ai.backend.common.data.entity.virtual_entity import VirtualEntityID
 from ai.backend.common.data.permission.types import Permission, RoleStatus
 from ai.backend.common.types import AccessKey, ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.keypair.types import KeyPairSecrets
 from ai.backend.manager.data.permission.global_entity import global_entity_id
-from ai.backend.manager.data.permission.seed.loader import RoleSeedLoader
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow, ProjectType
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.rbac_models.user_role import UserRoleRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.ssh_keypair.row import SSHKeypairRow
 from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -55,6 +54,7 @@ from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntit
 from ai.backend.manager.repositories.ops.v2.user.provider import UserOpsProvider
 from ai.backend.manager.repositories.ops.v2.user.write import FullUserCreator
 from ai.backend.manager.secret.types import SecretValue
+from ai.backend.manager.seed.role_preset.seed import RolePresetSeed
 from ai.backend.testutils.db import HasTable, with_tables
 from ai.backend.testutils.fixtures import DomainFixtureData
 
@@ -70,6 +70,7 @@ _TABLES: list[Table | type[HasTable]] = [
     UserRoleRow,
     UserRow,
     KeyPairRow,
+    SSHKeypairRow,
     ProjectRow,
     VirtualEntityRow,
     ScopeBindingRow,
@@ -95,7 +96,7 @@ _KEYPAIR_POLICY_DEFAULTS = {
 @pytest.fixture
 async def db(
     global_entity_ids: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(global_entity_ids, _TABLES):
         yield global_entity_ids
 
@@ -172,8 +173,6 @@ async def _create_user(
                 keypair_secrets=KeyPairSecrets(
                     access_key=AccessKey(f"AK{unique}"),
                     secret_key=SecretValue(f"SK{unique}"),
-                    ssh_public_key="ssh-rsa test",
-                    ssh_private_key="test-private-key",
                 ),
                 keypair_resource_policy="default",
             )
@@ -201,7 +200,8 @@ async def _personal_projects(
 
 def _node_of(entity_type: str, entity_id: uuid.UUID) -> sa.ScalarSelect[VirtualEntityID]:
     return (
-        sa.select(VirtualEntityRow.id)
+        sa
+        .select(VirtualEntityRow.id)
         .where(
             VirtualEntityRow.entity_type == entity_type,
             VirtualEntityRow.entity_id == entity_id,
@@ -218,7 +218,8 @@ async def _project_member_ids(db: ExtendedAsyncSAEngine, project_id: ProjectID) 
             str(entity_id)
             for entity_id in (
                 await session.scalars(
-                    sa.select(VirtualEntityRow.entity_id)
+                    sa
+                    .select(VirtualEntityRow.entity_id)
                     .join(
                         EntityMembershipRow,
                         EntityMembershipRow.member_entity_id == VirtualEntityRow.id,
@@ -305,7 +306,8 @@ class TestPersonalProjectProvisioning:
 
         async with db.begin_readonly_session() as session:
             owned = await session.scalar(
-                sa.select(sa.func.count())
+                sa
+                .select(sa.func.count())
                 .select_from(EntityMembershipRow)
                 .where(
                     EntityMembershipRow.virtual_entity_id
@@ -381,7 +383,6 @@ async def user_role_preset(db: ExtendedAsyncSAEngine) -> uuid.UUID:
                 name="preset-user",
                 scope_type=UserEntityType(),
                 auto_assign=True,
-                deleted=False,
             )
         )
         await session.flush()
@@ -390,6 +391,24 @@ async def user_role_preset(db: ExtendedAsyncSAEngine) -> uuid.UUID:
                 role_preset_id=preset_id,
                 entity_type=VFolderEntityType(),
                 permission=Permission.READ,
+            )
+        )
+        await session.commit()
+    return preset_id
+
+
+@pytest.fixture
+async def owner_role_preset(db: ExtendedAsyncSAEngine) -> uuid.UUID:
+    """A project-scope preset whose role goes to a personal project's owner alone."""
+    preset_id = uuid.uuid4()
+    async with db.begin_session() as session:
+        session.add(
+            RolePresetRow(
+                id=preset_id,
+                name="preset-project-owner",
+                scope_type=ProjectEntityType(),
+                auto_assign=False,
+                auto_assign_to_owner=True,
             )
         )
         await session.commit()
@@ -440,7 +459,8 @@ class TestUserGraphProvisioning:
         async with db.begin_readonly_session() as session:
             role = (
                 await session.scalars(
-                    sa.select(RoleRow)
+                    sa
+                    .select(RoleRow)
                     .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
                     .where(UserRoleRow.user_id == user_id)
                 )
@@ -457,6 +477,31 @@ class TestUserGraphProvisioning:
         assert role.name == f"preset-user-{str(user_id)[:8]}"
         assert {str(VFolderEntityType())} == {str(entity_type) for entity_type in entity_types}
 
+    async def test_the_owner_holds_the_owner_role_of_their_personal_project(
+        self,
+        db: ExtendedAsyncSAEngine,
+        provider: UserOpsProvider,
+        domain: DomainFixtureData,
+        owner_role_preset: uuid.UUID,
+    ) -> None:
+        user_id = await _create_user(provider, domain.domain_id, "alice")
+        personal_id = (await _personal_projects(db, domain.domain_name))[0].id
+
+        async with db.begin_readonly_session() as session:
+            held = (
+                await session.scalars(
+                    sa
+                    .select(RoleRow.role_preset_id)
+                    .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
+                    .where(
+                        UserRoleRow.user_id == user_id,
+                        RoleRow.scope_type == ProjectEntityType(),
+                        RoleRow.scope_id == ProjectID(personal_id),
+                    )
+                )
+            ).all()
+        assert held == [owner_role_preset]
+
     async def test_the_user_holds_the_declared_user_owner_role(
         self,
         db: ExtendedAsyncSAEngine,
@@ -469,7 +514,8 @@ class TestUserGraphProvisioning:
         async with db.begin_readonly_session() as session:
             held = (
                 await session.scalars(
-                    sa.select(RoleRow.role_preset_id)
+                    sa
+                    .select(RoleRow.role_preset_id)
                     .join(UserRoleRow, UserRoleRow.role_id == RoleRow.id)
                     .where(
                         UserRoleRow.user_id == user_id,
@@ -522,8 +568,14 @@ async def public_role(db: ExtendedAsyncSAEngine) -> RoleID:
 
 @pytest.fixture
 async def declared_user_owner_preset(db: ExtendedAsyncSAEngine) -> uuid.UUID:
-    """The user_owner preset as the seed declaration states it."""
-    [seed] = [seed for seed in RoleSeedLoader().load() if seed.name == "user_owner"]
+    """The user_owner preset, as `seeds/manager/role_preset/` states its header."""
+    seed = RolePresetSeed.model_validate({
+        "id": "776c1366-dcf3-5abd-b8de-bc3ad3b759ad",
+        "name": "user_owner",
+        "scope_type": "user",
+        "auto_assign": True,
+        "permissions": {},
+    })
     async with db.begin_session() as session:
         session.add(
             RolePresetRow(
@@ -531,7 +583,6 @@ async def declared_user_owner_preset(db: ExtendedAsyncSAEngine) -> uuid.UUID:
                 name=seed.name,
                 scope_type=seed.scope_type,
                 auto_assign=seed.auto_assign,
-                deleted=False,
             )
         )
         await session.commit()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
@@ -36,7 +36,7 @@ class AgentCacheDependency(NonMonitorableDependencyProvider[AgentCacheInput, Age
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: AgentCacheInput) -> AsyncIterator[AgentRPCCache]:
+    async def provide(self, setup_input: AgentCacheInput) -> AsyncGenerator[AgentRPCCache]:
         """Initialize and provide agent RPC cache.
 
         Args:

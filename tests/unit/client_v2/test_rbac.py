@@ -12,6 +12,8 @@ from ai.backend.client.v2.base_client import BackendAIAuthClient
 from ai.backend.client.v2.config import ClientConfig
 from ai.backend.client.v2.domains.rbac import RBACClient
 from ai.backend.common.data.entity.project import ProjectEntityType
+from ai.backend.common.data.entity.role import RoleID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.query import StringFilter
 from ai.backend.common.dto.manager.rbac.request import (
     AssignRoleRequest,
@@ -131,7 +133,7 @@ class TestRoleSearch:
         assert isinstance(result, SearchRolesResponse)
         assert len(result.roles) == 1
         assert result.pagination.total == 1
-        method, url, body = _last_request_call(mock_session)
+        method, url, _body = _last_request_call(mock_session)
         assert method == "POST"
         assert url.endswith("/admin/rbac/roles/search")
 
@@ -152,7 +154,7 @@ class TestRoleSearch:
         )
 
         assert isinstance(result, SearchRolesResponse)
-        method, url, body = _last_request_call(mock_session)
+        method, _url, body = _last_request_call(mock_session)
         assert method == "POST"
         assert body is not None
         assert body["filter"]["name"]["contains"] == "test"
@@ -244,7 +246,9 @@ class TestRoleAssign:
         mock_session = _make_request_session(resp)
         rc = _make_rbac_client(mock_session)
 
-        result = await rc.assign_role(AssignRoleRequest(user_id=user_id, role_id=role_id))
+        result = await rc.assign_role(
+            AssignRoleRequest(user_id=UserID(user_id), role_id=RoleID(role_id))
+        )
 
         assert isinstance(result, AssignRoleResponse)
         assert result.user_id == user_id
@@ -268,7 +272,9 @@ class TestRoleRevoke:
         mock_session = _make_request_session(resp)
         rc = _make_rbac_client(mock_session)
 
-        result = await rc.revoke_role(RevokeRoleRequest(user_id=user_id, role_id=role_id))
+        result = await rc.revoke_role(
+            RevokeRoleRequest(user_id=UserID(user_id), role_id=RoleID(role_id))
+        )
 
         assert isinstance(result, RevokeRoleResponse)
         assert result.user_id == user_id
@@ -301,7 +307,7 @@ class TestSearchAssignedUsers:
         assert isinstance(result, SearchUsersAssignedToRoleResponse)
         assert len(result.users) == 1
         assert result.users[0].user_id == user_id
-        method, url, body = _last_request_call(mock_session)
+        method, url, _body = _last_request_call(mock_session)
         assert method == "POST"
         assert url.endswith(f"/admin/rbac/roles/{role_id}/assigned-users/search")
 

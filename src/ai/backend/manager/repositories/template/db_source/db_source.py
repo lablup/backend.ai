@@ -7,18 +7,28 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
+from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.data.filter_specs import UUIDEqualMatchSpec
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import GenericForbidden
-from ai.backend.manager.models.domain import domains
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.project import groups
+from ai.backend.manager.models.domain.queriers import DomainQuerier
+from ai.backend.manager.models.domain.row import domains
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.queriers import ProjectQuerier
+from ai.backend.manager.models.project.row import groups
+from ai.backend.manager.models.project.scopes import UserProjectTarget
+from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
+from ai.backend.manager.models.project.searchers import ProjectSearcher
 from ai.backend.manager.models.session_template.creators import SessionTemplateCreator
-from ai.backend.manager.models.session_template.row import SessionTemplateRow, TemplateType
-from ai.backend.manager.models.user import UserRole, users
+from ai.backend.manager.models.session_template.row import SessionTemplateRow
+from ai.backend.manager.models.specs.pagination import NoPagination
+from ai.backend.manager.models.user.queriers import BulkUserQuerier
+from ai.backend.manager.models.user.row import UserRole, users
 from ai.backend.manager.models.virtual_entity.queries import (
     user_scope_membership_exists,
     user_scope_membership_query,
@@ -61,7 +71,8 @@ class TemplateDBSource:
         async with self._db.begin_readonly() as conn:
             if owner_access_key is not None and owner_access_key != requester_access_key:
                 query = (
-                    sa.select(keypairs.c.user, users.c.role, users.c.domain_name)
+                    sa
+                    .select(keypairs.c.user, users.c.role, users.c.domain_name)
                     .select_from(sa.join(keypairs, users, keypairs.c.user == users.c.uuid))
                     .where(keypairs.c.access_key == owner_access_key)
                 )
@@ -88,7 +99,8 @@ class TemplateDBSource:
 
             # Validate domain is active
             query = (
-                sa.select(domains.c.name)
+                sa
+                .select(domains.c.name)
                 .select_from(domains)
                 .where((domains.c.name == owner_domain) & domains.c.is_active)
             )
@@ -114,6 +126,36 @@ class TemplateDBSource:
                     raise InvalidAPIParameters("Invalid group")
 
         return owner_uuid, requesting_project_id
+
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        """Read what decides whether the user may own a template in the project. None when the
+        user does not exist."""
+        async with self._ops.read_ops() as r:
+            user = (await r.query_bulk_data(BulkUserQuerier(), [user_id])).get(user_id)
+            if user is None:
+                return None
+            domain = await r.query_data(DomainQuerier(domain_id=user.domain_id))
+            project = await r.query_data(ProjectQuerier(project_id=project_id))
+            membership = await r.search_with_scopes(
+                [UserProjectTarget(user_id=user_id)],
+                ProjectSearcher(
+                    pagination=NoPagination(),
+                    conditions=[
+                        ProjectSearchableFields.own.id.filter.equals(
+                            UUIDEqualMatchSpec(value=project_id, negated=False)
+                        )
+                    ],
+                ),
+            )
+        return SessionTemplateOwnerData(
+            role=user.role,
+            domain_name=DomainName(user.domain_name),
+            is_domain_active=domain is not None and domain.is_active,
+            project_domain=DomainName(project.domain_name) if project is not None else None,
+            is_project_member=bool(membership.items),
+        )
 
     # --- Task template operations ---
 
@@ -162,7 +204,8 @@ class TemplateDBSource:
                 isouter=True,
             ).join(groups, SessionTemplateRow.group_id == groups.c.id, isouter=True)
             q = (
-                sa.select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
+                sa
+                .select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
                 .set_label_style(sa.LABEL_STYLE_TABLENAME_PLUS_COL)
                 .select_from(j)
                 .where(
@@ -200,7 +243,8 @@ class TemplateDBSource:
         """Get a single active task template by ID."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(
+                sa
+                .select(
                     SessionTemplateRow.template,
                     SessionTemplateRow.name,
                     SessionTemplateRow.user_uuid,
@@ -228,7 +272,8 @@ class TemplateDBSource:
         """Check if an active task template exists."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.id)
+                sa
+                .select(SessionTemplateRow.id)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -257,7 +302,8 @@ class TemplateDBSource:
                 )
             ).first()
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values({
                     "group_id": group_id,
                     "user_uuid": user_uuid,
@@ -314,7 +360,8 @@ class TemplateDBSource:
                 isouter=True,
             ).join(groups, SessionTemplateRow.group_id == groups.c.id, isouter=True)
             q = (
-                sa.select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
+                sa
+                .select(SessionTemplateRow.__table__, users.c.email, groups.c.name)
                 .set_label_style(sa.LABEL_STYLE_TABLENAME_PLUS_COL)
                 .select_from(j)
                 .where(
@@ -346,18 +393,17 @@ class TemplateDBSource:
                 })
             return entries
 
-    async def list_accessible_cluster_templates(
+    async def list_accessible_templates(
         self,
+        template_type: TemplateType,
         user_uuid: uuid.UUID,
         user_role: UserRole,
         domain_name: str,
         allowed_types: Iterable[str],
         group_id_filter: uuid.UUID | None = None,
     ) -> list[dict[str, Any]]:
-        """List cluster templates accessible to a user based on role.
-
-        Reimplements query_accessible_session_templates for TemplateType.CLUSTER.
-        """
+        """The templates of ``template_type`` the user may see: their own, and those of
+        the projects they are in (every project of the domain for an admin)."""
         extra_conds = None
         if group_id_filter is not None:
             extra_conds = SessionTemplateRow.group_id == group_id_filter
@@ -367,19 +413,22 @@ class TemplateDBSource:
             if "user" in allowed_types:
                 j = sa.join(SessionTemplateRow, users, SessionTemplateRow.user_uuid == users.c.uuid)
                 query = (
-                    sa.select(
+                    sa
+                    .select(
                         SessionTemplateRow.name,
                         SessionTemplateRow.id,
                         SessionTemplateRow.created_at,
                         SessionTemplateRow.user_uuid,
                         SessionTemplateRow.group_id,
+                        SessionTemplateRow.type,
+                        SessionTemplateRow.template,
                         users.c.email,
                     )
                     .select_from(j)
                     .where(
                         (SessionTemplateRow.user_uuid == user_uuid)
                         & SessionTemplateRow.is_active
-                        & (SessionTemplateRow.type == TemplateType.CLUSTER),
+                        & (SessionTemplateRow.type == template_type),
                     )
                 )
                 if extra_conds is not None:
@@ -395,12 +444,15 @@ class TemplateDBSource:
                         "group": str(row.group_id) if row.group_id else None,
                         "user_email": row.email,
                         "group_name": None,
+                        "type": row.type,
+                        "template": row.template,
                     })
 
             if "group" in allowed_types:
                 if user_role == UserRole.ADMIN:
                     grp_query = (
-                        sa.select(groups.c.id)
+                        sa
+                        .select(groups.c.id)
                         .select_from(groups)
                         .where(groups.c.domain_name == domain_name)
                     )
@@ -414,12 +466,15 @@ class TemplateDBSource:
 
                 j3 = sa.join(SessionTemplateRow, groups, SessionTemplateRow.group_id == groups.c.id)
                 grp_tmpl_query = (
-                    sa.select(
+                    sa
+                    .select(
                         SessionTemplateRow.name,
                         SessionTemplateRow.id,
                         SessionTemplateRow.created_at,
                         SessionTemplateRow.user_uuid,
                         SessionTemplateRow.group_id,
+                        SessionTemplateRow.type,
+                        SessionTemplateRow.template,
                         groups.c.name,
                     )
                     .set_label_style(sa.LABEL_STYLE_TABLENAME_PLUS_COL)
@@ -427,7 +482,7 @@ class TemplateDBSource:
                     .where(
                         SessionTemplateRow.group_id.in_(group_ids)
                         & SessionTemplateRow.is_active
-                        & (SessionTemplateRow.type == TemplateType.CLUSTER),
+                        & (SessionTemplateRow.type == template_type),
                     )
                 )
                 if extra_conds is not None:
@@ -454,6 +509,8 @@ class TemplateDBSource:
                         ),
                         "user_email": None,
                         "group_name": row.groups_name,
+                        "type": row.session_templates_type,
+                        "template": row.session_templates_template,
                     })
         return entries
 
@@ -461,7 +518,8 @@ class TemplateDBSource:
         """Get a single active cluster template by ID. Returns template dict or None."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.template)
+                sa
+                .select(SessionTemplateRow.template)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -480,7 +538,8 @@ class TemplateDBSource:
         """Check if an active cluster template exists."""
         async with self._db.begin_readonly() as conn:
             q = (
-                sa.select(SessionTemplateRow.id)
+                sa
+                .select(SessionTemplateRow.id)
                 .select_from(SessionTemplateRow)
                 .where(
                     (SessionTemplateRow.id == template_id)
@@ -500,7 +559,8 @@ class TemplateDBSource:
         """Update a cluster template. Returns rowcount."""
         async with self._db.begin() as conn:
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values(template=template_data, name=name)
                 .where(SessionTemplateRow.id == template_id)
             )
@@ -513,7 +573,8 @@ class TemplateDBSource:
         """Soft-delete a template by setting is_active=False. Returns rowcount."""
         async with self._db.begin() as conn:
             q = (
-                sa.update(SessionTemplateRow)
+                sa
+                .update(SessionTemplateRow)
                 .values(is_active=False)
                 .where(
                     (SessionTemplateRow.id == template_id)

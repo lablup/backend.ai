@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -66,7 +66,7 @@ def registry() -> LocalRegistry:
     db = MagicMock()
 
     @asynccontextmanager
-    async def _begin_readonly_session() -> AsyncIterator[MagicMock]:
+    async def _begin_readonly_session() -> AsyncGenerator[MagicMock]:
         session = MagicMock()
         session.scalar = AsyncMock(return_value=0)
         yield session
@@ -83,7 +83,7 @@ def _session_returning(payload: dict[str, Any]) -> MagicMock:
     response.json = AsyncMock(return_value=payload)
 
     @asynccontextmanager
-    async def _get(_url: Any) -> AsyncIterator[MagicMock]:
+    async def _get(_url: Any) -> AsyncGenerator[MagicMock]:
         yield response
 
     session = MagicMock()
@@ -141,7 +141,7 @@ class TestScanTagLocal:
         """The same config digest coming from a remote registry wins over the local copy."""
 
         @asynccontextmanager
-        async def _begin_readonly_session() -> AsyncIterator[MagicMock]:
+        async def _begin_readonly_session() -> AsyncGenerator[MagicMock]:
             session = MagicMock()
             session.scalar = AsyncMock(return_value=1)
             yield session

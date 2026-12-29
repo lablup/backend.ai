@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -28,7 +28,7 @@ class ManagerClientPoolProvider(
     @override
     async def provide(
         self, setup_input: StorageProxyUnifiedConfig
-    ) -> AsyncIterator[ManagerHTTPClientPool]:
+    ) -> AsyncGenerator[ManagerHTTPClientPool]:
         registry_configs: dict[str, ReservoirConfig] = {
             name: registry.reservoir
             for name, registry in setup_input.artifact_registries.items()

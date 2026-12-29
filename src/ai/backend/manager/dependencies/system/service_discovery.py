@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import override
 
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.defs import RedisRole
 from ai.backend.common.dependencies import NonMonitorableDependencyProvider
 from ai.backend.common.etcd import AsyncEtcd
@@ -23,8 +24,8 @@ from ai.backend.common.service_discovery.service_discovery import (
     ServiceMetadata,
 )
 from ai.backend.common.types import ServiceDiscoveryType, ValkeyProfileTarget
-from ai.backend.manager import __version__
 from ai.backend.manager.config.unified import ManagerUnifiedConfig
+from ai.backend.manager.version import __version__
 
 
 @dataclass
@@ -34,6 +35,7 @@ class ServiceDiscoveryInput:
     config: ManagerUnifiedConfig
     etcd: AsyncEtcd
     valkey_profile_target: ValkeyProfileTarget
+    sentinel_monitors: SentinelMonitorSet
 
 
 @dataclass
@@ -58,7 +60,7 @@ class ServiceDiscoveryDependency(
     @override
     async def provide(
         self, setup_input: ServiceDiscoveryInput
-    ) -> AsyncIterator[ServiceDiscoveryResources]:
+    ) -> AsyncGenerator[ServiceDiscoveryResources]:
         config = setup_input.config
         sd_type = config.service_discovery.type
 
@@ -71,7 +73,12 @@ class ServiceDiscoveryDependency(
                     RedisRole.LIVE
                 )
                 sd = await RedisServiceDiscovery.create(
-                    RedisServiceDiscoveryArgs(valkey_target=live_valkey_target)
+                    RedisServiceDiscoveryArgs(
+                        valkey_target=live_valkey_target,
+                        sentinel_monitor=setup_input.sentinel_monitors.monitor_for(
+                            live_valkey_target
+                        ),
+                    )
                 )
 
         sd_loop = ServiceDiscoveryLoop(

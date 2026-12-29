@@ -5,16 +5,16 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
-from ai.backend.manager.models.session_template import TemplateType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.data.session_template.types import SessionTemplateOwnerData, TemplateType
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
-
-from .db_source import TemplateDBSource
+from ai.backend.manager.repositories.template.db_source.db_source import TemplateDBSource
 
 if TYPE_CHECKING:
     from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
@@ -64,6 +64,12 @@ class TemplateRepository:
             requesting_project_id,
             owner_access_key,
         )
+
+    @template_repository_resilience.apply()
+    async def get_template_owner(
+        self, user_id: UserID, project_id: ProjectID
+    ) -> SessionTemplateOwnerData | None:
+        return await self._db_source.get_template_owner(user_id, project_id)
 
     # --- Task template ---
 
@@ -120,16 +126,17 @@ class TemplateRepository:
         return await self._db_source.list_cluster_templates_all(user_uuid)
 
     @template_repository_resilience.apply()
-    async def list_accessible_cluster_templates(
+    async def list_accessible_templates(
         self,
+        template_type: TemplateType,
         user_uuid: uuid.UUID,
         user_role: UserRole,
         domain_name: str,
         allowed_types: Iterable[str],
         group_id_filter: uuid.UUID | None = None,
     ) -> list[dict[str, Any]]:
-        return await self._db_source.list_accessible_cluster_templates(
-            user_uuid, user_role, domain_name, allowed_types, group_id_filter
+        return await self._db_source.list_accessible_templates(
+            template_type, user_uuid, user_role, domain_name, allowed_types, group_id_filter
         )
 
     @template_repository_resilience.apply()

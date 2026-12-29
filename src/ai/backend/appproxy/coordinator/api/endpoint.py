@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import textwrap
+import time
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 import aiohttp_cors
+import jwt
 from aiohttp import web
 from pydantic import AnyUrl, Field
 
@@ -14,14 +16,13 @@ from ai.backend.appproxy.common.errors import ObjectNotFound
 from ai.backend.appproxy.common.types import (
     AppMode,
     CORSOptions,
-    EndpointConfig,
     PydanticResponse,
-    SessionConfig,
     WebMiddleware,
 )
 from ai.backend.appproxy.common.utils import (
     pydantic_api_handler,
     pydantic_api_response_handler,
+    revoked_token_key,
 )
 from ai.backend.appproxy.coordinator.errors import InvalidCircuitStateError
 from ai.backend.appproxy.coordinator.models import Circuit
@@ -34,6 +35,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.request import (
     BulkRegisterRoutesRequest,
     BulkUnregisterRoutesRequest,
     BulkUpdateRoutesRequest,
+    RevokeEndpointTokensRequest,
 )
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
     BulkCreateEndpointResponse,
@@ -44,8 +46,6 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
 )
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.types import (
     CreateEndpointItem,
-    EndpointTagsModel,
-    SessionTagsModel,
     TagsModel,
 )
 from ai.backend.common.types import BackendAISchema
@@ -54,16 +54,11 @@ from .types import StubResponseModel
 from .utils import auth_required
 
 
-class EndpointTagConfig(BackendAISchema):
-    session: SessionConfig
-    endpoint: EndpointConfig
-
-
 class EndpointCreationRequestModel(BackendAISchema):
     version: Annotated[str, Field(description="Creation API version")]
     service_name: Annotated[str, Field(description="Name of the model service.")]
     tags: Annotated[
-        EndpointTagConfig,
+        TagsModel,
         Field(
             description="Metadata of target model service and dependent sessions.",
         ),
@@ -116,10 +111,7 @@ def _request_model_to_item(
         deployment_id=deployment_id,
         version=params.version,
         service_name=params.service_name,
-        tags=TagsModel(
-            session=SessionTagsModel.model_validate(params.tags.session.model_dump()),
-            endpoint=EndpointTagsModel.model_validate(params.tags.endpoint.model_dump()),
-        ),
+        tags=params.tags,
         open_to_public=params.open_to_public,
         health_check=params.health_check,
     )
@@ -272,6 +264,35 @@ async def generate_endpoint_api_token(
     return PydanticResponse(EndpointAPITokenResponseModel(token=encoded_jwt))
 
 
+# Keeps the revocation past exp while a worker's clock lags behind the coordinator's.
+_REVOKED_TOKEN_TTL_MARGIN = 300
+
+
+@auth_required("manager")
+@pydantic_api_handler(RevokeEndpointTokensRequest)
+async def revoke_endpoint_tokens(
+    request: web.Request, params: RevokeEndpointTokensRequest
+) -> PydanticResponse[StubResponseModel]:
+    """Mark inference tokens revoked until they expire, so the worker rejects them."""
+    root_ctx: RootContext = request.app["_root.context"]
+    now = time.time()
+    for token in params.tokens:
+        try:
+            # The coordinator mints every inference token with exp.
+            claims = jwt.decode(
+                token,
+                key=root_ctx.local_config.secrets.jwt_secret,
+                algorithms=["HS256"],
+                options={"require": ["exp"]},
+            )
+        except jwt.PyJWTError:
+            # Expired, or not verifiable with this secret: the worker rejects it already.
+            continue
+        ttl = max(int(claims["exp"] - now), 0) + _REVOKED_TOKEN_TTL_MARGIN
+        await root_ctx.valkey_live.store_live_data(revoked_token_key(claims), "1", ex=ttl)
+    return PydanticResponse(StubResponseModel(success=True))
+
+
 async def init(_app: web.Application) -> None:
     pass
 
@@ -297,6 +318,7 @@ def create_app(
     cors.add(add_route("POST", "/bulk/routes", bulk_update_routes))
     cors.add(add_route("POST", "/bulk", bulk_create_or_update_endpoints))
     cors.add(add_route("DELETE", "/bulk", bulk_remove_endpoints))
+    cors.add(add_route("POST", "/bulk/tokens/revoke", revoke_endpoint_tokens))
     cors.add(add_route("POST", "/{endpoint_id}", create_or_update_endpoint))
     cors.add(add_route("PUT", "/{endpoint_id}/health-check", inject_health_check_information))
     cors.add(add_route("DELETE", "/{endpoint_id}", remove_endpoint))

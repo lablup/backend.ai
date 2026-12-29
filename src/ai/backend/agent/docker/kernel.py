@@ -11,7 +11,7 @@ import re
 import shutil
 import subprocess
 import textwrap
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 from typing import Any, Final, cast, override
@@ -23,22 +23,24 @@ from aiodocker.exceptions import DockerError
 from aiotools import TaskGroup
 
 from ai.backend.agent.config.unified import AgentUnifiedConfig
+from ai.backend.agent.defs import GLIBC_STUB_CONTAINER_DIR, KRUNNER_ENTRYPOINT_GROUP
 from ai.backend.agent.docker.utils import PersistentServiceContainer
 from ai.backend.agent.errors import KernelRunnerNotInitializedError, SubprocessStreamError
+from ai.backend.agent.errors.kernel import KernelRunnerReplyTimeoutError
 from ai.backend.agent.kernel import AbstractCodeRunner, AbstractKernel
 from ai.backend.agent.resources import KernelResourceSpec
 from ai.backend.agent.types import AgentEventData, KernelOwnershipData
-from ai.backend.agent.utils import closing_async, get_arch_name
-from ai.backend.common.asyncio import current_loop
+from ai.backend.agent.utils import closing_async, get_arch_name, write_file_beneath
+from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.docker import ImageRef
 from ai.backend.common.dto.agent.response import CodeCompletionResp
 from ai.backend.common.events.dispatcher import EventProducer
 from ai.backend.common.lock import FileLock
 from ai.backend.common.types import CommitStatus, KernelId, Sentinel, SessionId
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.plugin.entrypoint import scan_entrypoints
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 DEFAULT_CHUNK_SIZE: Final = 256 * 1024  # 256 KiB
 DEFAULT_INFLIGHT_CHUNKS: Final = 8
@@ -47,6 +49,9 @@ DEFAULT_INFLIGHT_CHUNKS: Final = 8
 # literally and writes it into cgroup v2 `pids.max`, allowing a single process.
 # Pass an explicit limit so the extractor can fork.
 _KRUNNER_EXTRACTOR_PIDS_LIMIT: Final = 2048
+
+# The exit status of a process whose shared libraries cannot be loaded.
+_SHARED_LIBRARY_LOAD_FAILURE: Final = 127
 
 
 class DockerKernel(AbstractKernel):
@@ -120,7 +125,11 @@ class DockerKernel(AbstractKernel):
     async def check_status(self) -> dict[str, Any] | None:
         if self.runner is None:
             raise KernelRunnerNotInitializedError("Kernel runner is not initialized")
-        return await self.runner.feed_and_get_status()
+        try:
+            return await self.runner.feed_and_get_status()
+        except KernelRunnerReplyTimeoutError:
+            # No reply yet is not a failure here: the caller goes on to the retried apps request.
+            return None
 
     @override
     async def get_logs(self) -> dict[str, Any]:
@@ -163,6 +172,13 @@ class DockerKernel(AbstractKernel):
     async def start_model_service(self, model_service: Mapping[str, Any]) -> dict[str, Any]:
         if self.runner is None:
             raise KernelRunnerNotInitializedError("Kernel runner is not initialized")
+        interpolation = self.data.get("service_interpolation")
+        service = model_service.get("service")
+        if interpolation is not None and service is not None:
+            model_service = {
+                **model_service,
+                "service": {**service, "interpolation": interpolation},
+            }
         return await self.runner.feed_start_model_service(model_service)
 
     @override
@@ -205,7 +221,6 @@ class DockerKernel(AbstractKernel):
         if self.runner is None:
             raise KernelRunnerNotInitializedError("Kernel runner is not initialized")
 
-        loop = asyncio.get_running_loop()
         path, lock_path = self._get_commit_path(kernel_id, subdir)
         container_id: str = str(self.data["container_id"])
         try:
@@ -227,7 +242,7 @@ class DockerKernel(AbstractKernel):
 
         try:
             async with FileLock(path=lock_path, timeout=0.1, remove_when_unlock=True):
-                log.info("Container (k: {}) is being committed", kernel_id)
+                log.debug("container commit started", kernel_id=kernel_id)
                 docker = Docker()
                 try:
                     # There is a known issue at certain versions of Docker Engine
@@ -236,7 +251,7 @@ class DockerKernel(AbstractKernel):
                     docker_info = await docker.system.info()
                     docker_version = docker_info["ServerVersion"]
                     major, _, patch = docker_version.split(".", maxsplit=2)
-                    config = None
+                    config: dict[str, Any] | None = None
                     if (int(major) == 23 and int(patch) < 8) or (
                         int(major) == 24 and int(patch) < 1
                     ):
@@ -252,7 +267,7 @@ class DockerKernel(AbstractKernel):
                             repo, tag = canonical.rsplit(":", maxsplit=1)
                         else:
                             repo, tag = canonical, "latest"
-                        log.debug("tagging image as {}:{}", repo, tag)
+                        log.debug("committed image tag resolved", image_repo=repo, image_tag=tag)
                     else:
                         repo, tag = None, None
                     # TODO:
@@ -277,7 +292,7 @@ class DockerKernel(AbstractKernel):
                             )
                             async with docker._query(f"images/{image_id}/get") as tb_resp:
                                 with gzip.open(filepath, "wb") as fileobj:
-                                    write_task = loop.run_in_executor(
+                                    write_task = run_in_executor_with_context(
                                         None,
                                         functools.partial(
                                             _write_chunks,
@@ -299,11 +314,10 @@ class DockerKernel(AbstractKernel):
                 finally:
                     await docker.close()
         except TimeoutError:
-            log.warning("Session is already being committed.")
+            log.trace("container commit already in progress", kernel_id=kernel_id)
 
     @override
     async def accept_file(self, container_path: os.PathLike[str] | str, filedata: bytes) -> None:
-        loop = current_loop()
         host_work_dir: Path = (
             self.agent_config["container"]["scratch-root"] / str(self.kernel_id) / "work"
         )
@@ -311,12 +325,10 @@ class DockerKernel(AbstractKernel):
         if not host_abspath.is_relative_to(host_work_dir):
             raise PermissionError("Not allowed to upload files outside /home/work")
 
-        def _write_to_disk() -> None:
-            host_abspath.parent.mkdir(parents=True, exist_ok=True)
-            host_abspath.write_bytes(filedata)
-
         try:
-            await loop.run_in_executor(None, _write_to_disk)
+            await run_in_executor_with_context(
+                None, write_file_beneath, host_work_dir, host_abspath, filedata
+            )
         except OSError as e:
             raise RuntimeError(
                 f"{self.kernel_id}: writing uploaded file failed: {container_path} -> {host_abspath} ({e!r})"
@@ -427,23 +439,31 @@ class DockerKernel(AbstractKernel):
         print(json.dumps(files))
         """
         )
-        proc = await asyncio.create_subprocess_exec(
-            *[
-                "docker",
-                "exec",
+        python_command = ["/opt/backend.ai/bin/python", "-c", code, str(container_abspath)]
+        returncode, out, err = await self._docker_exec(container_id, python_command)
+        if returncode == _SHARED_LIBRARY_LOAD_FAILURE:
+            # `docker exec` does not inherit the LD_LIBRARY_PATH set by entrypoint.sh.
+            _, out, err = await self._docker_exec(
                 container_id,
-                "/opt/backend.ai/bin/python",
-                "-c",
-                code,
-                str(container_abspath),
-            ],
+                python_command,
+                environ={"LD_LIBRARY_PATH": GLIBC_STUB_CONTAINER_DIR},
+            )
+        return {"files": out, "errors": err, "abspath": str(container_path)}
+
+    async def _docker_exec(
+        self,
+        container_id: str,
+        command: Sequence[str],
+        environ: Mapping[str, str] | None = None,
+    ) -> tuple[int | None, str, str]:
+        environ_options = [f"--env={name}={value}" for name, value in (environ or {}).items()]
+        proc = await asyncio.create_subprocess_exec(
+            *["docker", "exec", *environ_options, container_id, *command],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
         raw_out, raw_err = await proc.communicate()
-        out = raw_out.decode("utf-8")
-        err = raw_err.decode("utf-8")
-        return {"files": out, "errors": err, "abspath": str(container_path)}
+        return proc.returncode, raw_out.decode("utf-8"), raw_err.decode("utf-8")
 
     @override
     async def notify_event(self, evdata: AgentEventData) -> None:
@@ -513,7 +533,7 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
             if item["RepoTags"][0] == extractor_image:
                 break
         else:
-            log.info("preparing the Docker image for krunner extractor...")
+            log.info("krunner extractor image loading")
             extractor_archive = str(
                 files("ai.backend.runner").joinpath(f"krunner-extractor.img.{arch}.tar.xz")
             )
@@ -526,11 +546,11 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
                 if proc.returncode != 0:
                     raise RuntimeError("loading krunner extractor image has failed!")
 
-        log.info("checking krunner-env for {}...", distro)
+        log.debug("krunner environment checking", distro=distro, arch=arch)
         do_create = False
         try:
-            vol = DockerVolume(docker, volume_name)  # type: ignore[no-untyped-call]
-            await vol.show()  # type: ignore[no-untyped-call]
+            vol = DockerVolume(docker, volume_name)
+            await vol.show()
             # Instead of checking the version from txt files inside the volume,
             # we check the version via the volume name and its existence.
             # This is because:
@@ -548,10 +568,14 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
                 )
             ).resolve()
             if not archive_path.exists():
-                log.warning("krunner environment for {} ({}) is not supported!", distro, arch)
+                log.warning("krunner environment unsupported", distro=distro, arch=arch)
             else:
-                log.info("populating {} volume version {}", volume_name, current_version)
-                await docker.volumes.create({  # type: ignore[no-untyped-call]
+                log.info(
+                    "krunner volume populating",
+                    volume_name=volume_name,
+                    krunner_version=current_version,
+                )
+                await docker.volumes.create({
                     "Name": volume_name,
                     "Driver": "local",
                 })
@@ -580,7 +604,7 @@ async def prepare_krunner_env_impl(distro: str, entrypoint_name: str) -> tuple[s
                     raise RuntimeError("extracting krunner environment has failed!")
 
     except Exception:
-        log.exception("unexpected error")
+        log.exception("krunner environment preparation failed", distro=distro, arch=arch)
         return distro, None
     finally:
         await docker.close()
@@ -595,9 +619,8 @@ async def prepare_krunner_env(_local_config: Mapping[str, Any]) -> Mapping[str, 
     """
 
     all_distros: list[tuple[str, str]] = []
-    entry_prefix = "backendai_krunner_v10"
-    for entrypoint in scan_entrypoints(entry_prefix):
-        log.debug("loading krunner pkg: {}", entrypoint.module)
+    for entrypoint in scan_entrypoints(KRUNNER_ENTRYPOINT_GROUP):
+        log.debug("krunner package loading", module_name=entrypoint.module)
         plugin = entrypoint.load()
         await plugin.init({})  # currently does nothing
         provided_versions = (
@@ -669,7 +692,7 @@ async def prepare_kernel_metadata_uri_handling(local_config: AgentUnifiedConfig)
         await proxy_worker_container.ensure_running_latest()
 
         # Check if iptables rule is propagated on LinuxKit VM properly
-        log.info("Checking metadata URL iptables rule ...")
+        log.debug("metadata url iptables rule checking")
         proc = await asyncio.create_subprocess_exec(
             *(LinuxKit_CMD_EXEC_PREFIX + ["/sbin/iptables", "-n", "-t", "nat", "-L", "PREROUTING"]),
             stdout=asyncio.subprocess.PIPE,
@@ -704,6 +727,6 @@ async def prepare_kernel_metadata_uri_handling(local_config: AgentUnifiedConfig)
                 )
             )
             await proc.wait()
-            log.info("Inserted the iptables rules.")
+            log.info("metadata url iptables rule inserted")
         else:
-            log.info("The iptables rule already exists.")
+            log.debug("metadata url iptables rule already present")

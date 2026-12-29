@@ -54,6 +54,7 @@ class TestSokovanOrchestratorDependency:
             metric_repository=MagicMock(),
             fair_share_repository=MagicMock(),
             resource_usage_repository=MagicMock(),
+            system_session_environ_repository=MagicMock(),
             config_provider=MagicMock(),
             agent_client_pool=MagicMock(),
             appproxy_client_pool=MagicMock(),
@@ -63,6 +64,7 @@ class TestSokovanOrchestratorDependency:
             valkey_live=MagicMock(),
             valkey_stat=MagicMock(),
             agent_selector=MagicMock(),
+            post_transition_hooks=MagicMock(),
             scheduling_controller=MagicMock(),
             deployment_controller=MagicMock(),
             route_controller=MagicMock(),
@@ -114,6 +116,8 @@ class TestSokovanOrchestratorDependency:
         valkey_schedule = MagicMock()
         route_controller = MagicMock()
         agent_selector = MagicMock()
+        post_transition_hooks = MagicMock()
+        system_session_environ_repository = MagicMock()
 
         dependency = SokovanOrchestratorDependency()
         sokovan_input = SokovanOrchestratorInput(
@@ -124,6 +128,7 @@ class TestSokovanOrchestratorDependency:
             metric_repository=MagicMock(),
             fair_share_repository=fair_share_repo,
             resource_usage_repository=MagicMock(),
+            system_session_environ_repository=system_session_environ_repository,
             config_provider=config_provider,
             agent_client_pool=agent_client_pool,
             appproxy_client_pool=MagicMock(),
@@ -133,6 +138,7 @@ class TestSokovanOrchestratorDependency:
             valkey_live=MagicMock(),
             valkey_stat=MagicMock(),
             agent_selector=agent_selector,
+            post_transition_hooks=post_transition_hooks,
             scheduling_controller=MagicMock(),
             deployment_controller=MagicMock(),
             route_controller=route_controller,
@@ -147,9 +153,11 @@ class TestSokovanOrchestratorDependency:
             mock_create_components.assert_called_once_with(
                 scheduler_repo,
                 fair_share_repo,
+                system_session_environ_repository,
                 config_provider,
                 agent_client_pool,
                 network_plugin_ctx,
                 valkey_schedule,
                 agent_selector,
+                post_transition_hooks,
             )

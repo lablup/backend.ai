@@ -35,7 +35,8 @@ class ErrorLogRow(CreatedAtMixin, Base):
     # the annotations stay non-Optional because every writer supplies them.
     severity: Mapped[str] = mapped_column(
         "severity",
-        sa.Enum("critical", "error", "warning", name="errorlog_severity"),
+        # The database type also holds info and debug (d2aafa234374).
+        sa.Enum("critical", "error", "warning", "info", "debug", name="errorlog_severity"),
         nullable=True,
         index=True,
     )
@@ -73,7 +74,7 @@ class ErrorLogRow(CreatedAtMixin, Base):
                 request_status=self.request_status,
             ),
             content=ErrorLogContent(
-                severity=ErrorLogSeverity(self.severity),
+                severity=ErrorLogSeverity.of(self.severity),
                 message=self.message,
                 traceback=self.traceback,
             ),

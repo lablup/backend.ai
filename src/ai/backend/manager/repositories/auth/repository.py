@@ -3,8 +3,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-import sqlalchemy as sa
-
+from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.types import EntityIdentifier
@@ -14,16 +13,16 @@ from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPoli
 from ai.backend.common.resilience.resilience import Resilience
 from ai.backend.manager.data.auth.login_session_types import LoginAttemptResult
 from ai.backend.manager.data.auth.types import (
+    AccessKeyOwner,
     GroupMembershipData,
     KeyPairSigningMaterial,
     UserCreationData,
 )
 from ai.backend.manager.data.keypair.types import KeyPairData
-from ai.backend.manager.models.hasher.types import PasswordInfo
 from ai.backend.manager.models.specs.lookup import DataLookup
 from ai.backend.manager.models.specs.querier import DataQuerier
-from ai.backend.manager.models.user import UserRole, UserRow
 from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import UserRole, UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.auth.db_source.db_source import (
     ActiveSessionInfo,
@@ -33,6 +32,7 @@ from ai.backend.manager.repositories.auth.db_source.db_source import (
 )
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.secret.pool import KeyProviderPool
+from ai.backend.manager.views.auth import UserCredential
 
 auth_repository_resilience = Resilience(
     policies=[
@@ -100,14 +100,6 @@ class AuthRepository:
         await self._db_source.mark_user_and_keypairs_inactive(email)
 
     @auth_repository_resilience.apply()
-    async def get_ssh_public_key(self, access_key: str) -> str | None:
-        return await self._db_source.fetch_ssh_public_key(access_key)
-
-    @auth_repository_resilience.apply()
-    async def update_ssh_keypair(self, access_key: str, public_key: str, private_key: str) -> None:
-        await self._db_source.modify_ssh_keypair(access_key, public_key, private_key)
-
-    @auth_repository_resilience.apply()
     async def verify_keypair_secret(self, access_key: str, secret_key: str) -> bool:
         """Whether an active keypair holds the given secret key."""
         return await self._db_source.verify_keypair_secret(access_key, secret_key)
@@ -125,8 +117,8 @@ class AuthRepository:
         return await self._db_source.lookup(lookup)
 
     @auth_repository_resilience.apply()
-    async def get_delegation_target_by_access_key(self, access_key: str) -> tuple[str, UserRole]:
-        return await self._db_source.fetch_user_info_by_access_key(access_key)
+    async def get_access_key_owner(self, access_key: str) -> AccessKeyOwner:
+        return await self._db_source.fetch_access_key_owner(access_key)
 
     @auth_repository_resilience.apply()
     async def get_delegation_target_by_email(self, email: str) -> tuple[UUID, UserRole, str]:
@@ -189,11 +181,11 @@ class AuthRepository:
         self,
         domain_name: str,
         email: str,
-        password: str,
-    ) -> sa.RowMapping:
+        target_password_info: PasswordInfo,
+    ) -> UserCredential:
         """Check credentials without password migration (for signout, etc.)"""
         return await self._db_source.verify_credential_without_migration(
-            domain_name, email, password
+            domain_name, email, target_password_info
         )
 
     @auth_repository_resilience.apply()
@@ -216,13 +208,16 @@ class AuthRepository:
         )
 
     @auth_repository_resilience.apply()
-    async def delete_login_session_by_token(
+    async def delete_owned_login_session_by_token(
         self,
         session_token: str,
+        user_id: UserID,
         result: LoginAttemptResult,
         client_ip: str | None = None,
     ) -> None:
-        await self._db_source.delete_session_by_token(session_token, result, client_ip)
+        await self._db_source.delete_owned_session_by_token(
+            session_token, user_id, result, client_ip
+        )
 
     @auth_repository_resilience.apply()
     async def delete_user_login_sessions(
@@ -260,5 +255,6 @@ class AuthRepository:
         )
 
     @auth_repository_resilience.apply()
-    async def invalidate_active_login_sessions(self, user_id: UserID) -> None:
-        await self._db_source.invalidate_active_login_sessions(user_id)
+    async def invalidate_active_login_sessions(self, user_id: UserID) -> list[str]:
+        """Return only tokens of this user's sessions invalidated by this call."""
+        return await self._db_source.invalidate_active_login_sessions(user_id)

@@ -21,7 +21,7 @@ from ai.backend.common.events.event_types.session.broadcast import SchedulingBro
 from ai.backend.common.events.hub.propagators.bypass import AsyncBypassPropagator
 from ai.backend.common.events.types import EventDomain
 from ai.backend.common.types import SessionId
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.gql.common_types import (
     ResourceSlotEntryGQL,
     ResourceSlotEntryInputGQL,
@@ -33,6 +33,7 @@ from ai.backend.manager.api.gql.decorators import (
     gql_field,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
     gql_root_field,
     gql_subscription,
 )
@@ -43,7 +44,7 @@ from ai.backend.manager.errors.kernel import InvalidSessionId
 
 from .session_federation import Session
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @gql_enum(
@@ -86,9 +87,9 @@ class SchedulingBroadcastEventPayloadGQL:
     status_transition: SchedulingStatus
     reason: str
 
-    @gql_field(
+    @gql_resolver(
         description="The session ID associated with the replica. This can be null right after replica creation."
-    )  # type: ignore[misc]
+    )
     async def session(self, info: Info[StrawberryGQLContext]) -> Session | None:
         # The federated ComputeSessionNode stub is a relay.Node; pass the inner id so
         # Strawberry re-encodes the same global ID the graphene subgraph expects.
@@ -108,7 +109,7 @@ class SchedulingBroadcastEventPayloadGQL:
 async def scheduling_events_by_session(
     session_id: strawberry.ID,
     info: Info[StrawberryGQLContext],
-) -> AsyncGenerator[SchedulingBroadcastEventPayloadGQL, None]:
+) -> AsyncGenerator[SchedulingBroadcastEventPayloadGQL]:
     """Subscribe to scheduling events for a specific session.
 
     Streams status transition events for a session during its lifecycle,
@@ -128,7 +129,6 @@ async def scheduling_events_by_session(
     try:
         session_uuid = SessionId(uuid.UUID(session_id))
     except (ValueError, AttributeError) as e:
-        log.warning("Invalid session ID format: {}", session_id)
         raise InvalidSessionId(f"Invalid session ID format: {session_id}") from e
 
     # Reading a session's scheduling events is reading the session, so the same
@@ -148,14 +148,17 @@ async def scheduling_events_by_session(
                 try:
                     status_dto = SchedulingStatusDTO(event.status_transition)
                 except ValueError:
-                    log.warning("Unknown status transition: {}", event.status_transition)
+                    log.warning(
+                        "unknown scheduling status transition",
+                        status_transition=str(event.status_transition),
+                    )
                     status_dto = SchedulingStatusDTO.ERROR
                 dto = SchedulingBroadcastEventPayloadNode(
                     session_id=str(event.session_id),
                     status_transition=status_dto,
                     reason=event.reason,
                 )
-                yield SchedulingBroadcastEventPayloadGQL.from_pydantic(dto)  # type: ignore[attr-defined]
+                yield SchedulingBroadcastEventPayloadGQL.from_pydantic(dto)  # ty: ignore[missing-attribute]
     finally:
         # Unregister propagator when subscription ends
         event_hub.unregister_event_propagator(propagator.id())
@@ -259,11 +262,11 @@ class ComputeSchedulePayloadGQL:
             "outcomes, with hints on what to reduce for kernels that do not fit."
         ),
     )
-)  # type: ignore[misc]
+)
 async def compute_schedule(
     input: ComputeScheduleInputGQL,
     info: Info[StrawberryGQLContext],
 ) -> ComputeSchedulePayloadGQL | None:
     payload = await info.context.adapters.session.compute_schedule(input.to_pydantic())
-    result: ComputeSchedulePayloadGQL = ComputeSchedulePayloadGQL.from_pydantic(payload)  # type: ignore[attr-defined]
+    result: ComputeSchedulePayloadGQL = ComputeSchedulePayloadGQL.from_pydantic(payload)  # ty: ignore[missing-attribute]
     return result

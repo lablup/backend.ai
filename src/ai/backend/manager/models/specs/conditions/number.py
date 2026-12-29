@@ -16,7 +16,7 @@ class FloatConditions:
     _column: FilterColumn
 
     def __init__(self, column: FilterColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def equals(self, value: float) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:
@@ -65,7 +65,7 @@ class DecimalConditions:
     _column: FilterColumn
 
     def __init__(self, column: FilterColumn) -> None:
-        self._column = column
+        self._column = column  # ty: ignore[invalid-assignment]
 
     def equals(self, value: Decimal) -> QueryCondition:
         def inner() -> sa.sql.expression.ColumnElement[bool]:

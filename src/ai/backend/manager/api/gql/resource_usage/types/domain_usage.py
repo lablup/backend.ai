@@ -18,21 +18,22 @@ from ai.backend.common.dto.manager.v2.resource_usage.request import (
 from ai.backend.common.dto.manager.v2.resource_usage.response import (
     DomainUsageBucketNode,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateFilter,
     OrderDirection,
     StringFilter,
+    UUIDFilter,
 )
+from ai.backend.manager.api.gql.common_types import ResourceSlotGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_field,
     gql_node_type,
     gql_pydantic_input,
 )
-from ai.backend.manager.api.gql.fair_share.types import ResourceSlotGQL
 from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin, PydanticNodeMixin
 from ai.backend.manager.api.gql.types import GQLFilter, GQLOrderBy, StrawberryGQLContext
 from ai.backend.manager.models.resource_usage_history.searchable_fields import (
@@ -70,7 +71,7 @@ class DomainUsageBucketGQL(PydanticNodeMixin[DomainUsageBucketNode]):
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the usage bucket.",
         ),
     )
@@ -88,12 +89,12 @@ class DomainUsageBucketGQL(PydanticNodeMixin[DomainUsageBucketNode]):
         description="Snapshot of total available capacity in the scaling group at the end of this period. Used as a reference to calculate relative usage and fair share factors."
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0",
             description="Average daily resource usage during this period. Calculated as resource_usage divided by bucket duration in days. For each resource type, this represents the average amount consumed per day. Units match the resource type (e.g., CPU cores, memory bytes).",
         )
-    )  # type: ignore[misc]
+    )
     def average_daily_usage(self) -> ResourceSlotGQL | None:
         return calculate_average_daily_usage(
             self.resource_usage,
@@ -101,24 +102,24 @@ class DomainUsageBucketGQL(PydanticNodeMixin[DomainUsageBucketNode]):
             self.metadata.period_end,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0",
             description="Usage ratio against total available capacity for each resource. Calculated as resource_usage divided by capacity_snapshot. Represents the fraction of total capacity consumed (resource-seconds / resource). The result is in seconds, where 86400 means full utilization for one day. Values can exceed this if usage exceeds capacity.",
         )
-    )  # type: ignore[misc]
+    )
     def usage_capacity_ratio(self) -> ResourceSlotGQL | None:
         return calculate_usage_capacity_ratio(
             self.resource_usage,
             self.capacity_snapshot,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.1.0",
             description="Project usage buckets belonging to this domain. Returns paginated project-level usage history for all projects in this domain within the same scaling group.",
         )
-    )  # type: ignore[misc]
+    )
     async def project_usage_buckets(
         self,
         info: Info[StrawberryGQLContext],
@@ -218,6 +219,10 @@ class DomainUsageBucketFilter(PydanticInputMixin[DomainUsageBucketFilterDTO], GQ
     )
     period_end: DateFilter | None = gql_field(
         description="Filter by usage measurement period end date.", default=None
+    )
+    field_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by domain usage bucket ID."),
+        default=None,
     )
 
     AND: list[Self] | None = gql_field(

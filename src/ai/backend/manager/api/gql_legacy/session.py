@@ -23,8 +23,10 @@ from sqlalchemy.engine.row import Row
 from sqlalchemy.orm import joinedload, selectinload
 
 from ai.backend.common import validators as tx
-from ai.backend.common.data.entity.session import SessionID
+from ai.backend.common.data.entity.domain import DomainName
+from ai.backend.common.data.entity.session import SessionEntityType, SessionID
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.defs.session import SESSION_PRIORITY_MAX, SESSION_PRIORITY_MIN
 from ai.backend.common.exception import SessionWithInvalidStateError
 from ai.backend.common.types import (
@@ -33,41 +35,52 @@ from ai.backend.common.types import (
     ResourceSlot,
     SessionId,
     SessionResult,
+    SessionTypes,
     VFolderID,
     VFolderMount,
 )
-from ai.backend.manager.api.gql.base import resolve_global_id
+from ai.backend.manager.api.gql.base import resolve_entity_id, resolve_global_id
 from ai.backend.manager.clients.valkey_client.statistics import KernelStatistics
 from ai.backend.manager.data.permission.permission_defs import ComputeSessionPermission
 from ai.backend.manager.data.permission.permission_defs import (
     VFolderPermission as VFolderRBACPermission,
 )
+from ai.backend.manager.data.permission.virtual_entity import GovernCheckKey
 from ai.backend.manager.data.resource_slot.types import ResourceAllocationAggregate
 from ai.backend.manager.data.session.types import SessionData, SessionStatus
 from ai.backend.manager.defs import DEFAULT_ROLE
-from ai.backend.manager.errors.api import NotImplementedAPI
+from ai.backend.manager.errors.api import InvalidAPIParameters, NotImplementedAPI
 from ai.backend.manager.errors.resource import DataTransformationFailed
 from ai.backend.manager.idle import ReportInfo
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.minilang import ArrayFieldItem, JSONFieldItem, ORMFieldItem
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.minilang.field_spec import (
+    ArrayFieldItem,
+    JSONFieldItem,
+    ORMFieldItem,
+)
 from ai.backend.manager.models.minilang.ordering import ColumnMapType, QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import FieldSpecType, QueryFilterParser
 from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.rbac import ScopeType, SystemScope
+from ai.backend.manager.models.rbac.base import DomainScope, ProjectScope, ScopeType, SystemScope
+from ai.backend.manager.models.rbac.base import UserScope as UserRBACScope
 from ai.backend.manager.models.rbac.context import ClientContext
 from ai.backend.manager.models.resource_slot.aggregates import (
     batch_load_session_allocations,
 )
-from ai.backend.manager.models.session import (
+from ai.backend.manager.models.session.row import (
     DEFAULT_SESSION_ORDERING,
     SessionDependencyRow,
     SessionRow,
-    SessionTypes,
     by_domain_name,
     by_raw_filter,
     by_resource_group_name,
     by_status,
-    get_permission_ctx,
+)
+from ai.backend.manager.models.session.scopes import (
+    DomainSessionTarget,
+    ProjectSessionTarget,
+    SessionTarget,
+    UserSessionTarget,
 )
 from ai.backend.manager.models.session.updaters import SessionUpdater
 from ai.backend.manager.models.types import (
@@ -76,10 +89,13 @@ from ai.backend.manager.models.types import (
     join_by_related_field,
     load_related_field,
 )
-from ai.backend.manager.models.user import UserRole, UserRow
+from ai.backend.manager.models.user.row import UserRole, UserRow
 from ai.backend.manager.models.utils import agg_to_array
-from ai.backend.manager.models.vfolder import VFolderRow
-from ai.backend.manager.models.vfolder import get_permission_ctx as get_vfolder_permission_ctx
+from ai.backend.manager.models.vfolder.row import VFolderRow
+from ai.backend.manager.models.vfolder.row import get_permission_ctx as get_vfolder_permission_ctx
+from ai.backend.manager.services.permission_contoller.actions.get_held_permissions import (
+    ScopedGetHeldPermissionsAction,
+)
 from ai.backend.manager.services.session.actions.update_session import UpdateSessionAction
 from ai.backend.manager.types import OptionalState
 
@@ -113,7 +129,6 @@ __all__ = (
     "ComputeSessionNode",
     "InferenceSession",
     "InferenceSessionList",
-    "ModifyComputeSession",
     "ModifyComputeSession",
 )
 
@@ -177,7 +192,7 @@ _queryorder_colmap: ColumnMapType = {
 }
 
 
-class SessionPermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class SessionPermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 24.09.0. One of {[val.value for val in ComputeSessionPermission]}."
 
@@ -232,7 +247,7 @@ async def _load_session_allocation(
 
 
 @graphene_federation.key("id")
-class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
         description = "Added in 24.09.0."
@@ -319,6 +334,22 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         description="Added in 24.09.0.",
     )
 
+    @staticmethod
+    def _visible_to(user: Mapping[str, Any]) -> sa.ColumnElement[bool]:
+        """The sessions the requester may read: all for a superadmin, the domain's for an
+        admin, their own for a user, none for any other role."""
+        visible: sa.ColumnElement[bool]
+        match user["role"]:
+            case UserRole.SUPERADMIN:
+                visible = sa.true()
+            case UserRole.ADMIN:
+                visible = SessionRow.domain_name == user["domain_name"]
+            case UserRole.USER:
+                visible = SessionRow.user_uuid == user["uuid"]
+            case _:
+                visible = sa.false()
+        return visible
+
     @classmethod
     async def get_node(
         cls,
@@ -326,11 +357,13 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         id: str,
     ) -> Self | None:
         graphene_ctx: GraphQueryContext = info.context
-        _, raw_session_id = AsyncNode.resolve_global_id(info, id)
-        async with graphene_ctx.db.begin_readonly_session() as db_session:
+        session_id = resolve_entity_id(id, SessionID)
+        visible = cls._visible_to(graphene_ctx.user)
+        async with graphene_ctx.db.begin_readonly_session_read_committed() as db_session:
             stmt = (
-                sa.select(SessionRow)
-                .where(SessionRow.id == uuid.UUID(raw_session_id))
+                sa
+                .select(SessionRow)
+                .where(visible & (SessionRow.id == session_id))
                 .options(selectinload(SessionRow.kernels), joinedload(SessionRow.user))
             )
             query_result = await db_session.scalar(stmt)
@@ -395,9 +428,9 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             # ownership
             domain_name=row.domain_name,
             project_id=row.group_id,
-            user_id=UserID(row.user_uuid),
+            user_id=row.user_uuid,
             access_key=row.access_key,
-            owner=UserNode.from_row(ctx, row.user),
+            owner=UserNode.from_row(ctx, row.user) if row.user is not None else None,
             # status
             status=row.status.name,
             # status_changed=row.status_changed,  # FIXME: generated attribute
@@ -454,7 +487,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             # ownership
             domain_name=session_data.domain_name,
             project_id=session_data.group_id,
-            user_id=UserID(session_data.user_uuid),
+            user_id=session_data.user_uuid,
             access_key=session_data.access_key,
             owner=UserNode.from_dataclass(ctx, session_data.owner),
             # status
@@ -517,7 +550,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         loader = ctx.dataloader_manager.get_loader_by_func(ctx, VirtualFolderNode.batch_load_by_id)
         result = cast(list[list[VirtualFolderNode]], await loader.load_many(_folder_ids))
 
-        vf_nodes = cast(list[VirtualFolderNode], list(more_itertools.flatten(result)))
+        vf_nodes = list(more_itertools.flatten(result))
 
         # Calculate permissions for each node
         if vf_nodes:
@@ -595,13 +628,14 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         self,
         info: graphene.ResolveInfo,
     ) -> ConnectionResolverResult[Self]:
-        from ai.backend.manager.models.session import SessionDependencyRow, SessionRow
+        from ai.backend.manager.models.session.row import SessionDependencyRow, SessionRow
 
         ctx: GraphQueryContext = info.context
 
         async with ctx.db.begin_readonly_session() as db_sess:
             dependency_cte = (
-                sa.select(SessionRow.id)
+                sa
+                .select(SessionRow.id)
                 .filter(SessionRow.id == self.row_id)
                 .cte(name="dependency_cte", recursive=True)
             )
@@ -617,7 +651,8 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             session_ids = (await db_sess.execute(query)).scalars().all()
             # Get the session rows in the graph
             query = (
-                sa.select(SessionRow)
+                sa
+                .select(SessionRow)
                 .where(SessionRow.id.in_(session_ids))
                 .options(
                     selectinload(SessionRow.user),
@@ -651,7 +686,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         Used by resolve_dependents(): given dependee IDs (sessions being depended on),
         return the dependent sessions (sessions that depend on them).
         """
-        from ai.backend.manager.models.session import SessionDependencyRow, SessionRow
+        from ai.backend.manager.models.session.row import SessionDependencyRow, SessionRow
 
         async with ctx.db.begin_readonly_session() as db_sess:
             # Step 1: Find dependency rows where depends_on matches the input IDs
@@ -670,10 +705,11 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             for dependee_id, dependent_id in dep_rows:
                 dep_map.setdefault(dependent_id, []).append(dependee_id)
 
-            # Step 2: Fetch dependent SessionRows with eager loading
+            # Step 2: Fetch the dependent SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
-                .where(SessionRow.id.in_(dependent_ids))
+                sa
+                .select(SessionRow)
+                .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependent_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
                     joinedload(SessionRow.user),
@@ -695,7 +731,7 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         Used by resolve_dependees(): given dependent IDs (sessions that depend on others),
         return the dependee sessions (sessions they depend on).
         """
-        from ai.backend.manager.models.session import SessionDependencyRow, SessionRow
+        from ai.backend.manager.models.session.row import SessionDependencyRow, SessionRow
 
         async with ctx.db.begin_readonly_session() as db_sess:
             # Step 1: Find dependency rows where session_id matches the input IDs
@@ -714,10 +750,11 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             for dependent_id, dependee_id in dep_rows:
                 dep_map.setdefault(dependee_id, []).append(dependent_id)
 
-            # Step 2: Fetch dependee SessionRows with eager loading
+            # Step 2: Fetch the dependee SessionRows the requester may read
             sess_query = (
-                sa.select(SessionRow)
-                .where(SessionRow.id.in_(dependee_ids))
+                sa
+                .select(SessionRow)
+                .where(cls._visible_to(ctx.user) & SessionRow.id.in_(dependee_ids))
                 .options(
                     selectinload(SessionRow.kernels.and_(KernelRow.cluster_role == DEFAULT_ROLE)),
                     joinedload(SessionRow.user),
@@ -730,6 +767,66 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
                     objs_per_key[dependent_id].append(cls.from_row(ctx, row))
             return [*objs_per_key.values()]
 
+    @staticmethod
+    async def _scope_condition(
+        graph_ctx: GraphQueryContext,
+        scope_id: ScopeType,
+    ) -> sa.ColumnElement[bool]:
+        """The sessions the caller may read within `scope_id`, by the new RBAC.
+
+        Without READ on the scope, only their own; with enforcement off, their role
+        (a monitor reads their domain's).
+        """
+        user = graph_ctx.user
+        is_superadmin = user["role"] == UserRole.SUPERADMIN
+        target: SessionTarget
+        match scope_id:
+            case SystemScope() if is_superadmin:
+                return sa.true()
+            case SystemScope():
+                target = DomainSessionTarget(
+                    domain_id=await graph_ctx.scheduler_repository.get_domain_id_by_name(
+                        DomainName(user["domain_name"])
+                    )
+                )
+            case DomainScope(domain_name=domain_name):
+                target = DomainSessionTarget(
+                    domain_id=await graph_ctx.scheduler_repository.get_domain_id_by_name(
+                        DomainName(domain_name)
+                    )
+                )
+            case ProjectScope(project_id=project_id):
+                target = ProjectSessionTarget(project_id=project_id)
+            case UserRBACScope(user_id=user_id):
+                target = UserSessionTarget(user_id=UserID(user_id))
+        scope_cond = target.to_condition()()
+        if is_superadmin:
+            return scope_cond
+        if not graph_ctx.config_provider.config.manager.rbac.enforcement_enabled:
+            role_cond: sa.ColumnElement[bool] = (
+                SessionRow.domain_name == user["domain_name"]
+                if user["role"] == UserRole.MONITOR
+                else ComputeSessionNode._visible_to(user)
+            )
+            return scope_cond & role_cond
+        caller_id = UserID(user["uuid"])
+        own = UserSessionTarget(user_id=caller_id)
+        keys = [
+            GovernCheckKey(
+                user_id=caller_id, scope=scope.scope_id(), entity_type=SessionEntityType()
+            )
+            for scope in (target, own)
+        ]
+        result = await graph_ctx.processors.permission_controller.scoped_get_held_permissions.run(
+            ScopedGetHeldPermissionsAction(user_id=caller_id, keys=keys)
+        )
+        scope_key, own_key = keys
+        if result.granted.get(scope_key, Permission.NONE).covers(Permission.READ):
+            return scope_cond
+        if result.granted.get(own_key, Permission.NONE).covers(Permission.READ):
+            return scope_cond & own.to_condition()()
+        return sa.false()
+
     @classmethod
     async def get_accessible_node(
         cls,
@@ -739,25 +836,21 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
         permission: ComputeSessionPermission,
     ) -> Self | None:
         graph_ctx: GraphQueryContext = info.context
-        user = graph_ctx.user
-        client_ctx = ClientContext(graph_ctx.db, user["domain_name"], user["uuid"], user["role"])
-        _, session_id = id
-        async with graph_ctx.db.connect() as db_conn:
-            permission_ctx = await get_permission_ctx(db_conn, client_ctx, scope_id, permission)
-            cond = permission_ctx.query_condition
-            if cond is None:
-                return None
-            query = sa.select(SessionRow).where(cond & (SessionRow.id == uuid.UUID(session_id)))
-            query = cls._add_basic_options_to_query(query)
-            async with graph_ctx.db.begin_readonly_session(db_conn) as db_session:
-                session_row = await db_session.scalar(query)
+        _, raw_session_id = id
+        try:
+            session_id = uuid.UUID(raw_session_id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {raw_session_id}") from e
+        if permission != ComputeSessionPermission.READ_ATTRIBUTE:
+            return None
+        cond = await cls._scope_condition(graph_ctx, scope_id)
+        query = sa.select(SessionRow).where(cond & (SessionRow.id == session_id))
+        query = cls._add_basic_options_to_query(query)
+        async with graph_ctx.db.begin_readonly_session_read_committed() as db_session:
+            session_row = await db_session.scalar(query)
         if session_row is None:
             return None
-        return cls.from_row(
-            graph_ctx,
-            session_row,
-            permissions=await permission_ctx.calculate_final_permission(session_row),
-        )
+        return cls.from_row(graph_ctx, session_row)
 
     @classmethod
     async def get_accessible_connection(
@@ -803,38 +896,25 @@ class ComputeSessionNode(graphene.ObjectType):  # type: ignore[misc]
             before=before,
             last=last,
         )
-        async with graph_ctx.db.connect() as db_conn:
-            user = graph_ctx.user
-            client_ctx = ClientContext(
-                graph_ctx.db, user["domain_name"], user["uuid"], user["role"]
-            )
-            permission_ctx = await get_permission_ctx(db_conn, client_ctx, scope_id, permission)
-            cond = permission_ctx.query_condition
-            if cond is None:
-                return ConnectionResolverResult([], cursor, pagination_order, page_size, 0)
-            query = cls._add_basic_options_to_query(query.where(cond))
-            cnt_query = cls._add_basic_options_to_query(cnt_query.where(cond), is_count=True)
-            async with graph_ctx.db.begin_readonly_session(db_conn) as db_session:
-                session_rows = list((await db_session.scalars(query)).all())
-                total_cnt = await db_session.scalar(cnt_query)
-        result: list[Self] = [
-            cls.from_row(
-                graph_ctx,
-                row,
-                permissions=await permission_ctx.calculate_final_permission(row),
-            )
-            for row in session_rows
-        ]
+        if permission != ComputeSessionPermission.READ_ATTRIBUTE:
+            return ConnectionResolverResult([], cursor, pagination_order, page_size, 0)
+        cond = await cls._scope_condition(graph_ctx, scope_id)
+        query = cls._add_basic_options_to_query(query.where(cond))
+        cnt_query = cls._add_basic_options_to_query(cnt_query.where(cond), is_count=True)
+        async with graph_ctx.db.begin_readonly_session_read_committed() as db_session:
+            session_rows = list((await db_session.scalars(query)).all())
+            total_cnt = await db_session.scalar(cnt_query)
+        result: list[Self] = [cls.from_row(graph_ctx, row) for row in session_rows]
         return ConnectionResolverResult(result, cursor, pagination_order, page_size, total_cnt)
 
 
 class ComputeSessionConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ComputeSessionNode
         description = "Added in 24.09.0."
 
 
-class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
+class TotalResourceSlot(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
         description = "Added in 25.5.0."
@@ -882,7 +962,7 @@ class TotalResourceSlot(graphene.ObjectType):  # type: ignore[misc]
             occupied_slots += aggregate.used
             requested_slots += aggregate.requested
 
-        return TotalResourceSlot(
+        return cls(
             occupied_slots=occupied_slots.to_json(),
             requested_slots=requested_slots.to_json(),
         )
@@ -903,7 +983,7 @@ def _validate_name_input(name: str) -> None:
         raise ValueError(f"Not allowed session name (n:{name})") from e
 
 
-class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[misc]
+class ModifyComputeSession(graphene.relay.ClientIDMutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)  # TODO: check if working
 
     class Meta:
@@ -955,7 +1035,7 @@ class ModifyComputeSession(graphene.relay.ClientIDMutation):  # type: ignore[mis
         )
 
 
-class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc]
+class CheckAndTransitStatusInput(graphene.InputObjectType):
     class Meta:
         description = "Added in 24.12.0."
 
@@ -963,7 +1043,7 @@ class CheckAndTransitStatusInput(graphene.InputObjectType):  # type: ignore[misc
     client_mutation_id = graphene.String(required=False)  # input for relay
 
 
-class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
+class CheckAndTransitStatus(graphene.Mutation):
     allowed_roles = (UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Meta:
@@ -996,7 +1076,7 @@ class CheckAndTransitStatus(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
@@ -1285,6 +1365,7 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: str | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | SessionStatus | None = None,
         filter: str | None = None,
     ) -> int:
@@ -1295,7 +1376,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             status_list = [SessionStatus[s] for s in status.split(",")]
         j = (
             # joins with ProjectRow and UserRow do not need to be LEFT OUTER JOIN since those foreign keys are not nullable.
-            sa.join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
+            sa
+            .join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id)
             .join(UserRow, SessionRow.user_uuid == UserRow.uuid)
             .join(KernelRow, SessionRow.id == KernelRow.session_id)
         )
@@ -1306,6 +1388,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(SessionRow.group_id == group_id)
         if access_key is not None:
             query = query.where(SessionRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(SessionRow.user_uuid == user_id)
         if status_list is not None:
             query = query.where(SessionRow.status.in_(status_list))
         if filter is not None:
@@ -1325,6 +1409,7 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         domain_name: str | None = None,
         group_id: uuid.UUID | None = None,
         access_key: str | None = None,
+        user_id: uuid.UUID | None = None,
         status: str | SessionStatus | None = None,
         filter: str | None = None,
         order: str | None = None,
@@ -1341,7 +1426,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             )
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 agg_to_array(ProjectRow.name).label("group_name"),
                 UserRow.email,
@@ -1359,6 +1445,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(SessionRow.group_id == group_id)
         if access_key is not None:
             query = query.where(SessionRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(SessionRow.user_uuid == user_id)
         if status_list is not None:
             query = query.where(SessionRow.status.in_(status_list))
         if filter is not None:
@@ -1381,12 +1469,14 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         *,
         domain_name: str | None = None,
         access_key: str | None = None,
+        user_id: uuid.UUID | None = None,
     ) -> Sequence[ComputeSession | None]:
         j = sa.join(SessionRow, ProjectRow, SessionRow.group_id == ProjectRow.id).join(
             UserRow, SessionRow.user_uuid == UserRow.uuid
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow,
                 ProjectRow.name.label("group_name"),
                 UserRow.email,
@@ -1400,6 +1490,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             query = query.where(SessionRow.domain_name == domain_name)
         if access_key is not None:
             query = query.where(SessionRow.access_key == access_key)
+        if user_id is not None:
+            query = query.where(SessionRow.user_uuid == user_id)
         async with ctx.db.begin_readonly_session() as db_sess:
             rows = (await db_sess.execute(query)).all()
             objs_per_key: dict[SessionId, ComputeSession | None] = dict.fromkeys(session_ids)
@@ -1419,7 +1511,8 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
             SessionRow.id == SessionDependencyRow.depends_on,
         )
         query = (
-            sa.select(SessionRow)
+            sa
+            .select(SessionRow)
             .select_from(j)
             .where(SessionDependencyRow.session_id.in_(session_ids))
             .options(selectinload(SessionRow.kernels))
@@ -1443,19 +1536,19 @@ class ComputeSession(graphene.ObjectType):  # type: ignore[misc]
         return [commit_statuses[kernel_id] for kernel_id in kernel_ids]
 
 
-class ComputeSessionList(graphene.ObjectType):  # type: ignore[misc]
+class ComputeSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 
     items = graphene.List(ComputeSession, required=True)
 
 
-class InferenceSession(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSession(graphene.ObjectType):
     class Meta:
         interfaces = (Item,)
 
 
-class InferenceSessionList(graphene.ObjectType):  # type: ignore[misc]
+class InferenceSessionList(graphene.ObjectType):
     class Meta:
         interfaces = (PaginatedList,)
 

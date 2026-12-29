@@ -7,14 +7,18 @@ from decimal import Decimal
 from typing import Any
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 
-from ai.backend.manager.models.association_container_registries_groups import (
+from ai.backend.manager.models.association_container_registries_groups.row import (
     AssociationContainerRegistriesGroupsRow,
 )
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.resource_group import ResourceGroupForProjectRow, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import ProjectResourcePolicyRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.resource_group.row import (
+    ResourceGroupForProjectRow,
+    ResourceGroupRow,
+)
+from ai.backend.manager.models.resource_policy.row import ProjectResourcePolicyRow
 from ai.backend.manager.repositories.base.export import (
     ExportFieldDef,
     ExportFieldType,
@@ -75,16 +79,43 @@ CONTAINER_REGISTRY_JOIN = JoinDef(
     table=ContainerRegistryRow.__table__,
     condition=sa.or_(
         ContainerRegistryRow.is_global.is_(True),
-        sa.select(sa.literal(1))
+        sa
+        .select(sa.literal(1))
         .where(
             sa.and_(
-                _assoc_table.c.group_id == ProjectRow.id,
+                _assoc_table.c.project_id == ProjectRow.id,
                 _assoc_table.c.registry_id == ContainerRegistryRow.id,
             ),
         )
         .correlate(ProjectRow.__table__, ContainerRegistryRow.__table__)
         .exists(),
     ),
+)
+
+# The project's default registry, as {"registry", "project"}. Correlated to the project
+# only, so CONTAINER_REGISTRY_JOIN does not leak into it when both are selected.
+DEFAULT_REGISTRY = (
+    sa
+    .select(
+        sa.func.jsonb_build_object(
+            "registry",
+            ContainerRegistryRow.registry_name,
+            "project",
+            ContainerRegistryRow.project,
+            type_=JSONB,
+        )
+    )
+    .join_from(
+        AssociationContainerRegistriesGroupsRow,
+        ContainerRegistryRow,
+        ContainerRegistryRow.id == AssociationContainerRegistriesGroupsRow.registry_id,
+    )
+    .where(
+        AssociationContainerRegistriesGroupsRow.project_id == ProjectRow.id,
+        AssociationContainerRegistriesGroupsRow.is_default,
+    )
+    .correlate(ProjectRow)
+    .scalar_subquery()
 )
 
 # Field definitions for project export
@@ -160,14 +191,14 @@ PROJECT_FIELDS: list[ExportFieldDef] = [
         formatter=_serialize_json,
     ),
     # =========================================================================
-    # Container Registry for Image Commit (no JOIN needed, already in ProjectRow as JSONB)
+    # Default Container Registry (the project's default registry association)
     # =========================================================================
     ExportFieldDef(
         key="container_registry",
         name="Container Registry",
         description="Container registry and project for image commit",
         field_type=ExportFieldType.JSON,
-        column=ProjectRow.container_registry,
+        column=DEFAULT_REGISTRY,
         formatter=_serialize_json,
     ),
     # =========================================================================

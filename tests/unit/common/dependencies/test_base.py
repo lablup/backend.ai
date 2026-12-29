@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -26,7 +26,7 @@ class TestDependencyProviderInterface:
         DependencyProvider should not be instantiable directly.
         """
         with pytest.raises(TypeError):
-            DependencyProvider()  # type: ignore[abstract]
+            DependencyProvider()  # ty: ignore[abstract-class-instantiation]
 
 
 class TestDependencyComposerInterface:
@@ -41,7 +41,7 @@ class TestDependencyComposerInterface:
         DependencyComposer should not be instantiable directly.
         """
         with pytest.raises(TypeError):
-            DependencyComposer()  # type: ignore[abstract]
+            DependencyComposer()  # ty: ignore[abstract-class-instantiation]
 
 
 class TestDependencyStackInterface:
@@ -56,7 +56,7 @@ class TestDependencyStackInterface:
         DependencyStack should not be instantiable directly.
         """
         with pytest.raises(TypeError):
-            DependencyStack()  # type: ignore[abstract]
+            DependencyStack()  # ty: ignore[abstract-class-instantiation]
 
 
 class SimpleDependencyProvider(NonMonitorableDependencyProvider[str, str]):
@@ -76,7 +76,7 @@ class SimpleDependencyProvider(NonMonitorableDependencyProvider[str, str]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: str) -> AsyncIterator[str]:
+    async def provide(self, setup_input: str) -> AsyncGenerator[str]:
         """
 
         Provide a simple resource.
@@ -120,7 +120,7 @@ class TestDependencyProviderConcrete:
 
             @asynccontextmanager
             @override
-            async def provide(self, setup_input: str) -> AsyncIterator[str]:
+            async def provide(self, setup_input: str) -> AsyncGenerator[str]:
                 try:
                     yield "resource"
                 finally:

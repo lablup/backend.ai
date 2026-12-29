@@ -59,7 +59,7 @@ class LogQHandler(QueueHandler):
             raise RuntimeError("Formatter is not initialized")
         with closing(StringIO()) as buf:
             print(self.formatter.format(record), file=buf)
-            if record.exc_info is not None:
+            if record.exc_info:
                 print(self.formatter.formatException(record.exc_info), file=buf)
             self.queue.put_nowait((
                 b"stderr",
@@ -68,7 +68,7 @@ class LogQHandler(QueueHandler):
 
 
 def setup_logger(
-    log_queue: _SyncQueueProxy[logging.LogRecord],
+    log_queue: _SyncQueueProxy[tuple[bytes, bytes]],
     log_prefix: str,
     debug: bool,
 ) -> None:

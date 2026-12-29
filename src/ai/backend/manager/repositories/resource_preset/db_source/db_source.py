@@ -13,20 +13,19 @@ from sqlalchemy.ext.asyncio import AsyncSession as SASession
 
 from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.global_entity import GlobalEntityName
-from ai.backend.common.data.entity.project import ProjectEntityType
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import (
-    AccessKey,
     DefaultForUnspecified,
     ResourceSlot,
     SlotName,
     SlotQuantity,
     SlotTypes,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.permission.global_entity import global_entity_id
@@ -40,18 +39,20 @@ from ai.backend.manager.errors.resource import (
     ResourceGroupNotFound,
     ResourcePresetNotFound,
 )
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.domain import domains
+from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.domain.lookups import DomainNameLookup
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.project import groups
-from ai.backend.manager.models.project.lookups import ProjectNameInDomainLookup
+from ai.backend.manager.models.domain.row import domains
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.queriers import ProjectQuerier
+from ai.backend.manager.models.project.row import groups
 from ai.backend.manager.models.resource_group.lookups import ResourceGroupNameLookup
 from ai.backend.manager.models.resource_group.searchers import AllowedResourceGroupsSearch
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
+from ai.backend.manager.models.resource_policy.row import KeyPairResourcePolicyRow
 from ai.backend.manager.models.resource_preset.creators import ResourcePresetCreator
 from ai.backend.manager.models.resource_preset.purgers import ResourcePresetPurger
 from ai.backend.manager.models.resource_preset.queriers import ResourcePresetQuerier
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
 from ai.backend.manager.models.resource_preset.searchable_fields import (
     ResourcePresetSearchableFields,
 )
@@ -59,12 +60,12 @@ from ai.backend.manager.models.resource_preset.updaters import (
     ResourcePresetResourceGroupUpdater,
     ResourcePresetUpdater,
 )
-from ai.backend.manager.models.resource_slot import (
+from ai.backend.manager.models.resource_slot.row import (
     AgentResourceRow,
     ResourceAllocationRow,
     ResourceSlotTypeRow,
 )
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
@@ -78,18 +79,19 @@ from ai.backend.manager.repositories.resource_slot.types import (
 )
 
 from .types import (
-    AccessKeyFilter,
     CheckPresetsDBData,
     DomainNameFilter,
     GroupIdFilter,
     KeypairResourceData,
+    NonPrivateSessionFilter,
     PerResourceGroupResourceData,
     PresetAllocatabilityData,
     ResourceOccupancyFilter,
     ResourceUsageData,
+    UserIdFilter,
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ResourcePresetDBSource:
@@ -261,29 +263,28 @@ class ResourcePresetDBSource:
 
     async def check_presets_data(
         self,
-        access_key: AccessKey,
         user_id: UUID,
-        group_name: str,
-        domain_name: str,
-        resource_policy: Mapping[str, Any],
+        project_id: ProjectID,
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for checking presets from database.
         This includes resource limits, occupancy, and preset allocatability.
+
+        The project may be in any domain. Its domain is the one the limits and occupancy
+        are read against.
         """
         async with self._v2_ops.read_ops() as r:
+            project = await r.query_data(ProjectQuerier(project_id=project_id))
+            if project is None:
+                raise ProjectNotFound(f"Project not found (id: {project_id})")
+            domain_name = project.domain_name
             domain_id = await r.lookup_entity_id(DomainNameLookup(name=DomainName(domain_name)))
             if domain_id is None:
                 raise DomainNotFound(f"Domain not found (name: {domain_name})")
-            project_id = await r.lookup_entity_id(
-                ProjectNameInDomainLookup(
-                    domain_name=DomainName(domain_name), project_name=group_name
-                )
-            )
-            if project_id is None:
-                raise ProjectNotFound(f"Project not found (name: {group_name})")
             search = AllowedResourceGroupsSearch(
                 domain_id=domain_id, project_ids=[project_id], user_id=UserID(user_id)
             )
@@ -293,41 +294,39 @@ class ResourcePresetDBSource:
             return await self._fetch_all_check_presets_data(
                 conn,
                 [rg.name for rg in allowed.items],
-                access_key,
                 user_id,
-                group_name,
+                project_id,
                 domain_name,
-                resource_policy,
                 known_slot_types,
                 resource_group,
+                is_superadmin=is_superadmin,
             )
 
     async def _get_group_info(
         self,
         db_sess: SASession,
         user_id: UUID,
-        group_name: str,
-        domain_name: str,
+        project_id: UUID,
+        *,
+        is_superadmin: bool,
     ) -> tuple[UUID, Mapping[str, str]]:
         """
-        Get group ID and resource slots for a user's group.
+        Get group ID and resource slots for a project.
 
-        :param db_sess: Database session
-        :param user_id: User ID
-        :param group_name: Group name
-        :param domain_name: Domain name
-        :return: Tuple of (group_id, total_resource_slots)
-        :raises ProjectNotFound: If the group does not exist or the user is not a member
+        :raises ProjectNotFound: If the project does not exist, or the user is neither a
+            member nor a superadmin
         """
         query = sa.select(groups.c.id, groups.c.total_resource_slots).where(
-            user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
-            & (groups.c.name == group_name)
-            & (groups.c.domain_name == domain_name),
+            groups.c.id == project_id
         )
+        if not is_superadmin:
+            query = query.where(
+                user_scope_membership_exists(ProjectEntityType(), groups.c.id, user_id)
+            )
         result = await db_sess.execute(query)
         row = result.first()
         if row is None:
-            raise ProjectNotFound(f"Project not found (name: {group_name})")
+            raise ProjectNotFound(f"Project not found (id: {project_id})")
 
         return row.id, row.total_resource_slots
 
@@ -391,9 +390,8 @@ class ResourcePresetDBSource:
         """
         rst = ResourceSlotTypeRow.__table__
         j = (
-            sa.join(
-                ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id
-            )
+            sa
+            .join(ResourceAllocationRow, KernelRow, ResourceAllocationRow.kernel_id == KernelRow.id)
             .join(SessionRow, KernelRow.session_id == SessionRow.id)
             .join(rst, ResourceAllocationRow.slot_name == rst.c.slot_name)
         )
@@ -401,7 +399,8 @@ class ResourcePresetDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 SessionRow.scaling_group_name,
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
@@ -463,7 +462,8 @@ class ResourcePresetDBSource:
             rst, AgentResourceRow.slot_name == rst.c.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentRow.id.label("agent_id"),
                 AgentRow.scaling_group,
                 AgentResourceRow.slot_name,
@@ -554,7 +554,8 @@ class ResourcePresetDBSource:
             ResourceAllocationRow.used, ResourceAllocationRow.requested
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 ResourceAllocationRow.slot_name,
                 sa.func.sum(effective_amount).label("total"),
             )
@@ -574,20 +575,48 @@ class ResourcePresetDBSource:
             ]
         return quantities
 
-    async def _get_keypair_resource_usage(
+    async def _get_user_resource_usage(
         self,
         db_sess: SASession,
-        access_key: AccessKey,
-        resource_policy: Mapping[str, Any],
+        user_id: UUID,
         known_slot_types: Mapping[SlotName, SlotTypes],
     ) -> ResourceUsageData:
-        """Get keypair resource usage (limits, occupied, remaining)."""
+        """User resource usage, counted as the scheduler does."""
+        policy_row = (
+            await db_sess.execute(
+                sa
+                .select(
+                    KeyPairResourcePolicyRow.total_resource_slots,
+                    KeyPairResourcePolicyRow.default_for_unspecified,
+                )
+                .select_from(KeyPairRow)
+                .join(
+                    KeyPairResourcePolicyRow,
+                    KeyPairRow.resource_policy == KeyPairResourcePolicyRow.name,
+                )
+                .where((KeyPairRow.user == user_id) & KeyPairRow.is_default)
+            )
+        ).one_or_none()
+        # No default keypair: unlimited, as in the scheduler. The auth middleware already requires one.
+        resource_policy: Mapping[str, Any] = (
+            {
+                "total_resource_slots": policy_row.total_resource_slots,
+                "default_for_unspecified": policy_row.default_for_unspecified,
+            }
+            if policy_row is not None
+            else {
+                "total_resource_slots": ResourceSlot(),
+                "default_for_unspecified": DefaultForUnspecified.UNLIMITED,
+            }
+        )
         limits_slot = ResourceSlot.from_policy(
             resource_policy, cast(Mapping[str, Any], known_slot_types)
         )
         limits = resource_slot_to_quantities(limits_slot)
         occupied = await self._get_resource_occupancy(
-            db_sess, known_slot_types, filters=[AccessKeyFilter(access_key)]
+            db_sess,
+            known_slot_types,
+            filters=[UserIdFilter(user_id), NonPrivateSessionFilter()],
         )
         remaining = subtract_quantities(limits, occupied)
 
@@ -628,25 +657,22 @@ class ResourcePresetDBSource:
         self,
         conn: SASession,
         allowed_resource_group_names: list[str],
-        access_key: AccessKey,
         user_id: UUID,
-        group_name: str,
+        project_id: UUID,
         domain_name: str,
-        resource_policy: Mapping[str, Any],
         known_slot_types: Mapping[SlotName, SlotTypes],
         resource_group: str | None = None,
+        *,
+        is_superadmin: bool = False,
     ) -> CheckPresetsDBData:
         """
         Fetch all data needed for check_presets in a single method.
         """
-        # Get keypair resource usage
-        keypair_usage = await self._get_keypair_resource_usage(
-            conn, access_key, resource_policy, known_slot_types
-        )
+        keypair_usage = await self._get_user_resource_usage(conn, user_id, known_slot_types)
 
         # Get group info and resource usage
         group_id, group_resource_slots = await self._get_group_info(
-            conn, user_id, group_name, domain_name
+            conn, user_id, project_id, is_superadmin=is_superadmin
         )
         group_usage = await self._get_group_resource_usage(
             conn, group_id, group_resource_slots, known_slot_types
@@ -749,20 +775,14 @@ class ResourcePresetDBSource:
         """
         Private method to get a preset by ID using an existing session.
         """
-        return cast(
-            ResourcePresetRow | None,
-            await session.scalar(
-                sa.select(ResourcePresetRow).where(ResourcePresetRow.id == preset_id)
-            ),
+        return await session.scalar(
+            sa.select(ResourcePresetRow).where(ResourcePresetRow.id == preset_id)
         )
 
     async def _get_preset_by_name(self, session: SASession, name: str) -> ResourcePresetRow | None:
         """
         Private method to get a preset by name using an existing session.
         """
-        return cast(
-            ResourcePresetRow | None,
-            await session.scalar(
-                sa.select(ResourcePresetRow).where(ResourcePresetRow.name == name)
-            ),
+        return await session.scalar(
+            sa.select(ResourcePresetRow).where(ResourcePresetRow.name == name)
         )

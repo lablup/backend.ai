@@ -6,30 +6,52 @@ does not inherit that conftest.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, cast
 
 from ai.backend.common.typed_validators import HostPortPair as HostPortPairModel
+from ai.backend.common.types import SlotName, SlotTypes
 from ai.backend.manager.config.loader.legacy_etcd_loader import LegacyEtcdLoader
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.config.unified import ManagerUnifiedConfig
 from ai.backend.manager.data.manager_status.types import ManagerStatus
+from ai.backend.manager.defs import INTRINSIC_SLOTS
+from ai.backend.manager.errors.common import ServerMisconfiguredError
 from ai.backend.testutils.bootstrap import POSTGRES_PASSWORD, POSTGRES_USER
 
 VFOLDER_HOST = "local:volume1"
 
 
 class _KitLegacyEtcdLoader:
-    """The two legacy-etcd reads the code under test still makes, answered from memory."""
+    """The legacy-etcd reads the code under test still makes, answered from memory."""
 
     def __init__(self, vfolder_types: Sequence[str]) -> None:
         self._vfolder_types = list(vfolder_types)
+
+    async def get_raw(self, key: str, allow_null: bool = True) -> str | None:
+        """The kit's etcd holds no value, as a fresh one does."""
+        if not allow_null:
+            raise ServerMisconfiguredError("A required etcd config is missing.", key)
+        return None
 
     async def get_vfolder_types(self) -> list[str]:
         return list(self._vfolder_types)
 
     async def get_manager_status(self) -> ManagerStatus:
         return ManagerStatus.RUNNING
+
+    async def get_resource_slots(self) -> Mapping[SlotName, SlotTypes]:
+        """The intrinsic slots alone; the kit configures no additional slot."""
+        return INTRINSIC_SLOTS
+
+    async def get_sftp_resource_groups(self, proxy_name: str) -> list[str]:
+        """The kit's etcd lists no resource group for any storage proxy."""
+        return []
+
+    async def remove_sftp_resource_group(
+        self, resource_group_name: str, proxy_names: Iterable[str]
+    ) -> None:
+        """Nothing to remove from an etcd that lists no resource group."""
 
 
 class ScenarioConfigProvider(ManagerConfigProvider):
@@ -49,6 +71,7 @@ def base_config_dict(
 ) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "redis": {"addr": {"host": redis_addr.host, "port": redis_addr.port}},
+        "etcd": {"user": "test", "password": "test"},
         "db": {
             "addr": {"host": db_addr.host, "port": db_addr.port},
             "name": dbname,

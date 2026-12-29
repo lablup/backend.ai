@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 from ai.backend.accelerator.rebellions.common.atom_api import ATOMDeviceStat
 from ai.backend.accelerator.rebellions.common.types import AbstractATOMDevice
@@ -25,8 +26,8 @@ class ATOMMaxDevice(AbstractATOMDevice):
         self,
         model_name: str,
         children: list[ATOMMaxChildDevice],
-        *args,
-        **kwargs,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(model_name, *args, **kwargs)
         self.children = children

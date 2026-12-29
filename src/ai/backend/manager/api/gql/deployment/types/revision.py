@@ -24,6 +24,16 @@ from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.runtime_variant_preset import RuntimeVariantPresetID
+from ai.backend.common.dto.manager.v2.common import (
+    ServiceArgumentInterpolationDelimiterInfoDTO,
+    ServiceArgumentInterpolationInfoDTO,
+)
+from ai.backend.common.dto.manager.v2.common import (
+    ServiceArgumentInterpolationDelimiterInput as ServiceArgumentInterpolationDelimiterInputDTO,
+)
+from ai.backend.common.dto.manager.v2.common import (
+    ServiceArgumentInterpolationInput as ServiceArgumentInterpolationInputDTO,
+)
 from ai.backend.common.dto.manager.v2.deployment.request import (
     ActivateRevisionInput as ActivateRevisionInputDTO,
 )
@@ -112,7 +122,6 @@ from ai.backend.common.dto.manager.v2.deployment.types import (
     ResourceConfigInfoDTO,
     RuntimeVariantPresetValueInfoDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import MountPermission as CommonMountPermission
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
@@ -131,12 +140,14 @@ from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.image_federation import Image
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin
@@ -228,7 +239,7 @@ class ResourceConfig:
         default=None,
     )
 
-    @gql_field(description="The resource group of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The resource group of this entity.")
     def resource_group(self) -> ResourceGroup | None:
         """Resolves the federated ResourceGroup."""
         # Federated ResourceGroupNode stub is a relay.Node; pass the inner id so Strawberry
@@ -248,7 +259,7 @@ class RuntimeVariantPresetValueGQL:
     preset_id: UUID = gql_field(description="The preset this value is bound to.")
     value: str = gql_field(description="Value bound to the preset.")
 
-    @gql_field(description="The runtime variant preset this value is bound to.")  # type: ignore[misc]
+    @gql_resolver(description="The runtime variant preset this value is bound to.")
     async def preset(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -288,12 +299,12 @@ class ModelRuntimeConfig:
         ),
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description="The runtime variant referenced by this runtime config.",
         )
-    )  # type: ignore[misc]
+    )
     async def runtime_variant(
         self,
         info: Info[StrawberryGQLContext],
@@ -332,7 +343,7 @@ class ModelMountConfig:
         default=None,
     )
 
-    @gql_field(description="The vfolder of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The vfolder of this entity.")
     async def vfolder(self, info: Info[StrawberryGQLContext]) -> VFolder | None:
         # Federated VirtualFolderNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
@@ -369,7 +380,7 @@ class ExtraVFolderMountInfoGQL:
         default=None,
     )
 
-    @gql_field(description="The vfolder of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The vfolder of this entity.")
     async def vfolder(self, info: Info[StrawberryGQLContext]) -> VFolder | None:
         # Federated VirtualFolderNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
@@ -419,6 +430,33 @@ class ModelHealthCheckGQL:
     )
     initial_delay: float = gql_field(
         description="Initial delay in seconds before the first health check."
+    )
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="A pair of delimiters that marks a variable in the service arguments.",
+    ),
+    model=ServiceArgumentInterpolationDelimiterInfoDTO,
+    name="ServiceArgumentInterpolationDelimiter",
+)
+class ServiceArgumentInterpolationDelimiterGQL:
+    start: str = gql_field(description="Opening delimiter.")
+    end: str = gql_field(description="Closing delimiter.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Variable syntax of the service arguments, fixed per session.",
+    ),
+    model=ServiceArgumentInterpolationInfoDTO,
+    name="ServiceArgumentInterpolation",
+)
+class ServiceArgumentInterpolationGQL:
+    delimiters: list[ServiceArgumentInterpolationDelimiterGQL] = gql_field(
+        description="Delimiters that mark the variables to fill in the service arguments."
     )
 
 
@@ -530,11 +568,11 @@ class ModelDefinitionGQL:
     )
 )
 class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
-    image_id: ID
+    image_id: ID | None
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the revision.",
         ),
     )
@@ -593,21 +631,23 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     )
     created_at: datetime = gql_field(description="Timestamp when the revision was created.")
 
-    @gql_field(
+    @gql_resolver(
         description="The image of this entity.",
         deprecation_reason="Use image_v2 instead.",
-    )  # type: ignore[misc]
+    )
     async def image(self, info: Info[StrawberryGQLContext]) -> Image | None:
         # Federated ImageNode stub is a relay.Node; pass the inner id so Strawberry
         # re-encodes the same global ID the graphene subgraph expects.
+        if self.image_id is None:
+            return None
         return Image(id=ID(str(UUID(str(self.image_id)))))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The container image used by this revision.",
         )
-    )  # type: ignore[misc]
+    )
     async def image_v2(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -619,9 +659,11 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
     ):
         from ai.backend.common.types import ImageID
 
+        if self.image_id is None:
+            return None
         return await info.context.data_loaders.image_loader.load(ImageID(UUID(str(self.image_id))))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description=(
@@ -632,7 +674,7 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
                 "that predate this field."
             ),
         )
-    )  # type: ignore[misc]
+    )
     async def revision_preset(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -648,12 +690,12 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
             DeploymentPresetID(self.revision_preset_id)
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.4",
             description="The parent deployment owning this revision.",
         )
-    )  # type: ignore[misc]
+    )
     async def deployment(
         self, info: Info[StrawberryGQLContext]
     ) -> Annotated[ModelDeployment, strawberry.lazy(".deployment")] | None:
@@ -661,12 +703,12 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
             DeploymentID(UUID(str(self.deployment_id)))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.2",
             description="Resource slot allocations for this revision.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_slots(
         self,
         info: Info[StrawberryGQLContext],
@@ -689,7 +731,7 @@ class ModelRevision(PydanticNodeMixin[RevisionNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -751,42 +793,42 @@ class ModelRevisionFilter(PydanticInputMixin[RevisionFilterDTO]):
     )
     runtime_variant_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by runtime variant ID.",
         ),
         default=None,
     )
 
     field_id: UUIDFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by revision ID."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Filter by revision ID."),
         default=None,
     )
     model_mount_destination: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by the model mount destination."
+            added_version="26.9.0", description="Filter by the model mount destination."
         ),
         default=None,
     )
     vfolder_subpath: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by the subpath within the model vfolder.",
         ),
         default=None,
     )
     model_definition_path: StringFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION, description="Filter by the model definition path."
+            added_version="26.9.0", description="Filter by the model definition path."
         ),
         default=None,
     )
     cluster_size: IntFilter | None = gql_added_field(
-        BackendAIGQLMeta(added_version=NEXT_RELEASE_VERSION, description="Filter by cluster size."),
+        BackendAIGQLMeta(added_version="26.9.0", description="Filter by cluster size."),
         default=None,
     )
     revision_preset_id: UUIDFilter | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Filter by the preset that produced the revision.",
         ),
         default=None,
@@ -1031,6 +1073,35 @@ class ModelHealthCheckInputGQL(PydanticInputMixin[ModelHealthCheckInputDTO]):
     )
     initial_delay: float | None = gql_field(
         description="Initial delay in seconds before the first health check.", default=None
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        description="A pair of delimiters that marks a variable in the service arguments.",
+        added_version="26.10.0",
+    ),
+    name="ServiceArgumentInterpolationDelimiterInput",
+)
+class ServiceArgumentInterpolationDelimiterInputGQL(
+    PydanticInputMixin[ServiceArgumentInterpolationDelimiterInputDTO]
+):
+    start: str = gql_field(description="Opening delimiter, e.g. `{{`.")
+    end: str = gql_field(description="Closing delimiter, e.g. `}}`.")
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        description="Variable syntax of the service arguments, fixed per session.",
+        added_version="26.10.0",
+    ),
+    name="ServiceArgumentInterpolationInput",
+)
+class ServiceArgumentInterpolationInputGQL(
+    PydanticInputMixin[ServiceArgumentInterpolationInputDTO]
+):
+    delimiters: list[ServiceArgumentInterpolationDelimiterInputGQL] = gql_field(
+        description="Delimiters that mark the variables to fill in the service arguments."
     )
 
 

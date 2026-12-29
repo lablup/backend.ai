@@ -226,7 +226,7 @@ class DummyFakeCodeRunner(AbstractCodeRunner):
 
     input_sock: None
     output_sock: None
-    zctx: None  # type: ignore[assignment]
+    zctx: None
 
     def __init__(
         self,

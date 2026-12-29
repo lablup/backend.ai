@@ -31,7 +31,8 @@ def generate_ssh_keypair() -> tuple[str, str]:
         crypto_serialization.NoEncryption(),
     ).decode("utf-8")
     public_key = (
-        key.public_key()
+        key
+        .public_key()
         .public_bytes(
             crypto_serialization.Encoding.OpenSSH, crypto_serialization.PublicFormat.OpenSSH
         )
@@ -61,7 +62,8 @@ def upgrade() -> None:
     for row in rows:
         pubkey, privkey = generate_ssh_keypair()
         update_query = (
-            sa.update(keypairs)
+            sa
+            .update(keypairs)
             .values(ssh_public_key=pubkey, ssh_private_key=privkey)
             .where(keypairs.c.access_key == row.access_key)
         )

@@ -12,11 +12,13 @@ from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.model_card import ModelCardID
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.model_deployment.types import DeploymentStrategy
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.user.types import UserData
+from ai.backend.common.dto.manager.v2.common import PartialBulkFailure, PartialBulkPayload
 from ai.backend.common.dto.manager.v2.deployment.request import DeploymentStrategyInput
 from ai.backend.common.dto.manager.v2.rbac.types import PermissionBitDTO
 from ai.backend.common.dto.manager.v2.vfolder.request import (
@@ -32,11 +34,15 @@ from ai.backend.common.dto.manager.v2.vfolder.request import (
     ListFilesInput,
     MkdirInput,
     MoveFileInput,
+    PartialBulkDeleteVFoldersInput,
+    PartialBulkRestoreVFoldersInput,
+    PartialBulkUpdateVFoldersInput,
     PurgeVFolderInput,
     ScopedSearchVFoldersInput,
     SearchVFoldersInput,
     SetVFolderMountPolicyInput,
     UnsetVFolderMountPolicyInput,
+    UpdateVFolderInput,
     VFolderFilter,
     VFolderOrder,
 )
@@ -61,6 +67,7 @@ from ai.backend.common.dto.manager.v2.vfolder.response import (
     SearchVFoldersPayload,
     SetVFolderMountPolicyPayload,
     UnsetVFolderMountPolicyPayload,
+    UpdateVFolderPayload,
     VFolderMountPoliciesPayload,
     VFolderMountPolicyNode,
     VFolderNode,
@@ -80,6 +87,7 @@ from ai.backend.common.dto.manager.v2.vfolder.types import (
 from ai.backend.common.dto.manager.v2.vfolder.types import (
     VFolderUsageInfo as VFolderUsageInfoDTO,
 )
+from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import VFolderAutoMountFilter
 from ai.backend.common.exception import BackendAIError, UnreachableError
 from ai.backend.common.schema.deployment import BlueGreenSpec, RollingUpdateSpec
 from ai.backend.common.types import (
@@ -90,6 +98,7 @@ from ai.backend.common.types import (
     VFolderMountPolicy,
     VFolderUsageMode,
 )
+from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.deployment.creator import (
@@ -109,7 +118,11 @@ from ai.backend.manager.data.vfolder.types import (
 )
 from ai.backend.manager.errors.resource import NotAModelVFolder
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.condition_utils import combine_conditions_or, negate_conditions
+from ai.backend.manager.models.condition_utils import (
+    combine_conditions_and,
+    combine_conditions_or,
+    negate_conditions,
+)
 from ai.backend.manager.models.scopes import ScopeTarget
 from ai.backend.manager.models.specs.search.usage import UsedBy
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
@@ -126,6 +139,10 @@ from ai.backend.manager.models.vfolder.scopes import (
 )
 from ai.backend.manager.models.vfolder.searchable_fields import VFolderSearchableFields
 from ai.backend.manager.models.vfolder.searchers import VFolderSearcher
+from ai.backend.manager.models.vfolder.updaters import VFolderAttributeUpdater
+from ai.backend.manager.models.vfolder_auto_mount.searchable_fields import (
+    VFolderAutoMountSearchableFields,
+)
 from ai.backend.manager.services.deployment.actions.create_deployment import CreateDeploymentAction
 from ai.backend.manager.services.deployment.processors import DeploymentProcessors
 from ai.backend.manager.services.vfolder.actions.admin_search_vfolders import (
@@ -133,8 +150,12 @@ from ai.backend.manager.services.vfolder.actions.admin_search_vfolders import (
 )
 from ai.backend.manager.services.vfolder.actions.base import (
     RestoreVFolderFromTrashAction,
+    UpdateVFolderAttributeAction,
 )
 from ai.backend.manager.services.vfolder.actions.bulk_get import BulkGetVFoldersAction
+from ai.backend.manager.services.vfolder.actions.bulk_load_mount_levels import (
+    BulkLoadVFolderMountLevelsAction,
+)
 from ai.backend.manager.services.vfolder.actions.bulk_load_permissions import (
     BulkLoadVFolderPermissionsAction,
 )
@@ -156,6 +177,15 @@ from ai.backend.manager.services.vfolder.actions.mount_policy import (
     SetVFolderMountPolicyAction,
     UnsetVFolderMountPolicyAction,
 )
+from ai.backend.manager.services.vfolder.actions.partial_bulk_delete_vfolders import (
+    PartialBulkDeleteVFoldersAction,
+)
+from ai.backend.manager.services.vfolder.actions.partial_bulk_restore_vfolders import (
+    PartialBulkRestoreVFoldersAction,
+)
+from ai.backend.manager.services.vfolder.actions.partial_bulk_update_vfolders import (
+    PartialBulkUpdateVFoldersAction,
+)
 from ai.backend.manager.services.vfolder.actions.scoped_search import ScopedSearchVFoldersAction
 from ai.backend.manager.services.vfolder.actions.upload_session_v2 import (
     CreateUploadSessionV2Action,
@@ -164,12 +194,11 @@ from ai.backend.manager.services.vfolder.actions.vfolder_v2 import (
     DeleteVFolderV2Action,
     PurgeVFolderV2Action,
 )
-from ai.backend.manager.services.vfolder.processors import (
-    VFolderFileProcessors,
-    VFolderMountPolicyProcessors,
-    VFolderProcessors,
-)
+from ai.backend.manager.services.vfolder.processors.file import VFolderFileProcessors
+from ai.backend.manager.services.vfolder.processors.mount_policy import VFolderMountPolicyProcessors
+from ai.backend.manager.services.vfolder.processors.vfolder import VFolderProcessors
 from ai.backend.manager.services.vfolder.processors.vfolder_admin import VFolderAdminProcessors
+from ai.backend.manager.types import OptionalState
 
 # The ``vfolders.max_files`` column default; no path ever wrote another value.
 _LEGACY_MAX_FILES = 1000
@@ -315,6 +344,32 @@ class VFolderAdapter(BaseAdapter):
             answers.append([dto for dto in PermissionBitDTO if bits & Permission[dto.name]])
         return answers
 
+    async def batch_load_mount_permissions(
+        self, vfolder_ids: Sequence[VFolderUUID]
+    ) -> list[VFolderPermissionField | Exception | None]:
+        """The level the caller mounts each vfolder at, in the given order.
+
+        An id naming no folder answers ``None``.
+        """
+        if not vfolder_ids:
+            return []
+        result = await self._vfolder.bulk_load_mount_levels.run(
+            BulkLoadVFolderMountLevelsAction(vfolder_ids=vfolder_ids)
+        )
+        levels = result.values()
+        errors = result.errors()
+        mount_permissions: list[VFolderPermissionField | Exception | None] = []
+        for vfolder_id in vfolder_ids:
+            error = self.batch_load_failure(errors.get(vfolder_id))
+            if error is not None:
+                mount_permissions.append(error)
+                continue
+            level = levels.get(vfolder_id)
+            mount_permissions.append(
+                VFolderPermissionField(level.value) if level is not None else None
+            )
+        return mount_permissions
+
     # -------------------------------------------------------------------------
     # Search
     # -------------------------------------------------------------------------
@@ -331,27 +386,6 @@ class VFolderAdapter(BaseAdapter):
                     searcher=self._build_vfolder_searcher(input),
                 )
             )
-        )
-        return SearchVFoldersPayload(
-            items=[self._vfolder_data_to_node(item) for item in action_result.items],
-            total_count=action_result.total_count,
-            has_next_page=action_result.has_next_page,
-            has_previous_page=action_result.has_previous_page,
-        )
-
-    async def my_search(
-        self,
-        input: SearchVFoldersInput,
-    ) -> SearchVFoldersPayload:
-        """Search vfolders accessible to the current user.
-
-        Calls current_user() internally -- the caller does not need to pass scope.
-        """
-        me = current_user()
-        if me is None:
-            raise UnreachableError("User context is not available")
-        action_result = await self._vfolder.scoped_search.run(
-            self._scoped_search_action([UserVFolderTarget(user_id=UserID(me.user_id))], input)
         )
         return SearchVFoldersPayload(
             items=[self._vfolder_data_to_node(item) for item in action_result.items],
@@ -393,7 +427,7 @@ class VFolderAdapter(BaseAdapter):
         return scopes
 
     def _usage(self, usage: VFolderUsage | None) -> list[UsedBy]:
-        """The uses the request named, deployments before model cards."""
+        """The uses the request named, deployments before model cards before sessions."""
         if usage is None or usage.used_by is None:
             return []
         used_by = usage.used_by
@@ -407,6 +441,7 @@ class VFolderAdapter(BaseAdapter):
                 linked.model_cards.used_by(ModelCardID(entity_id))
                 for entity_id in used_by.model_card or ()
             ),
+            *(linked.sessions.used_by(SessionID(entity_id)) for entity_id in used_by.session or ()),
         ]
 
     def _scoped_search_action(
@@ -483,13 +518,14 @@ class VFolderAdapter(BaseAdapter):
         finds it by the owner, so no request reaches somebody else's."""
         return PersonalVFolderCreator(
             name=input.name,
-            domain_name=me.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.USER, me.user_id)),
             host=input.host or "",
             creator_id=me.user_id,
             user=UserID(me.user_id),
             usage_mode=VFolderUsageMode(input.usage_mode.value),
-            default_mount_permission=VFolderMountPolicy(input.permission.value),
+            default_mount_permission=(
+                None if input.permission is None else VFolderMountPolicy(input.permission.value)
+            ),
             cloneable=input.cloneable,
         )
 
@@ -502,13 +538,14 @@ class VFolderAdapter(BaseAdapter):
         """A folder the named project owns."""
         return ProjectVFolderCreator(
             name=input.name,
-            domain_name=me.domain_name,
             quota_scope_id=str(QuotaScopeID(QuotaScopeType.PROJECT, project_id)),
             host=input.host or "",
             creator_id=me.user_id,
             project=project_id,
             usage_mode=VFolderUsageMode(input.usage_mode.value),
-            default_mount_permission=VFolderMountPolicy(input.permission.value),
+            default_mount_permission=(
+                None if input.permission is None else VFolderMountPolicy(input.permission.value)
+            ),
             cloneable=input.cloneable,
         )
 
@@ -601,11 +638,89 @@ class VFolderAdapter(BaseAdapter):
             used_bytes=BinarySize.to_size_info(usage.used_bytes),
         )
 
+    async def update(self, vfolder_id: UUID, input: UpdateVFolderInput) -> UpdateVFolderPayload:
+        """Update a vfolder's name and options."""
+        me = current_user()
+        if me is None:
+            raise UnreachableError("User context is not available")
+        result = await self._vfolder.update_vfolder_attribute.run(
+            UpdateVFolderAttributeAction(
+                user_uuid=me.user_id,
+                vfolder_uuid=VFolderUUID(vfolder_id),
+                updater=self._to_updater(vfolder_id, input),
+            )
+        )
+        return UpdateVFolderPayload(vfolder=self._vfolder_data_to_node(result.vfolder))
+
+    async def partial_bulk_update(
+        self, input: PartialBulkUpdateVFoldersInput
+    ) -> PartialBulkPayload[VFolderNode]:
+        """Update several vfolders, answering for each one."""
+        result = await self._vfolder.partial_bulk_update.run(
+            PartialBulkUpdateVFoldersAction(
+                updaters=[self._to_updater(item.id, item.input) for item in input.items]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    async def partial_bulk_delete(
+        self, input: PartialBulkDeleteVFoldersInput
+    ) -> PartialBulkPayload[VFolderNode]:
+        """Soft-delete several vfolders, answering for each one."""
+        result = await self._vfolder.partial_bulk_delete.run(
+            PartialBulkDeleteVFoldersAction(
+                vfolder_ids=[VFolderUUID(vfolder_id) for vfolder_id in input.ids]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    async def partial_bulk_restore(
+        self, input: PartialBulkRestoreVFoldersInput
+    ) -> PartialBulkPayload[VFolderNode]:
+        """Restore several soft-deleted vfolders, answering for each one."""
+        result = await self._vfolder.partial_bulk_restore.run(
+            PartialBulkRestoreVFoldersAction(
+                vfolder_ids=[VFolderUUID(vfolder_id) for vfolder_id in input.ids]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    def _to_updater(self, vfolder_id: UUID, input: UpdateVFolderInput) -> VFolderAttributeUpdater:
+        permission = input.permission
+        return VFolderAttributeUpdater(
+            vfolder_id=VFolderUUID(vfolder_id),
+            name=OptionalState.from_unset(input.name),
+            cloneable=OptionalState.from_unset(input.cloneable),
+            mount_permission=(
+                OptionalState[VFolderMountPolicy].update(VFolderMountPolicy(permission.value))
+                if isinstance(permission, VFolderPermissionField)
+                else OptionalState[VFolderMountPolicy].nop()
+            ),
+        )
+
+    def _to_partial_bulk_payload(
+        self, result: PartialBulkResult[VFolderData]
+    ) -> PartialBulkPayload[VFolderNode]:
+        return PartialBulkPayload[VFolderNode](
+            successes=[
+                self._vfolder_data_to_node(item.value)
+                for item in result.items
+                if item.value is not None
+            ],
+            failed=[
+                PartialBulkFailure(id=item.entity_id, message=str(item.error))
+                for item in result.items
+                if item.error is not None
+            ],
+        )
+
     async def delete(self, vfolder_id: UUID) -> DeleteVFolderPayload:
         """Soft-delete a vfolder (move to trash). RBAC enforced."""
         action = DeleteVFolderV2Action(vfolder_uuid=VFolderUUID(vfolder_id))
-        await self._vfolder.delete_v2.run(action)
-        return DeleteVFolderPayload(id=vfolder_id)
+        result = await self._vfolder.delete_v2.run(action)
+        return DeleteVFolderPayload(
+            id=vfolder_id, vfolder=self._vfolder_data_to_node(result.vfolder)
+        )
 
     async def restore(self, vfolder_id: UUID) -> RestoreVFolderPayload:
         """Restore a trashed vfolder. RBAC enforced."""
@@ -626,8 +741,10 @@ class VFolderAdapter(BaseAdapter):
             cascade_model_card=input.options.cascade_model_card,
             force=input.options.force,
         )
-        await self._vfolder.purge_v2.run(action)
-        return PurgeVFolderPayload(id=vfolder_id)
+        result = await self._vfolder.purge_v2.run(action)
+        return PurgeVFolderPayload(
+            id=vfolder_id, vfolder=self._vfolder_data_to_node(result.vfolder)
+        )
 
     async def deploy(
         self,
@@ -713,26 +830,17 @@ class VFolderAdapter(BaseAdapter):
         )
 
     async def bulk_delete(self, input: BulkDeleteVFoldersInput) -> BulkDeleteVFoldersPayload:
-        """Soft-delete multiple vfolders.
-
-        Each vfolder is processed independently; per-id failures are collected into
-        ``failed`` rather than aborting the batch and leaving the earlier ids deleted
-        while the caller is told the whole call failed.
-        """
-        deleted: list[VFolderNode] = []
-        failed: list[BulkDeleteVFolderV2Error] = []
-        for vfolder_id in input.ids:
-            action = DeleteVFolderV2Action(vfolder_uuid=VFolderUUID(vfolder_id))
-            try:
-                result = await self._vfolder.delete_v2.run(action)
-            except BackendAIError as e:
-                failed.append(BulkDeleteVFolderV2Error(vfolder_id=vfolder_id, message=str(e)))
-                continue
-            deleted.append(self._vfolder_data_to_node(result.vfolder))
+        """Deprecated. Use :meth:`partial_bulk_delete`."""
+        if not input.ids:
+            return BulkDeleteVFoldersPayload(items=[], deleted_count=0, failed=[])
+        payload = await self.partial_bulk_delete(PartialBulkDeleteVFoldersInput(ids=input.ids))
         return BulkDeleteVFoldersPayload(
-            items=deleted,
-            deleted_count=len(deleted),
-            failed=failed,
+            items=payload.successes,
+            deleted_count=len(payload.successes),
+            failed=[
+                BulkDeleteVFolderV2Error(vfolder_id=failure.id, message=failure.message)
+                for failure in payload.failed
+            ],
         )
 
     async def bulk_purge(self, input: BulkPurgeVFoldersInput) -> BulkPurgeVFoldersPayload:
@@ -852,6 +960,11 @@ class VFolderAdapter(BaseAdapter):
             vfolder_uuid=VFolderUUID(vfolder_id),
             target_name=input.name,
             target_host=input.host,
+            usage_mode=input.usage_mode.value,
+            permission=(
+                None if input.permission is None else VFolderMountPolicy(input.permission.value)
+            ),
+            cloneable=input.cloneable,
         )
         result = await self._vfolder.clone_v2.run(action)
         # Fetch the newly created vfolder for the response
@@ -874,10 +987,16 @@ class VFolderAdapter(BaseAdapter):
             *self.apply_enum_filter(f.usage_mode, fields.usage_mode.filter),
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
             *self.apply_bool_filter(f.cloneable, fields.cloneable.filter),
+            *self.apply_uuid_filter(f.entity_id, fields.id.filter),
             *self.apply_to_many_filter(
                 f.labels,
                 VFolderSearchableFields.nested.labels.correlation,
                 self._convert_entity_label_filter,
+            ),
+            *self.apply_to_many_filter(
+                f.auto_mounts,
+                VFolderSearchableFields.nested.auto_mounts.correlation,
+                self._convert_vfolder_auto_mount_filter,
             ),
         ]
         if f.AND:
@@ -886,15 +1005,47 @@ class VFolderAdapter(BaseAdapter):
         if f.OR:
             or_conditions: list[QueryCondition] = []
             for sub in f.OR:
-                or_conditions.extend(self._convert_vfolder_filter(sub))
+                sub_conditions = self._convert_vfolder_filter(sub)
+                if sub_conditions:
+                    or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
                 conditions.append(combine_conditions_or(or_conditions))
         if f.NOT:
-            not_conditions: list[QueryCondition] = []
             for sub in f.NOT:
-                not_conditions.extend(self._convert_vfolder_filter(sub))
-            if not_conditions:
-                conditions.append(negate_conditions(not_conditions))
+                sub_conditions = self._convert_vfolder_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
+        return conditions
+
+    def _convert_vfolder_auto_mount_filter(self, f: VFolderAutoMountFilter) -> list[QueryCondition]:
+        fields = VFolderAutoMountSearchableFields.own
+        conditions = [
+            *self.apply_uuid_filter(f.entity_id, fields.id.filter),
+            *self.apply_enum_filter(f.scope_type, fields.scope_type.filter),
+            *self.apply_uuid_filter(f.scope_id, fields.scope_id.filter),
+            *self.apply_uuid_filter(f.vfolder_id, fields.vfolder_id.filter),
+            *self.apply_string_filter(f.mount_destination, fields.mount_destination.filter),
+            *self.apply_enum_filter(f.mount_permission, fields.mount_permission.filter),
+            *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
+            *self.apply_datetime_filter(f.updated_at, fields.updated_at.filter),
+            *self.apply_nullable_datetime_filter(f.deleted_at, fields.deleted_at.filter),
+        ]
+        if f.AND:
+            for sub in f.AND:
+                conditions.extend(self._convert_vfolder_auto_mount_filter(sub))
+        if f.OR:
+            or_conditions: list[QueryCondition] = []
+            for sub in f.OR:
+                sub_conditions = self._convert_vfolder_auto_mount_filter(sub)
+                if sub_conditions:
+                    or_conditions.append(combine_conditions_and(sub_conditions))
+            if or_conditions:
+                conditions.append(combine_conditions_or(or_conditions))
+        if f.NOT:
+            for sub in f.NOT:
+                sub_conditions = self._convert_vfolder_auto_mount_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     def _convert_vfolder_orders(self, orders: list[VFolderOrder]) -> list[QueryOrder]:

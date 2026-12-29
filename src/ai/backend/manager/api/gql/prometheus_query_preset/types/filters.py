@@ -41,6 +41,10 @@ class QueryDefinitionFilter(PydanticInputMixin[QueryDefinitionFilterDTO]):
         ),
         default=None,
     )
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by query definition ID."),
+        default=None,
+    )
     AND: list[Self] | None = gql_added_field(
         BackendAIGQLMeta(
             description="Combine multiple filters with AND logic. All conditions must match.",

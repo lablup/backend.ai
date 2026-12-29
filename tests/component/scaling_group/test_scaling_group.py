@@ -6,6 +6,7 @@ import pytest
 
 from ai.backend.client.v2.exceptions import NotFoundError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.dto.manager.scaling_group import ListScalingGroupsResponse
 
@@ -19,7 +20,7 @@ class TestScalingGroupList:
     ) -> None:
         """Admin can list scaling groups; the fixture sgroup is visible via domain association."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         names = [sg.name for sg in result.scaling_groups]
@@ -33,7 +34,7 @@ class TestScalingGroupList:
     ) -> None:
         """Filtering by group UUID returns the domain-associated scaling group."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         assert any(sg.name == resource_group_name for sg in result.scaling_groups)
@@ -52,7 +53,7 @@ class TestScalingGroupList:
         it should appear in the regular user's result as well.
         """
         result = await user_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         # The fixture sgroup defaults to is_public=True, so it is visible.
@@ -65,10 +66,9 @@ class TestScalingGroupList:
         resource_group_name: ResourceGroupName,
         group_fixture: uuid.UUID,
     ) -> None:
-        """BA-5411: Passing group UUID as a string correctly resolves the group."""
-        # Pass group UUID as string (as received from the client)
+        """BA-5411: Passing the project id as `project_id` resolves the project."""
         result = await admin_registry.scaling_group.list_scaling_groups(
-            group=str(group_fixture),
+            project_id=ProjectID(group_fixture),
         )
         assert isinstance(result, ListScalingGroupsResponse)
         assert any(sg.name == resource_group_name for sg in result.scaling_groups)

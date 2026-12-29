@@ -1,59 +1,80 @@
-# Build System & Development Commands
+# Build System and Development Commands
 
-This project uses **Pantsbuild** (version 2) for build automation and dependency management.
+This project uses **Pants** (version 2) for build automation and dependency management.
 All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
 
 ## BUILD Files Policy
 
-**CRITICAL RULES:**
+**Critical rules:**
 
 ### Source Code (`src/` directory)
-- ❌ **NEVER add BUILD files for new Python modules or packages**
+- **Do not add BUILD files for new Python modules or packages**
 - Pants automatically detects Python files without explicit BUILD declarations
-- Only top-level component BUILD files exist (e.g., `src/ai/backend/manager/BUILD`)
-- These are maintained by maintainers and rarely need updates
+- Only top-level component BUILD files exist (for example, `src/ai/backend/manager/BUILD`)
+- Maintainers own these files and rarely update them
 
 ### Test Code (`tests/` directory)
-- ✅ **MUST add BUILD files for new test directories**
+- **Must add BUILD files for new test directories**
 - Use `python_tests()` for test modules
 - Use `python_testutils()` for shared test utilities
-- Do NOT explicitly list dependencies - Pants infers them from imports
+- Do not list dependencies explicitly; Pants infers them from imports
 
 **When to Update BUILD Files:**
 - Creating new test directories → Add `BUILD` with `python_tests()`
 - Adding test utilities → Add `BUILD` with `python_testutils()`
-- Never for source code changes
+- Do not add them for source code changes
 
 ## Quality Enforcement
 
-**Absolute Rule: Fix all quality issues immediately**
+**Fix all quality issues immediately, without exception.**
 
-* **Never suppress linter and type checker errors**
-  - Do NOT use `# noqa` comments to suppress linter warnings
-  - Do NOT use `# type: ignore` comments to suppress type checker errors
+* **Do not suppress linter and type checker errors**
+  - Do not use `# noqa` comments to suppress linter warnings
+  - Do not use `# type: ignore` comments to suppress type checker errors
   - Fix the root cause instead:
     - Restructure code to avoid the issue
     - Add proper type annotations
     - Refactor to eliminate circular dependencies
-  - Only use suppression comments as a last resort with clear justification
+  - Use suppression comments only as a last resort with clear justification
 
 * **Fix all quality issues discovered during development**
-  - When lint, type check, or test errors are discovered, fix them immediately
-  - This applies even if the errors are unrelated to your current work
-  - Do not skip or ignore quality issues with reasoning "it's not part of my change"
+  - Fix lint, type check, or test errors as soon as you find them
+  - This applies even when the errors are unrelated to your current work
+  - Do not skip quality issues because they are not part of your change
   - Maintaining codebase quality is a shared responsibility
 
 ## Automated Quality Checks
 
-### Claude Code Hooks (`.claude/settings.local.json`, gitignored)
-- **PostToolUse**: Runs `pants fmt` after Edit/Write operations
-- **Stop**: Runs `pants fix` on modified Python files when Claude finishes
-
 ### Git Pre-commit Hook (`scripts/pre-commit.sh`)
 - Runs on every `git commit`
-- Validates: `pants fmt`, `pants lint` on changed files (fast local feedback)
-- Type checking and tests are handled by CI (`ci.yml` lint-and-typecheck + test jobs)
-- Bypass with `git commit --no-verify` for WIP commits (never on main/release branches)
+- Runs `ruff format` and `ruff check` on staged Python and BUILD files with the ruff of the `lint` group, installed into `dist/devtools-venv`
+- Runs `flake8` (the repository rules, see Flake8 below) on the same staged files
+- Runs `./ty check` on the staged `.py` and `.pyi` files; skipped with a warning when the exported `python-default` venv that `[tool.ty.environment] python` names does not exist
+- A file that `ruff format` rewrites blocks the commit; stage it and commit again
+- Visibility rules run only in CI (`pants lint`)
+- CI runs the type check over the whole tree and the tests (`ci.yml` lint-and-typecheck and test jobs)
+- Bypass with `git commit --no-verify` for work-in-progress commits, but not on main or release branches
+
+### Git Pre-push Hook (`scripts/pre-push.sh`)
+- Runs on every `git push`
+- Runs `scripts/knowledge/check_words.py` against the PR's base branch (`HEAD~1` without `gh`)
+- Does not run pants; CI runs lint, type checking and tests
+
+### Ruff
+- Runs outside Pants. `pyproject.toml` holds the version (`[dependency-groups] lint`), the rules and the paths (`[tool.ruff]`)
+- CI, the pre-commit hook and `scripts/release.sh` install it with `uv pip install --group pyproject.toml:lint`; the hook and `release.sh` into `dist/devtools-venv`
+- CI checks every file on every run; `pants lint` runs only the visibility rules
+- BUILD files are formatted by ruff and not linted; `pants update-build-files` does not format them
+
+### Flake8
+- Runs the repository rules that ruff cannot express (`tools/flake8-plugins/README.md`), outside Pants
+- The `lint` group installs flake8 and the plugin; `[tool.flake8]` in `pyproject.toml` holds the rules that are on and the paths
+- CI checks every file on every run
+
+### Import Linter
+- Checks the layer import contracts of `[tool.importlinter]` in `pyproject.toml`, outside Pants
+- The `lint` group installs import-linter; `./lint-imports` runs it with `PYTHONPATH=src` and `--config pyproject.toml`
+- CI checks every contract on every run; the pre-commit hook does not run it
 
 ## Running Pants Commands
 
@@ -71,23 +92,35 @@ pants {subcommand} {targets} -- {arguments-passed-to-spawned-processes}
 - All files: `::`
 - Directory subtree: `path/to/subpkg::`
 - Changed files: `--changed-since=HEAD~1`
-- Changed + dependents: `--changed-dependents=transitive --changed-since=HEAD~1`
+- Changed and dependents: `--changed-dependents=transitive --changed-since=HEAD~1`
 
 ## Common Commands
 
 ### Code Quality
 ```bash
-# Format code
-pants fmt ::
+# Install the pinned ruff and flake8
+uv venv --allow-existing dist/devtools-venv
+uv pip install --python dist/devtools-venv --group pyproject.toml:lint
 
-# Fix auto-fixable issues (removes unused imports, etc.)
-pants fix ::
+# Format code (Python and BUILD files)
+./ruff format
 
-# Lint code
+# Lint code and fix auto-fixable issues
+./ruff check --fix
+
+# Check the repository rules
+dist/devtools-venv/bin/flake8
+
+# Check the import contracts (./lint-imports installs the `lint` group into dist/devtools-venv)
+./lint-imports
+
+# Check the visibility rules
 pants lint --changed-since=HEAD~1
 
-# Type check
-pants check --changed-since=HEAD~1
+# Type check (./ty installs the ty of the `typecheck` group of pyproject.toml into dist/devtools-venv)
+./ty check
+# The same check through Pants (the `ty_check` plugin of tools/pants-plugins), slower
+pants check ::
 
 # Run tests
 pants test tests/manager::
@@ -97,7 +130,7 @@ pants test tests/manager::
 
 **Lock Files:**
 - `python.lock` - Main source tree dependencies (python-default)
-- `tools/*.lock` - Tool-specific dependencies (mypy, ruff, black, pytest)
+- `tools/*.lock` - Tool-specific dependencies (coverage-py, towncrier, setuptools, pants plugins)
 
 **Commands:**
 ```bash
@@ -111,18 +144,55 @@ pants generate-lockfiles --resolve=python-default
 pants export --resolve=python-default
 ```
 
+### Changing the Python version
+
+Pants finds the Python through `[python-bootstrap].search_path` in `.pants.rc`, which
+`scripts/install-dev.sh` sets to the `bin` directory of the uv-managed Python. The directory name
+holds the patch version, so every version change makes the setting stale.
+
+The change that bumps the version updates and commits:
+
+| File | Value |
+|---|---|
+| `pants.toml` | `[python].interpreter_constraints` |
+| `pyproject.toml` | `requires-python`, `[tool.ty.environment].python`, `[tool.pyright].venv` |
+| `scripts/python.sh`, `scripts/pyscript.sh` | `PYVER` |
+| `tools/build-macros.py` | `--scie-python-version` |
+| `README.md`, `src/ai/backend/README.md` | The required CPython version |
+| `*.lock` | `pants generate-lockfiles` |
+
+Every checkout, including the one making the change, then runs the following, also after pulling a
+version change. `scripts/install-dev.sh` does the first three commands.
+
+```bash
+PYVER=$(sed -n 's/^interpreter_constraints = \["CPython==\([0-9.]*\)"\]$/\1/p' pants.toml)
+uv python install "$PYVER"
+scripts/pyscript.sh scripts/tomltool.py -f .pants.rc set 'python-bootstrap.search_path' \
+  "['$(dirname "$(uv python find --managed-python "$PYVER")")']"
+rm -rf dist/export
+pants export --resolve=python-default --resolve=python-kernel --resolve=towncrier
+scripts/setup-docs-venv.sh   # only when dist/docs-venv exists
+```
+
+Then point the editor interpreter at `dist/export/python/virtualenvs/python-default/<version>/bin/python`.
+A Pants error that no interpreter matches `CPython==<version>` means `.pants.rc` was not updated.
+
 ### Running Project Entrypoints
 
-**Using Skills** (Recommended):
+**Using skills** (recommended):
 - `/cli-executor` - Interactive guide with pre-flight checks
 
-**Manual Execution:**
+**Manual execution:**
 ```bash
 # Run component CLI
 ./backend.ai {component} {subcommand}
 
 # Execute Python module in project virtualenv
 ./py -m {module}
+
+# Run the pinned ty and ruff
+./ty check
+./ruff check
 ```
 
 See `.claude/skills/cli-executor/SKILL.md` for detailed operations.
@@ -131,11 +201,11 @@ See `.claude/skills/cli-executor/SKILL.md` for detailed operations.
 
 This project uses Alembic for three separate databases.
 
-**Using Skills** (Recommended):
+**Using skills** (recommended):
 - `/db-status` - Check schema version and migration status
 - `/db-migrate` - Apply pending migrations
 
-**Manual Execution:**
+**Manual execution:**
 ```bash
 ./py -m alembic -c {alembic-ini-path} {command}
 ```
@@ -150,20 +220,23 @@ See `.claude/skills/db-status/SKILL.md` and `.claude/skills/db-migrate/SKILL.md`
 ## Troubleshooting
 
 ### "No BUILD file found"
-- Check if you're in `tests/` directory → Add BUILD file with `python_tests()`
-- Check if you're in `src/` directory → Do NOT add BUILD file
+- Check whether you are in the `tests/` directory → Add a BUILD file with `python_tests()`
+- Check whether you are in the `src/` directory → Do not add a BUILD file
 
 ### "Import cannot be inferred"
-- Ensure imported module exists
-- Check for typos in import path
-- Verify the module has proper `__init__.py` if needed
+- Ensure the imported module exists
+- Check for typos in the import path
+- Check whether the module has a proper `__init__.py` if needed
+
+### No interpreter matches `CPython==<version>`
+- `.pants.rc` points at another Python version → Follow [Changing the Python version](#changing-the-python-version)
 
 ### Lock File Conflicts
 - Run `pants generate-lockfiles --resolve=python-default`
-- Then `pants export --resolve=python-default`
+- Then run `pants export --resolve=python-default`
 
 ### Type Check Errors
-- Fix the root cause - do NOT use `# type: ignore`
+- Fix the root cause; do not use `# type: ignore`
 - Add proper type annotations
 - Use `typing.cast()` for unavoidable cases with justification
 

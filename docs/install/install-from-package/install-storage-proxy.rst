@@ -25,8 +25,11 @@ Local configuration
 
 Backend.AI Storage Proxy uses a TOML file (``storage-proxy.toml``) to configure
 local service. Refer to the
-`storage-proxy.toml sample file <https://github.com/lablup/backend.ai/blob/main/configs/storage-proxy/sample.toml>`_
-for a detailed description of each section and item. A configuration example
+`storage-proxy.toml sample template <https://github.com/lablup/backend.ai/blob/main/configs/storage-proxy/sample.toml.j2>`_
+for a detailed description of each section and item. To write a configuration
+file from the template, fill its arguments, such as
+``backend.ai storage config render -t sample.toml.j2 -a volume_name=local
+-a artifact_storages_name=minio -a artifact_registries_name=hf -o storage-proxy.toml``. A configuration example
 would be:
 
 .. code-block:: toml
@@ -148,16 +151,8 @@ First, create a runner script at ``${HOME}/bin/run-storage-proxy.sh``:
       export HOME="/home/bai"
    fi
 
-   # -- If you have installed using static python --
+   # -- If you have installed using static python or uv --
    source .venv/bin/activate
-
-   # -- If you have installed using pyenv --
-   if [ -z "$PYENV_ROOT" ]; then
-      export PYENV_ROOT="$HOME/.pyenv"
-      export PATH="$PYENV_ROOT/bin:$PATH"
-   fi
-   eval "$(pyenv init --path)"
-   eval "$(pyenv virtualenv-init -)"
 
    if [ "$#" -eq 0 ]; then
       exec python -m ai.backend.storage.server
@@ -184,7 +179,7 @@ Then, create a systemd service file at
    [Service]
    Type=simple
    ExecStart=/home/bai/bin/run-storage-proxy.sh
-   PIDFile=/home/bai/storage-proxy/storage-proxy.pid
+   PIDFile=/home/bai/storage-proxy/storage_proxy.pid
    WorkingDirectory=/home/bai/storage-proxy
    User=1100
    Group=1100
@@ -192,7 +187,7 @@ Then, create a systemd service file at
    KillMode=process
    KillSignal=SIGTERM
    PrivateTmp=false
-   Restart=on-failure
+   Restart=always
    RestartSec=10
    LimitNOFILE=5242880
    LimitNPROC=131072

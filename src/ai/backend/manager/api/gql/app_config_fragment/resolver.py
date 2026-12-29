@@ -18,8 +18,10 @@ from ai.backend.common.dto.manager.v2.app_config_fragment.request import (
     MyAppConfigFragmentsByNamesInput,
     ScopedAppConfigFragmentsByNamesInput,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.manager.api.gql.base import encode_cursor
+from ai.backend.common.dto.manager.v2.app_config_fragment.response import (
+    UpsertAppConfigFragmentsPayload,
+)
+from ai.backend.manager.api.gql.base import encode_cursor, to_global_id
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -35,7 +37,13 @@ from .types import (
     AppConfigFragmentGQL,
     AppConfigFragmentOrderByGQL,
     AppConfigScopeRefGQL,
+    AtomicBulkUpsertAppConfigFragmentsPayloadGQL,
+    MyPatchAppConfigFragmentsInputGQL,
     MyUpsertAppConfigFragmentsInputGQL,
+    PartialBulkAppConfigFragmentsPayloadGQL,
+    PartialBulkPurgeAppConfigFragmentsInputGQL,
+    PurgeAppConfigFragmentPayloadGQL,
+    ScopedPatchAppConfigFragmentsInputGQL,
     ScopedUpsertAppConfigFragmentsInputGQL,
     UpsertAppConfigFragmentsPayloadGQL,
 )
@@ -46,7 +54,7 @@ from .types import (
         added_version="26.8.0",
         description="Get a single app config fragment by id.",
     )
-)  # type: ignore[misc]
+)
 async def app_config_fragment(
     info: Info[StrawberryGQLContext],
     id: UUID,
@@ -63,7 +71,7 @@ async def app_config_fragment(
             "pagination (super admin only)."
         ),
     )
-)  # type: ignore[misc]
+)
 async def admin_app_config_fragments(
     info: Info[StrawberryGQLContext],
     filter: AppConfigFragmentFilterGQL | None = None,
@@ -106,41 +114,157 @@ async def admin_app_config_fragments(
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.10.0",
+        description=(
+            "Upsert many app config fragments at one scope (insert, or replace config on "
+            "conflict), all or none."
+        ),
+    )
+)
+async def scoped_atomic_bulk_upsert_app_config_fragments(
+    info: Info[StrawberryGQLContext],
+    input: ScopedUpsertAppConfigFragmentsInputGQL,
+) -> AtomicBulkUpsertAppConfigFragmentsPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.scoped_atomic_bulk_upsert(
+        input.to_pydantic()
+    )
+    return AtomicBulkUpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Upsert many app config fragments at the current user's own user scope, all or none."
+        ),
+    )
+)
+async def my_atomic_bulk_upsert_app_config_fragments(
+    info: Info[StrawberryGQLContext],
+    input: MyUpsertAppConfigFragmentsInputGQL,
+) -> AtomicBulkUpsertAppConfigFragmentsPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.my_atomic_bulk_upsert(
+        input.to_pydantic()
+    )
+    return AtomicBulkUpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Set and unset top-level keys of many app config fragments at one scope, leaving "
+            "their other keys as they are, all or none. A fragment that does not exist yet is "
+            "created with the keys set."
+        ),
+    )
+)
+async def scoped_atomic_bulk_patch_app_config_fragments(
+    info: Info[StrawberryGQLContext],
+    input: ScopedPatchAppConfigFragmentsInputGQL,
+) -> AtomicBulkUpsertAppConfigFragmentsPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.scoped_atomic_bulk_patch(
+        input.to_pydantic()
+    )
+    return AtomicBulkUpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Set and unset top-level keys of many app config fragments at the current user's "
+            "own user scope, leaving their other keys as they are, all or none."
+        ),
+    )
+)
+async def my_atomic_bulk_patch_app_config_fragments(
+    info: Info[StrawberryGQLContext],
+    input: MyPatchAppConfigFragmentsInputGQL,
+) -> AtomicBulkUpsertAppConfigFragmentsPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.my_atomic_bulk_patch(
+        input.to_pydantic()
+    )
+    return AtomicBulkUpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Purge an app config fragment by id.",
+    )
+)
+async def purge_app_config_fragment(
+    info: Info[StrawberryGQLContext],
+    id: UUID,
+) -> PurgeAppConfigFragmentPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.purge(AppConfigFragmentID(id))
+    return PurgeAppConfigFragmentPayloadGQL.from_pydantic(
+        payload, extra={"purged_id": to_global_id(AppConfigFragmentGQL, payload.entity_id)}
+    )
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Purge several app config fragments, answering for each one.",
+    )
+)
+async def partial_bulk_purge_app_config_fragments(
+    info: Info[StrawberryGQLContext],
+    input: PartialBulkPurgeAppConfigFragmentsInputGQL,
+) -> PartialBulkAppConfigFragmentsPayloadGQL:
+    payload = await info.context.adapters.app_config_fragment.partial_bulk_purge(
+        input.to_pydantic()
+    )
+    return PartialBulkAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+
+
+@gql_mutation(
+    BackendAIGQLMeta(
+        added_version="26.9.0",
         description=(
             "Upsert many app config fragments at one scope (insert, or replace config on "
             "conflict), with per-item partial success "
             "(not in effect yet: still all-or-nothing)."
         ),
-    )
+    ),
+    deprecation_reason=(
+        "Deprecated since 26.10.0. Use `scopedAtomicBulkUpsertAppConfigFragments`."
+    ),
 )
 async def scoped_upsert_app_config_fragments(
     info: Info[StrawberryGQLContext],
     input: ScopedUpsertAppConfigFragmentsInputGQL,
 ) -> UpsertAppConfigFragmentsPayloadGQL:
-    payload = await info.context.adapters.app_config_fragment.scoped_upsert_app_config_fragments(
+    payload = await info.context.adapters.app_config_fragment.scoped_atomic_bulk_upsert(
         input.to_pydantic()
     )
-    return UpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+    return UpsertAppConfigFragmentsPayloadGQL.from_pydantic(
+        UpsertAppConfigFragmentsPayload(items=payload.items, failed=[])
+    )
 
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description=(
             "Upsert many app config fragments at the current user's own user scope, with "
             "per-item partial success (not in effect yet: still all-or-nothing)."
         ),
-    )
+    ),
+    deprecation_reason=("Deprecated since 26.10.0. Use `myAtomicBulkUpsertAppConfigFragments`."),
 )
 async def my_upsert_app_config_fragments(
     info: Info[StrawberryGQLContext],
     input: MyUpsertAppConfigFragmentsInputGQL,
 ) -> UpsertAppConfigFragmentsPayloadGQL:
-    payload = await info.context.adapters.app_config_fragment.my_upsert_app_config_fragments(
+    payload = await info.context.adapters.app_config_fragment.my_atomic_bulk_upsert(
         input.to_pydantic()
     )
-    return UpsertAppConfigFragmentsPayloadGQL.from_pydantic(payload)
+    return UpsertAppConfigFragmentsPayloadGQL.from_pydantic(
+        UpsertAppConfigFragmentsPayload(items=payload.items, failed=[])
+    )
 
 
 @gql_root_field(
@@ -152,7 +276,7 @@ async def my_upsert_app_config_fragments(
             "where the scope holds no fragment for that name."
         ),
     )
-)  # type: ignore[misc]
+)
 async def scoped_app_config_fragments_by_names(
     info: Info[StrawberryGQLContext],
     scope: AppConfigScopeRefGQL,
@@ -174,7 +298,7 @@ async def scoped_app_config_fragments_by_names(
             "position by position, null where the scope holds no fragment for that name."
         ),
     )
-)  # type: ignore[misc]
+)
 async def my_app_config_fragments_by_names(
     info: Info[StrawberryGQLContext],
     config_names: list[str],

@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 import sqlalchemy as sa
+import sqlalchemy.exc
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
@@ -20,38 +22,37 @@ from ai.backend.common.types import (
     BinarySize,
     ResourceSlot,
 )
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.image.types import ImageType
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
     DeploymentAutoScalingPolicyData,
     DeploymentAutoScalingPolicyRow,
 )
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.testutils.db import with_tables
 
 
@@ -76,7 +77,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -92,7 +93,6 @@ class TestDeploymentAutoScalingPolicyRow:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 ProjectRow,
                 VFolderRow,
                 ContainerRegistryRow,
@@ -115,7 +115,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def test_domain(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[DomainRow, None]:
+    ) -> AsyncGenerator[DomainRow]:
         """Create test domain."""
         domain_name = f"test-domain-{uuid.uuid4().hex[:8]}"
         domain_id = DomainID(uuid.uuid4())
@@ -139,7 +139,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def test_user_resource_policy(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[UserResourcePolicyRow, None]:
+    ) -> AsyncGenerator[UserResourcePolicyRow]:
         """Create test user resource policy."""
         policy_name = f"test-user-policy-{uuid.uuid4().hex[:8]}"
 
@@ -162,7 +162,7 @@ class TestDeploymentAutoScalingPolicyRow:
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain: DomainRow,
         test_user_resource_policy: UserResourcePolicyRow,
-    ) -> AsyncGenerator[UserRow, None]:
+    ) -> AsyncGenerator[UserRow]:
         """Create test user."""
         async with db_with_cleanup.begin_session() as db_sess:
             user = UserRow(
@@ -188,7 +188,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def test_project_resource_policy(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ProjectResourcePolicyRow, None]:
+    ) -> AsyncGenerator[ProjectResourcePolicyRow]:
         """Create test project resource policy."""
         policy_name = f"test-proj-policy-{uuid.uuid4().hex[:8]}"
 
@@ -210,7 +210,7 @@ class TestDeploymentAutoScalingPolicyRow:
         db_with_cleanup: ExtendedAsyncSAEngine,
         test_domain: DomainRow,
         test_project_resource_policy: ProjectResourcePolicyRow,
-    ) -> AsyncGenerator[ProjectRow, None]:
+    ) -> AsyncGenerator[ProjectRow]:
         """Create test group."""
         async with db_with_cleanup.begin_session() as db_sess:
             group = ProjectRow(
@@ -232,7 +232,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def test_image(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ImageRow, None]:
+    ) -> AsyncGenerator[ImageRow]:
         """Create test image."""
         registry_id = uuid.uuid4()
         async with db_with_cleanup.begin_session() as db_sess:
@@ -267,7 +267,7 @@ class TestDeploymentAutoScalingPolicyRow:
     async def test_scaling_group(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ResourceGroupRow, None]:
+    ) -> AsyncGenerator[ResourceGroupRow]:
         """Create test scaling group."""
         sgroup_name = f"test-sgroup-{uuid.uuid4().hex[:8]}"
 
@@ -295,7 +295,7 @@ class TestDeploymentAutoScalingPolicyRow:
         test_user: UserRow,
         test_image: ImageRow,
         test_scaling_group: ResourceGroupRow,
-    ) -> AsyncGenerator[EndpointRow, None]:
+    ) -> AsyncGenerator[EndpointRow]:
         """Create test endpoint."""
         async with db_with_cleanup.begin_session() as db_sess:
             endpoint = EndpointRow(

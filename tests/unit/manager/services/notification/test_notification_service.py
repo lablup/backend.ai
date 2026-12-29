@@ -24,23 +24,23 @@ from ai.backend.common.data.notification import (
 )
 from ai.backend.common.events.event_types.notification import NotificationTriggeredEvent
 from ai.backend.common.exception import BackendAISchemaValidationFailed
-from ai.backend.manager.data.notification import (
+from ai.backend.manager.data.notification.types import (
+    MatchingNotificationRuleData,
     NotificationChannelData,
     NotificationRuleData,
 )
-from ai.backend.manager.data.notification.types import MatchingNotificationRuleData
 from ai.backend.manager.errors.notification import (
     NotificationChannelNotFound,
     NotificationRuleNotFound,
     NotificationTemplateRenderingFailure,
 )
 from ai.backend.manager.notification.notification_center import NotificationCenter
-from ai.backend.manager.repositories.notification import NotificationRepository
-from ai.backend.manager.services.notification.actions import (
+from ai.backend.manager.repositories.notification.repository import NotificationRepository
+from ai.backend.manager.services.notification.actions.process_notification import (
     ProcessNotificationAction,
-    ValidateChannelAction,
-    ValidateRuleAction,
 )
+from ai.backend.manager.services.notification.actions.validate_channel import ValidateChannelAction
+from ai.backend.manager.services.notification.actions.validate_rule import ValidateRuleAction
 from ai.backend.manager.services.notification.service import NotificationService
 
 
@@ -57,8 +57,8 @@ class TestNotificationService:
         mock_session = MagicMock()
         mock_session.post = MagicMock(return_value=mock_response)
 
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
     @pytest.fixture
@@ -69,7 +69,7 @@ class TestNotificationService:
     @pytest.fixture
     async def notification_service(
         self, mock_repository: MagicMock
-    ) -> AsyncGenerator[NotificationService, None]:
+    ) -> AsyncGenerator[NotificationService]:
         """Create NotificationService instance with mocked repository"""
         # Create real NotificationCenter and mock HTTP client pool later
         notification_center = NotificationCenter()
@@ -460,8 +460,8 @@ class TestNotificationService:
         mock_session.post = MagicMock(return_value=mock_response)
 
         # Mock the client pool to return our mock session
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
         action = ValidateChannelAction(
@@ -514,7 +514,7 @@ class TestNotificationService:
         # Mock the template environment to return a template that renders correctly
         mock_template = MagicMock()
         mock_template.render = MagicMock(return_value="Session sess-123 started by test_user")
-        notification_service._notification_center._template_env.from_string = MagicMock(  # type: ignore[method-assign]
+        notification_service._notification_center._template_env.from_string = MagicMock(
             return_value=mock_template
         )
 
@@ -528,8 +528,8 @@ class TestNotificationService:
         mock_session.post = MagicMock(return_value=mock_response)
 
         # Mock the client pool to return our mock session
-        notification_service._notification_center._http_client_pool.load_client_session = (  # type: ignore[method-assign]
-            MagicMock(return_value=mock_session)
+        notification_service._notification_center._http_client_pool.load_client_session = MagicMock(
+            return_value=mock_session
         )
 
         action = ValidateRuleAction(
@@ -581,7 +581,7 @@ class TestNotificationService:
         mock_repository.get_rule_by_id = AsyncMock(return_value=invalid_rule)
 
         # Mock _template_env to raise TemplateError
-        notification_service._notification_center._template_env.from_string = MagicMock(  # type: ignore[method-assign]
+        notification_service._notification_center._template_env.from_string = MagicMock(
             side_effect=jinja2.TemplateError("Template syntax error")
         )
 

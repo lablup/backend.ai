@@ -7,13 +7,13 @@ from typing import Final
 
 from aiomonitor.task import preserve_termination_log
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger, with_log_context
 
 from .events.dispatcher import EventProducer
 from .events.types import AbstractAnycastEvent
 from .lock import AbstractDistributedLock
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class GlobalTimer:
@@ -42,8 +42,12 @@ class GlobalTimer:
         self.initial_delay = initial_delay
         self.task_name = task_name
 
-    @preserve_termination_log  # type: ignore[misc]
+    @preserve_termination_log
     async def generate_tick(self) -> None:
+        with with_log_context(task_name=self.task_name):
+            await self._generate_tick()
+
+    async def _generate_tick(self) -> None:
         try:
             await asyncio.sleep(self.initial_delay)
             if self._stopped:
@@ -52,15 +56,15 @@ class GlobalTimer:
                 try:
                     async with self._dist_lock:
                         if self._stopped:  # _stopped can change during await
-                            return  # type: ignore[unreachable]
+                            return
                         await self._event_producer.anycast_event(self._event_factory())
                         if self._stopped:  # _stopped can change during await
-                            return  # type: ignore[unreachable]
+                            return
                         await asyncio.sleep(self.interval)
                 except Exception:
                     if self._stopped:  # _stopped can change during await
-                        return  # type: ignore[unreachable]
-                    log.debug("timeout raised while trying to acquire lock. retrying...")
+                        return
+                    log.debug("global timer lock acquisition failed, retrying")
         except asyncio.CancelledError:
             pass
 

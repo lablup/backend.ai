@@ -12,27 +12,30 @@ import sqlalchemy as sa
 from dateutil.parser import parse as dtparse
 from graphene.types.datetime import DateTime as GQLDateTime
 from sqlalchemy.exc import NoResultFound
+from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.orm import selectinload
 
 from ai.backend.common.data.entity.network import NetworkID
-from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.data.network.types import NetworkData
+from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import (
     GenericForbidden,
     ServerMisconfiguredError,
 )
 from ai.backend.manager.errors.network import NetworkNotFound
 from ai.backend.manager.errors.resource import ProjectNotFound
-from ai.backend.manager.models.minilang import FieldSpecItem, OrderSpecItem
+from ai.backend.manager.models.minilang.field_spec import FieldSpecItem, OrderSpecItem
 from ai.backend.manager.models.minilang.ordering import QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import QueryFilterParser
-from ai.backend.manager.models.network import NetworkRow
 from ai.backend.manager.models.network.creators import NetworkCreator
 from ai.backend.manager.models.network.purgers import NetworkPurger
-from ai.backend.manager.models.project import AssocGroupUserRow, ProjectRow
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.network.row import NetworkRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.user.row import UserRole
+from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_query
 
 from .base import (
     FilterExprArg,
@@ -55,11 +58,11 @@ __all__ = (
     "NetworkNode",
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @graphene_federation.key("id")
-class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
+class NetworkNode(graphene.ObjectType):
     """Added in 24.12.0."""
 
     class Meta:
@@ -148,14 +151,37 @@ class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
         _, raw_network_id = AsyncNode.resolve_global_id(info, id)
         if not raw_network_id:
             raw_network_id = id
+        try:
+            network_id = uuid.UUID(raw_network_id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {id}") from e
 
         async with graph_ctx.db.begin_readonly_session() as db_session:
-            try:
-                return cls.from_row(
-                    await NetworkRow.get(db_session, uuid.UUID(raw_network_id), load_project=True)
+            visible = await cls._visible_networks_condition(db_session, graph_ctx)
+            query = sa.select(NetworkRow).where(visible & (NetworkRow.id == network_id))
+            network_row = await db_session.scalar(query)
+        if network_row is None:
+            raise NetworkNotFound(f"Network not found (id: {raw_network_id})")
+        return cls.from_row(network_row)
+
+    @staticmethod
+    async def _visible_networks_condition(
+        db_session: SASession, graph_ctx: GraphQueryContext
+    ) -> sa.ColumnElement[bool]:
+        match graph_ctx.user["role"]:
+            case UserRole.SUPERADMIN:
+                return sa.true()
+            case UserRole.ADMIN:
+                domain_name: str = graph_ctx.user["domain_name"]
+                return NetworkRow.domain_name == domain_name
+            case UserRole.USER:
+                project_query = user_scope_membership_query(
+                    ProjectEntityType(), graph_ctx.user["uuid"]
                 )
-            except NoResultFound as e:
-                raise ValueError(f"Network not found (id: {raw_network_id})") from e
+                available_projects = (await db_session.execute(project_query)).all()
+                return NetworkRow.project.in_([p.scope_id for p in available_projects])
+            case _:
+                return sa.false()
 
     @classmethod
     async def get_connection(
@@ -200,21 +226,7 @@ class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
             last=last,
         )
         async with graph_ctx.db.begin_readonly_session() as db_session:
-            additional_cond: sa.ColumnElement[bool]
-            match graph_ctx.user["role"]:
-                case UserRole.SUPERADMIN:
-                    additional_cond = sa.true()
-                case UserRole.ADMIN:
-                    additional_cond = NetworkRow.domain_name == graph_ctx.user["domain_name"]
-                case UserRole.USER:
-                    project_query = sa.select(AssocGroupUserRow).where(
-                        AssocGroupUserRow.user_id == graph_ctx.user["uuid"]
-                    )
-                    available_projects = (await db_session.execute(project_query)).scalars().all()
-                    additional_cond = NetworkRow.project.in_([
-                        p.group_id for p in available_projects
-                    ])
-
+            additional_cond = await cls._visible_networks_condition(db_session, graph_ctx)
             query = query.where(additional_cond)
             cnt_query = cnt_query.where(additional_cond)
             query = query.options(
@@ -232,7 +244,7 @@ class NetworkNode(graphene.ObjectType):  # type: ignore[misc]
         return ConnectionResolverResult(result, cursor, pagination_order, page_size, total_cnt)
 
 
-class CreateNetwork(graphene.Mutation):  # type: ignore[misc]
+class CreateNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -290,12 +302,8 @@ class CreateNetwork(graphene.Mutation):  # type: ignore[misc]
                 )
 
         network_plugin = graph_ctx.network_plugin_ctx.plugins[_driver]
-        try:
-            network_info = await network_plugin.create_network()
-            network_name = network_info.network_id
-        except Exception:
-            log.exception("Failed to create the inter-container network (plugin: {})", _driver)
-            raise
+        network_info = await network_plugin.create_network()
+        network_name = network_info.network_id
 
         async def _do_mutate() -> CreateNetwork:
             data = await graph_ctx.network_repository.create_entity(
@@ -317,13 +325,13 @@ class CreateNetwork(graphene.Mutation):  # type: ignore[misc]
         return await gql_mutation_wrapper(CreateNetwork, _do_mutate)
 
 
-class ModifyNetworkInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyNetworkInput(graphene.InputObjectType):
     """Added in 24.12.0."""
 
     name = graphene.String(required=True)
 
 
-class ModifyNetwork(graphene.Mutation):  # type: ignore[misc]
+class ModifyNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -377,7 +385,7 @@ class ModifyNetwork(graphene.Mutation):  # type: ignore[misc]
             return await gql_mutation_wrapper(ModifyNetwork, _do_mutate)
 
 
-class DeleteNetwork(graphene.Mutation):  # type: ignore[misc]
+class DeleteNetwork(graphene.Mutation):
     """Added in 24.12.0."""
 
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
@@ -431,6 +439,6 @@ class DeleteNetwork(graphene.Mutation):  # type: ignore[misc]
 class NetworkConnection(Connection):
     """Added in 24.12.0."""
 
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = NetworkNode
         description = "Added in 24.12.0."

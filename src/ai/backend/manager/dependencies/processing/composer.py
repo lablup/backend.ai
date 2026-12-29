@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, override
@@ -23,14 +23,15 @@ from ai.backend.common.events.fetcher import EventFetcher
 from ai.backend.common.events.hub.hub import EventHub
 from ai.backend.common.message_queue.abc.queue import AbstractMessageQueue
 from ai.backend.common.plugin.event import EventDispatcherPluginContext
-from ai.backend.common.plugin.hook import HookPluginContext
+from ai.backend.common.plugin.hook_context import HookPluginContext
 from ai.backend.common.plugin.monitor import ErrorPluginContext, StatsPluginContext
 from ai.backend.manager.actions.audit_policy import AuditLogPolicy
-from ai.backend.manager.actions.monitors import ActionMonitors
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.v2.bulk.monitor.audit_log import BulkActionAuditLogMonitor
 from ai.backend.manager.actions.v2.bulk.monitor.prometheus import BulkActionPrometheusMonitor
 from ai.backend.manager.actions.v2.bulk.monitor.reporter import BulkActionReporterMonitor
+from ai.backend.manager.actions.v2.bulk.monitor.tracing import BulkActionTracingMonitor
 from ai.backend.manager.actions.v2.global_scope.monitor.audit_log import (
     GlobalActionAuditLogMonitor,
 )
@@ -40,13 +41,16 @@ from ai.backend.manager.actions.v2.global_scope.monitor.prometheus import (
 from ai.backend.manager.actions.v2.global_scope.monitor.reporter import (
     GlobalActionReporterMonitor,
 )
+from ai.backend.manager.actions.v2.global_scope.monitor.tracing import GlobalActionTracingMonitor
 from ai.backend.manager.actions.v2.lookup.bulk_monitor.audit_log import (
     BulkLookupActionAuditLogMonitor,
 )
+from ai.backend.manager.actions.v2.lookup.bulk_monitor.tracing import BulkLookupActionTracingMonitor
 from ai.backend.manager.actions.v2.lookup.monitor.audit_log import LookupActionAuditLogMonitor
 from ai.backend.manager.actions.v2.lookup.monitor.prometheus import (
     LookupActionPrometheusMonitor,
 )
+from ai.backend.manager.actions.v2.lookup.monitor.tracing import LookupActionTracingMonitor
 from ai.backend.manager.actions.v2.membership.monitor.audit_log import (
     MembershipActionAuditLogMonitor,
 )
@@ -56,6 +60,7 @@ from ai.backend.manager.actions.v2.membership.monitor.prometheus import (
 from ai.backend.manager.actions.v2.membership.monitor.reporter import (
     MembershipActionReporterMonitor,
 )
+from ai.backend.manager.actions.v2.membership.monitor.tracing import MembershipActionTracingMonitor
 from ai.backend.manager.actions.v2.relation.monitor.audit_log import (
     RelationActionAuditLogMonitor,
 )
@@ -65,9 +70,11 @@ from ai.backend.manager.actions.v2.relation.monitor.prometheus import (
 from ai.backend.manager.actions.v2.relation.monitor.reporter import (
     RelationActionReporterMonitor,
 )
+from ai.backend.manager.actions.v2.relation.monitor.tracing import RelationActionTracingMonitor
 from ai.backend.manager.actions.v2.scope.monitor.audit_log import ScopeActionAuditLogMonitor
 from ai.backend.manager.actions.v2.scope.monitor.prometheus import ScopeActionPrometheusMonitor
 from ai.backend.manager.actions.v2.scope.monitor.reporter import ScopeActionReporterMonitor
+from ai.backend.manager.actions.v2.scope.monitor.tracing import ScopeActionTracingMonitor
 from ai.backend.manager.actions.v2.single_entity.monitor.audit_log import (
     SingleEntityActionAuditLogMonitor,
 )
@@ -76,6 +83,9 @@ from ai.backend.manager.actions.v2.single_entity.monitor.prometheus import (
 )
 from ai.backend.manager.actions.v2.single_entity.monitor.reporter import (
     SingleEntityActionReporterMonitor,
+)
+from ai.backend.manager.actions.v2.single_entity.monitor.tracing import (
+    SingleEntityActionTracingMonitor,
 )
 from ai.backend.manager.actions.validators.build import build_action_validators
 from ai.backend.manager.agent_cache import AgentRPCCache
@@ -93,7 +103,7 @@ from ai.backend.manager.event_dispatcher.handlers.stream_cleanup import StreamCl
 from ai.backend.manager.idle import IdleCheckerHost
 from ai.backend.manager.models.keypair.ssh_key_validator import SSHKeyValidator
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.notification import NotificationCenter
+from ai.backend.manager.notification.notification_center import NotificationCenter
 from ai.backend.manager.registry import AgentRegistry
 from ai.backend.manager.reporters.base import AbstractReporter
 from ai.backend.manager.reporters.hub import ReporterHub, ReporterHubArgs
@@ -103,13 +113,15 @@ from ai.backend.manager.repositories.repositories import Repositories
 from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.manager.services.processors import Processors, ServiceArgs
-from ai.backend.manager.sokovan.deployment import DeploymentController
 from ai.backend.manager.sokovan.deployment.coordinator import DeploymentCoordinator
+from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
 from ai.backend.manager.sokovan.deployment.route.coordinator import RouteCoordinator
 from ai.backend.manager.sokovan.deployment.route.route_controller import RouteController
 from ai.backend.manager.sokovan.reconciler.coordinator import ReconcilerCoordinator
 from ai.backend.manager.sokovan.scheduler.coordinator import ScheduleCoordinator
-from ai.backend.manager.sokovan.scheduling_controller import SchedulingController
+from ai.backend.manager.sokovan.scheduling_controller.scheduling_controller import (
+    SchedulingController,
+)
 from ai.backend.manager.types import SMTPTriggerPolicy
 
 from .bgtask_registry import BgtaskRegistryDependency, BgtaskRegistryInput
@@ -247,7 +259,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
         self,
         stack: DependencyStack,
         setup_input: ProcessingInput,
-    ) -> AsyncIterator[ProcessingResources]:
+    ) -> AsyncGenerator[ProcessingResources]:
         # Step 1: Create EventDispatcher (not started yet)
         event_dispatcher = await stack.enter_dependency(
             EventDispatcherDependency(),
@@ -271,6 +283,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
         client_ip_masking_repository = setup_input.repositories.client_ip_masking.repository
         action_monitors = ActionMonitors(
             single_entity=[
+                SingleEntityActionTracingMonitor(),
                 SingleEntityActionReporterMonitor(reporter_hub),
                 SingleEntityActionPrometheusMonitor(),
                 SingleEntityActionAuditLogMonitor(
@@ -280,6 +293,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             bulk=[
+                BulkActionTracingMonitor(),
                 BulkActionReporterMonitor(reporter_hub),
                 BulkActionPrometheusMonitor(),
                 BulkActionAuditLogMonitor(
@@ -289,6 +303,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             scope=[
+                ScopeActionTracingMonitor(),
                 ScopeActionReporterMonitor(reporter_hub),
                 ScopeActionPrometheusMonitor(),
                 ScopeActionAuditLogMonitor(
@@ -298,6 +313,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             relation=[
+                RelationActionTracingMonitor(),
                 RelationActionReporterMonitor(reporter_hub),
                 RelationActionPrometheusMonitor(),
                 RelationActionAuditLogMonitor(
@@ -307,6 +323,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             membership=[
+                MembershipActionTracingMonitor(),
                 MembershipActionReporterMonitor(reporter_hub),
                 MembershipActionPrometheusMonitor(),
                 MembershipActionAuditLogMonitor(
@@ -316,6 +333,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             global_scope=[
+                GlobalActionTracingMonitor(),
                 GlobalActionReporterMonitor(reporter_hub),
                 GlobalActionPrometheusMonitor(),
                 GlobalActionAuditLogMonitor(
@@ -325,6 +343,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             lookup=[
+                LookupActionTracingMonitor(),
                 LookupActionPrometheusMonitor(),
                 LookupActionAuditLogMonitor(
                     audit_log_repository,
@@ -333,6 +352,7 @@ class ProcessingComposer(DependencyComposer[ProcessingInput, ProcessingResources
                 ),
             ],
             bulk_lookup=[
+                BulkLookupActionTracingMonitor(),
                 BulkLookupActionAuditLogMonitor(
                     audit_log_repository,
                     audit_log_policy,

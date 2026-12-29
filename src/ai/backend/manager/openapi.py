@@ -19,15 +19,15 @@ import ai.backend.common.validators as tx
 from ai.backend.common.api_handlers import BodyParam, PathParam, QueryParam
 from ai.backend.common.json import pretty_json_str
 from ai.backend.common.types import BackendAISchema
-from ai.backend.logging import BraceStyleAdapter
-from ai.backend.manager import __version__
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.rest.routing import RouteRegistry
+from ai.backend.manager.api.rest.shutdown import ServerDrainNotifier
 from ai.backend.manager.api.rest.tree import build_api_routes
 from ai.backend.manager.data.common.sentinel import Undefined, undefined
 from ai.backend.manager.data.manager_status.types import ManagerStatus
-from ai.backend.manager.models.vfolder import VFolderPermissionValidator
+from ai.backend.manager.version import __version__
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class UndefChecker(t.Trafaret):
@@ -56,7 +56,7 @@ def get_path_parameters(resource: AbstractResource) -> list[dict[str, Any]]:
 
 
 def flatten_or(scheme: t.Trafaret) -> list[t.Trafaret]:
-    left, right = scheme.trafarets  # type: ignore[attr-defined]
+    left, right = scheme.trafarets  # ty: ignore[missing-attribute]
     items = []
     if isinstance(left, t.Or):
         items.extend(flatten_or(left))
@@ -87,7 +87,7 @@ def _traverse(scheme: t.Trafaret) -> dict[str, Any]:
         required_keys: list[str] = [d["name"] for d in items if d["required"]]
         return {"type": "object", "properties": properties, "required": required_keys}
     if isinstance(scheme, t.Enum):
-        enum_values = scheme.variants  # type: ignore[attr-defined]
+        enum_values = scheme.variants  # ty: ignore[missing-attribute]
         return {"type": "string", "enum": enum_values}
     if isinstance(scheme, tx.DelimiterSeperatedList):
         return {
@@ -100,31 +100,31 @@ def _traverse(scheme: t.Trafaret) -> dict[str, Any]:
         }
     if isinstance(scheme, t.Float):
         resp = {"type": "integer"}
-        if gte := scheme.gte:  # type: ignore[attr-defined]
+        if gte := scheme.gte:  # ty: ignore[missing-attribute]
             resp["minimum"] = gte
-        if lte := scheme.lte:  # type: ignore[attr-defined]
+        if lte := scheme.lte:  # ty: ignore[missing-attribute]
             resp["maximum"] = lte
         return resp
     if isinstance(scheme, t.Int):
         resp = {"type": "integer"}
-        if gte := scheme.gte:  # type: ignore[attr-defined]
+        if gte := scheme.gte:
             resp["minimum"] = gte
-        if lte := scheme.lte:  # type: ignore[attr-defined]
+        if lte := scheme.lte:
             resp["maximum"] = lte
         return resp
     if isinstance(scheme, t.List):
-        array_items = _traverse(scheme.trafaret)  # type: ignore[attr-defined]
+        array_items = _traverse(scheme.trafaret)  # ty: ignore[missing-attribute]
         return {"type": "array", "items": array_items}
     if isinstance(scheme, t.Mapping):
-        key_type = scheme.key.__class__.__name__  # type: ignore[attr-defined]
-        value_type = scheme.value.__class__.__name__  # type: ignore[attr-defined]
+        key_type = scheme.key.__class__.__name__  # ty: ignore[missing-attribute]
+        value_type = scheme.value.__class__.__name__  # ty: ignore[missing-attribute]
         return {
             "type": "object",
             "description": f"Mapping({key_type} => {value_type})",
             "additionalProperties": True,
         }
     if isinstance(scheme, t.Regexp):
-        pattern = scheme.regexp.pattern  # type: ignore[attr-defined]
+        pattern = scheme.regexp.pattern  # ty: ignore[missing-attribute]
         return {"type": "string", "pattern": str(pattern)}
     if isinstance(scheme, t.String):
         return {"type": "string"}
@@ -167,8 +167,6 @@ def _traverse(scheme: t.Trafaret) -> dict[str, Any]:
         return {"type": "string", "format": "uri"}
     if isinstance(scheme, tx.UUID):
         return {"type": "string", "format": "uuid"}
-    if isinstance(scheme, VFolderPermissionValidator):
-        return {"type": "string", "enum": ["ro", "rw", "wd"]}
 
     if scheme == t.Email:
         return {"type": "string", "format": "email"}
@@ -187,7 +185,7 @@ def parse_trafaret_value(scheme: t.Trafaret) -> tuple[dict[str, Any], bool]:
         isinstance(scheme, t.Or)
         and len([
             x
-            for x in scheme.trafarets  # type: ignore[attr-defined]
+            for x in scheme.trafarets  # ty: ignore[missing-attribute]
             if isinstance(x, (t.Null, UndefChecker))
         ])
         > 0
@@ -198,12 +196,12 @@ def parse_trafaret_value(scheme: t.Trafaret) -> tuple[dict[str, Any], bool]:
 
 def parse_trafaret_definition(root: t.Dict) -> list[dict[str, Any]]:
     resp = []
-    for key in root.keys:  # type: ignore[attr-defined]
+    for key in root.keys:  # ty: ignore[missing-attribute]
         names: list[str] = []
         if isinstance(key, tx.AliasedKey):
             names.extend(key.names)
         elif isinstance(key, t.Key):
-            names.append(key.name)  # type: ignore[attr-defined]
+            names.append(key.name)
         schema, optional = parse_trafaret_value(key.trafaret)
         if key.default and key.default != _empty:
             if inspect.isclass(key.default):
@@ -320,7 +318,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
             if method == "OPTIONS":
                 continue
 
-            operation_id = f"{prefix}.{route.handler.__name__}"
+            operation_id = f"{prefix}.{route.handler.__name__}"  # ty: ignore[missing-attribute]
             if verbose:
                 print(f"parsing {operation_id}")
             operation_id_mapping[operation_id] += 1
@@ -340,7 +338,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
             parameters.extend(get_path_parameters(resource))
             if hasattr(route.handler, "_backend_attrs"):
                 preconds = []
-                handler_attrs = route.handler._backend_attrs
+                handler_attrs = cast(dict[str, Any], route.handler._backend_attrs)
                 if handler_attrs.get("auth_required"):
                     route_def["security"] = [{"TokenAuth": []}]
                 if auth_scope := handler_attrs.get("auth_scope"):
@@ -410,9 +408,9 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                             # field type pydantic can't render as JSON schema; document
                             # the operation without its request-body schema
                             log.warning(
-                                "openapi: skipping request-body schema for {} ({})",
-                                operation_id,
-                                exc,
+                                "openapi: skipping the request-body schema",
+                                operation_id=operation_id,
+                                exc_info=exc,
                             )
                     else:
                         raise RuntimeError(
@@ -472,9 +470,9 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                     # param field type pydantic can't render as JSON schema; document
                     # the operation without those param/body schemas
                     log.warning(
-                        "openapi: skipping request/param schema for {} ({})",
-                        operation_id,
-                        exc,
+                        "openapi: skipping the request and param schemas",
+                        operation_id=operation_id,
+                        exc_info=exc,
                     )
 
                 # TODO: Extract response model from @api_handler decorated functions.
@@ -532,7 +530,7 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                         arg: type[BackendAISchema]
                         (arg,) = get_args(ret_type)
                         schema_name = f"{arg.__name__}_List"
-                        response_schema = TypeAdapter(list[arg]).json_schema(  # type: ignore[valid-type]
+                        response_schema = TypeAdapter(list[arg]).json_schema(  # ty: ignore[invalid-type-form]
                             ref_template="#/components/schemas/{model}"
                         )
                     elif issubclass(response_cls, BaseModel):
@@ -564,9 +562,9 @@ def generate_openapi(subapps: list[web.Application], verbose: bool = False) -> d
                     # unrenderable response model; document the operation without
                     # its response schema
                     log.warning(
-                        "openapi: skipping response schema for {} ({})",
-                        operation_id,
-                        exc,
+                        "openapi: skipping the response schema",
+                        operation_id=operation_id,
+                        exc_info=exc,
                     )
             openapi["paths"][path][method.lower()] = route_def
     return openapi
@@ -588,7 +586,7 @@ class _DepStub:
 
 async def generate() -> dict[str, Any]:
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -606,6 +604,7 @@ async def generate() -> dict[str, Any]:
         root_app=web.Application(),
         stream_cleanup_handler=stub,
         health_probe=stub,
+        drain_notifier=ServerDrainNotifier(),
         pidx=0,
     ):
         root_registry.add_subregistry(sub)
@@ -622,7 +621,7 @@ async def generate() -> dict[str, Any]:
     "--output",
     "-o",
     default=None,
-    type=click.Path(dir_okay=False, writable=True),
+    type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="Output file path (default: stdout)",
 )
 def main(output: Path | None) -> None:

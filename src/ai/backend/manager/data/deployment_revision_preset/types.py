@@ -54,7 +54,7 @@ class DeploymentRevisionPresetData(EntityData):
     # time; ``None`` means the preset does not specify this value.
     open_to_public: bool | None = None
     revision_history_limit: int | None = None
-    created_at: datetime = field(default=None)  # type: ignore[assignment]
+    created_at: datetime = field(default=None)  # ty: ignore[invalid-assignment]
     updated_at: datetime | None = None
 
     @override

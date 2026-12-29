@@ -26,7 +26,7 @@ def step_record_to_sub_step_result(step: StepRecord) -> SubStepResult:
     )
 
 
-def extract_sub_steps_for_entity(
+def extract_sub_steps_for_entity[EntityIdT](
     entity_id: EntityIdT,
     records: Mapping[EntityIdT, ExecutionRecord],
 ) -> list[SubStepResult]:

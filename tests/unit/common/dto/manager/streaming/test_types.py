@@ -126,11 +126,11 @@ class TestPtyStdinMessage:
 
     def test_missing_chars(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyStdinMessage(type=PtyInputMessageType.STDIN)  # type: ignore[call-arg]
+            PtyStdinMessage(type=PtyInputMessageType.STDIN)  # ty: ignore[missing-argument]
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyStdinMessage(type=PtyInputMessageType.STDIN, chars="abc", extra="bad")  # type: ignore[call-arg]
+            PtyStdinMessage(type=PtyInputMessageType.STDIN, chars="abc", extra="bad")  # ty: ignore[unknown-argument]
 
 
 class TestPtyResizeMessage:
@@ -142,11 +142,11 @@ class TestPtyResizeMessage:
 
     def test_missing_dimensions(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyResizeMessage(type=PtyInputMessageType.RESIZE, rows=24)  # type: ignore[call-arg]
+            PtyResizeMessage(type=PtyInputMessageType.RESIZE, rows=24)  # ty: ignore[missing-argument]
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyResizeMessage(type=PtyInputMessageType.RESIZE, rows=24, cols=80, extra="bad")  # type: ignore[call-arg]
+            PtyResizeMessage(type=PtyInputMessageType.RESIZE, rows=24, cols=80, extra="bad")  # ty: ignore[unknown-argument]
 
 
 class TestPtyPingMessage:
@@ -156,7 +156,7 @@ class TestPtyPingMessage:
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyPingMessage(type=PtyInputMessageType.PING, extra="bad")  # type: ignore[call-arg]
+            PtyPingMessage(type=PtyInputMessageType.PING, extra="bad")  # ty: ignore[unknown-argument]
 
 
 class TestPtyRestartMessage:
@@ -195,7 +195,7 @@ class TestPtyOutputMessage:
 
     def test_missing_data(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            PtyOutputMessage(type=PtyOutputMessageType.OUT)  # type: ignore[call-arg]
+            PtyOutputMessage(type=PtyOutputMessageType.OUT)  # ty: ignore[missing-argument]
 
 
 # ============================
@@ -218,15 +218,15 @@ class TestExecuteRequest:
 
     def test_missing_mode(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ExecuteRequest()  # type: ignore[call-arg]
+            ExecuteRequest()  # ty: ignore[missing-argument]
 
     def test_invalid_mode(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ExecuteRequest(mode="invalid")  # type: ignore[arg-type]
+            ExecuteRequest(mode="invalid")
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ExecuteRequest(mode=ExecuteMode.QUERY, extra="bad")  # type: ignore[call-arg]
+            ExecuteRequest(mode=ExecuteMode.QUERY, extra="bad")  # ty: ignore[unknown-argument]
 
 
 class TestExecuteResult:
@@ -250,11 +250,11 @@ class TestExecuteResult:
 
     def test_missing_status(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ExecuteResult()  # type: ignore[call-arg]
+            ExecuteResult()  # ty: ignore[missing-argument]
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            ExecuteResult(status="finished", extra="bad")  # type: ignore[call-arg]
+            ExecuteResult(status="finished", extra="bad")  # ty: ignore[unknown-argument]
 
 
 # ============================
@@ -302,11 +302,11 @@ class TestStreamProxyParams:
 
     def test_missing_app(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            StreamProxyParams()  # type: ignore[call-arg]
+            StreamProxyParams()  # ty: ignore[missing-argument]
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            StreamProxyParams(app="test", extra="bad")  # type: ignore[call-arg]
+            StreamProxyParams(app="test", extra="bad")  # ty: ignore[unknown-argument]
 
 
 class TestStreamAppInfo:
@@ -333,7 +333,7 @@ class TestStreamAppInfo:
 
     def test_missing_required_field(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            StreamAppInfo(name="test", protocol="http")  # type: ignore[call-arg]
+            StreamAppInfo(name="test", protocol="http")  # ty: ignore[missing-argument]
 
 
 # ============================
@@ -393,7 +393,7 @@ class TestBackgroundTaskEventParams:
 
     def test_missing_task_id(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            BackgroundTaskEventParams()  # type: ignore[call-arg]
+            BackgroundTaskEventParams()  # ty: ignore[missing-argument]
 
     def test_invalid_uuid(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
@@ -419,7 +419,7 @@ class TestBgtaskUpdatedPayload:
 
     def test_missing_required(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            BgtaskUpdatedPayload(task_id="abc", message="test")  # type: ignore[call-arg]
+            BgtaskUpdatedPayload(task_id="abc", message="test")  # ty: ignore[missing-argument]
 
     def test_round_trip(self) -> None:
         data = {
@@ -454,7 +454,7 @@ class TestBgtaskPartialSuccessPayload:
 
     def test_missing_errors(self) -> None:
         with pytest.raises((BackendAISchemaValidationFailed, ValidationError)):
-            BgtaskPartialSuccessPayload(task_id="abc", message="partial")  # type: ignore[call-arg]
+            BgtaskPartialSuccessPayload(task_id="abc", message="partial")  # ty: ignore[missing-argument]
 
 
 class TestBgtaskCancelledPayload:
@@ -467,7 +467,7 @@ class TestBgtaskCancelledPayload:
             BgtaskCancelledPayload(
                 task_id="abc",
                 message="cancelled",
-                extra="bad",  # type: ignore[call-arg]
+                extra="bad",  # ty: ignore[unknown-argument]
             )
 
 

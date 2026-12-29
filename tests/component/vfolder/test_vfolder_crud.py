@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 
 from ai.backend.client.exceptions import BackendAPIError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.dto.manager.field import VFolderPermissionField
 from ai.backend.common.dto.manager.vfolder import (
     GetVFolderIDReq,
     VFolderCreateReq,
@@ -18,8 +18,9 @@ from ai.backend.common.dto.manager.vfolder import (
     VFolderGetInfoResponse,
     VFolderListResponse,
 )
-from ai.backend.common.types import QuotaScopeID, QuotaScopeType
-from ai.backend.manager.models.resource_policy import UserResourcePolicyRow
+from ai.backend.common.types import QuotaScopeID, QuotaScopeType, VFolderMountPolicy
+from ai.backend.manager.models.resource_policy.row import UserResourcePolicyRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 
 VFolderFixtureData = dict[str, Any]
 VFolderFactory = Callable[..., Coroutine[Any, Any, VFolderFixtureData]]
@@ -78,7 +79,7 @@ class TestVFolderCreateViaSDK:
         user_registry: BackendAIClientRegistry,
         vfolder_host_permission_fixture: None,
     ) -> None:
-        """S-5: Regular user creates '.local' — the allowed dot-prefix exception."""
+        """S-5: Regular user creates '.local'."""
         await user_registry.vfolder.create(
             VFolderCreateReq(name=".local", folder_host="local"),
         )
@@ -97,6 +98,55 @@ class TestVFolderCreateViaSDK:
                 cloneable=True,
             ),
         )
+
+
+class TestVFolderCreateMountLevel:
+    """The response carries the creator's mount level; the row keeps the folder default."""
+
+    async def _default_of(self, db_engine: SAEngine, vfolder_id: str) -> VFolderMountPolicy:
+        async with db_engine.begin() as conn:
+            return VFolderMountPolicy(
+                await conn.scalar(
+                    sa.select(VFolderRow.default_mount_permission).where(
+                        VFolderRow.id == uuid.UUID(vfolder_id)
+                    )
+                )
+            )
+
+    async def test_a_personal_folder_made_without_a_level_answers_read_write_to_its_owner(
+        self,
+        db_engine: SAEngine,
+        admin_registry: BackendAIClientRegistry,
+        vfolder_host_permission_fixture: None,
+    ) -> None:
+        result = await admin_registry.vfolder.create(
+            VFolderCreateReq(
+                name="crud-mount-default",
+                folder_host="local",
+                unmanaged_path="/mnt/external/mount-default",
+            ),
+        )
+
+        assert result.root.permission == VFolderPermissionField.READ_WRITE
+        assert await self._default_of(db_engine, result.root.id) == VFolderMountPolicy.NONE
+
+    async def test_a_named_level_becomes_the_default(
+        self,
+        db_engine: SAEngine,
+        admin_registry: BackendAIClientRegistry,
+        vfolder_host_permission_fixture: None,
+    ) -> None:
+        result = await admin_registry.vfolder.create(
+            VFolderCreateReq(
+                name="crud-mount-named",
+                folder_host="local",
+                unmanaged_path="/mnt/external/mount-named",
+                permission=VFolderPermissionField.READ_ONLY,
+            ),
+        )
+
+        assert result.root.permission == VFolderPermissionField.READ_WRITE
+        assert await self._default_of(db_engine, result.root.id) == VFolderMountPolicy.READ_ONLY
 
 
 class TestVFolderCreateErrors:
@@ -128,22 +178,6 @@ class TestVFolderCreateErrors:
             )
         # Forbidden propagates with its own 403 status (no longer masked as 500)
         assert exc_info.value.status == 403
-
-    async def test_dot_prefix_name_for_group_vfolder_raises_error(
-        self,
-        group_fixture: uuid.UUID,
-    ) -> None:
-        """F-BIZ-4: a dot-prefixed name (except '.local') is not a project folder's.
-
-        The request itself cannot say it: the rule reads off the body alone, so it is
-        answered where the body is read rather than by the server.
-        """
-        with pytest.raises(ValidationError):
-            VFolderCreateReq(
-                name=".hidden-data",
-                folder_host="local",
-                group_id=group_fixture,
-            )
 
     async def test_non_admin_cannot_create_group_vfolder_in_regular_project(
         self,
@@ -196,7 +230,8 @@ class TestVFolderCreateErrors:
         # Temporarily cap the user resource policy at 1 vfolder
         async with db_engine.begin() as conn:
             await conn.execute(
-                sa.update(UserResourcePolicyRow.__table__)
+                sa
+                .update(UserResourcePolicyRow.__table__)
                 .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
                 .values(max_vfolder_count=1)
             )
@@ -216,7 +251,8 @@ class TestVFolderCreateErrors:
             # Always restore the policy to unlimited
             async with db_engine.begin() as conn:
                 await conn.execute(
-                    sa.update(UserResourcePolicyRow.__table__)
+                    sa
+                    .update(UserResourcePolicyRow.__table__)
                     .where(UserResourcePolicyRow.__table__.c.name == resource_policy_fixture)
                     .values(max_vfolder_count=0)
                 )

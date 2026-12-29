@@ -9,7 +9,7 @@ from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.entity.idle_checker import IdleCheckerID
 from ai.backend.common.data.entity.prometheus_query_preset import PrometheusQueryPresetID
 from ai.backend.common.data.idle_checker.types import SESSION_ID_LABEL
-from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter
+from ai.backend.common.dto.manager.query import DateTimeFilter, StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection, String128
 from ai.backend.common.dto.manager.v2.idle_checker.types import (
     CheckerTypeFilter,
@@ -87,23 +87,23 @@ class CreateIdleCheckerInput(BaseRequestModel):
 
 class UpdateIdleCheckerInput(BaseRequestModel):
     id: IdleCheckerID = Field(description="Idle checker ID to update.")
-    name: String128 | None | Unset = Field(
+    name: String128 | Unset | None = Field(
         default=UNSET,
         description="Updated name. Omit to leave unchanged.",
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET,
         description="Updated description. Omit to leave unchanged; null clears.",
     )
-    target_session_types: NonEmptyList[SessionTypes] | None | Unset = Field(
+    target_session_types: NonEmptyList[SessionTypes] | Unset | None = Field(
         default=UNSET,
         description="Updated target session types. Omit to leave unchanged.",
     )
-    initial_grace_period_seconds: NonNegativeInt | None | Unset = Field(
+    initial_grace_period_seconds: NonNegativeInt | Unset | None = Field(
         default=UNSET,
         description="Updated initial grace period in seconds. Omit to leave unchanged.",
     )
-    checker_spec: IdleCheckerSpecInputDTO | None | Unset = Field(
+    checker_spec: IdleCheckerSpecInputDTO | Unset | None = Field(
         default=UNSET,
         description="Updated checker specification. Omit to leave unchanged.",
     )
@@ -113,11 +113,21 @@ class PurgeIdleCheckerInput(BaseRequestModel):
     id: IdleCheckerID = Field(description="Idle checker ID to purge.")
 
 
+class PartialBulkPurgeIdleCheckersInput(BaseRequestModel):
+    """Input for purging several idle checkers, each answered for separately."""
+
+    ids: NonEmptyList[IdleCheckerID] = Field(description="IDs of the idle checkers to purge.")
+
+
 class IdleCheckerFilter(BaseRequestModel):
     name: StringFilter | None = Field(default=None)
     checker_type: CheckerTypeFilter | None = Field(default=None)
     created_at: DateTimeFilter | None = Field(default=None)
     updated_at: DateTimeFilter | None = Field(default=None)
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by idle checker ID.",
+    )
     AND: list[Self] | None = Field(default=None)
     OR: list[Self] | None = Field(default=None)
     NOT: list[Self] | None = Field(default=None)

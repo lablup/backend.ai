@@ -44,7 +44,7 @@ from ai.backend.common.types import (
     SessionId,
     SlotName,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .errors import InvalidContainerMeasurementError
 from .metrics.metric import UtilizationMetricObserver
@@ -74,7 +74,7 @@ __all__ = (
     "StatModes",
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Valkey expiration (TTL) of stored utilization values is derived from the configured
 # collection interval by this multiplier, so the TTL scales when the interval changes.
@@ -334,7 +334,7 @@ class Metric:
 
     def to_serializable_dict(self) -> MetricValue:
         q_pct = Decimal("0.00")
-        return {
+        result: dict[str, Any] = {
             "current": _to_serializable_value(self.current),
             "capacity": (
                 _to_serializable_value(self.capacity) if self.capacity is not None else None
@@ -348,11 +348,12 @@ class Metric:
             ),
             "unit_hint": self.unit_hint,
             **{
-                f"stats.{k}": v  # type: ignore
+                f"stats.{k}": v
                 for k, v in self.stats.to_serializable_dict().items()
                 if k in self.stats_filter
             },
         }
+        return cast(MetricValue, result)
 
 
 class StatContext:
@@ -446,11 +447,11 @@ class StatContext:
         kernel_id: KernelId,
         container_id: ContainerId | None,
     ) -> None:
-        log.info("Removing metrics for kernel {} (container: {})", kernel_id, container_id)
+        log.debug("kernel metrics removing", kernel_id=kernel_id, container_id=container_id)
         known_metrics = self.kernel_metrics.get(kernel_id)
-        log.debug("Known metrics for kernel {}: {}", kernel_id, known_metrics)
+        log.debug("kernel known metrics", kernel_id=kernel_id, known_metrics=str(known_metrics))
         if known_metrics is None:
-            log.warning("No known metrics for kernel {}", kernel_id)
+            log.debug("kernel metrics removal skipped, no known metrics", kernel_id=kernel_id)
             return
         metric_keys = list(known_metrics.keys())
         agent_id = self.agent.id
@@ -472,24 +473,19 @@ class StatContext:
         if sys.platform == "darwin":
             return
 
-        # mypy evaluates sys.platform at type-check time, so:
-        # - On macOS: code after return appears unreachable (needs type: ignore[unreachable])
-        # - On Linux: type: ignore is unused (needs type: ignore[unused-ignore])
-        if container_id is None:  # type: ignore[unreachable,unused-ignore]
-            log.warning(
-                "Skipping process metric removal for kernel {}: container_id is None", kernel_id
-            )
+        if container_id is None:
+            log.debug("process metrics removal skipped, no container", kernel_id=kernel_id)
             return
 
         process_metrics_for_container = self.process_metrics.get(container_id, {})
         if not process_metrics_for_container:
-            log.warning("No process metrics to remove for container {}", container_id)
+            log.debug("process metrics removal skipped, no metrics", container_id=container_id)
             return
 
-        log.info(
-            "Removing process metrics for container {}: {} PIDs",
-            container_id,
-            len(process_metrics_for_container),
+        log.debug(
+            "process metrics removing",
+            container_id=container_id,
+            pid_count=len(process_metrics_for_container),
         )
         for pid, metrics in process_metrics_for_container.items():
             metric_keys = list(metrics.keys())
@@ -532,7 +528,7 @@ class StatContext:
             results = await asyncio.gather(*_tasks, return_exceptions=True)
         for res in results:
             if isinstance(res, BaseException):
-                log.error("collect_node_stat(): gather_node_measures() error", exc_info=res)
+                log.error("node measure gather failed", exc_info=res)
                 continue
             slot_names, result = res
             for node_measure in result:
@@ -589,7 +585,10 @@ class StatContext:
                     metric_value = obj.to_serializable_dict()
                 except ValueError:
                     log.warning(
-                        "Failed to serialize metric (Device Id: {}, {})", device_id, str(obj.stats)
+                        "device metric serialize failed",
+                        device_id=device_id,
+                        metric_key=metric_key,
+                        metric_stats=str(obj.stats),
                     )
                     continue
                 device_metrics[metric_key][device_id] = metric_value
@@ -615,7 +614,7 @@ class StatContext:
                 node_metrics[key] = obj.to_serializable_dict()
             except ValueError:
                 log.warning(
-                    "Failed to serialize node metric (Metric key: {}, {})", key, str(obj.stats)
+                    "node metric serialize failed", metric_key=key, metric_stats=str(obj.stats)
                 )
                 continue
 
@@ -625,9 +624,9 @@ class StatContext:
         }
         if self.agent.local_config.debug.log_stats:
             log.debug(
-                "stats: node_updates: {0}: {1}",
-                self.agent.id,
-                redis_agent_updates["node"],
+                "node stats updated",
+                agent_id=self.agent.id,
+                node_metrics=str(redis_agent_updates["node"]),
             )
         with self._stage_observer.measure_stage(
             stage=CollectionStage.SERIALIZE, upper_layer=CollectionLayer.NODE
@@ -659,8 +658,8 @@ class StatContext:
             case [slot_name]:
                 return resource_scaling_factors[slot_name]
             case _:
-                log.warning(
-                    "Plugin defines more than 1 device slot info. Attempting best-effort match with metric key..."
+                log.debug(
+                    "multiple device slots defined, matching by metric key", metric_key=metric_key
                 )
                 slot_names_with_same_prefix_as_metric_key = [
                     slot_name
@@ -669,7 +668,11 @@ class StatContext:
                 ]
                 if len(slot_names_with_same_prefix_as_metric_key) == 1:
                     slot_name = slot_names_with_same_prefix_as_metric_key[0]
-                    log.info("Found slot name {} with same prefix as {}", slot_name, metric_key)
+                    log.debug(
+                        "device slot matched by metric key",
+                        slot_name=str(slot_name),
+                        metric_key=metric_key,
+                    )
                     return resource_scaling_factors[slot_name]
                 raise ValueError(
                     f"Plugin defines more than 1 device slots {slot_names}, "
@@ -745,7 +748,7 @@ class StatContext:
             try:
                 cid = info["container_id"]
             except KeyError:
-                log.warning("collect_container_stat(): no container for kernel {}", kid)
+                log.debug("container stat skipped, no container", kernel_id=kid)
             else:
                 kernel_id_map[ContainerId(cid)] = kid
                 kernel_obj_map[kid] = info
@@ -773,10 +776,7 @@ class StatContext:
         updated_kernel_ids: set[KernelId] = set()
         for result in results:
             if isinstance(result, BaseException):
-                log.error(
-                    "collect_container_stat(): gather_container_measures() error",
-                    exc_info=result,
-                )
+                log.error("container measure gather failed", exc_info=result)
                 continue
             for ctnr_measure in result:
                 if not isinstance(ctnr_measure, ContainerMeasurement):
@@ -824,7 +824,10 @@ class StatContext:
                     metric_value = obj.to_serializable_dict()
                 except ValueError:
                     log.warning(
-                        "Failed to serialize metric (Metric key: {}, {})", key, str(obj.stats)
+                        "kernel metric serialize failed",
+                        kernel_id=kernel_id,
+                        metric_key=key,
+                        metric_stats=str(obj.stats),
                     )
                     continue
                 serializable_metrics[key] = metric_value
@@ -846,7 +849,11 @@ class StatContext:
                     )
                 )
             if self.agent.local_config.debug.log_stats:
-                log.debug("kernel_updates: {0}: {1}", kernel_id, serializable_metrics)
+                log.debug(
+                    "kernel stats updated",
+                    kernel_id=kernel_id,
+                    kernel_metrics=str(serializable_metrics),
+                )
 
             serializable_by_kernel[str(kernel_id)] = serializable_metrics
 
@@ -866,27 +873,32 @@ class StatContext:
 
     async def _get_processes(
         self, container_id: ContainerId, docker: aiodocker.Docker
-    ) -> list[PID]:
+    ) -> list[PID] | None:
         """
-        Get the list of PIDs for the given container ID.
+        Get the list of PIDs for the given container ID, or None when Docker answers
+        `"Processes": null`: the list is unknown then, not empty.
         """
         return_val: list[PID] = []
         try:
             result = await docker._query_json(f"containers/{container_id}/top", method="GET")
             procs = result["Processes"]
         except (KeyError, aiodocker.exceptions.DockerError):
-            log.debug(
-                "collect_per_container_process_stat(): cannot find container {}", container_id
-            )
+            log.debug("container process list not found", container_id=container_id)
             return return_val
+        if procs is None:
+            # Docker answers `"Processes": null` for a running container it cannot list,
+            # such as one whose only process is stuck in uninterruptible I/O.
+            log.debug("container process list is null", container_id=container_id)
+            return None
 
         for proc in procs:
             try:
                 return_val.append(PID(int(proc[1])))
             except (ValueError, KeyError):
                 log.debug(
-                    "collect_per_container_process_stat(): cannot parse PID from {}",
-                    proc,
+                    "container process pid parse failed",
+                    container_id=container_id,
+                    process_entry=str(proc),
                 )
                 continue
         return return_val
@@ -904,25 +916,26 @@ class StatContext:
         if sys.platform == "darwin":
             return
 
-        # mypy evaluates sys.platform at type-check time, so:
-        # - On macOS: code after return appears unreachable (needs type: ignore[unreachable])
-        # - On Linux: type: ignore is unused (needs type: ignore[unused-ignore])
-        kernel_id_map: dict[ContainerId, KernelId] = {}  # type: ignore[unreachable,unused-ignore]
+        kernel_id_map: dict[ContainerId, KernelId] = {}
         for kid, info in self.agent.kernel_registry.items():
             try:
                 cid = info["container_id"]
             except KeyError:
-                log.warning("collect_per_container_process_stat(): no container for kernel {}", kid)
+                log.debug("process stat skipped, no container", kernel_id=kid)
             else:
                 kernel_id_map[ContainerId(cid)] = kid
 
         pid_map: dict[PID, ContainerId] = {}
+        unlisted_cids: set[ContainerId] = set()
         with self._stage_observer.measure_stage(
             stage=CollectionStage.DOCKER_TOP, upper_layer=CollectionLayer.PROCESS
         ):
             async with aiodocker.Docker() as docker:
                 for cid in container_ids:
                     active_pids = await self._get_processes(cid, docker)
+                    if active_pids is None:
+                        unlisted_cids.add(cid)
+                        continue
                     for pid_ in active_pids:
                         pid_map[pid_] = cid
         # Here we use asyncio.gather() instead of aiotools.TaskGroup
@@ -944,10 +957,7 @@ class StatContext:
         updated_cids: set[ContainerId] = set()
         for result in results:
             if isinstance(result, BaseException):
-                log.error(
-                    "collect_per_container_process_stat(): gather_process_measures() error",
-                    exc_info=result,
-                )
+                log.error("process measure gather failed", exc_info=result)
                 continue
             for proc_measure in result:
                 metric_key = proc_measure.key
@@ -991,6 +1001,9 @@ class StatContext:
             active_pids_by_cid[live_cid].add(live_pid)
         agent_id = self.agent.id
         for tracked_cid, metrics_per_pid in self.process_metrics.items():
+            if tracked_cid in unlisted_cids:
+                # Its process list is unknown this cycle; keep its metrics.
+                continue
             active_pids_set = active_pids_by_cid[tracked_cid]
             tracked_kid = kernel_id_map.get(tracked_cid)
             if tracked_kid is None:
@@ -1024,14 +1037,20 @@ class StatContext:
                     try:
                         serializable_metrics[str(key)] = obj.to_serializable_dict()
                     except ValueError:
-                        log.warning("Failed to serialize metric {}: {}", key, str(obj.stats))
+                        log.warning(
+                            "process metric serialize failed",
+                            container_id=cid,
+                            pid=pid,
+                            metric_key=str(key),
+                            metric_stats=str(obj.stats),
+                        )
                         continue
                 serializable_table[pid] = serializable_metrics
             if self.agent.local_config.debug.log_stats:
                 log.debug(
-                    "stats: process_updates: \ncontainer_id: {}\n{}",
-                    cid,
-                    serializable_table,
+                    "process stats updated",
+                    container_id=cid,
+                    process_metrics=str(serializable_table),
                 )
             serializable_by_cid[str(cid)] = serializable_table
 

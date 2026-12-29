@@ -540,9 +540,10 @@ class TestResourceConfigValidation:
 
 class TestAgentUnifiedConfigValidation:
     @pytest.fixture
-    def default_raw_config(self) -> RawConfigT:
+    def default_raw_config(self, rpc_auth_key_config: dict[str, Path]) -> RawConfigT:
         return {
             "agent": {
+                **rpc_auth_key_config,
                 "backend": AgentBackend.KUBERNETES,
                 "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
             },
@@ -555,6 +556,8 @@ class TestAgentUnifiedConfigValidation:
             "etcd": {
                 "namespace": "test",
                 "addr": HostPortPair(host="127.0.0.1", port=2379),
+                "user": "test",
+                "password": "test",
             },
         }
 
@@ -596,8 +599,10 @@ class TestAgentUnifiedConfigValidation:
         with caplog.at_level("WARNING", logger=CONFIG_LOGGER):
             config = AgentUnifiedConfig.model_validate(raw_config)
 
-        warnings = [r.getMessage() for r in caplog.records if r.name == CONFIG_LOGGER]
-        assert any("use-experimental-redis-event-dispatcher" in m for m in warnings)
+        unknown_fields = [
+            r.__dict__["log_tag_unknown_fields"] for r in caplog.records if r.name == CONFIG_LOGGER
+        ]
+        assert any("use-experimental-redis-event-dispatcher" in f for f in unknown_fields)
         assert config.agent.model_dump()["use-experimental-redis-event-dispatcher"] is True
         assert "use-experimental-redis-event-dispatcher" in config.agent.model_fields_set
 
@@ -664,12 +669,14 @@ class TestAgentUnifiedConfigValidation:
     def test_docker_backend_validates_swarm_config(
         self,
         default_raw_config: RawConfigT,
+        rpc_auth_key_config: dict[str, Path],
     ) -> None:
         raw_config = default_raw_config.copy()
         # Valid Docker config with swarm-enabled
         raw_config["agent"] = {
             "backend": AgentBackend.DOCKER,
             "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
+            **rpc_auth_key_config,
         }
         raw_config["container"] = {
             "scratch-type": ScratchType.HOSTDIR,
@@ -683,12 +690,14 @@ class TestAgentUnifiedConfigValidation:
     def test_docker_backend_with_swarm_disabled(
         self,
         default_raw_config: RawConfigT,
+        rpc_auth_key_config: dict[str, Path],
     ) -> None:
         raw_config = default_raw_config.copy()
         # Valid Docker config with swarm disabled
         raw_config["agent"] = {
             "backend": AgentBackend.DOCKER,
             "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
+            **rpc_auth_key_config,
         }
         raw_config["container"] = {
             "scratch-type": ScratchType.HOSTDIR,
@@ -718,9 +727,10 @@ class TestAgentUnifiedConfigValidation:
 
 class TestAgentUnifiedConfigSingleAgentMode:
     @pytest.fixture
-    def default_raw_config(self) -> RawConfigT:
+    def default_raw_config(self, rpc_auth_key_config: dict[str, Path]) -> RawConfigT:
         return {
             "agent": {
+                **rpc_auth_key_config,
                 "backend": AgentBackend.DOCKER,
                 "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
             },
@@ -732,6 +742,8 @@ class TestAgentUnifiedConfigSingleAgentMode:
             "etcd": {
                 "namespace": "test",
                 "addr": HostPortPair(host="127.0.0.1", port=2379),
+                "user": "test",
+                "password": "test",
             },
         }
 
@@ -775,9 +787,10 @@ class TestAgentUnifiedConfigSingleAgentMode:
 
 class TestMultipleAgentsConfigValidation:
     @pytest.fixture
-    def default_raw_config(self) -> RawConfigT:
+    def default_raw_config(self, rpc_auth_key_config: dict[str, Path]) -> RawConfigT:
         return {
             "agent": {
+                **rpc_auth_key_config,
                 "backend": AgentBackend.DOCKER,
                 "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
                 "kernel-creation-concurrency": 4,
@@ -792,6 +805,8 @@ class TestMultipleAgentsConfigValidation:
             "etcd": {
                 "namespace": "test",
                 "addr": HostPortPair(host="127.0.0.1", port=2379),
+                "user": "test",
+                "password": "test",
             },
         }
 
@@ -928,12 +943,14 @@ class TestMultipleAgentsConfigValidation:
     def test_multiple_agents_validate_backend_specific_config(
         self,
         default_raw_config: RawConfigT,
+        rpc_auth_key_config: dict[str, Path],
     ) -> None:
         raw_config = {
             **default_raw_config,
             "agent": {
                 "backend": AgentBackend.KUBERNETES,
                 "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
+                **rpc_auth_key_config,
             },
             "container": {
                 "scratch-type": "k8s-nfs",
@@ -1208,9 +1225,10 @@ class TestResourceAllocationModes:
     """Test the new resource allocation modes: SHARED, AUTO_SPLIT, and MANUAL."""
 
     @pytest.fixture
-    def default_raw_config(self) -> RawConfigT:
+    def default_raw_config(self, rpc_auth_key_config: dict[str, Path]) -> RawConfigT:
         return {
             "agent": {
+                **rpc_auth_key_config,
                 "backend": AgentBackend.DOCKER,
                 "rpc-listen-addr": HostPortPair(host="127.0.0.1", port=6001),
             },
@@ -1226,6 +1244,8 @@ class TestResourceAllocationModes:
             "etcd": {
                 "namespace": "test",
                 "addr": HostPortPair(host="127.0.0.1", port=2379),
+                "user": "test",
+                "password": "test",
             },
         }
 

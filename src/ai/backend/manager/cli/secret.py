@@ -5,13 +5,13 @@ import base64
 import contextlib
 import logging
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING
 
 import click
 from tabulate import tabulate
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.secret.types import SecretStatus
 from ai.backend.manager.secret.keys import KEY_SIZE
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from .context import CLIContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _STATUS_COLUMNS = ("column", "provider type", "key id", "count")
 # Stands for the key id of a plaintext row, which names no provider key.
@@ -33,7 +33,7 @@ def cli() -> None:
 
 
 @contextlib.asynccontextmanager
-async def _repository_ctx(cli_ctx: CLIContext) -> AsyncIterator[SecretRepository]:
+async def _repository_ctx(cli_ctx: CLIContext) -> AsyncGenerator[SecretRepository]:
     """Assemble the sweep repository from the same config the server reads."""
     from ai.backend.manager.models.base import ensure_all_tables_registered
     from ai.backend.manager.repositories.db.engine import connect_database
@@ -82,7 +82,11 @@ def reencrypt(cli_ctx: CLIContext) -> None:
     async def _impl() -> None:
         async with _repository_ctx(cli_ctx) as repository:
             progress = await repository.reencrypt()
-        log.info("Read {} row(s) and wrote {}.", progress.scanned, progress.reencrypted)
+        log.info(
+            "secret re-encryption finished",
+            scanned_count=progress.scanned,
+            reencrypted_count=progress.reencrypted,
+        )
         _print_status(progress.status)
 
     asyncio.run(_impl())

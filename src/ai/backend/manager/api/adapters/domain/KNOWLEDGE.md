@@ -1,77 +1,68 @@
 ---
 name: domain-adapter-scenarios
 type: reference
-description: what the domain adapter guarantees, as scenarios; the tests in tests/scenario/bai_scenario/manager/domain match these one for one
+description: what the domain adapter guarantees about creation, reads, name lookup, updates, deletion, and search
 scope: src/ai/backend/manager/api/adapters/domain
-keywords: [domain, scenario, adapter, rbac, superadmin]
+keywords: [domain, scenario, adapter, rbac, superadmin, lookup_name, scoped_search]
 generated:
   by: claude-code/opus-5
-  at: 2026-09-10
+  at: 2026-09-28
 status: draft
 ---
-# 도메인 어댑터 — 시나리오
+# domain adapter: Knowledge
 
-규칙은 상위 디렉터리의 `AGENTS.md`에 있다. 여기 적힌 것과 실행 결과가 어긋나면 문장을 먼저
-의심한다.
+The rules are in `AGENTS.md` in the parent directory. When this document and a run result disagree, doubt the sentence first.
 
-도메인에는 권한을 걸 수 없다. 어느 스코프에도 속하지 않게 만들어지고 자기 아래 하위 엔티티를
-갖지 않는다. 그래서 생성과 전체 조회는 전역 superadmin 역할이 지키고, 개별 도메인을 읽고
-수정하는 문은 권한 그래프가 지킨다. 두 문이 서로 다른 것으로 거부하므로 짝을 따로 적는다.
+Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 
-## 만들기
+A domain cannot be granted permission through the permission graph. It is created outside every scope and has no child entity under it. A global superadmin role protects create and the unscoped search, and the permission graph protects the calls that read and update one domain. The two reject for different reasons, so the pairs are written separately. A user granted a permission appears only in a read within a resource group scope.
 
-| 시나리오 | 상황 | 요청 | 결과 |
-|---|---|---|---|
-| 슈퍼관리자가 이름과 설명만 주고 만든다 | 도메인 없음 | 만들기 | 요청에 없던 값이 기본값으로 채워진 노드 전체 |
-| 슈퍼관리자가 아닌 사용자가 만들려 한다 | 권한 없음 | 만들기 | 역할로 거부 |
-| 집행을 꺼도 슈퍼관리자가 아니면 못 만든다 | 엔티티 권한 집행 꺼짐 | 만들기 | 역할로 거부 |
-| 이미 쓰이는 이름으로 만들려 한다 | 그 이름의 도메인이 있음 | 만들기 | 이름이 겹친다는 이유로 거부 |
-| 이름이 공백뿐이다 | 도메인 없음 | 만들기 | 입력이 틀렸다는 이유로 거부 |
+Framework contract tests check the common contract (target existence, bulk composition, page). This document records the representative success and representative failure of each operation and the differences the domain rules make.
 
-집행을 끄는 줄이 따로 있는 이유는, 이 문이 권한 그래프가 아니라 역할이라 집행 스위치와
-무관하다는 것을 못박기 위해서다.
+## Create
 
-## 읽기
+The scenario that disables enforcement stands on its own, to make explicit that a role protects this call rather than the permission graph, so the enforcement switch does not apply.
 
-| 시나리오 | 상황 | 요청 | 결과 |
-|---|---|---|---|
-| 슈퍼관리자가 이름으로 읽는다 | 그 이름의 도메인이 있음 | 이름으로 조회 | 그 도메인 |
-| 아무 권한도 받지 않은 사용자가 읽는다 | 같은 도메인이 있음 | 이름으로 조회 | 권한 부족으로 거부 |
-| 아무 도메인도 갖지 않은 이름으로 읽는다 | 다른 도메인만 있음 | 이름으로 조회 | 대상 없음으로 거부 |
+Create does not link a resource group. The allowed list call on the resource group side links it, and that scenario is in the resource group adapter document.
 
-없는 대상과 권한 없음이 서로 다른 것으로 거부되어야 한다. 하나로 뭉치면 어느 쪽으로 막혔는지
-호출자가 알 수 없다.
+The legacy GQL `CreateDomainNode` and `ModifyDomainNode` call domain create or update and the resource group link separately. When the link fails, a domain with only the create or update applied remains.
 
-## 수정하기
+## Read
 
-| 시나리오 | 상황 | 요청 | 결과 |
-|---|---|---|---|
-| 슈퍼관리자가 설명만 바꾼다 | 그 도메인이 있음 | 설명 수정 | 설명은 새 값, 이름은 그대로 |
-| 슈퍼관리자가 활성 플래그를 내린다 | 활성 도메인이 있음 | 활성 플래그 수정 | 비활성 상태를 실은 답 |
-| 아무 권한도 받지 않은 사용자가 수정한다 | 같은 도메인이 있음 | 설명 수정 | 권한 부족으로 거부 |
-| 아무 도메인도 갖지 않은 이름을 수정한다 | 다른 도메인만 있음 | 설명 수정 | 대상 없음으로 거부 |
+A missing target and a lack of permission must be rejected as different things. If the two are merged into one, the caller cannot distinguish which one blocked it.
 
-## 물리기와 지우기
+## Reading several
 
-| 시나리오 | 상황 | 요청 | 결과 |
-|---|---|---|---|
-| 슈퍼관리자가 물린다 | 그 도메인이 있음 | 물리기 | 물렸다는 답 |
-| 물렸던 것을 되살린다 | 물린 도메인이 있음 | 되살리기 | 되살렸다는 답 |
-| 아무것도 딸려 있지 않은 것을 지운다 | 참조 없는 도메인이 있음 | 지우기 | 지워졌다는 답 |
-| 아무 권한도 받지 않은 사용자가 물린다 | 같은 도메인이 있음 | 물리기 | 권한 부족으로 거부 |
-| 아무 도메인도 갖지 않은 이름을 물린다 | 다른 도메인만 있음 | 물리기 | 대상 없음으로 거부 |
+Reading several does not reject the whole call and responds per entry.
 
-## 훑기
+## Finding an id by name
 
-| 시나리오 | 상황 | 요청 | 결과 |
-|---|---|---|---|
-| 필터 없이 훑는다 | 도메인 넷을 심음 | 전체 조회 | 넷을 모두 셈 |
-| 이름으로 걸러 훑는다 | 도메인 여럿이 있음 | 이름 필터 조회 | 그 이름의 것만 남음 |
-| 슈퍼관리자가 아닌 사용자가 전체를 훑는다 | 권한 없음 | 전체 조회 | 역할로 거부 |
+Both calls check authentication only. The call that receives the id checks the permission. A user without permission therefore sees whether a name exists, and the design allows it. The REST handler and GQL resolver of another entity call this first when resolving a domain name to an id. GQL uses finding several by name as a name-to-id loader and joins it to reading several by id.
 
-## 아직 적지 않은 것
+## Update
 
-어느 시나리오도 부르지 않는 어댑터 호출이다. 실행 결과가 이 목록을 함께 낸다.
+Update also does not add or remove a resource group. As in create, the allowed list call on the resource group side does the linking.
 
-`batch_load_by_ids`, `batch_load_by_names`, `batch_load_fields`, `scoped_search`,
-`search_rg_domains`.
+The active flag of update is deprecated. Deactivating it calls delete, activating it calls restore, and it is not called when the state is already that. The update applies the other fields. The status is not carried on the node, so scenarios read it through the active flag.
+
+## Delete, restore and purge
+
+Delete and restore do not look at the current state. The call responds that it was done even when the state is already that. Purge does not check whether the domain is deleted either. A domain with nothing attached is purged even when it is active.
+
+Delete deactivates the active flag and changes the status to deleted. Restore reverts both.
+
+A single update, delete and restore take an id. The old REST path and GQL mutation that take a name call find-an-id-by-name first and lead to the same call. The call that takes a name is that path. Purge takes a name.
+
+## Updating several
+
+Updating several calls delete and restore by the same rule as the single update, per entry. A failure enters the failure list per entry.
+
+## Deleting and restoring several
+
+A bulk operation does not reject the whole call. Processed domains go into the processed list, and failures carry the id and the reason in the failure list. There is no bulk purge.
+
+## search
+
+## search in a resource group scope
+
+The GQL resolver that takes a resource group name calls find-an-id-by-name of the resource group adapter first and passes the obtained id as the scope. The domain adapter does not resolve a resource group name.

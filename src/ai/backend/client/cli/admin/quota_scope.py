@@ -12,7 +12,7 @@ from ai.backend.client.cli.extensions import pass_ctx_obj
 from ai.backend.client.cli.types import CLIContext
 from ai.backend.common.types import QuotaScopeType
 
-from . import admin
+from ._group import admin
 
 if TYPE_CHECKING:
     from ai.backend.client.session import Session
@@ -54,7 +54,7 @@ def _get_qsid_from_identifier(
                     fields=_user_query_fields,
                 )
                 if user_info is None:
-                    return None  # type: ignore[unreachable]
+                    return None
                 user_id = uuid.UUID(user_info["uuid"])
             else:
                 # Use the user_id as-is if it's already a valid uuid.
@@ -71,7 +71,7 @@ def _get_qsid_from_identifier(
                     fields=_project_query_fields,
                 )
                 if project_info is None:
-                    return None  # type: ignore[unreachable]
+                    return None
                 project_id = uuid.UUID(project_info["id"])
             else:
                 # Use the project_id as-is if it's already a valid uuid.

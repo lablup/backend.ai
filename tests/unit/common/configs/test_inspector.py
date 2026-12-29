@@ -35,7 +35,7 @@ class TestFieldTypeInfo:
 
         # Should be frozen
         with pytest.raises(AttributeError):
-            info.type_name = "int"  # type: ignore[misc]
+            info.type_name = "int"  # ty: ignore[invalid-assignment]
 
     def test_required_field(self) -> None:
         info = FieldTypeInfo(
@@ -88,7 +88,7 @@ class TestFieldDocumentation:
             added_version="25.1.0",
         )
         with pytest.raises(AttributeError):
-            doc.description = "changed"  # type: ignore[misc]
+            doc.description = "changed"  # ty: ignore[invalid-assignment]
 
 
 class TestFieldSchema:
@@ -151,7 +151,7 @@ class TestFieldSchema:
             doc=FieldDocumentation("desc", None, "25.1.0"),
         )
         with pytest.raises(AttributeError):
-            schema.key = "changed"  # type: ignore[misc]
+            schema.key = "changed"  # ty: ignore[invalid-assignment]
 
 
 class TestConfigInspector:

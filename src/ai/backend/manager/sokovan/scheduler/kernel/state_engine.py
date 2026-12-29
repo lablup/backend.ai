@@ -13,10 +13,13 @@ from ai.backend.common.events.event_types.kernel.types import (
     KernelLifecycleEventReason,
 )
 from ai.backend.common.types import AgentId, KernelId, SessionId
-from ai.backend.logging.utils import BraceStyleAdapter
-from ai.backend.manager.repositories.scheduler import SchedulerRepository
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
+from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
+    PostTransitionHookRegistry,
+)
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class KernelStateEngine:
@@ -32,14 +35,21 @@ class KernelStateEngine:
     """
 
     _repository: SchedulerRepository
+    _post_transition_hooks: PostTransitionHookRegistry
 
-    def __init__(self, repository: SchedulerRepository) -> None:
+    def __init__(
+        self,
+        repository: SchedulerRepository,
+        post_transition_hooks: PostTransitionHookRegistry,
+    ) -> None:
         """
         Initialize the KernelStateEngine with a repository.
 
         :param repository: SchedulerRepository for database operations
+        :param post_transition_hooks: Hooks run after a session is cancelled
         """
         self._repository = repository
+        self._post_transition_hooks = post_transition_hooks
 
     async def mark_kernel_pulling(
         self,
@@ -53,7 +63,7 @@ class KernelStateEngine:
         :param reason: The reason for the state change
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as PULLING", kernel_id)
+        log.debug("marking kernel as pulling", kernel_id=kernel_id)
 
         # Use the repository to update kernel status
         return await self._repository.update_kernel_status_pulling(kernel_id, reason)
@@ -70,7 +80,7 @@ class KernelStateEngine:
         :param reason: The reason for the state change
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as CREATING", kernel_id)
+        log.debug("marking kernel as creating", kernel_id=kernel_id)
 
         return await self._repository.update_kernel_status_creating(kernel_id, reason)
 
@@ -88,7 +98,7 @@ class KernelStateEngine:
         :param creation_info: What the agent reported about the started container
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as RUNNING", kernel_id)
+        log.debug("marking kernel as running", kernel_id=kernel_id)
 
         return await self._repository.update_kernel_status_running(
             kernel_id,
@@ -106,7 +116,7 @@ class KernelStateEngine:
         :param kernel_id: The kernel ID
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as PREPARING", kernel_id)
+        log.debug("marking kernel as preparing", kernel_id=kernel_id)
 
         return await self._repository.update_kernel_status_preparing(kernel_id)
 
@@ -125,19 +135,22 @@ class KernelStateEngine:
         :param reason: The reason for cancellation
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as CANCELLED: {}", kernel_id, reason)
+        log.debug("marking kernel as cancelled", kernel_id=kernel_id, reason=reason)
 
         success = await self._repository.update_kernel_status_cancelled(kernel_id, reason)
 
         if success:
             # Check if the session should be cancelled when all kernels are cancelled
-            await self._repository.check_and_cancel_session_if_needed(session_id)
+            transition = await self._repository.check_and_cancel_session_if_needed(session_id)
+            if transition is not None:
+                await self._post_transition_hooks.notify([transition])
 
         return success
 
     async def mark_kernel_terminated(
         self,
         kernel_id: KernelId,
+        session_id: SessionId,
         reason: KernelLifecycleEventReason,
         exit_code: int | None = None,
     ) -> bool:
@@ -145,11 +158,17 @@ class KernelStateEngine:
         Mark a kernel as TERMINATED when it's terminated.
 
         :param kernel_id: The kernel ID
+        :param session_id: The session ID of the kernel
         :param reason: The reason for termination
         :param exit_code: Optional exit code
         :return: True if the update was successful
         """
-        log.debug("Marking kernel {} as TERMINATED: {}", kernel_id, reason)
+        log.debug(
+            "marking kernel as terminated",
+            kernel_id=kernel_id,
+            session_id=session_id,
+            reason=reason,
+        )
 
         return await self._repository.update_kernel_status_terminated(kernel_id, reason, exit_code)
 
@@ -169,10 +188,10 @@ class KernelStateEngine:
         :param image_id: Optional image UUID for precise matching
         """
         log.debug(
-            "Updating kernels to PULLING for agent:{} image:{} image_id:{}",
-            agent_id,
-            image,
-            image_id,
+            "updating kernels to pulling for image",
+            agent_id=agent_id,
+            image_name=image,
+            image_id=image_id,
         )
 
         await self._repository.update_kernels_to_pulling_for_image(
@@ -217,17 +236,10 @@ class KernelStateEngine:
         :param image_ref: Optional image reference
         :param image_id: Optional image UUID for precise matching
         """
-        log.warning(
-            "Cancelling kernels for failed image on agent:{} image:{} image_id:{}, msg:{}",
-            agent_id,
-            image,
-            image_id,
-            error_msg,
-        )
-
-        await self._repository.cancel_kernels_for_failed_image(
+        cancelled = await self._repository.cancel_kernels_for_failed_image(
             agent_id, image, error_msg, image_ref, image_id=image_id
         )
+        await self._post_transition_hooks.notify(cancelled)
 
     async def reset_kernels_to_pending_for_sessions(
         self,
@@ -247,7 +259,7 @@ class KernelStateEngine:
         if not session_ids:
             return 0
 
-        log.debug("Resetting kernels to PENDING for {} sessions: {}", len(session_ids), reason)
+        log.debug("resetting kernels to pending", session_count=len(session_ids), reason=reason)
 
         return await self._repository.reset_kernels_to_pending_for_sessions(session_ids, reason)
 
@@ -269,6 +281,6 @@ class KernelStateEngine:
         if not session_ids:
             return 0
 
-        log.debug("Updating kernels to CREATING for {} sessions: {}", len(session_ids), reason)
+        log.debug("updating kernels to creating", session_count=len(session_ids), reason=reason)
 
         return await self._repository.update_kernels_to_creating_for_sessions(session_ids, reason)

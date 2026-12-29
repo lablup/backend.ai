@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
@@ -22,7 +22,7 @@ class StorageManagerDependency(ComponentDependency[StorageSessionManager]):
     @override
     async def provide(
         self, setup_input: ManagerUnifiedConfig
-    ) -> AsyncIterator[StorageSessionManager]:
+    ) -> AsyncGenerator[StorageSessionManager]:
         """Initialize and provide a storage session manager.
 
         Args:

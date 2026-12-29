@@ -47,7 +47,7 @@ class TestAgentRpcHealthChecker:
         result = await checker.check_service()
 
         # Verify health() was called
-        mock_health: AsyncMock = mock_agent_client.health  # type: ignore[assignment]
+        mock_health: AsyncMock = mock_agent_client.health  # ty: ignore[invalid-assignment]
         mock_health.assert_called_once()
 
         # Verify result
@@ -88,7 +88,7 @@ class TestAgentRpcHealthChecker:
         """Test health check failure when RPC call raises exception."""
         # Configure mock to raise exception
         mock_health = AsyncMock(side_effect=RuntimeError("RPC connection failed"))
-        mock_agent_client.health = mock_health  # type: ignore[method-assign]
+        mock_agent_client.health = mock_health
 
         checker = AgentRpcHealthChecker(
             agent_client=mock_agent_client,
@@ -122,7 +122,7 @@ class TestAgentRpcHealthChecker:
         result3 = await checker.check_service()
 
         # health() should have been called 3 times
-        mock_health: AsyncMock = mock_agent_client.health  # type: ignore[assignment]
+        mock_health: AsyncMock = mock_agent_client.health  # ty: ignore[invalid-assignment]
         assert mock_health.call_count == 3
 
         # All results should be healthy
@@ -135,7 +135,7 @@ class TestAgentRpcHealthChecker:
         """Test health check failure when RPC call times out."""
         # Configure mock to simulate timeout
         mock_health = AsyncMock(side_effect=TimeoutError())
-        mock_agent_client.health = mock_health  # type: ignore[method-assign]
+        mock_agent_client.health = mock_health
 
         checker = AgentRpcHealthChecker(
             agent_client=mock_agent_client,

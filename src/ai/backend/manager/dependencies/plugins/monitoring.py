@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, override
 
 from ai.backend.common.dependencies import NonMonitorableDependencyProvider, ResourceT
 from ai.backend.common.etcd import AsyncEtcd
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.plugin.monitor import ManagerErrorPluginContext, ManagerStatsPluginContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass
@@ -46,14 +46,14 @@ class ErrorMonitorDependency(MonitoringDependency[ManagerErrorPluginContext]):
     @override
     async def provide(
         self, setup_input: MonitoringInput
-    ) -> AsyncIterator[ManagerErrorPluginContext]:
+    ) -> AsyncGenerator[ManagerErrorPluginContext]:
         ctx = ManagerErrorPluginContext(setup_input.etcd, setup_input.local_config)
         await ctx.init(
             allowlist=setup_input.allowed_plugins,
         )
         log.info(
-            "ManagerErrorPluginContext initialized with plugins: {}",
-            list(ctx.plugins.keys()),
+            "error monitor plugins initialized",
+            plugin_names=", ".join(ctx.plugins.keys()),
         )
         try:
             yield ctx
@@ -76,14 +76,14 @@ class StatsMonitorDependency(MonitoringDependency[ManagerStatsPluginContext]):
     @override
     async def provide(
         self, setup_input: MonitoringInput
-    ) -> AsyncIterator[ManagerStatsPluginContext]:
+    ) -> AsyncGenerator[ManagerStatsPluginContext]:
         ctx = ManagerStatsPluginContext(setup_input.etcd, setup_input.local_config)
         await ctx.init(
             allowlist=setup_input.allowed_plugins,
         )
         log.info(
-            "ManagerStatsPluginContext initialized with plugins: {}",
-            list(ctx.plugins.keys()),
+            "stats monitor plugins initialized",
+            plugin_names=", ".join(ctx.plugins.keys()),
         )
         try:
             yield ctx

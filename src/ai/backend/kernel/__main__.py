@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import lang_map
 from .compat import asyncio_run_forever
+from .utils import ignore_job_control_stop_signals
 
 
 def setproctitle(title: str) -> None:
@@ -30,6 +31,10 @@ def setproctitle(title: str) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--debug", action="store_true", default=False)
+    parser.add_argument("--session-id", type=str, required=True)
+    parser.add_argument(
+        "--cluster-role", dest="cluster_roles", type=str, action="append", required=True
+    )
     parser.add_argument("lang", type=str, choices=lang_map.keys())
     parser.add_argument("runtime_path", type=Path, nargs="?", default=None)
     if os.environ.get("BACKEND_REEXECED") == "1":
@@ -42,6 +47,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main(args: argparse.Namespace) -> None:
+    ignore_job_control_stop_signals()
     cls_name = lang_map[args.lang]
     imp_path, cls_name = cls_name.rsplit(".", 1)
     mod = importlib.import_module(imp_path)

@@ -20,12 +20,14 @@ from ai.backend.manager.api.gql.decorators import (
     gql_mutation,
     gql_root_field,
 )
-from ai.backend.manager.api.gql.login_session.types import (
-    LoginSessionFilterGQL,
-    LoginSessionOrderByGQL,
+from ai.backend.manager.api.gql.login_session.types.filter import LoginSessionFilterGQL
+from ai.backend.manager.api.gql.login_session.types.node import (
     LoginSessionV2ConnectionGQL,
     LoginSessionV2EdgeGQL,
     LoginSessionV2GQL,
+)
+from ai.backend.manager.api.gql.login_session.types.order import LoginSessionOrderByGQL
+from ai.backend.manager.api.gql.login_session.types.payloads import (
     RevokeLoginSessionPayloadGQL,
     UnblockUserPayloadGQL,
 )
@@ -38,7 +40,7 @@ from ai.backend.manager.api.gql.utils import check_admin_only
         added_version="26.4.2",
         description="Query login sessions with pagination and filtering. (admin only)",
     )
-)  # type: ignore[misc]
+)
 async def admin_login_sessions_v2(
     info: Info[StrawberryGQLContext],
     filter: LoginSessionFilterGQL | None = None,
@@ -82,7 +84,7 @@ async def admin_login_sessions_v2(
         added_version="26.4.2",
         description="Query login sessions of the current user with pagination and filtering.",
     )
-)  # type: ignore[misc]
+)
 async def my_login_sessions_v2(
     info: Info[StrawberryGQLContext],
     filter: LoginSessionFilterGQL | None = None,

@@ -9,7 +9,6 @@
 # For cgroup v2, see
 # https://docs.kernel.org/admin-guide/cgroup-v2.html
 
-import asyncio
 import enum
 import logging
 import re
@@ -21,8 +20,9 @@ from typing import Final, Literal, override
 import aiohttp
 from aiohttp import web
 
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
+from .asyncio import run_in_executor_with_context
 from .docker import get_docker_connector
 from .exception import (
     BackendAIError,
@@ -33,7 +33,7 @@ from .exception import (
 )
 from .types import PID, ContainerId
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Leaf cgroups that container runtimes may interpose between the container scope and
 # its processes. They carry no container identity of their own.
@@ -44,7 +44,7 @@ _CONTAINER_ID_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 
 class CgroupController(enum.StrEnum):
-    """A cgroup resource controller, as named in /proc/cgroups and /proc/mounts."""
+    """A cgroup resource controller, as named in /proc/<pid>/cgroup and /proc/mounts."""
 
     CPUACCT = "cpuacct"
     CPUSET = "cpuset"
@@ -84,7 +84,7 @@ async def get_docker_cgroup_version() -> CgroupVersion:
 
 def get_cgroup_mount_point(version: str, controller: CgroupController) -> Path:
     for line in Path("/proc/mounts").read_text().splitlines():
-        device, mount_point, fstype, options, _ = line.split(" ", 4)
+        _device, mount_point, fstype, options, _ = line.split(" ", 4)
         match version:
             case "1":
                 if fstype == "cgroup":
@@ -96,26 +96,22 @@ def get_cgroup_mount_point(version: str, controller: CgroupController) -> Path:
     raise CgroupResolutionFailed("could not find the cgroup mount point")
 
 
-def get_cgroup_controller_id(controller: CgroupController) -> str:
-    # example data
-    # cpu <tab> 1 <tab> ...
-    # cpuacct <tab> 1 <tab> ...
-    for line in Path("/proc/cgroups").read_text().splitlines():
-        name, id, _ = line.split("\t", 2)
-        if name == controller.value:
-            return id
-    raise CgroupResolutionFailed(f"could not find the cgroup controller {controller}")
-
-
 def get_cgroup_of_pid(controller: CgroupController, pid: PID) -> str:
-    # example data
-    # 1:cpu,cpuacct:/<cgroup>
-    controller_id = get_cgroup_controller_id(controller)
+    # cgroup v1: 4:cpu,cpuacct:/<cgroup>
+    # cgroup v2: 0::/<cgroup>
+    # hybrid: v1 and v2 lines together; the line that names the controller takes precedence
+    unified_cgroup: str | None = None
     for line in Path(f"/proc/{pid}/cgroup").read_text().splitlines():
-        id, name, cgroup = line.split(":", 2)
-        if id == controller_id:
+        hierarchy_id, controllers, cgroup = line.split(":", 2)
+        if controller.value in controllers.split(","):
             return cgroup.removeprefix("/")
-    raise CgroupResolutionFailed(f"could not find the cgroup of PID {pid}")
+        if hierarchy_id == "0":
+            unified_cgroup = cgroup.removeprefix("/")
+    # Do not look the controller up in /proc/cgroups: it describes cgroup v1 only, and
+    # Linux 6.12+ omits the controllers built without v1 support from it.
+    if unified_cgroup is None:
+        raise CgroupResolutionFailed(f"could not find the {controller} cgroup of PID {pid}")
+    return unified_cgroup
 
 
 def get_container_id_of_cgroup(cgroup: str) -> str | None:
@@ -166,10 +162,14 @@ async def get_container_cgroup_path(
 
 async def get_container_pids(cid: ContainerId) -> list[int]:
     cgroup_version = await get_docker_cgroup_version()
-    log.debug("Cgroup version: {}, {}", cgroup_version.version, cgroup_version.driver)
+    log.debug(
+        "cgroup version detected",
+        cgroup_version=cgroup_version.version,
+        cgroup_driver=cgroup_version.driver,
+    )
     cgroup_path = await get_container_cgroup_path(
         cgroup_version.version, CgroupController.PIDS, cid
     )
     tasks_path = cgroup_path / ("cgroup.procs" if cgroup_version.version == "2" else "tasks")
-    tasks = await asyncio.get_running_loop().run_in_executor(None, tasks_path.read_text)
+    tasks = await run_in_executor_with_context(None, tasks_path.read_text)
     return [*map(int, tasks.splitlines())]

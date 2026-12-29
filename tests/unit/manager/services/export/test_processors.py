@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy as sa
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.audit_log import AuditLogFieldType
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
@@ -17,7 +17,7 @@ from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.user.types import UserData, UserRole
 from ai.backend.manager.actions.audit_policy import AuditLogPolicy
-from ai.backend.manager.actions.monitors import ActionMonitors
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import (
     Concern,
@@ -109,7 +109,7 @@ def registry(
     policy = AuditLogPolicy([ActionOperationType.SEARCH])
     return ProcessorRegistry(
         ProcessorDependencies(
-            repository=OpsRepository(MagicMock()),
+            repository=MagicMock(),
             monitors=ActionMonitors(
                 scope=[ScopeActionAuditLogMonitor(audit_repository, policy, masking)],
             ),
@@ -143,7 +143,7 @@ class TestReportRead:
     ) -> None:
         report = MagicMock()
         export_repository.get_report.return_value = report
-        with with_user(actor):
+        with with_user_context(actor):
             result = await processors.public_get_report.run(
                 PublicGetReportAction(report_key="sessions")
             )
@@ -168,7 +168,7 @@ class TestScopedExportPermissions:
             },
             owned={},
         )
-        with with_user(actor):
+        with with_user_context(actor):
             await processors.export_my_keypairs_csv.run(
                 ExportMyKeypairsCSVAction(user_uuid=UserID(actor.user_id), query=query)
             )
@@ -188,7 +188,7 @@ class TestScopedExportPermissions:
         export_repository: MagicMock,
         audit_repository: MagicMock,
     ) -> None:
-        with with_user(actor), pytest.raises(NotEnoughPermission):
+        with with_user_context(actor), pytest.raises(NotEnoughPermission):
             await processors.export_my_keypairs_csv.run(
                 ExportMyKeypairsCSVAction(user_uuid=UserID(actor.user_id), query=query)
             )

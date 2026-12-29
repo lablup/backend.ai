@@ -31,6 +31,7 @@ from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_field,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.vfolder_v2.types.enum import (
@@ -80,8 +81,8 @@ class VFolderMetadataInfoGQL:
         added_version="26.4.2",
         description=(
             "Access control information for a virtual folder. "
-            "Includes the mount permission level (read-only, read-write, read-write-delete) "
-            "and ownership type (user or project)."
+            "Includes the folder's default mount permission level "
+            "(read-only, read-write, read-write-delete) and ownership type (user or project)."
         ),
     ),
     model=VFolderAccessControlInfoDTO,
@@ -91,7 +92,12 @@ class VFolderAccessControlInfoGQL:
     """Access control and ownership type information."""
 
     permission: VFolderMountPermissionGQL = gql_field(
-        description="Mount permission level: READ_ONLY (ro), READ_WRITE (rw), or RW_DELETE (wd)."
+        description=(
+            "The folder's default mount permission level: READ_ONLY (ro), READ_WRITE (rw), "
+            "or RW_DELETE (wd). Applies to a shared user without their own "
+            "`vfolderMountPolicies` entry. The level the current user mounts at is "
+            "`VFolder.mountPermission`."
+        )
     )
     ownership_type: VFolderOwnershipTypeGQL = gql_field(
         description="Ownership type: USER (personal folder) or GROUP (project-shared folder)."
@@ -170,7 +176,9 @@ class VFolderOwnershipInfoGQL:
         description="Email of the user who originally created this virtual folder.",
     )
 
-    @gql_field(description="The user who owns this virtual folder. Null for project-owned folders.")  # type: ignore[misc]
+    @gql_resolver(
+        description="The user who owns this virtual folder. Null for project-owned folders."
+    )
     async def user(
         self,
         info: Info[StrawberryGQLContext],
@@ -185,9 +193,9 @@ class VFolderOwnershipInfoGQL:
             return None
         return await info.context.data_loaders.user_loader.load(UserID(self.user_id))
 
-    @gql_field(
+    @gql_resolver(
         description="The project that owns this virtual folder. Null for user-owned folders."
-    )  # type: ignore[misc]
+    )
     async def project(
         self,
         info: Info[StrawberryGQLContext],
@@ -202,7 +210,7 @@ class VFolderOwnershipInfoGQL:
             return None
         return await info.context.data_loaders.project_loader.load(ProjectID(self.project_id))
 
-    @gql_field(description="The user who originally created this virtual folder.")  # type: ignore[misc]
+    @gql_resolver(description="The user who originally created this virtual folder.")
     async def creator(
         self,
         info: Info[StrawberryGQLContext],

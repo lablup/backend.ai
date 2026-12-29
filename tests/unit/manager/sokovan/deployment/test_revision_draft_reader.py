@@ -166,12 +166,12 @@ async def _merge_chain(
     )
     reader = RevisionDraftReader(deployment_repository=_repository(variant, yaml_payload))
     request = ModelDefinitionDraft.model_validate(request_payload) if request_payload else None
-    drafts = await reader.read_for_deployment_revision(
+    chain = await reader.read_for_deployment_revision(
         runtime_variant_id=variant.id,
         request_draft=RevisionDraft(mounts=_mounts(), model_definition=request),
         preset_id=None,
     )
-    return _merge_all(*drafts)
+    return _merge_all(*chain.drafts)
 
 
 class TestMergeChainModelDefinition:

@@ -1,11 +1,18 @@
+from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.manager.actions.registry.group import ProcessorGroup
 from ai.backend.manager.actions.v2.bulk.partial_processor import PartialBulkActionProcessor
 from ai.backend.manager.actions.v2.global_scope.processor import (
     AnonymousGlobalActionProcessor,
     GlobalActionProcessor,
 )
+from ai.backend.manager.actions.v2.lookup.processor import LookupActionProcessor
 from ai.backend.manager.actions.v2.membership.processor import MembershipActionProcessor
-from ai.backend.manager.actions.v2.ops.result import BatchOpsResult
+from ai.backend.manager.actions.v2.ops.result import (
+    BatchOpsResult,
+    LookupOpsResult,
+    ScopedBatchOpsResult,
+)
+from ai.backend.manager.actions.v2.scope.processor import ScopeActionProcessor
 from ai.backend.manager.data.container_registry.types import ContainerRegistryData
 from ai.backend.manager.services.container_registry.actions.bulk_get import (
     BulkGetContainerRegistriesAction,
@@ -46,6 +53,12 @@ from ai.backend.manager.services.container_registry.actions.load_container_regis
     LoadContainerRegistriesAction,
     LoadContainerRegistriesActionResult,
 )
+from ai.backend.manager.services.container_registry.actions.lookup import (
+    LookupContainerRegistryAction,
+)
+from ai.backend.manager.services.container_registry.actions.partial_bulk_purge_container_registries import (
+    PartialBulkPurgeContainerRegistriesAction,
+)
 from ai.backend.manager.services.container_registry.actions.read_registry_quota import (
     ReadRegistryQuotaAction,
     ReadRegistryQuotaActionResult,
@@ -53,6 +66,9 @@ from ai.backend.manager.services.container_registry.actions.read_registry_quota 
 from ai.backend.manager.services.container_registry.actions.rescan_images import (
     RescanImagesAction,
     RescanImagesActionResult,
+)
+from ai.backend.manager.services.container_registry.actions.scoped_search_container_registries import (
+    ScopedSearchContainerRegistriesAction,
 )
 from ai.backend.manager.services.container_registry.actions.search_container_registries import (
     SearchContainerRegistriesAction,
@@ -73,6 +89,10 @@ from ai.backend.manager.services.container_registry.service import ContainerRegi
 
 
 class ContainerRegistryProcessors:
+    lookup_by_name_and_registry_project: LookupActionProcessor[
+        LookupContainerRegistryAction, LookupOpsResult[ContainerRegistryID]
+    ]
+
     rescan_images: GlobalActionProcessor[RescanImagesAction, RescanImagesActionResult]
     clear_images: GlobalActionProcessor[ClearImagesAction, ClearImagesActionResult]
     load_container_registries: GlobalActionProcessor[
@@ -96,8 +116,14 @@ class ContainerRegistryProcessors:
     delete_container_registry: GlobalActionProcessor[
         DeleteContainerRegistryAction, DeleteContainerRegistryActionResult
     ]
+    partial_bulk_purge_container_registries: PartialBulkActionProcessor[
+        PartialBulkPurgeContainerRegistriesAction, ContainerRegistryData
+    ]
     search_container_registries: GlobalActionProcessor[
         SearchContainerRegistriesAction, BatchOpsResult[ContainerRegistryData]
+    ]
+    scoped_search_container_registries: ScopeActionProcessor[
+        ScopedSearchContainerRegistriesAction, ScopedBatchOpsResult[ContainerRegistryData]
     ]
     # What the DataLoader reads: checked per registry.
     bulk_get: PartialBulkActionProcessor[BulkGetContainerRegistriesAction, ContainerRegistryData]
@@ -120,6 +146,7 @@ class ContainerRegistryProcessors:
     def __init__(
         self, group: ProcessorGroup[ContainerRegistryData], service: ContainerRegistryService
     ) -> None:
+        self.lookup_by_name_and_registry_project = group.lookup_ops(LookupContainerRegistryAction)
         self.rescan_images = group.global_scope(RescanImagesAction, service.rescan_images)
         self.clear_images = group.global_scope(ClearImagesAction, service.clear_images)
         self.load_container_registries = group.global_scope(
@@ -143,8 +170,14 @@ class ContainerRegistryProcessors:
         self.delete_container_registry = group.global_scope(
             DeleteContainerRegistryAction, service.delete_container_registry
         )
+        self.partial_bulk_purge_container_registries = group.global_partial_bulk_purge_ops(
+            PartialBulkPurgeContainerRegistriesAction
+        )
         self.search_container_registries = group.global_searcher_ops(
             SearchContainerRegistriesAction
+        )
+        self.scoped_search_container_registries = group.scoped_search_ops(
+            ScopedSearchContainerRegistriesAction
         )
         self.bulk_get = group.partial_bulk_get_ops(BulkGetContainerRegistriesAction)
         # Harbor holds no keypair; the service checks its webhook secret instead.

@@ -32,26 +32,28 @@ from ai.backend.common.dto.manager.v2.deployment.response import (
 from ai.backend.common.dto.manager.v2.deployment.response import (
     UpdateRouteTrafficStatusPayload as UpdateRouteTrafficStatusPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.adapter import PaginationSpec
 from ai.backend.manager.api.gql.base import (
     OrderDirection,
+    UUIDFilter,
     to_global_id,
 )
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.pydantic_compat import PydanticNodeMixin
+from ai.backend.manager.api.gql.session_federation import Session
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
-from ai.backend.manager.api.gql_legacy.session import ComputeSessionNode
 from ai.backend.manager.data.deployment.types import (
     RouteHealthStatus as RouteHealthStatusEnum,
 )
@@ -109,7 +111,7 @@ class Route(PydanticNodeMixin[RouteNodeDTO]):
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the route.",
         ),
     )
@@ -127,7 +129,7 @@ class Route(PydanticNodeMixin[RouteNodeDTO]):
     created_at: datetime | None = gql_field(description="The timestamp when the route was created.")
     error_data: JSON | None = gql_field(description="Error data if the route is in a failed state.")
 
-    @gql_field(description="The deployment this route belongs to.")  # type: ignore[misc]
+    @gql_resolver(description="The deployment this route belongs to.")
     async def deployment(
         self, info: Info[StrawberryGQLContext]
     ) -> Annotated[ModelDeployment, strawberry.lazy(".deployment")] | None:
@@ -140,25 +142,23 @@ class Route(PydanticNodeMixin[RouteNodeDTO]):
             raise EndpointNotFound(extra_msg=f"id={deployment_id}")
         return deployment_data
 
-    @gql_field(
+    @gql_resolver(
         description="The session associated with the route. Can be null if the route is still provisioning.",
         deprecation_reason="Use session_v2 instead.",
-    )  # type: ignore[misc]
+    )
     async def session(self, info: Info[StrawberryGQLContext]) -> ID | None:
         """Return session global ID if available."""
         if self.session_id is None:
             return None
-        session_global_id = to_global_id(
-            ComputeSessionNode, UUID(str(self.session_id)), is_target_graphene_object=True
-        )
+        session_global_id = to_global_id(Session, UUID(str(self.session_id)))
         return ID(session_global_id)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The compute session associated with this route.",
         )
-    )  # type: ignore[misc]
+    )
     async def session_v2(
         self, info: Info[StrawberryGQLContext]
     ) -> (
@@ -175,7 +175,7 @@ class Route(PydanticNodeMixin[RouteNodeDTO]):
             SessionID(UUID(str(self.session_id)))
         )
 
-    @gql_field(description="The revision associated with the route.")  # type: ignore[misc]
+    @gql_resolver(description="The revision associated with the route.")
     async def revision(
         self, info: Info[StrawberryGQLContext]
     ) -> Annotated[ModelRevision, strawberry.lazy(".revision")] | None:
@@ -188,7 +188,7 @@ class Route(PydanticNodeMixin[RouteNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -230,7 +230,7 @@ class RouteOrderField(StrEnum):
 
 
 _ROUTE_STATUS_DEPRECATION = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. A bare list only asks for membership."
+    "Deprecated since 26.9.0. A bare list only asks for membership."
     " Read the same rows through a deployment's `replicas` with `ReplicaFilter`, which"
     " also offers equals / notEquals / notIn."
 )
@@ -255,6 +255,10 @@ class RouteFilter(PydanticInputMixin[RouteFilterDTO]):
         description="Route traffic statuses to match.",
         default=None,
         deprecation_reason=_ROUTE_STATUS_DEPRECATION,
+    )
+    field_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by route ID."),
+        default=None,
     )
 
     AND: list[Self] | None = None

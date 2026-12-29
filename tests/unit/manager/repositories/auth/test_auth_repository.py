@@ -13,49 +13,55 @@ from uuid import UUID
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.exception import UserNotFound
-from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
-from ai.backend.manager.data.auth.types import UserData
+from ai.backend.common.types import AccessKey, ResourceSlot, VFolderHostPermissionMap
+from ai.backend.manager.data.auth.types import AccessKeyOwner, UserData
 from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.data.secret.types import KeyProviderType
-from ai.backend.manager.errors.auth import GroupMembershipNotFoundError
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import DeploymentAutoScalingPolicyRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.errors.auth import AccessKeyNotFound, GroupMembershipNotFoundError
+from ai.backend.manager.errors.user import KeyPairNotFound
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
+    DeploymentAutoScalingPolicyRow,
+)
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import AssocGroupUserRow, ProjectRow
-from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
-from ai.backend.manager.models.rbac_models import PermissionRow, RoleRow, UserRoleRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.lookups import KeypairAccessKeyUserLookup
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow
+from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_permission_preset.row import (
     RolePermissionPresetRow,
 )
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.ssh_keypair.row import SSHKeypairRow
 from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -78,8 +84,6 @@ class UserTestData(UserData):
     """Extended UserData with test-specific fields"""
 
     access_key: str
-    ssh_public_key: str
-    ssh_private_key: str
 
 
 @dataclass
@@ -103,7 +107,7 @@ class TestAuthRepository:
     @pytest.fixture
     async def db_with_cleanup(
         self, global_entity_ids: ExtendedAsyncSAEngine
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             global_entity_ids,
             [
@@ -120,6 +124,7 @@ class TestAuthRepository:
                 RolePermissionPresetRow,
                 UserRow,
                 KeyPairRow,
+                SSHKeypairRow,
                 ProjectRow,
                 AssocGroupUserRow,
                 ContainerRegistryRow,
@@ -160,7 +165,7 @@ class TestAuthRepository:
     @pytest.fixture
     async def default_domain(
         self, db_with_cleanup: ExtendedAsyncSAEngine
-    ) -> AsyncGenerator[DomainTestData, None]:
+    ) -> AsyncGenerator[DomainTestData]:
         """Create default domain"""
         domain_name = f"domain-{uuid.uuid4()}"
         domain_id = DomainID(uuid.uuid4())
@@ -181,7 +186,7 @@ class TestAuthRepository:
     @pytest.fixture
     async def user_resource_policy(
         self, db_with_cleanup: ExtendedAsyncSAEngine
-    ) -> AsyncGenerator[ResourcePolicyTestData, None]:
+    ) -> AsyncGenerator[ResourcePolicyTestData]:
         """Create user resource policy"""
         policy_name = f"test-user-policy-{uuid.uuid4()}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -232,7 +237,7 @@ class TestAuthRepository:
     @pytest.fixture
     async def keypair_resource_policy(
         self, db_with_cleanup: ExtendedAsyncSAEngine
-    ) -> AsyncGenerator[ResourcePolicyTestData, None]:
+    ) -> AsyncGenerator[ResourcePolicyTestData]:
         """Create keypair resource policy"""
         policy_name = f"test-keypair-policy-{uuid.uuid4()}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -254,13 +259,11 @@ class TestAuthRepository:
         default_domain: DomainTestData,
         user_resource_policy: ResourcePolicyTestData,
         keypair_resource_policy: ResourcePolicyTestData,
-    ) -> AsyncGenerator[UserTestData, None]:
+    ) -> AsyncGenerator[UserTestData]:
         """Create a sample user for testing"""
         user_uuid = uuid.uuid4()
         email = f"test-{uuid.uuid4()}@example.com"
         access_key = f"AKIATEST{uuid.uuid4().hex[:10]}"
-        ssh_public_key = f"ssh-rsa AAAAB3NzaC1yc2ETEST{uuid.uuid4().hex[:16]}..."
-        ssh_private_key = f"-----BEGIN RSA PRIVATE KEY-----\nTEST{uuid.uuid4().hex[:32]}\n-----END RSA PRIVATE KEY-----"
 
         async with db_with_cleanup.begin_session() as db_sess:
             # Create test user with hashed password
@@ -284,7 +287,6 @@ class TestAuthRepository:
             db_sess.add(user)
             await db_sess.flush()
 
-            # Create test keypair with SSH keys
             keypair = KeyPairRow(
                 access_key=access_key,
                 secret_key=SecretValue("test_secret_key"),
@@ -292,8 +294,6 @@ class TestAuthRepository:
                 is_active=True,
                 is_default=True,
                 resource_policy=keypair_resource_policy.name,
-                ssh_public_key=ssh_public_key,
-                ssh_private_key=ssh_private_key,
             )
             db_sess.add(keypair)
             await db_sess.flush()
@@ -322,15 +322,13 @@ class TestAuthRepository:
                 resource_policy=user.resource_policy,
                 sudo_session_enabled=user.sudo_session_enabled,
                 access_key=access_key,
-                ssh_public_key=ssh_public_key,
-                ssh_private_key=ssh_private_key,
             )
         yield user_data
 
     @pytest.fixture
     async def project_resource_policy(
         self, db_with_cleanup: ExtendedAsyncSAEngine
-    ) -> AsyncGenerator[ResourcePolicyTestData, None]:
+    ) -> AsyncGenerator[ResourcePolicyTestData]:
         """Create project resource policy"""
         policy_name = f"test-group-policy-{uuid.uuid4()}"
         async with db_with_cleanup.begin_session() as db_sess:
@@ -350,7 +348,7 @@ class TestAuthRepository:
         db_with_cleanup: ExtendedAsyncSAEngine,
         sample_user_data: UserTestData,
         project_resource_policy: ResourcePolicyTestData,
-    ) -> AsyncGenerator[ProjectData, None]:
+    ) -> AsyncGenerator[ProjectData]:
         """Create a sample group with user membership for testing"""
         group_id = uuid.uuid4()
         group_name = f"test-group-{uuid.uuid4()}"
@@ -390,7 +388,6 @@ class TestAuthRepository:
                 dotfiles=group.dotfiles,
                 resource_policy=group.resource_policy,
                 type=group.type,
-                container_registry=ProjectSearchableFields.own.to_data(group).container_registry,
             )
         yield group_data
 
@@ -533,43 +530,6 @@ class TestAuthRepository:
             assert keypair is not None
             assert keypair.is_active is False
 
-    async def test_get_ssh_public_key(
-        self,
-        auth_repository: AuthRepository,
-        sample_user_data: UserTestData,
-    ) -> None:
-        """Test retrieving SSH public key"""
-        result = await auth_repository.get_ssh_public_key(sample_user_data.access_key)
-
-        assert result == sample_user_data.ssh_public_key
-
-    async def test_update_ssh_keypair(
-        self,
-        auth_repository: AuthRepository,
-        sample_user_data: UserTestData,
-        db_with_cleanup: ExtendedAsyncSAEngine,
-    ) -> None:
-        """Test updating SSH keypair"""
-        update_public_key = "ssh-rsa AAAAB3NzaC1yc2EUPDATED..."
-        update_private_key = (
-            "-----BEGIN RSA PRIVATE KEY-----\nUPDATED...\n-----END RSA PRIVATE KEY-----"
-        )
-
-        await auth_repository.update_ssh_keypair(
-            sample_user_data.access_key,
-            update_public_key,
-            update_private_key,
-        )
-
-        # Verify SSH keypair was updated
-        async with db_with_cleanup.begin_session() as db_sess:
-            keypair = await db_sess.scalar(
-                sa.select(KeyPairRow).where(KeyPairRow.access_key == sample_user_data.access_key)
-            )
-            assert keypair is not None
-            assert keypair.ssh_public_key == update_public_key
-            assert keypair.ssh_private_key == update_private_key
-
     async def test_default_keypair(
         self, auth_repository: AuthRepository, sample_user_data: UserTestData
     ) -> None:
@@ -617,3 +577,56 @@ class TestAuthRepository:
         assert row is not None
         assert row.domain_name == default_domain.name
         assert row.domain_id == default_domain.id
+
+    @pytest.fixture
+    async def inactive_keypair_user(
+        self, db_with_cleanup: ExtendedAsyncSAEngine, sample_user_data: UserTestData
+    ) -> UserTestData:
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(KeyPairRow)
+                .where(KeyPairRow.access_key == sample_user_data.access_key)
+                .values(is_active=False)
+            )
+        return sample_user_data
+
+    async def test_keypair_signing_material_of_active_keypair(
+        self, auth_repository: AuthRepository, sample_user_data: UserTestData
+    ) -> None:
+        result = await auth_repository.get_keypair_signing_material(sample_user_data.access_key)
+
+        assert result.user_id == sample_user_data.uuid
+        assert result.secret_key == "test_secret_key"
+
+    async def test_keypair_signing_material_of_inactive_keypair_is_refused(
+        self, auth_repository: AuthRepository, inactive_keypair_user: UserTestData
+    ) -> None:
+        with pytest.raises(KeyPairNotFound):
+            await auth_repository.get_keypair_signing_material(inactive_keypair_user.access_key)
+
+    async def test_access_key_user_lookup_skips_inactive_keypair(
+        self, auth_repository: AuthRepository, inactive_keypair_user: UserTestData
+    ) -> None:
+        result = await auth_repository.lookup(
+            KeypairAccessKeyUserLookup(AccessKey(inactive_keypair_user.access_key))
+        )
+
+        assert result is None
+
+    async def test_access_key_owner_is_the_user_of_the_keypair(
+        self, auth_repository: AuthRepository, sample_user_data: UserTestData
+    ) -> None:
+        result = await auth_repository.get_access_key_owner(sample_user_data.access_key)
+
+        assert result == AccessKeyOwner(
+            user_id=UserID(sample_user_data.uuid),
+            domain_name=sample_user_data.domain_name,
+            role=UserRole.USER,
+        )
+
+    async def test_an_unknown_access_key_has_no_owner(
+        self, auth_repository: AuthRepository
+    ) -> None:
+        with pytest.raises(AccessKeyNotFound):
+            await auth_repository.get_access_key_owner("AKIAUNKNOWN0000000000")

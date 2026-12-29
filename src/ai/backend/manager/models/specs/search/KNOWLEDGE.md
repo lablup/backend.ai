@@ -29,9 +29,11 @@ generated:
 status: stable
 ---
 
-# Search field declarations — Knowledge
+# Search field declarations: Knowledge
 
 > The rules are in `AGENTS.md` in the same directory.
+
+Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 
 This package replaces the condition functions and order methods written by hand per entity, one per field and operation, with one declaration per field. Filters, orders and permissions (field caps) all read the same list of fields.
 
@@ -39,13 +41,13 @@ This package replaces the condition functions and order methods written by hand 
 
 - With functions, a "field" existed only in a naming convention, so a missing operation or order went unnoticed.
 - A declaration carries a filter slot and an order slot together, so whether a field can be filtered or ordered shows in the declaration.
-- mypy checks orders through `match` + `assert_never`; a sweep test checks that filter DTOs and declarations pair up.
+- ty checks orders through `match` + `assert_never`; a sweep test checks that filter DTOs and declarations match.
 
 ## Building data from a row through the declaration makes omissions a type error
 
 - Comparing declarations to data in a test misses an omission when the test, or the registration it relies on, is missing.
-- `RowDataConverter.to_data` calls the data constructor directly and reads every value through the declaration's `read(row)`. Adding a data field without a declaration then fails mypy.
-- `read` returns the column's value type, so mypy also checks that the declaration and the data field agree on type.
+- `RowDataConverter.to_data` calls the data constructor directly and reads every value through the declaration's `read(row)`. Adding a data field without a declaration then fails ty.
+- `read` returns the column's value type, so ty also checks that the declaration and the data field agree on type.
 - Reading `row.x` directly instead of through the declaration cannot be stopped by types; review stops it.
 
 ## Why the reasons for an empty slot are split into three axes
@@ -76,7 +78,7 @@ This package replaces the condition functions and order methods written by hand 
 ## Cost is settled by column kind and index
 
 - A partial match on a large text column reaches no index and becomes a full scan; one search reads the whole table. A short string is not held to the same bar, since even scanned in full the per-row comparison is cheap.
-- The single boundary at 1024 comes from counting the schema. Declared lengths cluster at 16, 20, 32, 64, 128, 255, 256, 500, 512 and 1024, and the next one up is `16 * 1024`. Everything at 1024 or below is a single-line value — a name, a path, a URL, a description — and is what users actually search by partial match. Anything larger is `sa.Text` or a script.
+- The single boundary at 1024 comes from counting the schema. Declared lengths cluster at 16, 20, 32, 64, 128, 255, 256, 500, 512 and 1024, and the next one up is `16 * 1024`. Everything at 1024 or below is a single-line value (a name, a path, a URL, a description) and is what users actually search by partial match. Anything larger is `sa.Text` or a script.
 - A boundary at 256 would close partial matching on `endpoints.name` and `model_cards.name`, both 512. A rule that closes name search removes a feature rather than saving cost.
 - Two bands would leave 257 through 1023 with no rule, and columns do sit there (`endpoints.name`, `model_cards.name` and `groups.description` are all 512), so the boundary has to be single.
 - A to-many aggregate runs its subquery again for every outer row. `ToManyCorrelation` having no `order` is not an inability to express it but the decision not to open aggregates. A to-one is one row per outer row, so it stays open.
@@ -91,7 +93,7 @@ This package replaces the condition functions and order methods written by hand 
 | common DTOs | Fields only. Generic bases such as `EnumFilter[E]` and `ToManyFilter[F]` carry no logic either |
 
 - The branches live in the adapter so that models do not import API DTOs.
-- They used to exist three times — in the DTO, the adapter and the GQL type — and now exist once, in the adapter.
+- They used to exist three times (in the DTO, the adapter and the GQL type) and now exist once, in the adapter.
 
 ## Operations reject None
 
@@ -105,9 +107,10 @@ This package replaces the condition functions and order methods written by hand 
 |---|---|---|
 | own | The entity's own columns | The entity's field cap |
 | nested | Rows in another table that the entity owns | The entity's field cap (path `labels.key`) |
-| linked | Connections to other entities | Scopes, the other entity's permission |
+| linked | Connections whose foreign key sits on the other entity, computed relations | Scopes, the other entity's permission |
 
 - The split follows ownership, not tables. Labels live in another table but are the vfolder's data.
+- A foreign key on the searched row is an own filter, one on an owned row a nested filter. Only one on the other entity's side is linked.
 - One entry point means the sweep test and the permission check start from one place. The classes behind it are never referenced by name, so they are private.
 
 ## Fields of other tables are nested, not flattened
@@ -147,9 +150,9 @@ The reason the filters are open differs from the reason the orders are not.
 
 | Exposed value | Implementation | Exposed in |
 |---|---|---|
-| `UserV2OrderField.PROJECT_NAME` | `UserOrders.by_project_name` — `MIN(projects.name)` scalar subquery | 26.2.0 |
-| `ProjectV2OrderField.USER_USERNAME` | `ProjectOrders.by_user_username` — `MIN(users.username)` | 26.2.0 |
-| `ProjectV2OrderField.USER_EMAIL` | `ProjectOrders.by_user_email` — `MIN(users.email)` | 26.2.0 |
+| `UserV2OrderField.PROJECT_NAME` | `UserOrders.by_project_name`: `MIN(projects.name)` scalar subquery | 26.2.0 |
+| `ProjectV2OrderField.USER_USERNAME` | `ProjectOrders.by_user_username`: `MIN(users.username)` | 26.2.0 |
+| `ProjectV2OrderField.USER_EMAIL` | `ProjectOrders.by_user_email`: `MIN(users.email)` | 26.2.0 |
 
 - All three fold M:N children with `MIN` to order by them. That is the shape being banned.
 - The rule is not loosened to fit them. What already shipped is a migration target, not a counterexample to the rule.
@@ -162,7 +165,7 @@ This is about child rows an entity owns. Filters reaching into another entity ar
 
 | Service | Opens for a to-many order | Predicate order |
 |---|---|---|
-| Hasura | Aggregates only — "array relationships only supporting aggregates for sorting" | None |
+| Hasura | Aggregates only: "array relationships only supporting aggregates for sorting" | None |
 | Prisma | `_count` alone | None |
 | Hasura ndc-spec | `OrderByTarget: aggregate`, split out behind the `relationships.order_by_aggregate` capability | None |
 | OData | `$orderby` takes a field path or a sortable function. The `any` / `all` lambdas are for `$filter` | None |
@@ -192,10 +195,11 @@ This is about child rows an entity owns. Filters reaching into another entity ar
 - govern means "the scope's roles reach everything the target owns", so a project role governing a session would reach the vfolders it mounts.
 - own + cap (a share) does not spread for per-entity permission, but a scoped search's reach ignores caps, so the listing would leak.
 - So a usage only narrows and grants nothing. Its source of truth stays one foreign key column.
-- Which table the column sits on does not decide whether it is a usage. `roles.role_preset_id` sits on the searched row and is one.
+- A foreign key on the searched row or an owned row is not declared as a usage. `roles.role_preset_id` is a field of the role, filtered under the role's field cap.
+- A relation with a lifecycle condition (the image a deployment's current revision uses) cannot be a nested filter and stays a usage.
 - An id inside a JSON value (`extra_mounts`, `vfolder_mounts`) is not a foreign key and is not a usage. It becomes one after it is normalized into rows with a foreign key.
 
-## A condition naming an entity the caller cannot read refuses the search
+## A condition naming an entity the caller cannot read rejects the search
 
 | Input | Check | Effect on the result |
 |---|---|---|
@@ -204,12 +208,12 @@ This is about child rows an entity owns. Filters reaching into another entity ar
 | filter | None | Narrows |
 
 - Results only come from rows the scopes allow, so a row reached through a usage is still left out when the caller cannot read it.
-- Search APIs with a permission model (GitHub search `repo:`, GCP Cloud Asset scopes) refuse a condition target the caller cannot read and limit results to what the caller can read. This follows them.
+- Search APIs with a permission model (GitHub search `repo:`, GCP Cloud Asset scopes) reject a condition target the caller cannot read and limit results to what the caller can read. This follows them.
 - The named entity's permission is checked before the query, so SQL carries only the usage condition.
 - used_by exists only on searches and means nothing to other scope actions such as create, so it started as a separate validator. BA-8024 merged it into the scope validator, which now reads both in one database round trip.
 - A global search does not check the named entities: the SUPERADMIN gate answers for the unscoped read.
 - The two directions sit in one bundle because the check and the narrowing are the same. Either way the named entity's READ is checked and the result is narrowed with AND. What the direction settles is which column the condition lands on.
-- A plain column filter does not replace this. It checks no permission on the named entity, so whether a result comes back tells the caller that a row they cannot read exists.
+- When the foreign key sits on the other entity, a column filter does not replace this. The connection is the other entity's data, so the searched entity's field cap cannot block it, and whether a result comes back tells the caller that a row they cannot read exists.
 - "Who uses my resource" is answered by `uses`: the using side is searched, narrowed by the used entity's id.
 - The direction is named because the searched side's name alone does not say which side uses
   which. A condition joining a session and an agent, sent as `used_by` alone, does not say
@@ -272,7 +276,7 @@ The tables below state, for each entity package under `models/`, which scopes it
 | Kind | Applies to | Written by | Row condition |
 |---|---|---|---|
 | Whole type | An entity whose whole type is public | `CreatedInPublic` | None |
-| Per row | An entity switched per row — container registry, image, resource preset | The creator's `created_in`, and the switching action | A column (`container_registries.is_global`, `resource_presets.scaling_group_name`) |
+| Per row | An entity switched per row: container registry, image, resource preset | The creator's `created_in`, and the switching action | A column (`container_registries.is_global`, `resource_presets.scaling_group_name`) |
 
 - Public owns and governs the row either way. What differs is whether a row condition applies.
 - The row condition's source is the column. Recovery and query conditions read it (BEP-1077 5.8).
@@ -314,14 +318,14 @@ The tables below state, for each entity package under `models/`, which scopes it
 | `entity_share` | The entity the offer is attached to | The receiving user or project | n/a | `RecipientUserEntityShareTarget`, `RecipientProjectEntityShareTarget`, `OwningEntityShareTarget` | None |
 | `rbac_models/role` | The scope the role is placed in | Users holding the role | n/a | `ScopedRoleTarget`, `HeldRoleTarget` | None |
 | `network` | project | None | n/a | None | No search. `ProjectNetworkTarget`, `DomainNetworkTarget` |
-| `session_group` | project, user | None | n/a | None | No search. `ProjectSessionGroupTarget`, `UserSessionGroupTarget`, `DomainSessionGroupTarget` |
+| `session_group` | project, user | None | n/a | `DomainSessionGroupTarget`, `ProjectSessionGroupTarget`, `UserSessionGroupTarget` | None. Every Target leaves out the groups a replica group holds |
 | `session_template` | user, project (optional) | None | n/a | None | No search. `UserSessionTemplateTarget`, `ProjectSessionTemplateTarget`, `DomainSessionTemplateTarget` |
 
 ### Entities owned by global
 
 | Package | READ relations | public | Existing Targets | Missing Targets |
 |---|---|---|---|---|
-| `domain` | Linked resource groups | n/a | `ResourceGroupDomainTarget` | None |
+| `domain` | Linked resource groups, related container registries | n/a | `ResourceGroupDomainTarget`, `ContainerRegistryDomainTarget` | None |
 | `resource_group` | Linked domains, projects and users (through keypairs) | n/a. `is_public` is a hiding filter column, unrelated to membership in public | `DomainResourceGroupTarget`, `ProjectResourceGroupTarget`, `UserResourceGroupTarget` | None |
 | `container_registry` | Linked projects | Membership (per row, `is_global`) | None | `ProjectContainerRegistryTarget`, `PublicContainerRegistryTarget` |
 | `resource_preset` | None | Membership (per row, the rows whose `scaling_group_name` is NULL) | None | `PublicResourcePresetTarget`, and a `ResourceGroupResourcePresetTarget` taking the bound rows (planned) |
@@ -424,7 +428,6 @@ Nothing is left. `resource_group.get_wsproxy_version` became a scope action taki
 | `resource_group` | `lookup`, `bulk_lookup` | A name in `scaling_groups` to its id | Not moved | Same |
 | `session` | `lookup` | A (user, name, non-terminal status) in `sessions` to its id | Not moved | Same. The handler decides the user |
 | `etcd_config` | `get_resource_slots`, `get_resource_metadata`, `get_vfolder_types` | etcd settings, device metadata in valkey | Not moved | Not an entity |
-| `manager_admin` | `get_announcement` | The announcement in etcd | Not moved | Not an entity |
 | `metric` | `metadata_public_search` | Container metric names in Prometheus | Not moved | Not an entity |
 | `export` | `public_get_report` | Report definitions registered in code. The export query is authorized separately | Not moved | Not an entity |
 | `permission_contoller` | `public_get_scope_types`, `public_get_entity_types`, `public_get_permission_matrix` | Code constants and the list of wired actions | Not moved | Not an entity |

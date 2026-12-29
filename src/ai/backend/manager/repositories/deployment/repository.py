@@ -16,6 +16,7 @@ from ai.backend.common.clients.valkey_client.valkey_schedule.client import Valke
 from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
 from ai.backend.common.config import ModelHealthCheck
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
+from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_preset import DeploymentPresetID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
@@ -26,6 +27,7 @@ from ai.backend.common.data.entity.runtime_variant import RuntimeVariantID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
+from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.exception import BackendAIError, InvalidAPIParameters
 from ai.backend.common.metrics.metric import DomainType, LayerType
@@ -33,6 +35,7 @@ from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPoli
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
 from ai.backend.common.types import (
+    AgentId,
     AutoScalingMetricSource,
     KernelId,
     MountPermission,
@@ -41,7 +44,7 @@ from ai.backend.common.types import (
     VFolderMountPolicy,
     VFolderUsageMode,
 )
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
 from ai.backend.manager.clients.valkey_client.statistics import (
     EndpointStatistics,
@@ -49,6 +52,7 @@ from ai.backend.manager.clients.valkey_client.statistics import (
 )
 from ai.backend.manager.data.deployment.creator import DeploymentPolicyConfig
 from ai.backend.manager.data.deployment.scale import (
+    AutoScalingAction,
     AutoScalingRule,
     AutoScalingRuleCreator,
     ModelDeploymentAutoScalingRuleCreator,
@@ -58,9 +62,11 @@ from ai.backend.manager.data.deployment.scale_modifier import (
     ModelDeploymentAutoScalingRuleModifier,
 )
 from ai.backend.manager.data.deployment.types import (
+    AccessTokenRevocationTarget,
     AccessTokenSearchResult,
     DeploymentConfig,
     DeploymentHandlerCategory,
+    DeploymentHandlerOptions,
     DeploymentInfo,
     DeploymentInfoSearchResult,
     DeploymentInfoWithAutoScalingRules,
@@ -73,9 +79,11 @@ from ai.backend.manager.data.deployment.types import (
     LegacyRevisionCreateReadBundle,
     ModelDeploymentAccessTokenData,
     ModelDeploymentAutoScalingRuleData,
+    ModelDeploymentData,
     ModelRevisionData,
     ResourceGroupCleanupConfig,
     RevisionSearchResult,
+    RouteData,
     RouteHandlerCategory,
     RouteInfo,
     RouteSearchResult,
@@ -85,7 +93,15 @@ from ai.backend.manager.data.image.types import ImageIdentifier
 from ai.backend.manager.data.model_serving.types import AppProxyRouteEntry, RoutingData
 from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
 from ai.backend.manager.data.session.creation import DeploymentContext
+from ai.backend.manager.data.session.options import AgentSelectionPolicy
 from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.data.vfolder.types import (
+    VFolderMountAvailability,
+    VFolderOperationStatus,
+    VFolderOwnershipType,
+    VFolderStatusSet,
+    vfolder_status_map,
+)
 from ai.backend.manager.errors.service import EndpointNotFound
 from ai.backend.manager.errors.storage import VFolderNotFound, VFolderPermissionError
 from ai.backend.manager.models.deployment_policy.purgers import DeploymentPolicyPurger
@@ -93,6 +109,7 @@ from ai.backend.manager.models.deployment_policy.upserters import DeploymentPoli
 from ai.backend.manager.models.deployment_revision.creators import DeploymentRevisionCreator
 from ai.backend.manager.models.deployment_revision.searchers import ModelRevisionSearcher
 from ai.backend.manager.models.endpoint.creators import DeploymentCreator, EndpointTokenCreator
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.endpoint.searchers import (
     DeploymentAccessTokenSearcher,
     DeploymentIDSearcher,
@@ -103,16 +120,22 @@ from ai.backend.manager.models.endpoint.updaters import (
     EndpointLifecycleBatchUpdater,
 )
 from ai.backend.manager.models.resource_slot.searchers import RevisionResourceSlotSearcher
-from ai.backend.manager.models.routing import RoutingRow
 from ai.backend.manager.models.routing.creators import ReplicaCreator
+from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.searchers import RouteDataSearcher, RouteInfoSearcher
 from ai.backend.manager.models.routing.updaters import ReplicaBatchUpdater, ReplicaUpdater
 from ai.backend.manager.models.specs.creator import FieldToCreate
+from ai.backend.manager.models.specs.pagination import NoPagination
+from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher, SearcherResult
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderOwnershipType
-from ai.backend.manager.repositories.deployment.types import (
+from ai.backend.manager.models.vfolder.searchable_fields import VFolderSearchableFields
+from ai.backend.manager.models.vfolder.searchers import VFolderSearcher
+from ai.backend.manager.repositories.deployment.db_source.db_source import DeploymentDBSource
+from ai.backend.manager.repositories.deployment.storage_source.storage_source import (
+    DeploymentStorageSource,
+)
+from ai.backend.manager.repositories.deployment.types.endpoint import (
     DeploymentHistoryToCreate,
-    RouteData,
     RouteHistoryToCreate,
     RouteServiceDiscoveryInfo,
     RouteSessionInfo,
@@ -124,10 +147,7 @@ from ai.backend.manager.repositories.rbac.permission_check_repository import (
 )
 from ai.backend.manager.repositories.vfolder.mount_policy import resolve_mount_policy
 
-from .db_source import DeploymentDBSource
-from .storage_source import DeploymentStorageSource
-
-log = BraceStyleAdapter(logging.getLogger(__name__))
+log = StructuredLogger(logging.getLogger(__name__))
 
 _DEPLOYMENT_CONFIG_FILENAME = "deployment-config.yaml"
 _LEGACY_SERVICE_DEFINITION_FILENAME = "service-definition.toml"
@@ -366,7 +386,7 @@ class DeploymentRepository:
         self,
         endpoint_id: DeploymentID,
     ) -> DeploymentInfo:
-        """Get endpoint information (modern, light: revision *ids* only).
+        """Get endpoint information with its revisions and policy.
 
         Raises:
             EndpointNotFound: If the endpoint does not exist
@@ -378,8 +398,7 @@ class DeploymentRepository:
         self,
         endpoint_id: DeploymentID,
     ) -> DeploymentInfo:
-        """Get endpoint information (legacy, full: includes the current/deploying
-        revision data). DO NOT USE in new code — for the REST v1 surface only.
+        """Get endpoint information with its revisions and policy, for the REST v1 surface.
 
         Raises:
             EndpointNotFound: If the endpoint does not exist
@@ -400,18 +419,43 @@ class DeploymentRepository:
     async def replace_deployment_options(
         self,
         deployment_id: DeploymentID,
-        options: DeploymentOptions,
+        handler_options: DeploymentHandlerOptions,
+        agent_selection_policy: AgentSelectionPolicy | None,
     ) -> DeploymentOptions:
         """Fully replace a deployment's ``options`` surface.
 
-        Returns the persisted :class:`DeploymentOptions` value in a
-        single ``UPDATE ... RETURNING`` round-trip. Callers that need
-        the full deployment node should re-read separately.
+        ``agent_selection_policy`` replaces the policy; ``None`` keeps the stored one.
+
+        Returns the persisted :class:`DeploymentOptions` value. Callers that
+        need the full deployment node should re-read separately.
 
         Raises:
             EndpointNotFound: If the deployment does not exist.
         """
-        return await self._db_source.replace_deployment_options(deployment_id, options)
+        return await self._db_source.replace_deployment_options(
+            deployment_id, handler_options, agent_selection_policy
+        )
+
+    @deployment_repository_resilience.apply()
+    async def set_designated_agents(
+        self,
+        deployment_id: DeploymentID,
+        agent_uuids: set[AgentUUID],
+    ) -> None:
+        """Make ``agent_uuids`` the agents the deployment designates.
+
+        Raises:
+            EndpointNotFound: If the deployment does not exist.
+        """
+        await self._db_source.set_designated_agents(deployment_id, agent_uuids)
+
+    @deployment_repository_resilience.apply()
+    async def fetch_designated_agent_ids_by_deployment_ids(
+        self,
+        deployment_ids: set[DeploymentID],
+    ) -> Mapping[DeploymentID, list[AgentId]]:
+        """Fetch the agent ids each deployment designates; one with none maps to ``[]``."""
+        return await self._db_source.fetch_designated_agent_ids_by_deployment_ids(deployment_ids)
 
     @deployment_repository_resilience.apply()
     async def delete_endpoint(
@@ -628,11 +672,10 @@ class DeploymentRepository:
                 )
             except Exception:
                 log.warning(
-                    "Failed to resolve image from deployment-config image ref "
-                    "{} / {} in vfolder {}; skipping the image layer.",
-                    raw.image,
-                    raw.architecture,
-                    vfolder_id,
+                    "deployment config image not resolved, image layer skipped",
+                    image_name=raw.image,
+                    architecture=raw.architecture,
+                    vfolder_id=vfolder_id,
                     exc_info=True,
                 )
 
@@ -1004,11 +1047,11 @@ class DeploymentRepository:
                             metric_aggregated_value += Decimal(str(metric_value.get("pct", 0)))
 
                 if metric_found_kernel_count == 0:
-                    log.warning(
-                        "AUTOSCALE(e:{}, rule:{}): skipping - metric {} not found",
-                        deployment.id,
-                        rule.id,
-                        rule.condition.metric_name,
+                    log.trace(
+                        "autoscaling metric not found, rule skipped",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        metric_name=rule.condition.metric_name,
                     )
                     continue
 
@@ -1018,18 +1061,18 @@ class DeploymentRepository:
                 # Use endpoint metrics
                 endpoint_stat = metrics_data.deployment_statistics.get(deployment.id)
                 if not endpoint_stat:
-                    log.warning(
-                        "AUTOSCALE(e:{}, rule:{}): skipping - no endpoint statistics",
-                        deployment.id,
-                        rule.id,
+                    log.trace(
+                        "autoscaling endpoint statistics not found, rule skipped",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
                     )
                     continue
                 if rule.condition.metric_name not in endpoint_stat:
-                    log.warning(
-                        "AUTOSCALE(e:{}, rule:{}): skipping - metric {} not found",
-                        deployment.id,
-                        rule.id,
-                        rule.condition.metric_name,
+                    log.trace(
+                        "autoscaling metric not found, rule skipped",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        metric_name=rule.condition.metric_name,
                     )
                     continue
 
@@ -1038,7 +1081,12 @@ class DeploymentRepository:
                 metric_type = metric_value.get("__type")
                 match metric_type:
                     case "HISTOGRAM":
-                        log.exception("Unable to set auto-scaling rule on histogram metrics. Skip")
+                        log.warning(
+                            "autoscaling rule on histogram metric not supported, rule skipped",
+                            deployment_id=deployment.id,
+                            rule_id=rule.id,
+                            metric_name=rule.condition.metric_name,
+                        )
                         continue
                     case "GAUGE" | "COUNTER" | _:
                         current_metric_value = metric_value.get("current", 0)
@@ -1046,10 +1094,13 @@ class DeploymentRepository:
                             current_value = Decimal(str(current_metric_value)) / Decimal(
                                 route_count
                             )
-                        except DecimalException:
-                            log.exception(
-                                "Unable parse metric value '{}' to decimal. Skip",
-                                current_metric_value,
+                        except DecimalException as e:
+                            log.warning(
+                                "autoscaling metric value not parsable, rule skipped",
+                                deployment_id=deployment.id,
+                                rule_id=rule.id,
+                                metric_value=str(current_metric_value),
+                                exc_info=e,
                             )
                             continue
 
@@ -1057,10 +1108,10 @@ class DeploymentRepository:
                 # Use pre-fetched Prometheus metrics (populated by executor)
                 pre_fetched = metrics_data.prometheus_metrics.get(rule.id)
                 if pre_fetched is None:
-                    log.warning(
-                        "AUTOSCALE(e:{}, rule:{}): skipping - no prometheus metric",
-                        deployment.id,
-                        rule.id,
+                    log.trace(
+                        "autoscaling prometheus metric not found, rule skipped",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
                     )
                     continue
                 current_value = pre_fetched
@@ -1075,11 +1126,11 @@ class DeploymentRepository:
                     scale_direction = 1
                     should_trigger = True
                     log.debug(
-                        "AUTOSCALE(e:{}, rule:{}): {} > {} → scale out",
-                        deployment.id,
-                        rule.id,
-                        current_value,
-                        rule.condition.scale_up_threshold,
+                        "autoscaling metric above threshold, scale out",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        metric_value=current_value,
+                        scale_up_threshold=rule.condition.scale_up_threshold,
                     )
                 elif (
                     rule.condition.scale_down_threshold is not None
@@ -1088,52 +1139,34 @@ class DeploymentRepository:
                     scale_direction = -1
                     should_trigger = True
                     log.debug(
-                        "AUTOSCALE(e:{}, rule:{}): {} < {} → scale in",
-                        deployment.id,
-                        rule.id,
-                        current_value,
-                        rule.condition.scale_down_threshold,
+                        "autoscaling metric below threshold, scale in",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        metric_value=current_value,
+                        scale_down_threshold=rule.condition.scale_down_threshold,
                     )
                 else:
-                    log.debug(
-                        "AUTOSCALE(e:{}, rule:{}): {} in range [{}, {}] → no action",
-                        deployment.id,
-                        rule.id,
-                        current_value,
-                        rule.condition.scale_down_threshold,
-                        rule.condition.scale_up_threshold,
+                    log.trace(
+                        "autoscaling metric within thresholds, no action",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        metric_value=current_value,
+                        scale_down_threshold=rule.condition.scale_down_threshold,
+                        scale_up_threshold=rule.condition.scale_up_threshold,
                     )
 
             if should_trigger:
-                # Calculate new replica count
-                new_replica_count = max(
-                    0, current_replica_count + scale_direction * rule.action.step_size
+                new_replica_count = self._replica_count_after_step_within_limit(
+                    current_replica_count, scale_direction, rule.action
                 )
-
-                # Check min/max limits
-                if (
-                    rule.action.min_replicas is not None
-                    and new_replica_count < rule.action.min_replicas
-                ):
-                    log.info(
-                        "AUTOSCALE(e:{}, rule:{}): new count {} below min {}",
-                        deployment.id,
-                        rule.id,
-                        new_replica_count,
-                        rule.action.min_replicas,
-                    )
-                    continue
-
-                if (
-                    rule.action.max_replicas is not None
-                    and new_replica_count > rule.action.max_replicas
-                ):
-                    log.info(
-                        "AUTOSCALE(e:{}, rule:{}): new count {} above max {}",
-                        deployment.id,
-                        rule.id,
-                        new_replica_count,
-                        rule.action.max_replicas,
+                if new_replica_count is None:
+                    log.debug(
+                        "autoscaling replica count cannot move, rule skipped",
+                        deployment_id=deployment.id,
+                        rule_id=rule.id,
+                        current_replica_count=current_replica_count,
+                        min_replica_count=rule.action.min_replicas,
+                        max_replica_count=rule.action.max_replicas,
                     )
                     continue
 
@@ -1143,20 +1176,20 @@ class DeploymentRepository:
                         seconds=rule.action.cooldown_seconds
                     )
                     if current_datetime < cooldown_end:
-                        log.info(
-                            "AUTOSCALE(e:{}, rule:{}): in cooldown until {}",
-                            deployment.id,
-                            rule.id,
-                            cooldown_end,
+                        log.debug(
+                            "autoscaling rule in cooldown, rule skipped",
+                            deployment_id=deployment.id,
+                            rule_id=rule.id,
+                            cooldown_until=cooldown_end,
                         )
                         continue
 
                 log.info(
-                    "AUTOSCALE(e:{}, rule:{}): triggering scale from {} to {}",
-                    deployment.id,
-                    rule.id,
-                    current_replica_count,
-                    new_replica_count,
+                    "autoscaling triggered",
+                    deployment_id=deployment.id,
+                    rule_id=rule.id,
+                    current_replica_count=current_replica_count,
+                    new_replica_count=new_replica_count,
                 )
 
                 # Update last triggered time
@@ -1165,6 +1198,27 @@ class DeploymentRepository:
                 return new_replica_count
 
         return None
+
+    @staticmethod
+    def _replica_count_after_step_within_limit(
+        current_replica_count: int,
+        scale_direction: int,
+        action: AutoScalingAction,
+    ) -> int | None:
+        """Scale-out stops at `max_replicas` and scale-in at `min_replicas`; the other limit is
+        not applied, so a count already past it still moves by `step_size` in its direction.
+        None when the count cannot move by even one replica."""
+        if scale_direction > 0:
+            new_replica_count = current_replica_count + action.step_size
+            if action.max_replicas is not None:
+                new_replica_count = min(new_replica_count, action.max_replicas)
+            moves_in_scale_direction = new_replica_count > current_replica_count
+        else:
+            new_replica_count = max(0, current_replica_count - action.step_size)
+            if action.min_replicas is not None:
+                new_replica_count = max(new_replica_count, action.min_replicas)
+            moves_in_scale_direction = new_replica_count < current_replica_count
+        return new_replica_count if moves_in_scale_direction else None
 
     @deployment_repository_resilience.apply()
     async def fetch_session_statuses_by_route_ids(
@@ -1319,6 +1373,43 @@ class DeploymentRepository:
             DeploymentRevisionNotFound: If the revision does not exist.
         """
         return await self._db_source.get_revision(revision_id)
+
+    @deployment_repository_resilience.apply()
+    async def vfolder_mount_availability(
+        self,
+        vfolder_ids: Collection[VFolderUUID],
+    ) -> VFolderMountAvailability:
+        """Sort the vfolders among ``vfolder_ids`` that cannot be mounted by the reason."""
+        found: dict[VFolderUUID, VFolderOperationStatus] = {}
+        if vfolder_ids:
+            searcher = VFolderSearcher(
+                pagination=NoPagination(),
+                conditions=[
+                    VFolderSearchableFields.own.id.filter.in_(
+                        UUIDInMatchSpec(values=list(vfolder_ids), negated=False)
+                    ),
+                ],
+            )
+            async with self._reconcile_ops.read_ops() as r:
+                result = await r.search_in_global(searcher)
+            found = {vfolder.id: vfolder.status for vfolder in result.items}
+        mountable = vfolder_status_map[VFolderStatusSet.MOUNTABLE]
+        recoverable = vfolder_status_map[VFolderStatusSet.RECOVERABLE]
+        deleted = {
+            VFolderOperationStatus.DELETE_ONGOING,
+            VFolderOperationStatus.DELETE_COMPLETE,
+            VFolderOperationStatus.DELETE_ERROR,
+        }
+        return VFolderMountAvailability(
+            missing=frozenset(set(vfolder_ids) - found.keys()),
+            trashed=frozenset(vfid for vfid, status in found.items() if status in recoverable),
+            deleted=frozenset(vfid for vfid, status in found.items() if status in deleted),
+            not_ready=frozenset(
+                vfid
+                for vfid, status in found.items()
+                if status not in mountable | recoverable | deleted
+            ),
+        )
 
     @deployment_repository_resilience.apply()
     async def get_revision_by_route_id(
@@ -1546,6 +1637,20 @@ class DeploymentRepository:
         """
         return await self._db_source.search_legacy_endpoints(searcher)
 
+    @deployment_repository_resilience.apply()
+    async def scoped_search_deployments(
+        self, scoped: ScopedSearcher[EndpointRow, ModelDeploymentData]
+    ) -> SearcherResult[ModelDeploymentData]:
+        """A page of the deployments the scopes reach, each with its policy."""
+        return await self._db_source.scoped_search_deployments(scoped)
+
+    @deployment_repository_resilience.apply()
+    async def global_search_deployments(
+        self, global_searcher: GlobalSearcher[EndpointRow, ModelDeploymentData]
+    ) -> SearcherResult[ModelDeploymentData]:
+        """A page of every deployment, each with its policy."""
+        return await self._db_source.global_search_deployments(global_searcher)
+
     # ========== Access Token Operations ==========
 
     @deployment_repository_resilience.apply()
@@ -1563,6 +1668,14 @@ class DeploymentRepository:
     ) -> ModelDeploymentAccessTokenData:
         """Get a single access token by ID."""
         return await self._db_source.get_access_token(token_id)
+
+    @deployment_repository_resilience.apply()
+    async def get_access_token_revocation_targets(
+        self,
+        token_ids: list[uuid.UUID],
+    ) -> list[AccessTokenRevocationTarget]:
+        """Get each existing access token with its deployment's resource group."""
+        return await self._db_source.get_access_token_revocation_targets(token_ids)
 
     @deployment_repository_resilience.apply()
     async def delete_access_token(

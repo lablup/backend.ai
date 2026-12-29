@@ -4,23 +4,33 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from typing import Any, Final
 
 from ai.backend.common.container_registry import AllowedGroupsModel
-from ai.backend.common.data.entity.container_registry import ContainerRegistryID
+from ai.backend.common.contexts.user import current_user
+from ai.backend.common.data.entity.container_registry import (
+    ContainerRegistryID,
+    ContainerRegistryName,
+    ContainerRegistryProjectName,
+)
+from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.dto.manager.v2.common import PartialBulkFailure, PartialBulkPayload
 from ai.backend.common.dto.manager.v2.container_registry.request import (
     AdminSearchContainerRegistriesInput,
     ContainerRegistryFilter,
     ContainerRegistryOrder,
     CreateContainerRegistryInput,
-    DeleteContainerRegistryInput,
+    PartialBulkPurgeContainerRegistriesInput,
+    ScopedSearchContainerRegistriesInput,
     UpdateContainerRegistryInput,
 )
 from ai.backend.common.dto.manager.v2.container_registry.response import (
     AdminSearchContainerRegistriesPayload,
     ContainerRegistryNode,
     CreateContainerRegistryPayload,
-    DeleteContainerRegistryPayload,
+    PurgeContainerRegistryPayload,
+    ScopedSearchContainerRegistriesPayload,
     UpdateContainerRegistryPayload,
 )
 from ai.backend.common.dto.manager.v2.container_registry.types import (
@@ -28,12 +38,20 @@ from ai.backend.common.dto.manager.v2.container_registry.types import (
     ContainerRegistryTypeFilter,
     OrderDirection,
 )
+from ai.backend.manager.actions.v2.bulk.result import PartialBulkResult
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.container_registry.types import ContainerRegistryData
-from ai.backend.manager.errors.image import ContainerRegistryGroupsAssociationNotFound
+from ai.backend.manager.errors.image import (
+    ContainerRegistryGroupsAssociationNotFound,
+    ProjectDefaultContainerRegistryConflict,
+)
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.condition_utils import combine_conditions_or, negate_conditions
+from ai.backend.manager.models.condition_utils import (
+    combine_conditions_and,
+    combine_conditions_or,
+    negate_conditions,
+)
 from ai.backend.manager.models.container_registry.creators import (
     ContainerRegistryCreator,
     ContainerRegistryProjectCreator,
@@ -43,13 +61,18 @@ from ai.backend.manager.models.container_registry.purgers import (
     ContainerRegistryPurger,
 )
 from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.container_registry.scopes import (
+    DomainContainerRegistryTarget,
+    ProjectContainerRegistryTarget,
+)
 from ai.backend.manager.models.container_registry.searchable_fields import (
     ContainerRegistrySearchableFields,
 )
 from ai.backend.manager.models.container_registry.searchers import ContainerRegistrySearcher
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryUpdater
-from ai.backend.manager.models.specs.searcher import GlobalSearcher
-from ai.backend.manager.repositories.base import BatchQuerier
+from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
+from ai.backend.manager.placeholders import SECRET_KEY_PLACEHOLDER
+from ai.backend.manager.repositories.base.querier import BatchQuerier
 from ai.backend.manager.services.container_registry.actions.bulk_get import (
     BulkGetContainerRegistriesAction,
 )
@@ -58,6 +81,15 @@ from ai.backend.manager.services.container_registry.actions.create_container_reg
 )
 from ai.backend.manager.services.container_registry.actions.delete_container_registry import (
     DeleteContainerRegistryAction,
+)
+from ai.backend.manager.services.container_registry.actions.lookup import (
+    LookupContainerRegistryAction,
+)
+from ai.backend.manager.services.container_registry.actions.partial_bulk_purge_container_registries import (
+    PartialBulkPurgeContainerRegistriesAction,
+)
+from ai.backend.manager.services.container_registry.actions.scoped_search_container_registries import (
+    ScopedSearchContainerRegistriesAction,
 )
 from ai.backend.manager.services.container_registry.actions.search_container_registries import (
     SearchContainerRegistriesAction,
@@ -74,6 +106,16 @@ from ai.backend.manager.services.rbac.actions.relation.create import CreateRelat
 from ai.backend.manager.services.rbac.actions.relation.purge import PurgeRelationAction
 from ai.backend.manager.services.rbac.processors import RbacProcessors
 from ai.backend.manager.types import OptionalState, TriState
+
+# The `extra` keys that hold a secret: the ECR keys, also under the names of the example fixture,
+# and the Harbor webhook auth header. Add a new secret key here, or every reader receives it.
+_SECRET_EXTRA_KEYS: Final[frozenset[str]] = frozenset({
+    "access_key",
+    "secret_access_key",
+    "access_token",
+    "secret_access_token",
+    "webhook_auth_header",
+})
 
 
 def _pagination_spec() -> PaginationSpec:
@@ -126,6 +168,51 @@ class ContainerRegistryAdapter(BaseAdapter):
         )
 
         return AdminSearchContainerRegistriesPayload(
+            items=[self._data_to_dto(item) for item in action_result.items],
+            total_count=action_result.total_count,
+            has_next_page=action_result.has_next_page,
+            has_previous_page=action_result.has_previous_page,
+        )
+
+    async def scoped_search(
+        self, input: ScopedSearchContainerRegistriesInput
+    ) -> ScopedSearchContainerRegistriesPayload:
+        """Search the container registries the named domains and projects are related to,
+        combined with OR."""
+        querier = self._build_querier(
+            conditions=self._convert_filter(input.filter) if input.filter else [],
+            orders=self._convert_orders(input.order) if input.order else [],
+            pagination_spec=_pagination_spec(),
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
+        )
+        action_result = await self._container_registry.scoped_search_container_registries.run(
+            ScopedSearchContainerRegistriesAction(
+                searcher=ScopedSearcher(
+                    scopes=[
+                        *(
+                            DomainContainerRegistryTarget(DomainID(entry.value))
+                            for entry in input.scope.domain or ()
+                        ),
+                        *(
+                            ProjectContainerRegistryTarget(ProjectID(entry.value))
+                            for entry in input.scope.project or ()
+                        ),
+                    ],
+                    used_by=(),
+                    searcher=ContainerRegistrySearcher(
+                        pagination=querier.pagination,
+                        conditions=querier.conditions,
+                        orders=querier.orders,
+                    ),
+                )
+            )
+        )
+        return ScopedSearchContainerRegistriesPayload(
             items=[self._data_to_dto(item) for item in action_result.items],
             total_count=action_result.total_count,
             has_next_page=action_result.has_next_page,
@@ -264,16 +351,54 @@ class ContainerRegistryAdapter(BaseAdapter):
                 f"group_ids: {allowed_groups.remove}"
             )
 
-    async def admin_delete(
-        self,
-        input: DeleteContainerRegistryInput,
-    ) -> DeleteContainerRegistryPayload:
-        """Delete a container registry (superadmin only). This is a hard delete."""
-        purger = ContainerRegistryPurger(registry_id=ContainerRegistryID(input.id))
-        await self._container_registry.delete_container_registry.run(
-            DeleteContainerRegistryAction(purger=purger)
+    async def link_project_as_default(
+        self, project_id: ProjectID, registry_id: ContainerRegistryID
+    ) -> None:
+        """Link the registry to a project without a default registry, as its default.
+        The permission is asked of both. A pair already linked keeps its row, so it is
+        refused rather than left without the default."""
+        result = await self._rbac.create_relation.run(
+            CreateRelationAction(
+                pairs=[RelationPair(scope=project_id, target=registry_id)],
+                creator=ContainerRegistryProjectCreator(is_default=True),
+            )
         )
-        return DeleteContainerRegistryPayload(id=input.id)
+        if not result.results[0].linked:
+            raise ProjectDefaultContainerRegistryConflict(
+                f"Project {project_id} is already allowed on container registry {registry_id}"
+            )
+
+    async def admin_purge(self, registry_id: ContainerRegistryID) -> PurgeContainerRegistryPayload:
+        """Purge a container registry (superadmin only)."""
+        await self._container_registry.delete_container_registry.run(
+            DeleteContainerRegistryAction(purger=ContainerRegistryPurger(registry_id=registry_id))
+        )
+        return PurgeContainerRegistryPayload(id=registry_id, entity_id=registry_id)
+
+    async def admin_partial_bulk_purge(
+        self, input: PartialBulkPurgeContainerRegistriesInput
+    ) -> PartialBulkPayload[ContainerRegistryNode]:
+        """Purge several container registries (superadmin only), answering for each one."""
+        result = await self._container_registry.partial_bulk_purge_container_registries.run(
+            PartialBulkPurgeContainerRegistriesAction(
+                ids=[ContainerRegistryID(registry_id) for registry_id in input.ids]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    def _to_partial_bulk_payload(
+        self, result: PartialBulkResult[ContainerRegistryData]
+    ) -> PartialBulkPayload[ContainerRegistryNode]:
+        return PartialBulkPayload[ContainerRegistryNode](
+            successes=[
+                self._data_to_dto(item.value) for item in result.items if item.value is not None
+            ],
+            failed=[
+                PartialBulkFailure(id=item.entity_id, message=str(item.error))
+                for item in result.items
+                if item.error is not None
+            ],
+        )
 
     def build_querier(self, input: AdminSearchContainerRegistriesInput) -> BatchQuerier:
         """Build a BatchQuerier from the search input DTO.
@@ -300,6 +425,7 @@ class ContainerRegistryAdapter(BaseAdapter):
         fields = ContainerRegistrySearchableFields.own
         conditions: list[QueryCondition] = [
             *self.apply_string_filter(filter.registry_name, fields.registry_name.filter),
+            *self.apply_uuid_filter(filter.entity_id, fields.id.filter),
         ]
         if filter.type is not None:
             conditions.extend(self._convert_type_filter(filter.type))
@@ -311,15 +437,16 @@ class ContainerRegistryAdapter(BaseAdapter):
         if filter.OR:
             or_conditions: list[QueryCondition] = []
             for sub_filter in filter.OR:
-                or_conditions.extend(self._convert_filter(sub_filter))
+                sub_conditions = self._convert_filter(sub_filter)
+                if sub_conditions:
+                    or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
                 conditions.append(combine_conditions_or(or_conditions))
         if filter.NOT:
-            not_conditions: list[QueryCondition] = []
             for sub_filter in filter.NOT:
-                not_conditions.extend(self._convert_filter(sub_filter))
-            if not_conditions:
-                conditions.append(negate_conditions(not_conditions))
+                sub_conditions = self._convert_filter(sub_filter)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     @staticmethod
@@ -363,9 +490,10 @@ class ContainerRegistryAdapter(BaseAdapter):
             for item in result.items
         ]
 
-    @staticmethod
-    def _data_to_dto(data: ContainerRegistryData) -> ContainerRegistryNode:
-        """Convert data layer type to Pydantic DTO."""
+    @classmethod
+    def _data_to_dto(cls, data: ContainerRegistryData) -> ContainerRegistryNode:
+        """Convert data layer type to Pydantic DTO; only a superadmin gets `extra` as stored."""
+        user = current_user()
         return ContainerRegistryNode(
             id=data.id,
             entity_id=data.entity_id(),
@@ -376,5 +504,31 @@ class ContainerRegistryAdapter(BaseAdapter):
             username=data.username,
             ssl_verify=data.ssl_verify,
             is_global=data.is_global,
-            extra=data.extra,
+            extra=(
+                data.extra
+                if user is not None and user.is_superadmin
+                else cls._with_extra_secrets_masked(data.extra)
+            ),
         )
+
+    @staticmethod
+    def _with_extra_secrets_masked(extra: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Mask the values of the `extra` keys that hold a secret."""
+        if extra is None:
+            return None
+        return {
+            key: (
+                SECRET_KEY_PLACEHOLDER if key in _SECRET_EXTRA_KEYS and value is not None else value
+            )
+            for key, value in extra.items()
+        }
+
+    async def lookup_by_name_and_registry_project(
+        self,
+        registry_name: ContainerRegistryName,
+        registry_project_name: ContainerRegistryProjectName | None,
+    ) -> ContainerRegistryID:
+        result = await self._container_registry.lookup_by_name_and_registry_project.run(
+            LookupContainerRegistryAction(registry_name, registry_project_name)
+        )
+        return result.entity_id()

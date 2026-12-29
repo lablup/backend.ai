@@ -3,14 +3,14 @@ from __future__ import annotations
 import logging
 import socket
 import ssl
-from typing import Any
+from typing import Any, override
 
 import graypy
 
 from ai.backend.logging.config import LoggingConfig
 
 
-class GELFTLSHandler(graypy.GELFTLSHandler):  # type: ignore[misc]
+class GELFTLSHandler(graypy.GELFTLSHandler):
     ssl_ctx: ssl.SSLContext
 
     def __init__(
@@ -46,6 +46,7 @@ class GELFTLSHandler(graypy.GELFTLSHandler):  # type: ignore[misc]
             self.ssl_ctx.check_hostname = False
             self.ssl_ctx.verify_mode = ssl.CERT_NONE
 
+    @override
     def makeSocket(self, timeout: float = 1) -> ssl.SSLSocket:
         """Create a TLS wrapped socket"""
         plain_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

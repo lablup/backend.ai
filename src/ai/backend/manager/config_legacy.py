@@ -23,13 +23,14 @@ from ai.backend.common import config
 from ai.backend.common import validators as tx
 from ai.backend.common.defs import DEFAULT_FILE_IO_TIMEOUT
 from ai.backend.common.lock import EtcdLock, FileLock, RedisLock
-from ai.backend.logging import BraceStyleAdapter, LogLevel
+from ai.backend.logging import LogLevel
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.session.types import SessionStatus
 
 from .defs import DEFAULT_METRIC_RANGE_VECTOR_TIMEWINDOW
 from .pglock import PgAdvisoryLock
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 _max_cpu_count = os.cpu_count()
 _file_perm = Path(__file__).stat()
@@ -71,7 +72,8 @@ This email is sent from Backend.AI SMTP Reporter.
 """
 
 manager_local_config_iv = (
-    t.Dict({
+    t
+    .Dict({
         t.Key("db"): t.Dict({
             t.Key("type", default="postgresql"): t.Enum("postgresql"),
             t.Key("addr"): tx.HostPortPair,
@@ -81,7 +83,7 @@ manager_local_config_iv = (
             t.Key("pool-size", default=8): t.ToInt[1:],
             t.Key("pool-recycle", default=-1): t.ToFloat[-1:],  # -1 is infinite
             t.Key("pool-pre-ping", default=False): t.ToBool,
-            t.Key("max-overflow", default=64): t.ToInt[-1:],  # -1 is infinite  # type: ignore
+            t.Key("max-overflow", default=64): t.ToInt(gte=-1),  # -1 is infinite
             t.Key("lock-conn-timeout", default=0): t.ToFloat[0:],  # 0 is infinite
         }),
         t.Key("manager"): t.Dict({
@@ -98,7 +100,7 @@ manager_local_config_iv = (
             t.Key(
                 "rpc-auth-manager-keypair", default="fixtures/manager/manager.key_secret"
             ): tx.Path(type="file"),
-            t.Key("heartbeat-timeout", default=40.0): t.Float[1.0:],  # type: ignore
+            t.Key("heartbeat-timeout", default=40.0): t.Float(gte=1.0),
             t.Key("secret", default=None): t.Null | t.String,
             t.Key("ssl-enabled", default=False): t.ToBool,
             t.Key("ssl-cert", default=None): t.Null | tx.Path(type="file"),

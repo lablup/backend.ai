@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any, Self, cast, override
 from uuid import UUID
 
+import strawberry
 from strawberry import Info
 from strawberry.relay import Connection, Edge, NodeID
 
@@ -22,6 +23,9 @@ from ai.backend.common.dto.manager.v2.app_config_definition.request import (
     CreateAppConfigDefinitionInput as CreateAppConfigDefinitionInputDTO,
 )
 from ai.backend.common.dto.manager.v2.app_config_definition.request import (
+    PartialBulkPurgeAppConfigDefinitionsInput as PartialBulkPurgeAppConfigDefinitionsInputDTO,
+)
+from ai.backend.common.dto.manager.v2.app_config_definition.request import (
     PurgeAppConfigDefinitionInput as PurgeAppConfigDefinitionInputDTO,
 )
 from ai.backend.common.dto.manager.v2.app_config_definition.response import (
@@ -33,8 +37,9 @@ from ai.backend.common.dto.manager.v2.app_config_definition.response import (
 from ai.backend.common.dto.manager.v2.app_config_definition.response import (
     PurgeAppConfigDefinitionPayload as PurgeAppConfigDefinitionPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter
+from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
+from ai.backend.manager.api.gql.base import DateTimeFilter, OrderDirection, StringFilter, UUIDFilter
+from ai.backend.manager.api.gql.common_types import PartialBulkFailureGQL
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
@@ -81,7 +86,7 @@ class AppConfigDefinitionGQL(PydanticNodeMixin[AppConfigDefinitionNode]):
     )
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the app config definition.",
         ),
     )
@@ -91,7 +96,7 @@ class AppConfigDefinitionGQL(PydanticNodeMixin[AppConfigDefinitionNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -142,6 +147,10 @@ class AppConfigDefinitionFilterGQL(PydanticInputMixin[AppConfigDefinitionFilterD
     )
     updated_at: DateTimeFilter | None = gql_field(
         description="Filter by last update datetime.", default=None
+    )
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by definition ID."),
+        default=None,
     )
     AND: list[Self] | None = gql_added_field(
         BackendAIGQLMeta(added_version="26.7.0", description="Match all of the given sub-filters."),
@@ -229,8 +238,61 @@ class CreateAppConfigDefinitionPayloadGQL(PydanticOutputMixin[CreateAppConfigDef
         description="Payload for app config definition purge.",
     ),
     model=PurgeAppConfigDefinitionPayloadDTO,
-    all_fields=True,
     name="PurgeAppConfigDefinitionPayload",
 )
 class PurgeAppConfigDefinitionPayloadGQL(PydanticOutputMixin[PurgeAppConfigDefinitionPayloadDTO]):
-    pass
+    id: UUID = gql_field(
+        description="UUID of the purged app config definition.",
+        deprecation_reason="Deprecated since 26.10.0. Use `purgedId` or `entityId`.",
+    )
+    purged_id: strawberry.ID = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Global ID of the purged app config definition.",
+        ),
+    )
+    entity_id: UUID = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="UUID of the purged app config definition.",
+        ),
+    )
+
+
+@gql_pydantic_input(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Input for purging several app config definitions, each answered for separately."
+        ),
+    ),
+    name="PartialBulkPurgeAppConfigDefinitionsInput",
+)
+class PartialBulkPurgeAppConfigDefinitionsInputGQL(
+    PydanticInputMixin[PartialBulkPurgeAppConfigDefinitionsInputDTO]
+):
+    ids: list[UUID] = gql_field(description="IDs of the app config definitions to purge.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description=(
+            "Result of a partial bulk app config definition operation: the definitions "
+            "processed and the ones that failed."
+        ),
+    ),
+    model=PartialBulkPayload[AppConfigDefinitionNode],
+    name="PartialBulkAppConfigDefinitionsPayload",
+)
+class PartialBulkAppConfigDefinitionsPayloadGQL(
+    PydanticOutputMixin[PartialBulkPayload[AppConfigDefinitionNode]]
+):
+    """Payload for partial bulk app config definition mutations."""
+
+    successes: list[AppConfigDefinitionGQL] = gql_field(
+        description="The app config definitions processed, as they stood when processed."
+    )
+    failed: list[PartialBulkFailureGQL] = gql_field(
+        description="The app config definitions not processed, each with the reason."
+    )

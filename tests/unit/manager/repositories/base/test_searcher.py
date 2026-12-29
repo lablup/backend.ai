@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, override
 from uuid import uuid4
 
@@ -103,7 +104,7 @@ class TestSearcher:
     async def database(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(database_connection, [ItemRow]):
             yield database_connection
 
@@ -111,7 +112,7 @@ class TestSearcher:
     async def sample_items(
         self,
         database: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[dict[str, int | str]], None]:
+    ) -> AsyncGenerator[list[dict[str, int | str]]]:
         data: list[dict[str, int | str]] = [
             {"id": 1, "name": "item-a", "category": "cat1"},
             {"id": 2, "name": "item-b", "category": "cat1"},
@@ -272,7 +273,7 @@ class TestPassThroughDomainWiring:
     async def database(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(database_connection, [RolePresetRow]):
             yield database_connection
 
@@ -280,7 +281,7 @@ class TestPassThroughDomainWiring:
     async def sample_presets(
         self,
         database: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[list[RolePresetID], None]:
+    ) -> AsyncGenerator[list[RolePresetID]]:
         preset_ids = [RolePresetID(uuid4()) for _ in range(3)]
         async with database.begin_session() as db_sess:
             await db_sess.execute(
@@ -291,21 +292,21 @@ class TestPassThroughDomainWiring:
                         "name": "domain-admin",
                         "scope_type": DomainEntityType(),
                         "auto_assign": False,
-                        "deleted": False,
+                        "deleted_at": None,
                     },
                     {
                         "id": preset_ids[1],
                         "name": "project-member",
                         "scope_type": ProjectEntityType(),
                         "auto_assign": True,
-                        "deleted": False,
+                        "deleted_at": None,
                     },
                     {
                         "id": preset_ids[2],
                         "name": "retired",
                         "scope_type": ProjectEntityType(),
                         "auto_assign": False,
-                        "deleted": True,
+                        "deleted_at": datetime.now(UTC),
                     },
                 ],
             )
@@ -321,7 +322,7 @@ class TestPassThroughDomainWiring:
         ops = V2DBOpsProvider(database)
         searcher = RolePresetSearcher(
             pagination=OffsetPagination(offset=0, limit=10),
-            conditions=[lambda: RolePresetRow.deleted.is_(False)],
+            conditions=[lambda: RolePresetRow.deleted_at.is_(None)],
             orders=[RolePresetRow.name.asc()],
         )
 

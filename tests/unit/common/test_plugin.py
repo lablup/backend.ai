@@ -1,6 +1,6 @@
 import asyncio
 import functools
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, override
 from unittest.mock import AsyncMock
@@ -13,14 +13,14 @@ from ai.backend.common.exception import ConfigurationError
 from ai.backend.common.plugin import AbstractPlugin, BasePluginContext
 from ai.backend.common.plugin.hook import (
     ALL_COMPLETED,
-    ERROR,
     FIRST_COMPLETED,
     PASSED,
     REJECTED,
+    HookHandlerFailed,
     HookPlugin,
-    HookPluginContext,
     Reject,
 )
+from ai.backend.common.plugin.hook_context import HookPluginContext
 
 
 class DummyPlugin(AbstractPlugin):
@@ -76,9 +76,9 @@ def mock_entrypoints_with_class(
     allowlist: set[str] | None = None,
     blocklist: set[str] | None = None,
     *,
-    plugin_cls: type[AbstractPlugin] | list[type[AbstractPlugin]],
+    plugin_cls: type[AbstractPlugin] | Sequence[type[AbstractPlugin]],
 ) -> Iterator[DummyEntrypoint]:
-    if isinstance(plugin_cls, list):
+    if isinstance(plugin_cls, Sequence):
         yield from (
             DummyEntrypoint(
                 getattr(p, "_entrypoint_name", "dummy"),
@@ -95,6 +95,16 @@ def mock_entrypoints_with_class(
         )
 
 
+@pytest.fixture
+def allow_and_block_list() -> tuple[set[str], ...]:
+    return {"cuda"}, {"cuda_mock"}
+
+
+@pytest.fixture
+def allow_and_block_list_has_union() -> tuple[set[str], ...]:
+    return {"cuda"}, {"cuda"}
+
+
 async def test_plugin_context_init_cleanup(etcd: AsyncEtcd, mocker: MockerFixture) -> None:
     print("test plugin context init cleanup")
     mocked_plugin = AsyncMock(DummyPlugin)
@@ -107,10 +117,10 @@ async def test_plugin_context_init_cleanup(etcd: AsyncEtcd, mocker: MockerFixtur
         assert not ctx.plugins
         await ctx.init()
         assert ctx.plugins
-        ctx.plugins["dummy"].init.assert_awaited_once()  # type: ignore[attr-defined]
+        ctx.plugins["dummy"].init.assert_awaited_once()  # ty: ignore[missing-attribute]
     finally:
         await ctx.cleanup()
-        ctx.plugins["dummy"].cleanup.assert_awaited_once()  # type: ignore[attr-defined]
+        ctx.plugins["dummy"].cleanup.assert_awaited_once()  # ty: ignore[missing-attribute]
 
 
 async def test_plugin_context_config_allow_and_block_list(
@@ -297,7 +307,7 @@ class DummyHookPassingPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook1_handler(self, arg1: str, arg2: str) -> int:
@@ -332,7 +342,7 @@ class DummyHookRejectingPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook1_handler(self, arg1: str, arg2: str) -> None:
@@ -366,7 +376,7 @@ class DummyHookErrorPlugin(HookPlugin):
         pass
 
     @override
-    async def update_plugin_config(self, new_config: Mapping[str, Any]) -> None:
+    async def update_plugin_config(self, plugin_config: Mapping[str, Any]) -> None:
         pass
 
     async def hook3_handler(self, arg1: str, arg2: str) -> None:
@@ -413,21 +423,13 @@ async def test_hook_dispatch(etcd: AsyncEtcd, mocker: MockerFixture) -> None:
         assert hook_result.reason is None
         assert hook_result.src_plugin == ["hook-p", "hook-r"]
 
-        # If a plugin raises an arbitrary exception other than Reject, it's marked as ERROR.
-        hook_result = await ctx.dispatch("HOOK3", ("e", "f"), return_when=FIRST_COMPLETED)
-        assert hook_result.status == ERROR
-        assert hook_result.result is None
-        assert hook_result.reason is not None
-        assert "ZeroDivisionError" in hook_result.reason
-        assert "oops" in hook_result.reason
-        assert hook_result.src_plugin == "hook-e"
-        hook_result = await ctx.dispatch("HOOK3", ("e", "f"), return_when=ALL_COMPLETED)
-        assert hook_result.status == ERROR
-        assert hook_result.result is None
-        assert hook_result.reason is not None
-        assert "ZeroDivisionError" in hook_result.reason
-        assert "oops" in hook_result.reason
-        assert hook_result.src_plugin == "hook-e"
+        # A plugin raising an exception other than Reject fails the dispatch, keeping the cause.
+        for return_when in (FIRST_COMPLETED, ALL_COMPLETED):
+            with pytest.raises(HookHandlerFailed) as exc_info:
+                await ctx.dispatch("HOOK3", ("e", "f"), return_when=return_when)
+            assert isinstance(exc_info.value.__cause__, ZeroDivisionError)
+            assert exc_info.value.extra_msg is None
+            assert exc_info.value.extra_data == {"plugins": "hook-e"}
     finally:
         await ctx.cleanup()
 
@@ -447,3 +449,79 @@ async def test_hook_notify(etcd: AsyncEtcd, mocker: MockerFixture) -> None:
         await ctx.notify("HOOK3", ("e", "f"))
     finally:
         await ctx.cleanup()
+
+
+_HOOK_EVENT = "HOOK_EVENT"
+
+
+@dataclass(frozen=True)
+class _FirstCompletedCase:
+    handler_result_by_plugin: Mapping[str, Any]
+    expected_result: Any
+    expected_src_plugin: str | list[str]
+    expected_called_plugins: list[str]
+
+
+@dataclass(frozen=True)
+class _FirstCompletedDispatch:
+    ctx: HookPluginContext
+    handler_by_plugin: Mapping[str, AsyncMock]
+
+
+class TestFirstCompletedDispatch:
+    @pytest.fixture
+    def first_completed_dispatch(
+        self, case: _FirstCompletedCase, mocker: MockerFixture
+    ) -> _FirstCompletedDispatch:
+        handler_by_plugin = {
+            plugin_name: AsyncMock(return_value=handler_result)
+            for plugin_name, handler_result in case.handler_result_by_plugin.items()
+        }
+        ctx = HookPluginContext(mocker.MagicMock(spec=AsyncEtcd), {})
+        ctx.plugins = {
+            plugin_name: mocker.MagicMock(
+                get_handlers=mocker.MagicMock(return_value=[(_HOOK_EVENT, handler)])
+            )
+            for plugin_name, handler in handler_by_plugin.items()
+        }
+        return _FirstCompletedDispatch(ctx=ctx, handler_by_plugin=handler_by_plugin)
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            pytest.param(
+                _FirstCompletedCase(
+                    handler_result_by_plugin={"a": None, "b": "answer", "c": "unreached"},
+                    expected_result="answer",
+                    expected_src_plugin="b",
+                    expected_called_plugins=["a", "b"],
+                ),
+                id="none_then_value_stops_at_the_value",
+            ),
+            pytest.param(
+                _FirstCompletedCase(
+                    handler_result_by_plugin={"a": None, "b": None},
+                    expected_result=[],
+                    expected_src_plugin=["a", "b"],
+                    expected_called_plugins=["a", "b"],
+                ),
+                id="all_none_passes_with_no_result",
+            ),
+        ],
+    )
+    async def test_dispatch_result(
+        self, case: _FirstCompletedCase, first_completed_dispatch: _FirstCompletedDispatch
+    ) -> None:
+        hook_result = await first_completed_dispatch.ctx.dispatch(
+            _HOOK_EVENT, (), return_when=FIRST_COMPLETED
+        )
+
+        assert hook_result.status == PASSED
+        assert hook_result.result == case.expected_result
+        assert hook_result.src_plugin == case.expected_src_plugin
+        called_plugins = [
+            plugin_name
+            for plugin_name, handler in first_completed_dispatch.handler_by_plugin.items()
+            if handler.await_count > 0
+        ]
+        assert called_plugins == case.expected_called_plugins

@@ -44,7 +44,7 @@ def api_function[T: Callable[..., Any]](meth: T) -> T:
     """
     Mark the wrapped method as the API function method.
     """
-    meth._backend_api = True  # type: ignore[attr-defined]
+    meth._backend_api = True  # ty: ignore[missing-attribute]
     return meth
 
 

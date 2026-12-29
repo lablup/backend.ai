@@ -73,7 +73,8 @@ def upgrade() -> None:
         # Fetch records whose `role` is null only. This removes the use of offset from the query.
         # `order_by` is not necessary, but helpful to display the currently processing kernels.
         select_query = (
-            sa.select(kernels.c.id)
+            sa
+            .select(kernels.c.id)
             .where(kernels.c.role.is_(sa.null()))
             .order_by(kernels.c.id)
             .limit(batch_size)
@@ -84,14 +85,16 @@ def upgrade() -> None:
         if not kernel_ids_to_update:
             break
         update_query = (
-            sa.update(kernels)
+            sa
+            .update(kernels)
             .values({
                 "role": cast(
                     coalesce(
                         # `limit(1)` is introduced since it is possible (not prevented) for two
                         # records have the same image name. Without `limit(1)`, the records
                         # raises multiple values error.
-                        sa.select(images.c.labels.op("->>")("ai.backend.role"))
+                        sa
+                        .select(images.c.labels.op("->>")("ai.backend.role"))
                         .select_from(images)
                         .where(images.c.name == kernels.c.image)
                         .limit(1)

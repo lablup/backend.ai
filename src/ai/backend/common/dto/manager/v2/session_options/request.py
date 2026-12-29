@@ -26,6 +26,7 @@ from ai.backend.common.dto.manager.v2.common import (
     BinarySizeInput,
     MountItemInput,
     ResourceSlotEntryInput,
+    ServiceArgumentInterpolationInput,
 )
 from ai.backend.common.dto.manager.v2.session.types import ClusterModeEnum
 from ai.backend.common.dto.manager.v2.session_options.types import (
@@ -390,4 +391,11 @@ class DefaultSessionOptionsInput(BaseRequestModel):
     agent_selection_policy: AgentSelectionPolicyEnum | None = Field(
         default=None,
         description=("Default value for `SchedulingTargetInput.agent_selection_policy`."),
+    )
+    interpolation: ServiceArgumentInterpolationInput | None = Field(
+        default=None,
+        description=(
+            "Added in 26.10.0. Variable syntax of the service arguments, "
+            "frozen onto new sessions. Omit to use the default `${{ }}`."
+        ),
     )

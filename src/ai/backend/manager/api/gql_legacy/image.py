@@ -29,7 +29,8 @@ from ai.backend.common.types import (
     DispatchResult,
     ImageID,
 )
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.api.gql.base import resolve_entity_id
 from ai.backend.manager.bgtask.tasks.purge_images import (
     PurgeAgentSpec,
     PurgeImagesManifest,
@@ -38,20 +39,17 @@ from ai.backend.manager.bgtask.tasks.purge_images import (
 from ai.backend.manager.bgtask.types import ManagerBgtaskName
 from ai.backend.manager.data.image.types import (
     ImageData,
+    ImageIdentifier,
     ImageStatus,
     ImageType,
     ImageWithAgentInstallStatus,
 )
 from ai.backend.manager.data.permission.permission_defs import ImagePermission
 from ai.backend.manager.defs import DEFAULT_IMAGE_ARCH
+from ai.backend.manager.errors.api import InvalidCursor
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.image import (
-    ImageIdentifier,
-    ImageLoadFilter,
-    ImageRow,
-    get_permission_ctx,
-)
+from ai.backend.manager.models.image.row import ImageLoadFilter, ImageRow, get_permission_ctx
 from ai.backend.manager.models.image.scopes import (
     ImageTarget,
     VisibleImageTarget,
@@ -59,16 +57,16 @@ from ai.backend.manager.models.image.scopes import (
 from ai.backend.manager.models.image.searchable_fields import ImageSearchableFields
 from ai.backend.manager.models.image.searchers import ImageSearcher, ReferenceImageSearcher
 from ai.backend.manager.models.image.updaters import ImageUpdate
-from ai.backend.manager.models.minilang import EnumFieldItem
+from ai.backend.manager.models.minilang.field_spec import EnumFieldItem
 from ai.backend.manager.models.minilang.ordering import ColumnMapType, QueryOrderParser
 from ai.backend.manager.models.minilang.queryfilter import (
     FieldSpecType,
     QueryFilterParser,
 )
-from ai.backend.manager.models.rbac import ScopeType
+from ai.backend.manager.models.rbac.base import ScopeType
 from ai.backend.manager.models.rbac.context import ClientContext
 from ai.backend.manager.models.specs.pagination import NoPagination
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.container_registry.actions.clear_images import ClearImagesAction
 from ai.backend.manager.services.container_registry.actions.load_all_container_registries import (
     LoadAllContainerRegistriesAction,
@@ -119,7 +117,7 @@ from .gql_relay import AsyncNode, Connection, ConnectionResolverResult, Resolved
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "AliasImage",
@@ -153,7 +151,7 @@ def _single_image(
     if not items:
         raise ImageNotFound()
     if len(items) > 1:
-        log.warning("Image key {} matched {} rows; answering with the first.", key, len(items))
+        log.warning("image key matched several rows", image_key=key, image_count=len(items))
     return items[0]
 
 
@@ -163,6 +161,17 @@ def _caller_targets(ctx: GraphQueryContext) -> list[ImageTarget]:
     to be answered with everything they reach. A superadmin's read is unscoped, which
     the service decides."""
     return [VisibleImageTarget(user_id=UserID(ctx.user["uuid"]))]
+
+
+def _validate_cursor(info: graphene.ResolveInfo, cursor: str | None) -> None:
+    """A cursor names an `images.id` row, so one that is not a UUID cannot reach the bind."""
+    if cursor is None:
+        return
+    _, row_id = AsyncNode.resolve_global_id(info, cursor)
+    try:
+        UUID(row_id)
+    except (ValueError, AttributeError, TypeError) as e:
+        raise InvalidCursor(f"Invalid cursor: {cursor}") from e
 
 
 _queryfilter_fieldspec: FieldSpecType = {
@@ -205,7 +214,7 @@ ImageStatusType = graphene.Enum.from_enum(ImageStatus, description="Added in 25.
 ImageTypeEnum = graphene.Enum.from_enum(ImageType, description="Added in 25.12.0.")
 
 
-class Image(graphene.ObjectType):  # type: ignore[misc]
+class Image(graphene.ObjectType):
     id = graphene.UUID()
     name = graphene.String(deprecation_reason="Deprecated since 24.12.0. use `namespace` instead")
     namespace = graphene.String(description="Added in 24.12.0.")
@@ -263,9 +272,7 @@ class Image(graphene.ObjectType):  # type: ignore[misc]
             ],
             supported_accelerators=data.image.supported_accelerators,
             installed=data.agent_install_status.installed,
-            installed_agents=data.agent_install_status.agent_names
-            if data.agent_install_status.agent_names
-            else None,
+            installed_agents=data.agent_install_status.agent_names or None,
             # legacy
             hash=data.image.digest,
         )
@@ -377,25 +384,25 @@ class Image(graphene.ObjectType):  # type: ignore[misc]
         items: Sequence[Image],
         domain_name: str,
     ) -> Sequence[Image]:
-        from ai.backend.manager.models.domain import domains
+        from ai.backend.manager.models.domain.row import DomainRow
+        from ai.backend.manager.models.domain_container_registry_relation.row import (
+            DomainContainerRegistryRelationRow,
+        )
+        from ai.backend.manager.models.image.row import ImageRow
 
-        async with ctx.db.begin() as conn:
-            query = (
-                sa.select(domains.c.allowed_docker_registries)
-                .select_from(domains)
-                .where(domains.c.name == domain_name)
-            )
-            result = await conn.execute(query)
-            allowed_docker_registries = result.scalar()
-
-        if allowed_docker_registries is None:
-            return []
-
-        filtered_items: list[Image] = [
-            item for item in items if item.registry in allowed_docker_registries
-        ]
-
-        return filtered_items
+        related_registries = (
+            sa
+            .select(DomainContainerRegistryRelationRow.container_registry_id)
+            .join(DomainRow, DomainRow.id == DomainContainerRegistryRelationRow.domain_id)
+            .where(DomainRow.name == domain_name)
+        )
+        query = sa.select(ImageRow.id).where(
+            ImageRow.id.in_([item.id for item in items]),
+            ImageRow.registry_id.in_(related_registries),
+        )
+        async with ctx.db.begin_readonly() as conn:
+            allowed_ids = set((await conn.execute(query)).scalars())
+        return [item for item in items if item.id in allowed_ids]
 
     def matches_filter(
         self,
@@ -437,7 +444,7 @@ class Image(graphene.ObjectType):  # type: ignore[misc]
         return self.customized
 
 
-class ImagePermissionValueField(graphene.Scalar):  # type: ignore[misc]
+class ImagePermissionValueField(graphene.Scalar):
     class Meta:
         description = f"Added in 25.3.0. One of {[val.value for val in ImagePermission]}."
 
@@ -459,7 +466,7 @@ class ImagePermissionValueField(graphene.Scalar):  # type: ignore[misc]
 
 
 @graphene_federation.key("id")
-class ImageNode(graphene.ObjectType):  # type: ignore[misc]
+class ImageNode(graphene.ObjectType):
     class Meta:
         interfaces = (AsyncNode,)
 
@@ -535,7 +542,8 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
         if filter_by_statuses is None:
             filter_by_statuses = [ImageStatus.ALIVE]
         query = (
-            sa.select(ImageRow)
+            sa
+            .select(ImageRow)
             .where(sa.tuple_(ImageRow.name, ImageRow.architecture).in_(name_and_arch))
             .options(selectinload(ImageRow.aliases))
         )
@@ -687,7 +695,8 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
                 return None
 
             query = (
-                sa.select(ImageRow)
+                sa
+                .select(ImageRow)
                 .where(cond & (ImageRow.id == UUID(image_id)))
                 .options(selectinload(ImageRow.aliases))
             )
@@ -720,6 +729,8 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
     ) -> ConnectionResolverResult[Self]:
         if filter_by_statuses is None:
             filter_by_statuses = [ImageStatus.ALIVE]
+        _validate_cursor(info, after)
+        _validate_cursor(info, before)
         graph_ctx: GraphQueryContext = info.context
         _filter_arg = (
             FilterExprArg(filter_expr, QueryFilterParser(_queryfilter_fieldspec))
@@ -782,7 +793,7 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
     # TODO: Introduce access control logic considering scope and permission
     async def __resolve_reference(self, info: graphene.ResolveInfo, **kwargs: Any) -> Image:
         ctx: GraphQueryContext = info.context
-        _, image_id = AsyncNode.resolve_global_id(info, self.id)
+        image_uuid = resolve_entity_id(self.id, ImageID)
         action_result = await ctx.processors.image.search_with_install_status.run(
             SearchImagesWithInstallStatusAction(
                 targets=_caller_targets(ctx),
@@ -790,23 +801,23 @@ class ImageNode(graphene.ObjectType):  # type: ignore[misc]
                     pagination=NoPagination(),
                     conditions=[
                         ImageSearchableFields.own.id.filter.equals(
-                            UUIDEqualMatchSpec(value=UUID(image_id), negated=False)
+                            UUIDEqualMatchSpec(value=image_uuid, negated=False)
                         )
                     ],
                 ),
             )
         )
-        image_data = _single_image(action_result.items, image_id).image
+        image_data = _single_image(action_result.items, str(image_uuid)).image
         return ImageNode.from_row(ctx, ImageRow.from_dataclass_with_details(image_data))
 
 
 class ImageConnection(Connection):
-    class Meta:
+    class Meta:  # ty: ignore[incompatible-attribute-override]
         node = ImageNode
         description = "Added in 25.3.0."
 
 
-class ForgetImageById(graphene.Mutation):  # type: ignore[misc]
+class ForgetImageById(graphene.Mutation):
     """Added in 24.03.0."""
 
     allowed_roles = (
@@ -828,7 +839,7 @@ class ForgetImageById(graphene.Mutation):  # type: ignore[misc]
         info: graphene.ResolveInfo,
         image_id: str,
     ) -> ForgetImageById:
-        log.info("forget image {0} by API request", image_id)
+        log.trace("image forget requested", image_id=image_id)
         image_uuid = extract_object_uuid(info, image_id, "image")
 
         ctx: GraphQueryContext = info.context
@@ -842,7 +853,7 @@ class ForgetImageById(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ForgetImage(graphene.Mutation):  # type: ignore[misc]
+class ForgetImage(graphene.Mutation):
     """
     Deprecated since 25.4.0. Use `forget_image_by_id` instead.
     """
@@ -871,7 +882,7 @@ class ForgetImage(graphene.Mutation):  # type: ignore[misc]
         reference: str,
         architecture: str | None,
     ) -> ForgetImage:
-        log.info("forget image {0} by API request", reference)
+        log.trace("image forget requested", image_ref=reference)
         ctx: GraphQueryContext = info.context
         arch = architecture if architecture is not None else DEFAULT_IMAGE_ARCH
 
@@ -887,7 +898,7 @@ class ForgetImage(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class PurgeImageOptions(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImageOptions(graphene.InputObjectType):
     """
     Added in 25.10.0.
     """
@@ -898,7 +909,7 @@ class PurgeImageOptions(graphene.InputObjectType):  # type: ignore[misc]
     )
 
 
-class PurgeImageById(graphene.Mutation):  # type: ignore[misc]
+class PurgeImageById(graphene.Mutation):
     """Added in 25.4.0."""
 
     allowed_roles = (
@@ -924,16 +935,11 @@ class PurgeImageById(graphene.Mutation):  # type: ignore[misc]
         image_id: str,
         options: PurgeImageOptions,
     ) -> PurgeImageById:
-        log.info("purge image row {0} by API request", image_id)
+        log.trace("image purge requested", image_id=image_id)
         image_uuid = extract_object_uuid(info, image_id, "image")
 
         ctx: GraphQueryContext = info.context
-        result = await ctx.processors.image.purge_image_by_id.run(
-            PurgeImageByIdAction(
-                image_id=ImageID(image_uuid),
-            )
-        )
-
+        # The untag reads the image row, so it runs while the row still exists.
         if options.remove_from_registry:
             await ctx.processors.image.untag_image_from_registry.run(
                 UntagImageFromRegistryAction(
@@ -941,10 +947,16 @@ class PurgeImageById(graphene.Mutation):  # type: ignore[misc]
                 )
             )
 
+        result = await ctx.processors.image.purge_image_by_id.run(
+            PurgeImageByIdAction(
+                image_id=ImageID(image_uuid),
+            )
+        )
+
         return PurgeImageById(image=ImageNode.from_row(ctx, ImageRow.from_dataclass(result.image)))
 
 
-class UntagImageFromRegistry(graphene.Mutation):  # type: ignore[misc]
+class UntagImageFromRegistry(graphene.Mutation):
     """Deprecated since 25.10.0. Use `purge_image_by_id` with `remove_from_registry` option instead."""
 
     allowed_roles = (
@@ -968,7 +980,7 @@ class UntagImageFromRegistry(graphene.Mutation):  # type: ignore[misc]
     ) -> UntagImageFromRegistry:
         image_uuid = extract_object_uuid(info, image_id, "image")
 
-        log.info("remove image from registry {0} by API request", str(image_uuid))
+        log.trace("image untag from registry requested", image_id=image_uuid)
         ctx: GraphQueryContext = info.context
         result = await ctx.processors.image.untag_image_from_registry.run(
             UntagImageFromRegistryAction(
@@ -981,7 +993,7 @@ class UntagImageFromRegistry(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class PreloadImage(graphene.Mutation):  # type: ignore[misc]
+class PreloadImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1002,7 +1014,7 @@ class PreloadImage(graphene.Mutation):  # type: ignore[misc]
         return PreloadImage(ok=False, msg="Not implemented.", task_id=None)
 
 
-class UnloadImage(graphene.Mutation):  # type: ignore[misc]
+class UnloadImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1023,7 +1035,7 @@ class UnloadImage(graphene.Mutation):  # type: ignore[misc]
         return UnloadImage(ok=False, msg="Not implemented.", task_id=None)
 
 
-class RescanImages(graphene.Mutation):  # type: ignore[misc]
+class RescanImages(graphene.Mutation):
     allowed_roles = (UserRole.ADMIN, UserRole.SUPERADMIN)
 
     class Arguments:
@@ -1041,9 +1053,10 @@ class RescanImages(graphene.Mutation):  # type: ignore[misc]
         registry: str | None = None,
         project: str | None = None,
     ) -> RescanImages:
-        log.info(
-            "rescanning docker registry {0} by API request",
-            f"(registry: {registry or 'all'}, project: {project or 'all'})",
+        log.trace(
+            "image registry rescan requested",
+            registry_name=registry or "all",
+            project_name=project or "all",
         )
         ctx: GraphQueryContext = info.context
 
@@ -1075,7 +1088,7 @@ class RescanImages(graphene.Mutation):  # type: ignore[misc]
                     )
                 )
                 for error in action_result.errors:
-                    log.error(error)
+                    log.trace("image rescan error", error_message=error)
                 errors.extend(action_result.errors)
                 rescanned_images.extend(action_result.images)
 
@@ -1088,7 +1101,7 @@ class RescanImages(graphene.Mutation):  # type: ignore[misc]
         return RescanImages(ok=True, msg="", task_id=task_id)
 
 
-class AliasImage(graphene.Mutation):  # type: ignore[misc]
+class AliasImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1110,7 +1123,7 @@ class AliasImage(graphene.Mutation):  # type: ignore[misc]
         target: str,
         architecture: str | None,
     ) -> AliasImage:
-        log.info("alias image {0} -> {1} by API request", alias, target)
+        log.trace("image alias requested", image_alias=alias, image_ref=target)
         ctx: GraphQueryContext = info.context
         arch = architecture if architecture is not None else DEFAULT_IMAGE_ARCH
 
@@ -1125,7 +1138,7 @@ class AliasImage(graphene.Mutation):  # type: ignore[misc]
         return AliasImage(ok=True, msg="")
 
 
-class DealiasImage(graphene.Mutation):  # type: ignore[misc]
+class DealiasImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1140,7 +1153,7 @@ class DealiasImage(graphene.Mutation):  # type: ignore[misc]
         info: graphene.ResolveInfo,
         alias: str,
     ) -> DealiasImage:
-        log.info("dealias image {0} by API request", alias)
+        log.trace("image dealias requested", image_alias=alias)
         ctx: GraphQueryContext = info.context
 
         await ctx.processors.image.dealias_image.run(
@@ -1152,7 +1165,7 @@ class DealiasImage(graphene.Mutation):  # type: ignore[misc]
         return DealiasImage(ok=True, msg="")
 
 
-class ClearImages(graphene.Mutation):  # type: ignore[misc]
+class ClearImages(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1168,7 +1181,7 @@ class ClearImages(graphene.Mutation):  # type: ignore[misc]
         registry: str,
     ) -> ClearImages:
         ctx: GraphQueryContext = info.context
-        log.info("clear images from registry {0} by API request", registry)
+        log.trace("registry image clear requested", registry_name=registry)
 
         result = await ctx.processors.container_registry.load_container_registries.run(
             LoadContainerRegistriesAction(
@@ -1188,7 +1201,7 @@ class ClearImages(graphene.Mutation):  # type: ignore[misc]
         return ClearImages(ok=True, msg="")
 
 
-class ModifyImageInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyImageInput(graphene.InputObjectType):
     name = graphene.String(required=False)
     registry = graphene.String(required=False)
     image = graphene.String(required=False)
@@ -1247,7 +1260,7 @@ class ModifyImageInput(graphene.InputObjectType):  # type: ignore[misc]
         )
 
 
-class ModifyImage(graphene.Mutation):  # type: ignore[misc]
+class ModifyImage(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -1271,7 +1284,7 @@ class ModifyImage(graphene.Mutation):  # type: ignore[misc]
         props: ModifyImageInput,
     ) -> AliasImage:
         ctx: GraphQueryContext = info.context
-        log.info("modify image {0} by API request", target)
+        log.trace("image modification requested", image_ref=target)
         arch = architecture if architecture is not None else DEFAULT_IMAGE_ARCH
 
         await ctx.processors.image.update_image.run(
@@ -1285,7 +1298,7 @@ class ModifyImage(graphene.Mutation):  # type: ignore[misc]
         return ModifyImage(ok=True, msg="")
 
 
-class PurgeImagesKey(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImagesKey(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1294,7 +1307,7 @@ class PurgeImagesKey(graphene.InputObjectType):  # type: ignore[misc]
     images = graphene.List(ImageRefType, required=True)
 
 
-class PurgeImagesOptions(graphene.InputObjectType):  # type: ignore[misc]
+class PurgeImagesOptions(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1308,16 +1321,17 @@ class PurgeImagesOptions(graphene.InputObjectType):  # type: ignore[misc]
     )
 
 
-class PurgeImagesPayload(graphene.ObjectType):  # type: ignore[misc]
+class PurgeImagesPayload(graphene.ObjectType):
     """
     Added in 25.6.0.
     """
 
     task_id = graphene.String()
-    allowed_roles = (UserRole.SUPERADMIN, UserRole.ADMIN)
+    # ``GQLMutationPrivilegeCheckMiddleware`` reads the roles off the Output type.
+    allowed_roles = (UserRole.SUPERADMIN,)
 
 
-class PurgeImages(graphene.Mutation):  # type: ignore[misc]
+class PurgeImages(graphene.Mutation):
     """
     Added in 25.4.0.
     """
@@ -1340,7 +1354,7 @@ class PurgeImages(graphene.Mutation):  # type: ignore[misc]
             f"{key.agent_id}: [{', '.join(img.name for img in key.images)}]" for key in keys
         )
 
-        log.info("purge images ({}) by API request", agent_images)
+        log.trace("agent image purge requested", agent_images=agent_images)
 
         # Convert GraphQL input types to bgtask manifest types
         manifest_keys = [
@@ -1370,7 +1384,7 @@ class PurgeImages(graphene.Mutation):  # type: ignore[misc]
         return PurgeImagesPayload(task_id=task_id)
 
 
-class ClearImageCustomResourceLimitKey(graphene.InputObjectType):  # type: ignore[misc]
+class ClearImageCustomResourceLimitKey(graphene.InputObjectType):
     """
     Added in 25.6.0.
     """
@@ -1383,7 +1397,7 @@ class ClearImageCustomResourceLimitKey(graphene.InputObjectType):  # type: ignor
     )
 
 
-class ClearImageCustomResourceLimitPayload(graphene.ObjectType):  # type: ignore[misc]
+class ClearImageCustomResourceLimitPayload(graphene.ObjectType):
     """
     Added in 25.6.0.
     """
@@ -1392,7 +1406,7 @@ class ClearImageCustomResourceLimitPayload(graphene.ObjectType):  # type: ignore
     allowed_roles = (UserRole.SUPERADMIN,)
 
 
-class ClearImageCustomResourceLimit(graphene.Mutation):  # type: ignore[misc]
+class ClearImageCustomResourceLimit(graphene.Mutation):
     """
     Added in 25.6.0.
     """
@@ -1409,10 +1423,10 @@ class ClearImageCustomResourceLimit(graphene.Mutation):  # type: ignore[misc]
         key: ClearImageCustomResourceLimitKey,
     ) -> ClearImageCustomResourceLimitPayload:
         arch = key.architecture if key.architecture is not None else DEFAULT_IMAGE_ARCH
-        log.info(
-            'clear custom resource limits for image "{}" ({}) by API request',
-            key.image_canonical,
-            arch,
+        log.trace(
+            "image custom resource limit clear requested",
+            image_canonical=key.image_canonical,
+            architecture=arch,
         )
         ctx: GraphQueryContext = info.context
         result = await ctx.processors.image.clear_image_custom_resource_limit.run(

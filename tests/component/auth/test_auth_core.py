@@ -8,7 +8,11 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 
-from ai.backend.client.v2.exceptions import AuthenticationError, InvalidRequestError
+from ai.backend.client.v2.exceptions import (
+    AuthenticationError,
+    InvalidRequestError,
+    PermissionDeniedError,
+)
 from ai.backend.client.v2.registry import BackendAIClientRegistry
 from ai.backend.common.dto.manager.auth.request import (
     AuthorizeRequest,
@@ -19,9 +23,9 @@ from ai.backend.common.dto.manager.auth.response import AuthorizeResponse, Signu
 from ai.backend.common.dto.manager.auth.types import AuthTokenType
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.user.types import UserStatus
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.project import association_groups_users
-from ai.backend.manager.models.user import users
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.project.row import association_groups_users
+from ai.backend.manager.models.user.row import users
 from ai.backend.testutils.fixtures import DomainFixtureData
 
 from .conftest import AuthUserFixtureData
@@ -179,6 +183,26 @@ class TestSignup:
                     )
                     await conn.execute(keypairs.delete().where(keypairs.c.user == user_uuid))
                     await conn.execute(users.delete().where(users.c.uuid == user_uuid))
+
+    @pytest.mark.usefixtures("signup_disabled")
+    async def test_signup_returns_403_when_disabled(
+        self,
+        admin_registry: BackendAIClientRegistry,
+        db_engine: SAEngine,
+        domain_fixture: DomainFixtureData,
+    ) -> None:
+        email = f"signup-disabled-{secrets.token_hex(4)}@test.local"
+        with pytest.raises(PermissionDeniedError):
+            await admin_registry.auth.signup(
+                SignupRequest(
+                    domain=domain_fixture.domain_name,
+                    email=email,
+                    password="AnyP@ssw0rd123",
+                ),
+            )
+        async with db_engine.begin() as conn:
+            created = await conn.scalar(sa.select(users.c.uuid).where(users.c.email == email))
+        assert created is None
 
     async def test_duplicate_email_returns_400(
         self,

@@ -1,0 +1,7 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./TOTPActivateModal-NLbmNpTR.js","./rolldown-runtime-BWaJ3C7D.js","./framework-CVPMN6D0.js","./helper-D7yU-Rze.js","./router-D2WCgla4.js","./ui-DN0-KC5t.js","./astryx-Bz8_Hhsn.js","./misc-C85qb8Vi.js","./i18n-tvR15jpE.js","./relay-B3Lw2zIC.js","./ui-Kyz1dggn.css","./lodash-sjKXaic9.js","./useWebUIConfig-B2nW2rV8.js","./loginConfig-jKXSj2Nl.js","./app-shim-BJJUl0LT.js","./form-engine-CTctFvnP.js","./index-DmgHpAuW.js","./actAs-B2rqqHRJ.js","./icons-qWF6-uW3.js","./RelayEnvironment-BhUDp3yk.js","./DefaultProviders-CA85cwHm.js","./customThemeConfig-DV-DyR7A.js","./useAppConfig-oKV--KZ2.js","./useThemeMode-Dea6r1qA.js","./BAINotificationBackgroundProgress-CJGMZ4Vh.js","./FolderExplorerOpener-4j5qjxmf.js","./DefaultProviders-BHbMSf11.css","./index-C3gHYbuY.css"])))=>i.map(i=>d[i]);
+import{a as e}from"./rolldown-runtime-BWaJ3C7D.js";import{a as t,i as n,r}from"./framework-CVPMN6D0.js";import{O as i}from"./router-D2WCgla4.js";var a=n(),o=e(t(),1),s=r(),c=o.lazy(()=>i(()=>import(`./TOTPActivateModal-NLbmNpTR.js`),__vite__mapDeps([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27]),import.meta.url)),l=e=>{"use memo";
+/**
+@license
+Copyright (c) 2015-2026 Lablup Inc. All rights reserved.
+*/
+let t=(0,a.c)(2),[n,r]=(0,o.useState)(!!e.open);if(e.open&&!n&&r(!0),!n)return null;let i;return t[0]===e?i=t[1]:(i=(0,s.jsx)(o.Suspense,{fallback:null,children:(0,s.jsx)(c,{...e})}),t[0]=e,t[1]=i),i};export{l as t};

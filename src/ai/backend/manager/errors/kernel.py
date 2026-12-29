@@ -134,7 +134,7 @@ class QuotaExceeded(BackendAIError, web.HTTPBadRequest):
         )
 
 
-class BackendAgentError(BackendAIError):
+class BackendAgentError(BackendAIError, web.HTTPInternalServerError):
     """
     An RFC-7807 error class that wraps agent-side errors.
     """
@@ -216,7 +216,7 @@ class BackendAgentError(BackendAIError):
         return f"<{type(self).__name__}: {self.agent_error_title}>"
 
     @override
-    def __reduce__(self) -> tuple[type[BackendAgentError], tuple[Any, ...]]:  # type: ignore[override]
+    def __reduce__(self) -> tuple[type[BackendAgentError], tuple[Any, ...]]:  # ty: ignore[incompatible-method-override]
         return (type(self), (self.agent_error_type, self.agent_details))
 
 
@@ -292,4 +292,32 @@ class IdlePolicyNotFound(ObjectNotFound):
             domain=ErrorDomain.SESSION,
             operation=ErrorOperation.READ,
             error_detail=ErrorDetail.NOT_FOUND,
+        )
+
+
+class KernelCreationFailedOnAgents(BackendAIError, web.HTTPInternalServerError):
+    """Raised when agents fail to create the kernels of a session."""
+
+    error_type = "https://api.backend.ai/probs/kernel-creation-failed"
+    error_title = "Kernel creation failed on agents."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.KERNEL,
+            operation=ErrorOperation.CREATE,
+            error_detail=ErrorDetail.INTERNAL_ERROR,
+        )
+
+
+class SessionStartTimeout(EntityError, web.HTTPGatewayTimeout):
+    error_type = "https://api.backend.ai/probs/session-start-timeout"
+    error_title = "Session start timed out."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            entity_type=SessionEntityType(),
+            operation=ActionOperationType.CREATE,
+            detail=ErrorDetail.TIMEOUT,
         )

@@ -129,9 +129,23 @@ class UpdateUserV2InputGQL(PydanticInputMixin[UpdateUserInputDTO]):
 
     username: str | None = gql_field(description="New username.", default=UNSET)
     password: str | None = gql_field(description="New password.", default=UNSET)
+    old_password: str | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Current password, required when changing your own password.",
+        ),
+        default=UNSET,
+    )
     full_name: str | None = gql_field(description="New full display name.", default=UNSET)
     description: str | None = gql_field(description="New description.", default=UNSET)
-    status: UserStatusEnumGQL | None = gql_field(description="New account status.", default=UNSET)
+    status: UserStatusEnumGQL | None = gql_field(
+        description=(
+            "New account status, ACTIVE or INACTIVE. "
+            "DELETED is deprecated since 26.10.0: it is handled as "
+            "`adminDeleteUserV2`, and ACTIVE on a deleted user as `adminRestoreUserV2`."
+        ),
+        default=UNSET,
+    )
     role: UserRoleEnumGQL | None = gql_field(description="New user role.", default=UNSET)
     domain_name: str | None = gql_field(description="New domain assignment.", default=UNSET)
     group_ids: list[UUID] | None = gql_field(

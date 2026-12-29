@@ -8,12 +8,14 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from decimal import Decimal
+from ipaddress import ip_network
 from typing import (
     TYPE_CHECKING,
     Any,
     Final,
     Self,
     TypeVar,
+    cast,
 )
 from uuid import UUID
 
@@ -24,12 +26,36 @@ import prometheus_client
 from ai.backend.appproxy.common.types import (
     AppMode,
     FrontendMode,
+    ProxyProtocol,
+    RouteInfo,
     SerializableCircuit,
 )
 from ai.backend.common.clients.http_client.client_pool import ClientPool
+from ai.backend.common.clients.valkey_client.sentinel_monitor.monitor_set import SentinelMonitorSet
 from ai.backend.common.clients.valkey_client.valkey_live.client import ValkeyLiveClient
 from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
+from ai.backend.common.dto.appproxy.v2.ingress.types import (
+    Ingress,
+    IngressAccess,
+    IngressAccessMode,
+    IngressAuthority,
+    IngressBackend,
+    IngressBackendID,
+    IngressFrontend,
+    IngressFrontendKind,
+    IngressID,
+    IngressKey,
+    IngressProtocol,
+    IngressTargetGroup,
+    IngressTargetGroupID,
+    IngressTokenAccess,
+    IngressUserAccess,
+    PortFrontend,
+    SessionIngressTarget,
+    WildcardFrontend,
+)
 from ai.backend.common.events.dispatcher import EventDispatcher, EventProducer
+from ai.backend.common.exception import UnreachableError
 from ai.backend.common.health_checker.probe import HealthProbe
 from ai.backend.common.metrics.metric import (
     APIMetricObserver,
@@ -47,11 +73,14 @@ from ai.backend.common.types import (
     MetricValue,
     MovingStatValue,
     RuntimeVariant,
+    SessionId,
 )
 
 from .errors import InvalidCircuitDataError, InvalidFrontendTypeError
 
 if TYPE_CHECKING:
+    from ai.backend.appproxy.worker.ingress.factory import IngressState
+
     from .config import ServerConfig
     from .proxy.frontend.base import BaseFrontend
 
@@ -295,7 +324,6 @@ class WorkerMetricRegistry:
         return cls._instance
 
     def to_prometheus(self) -> str:
-        self.system.observe()
         return generate_latest_multiprocess().decode("utf-8")
 
 
@@ -309,22 +337,30 @@ class PrometheusMetrics:
     memory_used_vms: prometheus_client.Gauge
 
 
+@dataclass(frozen=True)
+class LastUsedTimeMark:
+    valkey_keys: list[str]
+    used_at: float
+
+
 @attrs.define(slots=True, auto_attribs=True, init=False)
 class RootContext:
     pidx: int
-    proxy_frontend: BaseFrontend[Any, Any]
+    proxy_frontend: BaseFrontend[Any]
     event_dispatcher: EventDispatcher
     event_producer: EventProducer
+    sentinel_monitors: SentinelMonitorSet
     valkey_live: ValkeyLiveClient
     valkey_stat: ValkeyStatClient
     http_client_pool: ClientPool
     worker_id: UUID
     local_config: ServerConfig
-    last_used_time_marker_redis_queue: asyncio.Queue[tuple[list[str], float]]
-    request_counter_redis_queue: asyncio.Queue[str]
+    last_used_time_mark_queue: asyncio.Queue[LastUsedTimeMark]
+    request_counter_key_queue: asyncio.Queue[str]
     cors_options: dict[str, aiohttp_cors.ResourceOptions]
     metrics: WorkerMetricRegistry
     health_probe: HealthProbe
+    ingress_state: IngressState
 
 
 type CleanupContext = Callable[["RootContext"], AbstractAsyncContextManager[None]]
@@ -416,6 +452,105 @@ class Circuit(SerializableCircuit):
     @property
     def prometheus_metric_label(self) -> dict[str, str]:
         return {"protocol": self.protocol.name}
+
+    def to_ingress(self, authority: IngressAuthority) -> Ingress:
+        frontend = self.to_ingress_frontend()
+        allowed_client_ips = [ip_network(cidr) for cidr in self.ip_validator.ranges]
+        # The worker authenticates http only, so other protocols stay public as they are today.
+        if self.open_to_public or frontend.protocol != IngressProtocol.HTTP:
+            access = IngressAccess(
+                mode=IngressAccessMode.PUBLIC, allowed_client_ips=allowed_client_ips
+            )
+        else:
+            match self.app_info:
+                case InteractiveAppInfo(user_id=user_id):
+                    access = IngressAccess(
+                        mode=IngressAccessMode.USER,
+                        allowed_client_ips=allowed_client_ips,
+                        users=IngressUserAccess(allowed_user_ids=[user_id]),
+                    )
+                case InferenceAppInfo():
+                    access = IngressAccess(
+                        mode=IngressAccessMode.TOKEN,
+                        allowed_client_ips=allowed_client_ips,
+                        token=IngressTokenAccess(),
+                    )
+                case _:
+                    raise UnreachableError("a circuit holds only interactive or inference app info")
+        return Ingress(
+            # TODO: Use the ingress id once ingresses are stored as their own entity.
+            id=IngressID(str(UUID(int=0))),
+            authority=authority,
+            # TODO: Use the manager's revision once ingresses are stored as their own entity.
+            revision=0,
+            frontend=frontend,
+            access=access,
+            backend=IngressBackend(
+                # TODO: Use the backend id once ingresses are stored as their own entity.
+                id=IngressBackendID(str(UUID(int=0))),
+                # TODO: Use the replica groups once the manager sends target groups; until then the
+                # routes with traffic share one group evenly, and the routes without it sit in a group
+                # of weight 0 that receives no traffic but is still handed to nghttpx.
+                target_groups=[
+                    IngressTargetGroup(
+                        id=IngressTargetGroupID(str(UUID(int=0))),
+                        weight=1,
+                        targets=[
+                            self._session_target_of_route(route)
+                            for route in self.route_info
+                            if route.traffic_ratio > 0
+                        ],
+                    ),
+                    IngressTargetGroup(
+                        id=IngressTargetGroupID(str(UUID(int=0))),
+                        weight=0,
+                        targets=[
+                            self._session_target_of_route(route)
+                            for route in self.route_info
+                            if route.traffic_ratio <= 0
+                        ],
+                    ),
+                ],
+            ),
+        )
+
+    @staticmethod
+    def _session_target_of_route(route: RouteInfo) -> SessionIngressTarget:
+        return SessionIngressTarget(
+            host=route.current_kernel_host,
+            port=route.kernel_port,
+            session_id=SessionId(route.session_id),
+        )
+
+    def to_ingress_key(self, authority: IngressAuthority) -> IngressKey:
+        return IngressKey(authority=authority, frontend_key=self.to_ingress_frontend().key())
+
+    def to_ingress_frontend(self) -> IngressFrontend:
+        match self.protocol:
+            case ProxyProtocol.HTTP:
+                protocol = IngressProtocol.HTTP
+            case ProxyProtocol.HTTP2:
+                protocol = IngressProtocol.HTTP2
+            case ProxyProtocol.TCP:
+                protocol = IngressProtocol.TCP
+            case _:
+                raise InvalidCircuitDataError(
+                    f"A worker circuit cannot carry the {self.protocol} protocol"
+                )
+        match self.frontend:
+            case PortFrontendInfo(port=port):
+                return IngressFrontend(
+                    kind=IngressFrontendKind.PORT, protocol=protocol, port=PortFrontend(number=port)
+                )
+            case SubdomainFrontendInfo(subdomain=subdomain):
+                # The subdomain frontends match a request host in lowercase.
+                return IngressFrontend(
+                    kind=IngressFrontendKind.WILDCARD,
+                    protocol=protocol,
+                    wildcard=WildcardFrontend(subdomain=subdomain.lower()),
+                )
+            case _:
+                raise UnreachableError("a circuit holds only a port or subdomain frontend")
 
 
 class MetricTypes(enum.Enum):
@@ -587,7 +722,7 @@ class Metric:
     def to_serializable_dict(self) -> MetricValue:
         q = Decimal("0.000")
         q_pct = Decimal("0.00")
-        return {
+        result: dict[str, Any] = {
             "__type": self.type.name,
             "current": str(remove_exponent(self.current.quantize(q))),
             "capacity": (
@@ -606,11 +741,12 @@ class Metric:
             ),
             "unit_hint": self.unit_hint,
             **{
-                f"stats.{k}": v  # type: ignore
+                f"stats.{k}": v
                 for k, v in self.stats.to_serializable_dict().items()
                 if k in self.stats_filter
             },
         }
+        return cast(MetricValue, result)
 
 
 @attrs.define(auto_attribs=True, slots=True)

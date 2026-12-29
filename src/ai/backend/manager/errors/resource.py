@@ -81,6 +81,20 @@ class PersonalProjectMemberAdditionError(EntityError, web.HTTPConflict):
         )
 
 
+class ProjectMemberNotJoinableError(EntityError, web.HTTPBadRequest):
+    """Raised when a user named for a project's roster does not exist or belongs to
+    another domain."""
+
+    error_type = "https://api.backend.ai/probs/project-member-not-joinable"
+    error_title = "User cannot join the project."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            ProjectEntityType(), ActionOperationType.UPDATE, ErrorDetail.INVALID_PARAMETERS
+        )
+
+
 class ModelStoreProjectLeaveError(EntityError, web.HTTPConflict):
     """Raised when a write would take a user off a model-store project's roster."""
 
@@ -222,6 +236,25 @@ class SessionTemplateNotFound(EntityError, ObjectNotFound):
     def entity_error_code(self) -> EntityErrorCode:
         return EntityErrorCode(
             SessionTemplateEntityType(), ActionOperationType.GET, ErrorDetail.NOT_FOUND
+        )
+
+
+class InvalidSessionTemplateOwner(EntityError, web.HTTPBadRequest):
+    """Raised when the user named as the owner may not own a template in the named project."""
+
+    error_type = "https://api.backend.ai/probs/invalid-session-template-owner"
+    error_title = "The user cannot own a session template in the project."
+
+    _operation: ActionOperationType
+
+    def __init__(self, extra_msg: str | None = None, *, operation: ActionOperationType) -> None:
+        self._operation = operation
+        super().__init__(extra_msg)
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            SessionTemplateEntityType(), self._operation, ErrorDetail.INVALID_PARAMETERS
         )
 
 

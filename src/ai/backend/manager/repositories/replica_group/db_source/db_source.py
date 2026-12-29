@@ -7,10 +7,13 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
+import sqlalchemy as sa
+
+from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.replica_group import ReplicaGroupID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.deployment.types import (
     DeploymentHandlerOptions,
     DeploymentInfo,
@@ -23,25 +26,28 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
 )
 from ai.backend.manager.data.model_serving.types import RoutingData
+from ai.backend.manager.errors.base.field import FieldNotFoundError
+from ai.backend.manager.errors.deployment import ReplicaGroupLifecycleChanged
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.endpoint import EndpointRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
 from ai.backend.manager.models.endpoint.updaters import EndpointReplicaGroupUpdater
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
 from ai.backend.manager.models.replica_group.creators import ReplicaGroupCreator
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group.searchers import (
     ReplicaGroupDeploySchedulingViewSearcher,
     ReplicaGroupScalingSchedulingViewSearcher,
     ReplicaGroupSearcher,
 )
 from ai.backend.manager.models.replica_group.updaters import ReplicaGroupDeployUpdater
-from ai.backend.manager.models.replica_group_history import ReplicaGroupHistoryRow
+from ai.backend.manager.models.replica_group_history.row import ReplicaGroupHistoryRow
 from ai.backend.manager.models.replica_group_history.searchable_fields import (
     ReplicaGroupHistorySearchableFields,
 )
-from ai.backend.manager.models.routing import RoutingRow
 from ai.backend.manager.models.routing.creators import ReplicaCreator
+from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.updaters import ReplicaBatchUpdater
 from ai.backend.manager.models.session_group.creators import SessionGroupCreator
+from ai.backend.manager.models.session_group.updaters import SessionGroupRetentionUpdater
 from ai.backend.manager.models.specs.creator import FieldToCreate
 from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.updater import GuardedDataUpdater
@@ -68,10 +74,11 @@ from ai.backend.manager.views.replica_group import (
     ReplicaGroupLifecycleReconcileView,
     ReplicaGroupScalingReconcileView,
     ReplicaGroupScalingSchedulingView,
+    ReplicaGroupServingView,
     RevisionReplicaCount,
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class ReplicaGroupDBSource:
@@ -103,6 +110,39 @@ class ReplicaGroupDBSource:
                 )
             )
             return result.items
+
+    async def search_serving_views(
+        self,
+        conditions: Sequence[QueryCondition],
+    ) -> list[ReplicaGroupServingView]:
+        async with self._ops.read_ops() as r:
+            groups = await self._search_groups(r, conditions)
+            counts = await r.live_serving_counts_by_revision([group.id for group in groups])
+            empty = RevisionReplicaCount(live=0, serving=0)
+            views: list[ReplicaGroupServingView] = []
+            for group in groups:
+                group_counts = counts.get(group.id, {})
+                current_counts = (
+                    group_counts.get(group.current_revision_id, empty)
+                    if group.current_revision_id is not None
+                    else empty
+                )
+                target_counts = (
+                    group_counts.get(group.target_revision_id, empty)
+                    if group.target_revision_id is not None
+                    else empty
+                )
+                views.append(
+                    ReplicaGroupServingView(
+                        group_id=group.id,
+                        deployment_id=group.deployment_id,
+                        current_revision_id=group.current_revision_id,
+                        target_revision_id=group.target_revision_id,
+                        current_serving_replica_count=current_counts.serving,
+                        target_serving_replica_count=target_counts.serving,
+                    )
+                )
+            return views
 
     async def fetch_scaling_reconcile_views(
         self,
@@ -201,7 +241,21 @@ class ReplicaGroupDBSource:
     ) -> AutoscaleReconcileFetch:
         async with self._ops.read_ops() as r:
             now = await r.current_time()
-            groups = await self._search_groups(r, conditions)
+            # Groups of a deployment being destroyed are the destroy's to write, not autoscale's.
+            groups = await self._search_groups(
+                r,
+                [
+                    *conditions,
+                    lambda: ReplicaGroupRow.deployment_id.not_in(
+                        sa.select(EndpointRow.id).where(
+                            EndpointRow.lifecycle_stage.in_([
+                                EndpointLifecycle.DESTROYING,
+                                EndpointLifecycle.DESTROYED,
+                            ])
+                        )
+                    ),
+                ],
+            )
             group_ids = [group.id for group in groups]
             deployment_ids = [group.deployment_id for group in groups]
             counts = await r.live_serving_counts_by_revision(group_ids)
@@ -303,6 +357,7 @@ class ReplicaGroupDBSource:
                             replica_group_id=primary_group_id,
                             target_revision_id=TriState.update(setup.target_revision_id),
                             lifecycle=OptionalState.update(ReplicaGroupLifecycle.ROLLING),
+                            rollout=OptionalState.update(setup.spec.rollout),
                         )
                     )
                     target_group_id = primary_group_id
@@ -311,7 +366,6 @@ class ReplicaGroupDBSource:
                     # session group, inheriting the endpoint's ownership scope.
                     session_group = await w.create_entity(
                         SessionGroupCreator.for_replica_group(
-                            domain_name=context.domain_name,
                             project_id=context.project_id,
                             owner_user_id=context.session_owner_id,
                         )
@@ -361,9 +415,25 @@ class ReplicaGroupDBSource:
         apply: ReplicaGroupLifecycleReconcileApply,
     ) -> None:
         async with self._ops.write_ops() as w:
-            await w.apply_transitions([
+            result = await w.partial_apply_transitions([
                 self._to_ops_transition(transition) for transition in apply.transitions
             ])
+            for error in result.errors.values():
+                if not isinstance(error, ReplicaGroupLifecycleChanged | FieldNotFoundError):
+                    raise error
+            terminal_group_ids = [
+                group_id for group_id in apply.terminal_group_ids if group_id not in result.errors
+            ]
+            if terminal_group_ids:
+                # The group is no longer served, so its session group starts aging from
+                # this moment; the retention sweep collects it once it is old enough and
+                # the replica group row is gone.
+                await w.batch_update_in_global(
+                    SessionGroupRetentionUpdater(
+                        replica_group_ids=terminal_group_ids,
+                        deleted_at=await w.current_time(),
+                    )
+                )
 
     def _to_ops_transition(
         self,

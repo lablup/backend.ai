@@ -7,12 +7,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.domain import DomainEntityType, DomainID
 from ai.backend.common.data.entity.entity_share import EntityShareID
 from ai.backend.common.data.entity.role_permission_preset import RolePermissionPresetID
@@ -97,7 +97,7 @@ from ai.backend.manager.api.gql.role_preset.types.node import RolePresetGQL
 from ai.backend.manager.api.gql.runtime_variant.resolver import runtime_variants
 from ai.backend.manager.api.gql.runtime_variant_preset.resolver import runtime_variant_presets
 from ai.backend.manager.api.gql.vfolder_v2.types.node import VFolderGQL
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
 _PAGE_SIZE = 2
@@ -208,6 +208,7 @@ def _role_presets() -> list[RolePresetNode]:
             name=f"role-preset-{n}",
             scope_type=DomainEntityType(),
             auto_assign=False,
+            auto_assign_to_owner=False,
             deleted=False,
             created_at=_NOW,
             updated_at=_NOW,
@@ -317,7 +318,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchRuntimeVariantsPayload,
         adapter_owner="runtime_variant",
         adapter_method="search",
-        call=lambda info, first, after: runtime_variants.base_resolver(
+        call=lambda info, first, after: cast(Any, runtime_variants).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -327,7 +328,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchRuntimeVariantPresetsPayload,
         adapter_owner="runtime_variant_preset",
         adapter_method="search",
-        call=lambda info, first, after: runtime_variant_presets.base_resolver(
+        call=lambda info, first, after: cast(Any, runtime_variant_presets).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -337,7 +338,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchRetentionPoliciesPayload,
         adapter_owner="retention_policy",
         adapter_method="search",
-        call=lambda info, first, after: admin_retention_policies.base_resolver(
+        call=lambda info, first, after: cast(Any, admin_retention_policies).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -347,7 +348,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchRolePresetsPayload,
         adapter_owner="role_preset",
         adapter_method="search",
-        call=lambda info, first, after: admin_role_presets.base_resolver(
+        call=lambda info, first, after: cast(Any, admin_role_presets).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -358,7 +359,7 @@ CASES: list[ConnectionCase] = [
         adapter_owner="role_preset",
         adapter_method="search_permission_presets",
         call=lambda info, first, after: RolePresetGQL.permission_presets(
-            SimpleNamespace(id=str(uuid.uuid4())), info, first=first, after=after
+            cast(Any, SimpleNamespace(id=str(uuid.uuid4()))), info, first=first, after=after
         ),
     ),
     ConnectionCase(
@@ -367,7 +368,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchDeploymentRevisionPresetsPayload,
         adapter_owner="deployment_revision_preset",
         adapter_method="search",
-        call=lambda info, first, after: deployment_revision_presets.base_resolver(
+        call=lambda info, first, after: cast(Any, deployment_revision_presets).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -377,7 +378,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchDeploymentRevisionPresetsPayload,
         adapter_owner="model_card",
         adapter_method="available_presets",
-        call=lambda info, first, after: model_card_available_presets.base_resolver(
+        call=lambda info, first, after: cast(Any, model_card_available_presets).base_resolver(
             info,
             ModelCardAvailablePresetsScopeGQL(model_card_id=uuid.uuid4()),
             first=first,
@@ -390,7 +391,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchModelCardsPayload,
         adapter_owner="model_card",
         adapter_method="admin_search",
-        call=lambda info, first, after: admin_model_cards_v2.base_resolver(
+        call=lambda info, first, after: cast(Any, admin_model_cards_v2).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -401,9 +402,12 @@ CASES: list[ConnectionCase] = [
         adapter_owner="model_card",
         adapter_method="ownership_search",
         call=lambda info, first, after: VFolderGQL.model_cards(
-            SimpleNamespace(
-                id=str(uuid.uuid4()),
-                ownership=SimpleNamespace(project_id=uuid.uuid4(), user_id=None),
+            cast(
+                Any,
+                SimpleNamespace(
+                    id=str(uuid.uuid4()),
+                    ownership=SimpleNamespace(project_id=uuid.uuid4(), user_id=None),
+                ),
             ),
             info,
             first=first,
@@ -416,7 +420,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchEntitySharesPayload,
         adapter_owner="entity_share",
         adapter_method="my_search",
-        call=lambda info, first, after: my_entity_shares.base_resolver(
+        call=lambda info, first, after: cast(Any, my_entity_shares).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -426,7 +430,7 @@ CASES: list[ConnectionCase] = [
         payload_type=SearchReplicasPayload,
         adapter_owner="deployment",
         adapter_method="admin_search_replicas",
-        call=lambda info, first, after: replicas_resolver.base_resolver(
+        call=lambda info, first, after: cast(Any, replicas_resolver).base_resolver(
             info, first=first, after=after
         ),
     ),
@@ -437,7 +441,7 @@ CASES: list[ConnectionCase] = [
         adapter_owner="deployment",
         adapter_method="search_replicas",
         call=lambda info, first, after: ModelDeployment.replicas(
-            SimpleNamespace(id=str(uuid.uuid4())), info, first=first, after=after
+            cast(Any, SimpleNamespace(id=str(uuid.uuid4()))), info, first=first, after=after
         ),
     ),
 ]
@@ -452,7 +456,7 @@ async def test_end_cursor_is_accepted_as_after(case: ConnectionCase) -> None:
         _InMemorySearch(case.items, case.payload_type),
     )
 
-    with with_user(_superadmin()):
+    with with_user_context(_superadmin()):
         first_page = await case.call(info, _PAGE_SIZE, None)
         assert first_page is not None
         assert [edge.cursor for edge in first_page.edges] == [

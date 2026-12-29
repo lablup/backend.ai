@@ -1,12 +1,13 @@
 import logging
 from typing import Self
 
-from glide import ExpirySet, ExpiryType
+from glide import ExpirySet, ExpiryType, Script, TEncodable
 
 from ai.backend.common.clients.valkey_client.client import (
     AbstractValkeyClient,
     create_valkey_client,
 )
+from ai.backend.common.clients.valkey_client.sentinel_monitor.base import AbstractSentinelMonitor
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience import (
@@ -18,9 +19,9 @@ from ai.backend.common.resilience import (
     RetryPolicy,
 )
 from ai.backend.common.types import ValkeyTarget
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # Resilience instance for valkey_session layer
 valkey_session_resilience = Resilience(
@@ -40,6 +41,28 @@ valkey_session_resilience = Resilience(
 
 SESSION_KEY_PREFIX = "AIOHTTP_SESSION_"
 LOGIN_HISTORY_KEY_PREFIX = "login_history_"
+
+RECORD_LOGIN_FAILURE_SCRIPT = Script("""
+local block_duration_seconds = tonumber(ARGV[1])
+local allowed_fail_count = tonumber(ARGV[2])
+local history = cjson.decode(redis.call('GET', KEYS[1]) or '{}')
+history.login_fail_count = (history.login_fail_count or 0) + 1
+if history.login_fail_count > allowed_fail_count then
+    redis.call('SET', KEYS[1], cjson.encode(history), 'KEEPTTL')
+else
+    -- Older webservers index this field directly and
+    -- fail the login with KeyError without it, so keep writing it.
+    local clock = redis.call('TIME')
+    history.last_login_attempt = tonumber(clock[1]) + tonumber(clock[2]) / 1000000
+    redis.call('SET', KEYS[1], cjson.encode(history), 'EX', block_duration_seconds)
+end
+""")
+
+COMPARE_AND_SET_SESSION_DATA_SCRIPT = Script("""
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+end
+""")
 
 
 class ValkeySessionClient:
@@ -65,6 +88,7 @@ class ValkeySessionClient:
         *,
         db_id: int,
         human_readable_name: str,
+        sentinel_monitor: AbstractSentinelMonitor | None = None,
     ) -> Self:
         """
         Create a ValkeySessionClient instance.
@@ -78,6 +102,7 @@ class ValkeySessionClient:
             valkey_target=valkey_target,
             db_id=db_id,
             human_readable_name=human_readable_name,
+            sentinel_monitor=sentinel_monitor,
         )
         await client.connect()
         return cls(client=client)
@@ -88,7 +113,7 @@ class ValkeySessionClient:
         Close the ValkeySessionClient connection.
         """
         if self._closed:
-            log.debug("ValkeySessionClient is already closed.")
+            log.debug("valkey session client already closed")
             return
         self._closed = True
         await self._client.disconnect()
@@ -123,6 +148,22 @@ class ValkeySessionClient:
             )
 
     @valkey_session_resilience.apply()
+    async def compare_and_set_session_data(
+        self,
+        session_key: str,
+        expected_data: bytes,
+        session_data: str | bytes,
+        ttl_seconds: int,
+    ) -> None:
+        """Set session data only when the stored value still equals `expected_data`."""
+        async with self._client.client() as conn:
+            await conn.invoke_script(
+                COMPARE_AND_SET_SESSION_DATA_SCRIPT,
+                keys=[session_key],
+                args=[expected_data, session_data, str(ttl_seconds)],
+            )
+
+    @valkey_session_resilience.apply()
     async def delete_session_data(self, session_key: str) -> None:
         """
         Delete session data by session key.
@@ -142,6 +183,20 @@ class ValkeySessionClient:
         """
         async with self._client.client() as conn:
             return await conn.get(f"{SESSION_KEY_PREFIX}{session_token}")
+
+    @valkey_session_resilience.apply()
+    async def get_login_sessions(self, session_tokens: list[str]) -> list[bytes | None]:
+        """
+        Get login session data for several session tokens in a single batch operation.
+
+        :param session_tokens: The session tokens (prefix is added internally).
+        :return: The session data in the order of ``session_tokens``, None where not found.
+        """
+        if not session_tokens:
+            return []
+        keys: list[TEncodable] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
+        async with self._client.client() as conn:
+            return await conn.mget(keys)
 
     @valkey_session_resilience.apply()
     async def set_login_session(
@@ -172,6 +227,19 @@ class ValkeySessionClient:
             await conn.delete([f"{SESSION_KEY_PREFIX}{session_token}"])
 
     @valkey_session_resilience.apply()
+    async def delete_login_sessions(self, session_tokens: list[str]) -> None:
+        """
+        Delete login session data for several session tokens in a single batch operation.
+
+        :param session_tokens: The session tokens (prefix is added internally).
+        """
+        if not session_tokens:
+            return
+        keys: list[TEncodable] = [f"{SESSION_KEY_PREFIX}{token}" for token in session_tokens]
+        async with self._client.client() as conn:
+            await conn.delete(keys)
+
+    @valkey_session_resilience.apply()
     async def get_login_history(self, username: str) -> bytes | None:
         """
         Get login failure history for a user.
@@ -200,6 +268,18 @@ class ValkeySessionClient:
                 key,
                 block_data,
                 expiry=ExpirySet(ExpiryType.SEC, block_duration_seconds),
+            )
+
+    @valkey_session_resilience.apply()
+    async def record_login_failure(
+        self, username: str, block_duration_seconds: int, allowed_fail_count: int
+    ) -> None:
+        """Increment failures atomically, preserving an existing block's expiry."""
+        async with self._client.client() as conn:
+            await conn.invoke_script(
+                RECORD_LOGIN_FAILURE_SCRIPT,
+                keys=[f"{LOGIN_HISTORY_KEY_PREFIX}{username}"],
+                args=[str(block_duration_seconds), str(allowed_fail_count)],
             )
 
     @valkey_session_resilience.apply()

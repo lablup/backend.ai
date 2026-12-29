@@ -12,6 +12,7 @@ from ai.backend.common.clients.http_client.client_pool import (
     ClientPool,
     tcp_client_session_factory,
 )
+from ai.backend.common.contexts.request_id import current_request_id
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.request import (
     BulkCreateEndpointRequest,
     BulkDeleteEndpointRequest,
@@ -19,6 +20,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.request import (
     BulkUnregisterRoutesRequest,
     BulkUpdateRoutesRequest,
     MintEndpointTokenRequest,
+    RevokeEndpointTokensRequest,
 )
 from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
     BulkCreateEndpointResponse,
@@ -31,15 +33,16 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
 from ai.backend.common.dto.appproxy_coordinator.v2.status.types import AppProxyStatusResponse
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
+from ai.backend.common.middlewares.request_id import REQUEST_ID_HEADER
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
 from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryArgs, RetryPolicy
 from ai.backend.common.resilience.resilience import Resilience
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.errors.appproxy import AppProxyConnectionError, AppProxyResponseError
 
 from .types import CreateEndpointRequestBody
 
-log: BraceStyleAdapter = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 appproxy_client_resilience = Resilience(
     policies=[
@@ -85,22 +88,25 @@ class AppProxyClient:
         self._address = address
         self._token = token
 
+    def _headers(self, headers: dict[str, str]) -> dict[str, str]:
+        if (request_id := current_request_id()) is not None:
+            headers[REQUEST_ID_HEADER] = request_id
+        return headers
+
     @appproxy_client_resilience.apply()
     async def fetch_status(self) -> AppProxyStatusResponse:
         try:
             async with self._client_session.get(
                 "/status",
-                headers={"Accept": "application/json"},
+                headers=self._headers({"Accept": "application/json"}),
             ) as resp:
                 data = await resp.json()
                 return AppProxyStatusResponse.model_validate(data)
         except aiohttp.ClientConnectorError as e:
-            log.error("Failed to connect to app-proxy at {}: {}", self._address, e)
             raise AppProxyConnectionError(
                 extra_msg=f"Failed to connect to AppProxy at {self._address}"
             ) from e
         except (aiohttp.ContentTypeError, json.JSONDecodeError) as e:
-            log.error("Failed to parse app-proxy status response from {}: {}", self._address, e)
             raise AppProxyResponseError(
                 extra_msg=f"Invalid response from AppProxy at {self._address}"
             ) from e
@@ -114,10 +120,10 @@ class AppProxyClient:
         async with self._client_session.post(
             f"/v2/endpoints/{endpoint_id}",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "Accept": "application/json",
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             result: dict[str, Any] = await resp.json()
@@ -138,10 +144,10 @@ class AppProxyClient:
         async with self._client_session.post(
             "/v2/endpoints/bulk",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "Accept": "application/json",
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()
@@ -154,10 +160,10 @@ class AppProxyClient:
     ) -> None:
         async with self._client_session.delete(
             f"/v2/endpoints/{endpoint_id}",
-            headers={
+            headers=self._headers({
                 "Accept": "application/json",
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ):
             pass
 
@@ -177,9 +183,9 @@ class AppProxyClient:
         async with self._client_session.post(
             "/v2/endpoints/bulk/routes",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()
@@ -202,9 +208,9 @@ class AppProxyClient:
         async with self._client_session.post(
             "/v2/endpoints/bulk/routes/register",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()
@@ -226,9 +232,9 @@ class AppProxyClient:
         async with self._client_session.post(
             "/v2/endpoints/bulk/routes/unregister",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()
@@ -251,13 +257,25 @@ class AppProxyClient:
         async with self._client_session.post(
             f"/v2/endpoints/{endpoint_id}/token",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()
             return MintEndpointTokenResponse.model_validate(payload)
+
+    @appproxy_client_resilience.apply()
+    async def revoke_endpoint_tokens(self, body: RevokeEndpointTokensRequest) -> None:
+        """Ask the coordinator to make the worker reject the tokens until they expire."""
+        async with self._client_session.post(
+            "/v2/endpoints/bulk/tokens/revoke",
+            json=body.model_dump(mode="json"),
+            headers=self._headers({
+                "X-BackendAI-Token": self._token,
+            }),
+        ) as resp:
+            resp.raise_for_status()
 
     @appproxy_client_resilience.apply()
     async def delete_endpoints_bulk(
@@ -274,10 +292,10 @@ class AppProxyClient:
             "DELETE",
             "/v2/endpoints/bulk",
             json=body.model_dump(mode="json"),
-            headers={
+            headers=self._headers({
                 "Accept": "application/json",
                 "X-BackendAI-Token": self._token,
-            },
+            }),
         ) as resp:
             resp.raise_for_status()
             payload = await resp.json()

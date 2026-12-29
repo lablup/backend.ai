@@ -6,6 +6,7 @@ import pytest
 
 from ai.backend.client.v2.exceptions import PermissionDeniedError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.dto.manager.infra import (
     CheckPresetsRequest,
@@ -318,5 +319,5 @@ class TestScalingGroupsViaInfra:
     ) -> None:
         """InfraClient.list_scaling_groups lists scaling groups for the given group."""
         await admin_registry.infra.list_scaling_groups(
-            ListScalingGroupsRequest(group=str(group_fixture))
+            ListScalingGroupsRequest(project_id=ProjectID(group_fixture))
         )

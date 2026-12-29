@@ -12,11 +12,12 @@ from __future__ import annotations
 from typing import Any
 
 import sqlalchemy as sa
+import sqlalchemy.orm
 
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.project.row import ProjectRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 
 __all__ = (
     "DeprecatedDomainConditions",
@@ -61,7 +62,8 @@ class DeprecatedDomainOrders:
         join_predicate: sa.sql.expression.ColumnElement[bool],
     ) -> sa.ScalarSelect[Any]:
         return (
-            sa.select(sa.func.min(column))
+            sa
+            .select(sa.func.min(column))
             .where(join_predicate)
             .correlate(DomainRow)
             .scalar_subquery()

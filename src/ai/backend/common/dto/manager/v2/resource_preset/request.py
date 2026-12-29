@@ -7,8 +7,12 @@ from uuid import UUID
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseRequestModel
-from ai.backend.common.dto.manager.query import StringFilter
-from ai.backend.common.dto.manager.v2.common import BinarySizeInput, ResourceSlotEntryInput
+from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
+from ai.backend.common.dto.manager.v2.common import (
+    BinarySizeInput,
+    NonEmptyList,
+    ResourceSlotEntryInput,
+)
 from ai.backend.common.dto.manager.v2.resource_preset.types import (
     ResourcePresetOrderDirection,
     ResourcePresetOrderField,
@@ -18,6 +22,9 @@ from ai.backend.common.tristate.unset import UNSET, Unset
 __all__ = (
     "AdminSearchResourcePresetsInput",
     "CreateResourcePresetInput",
+    "PartialBulkPurgeResourcePresetsInput",
+    "PartialBulkUpdateResourcePresetItemInput",
+    "PartialBulkUpdateResourcePresetsInput",
     "ResourcePresetFilter",
     "ResourcePresetOrder",
     "UpdateResourcePresetInput",
@@ -45,20 +52,50 @@ class UpdateResourcePresetInput(BaseRequestModel):
     """Input for updating a resource preset. All fields optional for partial update."""
 
     id: UUID = Field(description="UUID of the resource preset to update.")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, description="Updated name. Omit to leave unchanged."
     )
-    resource_slots: list[ResourceSlotEntryInput] | None | Unset = Field(
+    resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
         default=UNSET, description="Updated resource slot allocations. Omit to leave unchanged."
     )
-    shared_memory: BinarySizeInput | None | Unset = Field(
+    shared_memory: BinarySizeInput | Unset | None = Field(
         default=UNSET,
         description="Updated shared memory. Omit to leave unchanged; null clears.",
     )
-    resource_group_name: str | None | Unset = Field(
+    resource_group_name: str | Unset | None = Field(
         default=UNSET,
         description="Updated resource group name. Omit to leave unchanged; null makes the preset global.",
     )
+
+
+class PartialBulkUpdateResourcePresetItemInput(BaseRequestModel):
+    """One resource preset of a partial bulk update and the fields to update on it."""
+
+    id: UUID = Field(description="UUID of the resource preset to update.")
+    name: str | Unset | None = Field(
+        default=UNSET, description="Updated name. Omit to leave unchanged."
+    )
+    resource_slots: list[ResourceSlotEntryInput] | Unset | None = Field(
+        default=UNSET, description="Updated resource slot allocations. Omit to leave unchanged."
+    )
+    shared_memory: BinarySizeInput | Unset | None = Field(
+        default=UNSET,
+        description="Updated shared memory. Omit to leave unchanged; null clears.",
+    )
+
+
+class PartialBulkUpdateResourcePresetsInput(BaseRequestModel):
+    """Input for updating several resource presets, each answered for separately."""
+
+    items: NonEmptyList[PartialBulkUpdateResourcePresetItemInput] = Field(
+        description="The resource presets to update, each with its fields."
+    )
+
+
+class PartialBulkPurgeResourcePresetsInput(BaseRequestModel):
+    """Input for permanently deleting several resource presets, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="UUIDs of the resource presets to purge.")
 
 
 class ResourcePresetFilter(BaseRequestModel):
@@ -67,6 +104,10 @@ class ResourcePresetFilter(BaseRequestModel):
     name: StringFilter | None = Field(default=None, description="Filter by name.")
     resource_group_name: StringFilter | None = Field(
         default=None, description="Filter by resource group name."
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by resource preset ID.",
     )
     AND: list[ResourcePresetFilter] | None = Field(default=None, description="AND conjunction.")
     OR: list[ResourcePresetFilter] | None = Field(default=None, description="OR conjunction.")

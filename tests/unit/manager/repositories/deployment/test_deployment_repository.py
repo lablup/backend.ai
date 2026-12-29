@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from dateutil.tz import tzutc
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.config import DefaultModelDefinition
 from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
@@ -32,7 +33,12 @@ from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.model_deployment.types import DeploymentStrategy
-from ai.backend.common.schema.deployment import BlueGreenSpec, IntOrPercent, RollingUpdateSpec
+from ai.backend.common.schema.deployment import (
+    BlueGreenSpec,
+    IntOrPercent,
+    ReplicaGroupRolloutSpec,
+    RollingUpdateSpec,
+)
 from ai.backend.common.types import (
     AccessKey,
     AgentId,
@@ -44,8 +50,10 @@ from ai.backend.common.types import (
     ServicePort,
     ServicePortProtocols,
     SessionId,
+    SessionResult,
+    SessionTypes,
 )
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
+from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.deployment.types import (
     DeploymentLifecycleSubStep,
     DeploymentOptions,
@@ -57,66 +65,65 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
 )
 from ai.backend.manager.data.image.types import ImageType
+from ai.backend.manager.data.kernel.types import KernelStatus
+from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.session_group.types import (
     SessionGroupPlacementDirection,
     SessionGroupPlacementEnforcement,
 )
+from ai.backend.manager.data.vfolder.types import VFolderMountAvailability, VFolderOperationStatus
 from ai.backend.manager.errors.deployment import DeploymentRevisionNotFound
 from ai.backend.manager.errors.service import DeploymentPolicyNotFound
-from ai.backend.manager.models.agent import AgentRow, AgentStatus
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.deployment_policy.purgers import DeploymentPolicyPurger
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
 from ai.backend.manager.models.deployment_policy.upserters import DeploymentPolicyUpserter
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
 from ai.backend.manager.models.deployment_revision.creators import DeploymentRevisionCreator
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
 from ai.backend.manager.models.deployment_revision.searchers import ModelRevisionSearcher
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.endpoint import EndpointRow, EndpointTokenRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.endpoint.creators import (
     DeploymentCreator,
     DeploymentMetadataFields,
     DeploymentNetworkFields,
     DeploymentReplicaFields,
 )
+from ai.backend.manager.models.endpoint.row import EndpointRow, EndpointTokenRow
 from ai.backend.manager.models.endpoint.updaters import DeploymentUpdater
 from ai.backend.manager.models.entity_label.row import EntityLabelRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow, KernelStatus
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.rbac_models.entity_field import EntityFieldRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
 from ai.backend.manager.models.resource_slot.row import (
     DeploymentRevisionResourceSlotRow,
     ResourceSlotTypeRow,
 )
-from ai.backend.manager.models.routing import RoutingRow
 from ai.backend.manager.models.routing.creators import ReplicaCreator
+from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.updaters import ReplicaUpdater
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import (
-    SessionResult,
-    SessionRow,
-    SessionStatus,
-    SessionTypes,
-)
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.session_group.row import SessionGroupRow
 from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
     EntityMembershipCapRow,
@@ -126,7 +133,7 @@ from ai.backend.manager.models.virtual_entity.entity_membership_field import (
 )
 from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
-from ai.backend.manager.repositories.deployment import DeploymentRepository
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.types import OptionalState
@@ -150,21 +157,27 @@ def attach_primary_replica_group(
     *,
     current_revision_id: uuid.UUID | None = None,
     target_revision_id: uuid.UUID | None = None,
+    session_group_id: SessionGroupID | None = None,
 ) -> ReplicaGroupRow:
     """Create the primary replica group for a hand-built endpoint and wire its
     revision pointers, mirroring what ``create_endpoint`` does at runtime.
 
     Revision pointers now live on the replica group, so tests that construct
     ``EndpointRow`` directly must attach a group for the revision-resolution
-    paths to see ``current``/``deploying`` revisions.
+    paths to see ``current``/``deploying`` revisions. ``session_group_id`` names an
+    existing group when the fixture creates ``session_groups``.
     """
     group_id = uuid.uuid4()
     group = ReplicaGroupRow(
-        session_group_id=SessionGroupID(uuid.uuid4()),
+        session_group_id=session_group_id or SessionGroupID(uuid.uuid4()),
         id=ReplicaGroupID(group_id),
         deployment_id=endpoint.id,
         current_revision_id=current_revision_id,
         target_revision_id=target_revision_id,
+        rollout=ReplicaGroupRolloutSpec(
+            max_surge=IntOrPercent(count=1),
+            max_unavailable=IntOrPercent(count=0),
+        ),
     )
     db_sess.add(group)
     endpoint.primary_replica_group_id = ReplicaGroupID(group_id)
@@ -180,7 +193,7 @@ class TestDeploymentRepositoryFetchRouteServiceDiscoveryInfo:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -798,7 +811,7 @@ class TestDeploymentRepositoryFetchRouteServiceDiscoveryInfo:
         test_group_id: uuid.UUID,
     ) -> None:
         """Test fetching service discovery info for a single route with inference port."""
-        kernel_id, kernel_host, inference_port = test_kernel_with_inference_port
+        _kernel_id, kernel_host, inference_port = test_kernel_with_inference_port
 
         result = await deployment_repository.fetch_route_service_discovery_info({
             ReplicaID(test_route_id)
@@ -1078,7 +1091,7 @@ class TestGetDefaultArchitectureFromScalingGroup:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -1420,11 +1433,12 @@ class TestDeploymentRevisionOperations:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
             [
+                VirtualEntityRow,
                 DomainRow,
                 ResourceGroupRow,
                 ResourcePresetRow,  # ResourceGroupRow relationship dependency
@@ -1436,6 +1450,7 @@ class TestDeploymentRevisionOperations:
                 UserRow,
                 KeyPairRow,  # keypairs.user foreign key target
                 ProjectRow,
+                SessionGroupRow,
                 VFolderRow,
                 ContainerRegistryRow,
                 ImageRow,
@@ -1671,7 +1686,17 @@ class TestDeploymentRevisionOperations:
                 lifecycle_stage=EndpointLifecycle.CREATED,
             )
             db_sess.add(endpoint)
-            attach_primary_replica_group(db_sess, endpoint)
+            await db_sess.flush()
+            session_group = SessionGroupRow(
+                domain_id=test_domain.domain_id,
+                project_id=test_group_id,
+                owner_user_id=test_user_uuid,
+                placement_direction=SessionGroupPlacementDirection.SPREAD,
+                placement_enforcement=SessionGroupPlacementEnforcement.PREFERRED,
+            )
+            db_sess.add(session_group)
+            await db_sess.flush()
+            attach_primary_replica_group(db_sess, endpoint, session_group_id=session_group.id)
             await db_sess.commit()
 
         return endpoint_id
@@ -1965,7 +1990,8 @@ class TestDeploymentRevisionOperations:
         async with db_with_cleanup.begin_session() as db_sess:
             # Current revision now lives on the primary replica group.
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id == test_endpoint_id)
                 .values(current_revision_id=first_revision.id)
             )
@@ -2096,12 +2122,14 @@ class TestDeploymentRevisionOperations:
         test_endpoint_id: DeploymentID,
     ) -> None:
         """Drains live groups to DRAINING with zeroed desired counts and clears the endpoint's
-        deploy pointer, leaving already-DRAINED groups untouched."""
+        deploy pointer, leaving already-DRAINED groups' lifecycle untouched. The owning
+        session groups take the destroy moment as their retention boundary."""
         drained_group_id = ReplicaGroupID(uuid.uuid4())
         async with db_with_cleanup.begin_session() as db_sess:
             # The endpoint's primary group is live and still requesting replicas.
             await db_sess.execute(
-                sa.update(ReplicaGroupRow)
+                sa
+                .update(ReplicaGroupRow)
                 .where(ReplicaGroupRow.deployment_id == test_endpoint_id)
                 .values(
                     lifecycle=ReplicaGroupLifecycle.ROLLING,
@@ -2110,19 +2138,34 @@ class TestDeploymentRevisionOperations:
                     scaling_status=ReplicaGroupScalingStatus.SCALING,
                 )
             )
-            # A second group that has already finished draining.
+            # The live group's session group, which the destroy retires.
+            live_session_group_id = (
+                await db_sess.execute(
+                    sa.select(ReplicaGroupRow.session_group_id).where(
+                        ReplicaGroupRow.deployment_id == test_endpoint_id
+                    )
+                )
+            ).scalar_one()
+            # A second group that has already finished draining. It shares the live
+            # group's session group only to satisfy the FK; the test cares about the
+            # live one.
             db_sess.add(
                 ReplicaGroupRow(
-                    session_group_id=SessionGroupID(uuid.uuid4()),
+                    session_group_id=live_session_group_id,
                     id=drained_group_id,
                     deployment_id=test_endpoint_id,
                     lifecycle=ReplicaGroupLifecycle.DRAINED,
                     desired_current_replica_count=0,
                     desired_target_replica_count=0,
+                    rollout=ReplicaGroupRolloutSpec(
+                        max_surge=IntOrPercent(count=1),
+                        max_unavailable=IntOrPercent(count=0),
+                    ),
                 )
             )
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == test_endpoint_id)
                 .values(sub_step=DeploymentLifecycleSubStep.DEPLOYING_PROVISIONING)
             )
@@ -2150,6 +2193,13 @@ class TestDeploymentRevisionOperations:
             assert live.scaling_status is ReplicaGroupScalingStatus.SCALING
             # The already-DRAINED group is left as-is.
             assert by_id[drained_group_id].lifecycle is ReplicaGroupLifecycle.DRAINED
+            # The retired group's session group starts aging now.
+            session_group_deleted_at = await db_sess.scalar(
+                sa.select(SessionGroupRow.deleted_at).where(
+                    SessionGroupRow.id == live_session_group_id
+                )
+            )
+            assert session_group_deleted_at is not None
             # The endpoint's deploy pointer/sub-step is cleared.
             endpoint = (
                 await db_sess.execute(
@@ -2157,6 +2207,74 @@ class TestDeploymentRevisionOperations:
                 )
             ).scalar_one()
             assert endpoint.sub_step is None
+
+    async def _create_vfolder_with_status(
+        self,
+        db: ExtendedAsyncSAEngine,
+        *,
+        domain_name: str,
+        user_uuid: uuid.UUID,
+        status: VFolderOperationStatus,
+    ) -> VFolderUUID:
+        vfolder_id = VFolderUUID(uuid.uuid4())
+        async with db.begin_session() as db_sess:
+            db_sess.add(
+                VFolderRow(
+                    id=vfolder_id,
+                    host="local:volume1",
+                    domain_name=domain_name,
+                    quota_scope_id=QuotaScopeID.parse(f"user:{user_uuid}"),
+                    name=f"vfolder-{uuid.uuid4().hex[:8]}",
+                    creator="test@example.com",
+                    status=status,
+                )
+            )
+            await db_sess.commit()
+        return vfolder_id
+
+    async def test_vfolder_mount_availability_sorts_unmountable_vfolders_by_reason(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        deployment_repository: DeploymentRepository,
+        test_domain: DomainFixtureData,
+        test_user_uuid: uuid.UUID,
+    ) -> None:
+        by_status = {
+            status: await self._create_vfolder_with_status(
+                db_with_cleanup,
+                domain_name=test_domain.domain_name,
+                user_uuid=test_user_uuid,
+                status=status,
+            )
+            for status in (
+                VFolderOperationStatus.READY,
+                VFolderOperationStatus.DELETE_PENDING,
+                VFolderOperationStatus.DELETE_COMPLETE,
+                VFolderOperationStatus.ERROR,
+            )
+        }
+        purged_id = VFolderUUID(uuid.uuid4())
+
+        availability = await deployment_repository.vfolder_mount_availability([
+            *by_status.values(),
+            purged_id,
+        ])
+
+        assert availability == VFolderMountAvailability(
+            missing=frozenset({purged_id}),
+            trashed=frozenset({by_status[VFolderOperationStatus.DELETE_PENDING]}),
+            deleted=frozenset({by_status[VFolderOperationStatus.DELETE_COMPLETE]}),
+            not_ready=frozenset({by_status[VFolderOperationStatus.ERROR]}),
+        )
+
+    async def test_vfolder_mount_availability_of_mountable_vfolders(
+        self,
+        deployment_repository: DeploymentRepository,
+        test_vfolder_id: VFolderUUID,
+    ) -> None:
+        availability = await deployment_repository.vfolder_mount_availability([test_vfolder_id])
+
+        assert availability.all_mountable
 
 
 class TestDeploymentPolicyOperations:
@@ -2166,7 +2284,7 @@ class TestDeploymentPolicyOperations:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -2506,7 +2624,7 @@ class TestSearchDeploymentPolicies:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created."""
         async with with_tables(
             database_connection,
@@ -2764,7 +2882,7 @@ class TestRouteOperations:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with tables created. TRUNCATE CASCADE handles cleanup."""
         async with with_tables(
             database_connection,
@@ -2997,6 +3115,10 @@ class TestRouteOperations:
                     session_group_id=SessionGroupID(uuid.uuid4()),
                     id=group_id,
                     deployment_id=test_endpoint_id,
+                    rollout=ReplicaGroupRolloutSpec(
+                        max_surge=IntOrPercent(count=1),
+                        max_unavailable=IntOrPercent(count=0),
+                    ),
                 )
             )
             await db_sess.commit()
@@ -3135,7 +3257,7 @@ class TestDeploymentRepositoryDuplicateName:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         """Database connection with required tables for EndpointRow and RBAC."""
         async with with_tables(
             database_connection,
@@ -3522,7 +3644,8 @@ class TestDeploymentRepositoryDuplicateName:
         # Mark the first endpoint as destroyed
         async with db_with_cleanup.begin_session() as db_sess:
             await db_sess.execute(
-                sa.update(EndpointRow)
+                sa
+                .update(EndpointRow)
                 .where(EndpointRow.id == first_result.id)
                 .values(lifecycle_stage=EndpointLifecycle.DESTROYED)
             )
@@ -3566,7 +3689,8 @@ class TestDeploymentRepositoryDuplicateName:
         async with db_with_cleanup.begin_readonly_session() as db_sess:
             session_group = (
                 await db_sess.execute(
-                    sa.select(SessionGroupRow)
+                    sa
+                    .select(SessionGroupRow)
                     .join(
                         ReplicaGroupRow,
                         ReplicaGroupRow.session_group_id == SessionGroupRow.id,

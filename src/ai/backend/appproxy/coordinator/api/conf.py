@@ -1,4 +1,5 @@
 import logging
+import secrets
 import uuid
 from collections.abc import Iterable
 
@@ -13,9 +14,9 @@ from ai.backend.appproxy.coordinator.errors import InvalidSessionParameterError
 from ai.backend.appproxy.coordinator.models import Token
 from ai.backend.appproxy.coordinator.types import RootContext
 from ai.backend.common.types import BackendAISchema
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class TokenResponseModel(BackendAISchema):
@@ -34,17 +35,21 @@ async def conf_v2(
     root_ctx: RootContext = request.app["_root.context"]
     if not root_ctx.local_config.proxy_coordinator.allow_unauthorized_configure_request:
         token_to_evaluate = request.headers.get("X-BackendAI-Token")
-        if token_to_evaluate != root_ctx.local_config.secrets.api_secret:
+        if not token_to_evaluate or not secrets.compare_digest(
+            token_to_evaluate.encode(), root_ctx.local_config.secrets.api_secret.encode()
+        ):
             raise AuthorizationFailed("Unauthorized access")
 
     if not params.session.id or not params.session.access_key:
         raise InvalidSessionParameterError("Not meant for inference apps")
+    root_ctx.local_config.proxy_coordinator.allowed_targets.ensure_allowed(
+        params.kernel_host, params.kernel_port
+    )
 
     async with root_ctx.db.begin_session() as sess:
         token_id = uuid.uuid4()
         token = Token.create(
             token_id,
-            params.login_session_token,
             params.kernel_host,
             params.kernel_port,
             params.session.id,
@@ -54,7 +59,7 @@ async def conf_v2(
             params.session.domain_name,
         )
         sess.add(token)
-        log.debug("build token with body {}", params.model_dump())
+        log.debug("built a token for session {}", params.session.id)
 
         return PydanticResponse(TokenResponseModel(token=str(token_id)))
 

@@ -4,7 +4,7 @@ import asyncio
 import functools
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager as AbstractAsyncCtxMgr
 from contextlib import asynccontextmanager as actxmgr
 from typing import (
@@ -16,7 +16,9 @@ from typing import (
     override,
 )
 
+import asyncpg
 import sqlalchemy as sa
+import sqlalchemy.exc
 import sqlalchemy.sql.functions
 from sqlalchemy.dialects import postgresql as psql
 from sqlalchemy.engine import create_engine as _create_engine
@@ -33,17 +35,18 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
-from yarl import URL
 
 from ai.backend.appproxy.common.errors import DatabaseError
 from ai.backend.appproxy.coordinator.config import DBConfig
 from ai.backend.appproxy.coordinator.defs import LockID
 from ai.backend.appproxy.coordinator.errors import TransactionResultError
+from ai.backend.common.db.connector import PrimaryMemberConnector
+from ai.backend.common.db.invalidator import FailedBeginInvalidator
 from ai.backend.common.json import ExtendedJSONEncoder
 from ai.backend.common.types import Sentinel
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 column_constraints = ["nullable", "index", "unique", "primary_key"]
 
 # TODO: Implement begin(), begin_readonly() for AsyncSession also
@@ -71,11 +74,9 @@ class ExtendedAsyncSAEngine(SAEngine):
             and self._generic_txn_count >= self._txn_concurrency_threshold
         ):
             log.warning(
-                "The number of concurrent generic transactions ({}) "
-                "looks too high (warning threshold: {}).",
-                self._generic_txn_count,
-                self._txn_concurrency_threshold,
-                stack_info=False,
+                "concurrent generic transactions reached the threshold",
+                transaction_count=self._generic_txn_count,
+                threshold_count=self._txn_concurrency_threshold,
             )
 
     def _check_readonly_txn_cnt(self) -> None:
@@ -84,15 +85,13 @@ class ExtendedAsyncSAEngine(SAEngine):
             and self._readonly_txn_count >= self._txn_concurrency_threshold
         ):
             log.warning(
-                "The number of concurrent read-only transactions ({}) "
-                "looks too high (warning threshold: {}).",
-                self._readonly_txn_count,
-                self._txn_concurrency_threshold,
-                stack_info=False,
+                "concurrent read-only transactions reached the threshold",
+                transaction_count=self._readonly_txn_count,
+                threshold_count=self._txn_concurrency_threshold,
             )
 
     @actxmgr
-    async def _begin(self, connection: SAConnection) -> AsyncIterator[SAConnection]:
+    async def _begin(self, connection: SAConnection) -> AsyncGenerator[SAConnection]:
         """
         Begin generic transaction within the given connection.
         """
@@ -110,7 +109,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def _begin_readonly(
         self, connection: SAConnection, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         """
         Begin read-only transaction within the given connection.
         """
@@ -128,7 +127,7 @@ class ExtendedAsyncSAEngine(SAEngine):
 
     @actxmgr
     @override
-    async def begin(self, bind: SAConnection | None = None) -> AsyncIterator[SAConnection]:
+    async def begin(self, bind: SAConnection | None = None) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind, self._begin(_bind) as conn:
                 yield conn
@@ -139,7 +138,7 @@ class ExtendedAsyncSAEngine(SAEngine):
     @actxmgr
     async def begin_readonly(
         self, bind: SAConnection | None = None, deferrable: bool = False
-    ) -> AsyncIterator[SAConnection]:
+    ) -> AsyncGenerator[SAConnection]:
         if bind is None:
             async with self.connect() as _bind:
                 async with self._begin_readonly(_bind, deferrable) as conn:
@@ -167,9 +166,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         bind: SAConnection | None = None,
         expire_on_commit: bool = False,
         commit_on_end: bool = True,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin(connection) as conn:
                 self._sess_factory.configure(bind=conn, expire_on_commit=expire_on_commit)
                 session = self._sess_factory()
@@ -189,9 +188,9 @@ class ExtendedAsyncSAEngine(SAEngine):
         self,
         bind: SAConnection | None = None,
         deferrable: bool = False,
-    ) -> AsyncIterator[SASession]:
+    ) -> AsyncGenerator[SASession]:
         @actxmgr
-        async def _begin_session(connection: SAConnection) -> AsyncIterator[SASession]:
+        async def _begin_session(connection: SAConnection) -> AsyncGenerator[SASession]:
             async with self._begin_readonly(connection, deferrable) as conn:
                 self._readonly_sess_factory.configure(bind=conn)
                 session = self._readonly_sess_factory()
@@ -205,7 +204,7 @@ class ExtendedAsyncSAEngine(SAEngine):
                 yield sess
 
     @actxmgr
-    async def advisory_lock(self, lock_id: LockID) -> AsyncIterator[None]:
+    async def advisory_lock(self, lock_id: LockID) -> AsyncGenerator[None]:
         lock_acquired = False
         # Here we use the session-level advisory lock,
         # which follows the lifetime of underlying DB connection.
@@ -237,7 +236,8 @@ class ExtendedAsyncSAEngine(SAEngine):
                         )
                     except sa.exc.InterfaceError:
                         log.warning(
-                            f"DB Connnection for lock(id: {lock_id:d}) has already been closed. Skip unlock"
+                            "advisory lock connection already closed; skipping unlock",
+                            lock_id=lock_id,
                         )
 
 
@@ -246,7 +246,7 @@ TQueryResult = TypeVar("TQueryResult")
 
 
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]],
     connection: SAConnection,
@@ -258,7 +258,7 @@ async def execute_with_txn_retry(
 # Setting "type ignore" here becuase Mypy deduces all fields and attributes in `sqlalchemy` module to `Any` type
 # including `SASession` and `SAConnection`.
 @overload
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SAConnection]],
     connection: SAConnection,
@@ -268,7 +268,7 @@ async def execute_with_txn_retry(
 
 
 # TODO: Allow `SASession` parameter only, remove type overloading and remove `begin_trx` after migrating Core APIs to ORM APIs.
-async def execute_with_txn_retry(
+async def execute_with_txn_retry[**P, TQueryResult](
     txn_func: Callable[Concatenate[SASession, P], Awaitable[TQueryResult]]
     | Callable[Concatenate[SAConnection, P], Awaitable[TQueryResult]],
     begin_trx: Callable[..., AbstractAsyncCtxMgr[SASession]]
@@ -295,7 +295,7 @@ async def execute_with_txn_retry(
             with attempt:
                 try:
                     async with begin_trx(bind=connection) as session_or_conn:
-                        result = await txn_func(session_or_conn, *args, **kwargs)  # type: ignore[arg-type]
+                        result = await txn_func(session_or_conn, *args, **kwargs)  # ty: ignore[invalid-argument-type]
                 except DBAPIError as e:
                     if is_db_retry_error(e):
                         raise TryAgain from e
@@ -312,9 +312,16 @@ async def execute_with_txn_retry(
 def create_async_engine(
     *args: Any,
     _txn_concurrency_threshold: int = 0,
+    async_creator: Callable[[], Awaitable[asyncpg.Connection]] | None = None,
     **kwargs: Any,
 ) -> ExtendedAsyncSAEngine:
     kwargs["future"] = True
+    sync_engine: sa.engine.Engine
+    if async_creator is not None:
+        # Same adaptation as sqlalchemy.ext.asyncio.create_async_engine(async_creator=...)
+        kwargs["creator"] = lambda: sync_engine.dialect.loaded_dbapi.connect(
+            async_creator_fn=async_creator
+        )
     sync_engine = _create_engine(*args, **kwargs)
     return ExtendedAsyncSAEngine(
         sync_engine,
@@ -326,18 +333,28 @@ def create_async_engine(
 async def connect_database(
     db_config: DBConfig,
     isolation_level: str = "SERIALIZABLE",
-) -> AsyncIterator[ExtendedAsyncSAEngine]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     from .base import pgsql_connect_opts
 
-    db_url = (
-        URL(f"postgresql+asyncpg://{db_config.addr.host}/{db_config.name}")
-        .with_port(db_config.addr.port)
-        .with_user(db_config.user)
+    db_url = sa.engine.URL.create(
+        "postgresql+asyncpg",
+        username=db_config.user,
+        password=db_config.password,
+        database=db_config.name,
     )
-    if db_config.password is not None:
-        db_url = db_url.with_password(db_config.password)
+    members = [(addr.host, addr.port) for addr in db_config.addrs]
 
-    version_check_db = create_async_engine(str(db_url))
+    version_check_db = create_async_engine(
+        db_url,
+        async_creator=PrimaryMemberConnector(
+            members,
+            user=db_config.user,
+            password=db_config.password,
+            database=db_config.name,
+            connect_timeout=db_config.connect_timeout,
+            connect_kwargs={},
+        ).connect,
+    )
     async with version_check_db.begin() as conn:
         result = await conn.execute(sa.text("show server_version"))
         version_str: str | None = result.scalar()
@@ -349,8 +366,15 @@ async def connect_database(
     await version_check_db.dispose()
 
     db = create_async_engine(
-        str(db_url),
-        connect_args=pgsql_connect_opts,
+        db_url,
+        async_creator=PrimaryMemberConnector(
+            members,
+            user=db_config.user,
+            password=db_config.password,
+            database=db_config.name,
+            connect_timeout=db_config.connect_timeout,
+            connect_kwargs=pgsql_connect_opts,
+        ).connect,
         pool_size=db_config.pool_size,
         pool_recycle=db_config.pool_recycle,
         pool_pre_ping=db_config.pool_pre_ping,
@@ -363,6 +387,7 @@ async def connect_database(
             2,
         ),
     )
+    FailedBeginInvalidator().listen(db.sync_engine)
     yield db
     await db.dispose()
 

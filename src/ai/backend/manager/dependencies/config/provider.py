@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,7 +8,6 @@ from typing import Any, override
 
 from ai.backend.common.configs.loader import (
     ConfigOverrider,
-    EtcdConfigLoader,
     EtcdConfigWatcher,
     LoaderChain,
     TomlConfigLoader,
@@ -52,7 +51,7 @@ class ConfigProviderDependency(
     @override
     async def provide(
         self, setup_input: ConfigProviderInput
-    ) -> AsyncIterator[ManagerConfigProvider]:
+    ) -> AsyncGenerator[ManagerConfigProvider]:
         """Initialize and provide a config provider.
 
         Args:
@@ -74,10 +73,6 @@ class ConfigProviderDependency(
 
         # Add legacy etcd volumes loader (volumes/ prefix)
         loaders.append(LegacyEtcdVolumesLoader(setup_input.etcd))
-
-        # Add etcd config loaders
-        loaders.append(EtcdConfigLoader(setup_input.etcd, prefix="ai/backend/config/common"))
-        loaders.append(EtcdConfigLoader(setup_input.etcd, prefix="ai/backend/config/manager"))
 
         # Add overrides
         overrides: list[tuple[tuple[str, ...], Any]] = [

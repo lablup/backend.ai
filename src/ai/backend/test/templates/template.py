@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Protocol, final, override
 
@@ -112,13 +112,13 @@ class WrapperTestTemplate(TestTemplate, ABC):
 
     @abstractmethod
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         """
         Async Context manager for setup and cleanup operations.
         This method should be overridden by subclasses to implement specific setup and cleanup logic.
         """
         raise NotImplementedError("Subclasses must implement this method.")
-        yield  # type: ignore[unreachable]  # Required for async generator typing
+        yield  # Required for async generator typing
 
     @final
     @override

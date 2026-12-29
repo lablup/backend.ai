@@ -14,19 +14,21 @@ from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.dto.manager.pagination import PaginationInfo
 from ai.backend.common.dto.manager.v2.group.types import ProjectType
 from ai.backend.common.dto.manager.v2.user.response import UserNode
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import BackendAISchema
 
 __all__ = (
     "AdminSearchGroupsPayload",
     "AssignUsersToProjectPayload",
+    "CreateProjectContainerRegistryRelationsPayload",
     "DeleteProjectPayload",
     "ProjectBasicInfo",
+    "ProjectContainerRegistryRelation",
     "ProjectLifecycleInfo",
     "ProjectNode",
     "ProjectOrganizationInfo",
     "ProjectPayload",
     "ProjectStorageInfo",
+    "PurgeProjectContainerRegistryRelationsPayload",
     "PurgeProjectPayload",
     "RestoreProjectPayload",
     "SearchProjectsPayload",
@@ -119,7 +121,7 @@ class ProjectNode(BaseResponseModel):
         description="Unique identifier for the project (UUID).",
     )
     entity_id: UUID = Field(
-        description=f"UUID of the project. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the project. Added in 26.9.0.",
     )
     basic_info: ProjectBasicInfo = Field(
         description="Basic project information including name, type, and description.",
@@ -160,6 +162,7 @@ class DeleteProjectPayload(BaseResponseModel):
     deleted: bool = Field(
         description="Whether the deletion was successful.",
     )
+    project: ProjectNode = Field(description="The soft-deleted project. Added in 26.10.0.")
 
 
 class RestoreProjectPayload(BaseResponseModel):
@@ -168,6 +171,7 @@ class RestoreProjectPayload(BaseResponseModel):
     restored: bool = Field(
         description="Whether the restore was successful.",
     )
+    project: ProjectNode = Field(description="The restored project. Added in 26.10.0.")
 
 
 class PurgeProjectPayload(BaseResponseModel):
@@ -209,4 +213,27 @@ class UnassignUsersFromProjectPayload(BaseResponseModel):
     failed: list[UnassignUserError] = Field(
         default_factory=list,
         description="List of errors for users that could not be unassigned.",
+    )
+
+
+class ProjectContainerRegistryRelation(BaseResponseModel):
+    """A relation between one project and one container registry."""
+
+    project_id: UUID = Field(description="ID of the project.")
+    container_registry_id: UUID = Field(description="ID of the container registry.")
+
+
+class CreateProjectContainerRegistryRelationsPayload(BaseResponseModel):
+    """Payload for creating relations between projects and container registries."""
+
+    items: list[ProjectContainerRegistryRelation] = Field(
+        description="The relations this request created. A relation that already exists is left out."
+    )
+
+
+class PurgeProjectContainerRegistryRelationsPayload(BaseResponseModel):
+    """Payload for purging relations between projects and container registries."""
+
+    items: list[ProjectContainerRegistryRelation] = Field(
+        description="The relations this request purged. A relation that does not exist is left out."
     )

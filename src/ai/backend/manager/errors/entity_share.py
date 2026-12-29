@@ -19,6 +19,18 @@ class EntityShareNotFound(EntityError, ObjectNotFound):
         )
 
 
+class EntityShareRecipientNotFound(EntityError, ObjectNotFound):
+    """Raised when the user or project a share names does not exist."""
+
+    object_name = "entity-share recipient"
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            EntityShareEntityType(), ActionOperationType.CREATE, ErrorDetail.NOT_FOUND
+        )
+
+
 class DuplicateEntityShareError(EntityError, web.HTTPConflict):
     error_type = "https://api.backend.ai/probs/duplicate-entity-share"
     error_title = "Duplicate entity share."
@@ -27,6 +39,17 @@ class DuplicateEntityShareError(EntityError, web.HTTPConflict):
     def entity_error_code(self) -> EntityErrorCode:
         return EntityErrorCode(
             EntityShareEntityType(), ActionOperationType.CREATE, ErrorDetail.CONFLICT
+        )
+
+
+class EntityShareUpdateConflict(EntityError, web.HTTPConflict):
+    error_type = "https://api.backend.ai/probs/entity-share-update-conflict"
+    error_title = "The recipient already holds an open or accepted share of the entity."
+
+    @override
+    def entity_error_code(self) -> EntityErrorCode:
+        return EntityErrorCode(
+            EntityShareEntityType(), ActionOperationType.UPDATE, ErrorDetail.CONFLICT
         )
 
 

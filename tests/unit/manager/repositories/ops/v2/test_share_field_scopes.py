@@ -30,7 +30,7 @@ from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.data.entity.vfolder import VFolderEntityType
 from ai.backend.common.data.permission.id import FieldPath
 from ai.backend.common.data.permission.types import Permission
-from ai.backend.manager.errors.permission import InvalidFieldPermission
+from ai.backend.manager.errors.permission_field import InvalidFieldPermission
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -70,7 +70,7 @@ class _TargetID(EntityIdentifier):
 @pytest.fixture
 async def database(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(
         database_connection,
         [
@@ -111,7 +111,8 @@ async def _share_of(
     """The scope's share of the entity; the provisioning self own is not one."""
     async with database.begin_readonly_session() as sess:
         node = (
-            sa.select(VirtualEntityRow.id)
+            sa
+            .select(VirtualEntityRow.id)
             .where(
                 VirtualEntityRow.entity_type == _ENTITY_TYPE,
                 VirtualEntityRow.entity_id == entity,
@@ -135,7 +136,8 @@ async def _caps(
     async with database.begin_readonly_session() as sess:
         rows = (
             await sess.execute(
-                sa.select(
+                sa
+                .select(
                     EntityMembershipCapRow.permission,
                     EntityMembershipCapRow.all_fields,
                     EntityMembershipFieldRow.path,

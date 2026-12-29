@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
-from ai.backend.common.dto.manager.v2.common import OrderDirection, SemVersion
+from ai.backend.common.dto.manager.v2.common import NonEmptyList, OrderDirection, SemVersion
 from ai.backend.common.dto.manager.v2.runtime_variant_preset.types import (
     VALUE_TYPE_VALIDATORS,
     PresetTarget,
@@ -77,44 +77,44 @@ class CreateRuntimeVariantPresetInput(BaseRequestModel):
 
 class UpdateRuntimeVariantPresetInput(BaseRequestModel):
     id: UUID = Field(description="Preset ID.")
-    name: str | None | Unset = Field(
+    name: str | Unset | None = Field(
         default=UNSET, min_length=1, max_length=256, description="Omit to leave unchanged."
     )
-    description: str | None | Unset = Field(
+    description: str | Unset | None = Field(
         default=UNSET, description="Description. Omit to leave unchanged; null clears."
     )
-    rank: int | None | Unset = Field(default=UNSET, ge=0, description="Omit to leave unchanged.")
-    preset_target: PresetTarget | None | Unset = Field(
+    rank: int | Unset | None = Field(default=UNSET, ge=0, description="Omit to leave unchanged.")
+    preset_target: PresetTarget | Unset | None = Field(
         default=UNSET, description="Omit to leave unchanged."
     )
-    value_type: PresetValueType | None | Unset = Field(
+    value_type: PresetValueType | Unset | None = Field(
         default=UNSET,
         description=(
             "New value type. 'flag' is only valid when the effective preset_target is 'args' "
             "(the stored target applies when preset_target is omitted). Omit to leave unchanged."
         ),
     )
-    default_value: str | None | Unset = Field(
+    default_value: str | Unset | None = Field(
         default=UNSET, description="Default value. Omit to leave unchanged; null clears."
     )
-    key: str | None | Unset = Field(
+    key: str | Unset | None = Field(
         default=UNSET, min_length=1, max_length=256, description="Omit to leave unchanged."
     )
-    required: bool | None | Unset = Field(
+    required: bool | Unset | None = Field(
         default=UNSET, description="Toggle required flag. Omit to leave unchanged."
     )
-    category: str | None | Unset = Field(
+    category: str | Unset | None = Field(
         default=UNSET, description="UI category group. Omit to leave unchanged; null clears."
     )
-    display_name: str | None | Unset = Field(
+    display_name: str | Unset | None = Field(
         default=UNSET, description="UI display name. Omit to leave unchanged; null clears."
     )
-    ui_option: UIOption | None | Unset = Field(
+    ui_option: UIOption | Unset | None = Field(
         default=UNSET,
         description="UI rendering option. Omit to leave unchanged; null clears.",
     )
-    added_version: SemVersion | None | Unset = Field(default=UNSET)
-    deprecated_version: SemVersion | None | Unset = Field(default=UNSET)
+    added_version: SemVersion | Unset | None = Field(default=UNSET)
+    deprecated_version: SemVersion | Unset | None = Field(default=UNSET)
 
     @model_validator(mode="after")
     def validate_flag_requires_args(self) -> Self:
@@ -144,6 +144,20 @@ class UpdateRuntimeVariantPresetInput(BaseRequestModel):
         return self
 
 
+class PartialBulkUpdateRuntimeVariantPresetsInput(BaseRequestModel):
+    """Input for updating several runtime variant presets, each answered for separately."""
+
+    items: NonEmptyList[UpdateRuntimeVariantPresetInput] = Field(
+        description="The presets to update, each with its fields."
+    )
+
+
+class PartialBulkPurgeRuntimeVariantPresetsInput(BaseRequestModel):
+    """Input for purging several runtime variant presets, each answered for separately."""
+
+    ids: NonEmptyList[UUID] = Field(description="IDs of the presets to purge.")
+
+
 class RuntimeVariantPresetFilter(BaseRequestModel):
     name: StringFilter | None = Field(default=None)
     runtime_variant_id: UUIDFilter | None = Field(default=None)
@@ -153,6 +167,9 @@ class RuntimeVariantPresetFilter(BaseRequestModel):
             "Keep only presets valid at this runtime version "
             "(added_version <= version < deprecated_version)."
         ),
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None, description="Added in 26.10.0. Filter by preset ID."
     )
     AND: list[RuntimeVariantPresetFilter] | None = Field(default=None)
     OR: list[RuntimeVariantPresetFilter] | None = Field(default=None)

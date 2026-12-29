@@ -91,3 +91,21 @@ class OTELConfig(BaseConfigSchema):
             example=ConfigExample(local="512", prod="4096"),
         ),
     ]
+    trace_db_statements: Annotated[
+        bool,
+        Field(
+            default=False,
+            validation_alias=AliasChoices("trace-db-statements", "trace_db_statements"),
+            serialization_alias="trace-db-statements",
+        ),
+        BackendAIConfigMeta(
+            description=(
+                "Whether to record a span for every SQL statement sent through asyncpg, "
+                "carrying the statement text without its parameter values. "
+                "Applies to the manager only, and only when `enabled` is true. "
+                "A statement run with no enclosing span records no span."
+            ),
+            added_version="26.10.0",
+            example=ConfigExample(local="true", prod="false"),
+        ),
+    ]

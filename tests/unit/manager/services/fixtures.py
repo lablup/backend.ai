@@ -1,20 +1,21 @@
 import dataclasses
 import uuid
 from datetime import UTC, datetime
+from typing import Any, cast
 
 from ai.backend.common.container_registry import ContainerRegistryType
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.data.entity.image import ImageID
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
+from ai.backend.manager.data.image.types import ImageStatus, ImageType
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 from ai.backend.manager.models.container_registry.searchable_fields import (
     ContainerRegistrySearchableFields,
 )
-from ai.backend.manager.models.image import ImageAliasRow, ImageRow, ImageStatus, ImageType
+from ai.backend.manager.models.image.row import ImageAliasRow, ImageRow
 from ai.backend.manager.models.image.searchable_fields import (
     ImageAliasSearchableFields,
     ImageSearchableFields,
 )
-from ai.backend.testutils.mock import mock_aioresponses_sequential_payloads
 
 RESOURCE_LIMITS = {"cuda.device": {"min": "1", "max": None}}
 
@@ -65,9 +66,9 @@ IMAGE_FIXTURE_DATA = ImageSearchableFields.own.to_data(IMAGE_ROW_FIXTURE)
 IMAGE_FIXTURE_DICT = dataclasses.asdict(
     dataclasses.replace(
         IMAGE_FIXTURE_DATA,
-        type=ImageType.COMPUTE._name_,  # type: ignore
-        labels={},  # type: ignore
-        resources=RESOURCE_LIMITS,  # type: ignore
+        type=cast(Any, ImageType.COMPUTE._name_),
+        labels=cast(Any, {}),
+        resources=cast(Any, RESOURCE_LIMITS),
     )
 )
 
@@ -80,33 +81,3 @@ IMAGE_ALIAS_ROW_FIXTURE = ImageAliasRow(
 IMAGE_ALIAS_DATA = ImageAliasSearchableFields.own.to_data(IMAGE_ALIAS_ROW_FIXTURE)
 IMAGE_ALIAS_DICT = dataclasses.asdict(IMAGE_ALIAS_DATA)
 IMAGE_ALIAS_DICT["image"] = IMAGE_ALIAS_ROW_FIXTURE.image_id
-
-
-DOCKERHUB_RESPONSE_MOCK = {
-    "get_token": {"token": "fake-token"},
-    "get_catalog": {
-        "repositories": [
-            "test_project/python",
-            "other/dangling-image1",
-            "other/dangling-image2",
-            "other/python",
-        ],
-    },
-    "get_tags": mock_aioresponses_sequential_payloads([
-        {"tags": ["latest"]},
-        {"tags": []},
-        {"tags": None},
-        {"tags": ["latest"]},
-    ]),
-    "get_manifest": {
-        "schemaVersion": 2,
-        "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
-        "config": {
-            "mediaType": "application/vnd.docker.container.image.v1+json",
-            "size": 100,
-            "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        },
-        "layers": [],
-    },
-    "get_config": {"architecture": "amd64", "os": "linux"},
-}

@@ -7,19 +7,19 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm
 from ai.backend.common.clients.valkey_client.valkey_session.client import ValkeySessionClient
 from ai.backend.common.data.entity.resource_policy import (
     UserResourcePolicyUUID,
 )
 from ai.backend.common.dto.manager.auth.types import AuthTokenType
 from ai.backend.manager.config.unified import AuthConfig
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.auth.login_session_types import LoginAttemptResult
 from ai.backend.manager.data.resource.types import UserResourcePolicyData
 from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.errors.auth import TooManyConcurrentLoginSessions
 from ai.backend.manager.errors.user import UserResourcePolicyNotFound
-from ai.backend.manager.models.user import UserRole, UserStatus
+from ai.backend.manager.models.user.row import UserRole, UserStatus
 from ai.backend.manager.repositories.auth.db_source.db_source import (
     ActiveSessionInfo,
     LoginSessionCreationResult,
@@ -44,6 +44,8 @@ def _make_auth_config() -> AuthConfig:
         password_hash_rounds=100_000,
         password_hash_salt_size=32,
         login_session_max_age=604800,
+        login_session_db=0,
+        enable_signup=False,
     )
 
 
@@ -131,6 +133,7 @@ def auth_service(
     mock_valkey_session_client: AsyncMock,
     mock_user_resource_policy_repository: AsyncMock,
     mock_user_repository: AsyncMock,
+    mock_auto_generated_file_repository: AsyncMock,
     mock_group_repository: AsyncMock,
     mock_client_ip_masking_repository: AsyncMock,
 ) -> AuthService:
@@ -145,6 +148,7 @@ def auth_service(
         ssh_key_validator=AsyncMock(),
         client_ip_masking_repository=mock_client_ip_masking_repository,
         key_provider_pool=KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        auto_generated_file_repository=mock_auto_generated_file_repository,
     )
 
 

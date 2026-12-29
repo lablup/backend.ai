@@ -13,11 +13,12 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.dto.manager.pagination import PaginationInfo
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import BackendAISchema
 
 __all__ = (
     "AdminSearchDomainsPayload",
+    "DomainContainerRegistryRelation",
+    "CreateDomainContainerRegistryRelationsPayload",
     "DeleteDomainPayload",
     "RestoreDomainPayload",
     "DomainBasicInfo",
@@ -25,6 +26,7 @@ __all__ = (
     "DomainNode",
     "DomainPayload",
     "DomainRegistryInfo",
+    "PurgeDomainContainerRegistryRelationsPayload",
     "PurgeDomainPayload",
     "SearchDomainsPayload",
 )
@@ -68,7 +70,7 @@ class DomainLifecycleInfo(BackendAISchema):
     )
     is_default: bool = Field(
         description=(
-            f"Added in {NEXT_RELEASE_VERSION}. Whether this is the default domain. "
+            "Added in 26.9.0. Whether this is the default domain. "
             "At most one domain carries the marker."
         ),
     )
@@ -87,7 +89,7 @@ class DomainNode(BaseResponseModel):
         description="Domain uuid. The name lives at basic_info.name.",
     )
     entity_id: UUID = Field(
-        description=f"UUID of the domain. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the domain. Added in 26.9.0.",
     )
     basic_info: DomainBasicInfo = Field(
         description="Basic domain information including name and description.",
@@ -134,6 +136,7 @@ class DeleteDomainPayload(BaseResponseModel):
     deleted: bool = Field(
         description="Whether the deletion was successful.",
     )
+    domain: DomainNode = Field(description="The soft-deleted domain. Added in 26.10.0.")
 
 
 class RestoreDomainPayload(BaseResponseModel):
@@ -142,6 +145,7 @@ class RestoreDomainPayload(BaseResponseModel):
     restored: bool = Field(
         description="Whether the restore was successful.",
     )
+    domain: DomainNode = Field(description="The restored domain. Added in 26.10.0.")
 
 
 class PurgeDomainPayload(BaseResponseModel):
@@ -149,4 +153,27 @@ class PurgeDomainPayload(BaseResponseModel):
 
     purged: bool = Field(
         description="Whether the purge was successful.",
+    )
+
+
+class DomainContainerRegistryRelation(BaseResponseModel):
+    """A relation between one domain and one container registry."""
+
+    domain_id: UUID = Field(description="ID of the domain.")
+    container_registry_id: UUID = Field(description="ID of the container registry.")
+
+
+class CreateDomainContainerRegistryRelationsPayload(BaseResponseModel):
+    """Payload for creating relations between domains and container registries."""
+
+    items: list[DomainContainerRegistryRelation] = Field(
+        description="The relations this request created. A relation that already exists is left out."
+    )
+
+
+class PurgeDomainContainerRegistryRelationsPayload(BaseResponseModel):
+    """Payload for purging relations between domains and container registries."""
+
+    items: list[DomainContainerRegistryRelation] = Field(
+        description="The relations this request purged. A relation that does not exist is left out."
     )

@@ -5,18 +5,29 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 
-from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.vfolder import VFolderUUID
-from ai.backend.common.data.user.types import UserData
+from ai.backend.common.dto.manager.query import UUIDFilter
+from ai.backend.common.dto.manager.v2.rbac.types import UUIDScope
 from ai.backend.common.dto.manager.v2.vfolder.request import (
+    ScopedSearchVFoldersInput,
     SearchVFoldersInput,
     VFolderFilter,
+)
+from ai.backend.common.dto.manager.v2.vfolder.types import (
+    VFolderScope,
+    VFolderUsage,
+    VFolderUsedBy,
+)
+from ai.backend.common.dto.manager.v2.vfolder_auto_mount.request import (
+    VFolderAutoMountFilter,
+    VFolderAutoMountNestedFilter,
 )
 from ai.backend.common.types import QuotaScopeID, VFolderMountPolicy, VFolderUsageMode
 from ai.backend.manager.actions.v2.bulk.result import PartialBulkEntityResult, PartialBulkResult
@@ -28,7 +39,6 @@ from ai.backend.manager.data.vfolder.types import (
     VFolderUsageData,
 )
 from ai.backend.manager.errors.common import GenericForbidden
-from ai.backend.manager.models.user import UserRole
 from ai.backend.manager.services.vfolder.actions.get_usage import (
     GetVFolderUsageActionResult,
 )
@@ -44,20 +54,12 @@ def _scoped_result(items: list[VFolderData]) -> SimpleNamespace:
     )
 
 
-class TestVFolderAdapterMySearch:
-    """Tests for VFolderAdapter.my_search()."""
+class TestVFolderAdapterUserScopedSearch:
+    """Tests for VFolderAdapter.scoped_search() with a user scope."""
 
     @pytest.fixture
-    def user_data(self) -> UserData:
-        return UserData(
-            user_id=uuid4(),
-            is_authorized=True,
-            is_admin=False,
-            is_superadmin=False,
-            role=UserRole.USER,
-            domain_name="default",
-            domain_id=DomainID(uuid4()),
-        )
+    def user_id(self) -> uuid.UUID:
+        return uuid4()
 
     @pytest.fixture
     def vfolder_data(self) -> VFolderData:
@@ -100,39 +102,52 @@ class TestVFolderAdapterMySearch:
             mock_processors.vfolder_mount_policy,
         )
 
-    async def test_my_search_calls_processor_with_user_scope(
+    async def test_user_scope_is_the_one_scope_read(
         self,
         adapter: VFolderAdapter,
         mock_processors: MagicMock,
-        user_data: UserData,
+        user_id: uuid.UUID,
     ) -> None:
-        """my_search names the acting user as the one scope it reads within."""
-        input_dto = SearchVFoldersInput(limit=10, offset=0)
-
-        with patch(
-            "ai.backend.manager.api.adapters.vfolder.adapter.current_user",
-            return_value=user_data,
-        ):
-            await adapter.my_search(input_dto)
+        await adapter.scoped_search(
+            ScopedSearchVFoldersInput(
+                scope=VFolderScope(user=[UUIDScope(value=user_id)]), limit=10, offset=0
+            )
+        )
 
         mock_processors.vfolder.scoped_search.run.assert_called_once()
         action = mock_processors.vfolder.scoped_search.run.call_args[0][0]
-        assert [item.scope_id() for item in action.searcher.scopes] == [user_data.user_id]
+        assert [item.scope_id() for item in action.searcher.scopes] == [user_id]
 
-    async def test_my_search_returns_payload(
+    async def test_used_by_session_is_a_use_the_caller_must_read(
         self,
         adapter: VFolderAdapter,
         mock_processors: MagicMock,
-        user_data: UserData,
+        user_id: uuid.UUID,
     ) -> None:
-        """my_search should return SearchVFoldersPayload with items from action result."""
-        input_dto = SearchVFoldersInput(limit=10, offset=0)
+        session_id = uuid4()
 
-        with patch(
-            "ai.backend.manager.api.adapters.vfolder.adapter.current_user",
-            return_value=user_data,
-        ):
-            result = await adapter.my_search(input_dto)
+        await adapter.scoped_search(
+            ScopedSearchVFoldersInput(
+                scope=VFolderScope(user=[UUIDScope(value=user_id)]),
+                usage=VFolderUsage(used_by=VFolderUsedBy(session=[session_id])),
+                limit=10,
+                offset=0,
+            )
+        )
+
+        action = mock_processors.vfolder.scoped_search.run.call_args[0][0]
+        assert [used.target for used in action.searcher.used_by] == [SessionID(session_id)]
+
+    async def test_user_scope_returns_payload(
+        self,
+        adapter: VFolderAdapter,
+        user_id: uuid.UUID,
+    ) -> None:
+        result = await adapter.scoped_search(
+            ScopedSearchVFoldersInput(
+                scope=VFolderScope(user=[UUIDScope(value=user_id)]), limit=10, offset=0
+            )
+        )
 
         assert result.total_count == 1
         assert len(result.items) == 1
@@ -254,6 +269,31 @@ class TestVFolderAdapterConvertFilter:
         conditions = adapter._convert_vfolder_filter(f)
         sql = str(conditions[0]().compile(compile_kwargs={"literal_binds": True}))
         assert "vfolders.cloneable" in sql
+
+
+_SCOPE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+
+
+class TestVFolderAdapterConvertAutoMountsFilter:
+    @pytest.fixture
+    def adapter(self) -> VFolderAdapter:
+        return VFolderAdapter(MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock())
+
+    def test_some_correlates_the_vfolder_auto_mounts_without_a_deleted_at_condition(
+        self, adapter: VFolderAdapter
+    ) -> None:
+        conditions = adapter._convert_vfolder_filter(
+            VFolderFilter(
+                auto_mounts=VFolderAutoMountNestedFilter(
+                    some=VFolderAutoMountFilter(scope_id=UUIDFilter(equals=_SCOPE_ID))
+                )
+            )
+        )
+        assert len(conditions) == 1
+        sql = str(conditions[0]())
+        assert "vfolder_auto_mounts.vfolder_id = vfolders.id" in sql
+        assert "vfolder_auto_mounts.scope_id = :" in sql
+        assert "vfolder_auto_mounts.deleted_at" not in sql
 
 
 class TestVFolderAdapterGetFolderUsage:

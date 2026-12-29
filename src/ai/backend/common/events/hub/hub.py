@@ -10,9 +10,9 @@ from typing import Final
 
 from ai.backend.common.events.types import AbstractEvent, EventDomain
 from ai.backend.common.metrics.metric import EventPropagatorMetricObserver
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 WILDCARD: Final = "*"
 
@@ -198,11 +198,10 @@ class EventHub:
                 self._wildcard_alias[domain].discard(propagator_id)
                 if not self._wildcard_alias[domain]:
                     del self._wildcard_alias[domain]
-        else:
-            if alias_key in self._key_alias:
-                self._key_alias[alias_key].discard(propagator_id)
-                if not self._key_alias[alias_key]:
-                    del self._key_alias[alias_key]
+        elif alias_key in self._key_alias:
+            self._key_alias[alias_key].discard(propagator_id)
+            if not self._key_alias[alias_key]:
+                del self._key_alias[alias_key]
 
     async def shutdown(self) -> None:
         """

@@ -10,16 +10,17 @@ from graphql import Undefined
 
 from ai.backend.common.container_registry import AllowedGroupsModel
 from ai.backend.common.data.entity.container_registry import ContainerRegistryID
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.api.adapters.container_registry.adapter import ContainerRegistryAdapter
-from ai.backend.manager.models.container_registry import (
+from ai.backend.manager.errors.api import InvalidAPIParameters
+from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
+from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
+from ai.backend.manager.models.container_registry.row import (
     ContainerRegistryValidator,
     ContainerRegistryValidatorArgs,
 )
-from ai.backend.manager.models.container_registry.creators import ContainerRegistryCreator
-from ai.backend.manager.models.container_registry.purgers import ContainerRegistryPurger
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryUpdater
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.container_registry.actions.create_container_registry import (
     CreateContainerRegistryAction,
 )
@@ -41,13 +42,13 @@ from .gql_relay import AsyncNode
 if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 type WhereClauseType = sa.sql.expression.BinaryExpression[Any] | sa.sql.expression.BooleanClauseList
 
 
-class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ignore[misc]
+class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):
     """
     Added in 25.3.0.
     """
@@ -64,13 +65,13 @@ class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
     allowed_groups = AllowedGroups(description="Added in 25.3.0.")
 
     def to_action(self) -> CreateContainerRegistryAction:
-        def value_or_none(val: Any) -> None | Any:
+        def value_or_none(val: Any) -> Any | None:
             return None if val is Undefined else val
 
         return CreateContainerRegistryAction(
             creator=ContainerRegistryCreator(
                 url=self.url,
-                type=self.type,
+                type=self.type,  # ty: ignore[invalid-argument-type]
                 registry_name=self.registry_name,
                 is_global=value_or_none(self.is_global),
                 project=value_or_none(self.project),
@@ -90,7 +91,7 @@ class CreateContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
         return groups.to_model() if groups is not None else None
 
 
-class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class CreateContainerRegistryNodeV2(graphene.Mutation):
     class Meta:
         description = "Added in 25.3.0."
 
@@ -112,7 +113,7 @@ class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         validator = ContainerRegistryValidator(
             ContainerRegistryValidatorArgs(
                 url=props.url,
-                type=props.type,
+                type=props.type,  # ty: ignore[invalid-argument-type]
                 project=props.project,
             )
         )
@@ -133,7 +134,7 @@ class CreateContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):
     """
     Added in 25.3.0.
     """
@@ -175,7 +176,7 @@ class ModifyContainerRegistryNodeInputV2(graphene.InputObjectType):  # type: ign
         )
 
 
-class ModifyContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class ModifyContainerRegistryNodeV2(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:
@@ -201,7 +202,10 @@ class ModifyContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         ctx: GraphQueryContext = info.context
 
         _, _id = AsyncNode.resolve_global_id(info, id)
-        reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        try:
+            reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {id}") from e
 
         allowed_groups = props.to_allowed_groups()
         if allowed_groups is not None:
@@ -219,7 +223,7 @@ class ModifyContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         return cls(container_registry=ContainerRegistryNode.from_dataclass(data))
 
 
-class DeleteContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
+class DeleteContainerRegistryNodeV2(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Meta:
@@ -243,7 +247,10 @@ class DeleteContainerRegistryNodeV2(graphene.Mutation):  # type: ignore[misc]
         ctx: GraphQueryContext = info.context
 
         _, _id = AsyncNode.resolve_global_id(info, id)
-        reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        try:
+            reg_id = uuid.UUID(_id) if _id else uuid.UUID(id)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {id}") from e
 
         result = await ctx.processors.container_registry.delete_container_registry.run(
             DeleteContainerRegistryAction(

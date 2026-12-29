@@ -111,7 +111,7 @@ def run_restart_kernel(kid: Any) -> float | None:
     # 2nd params is currently ignored.
     if kid is not None:
         begin = time.monotonic()
-        ComputeSession(kid).restart()  # type: ignore[unused-coroutine]
+        ComputeSession(kid).restart()  # ty: ignore[unused-awaitable]
         end = time.monotonic()
         return end - begin
     return None
@@ -138,7 +138,7 @@ def restart_kernels(kernel_ids: list[Any], parallel: bool = False) -> None:
 def run_destroy_kernel(kid: Any) -> float | None:
     if kid is not None:
         begin = time.monotonic()
-        ComputeSession(kid).destroy()  # type: ignore[unused-coroutine]
+        ComputeSession(kid).destroy()  # ty: ignore[unused-awaitable]
         end = time.monotonic()
         return end - begin
     return None

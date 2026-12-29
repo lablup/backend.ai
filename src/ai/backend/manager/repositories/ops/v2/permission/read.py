@@ -27,8 +27,8 @@ from ai.backend.manager.data.permission.virtual_entity import (
 )
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
 from ai.backend.manager.models.rbac_models.permission.permission_field import PermissionFieldRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
-from ai.backend.manager.models.rbac_models.user_role import UserRoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
 from ai.backend.manager.models.specs.permission import PermissionEntry
 from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
@@ -57,7 +57,8 @@ class PermissionReadOps(V2ReadOps):
         """Every entity type the role holds a permission on."""
         rows = (
             await self._sess.execute(
-                sa.select(PermissionRow.entity_type)
+                sa
+                .select(PermissionRow.entity_type)
                 .where(PermissionRow.role_id == role_id)
                 .distinct()
             )
@@ -72,7 +73,8 @@ class PermissionReadOps(V2ReadOps):
             return {}
         rows = (
             await self._sess.execute(
-                sa.select(
+                sa
+                .select(
                     PermissionRow.entity_type,
                     PermissionRow.permission,
                     PermissionRow.all_fields,
@@ -236,14 +238,16 @@ class PermissionReadOps(V2ReadOps):
         # entity <- own - ve <- govern - governor <- permission <- role <- user; one row
         # per entity, the paths OR-ed in SQL after each is clipped by its govern cap.
         return (
-            sa.select(
+            sa
+            .select(
                 entity.c.entity_id,
                 sa.func.bit_or(
                     perm.c.permission.op("&")(sa.func.coalesce(govern.c.permission_cap, full_cap))
                 ).label("granted"),
             )
             .select_from(
-                own.join(entity, entity.c.id == own.c.member_entity_id)
+                own
+                .join(entity, entity.c.id == own.c.member_entity_id)
                 .join(govern, govern.c.virtual_entity_id == own.c.virtual_entity_id)
                 .join(governor, governor.c.id == govern.c.scope_entity_id)
                 .join(

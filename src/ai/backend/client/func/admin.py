@@ -52,7 +52,7 @@ class Admin(BaseFunction):
         """
         gql_query = {
             "query": query,
-            "variables": variables if variables else {},
+            "variables": variables or {},
         }
         if api_session.get().api_version >= (6, "20210815"):
             rqst = Request("POST", "/admin/gql")

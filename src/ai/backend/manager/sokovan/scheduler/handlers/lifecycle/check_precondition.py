@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING, override
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
 from ai.backend.common.types import AccessKey
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus, StatusTransitions, TransitionStatus
 from ai.backend.manager.defs import LockID
-from ai.backend.manager.repositories.scheduler import SchedulerRepository
+from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 from ai.backend.manager.sokovan.scheduler.handlers.base import SessionLifecycleHandler
 from ai.backend.manager.sokovan.scheduler.results import (
     SessionExecutionResult,
@@ -24,7 +24,7 @@ from ai.backend.manager.views.sokovan.lifecycle import SessionWithKernels
 if TYPE_CHECKING:
     from ai.backend.manager.sokovan.scheduler.launcher.launcher import SessionLauncher
 
-log = BraceStyleAdapter(logging.getLogger(__name__))
+log = StructuredLogger(logging.getLogger(__name__))
 
 
 class CheckPreconditionLifecycleHandler(SessionLifecycleHandler):
@@ -50,6 +50,11 @@ class CheckPreconditionLifecycleHandler(SessionLifecycleHandler):
     def name(cls) -> str:
         """Get the name of the handler."""
         return "check-precondition"
+
+    @classmethod
+    @override
+    def description(cls) -> str:
+        return "Pulls the images of scheduled sessions onto their assigned agents."
 
     @classmethod
     @override
@@ -118,7 +123,7 @@ class CheckPreconditionLifecycleHandler(SessionLifecycleHandler):
     @override
     async def execute(
         self,
-        _resource_group_id: ResourceGroupID,
+        resource_group_id: ResourceGroupID,
         sessions: Sequence[SessionWithKernels],
     ) -> SessionExecutionResult:
         """Trigger image pulling for SCHEDULED sessions.

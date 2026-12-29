@@ -17,28 +17,26 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import Table
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.permission.types import RoleStatus
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.permission.types import RoleSource
 from ai.backend.manager.models.alembic.versions.f345b344d526_take_back_memberships_restored_from_association_groups_users import (
     take_back_restored_memberships,
 )
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.project import ProjectRow, ProjectType
-from ai.backend.manager.models.project.row import AssocGroupUserRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow, ProjectType
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role_preset.row import RolePresetRow
 from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.entity_membership_cap import (
@@ -92,7 +90,7 @@ class _Fixture:
 @pytest.fixture
 async def db(
     database_connection: ExtendedAsyncSAEngine,
-) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+) -> AsyncGenerator[ExtendedAsyncSAEngine]:
     async with with_tables(database_connection, _TABLES):
         yield database_connection
 
@@ -229,7 +227,8 @@ async def _run(db: ExtendedAsyncSAEngine) -> None:
 async def _on_roster(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID) -> bool:
     async with db.begin_readonly_session() as session:
         found = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(EntityMembershipRow)
             .join(VirtualEntityRow, VirtualEntityRow.id == EntityMembershipRow.member_entity_id)
             .where(
@@ -243,7 +242,8 @@ async def _on_roster(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID
 async def _holds_member_role(db: ExtendedAsyncSAEngine, fx: _Fixture, user_id: uuid.UUID) -> bool:
     async with db.begin_readonly_session() as session:
         found = await session.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(UserRoleRow)
             .where(UserRoleRow.user_id == user_id, UserRoleRow.role_id == fx.project.member_role)
         )

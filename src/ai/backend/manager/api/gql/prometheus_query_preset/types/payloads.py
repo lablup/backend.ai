@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+import strawberry
+
 from ai.backend.common.dto.manager.v2.prometheus_query_preset.response import (
     DeleteQueryDefinitionPayload as DeleteQueryDefinitionPayloadDTO,
 )
@@ -102,3 +104,16 @@ class QueryDefinitionResultGQL(PydanticOutputMixin[QueryDefinitionResultInfoDTO]
 )
 class DeleteQueryDefinitionPayload(PydanticOutputMixin[DeleteQueryDefinitionPayloadDTO]):
     id: UUID = gql_field(description="Deleted query definition ID.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="Payload for query definition purge.",
+    ),
+    model=DeleteQueryDefinitionPayloadDTO,
+    name="PurgeQueryDefinitionPayload",
+)
+class PurgeQueryDefinitionPayload(PydanticOutputMixin[DeleteQueryDefinitionPayloadDTO]):
+    purged_id: strawberry.ID = gql_field(description="Global ID of the purged query definition.")
+    entity_id: UUID = gql_field(description="UUID of the purged query definition.")

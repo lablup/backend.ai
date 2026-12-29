@@ -1,39 +1,46 @@
 import asyncio
 import logging
 import socket
-from typing import Any, Final, override
+from dataclasses import dataclass
+from typing import Final, override
 
-from ai.backend.appproxy.common.types import RouteInfo
+from ai.backend.appproxy.worker.types import WorkerMetricRegistry
+from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.cron import LocalCron
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.dto.appproxy.v2.ingress.types import Ingress
+from ai.backend.logging.structured import StructuredLogger
 
-from .base import BaseBackend
+from .base import BaseBackend, BaseBackendArgs
 from .last_access_marker import LastAccessMarkerTask
 from .pool import RoutePool
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 MAX_BUFFER_SIZE: Final[int] = 1 * 1024 * 1024
 
 
-class TCPBackend(BaseBackend):
-    """TCP proxy backend that keeps routes in a health-checked pool.
+@dataclass(frozen=True)
+class TCPBackendArgs(BaseBackendArgs):
+    metrics: WorkerMetricRegistry
 
-    Route selection defers to the pool so that upstreams with repeated
-    connect failures are excluded from traffic. The pool also tracks
-    route identity by ``(host, port)`` and treats ``route_id`` changes on
-    the same endpoint as kernel swaps (fresh health state).
+
+class TCPBackend(BaseBackend):
+    """TCP proxy backend that keeps the targets of its Ingress backend in a health-checked pool,
+    so that targets with repeated connect failures are excluded from traffic.
     """
 
+    _metrics: WorkerMetricRegistry
     _pool: RoutePool
 
-    def __init__(self, routes: list[RouteInfo], *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._pool = RoutePool(initial_routes=routes)
+    def __init__(self, args: TCPBackendArgs) -> None:
+        super().__init__(args)
+        self._metrics = args.metrics
+        self._pool = RoutePool(args.ingress.backend)
 
     @override
-    async def update_routes(self, routes: list[RouteInfo]) -> None:
-        await self._pool.update(routes)
+    async def update_ingress(self, ingress: Ingress) -> None:
+        await super().update_ingress(ingress)
+        await self._pool.update(ingress.backend)
 
     @override
     async def close(self) -> None:
@@ -42,7 +49,7 @@ class TCPBackend(BaseBackend):
     async def bind(
         self, down_reader: asyncio.StreamReader, down_writer: asyncio.StreamWriter
     ) -> None:
-        metrics = self.root_context.metrics
+        metrics = self._metrics
         total_bytes = 0
         stop_event = asyncio.Event()
 
@@ -62,25 +69,20 @@ class TCPBackend(BaseBackend):
                     metrics.proxy.observe_upstream_tcp_traffic_chunk(len(data))
                     writer.write(data)
                     await writer.drain()
-                    log.debug("TCPBackend._pipe(t: {}): sent {} bytes", tag, len(data))
             except ConnectionResetError:
-                log.debug("Conn reset")
-                pass
-            except Exception:
-                log.exception("")
-                raise
+                log.trace("{}: connection reset", tag)
             finally:
-                log.debug("setting stop event")
                 stop_event.set()
 
-        route = await self._pool.select()
-        log.debug(
-            "Proxying TCP Request to {}:{}",
-            route.current_kernel_host,
-            route.kernel_port,
+        target = await self._pool.select()
+        log.trace(
+            "proxying TCP connection to {}:{}",
+            target.host,
+            target.port,
+            target_id=target.id,
         )
 
-        marker_cron = LocalCron([LastAccessMarkerTask(self, route)])
+        marker_cron = LocalCron([LastAccessMarkerTask(self, target)])
         await marker_cron.start()
         await self.increase_request_counter()
 
@@ -89,27 +91,21 @@ class TCPBackend(BaseBackend):
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
             # unlike .frontend.tcp this has a chance of being a blocking call since kernel host can be a domain
             try:
-                await asyncio.get_running_loop().run_in_executor(
-                    None, sock.connect, (route.current_kernel_host, route.kernel_port)
-                )
-            except Exception:
-                self._pool.record_failure(route)
-                raise
+                await run_in_executor_with_context(None, sock.connect, (target.host, target.port))
+            except OSError as e:
+                self._pool.record_failure(target)
+                log.trace("app refused the connection: {!r}", e, target_id=target.id)
+                sock.close()
+                return
 
             up_reader, up_writer = await asyncio.open_connection(sock=sock)
-            self._pool.record_success(route)
-            log.debug(
-                "Connected to {}:{}",
-                route.current_kernel_host,
-                route.kernel_port,
-            )
+            self._pool.record_success(target)
             async with asyncio.TaskGroup() as group:
                 group.create_task(_pipe(up_reader, down_writer, tag="up->down"))
                 group.create_task(_pipe(down_reader, up_writer, tag="down->up"))
         finally:
-            log.debug("tasks ended")
             metrics.proxy.observe_upstream_tcp_traffic_chunk(total_bytes)
             await marker_cron.stop()
             down_writer.close()
             await down_writer.wait_closed()
-        log.debug("TCP connection closed")
+        log.trace("TCP connection closed")

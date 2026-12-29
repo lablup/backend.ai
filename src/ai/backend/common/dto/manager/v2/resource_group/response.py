@@ -13,6 +13,7 @@ from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
 from ai.backend.common.data.entity.resource_group import ResourceGroupID, ResourceGroupName
+from ai.backend.common.data.model_deployment.types import RouteHealthStatus
 from ai.backend.common.dto.manager.v2.deployment_options import DeploymentOptionsInfo
 from ai.backend.common.dto.manager.v2.fair_share.types import (
     ResourceSlotInfo,
@@ -23,8 +24,12 @@ from ai.backend.common.dto.manager.v2.resource_group.types import (
     SchedulerTypeDTO,
 )
 from ai.backend.common.dto.manager.v2.session_options import DefaultSessionOptionsInfo
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.common.types import PreemptionOrder, PreemptionVictimScope
+from ai.backend.common.types import (
+    AgentSelectionStrategy,
+    PreemptionOrder,
+    PreemptionVictimScope,
+    SessionTypes,
+)
 
 __all__ = (
     "AdminSearchResourceGroupsPayload",
@@ -42,6 +47,8 @@ __all__ = (
     "ResourceGroupNetworkConfigInfo",
     "ResourceGroupNode",
     "ResourceGroupSchedulerConfigInfo",
+    "ResourceGroupSchedulerOptionsConfigInfo",
+    "ResourceGroupSchedulerOptionsInfo",
     "ResourceGroupStatusInfo",
     "ResourceInfoNode",
     "UpdateResourceGroupConfigPayloadNode",
@@ -101,6 +108,7 @@ class DeleteResourceGroupPayload(BaseResponseModel):
     """Payload for resource group deletion mutation result."""
 
     id: ResourceGroupID = Field(description="UUID of the deleted resource group.")
+    entity_id: UUID = Field(description="UUID of the deleted resource group. Added in 26.10.0.")
 
 
 class AdminSearchResourceGroupsPayload(BaseResponseModel):
@@ -181,6 +189,48 @@ class ResourceGroupNetworkConfigInfo(BaseResponseModel):
     )
 
 
+class ResourceGroupSchedulerOptionsConfigInfo(BaseResponseModel):
+    """The ``config`` section of a resource group's scheduler options."""
+
+    num_retries_to_skip: int | None = Field(
+        default=None,
+        description=(
+            "Number of scheduling retries before a pending session is skipped. Added in 26.10.0."
+        ),
+    )
+
+
+class ResourceGroupSchedulerOptionsInfo(BaseResponseModel):
+    """Scheduler options of a resource group, other than the preemption configuration."""
+
+    allowed_session_types: list[SessionTypes] = Field(
+        description=("Session types that may be created in the resource group. Added in 26.10.0.")
+    )
+    pending_timeout: float = Field(
+        description=(
+            "Seconds a session may stay pending before it is cancelled (0 = no timeout). "
+            "Added in 26.10.0."
+        )
+    )
+    config: ResourceGroupSchedulerOptionsConfigInfo = Field(
+        description=("The ``config`` section of the scheduler options. Added in 26.10.0.")
+    )
+    agent_selection_strategy: AgentSelectionStrategy = Field(
+        description=("How agents are chosen for a session's kernels. Added in 26.10.0.")
+    )
+    allow_fractional_resource_fragmentation: bool = Field(
+        description=(
+            "Whether an agent may start a kernel that fragments a fractional resource request. "
+            "Added in 26.10.0."
+        )
+    )
+    route_cleanup_target_statuses: list[RouteHealthStatus] = Field(
+        description=(
+            "Route health statuses whose routes are cleaned up automatically. Added in 26.10.0."
+        )
+    )
+
+
 class ResourceGroupSchedulerConfigInfo(BaseResponseModel):
     """Scheduler configuration DTO for a resource group."""
 
@@ -190,6 +240,9 @@ class ResourceGroupSchedulerConfigInfo(BaseResponseModel):
     preemption: PreemptionConfigInfo = Field(
         description="Preemption configuration for this resource group."
     )
+    options: ResourceGroupSchedulerOptionsInfo = Field(
+        description=("Scheduler options other than the preemption configuration. Added in 26.10.0.")
+    )
 
 
 class ResourceGroupDetailNode(BaseResponseModel):
@@ -197,7 +250,7 @@ class ResourceGroupDetailNode(BaseResponseModel):
 
     id: ResourceGroupID = Field(description="Resource group UUID used as the relay node ID.")
     entity_id: UUID = Field(
-        description=f"UUID of the resource group. Added in {NEXT_RELEASE_VERSION}.",
+        description="UUID of the resource group. Added in 26.9.0.",
     )
     name: str = Field(description="Unique name of the resource group.")
     status: ResourceGroupStatusInfo = Field(

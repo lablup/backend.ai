@@ -30,7 +30,7 @@ from ai.backend.manager.errors.storage import (
 )
 from ai.backend.manager.models.base import StrEnumType
 from ai.backend.manager.models.project.row import ProjectRow, ProjectType
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
@@ -38,9 +38,8 @@ from ai.backend.manager.models.specs.creator import (
     GuardedEntityCreator,
 )
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck, PreconditionCheck
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.vfolder.row import (
-    HARD_DELETED_VFOLDER_STATUSES,
     VFOLDER_NAME_IN_PROJECT_INDEX,
     VFolderRow,
 )
@@ -63,7 +62,6 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
     """
 
     name: str
-    domain_name: str
     quota_scope_id: str
     host: str
     creator_id: uuid.UUID
@@ -134,11 +132,12 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
         """
         allowance = self._allowance()
         held = (
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(VFolderRow)
             .where(
                 self._owned_folders_condition(),
-                VFolderRow.status.not_in(HARD_DELETED_VFOLDER_STATUSES),
+                VFolderRow.status.not_in(VFolderOperationStatus.hard_deleted()),
             )
             .scalar_subquery()
         )
@@ -151,16 +150,17 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
 
     def _build_row(
         self,
-        ownership_type: VFolderOwnershipType,
         user: UserID | None,
         project: ProjectID | sa.ScalarSelect[Any],
+        domain_name: sa.ScalarSelect[Any],
         default_mount_permission: VFolderMountPolicy | sa.Case[Any] | None = None,
     ) -> VFolderRow:
-        """The row every vfolder insert writes.
+        """The row every vfolder insert writes. A project owns every folder.
 
-        ``project`` and ``default_mount_permission`` take either a value or the SQL that
-        computes one: a personal folder names its project by its owner, and a model store
-        folder takes its mount level from the project rather than from the request.
+        ``project``, ``domain_name`` and ``default_mount_permission`` take either a value or
+        the SQL that computes one: a folder takes its domain from its project, a personal
+        folder names its project by its owner, and a model store folder takes its mount level
+        from the project rather than from the request.
         """
         if default_mount_permission is None:
             default_mount_permission = (
@@ -170,7 +170,7 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
             )
         return VFolderRow(
             name=self.name,
-            domain_name=self.domain_name,
+            domain_name=domain_name,
             quota_scope_id=QuotaScopeID.parse(self.quota_scope_id),
             usage_mode=self.usage_mode,
             default_mount_permission=default_mount_permission,
@@ -178,7 +178,7 @@ class VFolderBaseCreator(GuardedEntityCreator[VFolderRow, VFolderData]):
             host=self.host,
             creator=self._creator_email(),
             creator_id=self.creator_id,
-            ownership_type=ownership_type,
+            ownership_type=VFolderOwnershipType.GROUP,
             user=user,
             group=project,
             unmanaged_path=None,
@@ -213,17 +213,24 @@ class PersonalVFolderCreator(VFolderBaseCreator):
     def scope_targets(self) -> Sequence[EntityIdentifier]:
         return (self.user,)
 
-    @override
-    def build_row(self) -> VFolderRow:
-        return self._build_row(
-            VFolderOwnershipType.USER,
-            self.user,
-            sa.select(ProjectRow.id)
+    def _personal_project(self, column: Any) -> sa.ScalarSelect[Any]:
+        """``column`` of the owner's personal project."""
+        return (
+            sa
+            .select(column)
             .where(
                 ProjectRow.creator_id == self.user,
                 ProjectRow.type == ProjectType.PERSONAL,
             )
-            .scalar_subquery(),
+            .scalar_subquery()
+        )
+
+    @override
+    def build_row(self) -> VFolderRow:
+        return self._build_row(
+            self.user,
+            self._personal_project(ProjectRow.id),
+            self._personal_project(ProjectRow.domain_name),
         )
 
     @override
@@ -233,7 +240,8 @@ class PersonalVFolderCreator(VFolderBaseCreator):
     @override
     def _allowance(self) -> sa.sql.expression.ColumnElement[int]:
         return (
-            sa.select(UserResourcePolicyRow.max_vfolder_count)
+            sa
+            .select(UserResourcePolicyRow.max_vfolder_count)
             .select_from(UserRow)
             .join(
                 UserResourcePolicyRow,
@@ -258,20 +266,9 @@ class ProjectVFolderCreator(VFolderBaseCreator):
     def precondition_checks(self) -> Sequence[PreconditionCheck]:
         """What the allowance says, plus what the named project may not be.
 
-        A personal project is never addressed by a request: a folder under somebody's
-        own name is theirs to create, and sharing is what puts one into anyone else's.
         A model store holds model folders only.
         """
-        checks = [
-            *super().precondition_checks(),
-            PreconditionCheck(
-                finder=self._project_of_type(ProjectType.PERSONAL),
-                error=VFolderInvalidParameter(
-                    "A personal project cannot be named as the target of a vfolder. "
-                    "Omit the project to create your own folder."
-                ),
-            ),
-        ]
+        checks = [*super().precondition_checks()]
         if self.usage_mode != VFolderUsageMode.MODEL:
             checks.append(
                 PreconditionCheck(
@@ -299,9 +296,12 @@ class ProjectVFolderCreator(VFolderBaseCreator):
             else self.default_mount_permission
         )
         return self._build_row(
-            VFolderOwnershipType.GROUP,
             None,
             self.project,
+            sa
+            .select(ProjectRow.domain_name)
+            .where(ProjectRow.id == self.project)
+            .scalar_subquery(),
             sa.case(
                 (
                     self._project_of_type(ProjectType.MODEL_STORE).exists(),
@@ -325,7 +325,8 @@ class ProjectVFolderCreator(VFolderBaseCreator):
     @override
     def _allowance(self) -> sa.sql.expression.ColumnElement[int]:
         return (
-            sa.select(ProjectResourcePolicyRow.max_vfolder_count)
+            sa
+            .select(ProjectResourcePolicyRow.max_vfolder_count)
             .select_from(ProjectRow)
             .join(
                 ProjectResourcePolicyRow,

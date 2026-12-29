@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any, cast
 
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ai.backend.common.data.artifact.types import VerificationStepResult
+from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
@@ -22,17 +23,20 @@ from ai.backend.manager.errors.artifact import (
     ArtifactAssociationDeletionError,
     ArtifactAssociationNotFoundError,
     ArtifactNotFoundError,
+    ArtifactRevisionImportInProgressError,
     ArtifactRevisionNotFoundError,
     ArtifactRevisionNotVerified,
     ArtifactRevisionUpdateError,
 )
-from ai.backend.manager.models.artifact import ArtifactRow
+from ai.backend.manager.models.artifact.row import ArtifactRow
 from ai.backend.manager.models.artifact.searchable_fields import ArtifactSearchableFields
-from ai.backend.manager.models.artifact_revision import ArtifactRevisionRow
+from ai.backend.manager.models.artifact_revision.row import ArtifactRevisionRow
 from ai.backend.manager.models.artifact_revision.searchable_fields import (
     ArtifactRevisionSearchableFields,
 )
-from ai.backend.manager.models.association_artifacts_storages import AssociationArtifactsStorageRow
+from ai.backend.manager.models.association_artifacts_storages.row import (
+    AssociationArtifactsStorageRow,
+)
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 
 
@@ -107,7 +111,8 @@ class ArtifactDBSource:
                 )
 
             insert_stmt = (
-                sa.insert(AssociationArtifactsStorageRow)
+                sa
+                .insert(AssociationArtifactsStorageRow)
                 .values(
                     artifact_revision_id=artifact_revision_id,
                     storage_namespace_id=storage_namespace_id,
@@ -180,7 +185,8 @@ class ArtifactDBSource:
                 raise ArtifactRevisionNotVerified("Only verified artifacts could be approved")
 
             update_stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(
                     sa.and_(
                         ArtifactRevisionRow.id == revision_id,
@@ -208,7 +214,8 @@ class ArtifactDBSource:
                 raise ArtifactRevisionNotFoundError()
 
             update_stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == revision_id)
                 .values(status=ArtifactStatus.REJECTED.value)
                 .returning(ArtifactRevisionRow)
@@ -224,7 +231,8 @@ class ArtifactDBSource:
     async def reset_artifact_revision_status(self, revision_id: uuid.UUID) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == revision_id)
                 .values(status=ArtifactStatus.SCANNED)
             )
@@ -236,19 +244,46 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(status=status)
             )
             await db_sess.execute(stmt)
             return artifact_revision_id
 
+    async def mark_artifact_revision_pulling(
+        self, artifact_revision_id: ArtifactRevisionID
+    ) -> None:
+        async with self._db.begin_session() as db_sess:
+            status = await db_sess.scalar(
+                sa
+                .select(ArtifactRevisionRow.status)
+                .where(ArtifactRevisionRow.id == artifact_revision_id)
+                .with_for_update()
+            )
+            if status is None:
+                raise ArtifactRevisionNotFoundError(
+                    f"Artifact revision {artifact_revision_id} not found"
+                )
+            if status in ArtifactStatus.import_in_progress():
+                raise ArtifactRevisionImportInProgressError(
+                    f"Artifact revision {artifact_revision_id} is already being imported"
+                )
+            await db_sess.execute(
+                sa
+                .update(ArtifactRevisionRow)
+                .where(ArtifactRevisionRow.id == artifact_revision_id)
+                .values(status=ArtifactStatus.PULLING)
+            )
+
     async def update_artifact_revision_remote_status(
         self, artifact_revision_id: uuid.UUID, remote_status: ArtifactRemoteStatus
     ) -> uuid.UUID:
         async with self._db.begin_session() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(remote_status=remote_status)
             )
@@ -259,7 +294,8 @@ class ArtifactDBSource:
         async with self._db.begin_session() as db_sess:
             # Update availability to DELETED for the given artifact IDs (only for ALIVE artifacts)
             await db_sess.execute(
-                sa.update(ArtifactRow)
+                sa
+                .update(ArtifactRow)
                 .where(
                     sa.and_(
                         ArtifactRow.id.in_(artifact_ids),
@@ -280,7 +316,8 @@ class ArtifactDBSource:
         async with self._db.begin_session() as db_sess:
             # Update availability to ALIVE for the given artifact IDs (only for DELETED artifacts)
             await db_sess.execute(
-                sa.update(ArtifactRow)
+                sa
+                .update(ArtifactRow)
                 .where(
                     sa.and_(
                         ArtifactRow.id.in_(artifact_ids),
@@ -302,7 +339,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(size=size)
             )
@@ -314,7 +352,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(readme=readme)
             )
@@ -328,7 +367,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(verification_result=verification_result.model_dump())
             )
@@ -340,7 +380,8 @@ class ArtifactDBSource:
     ) -> uuid.UUID:
         async with self._begin_session_read_committed() as db_sess:
             stmt = (
-                sa.update(ArtifactRevisionRow)
+                sa
+                .update(ArtifactRevisionRow)
                 .where(ArtifactRevisionRow.id == artifact_revision_id)
                 .values(digest=digest)
             )
@@ -357,7 +398,7 @@ class ArtifactDBSource:
             return result.scalar_one_or_none()
 
     @actxmgr
-    async def _begin_session_read_committed(self) -> AsyncIterator[SASession]:
+    async def _begin_session_read_committed(self) -> AsyncGenerator[SASession]:
         """
         Begin a read-write session with READ COMMITTED isolation level.
         """

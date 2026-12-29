@@ -15,8 +15,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from ai.backend.common.config import ModelDefinitionDraft
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.endpoint.types import EndpointLifecycle, ScalingState
+from ai.backend.common.data.entity.auto_scaling_rule import AutoScalingRuleID
 from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.domain import DomainID
@@ -30,13 +31,19 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.response import (
     MintEndpointTokenResponse,
 )
 from ai.backend.common.schema.deployment import BlueGreenSpec, IntOrPercent, RollingUpdateSpec
-from ai.backend.common.types import ClusterMode, MountPermission, ResourceSlot
+from ai.backend.common.types import (
+    AutoScalingMetricSource,
+    ClusterMode,
+    MountPermission,
+    ResourceSlot,
+)
 from ai.backend.manager.clients.appproxy.client import AppProxyClient, AppProxyClientPool
 from ai.backend.manager.data.deployment.access_token import ModelDeploymentAccessTokenCreator
 from ai.backend.manager.data.deployment.creator import (
     ModelRevisionCreator,
     VFolderMountsCreator,
 )
+from ai.backend.manager.data.deployment.scale_modifier import ModelDeploymentAutoScalingRuleModifier
 from ai.backend.manager.data.deployment.types import (
     ClusterConfigData,
     DeploymentInfo,
@@ -48,6 +55,7 @@ from ai.backend.manager.data.deployment.types import (
     DeploymentState,
     ExecutionData,
     ExecutionSpec,
+    ModelDeploymentAutoScalingRuleData,
     ModelMountConfigData,
     ModelRevisionData,
     ModelRuntimeConfigData,
@@ -57,15 +65,23 @@ from ai.backend.manager.data.deployment.types import (
     ResourceSpec,
 )
 from ai.backend.manager.data.resource.types import ResourceGroupProxyTarget
+from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.models.deployment_policy.upserters import DeploymentPolicyUpserter
 from ai.backend.manager.models.endpoint.creators import EndpointTokenCreator
 from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.repositories.base import BatchQuerier
-from ai.backend.manager.repositories.deployment import DeploymentRepository
+from ai.backend.manager.repositories.agent.repository import AgentRepository
+from ai.backend.manager.repositories.base.querier import BatchQuerier
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.services.deployment.actions.access_token.create_access_token import (
     CreateAccessTokenAction,
 )
-from ai.backend.manager.services.deployment.actions.deployment_policy import (
+from ai.backend.manager.services.deployment.actions.auto_scaling_rule.partial_bulk_update_auto_scaling_rules import (
+    PartialBulkUpdateAutoScalingRulesAction,
+)
+from ai.backend.manager.services.deployment.actions.auto_scaling_rule.update_auto_scaling_rule import (
+    UpdateAutoScalingRuleAction,
+)
+from ai.backend.manager.services.deployment.actions.deployment_policy.upsert_deployment_policy import (
     UpsertDeploymentPolicyAction,
 )
 from ai.backend.manager.services.deployment.actions.model_revision.add_model_revision import (
@@ -76,7 +92,8 @@ from ai.backend.manager.services.deployment.service import (
     _convert_deployment_info_to_data,
     _convert_deployment_info_to_legacy_data,
 )
-from ai.backend.manager.sokovan.deployment import DeploymentController
+from ai.backend.manager.sokovan.deployment.deployment_controller import DeploymentController
+from ai.backend.manager.types import OptionalState, TriState
 
 
 class DeploymentServiceBaseFixtures:
@@ -86,6 +103,10 @@ class DeploymentServiceBaseFixtures:
     def mock_deployment_repository(self) -> MagicMock:
         """Mock DeploymentRepository for testing."""
         return MagicMock(spec=DeploymentRepository)
+
+    @pytest.fixture
+    def mock_agent_repository(self) -> MagicMock:
+        return MagicMock(spec=AgentRepository)
 
     @pytest.fixture
     def mock_deployment_controller(self) -> MagicMock:
@@ -102,12 +123,14 @@ class DeploymentServiceBaseFixtures:
         self,
         mock_deployment_controller: MagicMock,
         mock_deployment_repository: MagicMock,
+        mock_agent_repository: MagicMock,
         mock_appproxy_client_pool: MagicMock,
     ) -> DeploymentService:
         """Create DeploymentService with mock dependencies."""
         return DeploymentService(
             deployment_controller=mock_deployment_controller,
             deployment_repository=mock_deployment_repository,
+            agent_repository=mock_agent_repository,
             appproxy_client_pool=mock_appproxy_client_pool,
         )
 
@@ -400,7 +423,7 @@ class TestAddModelRevision(ModelRevisionFixtures):
 
     @pytest.fixture(autouse=True)
     def set_user_context(self, requester: UserData) -> Iterator[None]:
-        with with_user(requester):
+        with with_user_context(requester):
             yield
 
     async def test_add_model_revision_delegates_to_controller(
@@ -550,11 +573,13 @@ class TestCreateAccessToken(DeploymentServiceBaseFixtures):
         self,
         mock_deployment_controller: MagicMock,
         mock_deployment_repository: MagicMock,
+        mock_agent_repository: MagicMock,
         mock_appproxy_client_pool: MagicMock,
     ) -> DeploymentService:
         return DeploymentService(
             deployment_controller=mock_deployment_controller,
             deployment_repository=mock_deployment_repository,
+            agent_repository=mock_agent_repository,
             appproxy_client_pool=mock_appproxy_client_pool,
         )
 
@@ -674,3 +699,118 @@ class TestConvertDeploymentInfoToData:
         legacy_data = _convert_deployment_info_to_legacy_data(deployment_info)
         assert legacy_data.revision is not None
         assert legacy_data.revision.id == current_data.id
+
+
+class TestUpdateAutoScalingRuleReplicaBounds(DeploymentServiceBaseFixtures):
+    @pytest.fixture
+    def rule_id(self) -> uuid.UUID:
+        return uuid.uuid4()
+
+    @pytest.fixture
+    def repository_with_rule(
+        self, mock_deployment_repository: MagicMock, rule_id: uuid.UUID, endpoint_id: uuid.UUID
+    ) -> MagicMock:
+        """The stored rule allows 1 to 3 replicas."""
+        mock_deployment_repository.get_model_deployment_autoscaling_rule = AsyncMock(
+            return_value=ModelDeploymentAutoScalingRuleData(
+                id=rule_id,
+                model_deployment_id=endpoint_id,
+                metric_source=AutoScalingMetricSource.KERNEL,
+                metric_name="cpu_util",
+                min_threshold=None,
+                max_threshold=None,
+                step_size=1,
+                time_window=60,
+                min_replicas=1,
+                max_replicas=3,
+                created_at=datetime.now(UTC),
+                last_triggered_at=None,
+            )
+        )
+        mock_deployment_repository.update_model_deployment_autoscaling_rule = AsyncMock()
+        return mock_deployment_repository
+
+    @pytest.mark.parametrize(
+        "modifier",
+        [
+            ModelDeploymentAutoScalingRuleModifier(
+                min_replicas=TriState.update(5), max_replicas=TriState.update(4)
+            ),
+            ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(4)),
+            ModelDeploymentAutoScalingRuleModifier(max_replicas=TriState.update(0)),
+        ],
+        ids=["both-given", "min-above-stored-max", "max-below-stored-min"],
+    )
+    async def test_min_greater_than_max_after_the_update_is_rejected(
+        self,
+        deployment_service: DeploymentService,
+        endpoint_id: uuid.UUID,
+        repository_with_rule: MagicMock,
+        rule_id: uuid.UUID,
+        modifier: ModelDeploymentAutoScalingRuleModifier,
+    ) -> None:
+        with pytest.raises(InvalidAPIParameters):
+            await deployment_service.update_auto_scaling_rule(
+                UpdateAutoScalingRuleAction(
+                    deployment_id=DeploymentID(endpoint_id),
+                    auto_scaling_rule_id=rule_id,
+                    modifier=modifier,
+                )
+            )
+
+        repository_with_rule.update_model_deployment_autoscaling_rule.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "modifier",
+        [
+            ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(3)),
+            ModelDeploymentAutoScalingRuleModifier(
+                min_replicas=TriState.update(5), max_replicas=TriState.nullify()
+            ),
+            ModelDeploymentAutoScalingRuleModifier(step_size=OptionalState.update(2)),
+        ],
+        ids=["min-equal-to-stored-max", "max-cleared", "replicas-untouched"],
+    )
+    async def test_valid_bounds_after_the_update_are_saved(
+        self,
+        deployment_service: DeploymentService,
+        endpoint_id: uuid.UUID,
+        repository_with_rule: MagicMock,
+        rule_id: uuid.UUID,
+        modifier: ModelDeploymentAutoScalingRuleModifier,
+    ) -> None:
+        await deployment_service.update_auto_scaling_rule(
+            UpdateAutoScalingRuleAction(
+                deployment_id=DeploymentID(endpoint_id),
+                auto_scaling_rule_id=rule_id,
+                modifier=modifier,
+            )
+        )
+
+        repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once()
+
+    async def test_bulk_update_refuses_only_the_rule_whose_bounds_cross(
+        self,
+        deployment_service: DeploymentService,
+        repository_with_rule: MagicMock,
+    ) -> None:
+        crossing = AutoScalingRuleID(uuid.uuid4())
+        valid = AutoScalingRuleID(uuid.uuid4())
+        valid_modifier = ModelDeploymentAutoScalingRuleModifier(min_replicas=TriState.update(3))
+
+        result = await deployment_service.partial_bulk_update_auto_scaling_rules(
+            PartialBulkUpdateAutoScalingRulesAction(
+                modifiers={
+                    crossing: ModelDeploymentAutoScalingRuleModifier(
+                        min_replicas=TriState.update(4)
+                    ),
+                    valid: valid_modifier,
+                }
+            )
+        )
+
+        assert isinstance(result.errors[crossing], InvalidAPIParameters)
+        assert set(result.successes) == {valid}
+        repository_with_rule.update_model_deployment_autoscaling_rule.assert_awaited_once_with(
+            valid, valid_modifier
+        )

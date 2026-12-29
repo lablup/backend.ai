@@ -24,16 +24,15 @@ from ai.backend.common.dto.manager.v2.storage_namespace.response import (
 from ai.backend.common.dto.manager.v2.storage_namespace.response import (
     UnregisterStorageNamespacePayload as UnregisterStorageNamespacePayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
     gql_connection_type,
-    gql_field,
     gql_mutation,
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin, PydanticNodeMixin
 from ai.backend.manager.api.gql.utils import dedent_strip
@@ -58,7 +57,7 @@ class StorageNamespace(PydanticNodeMixin[StorageNamespaceNodeDTO]):
     id: NodeID[str]
     entity_id: uuid.UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the storage namespace.",
         ),
     )
@@ -67,7 +66,7 @@ class StorageNamespace(PydanticNodeMixin[StorageNamespaceNodeDTO]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -90,7 +89,7 @@ StorageNamespaceEdge = Edge[StorageNamespace]
     ),
 )
 class StorageNamespaceConnection(Connection[StorageNamespace]):
-    @gql_field(description="The count of this entity.")  # type: ignore[misc]
+    @gql_resolver(description="The count of this entity.")
     def count(self) -> int:
         return len(self.edges)
 
@@ -150,7 +149,7 @@ async def register_storage_namespace(
     input: RegisterStorageNamespaceInput, info: Info[StrawberryGQLContext]
 ) -> RegisterStorageNamespacePayload | None:
     payload = await info.context.adapters.storage_namespace.register(input.to_pydantic())
-    return RegisterStorageNamespacePayload(id=payload.namespace.storage_id)
+    return RegisterStorageNamespacePayload(id=payload.namespace.id)
 
 
 @gql_mutation(

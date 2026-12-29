@@ -1,13 +1,20 @@
 from ai.backend.common.data.entity.error_log import ErrorLogFieldType
-from ai.backend.common.data.entity.keypair import KeyPairFieldType
+from ai.backend.common.data.entity.keypair import KeyPairFieldType, KeyPairID
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.types import AccessKey
 from ai.backend.manager.actions.registry.field import LookupFieldGroup
 from ai.backend.manager.actions.registry.group import ProcessorGroup
 from ai.backend.manager.actions.registry.types import FieldGroupMeta
 from ai.backend.manager.actions.v2.bulk.partial_processor import PartialBulkActionProcessor
 from ai.backend.manager.actions.v2.bulk.processor import BulkActionProcessor
+from ai.backend.manager.actions.v2.field.bulk_lookup import BulkFieldKeyLookupOpsResult
+from ai.backend.manager.actions.v2.field.bulk_processor import PartialBulkFieldActionProcessor
 from ai.backend.manager.actions.v2.field.processor import SingleFieldActionProcessor
 from ai.backend.manager.actions.v2.global_scope.processor import GlobalActionProcessor
+from ai.backend.manager.actions.v2.lookup.bulk_processor import BulkLookupActionProcessor
+from ai.backend.manager.actions.v2.lookup.partial_bulk_processor import (
+    PartialBulkLookupActionProcessor,
+)
 from ai.backend.manager.actions.v2.lookup.processor import LookupActionProcessor
 from ai.backend.manager.actions.v2.ops.result import (
     BatchOpsResult,
@@ -28,27 +35,24 @@ from ai.backend.manager.services.user.actions.admin_month_stats import (
     AdminMonthStatsActionResult,
 )
 from ai.backend.manager.services.user.actions.bootstrap_script import (
-    GetBootstrapScriptAction,
-    GetBootstrapScriptActionResult,
-    UpdateBootstrapScriptAction,
-    UpdateBootstrapScriptActionResult,
+    GetDefaultBootstrapScriptAction,
+    GetDefaultBootstrapScriptActionResult,
+    UpdateDefaultBootstrapScriptAction,
+    UpdateDefaultBootstrapScriptActionResult,
 )
 from ai.backend.manager.services.user.actions.bulk_get import BulkGetUsersAction
-from ai.backend.manager.services.user.actions.create_keypair_dotfile import (
-    CreateKeypairDotfileAction,
-    CreateKeypairDotfileActionResult,
-)
+from ai.backend.manager.services.user.actions.bulk_get_keypairs import BulkGetKeypairsAction
+from ai.backend.manager.services.user.actions.bulk_lookup import BulkLookupUsersAction
+from ai.backend.manager.services.user.actions.bulk_lookup_keypairs import BulkLookupKeypairsAction
 from ai.backend.manager.services.user.actions.create_user import (
     BulkCreateUserAction,
     BulkCreateUserActionResult,
     CreateUserAction,
     CreateUserActionResult,
 )
-from ai.backend.manager.services.user.actions.delete_keypair_dotfile import (
-    DeleteKeypairDotfileAction,
-    DeleteKeypairDotfileActionResult,
-)
 from ai.backend.manager.services.user.actions.delete_user import (
+    BulkDeleteUserAction,
+    BulkDeleteUserActionResult,
     DeleteUserAction,
     DeleteUserActionResult,
 )
@@ -102,10 +106,6 @@ from ai.backend.manager.services.user.actions.scoped_search import (
     ScopedSearchUsersAction,
 )
 from ai.backend.manager.services.user.actions.search_users import GlobalSearchUsersAction
-from ai.backend.manager.services.user.actions.update_keypair_dotfile import (
-    UpdateKeypairDotfileAction,
-    UpdateKeypairDotfileActionResult,
-)
 from ai.backend.manager.services.user.actions.update_user import (
     BulkUpdateUserAction,
     BulkUpdateUserActionResult,
@@ -126,6 +126,7 @@ from ai.backend.manager.services.user.service import UserService
 
 class UserProcessors:
     lookup: LookupActionProcessor[LookupUserAction, LookupOpsResult[UserID]]
+    bulk_lookup: PartialBulkLookupActionProcessor[BulkLookupUsersAction]
     lookup_keypair_owner: LookupActionProcessor[
         LookupKeypairOwnerByAccessKeyAction, FieldOwnerLookupOpsResult
     ]
@@ -138,6 +139,7 @@ class UserProcessors:
     get_user: SingleEntityActionProcessor[GetUserAction, GetUserActionResult]
     update_user: SingleEntityActionProcessor[UpdateUserAction, UpdateUserActionResult]
     delete_user: SingleEntityActionProcessor[DeleteUserAction, DeleteUserActionResult]
+    bulk_delete_users: GlobalActionProcessor[BulkDeleteUserAction, BulkDeleteUserActionResult]
     restore_user: SingleEntityActionProcessor[RestoreUserAction, RestoreUserActionResult]
     purge_user: SingleEntityActionProcessor[PurgeUserAction, PurgeUserActionResult]
     bulk_create_users: GlobalActionProcessor[BulkCreateUserAction, BulkCreateUserActionResult]
@@ -146,6 +148,10 @@ class UserProcessors:
     user_month_stats: SingleEntityActionProcessor[UserMonthStatsAction, UserMonthStatsActionResult]
     admin_month_stats: GlobalActionProcessor[AdminMonthStatsAction, AdminMonthStatsActionResult]
     issue_my_keypair: SingleEntityActionProcessor[IssueMyKeypairAction, IssueMyKeypairActionResult]
+    bulk_lookup_keypairs: BulkLookupActionProcessor[
+        BulkLookupKeypairsAction, BulkFieldKeyLookupOpsResult[AccessKey, KeyPairID]
+    ]
+    bulk_get_keypairs: PartialBulkFieldActionProcessor[BulkGetKeypairsAction, KeyPairData]
     lookup_keypair: LookupActionProcessor[LookupKeypairByAccessKeyAction, FieldKeyLookupOpsResult]
     get_keypair: SingleFieldActionProcessor[GetKeypairAction, GetKeypairActionResult]
     purge_keypair: SingleFieldActionProcessor[PurgeKeypairAction, PurgeKeypairActionResult]
@@ -174,20 +180,11 @@ class UserProcessors:
     admin_get_ssh_keypair: SingleEntityActionProcessor[
         AdminGetSSHKeypairAction, AdminGetSSHKeypairActionResult
     ]
-    create_dotfile: SingleEntityActionProcessor[
-        CreateKeypairDotfileAction, CreateKeypairDotfileActionResult
+    get_default_bootstrap_script: SingleEntityActionProcessor[
+        GetDefaultBootstrapScriptAction, GetDefaultBootstrapScriptActionResult
     ]
-    update_dotfile: SingleEntityActionProcessor[
-        UpdateKeypairDotfileAction, UpdateKeypairDotfileActionResult
-    ]
-    delete_dotfile: SingleEntityActionProcessor[
-        DeleteKeypairDotfileAction, DeleteKeypairDotfileActionResult
-    ]
-    get_bootstrap_script: SingleEntityActionProcessor[
-        GetBootstrapScriptAction, GetBootstrapScriptActionResult
-    ]
-    update_bootstrap_script: SingleEntityActionProcessor[
-        UpdateBootstrapScriptAction, UpdateBootstrapScriptActionResult
+    update_default_bootstrap_script: SingleEntityActionProcessor[
+        UpdateDefaultBootstrapScriptAction, UpdateDefaultBootstrapScriptActionResult
     ]
 
     def __init__(
@@ -196,6 +193,7 @@ class UserProcessors:
         user_service: UserService,
     ) -> None:
         self.lookup = group.lookup_ops(LookupUserAction)
+        self.bulk_lookup = group.bulk_lookup_ops(BulkLookupUsersAction)
         self.lookup_keypair_owner = group.key_owner_lookup_ops(LookupKeypairOwnerByAccessKeyAction)
         self.bulk_get = group.partial_bulk_get_ops(BulkGetUsersAction)
         self.global_search = group.global_searcher_ops(GlobalSearchUsersAction)
@@ -204,6 +202,9 @@ class UserProcessors:
         self.get_user = group.single_entity(GetUserAction, user_service.get_user)
         self.update_user = group.single_entity(UpdateUserAction, user_service.update_user)
         self.delete_user = group.single_entity(DeleteUserAction, user_service.delete_user)
+        self.bulk_delete_users = group.global_scope(
+            BulkDeleteUserAction, user_service.bulk_delete_users
+        )
         self.restore_user = group.single_entity(RestoreUserAction, user_service.restore_user)
         self.purge_user = group.single_entity(PurgeUserAction, user_service.purge_user)
         self.bulk_create_users = group.global_scope(
@@ -239,20 +240,11 @@ class UserProcessors:
         self.admin_get_ssh_keypair = group.single_entity(
             AdminGetSSHKeypairAction, user_service.admin_get_ssh_keypair
         )
-        self.create_dotfile = group.single_entity(
-            CreateKeypairDotfileAction, user_service.create_dotfile
+        self.get_default_bootstrap_script = group.single_entity(
+            GetDefaultBootstrapScriptAction, user_service.get_default_bootstrap_script
         )
-        self.update_dotfile = group.single_entity(
-            UpdateKeypairDotfileAction, user_service.update_dotfile
-        )
-        self.delete_dotfile = group.single_entity(
-            DeleteKeypairDotfileAction, user_service.delete_dotfile
-        )
-        self.get_bootstrap_script = group.single_entity(
-            GetBootstrapScriptAction, user_service.get_bootstrap_script
-        )
-        self.update_bootstrap_script = group.single_entity(
-            UpdateBootstrapScriptAction, user_service.update_bootstrap_script
+        self.update_default_bootstrap_script = group.single_entity(
+            UpdateDefaultBootstrapScriptAction, user_service.update_default_bootstrap_script
         )
 
         self.keypair_group = group.field_group(
@@ -267,6 +259,8 @@ class UserProcessors:
         self.search_my_keypairs = self.keypair_group.search_ops(SearchMyKeypairsAction)
         self.get_default_keypairs = self.keypair_group.atomic_bulk_get_ops(GetDefaultKeypairsAction)
         self.lookup_keypair = group.key_field_lookup_ops(LookupKeypairByAccessKeyAction)
+        self.bulk_lookup_keypairs = group.public_bulk_key_field_lookup_ops(BulkLookupKeypairsAction)
+        self.bulk_get_keypairs = self.keypair_group.partial_bulk_get_ops(BulkGetKeypairsAction)
         self.get_keypair = self.keypair_group.single_field(
             GetKeypairAction, user_service.get_keypair
         )

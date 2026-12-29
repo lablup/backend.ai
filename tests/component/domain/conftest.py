@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
 
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.data.entity.container_registry import ContainerRegistryEntityType
 from ai.backend.common.data.entity.domain import DomainEntityType
 from ai.backend.common.dto.manager.domain import (
     CreateDomainRequest,
@@ -18,15 +19,15 @@ from ai.backend.common.dto.manager.domain import (
     PurgeDomainRequest,
 )
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
-from ai.backend.manager.actions.registry.types import GroupMeta
+from ai.backend.manager.actions.registry.types import Concern, ConcernMeta, GroupMeta
 from ai.backend.manager.api.rest.admin.handler import AdminHandler
 from ai.backend.manager.api.rest.admin.registry import register_admin_routes
 from ai.backend.manager.api.rest.domain.handler import DomainHandler
 from ai.backend.manager.api.rest.domain.registry import register_domain_routes
 from ai.backend.manager.api.rest.routing import RouteRegistry
 from ai.backend.manager.api.rest.types import RouteDeps
-from ai.backend.manager.models.domain import domains
-from ai.backend.manager.models.project import ProjectRow
+from ai.backend.manager.models.domain.row import domains
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.resource_policy.row import ProjectResourcePolicyRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.domain.repository import DomainRepository
@@ -43,7 +44,12 @@ def domain_processors(
 ) -> DomainProcessors:
     repo = DomainRepository(database_engine, DomainOpsProvider(database_engine))
     service = DomainService(repo)
-    return DomainProcessors(processor_registry.group(GroupMeta(DomainEntityType())), service)
+    return DomainProcessors(
+        processor_registry.group(GroupMeta(DomainEntityType())),
+        processor_registry.concern(ConcernMeta(Concern.ORGANIZATION)).relation_group(),
+        processor_registry.group(GroupMeta(ContainerRegistryEntityType())),
+        service,
+    )
 
 
 @pytest.fixture()
@@ -95,7 +101,8 @@ async def project_resource_policy_fixture(
         # Personal projects hold this policy too and outlive this fixture, so the row
         # is left in place while anything still names it.
         still_referenced = await conn.scalar(
-            sa.select(sa.func.count())
+            sa
+            .select(sa.func.count())
             .select_from(ProjectRow.__table__)
             .where(ProjectRow.__table__.c.resource_policy == "default")
         )

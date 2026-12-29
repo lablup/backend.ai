@@ -41,6 +41,8 @@ from ai.backend.common.dto.manager.session.response import (
 from ai.backend.common.types import SessionTypes
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import (
+    Concern,
+    ConcernMeta,
     GroupMeta,
 )
 from ai.backend.manager.api.rest.compute_sessions.handler import ComputeSessionsHandler
@@ -58,8 +60,8 @@ from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.models.agent.row import AgentRow
-from ai.backend.manager.models.kernel import kernels
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.kernel.row import kernels
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.services.agent.processors import AgentProcessors
 from ai.backend.manager.services.auth.processors import AuthProcessors
 from ai.backend.manager.services.project.processors import ProjectProcessors
@@ -90,7 +92,9 @@ def server_module_registries(
         register_session_routes(
             SessionHandler(
                 project=ProjectProcessors(
-                    processor_registry.group(GroupMeta(ProjectEntityType())), AsyncMock()
+                    processor_registry.group(GroupMeta(ProjectEntityType())),
+                    processor_registry.concern(ConcernMeta(Concern.ORGANIZATION)).relation_group(),
+                    AsyncMock(),
                 ),
                 user=UserProcessors(
                     processor_registry.group(GroupMeta(UserEntityType())),

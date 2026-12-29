@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,7 +71,7 @@ class StorageDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
         self,
         stack: DependencyStack,
         setup_input: DependencyInput,
-    ) -> AsyncIterator[DependencyResources]:
+    ) -> AsyncGenerator[DependencyResources]:
         """Compose all storage proxy dependencies."""
         bootstrap = await stack.enter_composer(
             BootstrapComposer(),
@@ -97,6 +97,7 @@ class StorageDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
             MessagingComposerInput(
                 local_config=local_config,
                 redis_config=infrastructure.redis_config,
+                sentinel_monitors=infrastructure.sentinel_monitors,
                 metric_registry=bootstrap.metric_registry,
             ),
         )
@@ -120,6 +121,7 @@ class StorageDependencyComposer(DependencyComposer[DependencyInput, DependencyRe
                 local_config=local_config,
                 etcd=infrastructure.etcd,
                 redis_config=infrastructure.redis_config,
+                sentinel_monitors=infrastructure.sentinel_monitors,
                 valkey=infrastructure.valkey,
                 event_producer=messaging.event_producer,
             ),

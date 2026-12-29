@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 import yaml
@@ -25,6 +26,7 @@ from ai.backend.common.api_handlers import (
 from ai.backend.common.data.entity.domain import DomainName
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session_template import SessionTemplateID
+from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.template.request import (
     CreateSessionTemplateRequest,
@@ -44,7 +46,7 @@ from ai.backend.common.dto.manager.template.response import (
     UpdateSessionTemplateResponse,
 )
 from ai.backend.common.json import load_json
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.dto.context import RequestCtx, UserContext
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.services.project.actions.lookup import LookupProjectAction
@@ -58,6 +60,9 @@ from ai.backend.manager.services.template.actions.delete_task_template import (
 from ai.backend.manager.services.template.actions.get_task_template import (
     GetTaskTemplateAction,
 )
+from ai.backend.manager.services.template.actions.global_list_task_templates import (
+    GlobalListTaskTemplatesAction,
+)
 from ai.backend.manager.services.template.actions.list_task_templates import (
     ListTaskTemplatesAction,
 )
@@ -69,7 +74,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.services.project.processors import ProjectProcessors
     from ai.backend.manager.services.template.processors import TemplateProcessors
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class SessionTemplateHandler:
@@ -90,6 +95,33 @@ class SessionTemplateHandler:
         )
         return ProjectID(result.entity_id())
 
+    @staticmethod
+    def _parse_entity_id[TID: EntityIdentifier](
+        item: Mapping[str, Any], key: str, id_class: type[TID]
+    ) -> TID | None:
+        value = item.get(key)
+        if value is None:
+            return None
+        try:
+            return id_class(UUID(str(value)))
+        except ValueError as e:
+            raise InvalidAPIParameters(f"{key} of a payload item must be a UUID") from e
+
+    def _to_template_items(self, payload: object) -> list[TaskTemplateItemInput]:
+        if not isinstance(payload, list) or not all(
+            isinstance(st, dict) and "template" in st for st in payload
+        ):
+            raise InvalidAPIParameters("Payload must be a list of objects with a template key")
+        return [
+            TaskTemplateItemInput(
+                template=st["template"],
+                name=st.get("name"),
+                group_id=self._parse_entity_id(st, "group_id", ProjectID),
+                user_uuid=self._parse_entity_id(st, "user_uuid", UserID),
+            )
+            for st in payload
+        ]
+
     async def create(
         self,
         body: BodyParam[CreateSessionTemplateRequest],
@@ -104,19 +136,11 @@ class SessionTemplateHandler:
             payload = load_json(params.payload)
         except json.JSONDecodeError:
             try:
-                payload = yaml.safe_load_all(params.payload)
+                payload = list(yaml.safe_load_all(params.payload))
             except (yaml.YAMLError, yaml.MarkedYAMLError) as e:
                 raise InvalidAPIParameters("Malformed payload") from e
 
-        items = [
-            TaskTemplateItemInput(
-                template=st["template"],
-                name=st.get("name"),
-                group_id=st.get("group_id"),
-                user_uuid=st.get("user_uuid"),
-            )
-            for st in payload
-        ]
+        items = self._to_template_items(payload)
 
         project_id = await self._resolve_project_id(domain, params.group)
         action = CreateTaskTemplateAction(
@@ -142,8 +166,21 @@ class SessionTemplateHandler:
         ctx: UserContext,
         req: RequestCtx,
     ) -> APIResponse:
-        action = ListTaskTemplatesAction(user_uuid=UserID(ctx.user_uuid))
-        result = await self._template.list_task.run(action)
+        params = query.parsed
+        if params.all and ctx.is_superadmin:
+            global_result = await self._template.global_list_task.run(
+                GlobalListTaskTemplatesAction(requester_id=UserID(ctx.user_uuid))
+            )
+            entries = global_result.entries
+        else:
+            scoped_result = await self._template.list_task.run(
+                ListTaskTemplatesAction(
+                    user_uuid=UserID(ctx.user_uuid),
+                    user_role=req.request["user"]["role"],
+                    domain_name=ctx.user_domain,
+                )
+            )
+            entries = scoped_result.entries
 
         items = [
             SessionTemplateListItemDTO(
@@ -159,7 +196,7 @@ class SessionTemplateHandler:
                 type=str(entry["type"]),
                 template=entry["template"],
             )
-            for entry in result.entries
+            for entry in entries
         ]
         return APIResponse.build(
             HTTPStatus.OK,
@@ -211,15 +248,7 @@ class SessionTemplateHandler:
             except (yaml.YAMLError, yaml.MarkedYAMLError) as e:
                 raise InvalidAPIParameters("Malformed payload") from e
 
-        items = [
-            TaskTemplateItemInput(
-                template=st["template"],
-                name=st.get("name"),
-                group_id=st.get("group_id"),
-                user_uuid=st.get("user_uuid"),
-            )
-            for st in payload
-        ]
+        items = self._to_template_items(payload)
 
         project_id = await self._resolve_project_id(domain, params.group)
         action = UpdateTaskTemplateAction(

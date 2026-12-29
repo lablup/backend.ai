@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ai.backend.manager.api.rest.middleware.auth import superadmin_required
+from ai.backend.manager.api.rest.middleware.auth import auth_required, superadmin_required
 from ai.backend.manager.api.rest.routing import RouteRegistry
 
 from .handler import V2ContainerRegistryHandler
@@ -28,6 +28,12 @@ def register_v2_container_registry_routes(
     )
     registry.add(
         "POST",
+        "/scoped/search",
+        handler.scoped_search,
+        middlewares=[auth_required],
+    )
+    registry.add(
+        "POST",
         "",
         handler.admin_create,
         middlewares=[superadmin_required],
@@ -38,6 +44,19 @@ def register_v2_container_registry_routes(
         handler.admin_update,
         middlewares=[superadmin_required],
     )
+    registry.add(
+        "DELETE",
+        "/{registry_id}",
+        handler.admin_purge,
+        middlewares=[superadmin_required],
+    )
+    registry.add(
+        "POST",
+        "/partial-bulk-purge",
+        handler.admin_partial_bulk_purge,
+        middlewares=[superadmin_required],
+    )
+    # Deprecated since 26.10.0.
     registry.add(
         "POST",
         "/delete",

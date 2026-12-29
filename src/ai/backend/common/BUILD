@@ -45,21 +45,20 @@ __dependencies_rules__(
 )
 
 # Who may import the common component (equivalent to visibility_private_component).
-__dependents_rules__(
-    (
-        {"type": "*"},
-        "/**",  # code within this component may import itself
-        "//src/ai/backend/**",  # allowed extra dependents (all backend components)
-        "//tests/**",  # tests may import the source files
-        "//plugins/**",  # external plugins may import the source files
-        "!*",  # no one else may import the source files
-    )
-)
+__dependents_rules__((
+    {"type": "*"},
+    "/**",  # code within this component may import itself
+    "//src/ai/backend/**",  # allowed extra dependents (all backend components)
+    "//tests/**",  # tests may import the source files
+    "//plugins/**",  # external plugins may import the source files
+    "!*",  # no one else may import the source files
+))
 
 python_distribution(
     name="dist",
     dependencies=[
         ":src",
+        "!!stubs/aiomonitor:stubs",
         "!!stubs/trafaret:stubs",
     ],
     provides=python_artifact(

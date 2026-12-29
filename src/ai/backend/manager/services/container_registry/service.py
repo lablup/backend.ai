@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from ai.backend.common.data.entity.project import ProjectID
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.container_registry.base import (
     AbstractContainerRegistryQuotaClient,
     ContainerRegistryAuthArgs,
@@ -15,7 +15,7 @@ from ai.backend.manager.clients.container_registry.base import (
 from ai.backend.manager.clients.container_registry.pool import (
     ContainerRegistryQuotaClientPool,
 )
-from ai.backend.manager.container_registry import get_container_registry_cls
+from ai.backend.manager.container_registry.factory import get_container_registry_cls
 from ai.backend.manager.container_registry.harbor import HarborRegistry_v2
 from ai.backend.manager.data.container_registry.types import ContainerRegistryData
 from ai.backend.manager.errors.container_registry import ContainerRegistryQuotaNotConfigurable
@@ -28,7 +28,7 @@ from ai.backend.manager.models.container_registry.searchable_fields import (
     ContainerRegistrySearchableFields,
 )
 from ai.backend.manager.models.container_registry.updaters import ContainerRegistryGlobalUpdater
-from ai.backend.manager.models.rbac import ProjectScope
+from ai.backend.manager.models.rbac.base import ProjectScope
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.container_registry.repository import (
     ContainerRegistryRepository,
@@ -91,9 +91,9 @@ from ai.backend.manager.services.container_registry.actions.update_registry_quot
 )
 
 if TYPE_CHECKING:
-    from ai.backend.manager.models.container_registry import ContainerRegistryRow
+    from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
 
-log: Final = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log: Final = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 @dataclass(frozen=True)
@@ -226,31 +226,27 @@ class ContainerRegistryService:
                     ),
                 )
 
-            # Validate webhook authorization: if the registry configured a secret,
-            # the request MUST present a matching header (omitting it must fail).
+            # The webhook skips keypair auth, so a registry without a secret rejects it.
             expected_auth = (registry_row.extra or {}).get("webhook_auth_header")
-            if expected_auth:
-                if not action.auth_header or not secrets.compare_digest(
-                    action.auth_header.encode(), expected_auth.encode()
-                ):
-                    raise ContainerRegistryWebhookAuthorizationFailed(
-                        extra_msg=(
-                            f"Unauthorized webhook request"
-                            f" (registry: {registry_row.registry_name},"
-                            f" project: {action.project})"
-                        ),
-                    )
+            if (
+                not expected_auth
+                or not action.auth_header
+                or not secrets.compare_digest(action.auth_header.encode(), expected_auth.encode())
+            ):
+                raise ContainerRegistryWebhookAuthorizationFailed(
+                    extra_msg=(
+                        f"Unauthorized webhook request"
+                        f" (registry: {registry_row.registry_name},"
+                        f" project: {action.project})"
+                    ),
+                )
 
             # Handle event by type
             if action.event_type == "PUSH_ARTIFACT":
                 scanner = HarborRegistry_v2(self._db, registry_row.registry_name, registry_row)
                 await scanner.scan_single_ref(f"{action.project}/{action.img_name}:{resource.tag}")
             else:
-                log.debug(
-                    'Ignore harbor webhook event: "{}". Recommended to modify the'
-                    " webhook config to not subscribe to this event type.",
-                    action.event_type,
-                )
+                log.debug("harbor webhook event ignored", webhook_event_type=action.event_type)
 
         return HandleHarborWebhookActionResult()
 

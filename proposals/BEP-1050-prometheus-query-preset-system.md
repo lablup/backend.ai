@@ -18,7 +18,7 @@ Implemented-Version:
 
 In the current design introduced by [BEP-1045](BEP-1045-prometheus-client-extraction-and-querier-interface-abstraction.md), PromQL templates are hardcoded in the service layer. Adding a new metric query requires a code change, a review, and a release cycle — even when the underlying Prometheus metric already exists.
 
-This proposal introduces a **Prometheus Query Preset System** that stores PromQL templates in the database and exposes them via API. Administrators can register, update, and remove query presets at runtime; authenticated users can execute presets by injecting parameters — without any code deployment.
+This proposal introduces a **Prometheus Query Preset System** that stores PromQL templates in the database and exposes them via API. Administrators can register, update, and remove query presets at runtime; superadmin and the monitor role can execute presets by injecting parameters — without any code deployment.
 
 ### Goals
 
@@ -109,7 +109,7 @@ The `PresetOptions` wrapper model allows adding future preset-level settings (e.
 }
 ```
 
-#### Execute Endpoint (All authenticated users)
+#### Execute Endpoint (superadmin and the monitor role)
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -254,7 +254,7 @@ type Mutation {
 }
 ```
 
-**Execute Query (all authenticated users):**
+**Execute Query (superadmin and the monitor role):**
 
 ```graphql
 type MetricLabelEntryGQL {
@@ -300,7 +300,7 @@ type Query {
 }
 ```
 
-`MetricLabelEntryGQL` uses the key-value entries pattern (consistent with `ImageV2LabelEntryGQL`, `ResourceOptsEntryGQL`, etc.) so that each preset can return a different set of labels without requiring schema changes. `QueryTimeRangeInput` corresponds to the existing `QueryTimeRange` Pydantic model. The execute query is available to all authenticated users and is modeled as a Query because the operation is essentially a read against Prometheus.
+`MetricLabelEntryGQL` uses the key-value entries pattern (consistent with `ImageV2LabelEntryGQL`, `ResourceOptsEntryGQL`, etc.) so that each preset can return a different set of labels without requiring schema changes. `QueryTimeRangeInput` corresponds to the existing `QueryTimeRange` Pydantic model. The execute query is available to superadmin and the monitor role, since a preset query reads the series of every user, and is modeled as a Query because the operation is essentially a read against Prometheus.
 
 #### CLI
 
@@ -322,7 +322,7 @@ backend.ai admin prometheus-query-preset modify <ID> [--name ...] [--query-templ
 backend.ai admin prometheus-query-preset delete <ID>
 ```
 
-**Execute (all authenticated users):**
+**Execute (superadmin and the monitor role):**
 
 ```
 backend.ai prometheus-query-preset execute <ID> \
@@ -335,7 +335,7 @@ backend.ai prometheus-query-preset execute <ID> \
     [--window <WINDOW>]
 ```
 
-`--label` is a repeatable flag using `key=value` format. The execute command is a top-level (non-admin) command because it is available to all authenticated users.
+`--label` is a repeatable flag using `key=value` format. The execute command is a top-level (non-admin) command, and the server rejects a caller other than superadmin and the monitor role.
 
 ### Execute Flow
 

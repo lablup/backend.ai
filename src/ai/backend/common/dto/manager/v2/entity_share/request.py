@@ -81,6 +81,10 @@ class EntityShareFilter(BaseRequestModel):
     target_entity_id: UUIDFilter | None = None
     recipient_entity_id: UUIDFilter | None = None
     recipient_email: StringFilter | None = None
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by entity share ID.",
+    )
 
 
 EntityShareFilter.model_rebuild()

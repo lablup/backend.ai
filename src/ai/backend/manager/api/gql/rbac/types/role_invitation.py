@@ -15,7 +15,6 @@ from strawberry.relay import Connection, Edge, NodeID
 from ai.backend.common.dto.manager.v2.rbac.response import (
     CreateRoleInvitationPayload as CreateRoleInvitationPayloadDTO,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -25,6 +24,7 @@ from ai.backend.manager.api.gql.decorators import (
     gql_node_type,
     gql_pydantic_input,
     gql_pydantic_type,
+    gql_resolver,
 )
 from ai.backend.manager.api.gql.pydantic_compat import (
     PydanticInputMixin,
@@ -44,7 +44,7 @@ def _meta(description: str) -> BackendAIGQLMeta:
     return BackendAIGQLMeta(
         added_version="26.4.4",
         description=description,
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
         deprecation_hint=_HINT,
     )
 
@@ -82,7 +82,7 @@ class RoleInvitationGQL(PydanticNodeMixin[Any]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]
         cls,
         *,
         info: Info[StrawberryGQLContext],
@@ -91,7 +91,9 @@ class RoleInvitationGQL(PydanticNodeMixin[Any]):
     ) -> Iterable[Self | None]:
         return [None for _ in node_ids]
 
-    @gql_field(description="The user who sent this invitation. Null for system-issued invitations.")  # type: ignore[misc]
+    @gql_resolver(
+        description="The user who sent this invitation. Null for system-issued invitations."
+    )
     def inviter(
         self,
     ) -> (
@@ -103,9 +105,9 @@ class RoleInvitationGQL(PydanticNodeMixin[Any]):
     ):
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="The user who received this invitation. Null if the user no longer exists."
-    )  # type: ignore[misc]
+    )
     def invitee(
         self,
     ) -> (
@@ -117,9 +119,9 @@ class RoleInvitationGQL(PydanticNodeMixin[Any]):
     ):
         return None
 
-    @gql_field(
+    @gql_resolver(
         description="The role this invitation grants on acceptance. Null if the role no longer exists."
-    )  # type: ignore[misc]
+    )
     def role(
         self,
     ) -> (

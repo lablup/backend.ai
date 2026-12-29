@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +10,10 @@ from ai.backend.common.dependencies import DependencyComposer, DependencyStack
 from ai.backend.common.etcd import AsyncEtcd
 from ai.backend.logging.types import LogLevel
 from ai.backend.manager.config.provider import ManagerConfigProvider
-from ai.backend.manager.dependencies.config import ConfigProviderDependency, ConfigProviderInput
+from ai.backend.manager.dependencies.config.provider import (
+    ConfigProviderDependency,
+    ConfigProviderInput,
+)
 from ai.backend.manager.secret.pool import KeyProviderPool
 
 from .config import BootstrapConfigDependency, BootstrapConfigInput
@@ -63,7 +66,7 @@ class BootstrapComposer(DependencyComposer[BootstrapInput, BootstrapResources]):
         self,
         stack: DependencyStack,
         setup_input: BootstrapInput,
-    ) -> AsyncIterator[BootstrapResources]:
+    ) -> AsyncGenerator[BootstrapResources]:
         """Compose bootstrap dependencies in order.
 
         Args:

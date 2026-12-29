@@ -1,0 +1,1 @@
+import{r as e}from"./framework-CVPMN6D0.js";import{X as t,bt as n}from"./ui-DN0-KC5t.js";var r=e(),i=e=>{try{return n(e)??e}catch{return e}},a=({uuid:e,globalId:n,copyable:a=!0,ellipsis:o={tooltip:!0},monospace:s=!0,style:c,...l})=>{let u=e??i(n);return(0,r.jsx)(t,{copyable:a,ellipsis:o,monospace:s,style:{maxWidth:100,...c},...l,children:u})};export{a as t};

@@ -10,18 +10,18 @@ from ai.backend.common.cli import LazyGroup
 from .context import CLIContext
 
 if TYPE_CHECKING:
-    from ai.backend.logging import BraceStyleAdapter
+    from ai.backend.logging.structured import StructuredLogger
 
 # LogLevel values for click.Choice - avoid importing ai.backend.logging at module level
 _LOG_LEVELS = ["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "TRACE", "NOTSET"]
 
 
-def _get_logger() -> BraceStyleAdapter:
+def _get_logger() -> StructuredLogger:
     import logging
 
-    from ai.backend.logging import BraceStyleAdapter
+    from ai.backend.logging.structured import StructuredLogger
 
-    return BraceStyleAdapter(logging.getLogger("ai.backend.appproxy.coordinator.cli"))
+    return StructuredLogger(logging.getLogger("ai.backend.appproxy.coordinator.cli"))
 
 
 @click.group(invoke_without_command=False, context_settings={"help_option_names": ["-h", "--help"]})
@@ -69,31 +69,6 @@ def main(
     ctx.obj = ctx.with_resource(CLIContext(config_path=config_path, log_level=LogLevel(log_level)))
 
 
-@main.command()
-@click.option(
-    "--output",
-    "-o",
-    default=None,
-    type=click.Path(dir_okay=False, writable=True),
-    help="Output file path (default: stdout)",
-)
-def generate_example_configuration(output: Path | None) -> None:
-    """
-    Generates example TOML configuration file for Backend.AI Proxy Coordinator.
-    """
-    import tomli_w
-
-    from ai.backend.appproxy.common.config import generate_example_json
-    from ai.backend.appproxy.common.utils import ensure_json_serializable
-    from ai.backend.appproxy.coordinator.config import ServerConfig
-
-    if output is None:
-        print(tomli_w.dumps(ensure_json_serializable(generate_example_json(ServerConfig))))
-    else:
-        with output.open(mode="w") as fw:
-            fw.write(tomli_w.dumps(ensure_json_serializable(generate_example_json(ServerConfig))))
-
-
 async def _generate() -> dict[str, Any]:
     import importlib
 
@@ -104,7 +79,7 @@ async def _generate() -> dict[str, Any]:
     from ai.backend.appproxy.coordinator.server import global_subapp_pkgs
 
     cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -122,7 +97,7 @@ async def _generate() -> dict[str, Any]:
     "--output",
     "-o",
     default=None,
-    type=click.Path(dir_okay=False, writable=True),
+    type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="Output file path (default: stdout)",
 )
 def generate_openapi_spec(output: Path | None) -> None:
@@ -217,15 +192,20 @@ def dbshell(
             sys.exit(ExitCode.FAILURE)
     elif container_name == "-":
         # Use the host-provided psql command
+        hosts = ",".join(addr.host for addr in db_config.addrs)
+        ports = ",".join(str(addr.port) for addr in db_config.addrs)
         cmd = [
             "psql",
-            (f"postgres://{db_config.user}:{db_config.password}@{db_config.addr}/{db_config.name}"),
+            (
+                f"postgres://{db_config.user}:{db_config.password}@/{db_config.name}"
+                f"?host={hosts}&port={ports}&target_session_attrs=primary"
+            ),
             *psql_args,
         ]
-        subprocess.run(cmd)
+        subprocess.run(cmd, check=False)
         return
     # Use the container to start the psql client command
-    _get_logger().info(f"using the db container {container_name} ...")
+    _get_logger().info("using the db container", container_name=container_name)
     cmd = [
         "docker",
         "exec",
@@ -239,29 +219,29 @@ def dbshell(
         db_config.name,
         *psql_args,
     ]
-    subprocess.run(cmd)
+    subprocess.run(cmd, check=False)
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.dependencies:cli")
-def dependencies() -> click.Group:  # type: ignore[empty-body]
+def dependencies() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for dependency verification and validation."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.health:cli")
-def health() -> click.Group:  # type: ignore[empty-body]
+def health() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for health checking."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.dbschema:cli")
-def schema() -> click.Group:  # type: ignore[empty-body]
+def schema() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Command set for managing the database schema."""
     ...
 
 
 @main.group(cls=LazyGroup, import_name="ai.backend.appproxy.coordinator.cli.config:cli")
-def config() -> click.Group:  # type: ignore[empty-body]
+def config() -> click.Group:  # ty: ignore[invalid-implicit-return-in-function-with-stub-body]
     """Configuration management commands."""
     ...
 

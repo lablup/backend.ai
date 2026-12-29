@@ -12,9 +12,11 @@ from typing import TYPE_CHECKING, cast
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.types import ResourceSlot, SlotQuantity
-from ai.backend.manager.data.fair_share import (
+from ai.backend.manager.data.agent.types import AgentStatus
+from ai.backend.manager.data.fair_share.types import (
     DomainFairShareData,
     DomainFairShareSearchResult,
     FairShareCalculationContext,
@@ -39,9 +41,9 @@ from ai.backend.manager.errors.resource import (
     ResourceGroupNotFound,
 )
 from ai.backend.manager.errors.user import UserNotFound
-from ai.backend.manager.models.agent import AgentRow, AgentStatus
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.fair_share import (
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.fair_share.row import (
     DomainFairShareRow,
     ProjectFairShareRow,
     UserFairShareRow,
@@ -56,17 +58,18 @@ from ai.backend.manager.models.fair_share.upserters import (
     ProjectFairShareUpserter,
     UserFairShareUpserter,
 )
-from ai.backend.manager.models.project import AssocGroupUserRow, ProjectRow, ProjectType
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_slot import AgentResourceRow, ResourceSlotTypeRow
-from ai.backend.manager.models.resource_usage_history import (
+from ai.backend.manager.models.project.row import ProjectRow, ProjectType
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_slot.row import AgentResourceRow, ResourceSlotTypeRow
+from ai.backend.manager.models.resource_usage_history.row import (
     DomainUsageBucketRow,
     ProjectUsageBucketRow,
     UsageBucketEntryRow,
     UserUsageBucketRow,
 )
-from ai.backend.manager.models.user import UserRow
-from ai.backend.manager.repositories.base import (
+from ai.backend.manager.models.user.row import UserRow
+from ai.backend.manager.models.virtual_entity.queries import user_scope_membership_exists
+from ai.backend.manager.repositories.base.querier import (
     BatchQuerier,
     execute_batch_querier,
 )
@@ -84,11 +87,6 @@ if TYPE_CHECKING:
 
 
 __all__ = ("FairShareDBSource",)
-
-
-# `association_groups_users` is no longer written; project membership lives in the
-# entity graph. Moving the reads below changes which users answer, so they are left
-# to a follow-up.
 
 
 class FairShareDBSource:
@@ -230,7 +228,8 @@ class FairShareDBSource:
             sg_row = await self._fetch_resource_group_row_by_id(db_sess, scope.resource_group_id)
             # Build LEFT JOIN query: all domains LEFT JOIN fair_share (filtered by resource_group)
             query = (
-                sa.select(
+                sa
+                .select(
                     DomainRow.name.label("domain_name"),
                     DomainFairShareRow,
                 )
@@ -429,7 +428,8 @@ class FairShareDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             # Build LEFT JOIN query: all projects LEFT JOIN fair_share (filtered by resource_group)
             query = (
-                sa.select(
+                sa
+                .select(
                     ProjectRow.id.label("project_id"),
                     ProjectRow.domain_name.label("domain_name"),
                     ProjectFairShareRow,
@@ -592,7 +592,7 @@ class FairShareDBSource:
         """Get user fair share data.
 
         Steps:
-        1. Check if user exists in project (AssocGroupUserRow)
+        1. Check if user is a member of the project
         2. Query fair share record with (resource_group, user_uuid, project_id)
         3. If record exists, convert and return
         4. If no record, create default from scaling group spec
@@ -602,14 +602,9 @@ class FairShareDBSource:
         """
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             # Step 1: Check user-project association and get domain_name
-            assoc_query = (
-                sa.select(ProjectRow.domain_name)
-                .select_from(AssocGroupUserRow)
-                .join(ProjectRow, AssocGroupUserRow.group_id == ProjectRow.id)
-                .where(
-                    AssocGroupUserRow.group_id == project_id,
-                    AssocGroupUserRow.user_id == user_uuid,
-                )
+            assoc_query = sa.select(ProjectRow.domain_name).where(
+                ProjectRow.id == project_id,
+                user_scope_membership_exists(ProjectEntityType(), project_id, user_uuid),
             )
             assoc_result = await db_sess.execute(assoc_query)
             assoc_row = assoc_result.one_or_none()
@@ -662,16 +657,9 @@ class FairShareDBSource:
             domain_name if user is member of project, None otherwise.
         """
         async with self._db.begin_readonly_session_read_committed() as db_sess:
-            query = (
-                sa.select(ProjectRow.domain_name)
-                .select_from(AssocGroupUserRow)
-                .join(ProjectRow, ProjectRow.id == AssocGroupUserRow.group_id)
-                .where(
-                    sa.and_(
-                        AssocGroupUserRow.group_id == project_id,
-                        AssocGroupUserRow.user_id == user_uuid,
-                    )
-                )
+            query = sa.select(ProjectRow.domain_name).where(
+                ProjectRow.id == project_id,
+                user_scope_membership_exists(ProjectEntityType(), project_id, user_uuid),
             )
             result = await db_sess.execute(query)
             return result.scalar_one_or_none()
@@ -774,23 +762,26 @@ class FairShareDBSource:
         async with self._db.begin_readonly_session_read_committed() as db_sess:
             # Build LEFT JOIN query:
             # Users via project membership LEFT JOIN fair_share (filtered by resource_group)
-            # Path: AssocGroupUserRow -> ProjectRow -> DomainRow -> UserRow -> LEFT JOIN UserFairShareRow
+            # Path: ProjectRow -> DomainRow -> UserRow (project members) -> LEFT JOIN UserFairShareRow
             query = (
-                sa.select(
-                    AssocGroupUserRow.user_id.label("user_uuid"),
-                    AssocGroupUserRow.group_id.label("project_id"),
+                sa
+                .select(
+                    UserRow.uuid.label("user_uuid"),
+                    ProjectRow.id.label("project_id"),
                     DomainRow.name.label("domain_name"),
                     UserFairShareRow,
                 )
-                .select_from(AssocGroupUserRow)
-                .join(ProjectRow, AssocGroupUserRow.group_id == ProjectRow.id)
+                .select_from(ProjectRow)
                 .join(DomainRow, ProjectRow.domain_name == DomainRow.name)
-                .join(UserRow, AssocGroupUserRow.user_id == UserRow.uuid)
+                .join(
+                    UserRow,
+                    user_scope_membership_exists(ProjectEntityType(), ProjectRow.id, UserRow.uuid),
+                )
                 .outerjoin(
                     UserFairShareRow,
                     sa.and_(
-                        AssocGroupUserRow.user_id == UserFairShareRow.user_uuid,
-                        AssocGroupUserRow.group_id == UserFairShareRow.project_id,
+                        UserRow.uuid == UserFairShareRow.user_uuid,
+                        ProjectRow.id == UserFairShareRow.project_id,
                         UserFairShareRow.resource_group_id == scope.resource_group_id,
                     ),
                 )
@@ -934,7 +925,7 @@ class FairShareDBSource:
             for rank in calculation_result.scheduling_ranks
         }
 
-        async with self._db.begin_session() as db_sess:
+        async with self._db.begin_session_read_committed() as db_sess:
             now = sa.func.now()
 
             # Upsert domain fair shares
@@ -1065,7 +1056,8 @@ class FairShareDBSource:
 
             # 3-way JOIN query: user -> project -> domain
             query = (
-                sa.select(
+                sa
+                .select(
                     UserFairShareRow.user_uuid,
                     UserFairShareRow.project_id,
                     UserFairShareRow.domain_name,
@@ -1289,7 +1281,8 @@ class FairShareDBSource:
             ResourceSlotTypeRow, AgentResourceRow.slot_name == ResourceSlotTypeRow.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentResourceRow.slot_name,
                 sa.func.sum(AgentResourceRow.capacity).label("total_capacity"),
             )
@@ -1474,7 +1467,8 @@ class FairShareDBSource:
             ResourceSlotTypeRow, AgentResourceRow.slot_name == ResourceSlotTypeRow.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentResourceRow.slot_name,
                 sa.func.sum(AgentResourceRow.capacity).label("total_capacity"),
             )
@@ -1516,7 +1510,8 @@ class FairShareDBSource:
             ResourceSlotTypeRow, AgentResourceRow.slot_name == ResourceSlotTypeRow.slot_name
         )
         query = (
-            sa.select(
+            sa
+            .select(
                 AgentRow.resource_group_id,
                 AgentResourceRow.slot_name,
                 sa.func.sum(AgentResourceRow.capacity).label("total_capacity"),
@@ -1611,7 +1606,8 @@ class FairShareDBSource:
 
         # Fetch user usage buckets via normalized entries
         user_query = (
-            sa.select(
+            sa
+            .select(
                 UserUsageBucketRow.user_uuid,
                 UserUsageBucketRow.project_id,
                 UserUsageBucketRow.period_start,
@@ -1639,7 +1635,8 @@ class FairShareDBSource:
 
         # Fetch project usage buckets via normalized entries
         project_query = (
-            sa.select(
+            sa
+            .select(
                 ProjectUsageBucketRow.project_id,
                 ProjectUsageBucketRow.period_start,
                 ube.c.slot_name,
@@ -1666,7 +1663,8 @@ class FairShareDBSource:
 
         # Fetch domain usage buckets via normalized entries
         domain_query = (
-            sa.select(
+            sa
+            .select(
                 DomainUsageBucketRow.domain_name,
                 DomainUsageBucketRow.period_start,
                 ube.c.slot_name,

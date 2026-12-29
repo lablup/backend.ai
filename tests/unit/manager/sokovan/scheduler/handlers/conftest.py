@@ -10,6 +10,8 @@ from uuid import uuid4
 import pytest
 from dateutil.tz import tzutc
 
+from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
 from ai.backend.common.types import (
@@ -59,7 +61,7 @@ from ai.backend.manager.data.session.types import (
     SessionStatus,
 )
 from ai.backend.manager.defs import DEFAULT_ROLE
-from ai.backend.manager.sokovan.scheduler.results import ScheduleResult
+from ai.backend.manager.sokovan.scheduler.results import ScheduleResult, SessionStartResult
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
     KernelBindingData,
@@ -227,6 +229,7 @@ def _create_session(
             ),
             metrics=KernelMetrics(num_queries=0, last_stat=None, container_log=None),
             metadata=KernelMetadata(callback_url=None, internal_data=None),
+            kernel_group_id=None,
         )
         kernel_infos.append(kernel_info)
 
@@ -326,6 +329,7 @@ def _create_kernel(
         ),
         metrics=KernelMetrics(num_queries=0, last_stat=None, container_log=None),
         metadata=KernelMetadata(callback_url=None, internal_data=None),
+        kernel_group_id=None,
     )
 
 
@@ -354,7 +358,11 @@ def mock_launcher() -> AsyncMock:
     """Mock SessionLauncher for CheckPrecondition and StartSessions handlers."""
     launcher = AsyncMock()
     launcher.trigger_image_pulling = AsyncMock(return_value=None)
-    launcher.start_sessions_for_handler = AsyncMock(return_value=None)
+    launcher.start_sessions_for_handler = AsyncMock(
+        side_effect=lambda sessions, image_configs: SessionStartResult(
+            started_session_ids=[s.session_id for s in sessions], failures=[]
+        )
+    )
     return launcher
 
 
@@ -397,12 +405,6 @@ def mock_scheduling_controller() -> AsyncMock:
 # =============================================================================
 # Pre-created Session Fixtures for ScheduleSessionsLifecycleHandler
 # =============================================================================
-
-
-@pytest.fixture
-def pending_session() -> SessionWithKernels:
-    """Single PENDING session for basic scheduling tests."""
-    return _create_session(status=SessionStatus.PENDING)
 
 
 @pytest.fixture
@@ -563,35 +565,6 @@ def running_kernels_five() -> list[KernelInfo]:
     ]
 
 
-@pytest.fixture
-def kernel_without_agent() -> KernelInfo:
-    """Kernel without agent for edge case tests."""
-    kernel = _create_kernel(status=KernelStatus.RUNNING)
-    # Override resource to remove agent
-    return KernelInfo(
-        id=kernel.id,
-        session=kernel.session,
-        user_permission=kernel.user_permission,
-        image=kernel.image,
-        network=kernel.network,
-        cluster=kernel.cluster,
-        resource=ResourceInfo(
-            resource_group=kernel.resource.resource_group,
-            resource_group_id=kernel.resource.resource_group_id,
-            agent=None,  # No agent assigned
-            agent_addr=None,
-            container_id=None,
-            occupied_shares={},
-            attached_devices={},
-            resource_opts={},
-        ),
-        runtime=kernel.runtime,
-        lifecycle=kernel.lifecycle,
-        metrics=kernel.metrics,
-        metadata=kernel.metadata,
-    )
-
-
 # =============================================================================
 # Mock Response Fixtures (factories for creating mock responses from sessions)
 # =============================================================================
@@ -685,9 +658,11 @@ def sessions_for_start_factory() -> Callable[..., SessionsForStartWithImages]:
                     )
                     for k in s.kernel_infos
                 ],
-                user_uuid=s.session_info.metadata.user_uuid,
+                user_uuid=s.session_info.metadata.user_uuid or uuid4(),
                 user_email="test@example.com",
                 user_name="test-user",
+                domain_id=DomainID(uuid4()),
+                project_id=ProjectID(uuid4()),
                 environ={},
             )
             for s in sessions

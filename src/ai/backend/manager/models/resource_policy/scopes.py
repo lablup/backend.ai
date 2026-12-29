@@ -49,7 +49,8 @@ class UserKeypairResourcePolicyTarget(ScopeTarget):
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             return KeyPairResourcePolicyRow.name == (
-                sa.select(KeyPairRow.resource_policy)
+                sa
+                .select(KeyPairRow.resource_policy)
                 .where(KeyPairRow.user == user_id)
                 .where(KeyPairRow.is_active.is_(True))
                 .order_by(
@@ -118,7 +119,8 @@ class ProjectResourcePolicyTarget(ScopeTarget):
 
         def inner() -> sa.sql.expression.ColumnElement[bool]:
             return ProjectResourcePolicyRow.name == (
-                sa.select(ProjectRow.resource_policy)
+                sa
+                .select(ProjectRow.resource_policy)
                 .where(ProjectRow.id == project_id)
                 .scalar_subquery()
             )

@@ -8,6 +8,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from ai.backend.common.data.entity.kernel_group import KernelGroupID
 from ai.backend.common.data.entity.kernel_scheduling_history import KernelSchedulingHistoryID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.types import FieldData
@@ -94,6 +95,23 @@ class KernelStatus(CIStrEnum):
         """Return statuses in which the kernel holds agent resources —
         usage already reported (occupied) or still reserved (requested)."""
         return cls.resource_occupied_statuses() | cls.resource_requested_statuses()
+
+    @classmethod
+    @lru_cache(maxsize=1)
+    def current_resource_usage_statuses(cls) -> frozenset[KernelStatus]:
+        """Return statuses counted toward the current resource usage of agents and users."""
+        return frozenset(
+            status for status in cls if status not in (cls.PENDING, cls.TERMINATED, cls.CANCELLED)
+        )
+
+    @classmethod
+    @lru_cache(maxsize=1)
+    def historical_resource_usage_statuses(cls) -> frozenset[KernelStatus]:
+        """Return statuses counted toward the historical resource usage."""
+        return frozenset((
+            cls.RUNNING,
+            cls.TERMINATED,
+        ))
 
     @classmethod
     @lru_cache(maxsize=1)
@@ -221,7 +239,7 @@ class ClusterConfig:
 
 @dataclass
 class UserPermission:
-    user_uuid: UUID
+    user_uuid: UUID | None
     access_key: str
     domain_name: str
     group_id: UUID
@@ -314,6 +332,7 @@ class KernelInfo(FieldData):
     lifecycle: LifecycleStatus
     metrics: Metrics
     metadata: Metadata
+    kernel_group_id: KernelGroupID | None
 
 
 @dataclass

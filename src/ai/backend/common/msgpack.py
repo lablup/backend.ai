@@ -2,7 +2,7 @@
 Wrapper of msgpack-python with good defaults.
 """
 
-import datetime
+import datetime as dt
 import enum
 import os
 import pickle
@@ -15,7 +15,7 @@ from typing import Any, Protocol, cast
 import msgpack as _msgpack
 import temporenc
 
-from .typed_validators import AutoDirectoryPath
+from .typed_validators import AutoDirectoryPath, GroupID, UserID
 from .types import BinarySize, ResourceSlot, SlotName
 
 __all__ = ("packb", "unpackb")
@@ -36,7 +36,7 @@ class ExtTypes(enum.IntEnum):
     AUTO_DIRECTORY_PATH = 17
 
 
-def _default(obj: object) -> _msgpack.ExtType:
+def _default(obj: object) -> _msgpack.ExtType | list[Any] | int:
     from .docker import ImageRef
 
     match obj:
@@ -44,7 +44,7 @@ def _default(obj: object) -> _msgpack.ExtType:
             return list(obj)
         case uuid.UUID():
             return _msgpack.ExtType(ExtTypes.UUID, obj.bytes)
-        case datetime.datetime():
+        case dt.datetime():
             return _msgpack.ExtType(ExtTypes.DATETIME, temporenc.packb(obj))
         case BinarySize():
             return _msgpack.ExtType(ExtTypes.BACKENDAI_BINARY_SIZE, pickle.dumps(obj, protocol=5))
@@ -64,6 +64,9 @@ def _default(obj: object) -> _msgpack.ExtType:
             return _msgpack.ExtType(ExtTypes.ENUM, pickle.dumps(obj, protocol=5))
         case ImageRef():
             return _msgpack.ExtType(ExtTypes.IMAGE_REF, pickle.dumps(obj, protocol=5))
+        case UserID() | GroupID():
+            # strict_types hands int subclasses to this hook instead of packing them as int.
+            return int(obj)
     raise TypeError(f"Unknown type: {obj!r} ({type(obj)})")
 
 

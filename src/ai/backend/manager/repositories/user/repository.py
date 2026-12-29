@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -11,8 +11,9 @@ import msgpack
 from dateutil.tz import tzutc
 
 from ai.backend.common.clients.valkey_client.valkey_stat.client import ValkeyStatClient
+from ai.backend.common.data.entity.bootstrap_script import BootstrapScript, BootstrapScriptID
 from ai.backend.common.data.entity.keypair import KeyPairID
-from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.data.entity.user import UserEntityType, UserID
 from ai.backend.common.exception import BackendAIError
 from ai.backend.common.metrics.metric import DomainType, LayerType
 from ai.backend.common.resilience.policies.metrics import MetricArgs, MetricPolicy
@@ -20,9 +21,15 @@ from ai.backend.common.resilience.policies.retry import BackoffStrategy, RetryAr
 from ai.backend.common.resilience.resilience import Resilience
 from ai.backend.common.types import AccessKey, SlotName
 from ai.backend.common.utils import nmget
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.clients.storage_proxy.session_manager import StorageSessionManager
+from ai.backend.manager.data.bootstrap_script.types import (
+    BootstrapScriptData,
+    BootstrapScriptRevisionData,
+)
 from ai.backend.manager.data.keypair.types import GeneratedKeyPairData, KeyPairCreator, KeyPairData
+from ai.backend.manager.data.session.types import SessionEntityData
+from ai.backend.manager.data.ssh_keypair.types import SSHKeypairData
 from ai.backend.manager.data.user.types import (
     BulkUserCreateResultData,
     BulkUserUpdateResultData,
@@ -30,28 +37,48 @@ from ai.backend.manager.data.user.types import (
     UserData,
     UserSearchResult,
 )
+from ai.backend.manager.errors.bootstrap_script import (
+    BootstrapScriptEntityMismatch,
+    BootstrapScriptNotFound,
+)
 from ai.backend.manager.errors.user import KeyPairNotFound
+from ai.backend.manager.models.bootstrap_script.creators import BootstrapScriptCreator
+from ai.backend.manager.models.bootstrap_script.purgers import UserDefaultBootstrapScriptPurger
+from ai.backend.manager.models.bootstrap_script.queriers import BootstrapScriptQuerier
+from ai.backend.manager.models.bootstrap_script.upserters import (
+    UserDefaultBootstrapScriptUpserter,
+)
+from ai.backend.manager.models.bootstrap_script_revision.creators import (
+    BootstrapScriptRevisionCreator,
+)
+from ai.backend.manager.models.bootstrap_script_revision.searchers import (
+    CurrentBootstrapScriptRevisionSearcher,
+)
 from ai.backend.manager.models.keypair.creators import KeypairCreator
 from ai.backend.manager.models.keypair.purgers import NonDefaultKeypairPurger
 from ai.backend.manager.models.keypair.queriers import DefaultKeypairQuerier
-from ai.backend.manager.models.keypair.row import generate_keypair_data
 from ai.backend.manager.models.keypair.updaters import KeypairUpdater
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.specs.pagination import NoPagination
 from ai.backend.manager.models.specs.updater import GuardedDataUpdater
+from ai.backend.manager.models.ssh_keypair.creators import SSHKeypairCreator
+from ai.backend.manager.models.ssh_keypair.purgers import DefaultSSHKeypairPurger
+from ai.backend.manager.models.ssh_keypair.queriers import DefaultSSHKeypairQuerier
+from ai.backend.manager.models.ssh_keypair.row import SSH_KEYPAIR_PRIVATE_KEY_CONTEXT
 from ai.backend.manager.models.user.creators import UserCreator
 from ai.backend.manager.models.user.searchers import UserSearcher
 from ai.backend.manager.models.user.updaters import UserUpdater
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
+from ai.backend.manager.repositories.auth.keypair_secrets import generate_keypair_data
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.ops.v2.resource_policy.provider import (
     ResourcePolicyOpsProvider,
 )
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 from ai.backend.manager.repositories.user.creators import UserCreateSpec
-from ai.backend.manager.repositories.user.db_source import UserDBSource
+from ai.backend.manager.repositories.user.db_source.db_source import UserDBSource
 from ai.backend.manager.secret.pool import KeyProviderPool
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 user_repository_resilience = Resilience(
@@ -89,6 +116,77 @@ class UserRepository:
         self._v2_ops = v2_ops_provider
         self._policy_ops = policy_ops_provider
         self._key_provider_pool = key_provider_pool
+
+    @user_repository_resilience.apply()
+    async def default_bootstrap_script(self, user_id: UserID) -> BootstrapScriptRevisionData | None:
+        return await self._db_source.current_default_bootstrap_script(user_id)
+
+    @user_repository_resilience.apply()
+    async def add_default_bootstrap_script_revision(
+        self, user_id: UserID, script: BootstrapScript, creator_id: UserID
+    ) -> None:
+        await self._db_source.add_default_bootstrap_script_revision(user_id, script, creator_id)
+
+    @user_repository_resilience.apply()
+    async def create_bootstrap_script(
+        self, user_id: UserID, script: BootstrapScript, creator_id: UserID
+    ) -> BootstrapScriptRevisionData:
+        """Add a non-default script to the user, with ``script`` as its first revision."""
+        async with self._v2_ops.write_ops() as w:
+            created = await w.create_field(user_id, BootstrapScriptCreator())
+            return await w.create_dangling_field(
+                BootstrapScriptRevisionCreator(
+                    script_id=created.id, script=script, creator_id=creator_id
+                )
+            )
+
+    @user_repository_resilience.apply()
+    async def add_bootstrap_script_revision(
+        self, creator: BootstrapScriptRevisionCreator
+    ) -> BootstrapScriptRevisionData:
+        """A deleted script is refused by the creator's precondition."""
+        async with self._v2_ops.write_ops() as w:
+            return await w.create_dangling_field(creator)
+
+    @user_repository_resilience.apply()
+    async def switch_default_bootstrap_script(
+        self, user_id: UserID, script_id: BootstrapScriptID
+    ) -> BootstrapScriptData:
+        """Point the user's default at ``script_id``, a live script set on that user."""
+        async with self._v2_ops.write_ops() as w:
+            target = await w.query_field_data(BootstrapScriptQuerier(script_id=script_id))
+            if target is None or target.deleted_at is not None:
+                raise BootstrapScriptNotFound(f"Bootstrap script {script_id} not found")
+            if target.entity.entity_type() != UserEntityType():
+                raise BootstrapScriptEntityMismatch(
+                    f"Bootstrap script {script_id} is not set on a user. Default bootstrap script can only be set for user-owned scripts."
+                )
+            if target.entity != user_id:
+                raise BootstrapScriptNotFound(f"Bootstrap script {script_id} not found")
+            await w.upsert_field_entity(
+                user_id, UserDefaultBootstrapScriptUpserter(script_id=script_id)
+            )
+            return target
+
+    @user_repository_resilience.apply()
+    async def unset_default_bootstrap_script(self, user_id: UserID) -> None:
+        async with self._v2_ops.write_ops() as w:
+            await w.batch_purge_field_entities(user_id, UserDefaultBootstrapScriptPurger())
+
+    @user_repository_resilience.apply()
+    async def current_bootstrap_script_revisions(
+        self, script_ids: Sequence[BootstrapScriptID]
+    ) -> Mapping[BootstrapScriptID, BootstrapScriptRevisionData]:
+        """The latest revision of each named script. A script that is gone is absent."""
+        if not script_ids:
+            return {}
+        async with self._v2_ops.read_ops() as r:
+            result = await r.search_in_global(
+                CurrentBootstrapScriptRevisionSearcher(
+                    script_ids=script_ids, pagination=NoPagination()
+                )
+            )
+        return {revision.script_id: revision for revision in result.items}
 
     @user_repository_resilience.apply()
     async def default_access_key(self, user_id: UserID) -> AccessKey | None:
@@ -152,9 +250,14 @@ class UserRepository:
         return await self._db_source.update_user_by_uuid_validated(updater)
 
     @user_repository_resilience.apply()
-    async def delete_user_by_uuid_validated(self, user_uuid: UUID) -> None:
+    async def delete_user_by_uuid_validated(self, user_uuid: UUID) -> UserData:
         """Soft delete user by UUID, setting status to DELETED."""
-        await self._db_source.delete_user_by_uuid_validated(user_uuid)
+        return await self._db_source.delete_user_by_uuid_validated(user_uuid)
+
+    @user_repository_resilience.apply()
+    async def bulk_delete_users_by_uuid_validated(self, user_uuids: list[UUID]) -> list[UserData]:
+        """Soft delete users in one transaction; none is deleted if any one cannot be."""
+        return await self._db_source.bulk_delete_users_by_uuid_validated(user_uuids)
 
     @user_repository_resilience.apply()
     async def restore_user_by_uuid_validated(self, user_uuid: UUID) -> None:
@@ -184,7 +287,7 @@ class UserRepository:
         )
 
     @user_repository_resilience.apply()
-    async def retrieve_active_sessions(self, user_uuid: UUID) -> list[SessionRow]:
+    async def retrieve_active_sessions(self, user_uuid: UUID) -> list[SessionEntityData]:
         """Retrieve active sessions for a user."""
         return await self._db_source.retrieve_active_sessions(user_uuid)
 
@@ -327,28 +430,42 @@ class UserRepository:
         return await self._db_source.admin_get_keypair(access_key)
 
     @user_repository_resilience.apply()
-    async def admin_update_ssh_keypair(
-        self,
-        access_key: str,
-        ssh_public_key: str,
-        ssh_private_key: str,
+    async def default_ssh_keypair(self, user_id: UserID) -> SSHKeypairData | None:
+        async with self._v2_ops.read_ops() as r:
+            designated = await r.query_owned_fields(
+                DefaultSSHKeypairQuerier(),
+                [user_id],
+            )
+        return designated.get(user_id)
+
+    @user_repository_resilience.apply()
+    async def replace_default_ssh_keypair(
+        self, user_id: UserID, public_key: str, private_key: str | None
     ) -> None:
-        """Admin registers (overwrites) a user's SSH keypair."""
-        await self._db_source.admin_update_ssh_keypair(
-            access_key=access_key,
-            ssh_public_key=ssh_public_key,
-            ssh_private_key=ssh_private_key,
+        """Purge the user's default SSH keypair and create the given one as the default,
+        in one transaction."""
+        encrypted = (
+            await self._key_provider_pool.encrypt(private_key, SSH_KEYPAIR_PRIVATE_KEY_CONTEXT)
+            if private_key is not None
+            else None
         )
+        async with self._v2_ops.write_ops() as w:
+            await w.batch_purge_field_entities(
+                user_id,
+                DefaultSSHKeypairPurger(),
+            )
+            await w.create_field(
+                user_id,
+                SSHKeypairCreator(public_key=public_key, private_key=encrypted, is_default=True),
+            )
 
     @user_repository_resilience.apply()
-    async def admin_clear_ssh_keypair(self, access_key: str) -> None:
-        """Admin clears a user's SSH keypair."""
-        await self._db_source.admin_clear_ssh_keypair(access_key=access_key)
-
-    @user_repository_resilience.apply()
-    async def admin_get_ssh_public_key(self, access_key: str) -> str | None:
-        """Admin retrieves a user's SSH public key (never the private key)."""
-        return await self._db_source.admin_get_ssh_public_key(access_key=access_key)
+    async def purge_default_ssh_keypair(self, user_id: UserID) -> None:
+        async with self._v2_ops.write_ops() as w:
+            await w.batch_purge_field_entities(
+                user_id,
+                DefaultSSHKeypairPurger(),
+            )
 
     async def _get_time_binned_monthly_stats(
         self,
@@ -430,8 +547,7 @@ class UserRepository:
 
             start_index = int((kernel_created_at - start_date_ts) // time_window)
             end_index = int((kernel_terminated_at - start_date_ts) // time_window) + 1
-            if start_index < 0:
-                start_index = 0
+            start_index = max(start_index, 0)
             for time_series in time_series_list[start_index:end_index]:
                 time_series["num_sessions"]["value"] += 1
                 time_series["cpu_allocated"]["value"] += cpu_value

@@ -11,11 +11,11 @@ import signal
 import ssl
 import sys
 import traceback
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from pprint import pformat, pprint
+from pprint import pformat
 from typing import Any
 
 import aiohttp_cors
@@ -36,16 +36,25 @@ from ai.backend.common.metrics.profiler import Profiler, PyroscopeArgs
 from ai.backend.common.msgpack import DEFAULT_PACK_OPTS, DEFAULT_UNPACK_OPTS
 from ai.backend.common.networking import force_threaded_dns_resolver
 from ai.backend.common.plugin import AbstractPlugin, BasePluginContext
+from ai.backend.common.plugin.wheelhouse import load_configured_wheelhouse
+from ai.backend.common.process.child_exit import ChildExitMonitor, ChildStatus
 from ai.backend.common.types import HostPortPair as CommonHostPortPair
 from ai.backend.common.utils import env_info
-from ai.backend.logging import BraceStyleAdapter, Logger, LogLevel
-from ai.backend.logging.otel import OpenTelemetrySpec
+from ai.backend.logging import Logger, LogLevel
+from ai.backend.logging.otel import (
+    LegacyOtelLogging,
+    OpenTelemetrySpec,
+    apply_otel_tracer,
+    build_otel_server_middleware,
+)
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.logging.structured_otel import StructuredOtelLogging
 from ai.backend.storage.context_types import ArtifactVerifierContext
 
 try:
     import uvloop
 except ImportError:
-    uvloop = None  # type: ignore[assignment]
+    uvloop = None
 
 from . import __version__ as VERSION
 from .api.client import init_client_app
@@ -65,7 +74,7 @@ from .plugin import (
 )
 from .watcher import main_job
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 def _is_root() -> bool:
@@ -87,6 +96,8 @@ async def server_main_logwrapper(
     tuple_args: Sequence[Any],
 ) -> AsyncGenerator[None, signal.Signals]:
     setproctitle(f"backend.ai: storage-proxy worker-{pidx}")
+    child_status: ChildStatus = tuple_args[4][pidx]
+    child_status.publish_pid()
     args = ServerMainArgs(
         local_config=tuple_args[0],
         config_path=tuple_args[1],
@@ -106,6 +117,7 @@ async def server_main_logwrapper(
         with logger:
             async with server_main(loop, pidx, args):
                 yield
+            child_status.mark_clean_shutdown()
     except Exception:
         traceback.print_exc(file=sys.stderr)
 
@@ -141,7 +153,7 @@ async def aiomonitor_ctx(
         m.start()
         aiomon_started = True
     except Exception as e:
-        log.warning("aiomonitor could not start but skipping this error to continue", exc_info=e)
+        log.warning("aiomonitor start failed, continuing without it", exc_info=e)
     try:
         yield m
     finally:
@@ -158,13 +170,13 @@ async def api_ctx(
     @asynccontextmanager
     async def _init_storage_webapp_plugin(
         plugin_ctx: BasePluginContext[AbstractPlugin], root_app: web.Application
-    ) -> AsyncGenerator[BasePluginContext[AbstractPlugin], None]:
+    ) -> AsyncGenerator[BasePluginContext[AbstractPlugin]]:
         pid = os.getpid()
         await plugin_ctx.init()
         for plugin_name, plugin_instance in plugin_ctx.plugins.items():
             if pid == 0:
-                log.info("Loading storage webapp plugin: {0}", plugin_name)
-            subapp, global_middlewares = await plugin_instance.create_app(root_ctx.cors_options)  # type: ignore[attr-defined]
+                log.info("storage webapp plugin loaded", plugin_name=plugin_name)
+            subapp, global_middlewares = await plugin_instance.create_app(root_ctx.cors_options)  # ty: ignore[missing-attribute]
             _init_subapp(plugin_name, root_app, subapp, global_middlewares)
         try:
             yield plugin_ctx
@@ -181,6 +193,9 @@ async def api_ctx(
                 str(local_config.api.client.ssl_privkey),
             )
         client_api_app = await init_client_app(root_ctx)
+        client_api_app.on_response_prepare.append(_on_prepare)
+        if local_config.otel.enabled:
+            client_api_app.middlewares.insert(0, build_otel_server_middleware())
         client_api_runner = web.AppRunner(client_api_app)
         await client_api_runner.setup()
         client_service_addr = local_config.api.client.service_addr
@@ -208,6 +223,11 @@ async def api_ctx(
                 str(local_config.api.manager.ssl_privkey),
             )
         manager_api_app = await init_manager_app(root_ctx)
+        manager_api_app.on_response_prepare.append(_on_prepare)
+        if local_config.otel.enabled:
+            manager_api_app.middlewares.insert(
+                0, build_otel_server_middleware(parent_required_prefixes=("/",))
+            )
         manager_api_runner = web.AppRunner(manager_api_app)
         await manager_api_runner.setup()
         manager_service_addr_config = local_config.api.manager.service_addr
@@ -232,6 +252,9 @@ async def api_ctx(
     @asynccontextmanager
     async def internal_api_ctx() -> AsyncGenerator[web.Application]:
         internal_api_app = init_internal_app(root_ctx)
+        internal_api_app.on_response_prepare.append(_on_prepare)
+        if local_config.otel.enabled:
+            internal_api_app.middlewares.insert(0, build_otel_server_middleware())
         internal_api_runner = web.AppRunner(internal_api_app)
         await internal_api_runner.setup()
         internal_addr = local_config.api.manager.internal_addr
@@ -254,13 +277,13 @@ async def api_ctx(
         internal_api_app = await api_init_stack.enter_async_context(internal_api_ctx())
         await api_init_stack.enter_async_context(
             _init_storage_webapp_plugin(
-                StorageClientWebappPluginContext(etcd, local_config.model_dump()),  # type: ignore[arg-type]
+                StorageClientWebappPluginContext(etcd, local_config.model_dump()),  # ty: ignore[invalid-argument-type]
                 client_api_app,
             )
         )
         await api_init_stack.enter_async_context(
             _init_storage_webapp_plugin(
-                StorageManagerWebappPluginContext(etcd, local_config.model_dump()),  # type: ignore[arg-type]
+                StorageManagerWebappPluginContext(etcd, local_config.model_dump()),  # ty: ignore[invalid-argument-type]
                 manager_api_app,
             )
         )
@@ -298,10 +321,11 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     args: ServerMainArgs,
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     loop.set_debug(args.local_config.debug.asyncio)
 
     storage_init_stack = AsyncExitStack()
+    init_error: Exception | None = None
     await storage_init_stack.__aenter__()
     try:
         monitor = await storage_init_stack.enter_async_context(
@@ -338,7 +362,7 @@ async def server_main(
             watcher=dep_resources.storage.watcher,
             metric_registry=dep_resources.bootstrap.metric_registry,
             cors_options={
-                "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+                "*": aiohttp_cors.ResourceOptions(
                     allow_credentials=False, expose_headers="*", allow_headers="*"
                 ),
             },
@@ -348,6 +372,7 @@ async def server_main(
             health_probe=dep_resources.system.health_probe,
             volume_stats_observer=dep_resources.storage.volume_stats.observer,
             volume_stats_state=dep_resources.storage.volume_stats.state,
+            volume_status_check_registry=dep_resources.storage.status_probe.registry,
             backends={**dep_resources.plugins.backends},
             artifact_verifier_ctx=ArtifactVerifierContext(),
         )
@@ -367,7 +392,9 @@ async def server_main(
                 max_queue_size=local_config.otel.max_queue_size,
                 max_export_batch_size=local_config.otel.max_export_batch_size,
             )
-            BraceStyleAdapter.apply_otel(otel_spec)
+            LegacyOtelLogging(otel_spec).attach()
+            apply_otel_tracer(otel_spec)
+            StructuredOtelLogging(otel_spec).attach(local_config.logging.pkg_ns.keys())
 
         (
             client_api_app,
@@ -388,17 +415,20 @@ async def server_main(
                 )
                 os.setgid(gid)
                 os.setuid(uid)
-            log.info("Changed process uid:gid to {}:{}", uid, gid)
+            log.info("process uid and gid changed", uid=uid, gid=gid)
 
-        log.info("Started the storage-proxy service.")
-    except Exception:
-        log.exception("Server initialization failure; triggering shutdown...")
+        log.info("storage-proxy started")
+    except Exception as e:
+        log.exception("server initialization failed, shutting down")
         loop.call_later(0.2, os.kill, 0, signal.SIGINT)
+        init_error = e
     try:
         yield
     finally:
-        log.info("Shutting down...")
+        log.info("storage-proxy shutting down")
         await storage_init_stack.__aexit__(None, None, None)
+    if init_error is not None:
+        raise init_error
 
 
 @click.group(invoke_without_command=True)
@@ -469,15 +499,13 @@ def main(
             )
             with logger:
                 setproctitle("backend.ai: storage-proxy")
-                log.info("Backend.AI Storage Proxy", VERSION)
-                log.info("Runtime: {0}", env_info())
-                log.info("Node ID: {0}", local_config.storage_proxy.node_id)
+                log.info("Backend.AI Storage Proxy starting", version=VERSION)
+                log.info("runtime environment", runtime_info=env_info())
+                log.info("storage-proxy node", node_id=local_config.storage_proxy.node_id)
+                load_configured_wheelhouse(local_config.wheelhouse)
                 log_config = logging.getLogger("ai.backend.agent.config")
                 if local_config.debug.enabled:
                     log_config.debug("debug mode enabled.")
-                if local_config.debug.enabled:
-                    print("== Storage proxy configuration ==")
-                    pprint(local_config.model_dump())
                 runner: Callable[..., Any]
                 match local_config.storage_proxy.event_loop:
                     case EventLoopType.UVLOOP:
@@ -486,7 +514,7 @@ def main(
                                 "uvloop is not installed. Install it with: pip install uvloop"
                             )
                         runner = uvloop.run
-                        log.info("Using uvloop as the event loop backend")
+                        log.info("using uvloop as the event loop backend")
                     case EventLoopType.ASYNCIO:
                         runner = asyncio.run
                 insock_path_prefix = local_config.storage_proxy.watcher_insock_path_prefix
@@ -518,17 +546,27 @@ def main(
                 else:
                     extra_procs = tuple()
 
+                child_statuses = tuple(ChildStatus() for _ in range(num_workers))
+                child_exit_monitor = ChildExitMonitor(child_statuses)
                 try:
                     aiotools.start_server(
                         server_main_logwrapper,
                         num_workers=num_workers,
                         extra_procs=extra_procs,
-                        args=(local_config, resolved_config_path, log_endpoint, log_level),
+                        main_ctxmgr=child_exit_monitor.main_context(),
+                        args=(
+                            local_config,
+                            resolved_config_path,
+                            log_endpoint,
+                            log_level,
+                            child_statuses,
+                        ),
                         runner=runner,
                     )
+                    child_exit_monitor.raise_system_exit()
                 finally:
                     cleanup_prometheus_multiprocess_dir()
-                log.info("exit.")
+                log.info("storage-proxy exited")
         finally:
             if local_config.storage_proxy.pid_file.is_file():
                 # check is_file() to prevent deleting /dev/null!

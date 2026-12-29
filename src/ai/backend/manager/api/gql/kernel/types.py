@@ -16,6 +16,8 @@ from ai.backend.common.dto.manager.v2.kernel.request import KernelFilter, Kernel
 from ai.backend.common.dto.manager.v2.kernel.response import (
     KernelClusterInfoGQLDTO,
     KernelLifecycleInfoGQLDTO,
+    KernelLiveStatInfo,
+    KernelLiveStatMetricInfo,
     KernelNetworkInfoGQLDTO,
     KernelNode,
     KernelResourceInfoGQLDTO,
@@ -32,6 +34,7 @@ from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     PydanticInputMixin,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
@@ -41,6 +44,7 @@ from ai.backend.manager.api.gql.decorators import (
 )
 
 if TYPE_CHECKING:
+    from ai.backend.manager.api.gql.kernel_group.types import KernelGroupGQL
     from ai.backend.manager.api.gql.resource_slot.types import (
         KernelResourceAllocationFilterGQL,
         KernelResourceAllocationOrderByGQL,
@@ -56,10 +60,10 @@ if TYPE_CHECKING:
     from ai.backend.manager.api.gql.session.types import SessionV2GQL
 
 from ai.backend.common.data.entity.kernel import KernelID
+from ai.backend.common.data.entity.kernel_group import KernelGroupID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.user import UserID
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.agent.types import AgentV2GQL
 from ai.backend.manager.api.gql.common.types import (
@@ -132,7 +136,15 @@ class KernelV2StatusFilterGQL(PydanticInputMixin[KernelStatusFilter]):
     name="KernelV2Filter",
 )
 class KernelV2FilterGQL(PydanticInputMixin[KernelFilter]):
-    id: UUIDFilter | None = None
+    id: UUIDFilter | None = gql_field(
+        description="Filter by kernel ID.",
+        default=None,
+        deprecation_reason="Deprecated since 26.10.0. Use `fieldId`.",
+    )
+    field_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by kernel ID."),
+        default=None,
+    )
     status: KernelV2StatusFilterGQL | None = None
     session_id: UUIDFilter | None = None
 
@@ -207,7 +219,10 @@ class KernelV2ClusterInfoGQL:
 )
 class KernelV2UserInfoGQL:
     user_id: UUID | None = gql_field(description="The UUID of the user who owns this kernel.")
-    access_key: str | None = gql_field(description="The access key used to create this kernel.")
+    access_key: str | None = gql_field(
+        description="The access key used to create this kernel.",
+        deprecation_reason="Deprecated since 26.10.0. Use `userId`.",
+    )
     domain_name: str | None = gql_field(description="The domain this kernel belongs to.")
     group_id: UUID | None = gql_field(description="The group (project) ID this kernel belongs to.")
 
@@ -309,6 +324,38 @@ class KernelV2LifecycleInfoGQL:
     )
 
 
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="The latest value and the window statistics of one metric of a kernel.",
+    ),
+    model=KernelLiveStatMetricInfo,
+    name="KernelV2LiveStatMetric",
+)
+class KernelV2LiveStatMetricGQL:
+    metric_name: str = gql_field(description="The metric name (e.g., 'cpu_util', 'mem').")
+    current: str = gql_field(description="The latest value.")
+    capacity: str | None = gql_field(description="The upper bound of the value.")
+    pct: str = gql_field(description="The latest value as a percentage of the capacity.")
+    unit_hint: str = gql_field(description="The unit of the value (e.g., 'bytes', 'percent').")
+    stats_max: str = gql_field(description="The maximum over the statistics window.")
+    stats_avg: str = gql_field(description="The average over the statistics window.")
+    stats_rate: str = gql_field(description="The rate per second, for the network metrics.")
+    stats_diff: str = gql_field(description="The change of the value, for the CPU utilization.")
+
+
+@gql_pydantic_type(
+    BackendAIGQLMeta(
+        added_version="26.10.0",
+        description="The live statistics of a kernel, one entry per metric.",
+    ),
+    model=KernelLiveStatInfo,
+    name="KernelV2LiveStat",
+)
+class KernelV2LiveStatGQL(PydanticOutputMixin[KernelLiveStatInfo]):
+    metrics: list[KernelV2LiveStatMetricGQL] = gql_field(description="The metrics of the kernel.")
+
+
 # ========== Main Kernel Type ==========
 
 
@@ -325,12 +372,18 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
     id: NodeID[str]
     field_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the kernel.",
         ),
     )
     image_id: strawberry.ID | None = gql_field(
         description="The UUID of the image used by this kernel. Null if the image has been purged.",
+    )
+    kernel_group_id: UUID | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="ID of the kernel group this kernel belongs to.",
+        )
     )
 
     # Inlined fields (from single-element types)
@@ -354,9 +407,9 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
     )
     lifecycle: KernelV2LifecycleInfoGQL = gql_field(description="Lifecycle status and timestamps.")
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="26.2.0", description="The agent running this kernel.")
-    )  # type: ignore[misc]
+    )
     async def agent(self, info: Info[StrawberryGQLContext]) -> AgentV2GQL | None:
         if self.resource.agent_id is None:
             return None
@@ -367,12 +420,12 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             return None
         return agent_data
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.4.3",
             description="The image used by this kernel.",
         )
-    )  # type: ignore[misc]
+    )
     async def image(
         self,
         info: Info[StrawberryGQLContext],
@@ -381,9 +434,27 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             return None
         return await info.context.data_loaders.image_loader.load(ImageID(UUID(str(self.image_id))))
 
-    @gql_added_field(
+    @gql_added_resolver(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="The kernel group this kernel belongs to.",
+        )
+    )
+    async def kernel_group(
+        self, info: Info[StrawberryGQLContext]
+    ) -> (
+        Annotated[KernelGroupGQL, strawberry.lazy("ai.backend.manager.api.gql.kernel_group.types")]
+        | None
+    ):
+        if self.kernel_group_id is None:
+            return None
+        return await info.context.data_loaders.kernel_group_loader.load(
+            KernelGroupID(self.kernel_group_id)
+        )
+
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="26.2.0", description="The user who owns this kernel.")
-    )  # type: ignore[misc]
+    )
     async def user(self, info: Info[StrawberryGQLContext]) -> UserV2GQL | None:
         if self.user_info.user_id is None:
             return None
@@ -392,9 +463,9 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             return None
         return user_data
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="26.2.0", description="The project this kernel belongs to.")
-    )  # type: ignore[misc]
+    )
     async def project(self, info: Info[StrawberryGQLContext]) -> ProjectV2GQL | None:
         if self.user_info.group_id is None:
             return None
@@ -405,19 +476,24 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             return None
         return project_data
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="26.2.0", description="The domain this kernel belongs to.")
-    )  # type: ignore[misc]
+    )
     async def domain(self, info: Info[StrawberryGQLContext]) -> DomainV2GQL | None:
         if self.user_info.domain_name is None:
             return None
-        return await info.context.data_loaders.domain_loader.load(self.user_info.domain_name)
+        domain_id = await info.context.data_loaders.domain_id_by_name_loader.load(
+            self.user_info.domain_name
+        )
+        if domain_id is None:
+            return None
+        return await info.context.data_loaders.domain_by_id_loader.load(domain_id)
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0", description="The resource group this kernel is assigned to."
         )
-    )  # type: ignore[misc]
+    )
     async def resource_group(self, info: Info[StrawberryGQLContext]) -> ResourceGroupGQL | None:
         if self.resource.resource_group_name is None:
             return None
@@ -428,7 +504,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             return None
         return resource_group_data
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.8.0",
             description=(
@@ -438,15 +514,29 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
                 "freed or terminated (for statistics and billing)."
             ),
         )
-    )  # type: ignore[misc]
+    )
     async def resource_allocation(self, info: Info[StrawberryGQLContext]) -> ResourceAllocationGQL:
         return await info.context.data_loaders.kernel_resource_allocation_loader.load(
             KernelID(UUID(str(self.id)))
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description=(
+                "The latest values of the kernel's metrics, read from the metric store. "
+                "Null when the store has no sample of the kernel."
+            ),
+        )
+    )
+    async def live_stat(self, info: Info[StrawberryGQLContext]) -> KernelV2LiveStatGQL | None:
+        return await info.context.data_loaders.kernel_live_stat_loader.load(
+            KernelID(UUID(str(self.id)))
+        )
+
+    @gql_added_resolver(
         BackendAIGQLMeta(added_version="26.3.0", description="The session this kernel belongs to.")
-    )  # type: ignore[misc]
+    )
     async def session(
         self,
         info: Info[StrawberryGQLContext],
@@ -461,11 +551,11 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             SessionID(self.session_info.session_id)
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.3.0", description="Per-slot resource allocation for this kernel."
         )
-    )  # type: ignore[misc]
+    )
     async def resource_allocations(
         self,
         info: Info[StrawberryGQLContext],
@@ -574,12 +664,12 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
             ),
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.8.0",
             description="Scheduling history of this kernel with pagination support.",
         )
-    )  # type: ignore[misc]
+    )
     async def scheduling_histories(
         self,
         info: Info[StrawberryGQLContext],
@@ -658,7 +748,7 @@ class KernelV2GQL(PydanticNodeMixin[KernelNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],

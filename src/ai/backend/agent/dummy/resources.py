@@ -11,11 +11,11 @@ from ai.backend.agent.resources import (
 )
 from ai.backend.common.etcd import AbstractKVStore
 from ai.backend.common.types import DeviceName, SlotName
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 
 from .config import read_dummy_config
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 async def load_resources(
@@ -52,7 +52,7 @@ async def load_resources(
         ):
             raise InitializationError(
                 "Slot types defined by an accelerator plugin must be prefixed by the plugin's key. "
-                f"(invalid slot: {invalid_name!r}, plugin key: {plugin_instance.key!r})"
+                f"(invalid slot: {invalid_name!r}, plugin key: {plugin_instance.key!r})"  # ty: ignore[possibly-unresolved-reference]
             )
         if plugin_instance.key in compute_device_types:
             raise InitializationError(
@@ -69,7 +69,7 @@ async def scan_available_resources(
 ) -> Mapping[SlotName, Decimal]:
     slots: MutableMapping[SlotName, Decimal] = {}
     for key, computer in compute_device_types.items():
-        known_slot_types.update(computer.slot_types)  # type: ignore  # (only updated here!)
+        known_slot_types.update(computer.slot_types)  # only updated here
         resource_slots = await computer.available_slots()
         for sname, sval in resource_slots.items():
             slots[sname] = Decimal(sval)
@@ -78,7 +78,7 @@ async def scan_available_resources(
                     f"The resource slot '{sname}' is not sufficient (zero or below zero). "
                     "Try to adjust the reserved resources or use a larger machine."
                 )
-    log.info("Resource slots: {!r}", slots)
-    log.info("Slot types: {!r}", known_slot_types)
+    log.info("resource slots scanned", resource_slots=str(slots))
+    log.info("slot types registered", slot_types=str(known_slot_types))
 
     return slots

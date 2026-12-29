@@ -16,13 +16,13 @@ class TestHttpHealthChecker:
     """Test HttpHealthChecker with various HTTP scenarios."""
 
     @pytest.fixture
-    async def aiohttp_session(self) -> AsyncGenerator[aiohttp.ClientSession, None]:
+    async def aiohttp_session(self) -> AsyncGenerator[aiohttp.ClientSession]:
         """Provides an aiohttp ClientSession for testing."""
         async with aiohttp.ClientSession() as session:
             yield session
 
     @pytest.fixture
-    async def http_test_server(self) -> AsyncGenerator[str, None]:
+    async def http_test_server(self) -> AsyncGenerator[str]:
         """
         Runs a test HTTP server with various endpoints for testing HttpHealthChecker.
 
@@ -70,7 +70,7 @@ class TestHttpHealthChecker:
 
         # Get the dynamically assigned port
         assert site._server is not None
-        port = site._server.sockets[0].getsockname()[1]  # type: ignore[attr-defined]
+        port = site._server.sockets[0].getsockname()[1]  # ty: ignore[missing-attribute]
         url = f"http://127.0.0.1:{port}"
 
         yield url

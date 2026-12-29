@@ -1,10 +1,10 @@
 # Services Layer
 
-← [Back to Manager](../README.md#manager-architecture-documentation) | [Architecture Overview](../../README.md#manager)
+[Back to Manager](../README.md#manager-architecture-documentation) and [Architecture Overview](../../README.md#manager)
 
 ## Overview
 
-The Services layer encapsulates the business logic of Backend.AI Manager. This layer performs domain-specific operations and provides clear input/output interfaces through Actions and ActionResults.
+The Services layer holds the business logic of the Backend.AI manager. This layer performs domain-specific operations and provides clear input and output interfaces through Actions and ActionResults.
 
 ## Architecture
 
@@ -24,16 +24,16 @@ Database Models (models/)
 
 Services implement 6 standard operations:
 
-1. **create** - Create new entity
-2. **get** - Retrieve single entity
+1. **create** - Create a new entity
+2. **get** - Get a single entity
 3. **search** - Query with filters
-4. **update** - Update entity
-5. **delete** - Delete entity
-6. **purge** - Permanently remove entity
+4. **update** - Update an entity
+5. **delete** - Delete an entity
+6. **purge** - Remove an entity permanently
 
-**Multi-target operations** — two semantics:
-- **Batch** (`batch_*`): many rows in one SQL statement, **atomic** (all-or-nothing); returns only the affected-row count. e.g. `batch_update`, `batch_delete`, `batch_purge`.
-- **Bulk** (`bulk_*`): rows processed individually, **partial failures allowed** (returns successes + errors). e.g. `bulk_create`, `bulk_upsert`.
+**Multi-target operations** have two semantics:
+- **Batch** (`batch_*`): many rows in one SQL statement, **atomic** (all or nothing). Returns the affected row count. For example `batch_update`, `batch_delete`, `batch_purge`.
+- **Bulk** (`bulk_*`): rows processed individually, with **partial failures allowed**. Returns the successes and the errors. For example `bulk_create`, `bulk_upsert`.
 
 **Method naming (no prefix):**
 ```python
@@ -49,7 +49,7 @@ await service.batch_delete_users(action: BatchDeleteUsersAction)
 await service.batch_purge_users(action: BatchPurgeUsersAction)
 ```
 
-**See:** `/service-guide` skill for detailed implementation patterns.
+See the `/service-guide` skill for implementation patterns.
 
 ## Key Responsibilities
 
@@ -59,7 +59,7 @@ await service.batch_purge_users(action: BatchPurgeUsersAction)
 - Validate and transform data
 
 ### 2. External Service Orchestration
-- Communicate with external components via Clients package (Agent, Storage Proxy, etc.)
+- Communicate with external components through the Clients package (Agent, storage proxy and others)
 - Publish events and handle notifications
 - Coordinate multiple external service calls
 
@@ -68,7 +68,7 @@ await service.batch_purge_users(action: BatchPurgeUsersAction)
 - Verify usage limits
 - Apply policy-based constraints
 
-**Note**: Authorization is handled by the Action Processor layer, and transaction management is the responsibility of the Repository layer.
+Authorization is handled by the Action Processor layer. Transaction management is the responsibility of the Repository layer.
 
 
 ## Directory Structure
@@ -89,7 +89,7 @@ services/
 
 ### 1. Single Responsibility Principle
 
-Each service is responsible for only one domain area.
+Each service handles one domain area.
 
 ```python
 # Good example - Clear single responsibility
@@ -134,6 +134,7 @@ class GetSessionInfoAction(SessionAction):
     def operation_type(cls) -> str:
         return "get_info"
 
+
 # ActionResult definition
 @dataclass
 class GetSessionInfoActionResult(BaseActionResult):
@@ -143,6 +144,7 @@ class GetSessionInfoActionResult(BaseActionResult):
     @override
     def entity_id(self) -> Optional[str]:
         return str(self.session_data.id)
+
 
 # Service method
 class SessionService:
@@ -166,7 +168,7 @@ class SessionService:
 
 ### 3. Repository Pattern Utilization
 
-Data access is performed only through Repositories.
+Data access is performed only through repositories.
 
 ```python
 class SessionService:
@@ -200,17 +202,23 @@ Exceptions are defined as domain exceptions inheriting from BackendAIError and a
 # Exception definitions
 class SessionError(BackendAIError):
     """Base exception for session service"""
+
     pass
+
 
 class SessionNotFound(SessionError):
     """Session not found"""
+
     def __init__(self, session_name: str) -> None:
         super().__init__(f"Session {session_name} not found")
 
+
 class InvalidSessionState(SessionError):
     """Invalid session state"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
+
 
 # Raising exceptions in Service
 async def destroy_session(
@@ -224,9 +232,7 @@ async def destroy_session(
 
     # Validate state
     if session.status not in TERMINATABLE_STATUSES:
-        raise InvalidSessionState(
-            f"Cannot terminate session in {session.status} state"
-        )
+        raise InvalidSessionState(f"Cannot terminate session in {session.status} state")
 
     # Perform business logic
     await self._do_destroy_session(session)
@@ -234,7 +240,7 @@ async def destroy_session(
     return DestroySessionActionResult(session_id=str(session.id))
 ```
 
-**Note**: Avoid the pattern of catching and re-raising exceptions. Exceptions are handled at the Action Processor or API Layer.
+Do not catch and re-raise exceptions. The Action Processor or API layer handles them.
 
 ## Common Patterns
 
@@ -244,6 +250,7 @@ Communicate with external services through the Clients package.
 
 ```python
 from ai.backend.manager.clients.storage_proxy import StorageProxyClient
+
 
 class VFolderService:
     _storage_proxy_client: StorageProxyClient
@@ -288,9 +295,7 @@ async def create_session_with_vfolders(
     )
 
     # 2. Check quota
-    quota = await self._user_repository.get_resource_quota(
-        action.owner_access_key
-    )
+    quota = await self._user_repository.get_resource_quota(action.owner_access_key)
     if not self._check_quota(action.requested_slots, quota):
         raise InsufficientQuota("Resource quota exceeded")
 
@@ -316,6 +321,7 @@ Actions define the input for service methods.
 @dataclass
 class CreateSessionAction(SessionAction):
     """Session creation request"""
+
     image: str
     type: SessionType
     cluster_size: int
@@ -334,9 +340,11 @@ class CreateSessionAction(SessionAction):
     def operation_type(cls) -> str:
         return "create"
 
+
 @dataclass
 class DestroySessionAction(SessionAction):
     """Session termination request"""
+
     session_name: str
     owner_access_key: AccessKey
     forced: bool = False
@@ -359,6 +367,7 @@ ActionResults define the output of service methods.
 @dataclass
 class CreateSessionActionResult(BaseActionResult):
     """Session creation result"""
+
     session_id: str
     service_ports: list[ServicePort]
 
@@ -366,9 +375,11 @@ class CreateSessionActionResult(BaseActionResult):
     def entity_id(self) -> Optional[str]:
         return self.session_id
 
+
 @dataclass
 class DestroySessionActionResult(BaseActionResult):
     """Session termination result"""
+
     session_id: str
     terminated_at: datetime
 
@@ -385,13 +396,16 @@ Domain data used in business logic is defined as dataclasses.
 @dataclass(frozen=True)
 class VFolderMount:
     """VFolder mount information"""
+
     name: str
     mount_path: str
     permission: VFolderPermission
 
+
 @dataclass(frozen=True)
 class ServicePort:
     """Service port information"""
+
     name: str
     protocol: str
     port: int
@@ -407,25 +421,34 @@ Each service defines domain-specific exceptions.
 # services/session/exceptions.py
 class SessionError(BackendAIError):
     """Base exception for session service"""
+
     pass
+
 
 class SessionNotFound(SessionError):
     """Session not found"""
+
     def __init__(self, session_name: str) -> None:
         super().__init__(f"Session {session_name} not found")
 
+
 class InvalidSessionState(SessionError):
     """Invalid session state"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
+
 
 class InsufficientQuota(SessionError):
     """Insufficient quota"""
+
     def __init__(self, message: str) -> None:
         super().__init__(message)
 
+
 class SessionCreationFailed(SessionError):
     """Session creation failed"""
+
     pass
 ```
 
@@ -437,9 +460,7 @@ async def create_session(
     action: CreateSessionAction,
 ) -> CreateSessionActionResult:
     # Check quota
-    quota = await self._user_repository.get_resource_quota(
-        action.owner_access_key
-    )
+    quota = await self._user_repository.get_resource_quota(action.owner_access_key)
     if not self._check_quota(action.requested_slots, quota):
         # Explicitly raise exception
         raise InsufficientQuota("Resource quota exceeded")
@@ -455,13 +476,13 @@ async def create_session(
     return CreateSessionActionResult(session_id=str(session.id))
 ```
 
-**Note**: Avoid the pattern of catching exceptions for transformation or logging. Exceptions are propagated directly to the upper layers.
+Do not catch exceptions to transform or log them. Exceptions propagate directly to the upper layers.
 
 ## Testing Strategy
 
 ### Unit Testing
 
-Service logic is tested by mocking Repositories.
+Service logic is tested with mock repositories.
 
 ```python
 # tests/manager/services/test_session_service.py
@@ -542,9 +563,11 @@ async def create_session(
 
     return CreateSessionActionResult(session_id=str(session.id))
 
+
 async def _validate_session_spec(self, action: CreateSessionAction) -> None:
     """Validate session specification"""
     ...
+
 
 async def _check_resource_quota(
     self,
@@ -552,6 +575,7 @@ async def _check_resource_quota(
 ) -> ResourceSlot:
     """Check resource quota"""
     ...
+
 
 async def _validate_vfolders(
     self,
@@ -569,6 +593,7 @@ Keep input data immutable.
 @dataclass(frozen=True)
 class CreateSessionAction(SessionAction):
     """Immutability guaranteed with frozen=True"""
+
     image: str
     type: SessionType
     requested_slots: ResourceSlot
@@ -577,7 +602,7 @@ class CreateSessionAction(SessionAction):
 
 ### 3. Clear Naming
 
-Method and variable names should clearly convey intent.
+Method and variable names state their intent.
 
 ```python
 # Good examples
@@ -588,6 +613,7 @@ async def get_session_info(
     """Query session information"""
     ...
 
+
 async def destroy_session(
     self,
     action: DestroySessionAction,
@@ -595,10 +621,12 @@ async def destroy_session(
     """Terminate session"""
     ...
 
+
 # Bad examples
 async def process(self, data: dict) -> dict:
     """Ambiguous name"""
     ...
+
 
 async def handle(self, id: str) -> None:
     """Unclear intent"""
@@ -607,7 +635,7 @@ async def handle(self, id: str) -> None:
 
 ## Implementation Guide
 
-This section provides practical guidance for implementing new services following Backend.AI patterns.
+This section gives practical guidance for implementing new services following Backend.AI patterns.
 
 **For comprehensive step-by-step instructions, see the `/service-guide` skill.**
 
@@ -621,7 +649,7 @@ When creating a new service:
 4. ✅ Define service protocol in `service.py`
 5. ✅ Implement service methods
 6. ✅ Create processor package in `processors.py`
-7. ✅ Write tests with mocked repositories (see `/tdd-guide`)
+7. ✅ Write tests with mock repositories (see `/tdd-guide`)
 8. ✅ Integrate with API handlers (see `/api-guide`)
 
 ### Directory Structure
@@ -642,7 +670,7 @@ services/{domain}/
     └── delete.py          # Delete operation
 ```
 
-**Example**: See `services/storage_namespace/` for complete implementation.
+See `services/storage_namespace/` for a complete implementation.
 
 ### Actions File Structure
 
@@ -690,7 +718,7 @@ class StorageNamespaceActionResult:
 - Implement `operation_type()` for categorization
 - Use `TYPE_CHECKING` for type-only imports
 
-#### Concrete Actions (`actions/create.py`, etc.)
+#### Concrete Actions (`actions/create.py` and others)
 
 Each operation gets its own file:
 
@@ -737,9 +765,9 @@ class CreateStorageNamespaceActionResult(StorageNamespaceActionResult):
 ```
 
 **Naming Conventions:**
-- Action: `{Verb}{Entity}Action` (e.g., `CreateStorageNamespaceAction`)
-- Result: `{ActionName}Result` (e.g., `CreateStorageNamespaceActionResult`)
-- Operation enum: `{VERB}` (e.g., `StorageNamespaceOperation.CREATE`)
+- Action: `{Verb}{Entity}Action` (for example `CreateStorageNamespaceAction`)
+- Result: `{ActionName}Result` (for example `CreateStorageNamespaceActionResult`)
+- Operation enum: `{VERB}` (for example `StorageNamespaceOperation.CREATE`)
 
 ### Processors Pattern
 
@@ -770,7 +798,7 @@ class StorageNamespaceProcessors:
 
 **Key Components:**
 - **Processors package**: Container holding one processor field per action
-- **ActionProcessor**: Wraps service method with:
+- **ActionProcessor**: Wraps a service method with:
   - Pre/post hook execution
   - Metrics collection
   - Error handling
@@ -830,9 +858,7 @@ class StorageNamespaceService:
         # 2. Check business rules
         existing = await self._repository.get_by_name(action.name)
         if existing:
-            raise StorageNamespaceAlreadyExists(
-                f"Namespace '{action.name}' already exists"
-            )
+            raise StorageNamespaceAlreadyExists(f"Namespace '{action.name}' already exists")
 
         # 3. Create entity via repository
         namespace_id = await self._repository.create(
@@ -923,7 +949,7 @@ StorageNamespaceOperation.ARCHIVE
 
 ### Testing Services
 
-**Critical Rule**: Service tests MUST NOT use real database. Mock repositories instead.
+**Critical rule**: Service tests must not use a real database. Mock the repositories instead.
 
 ```python
 from unittest.mock import AsyncMock, Mock
@@ -933,10 +959,7 @@ import pytest
 @pytest.fixture
 def database_engine() -> None:
     """Raise error if service test tries to use database."""
-    raise RuntimeError(
-        "Service tests must not use database. "
-        "Mock repositories instead."
-    )
+    raise RuntimeError("Service tests must not use database. Mock repositories instead.")
 
 
 @pytest.fixture
@@ -981,7 +1004,7 @@ async def test_create_storage_namespace_success(
 
 ## Service-Specific Documentation
 
-Detailed documentation for individual service implementations:
+Documentation for individual service implementations:
 
 ### Core Services
 - **[Session Service](./session/README.md)**: Session lifecycle management and execution
@@ -1022,7 +1045,7 @@ Detailed documentation for individual service implementations:
 
 ## References
 
-### Related Documentation
+### Related documents
 - [Action Processor Layer](../actions/README.md): Permission validation and request handling
 - [Repositories Layer](../repositories/README.md): Data access and query patterns
 - [Sokovan Orchestration](../sokovan/README.md): Session scheduling and orchestration

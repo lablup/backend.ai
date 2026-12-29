@@ -18,16 +18,16 @@ from ai.backend.common.data.entity.resource_policy import (
     UserResourcePolicyUUID,
 )
 from ai.backend.common.types import DefaultForUnspecified, ResourceSlot
-from ai.backend.logging import BraceStyleAdapter
-from ai.backend.manager.models.keypair import keypairs
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.logging.structured import StructuredLogger
+from ai.backend.manager.models.keypair.row import keypairs
+from ai.backend.manager.models.resource_policy.row import (
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
     keypair_resource_policies,
     project_resource_policies,
     user_resource_policies,
 )
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.types import OptionalState, TriState
 
 from .base import (
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from .schema import GraphQueryContext
 
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 __all__ = (
     "CreateKeyPairResourcePolicy",
@@ -68,7 +68,7 @@ __all__ = (
 )
 
 
-class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
+class KeyPairResourcePolicy(graphene.ObjectType):
     name = graphene.String()
     created_at = GQLDateTime()
     default_for_unspecified = graphene.String()
@@ -136,12 +136,14 @@ class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(
                 keypairs.c.user
                 == (
-                    sa.select(keypairs.c.user)
+                    sa
+                    .select(keypairs.c.user)
                     .select_from(keypairs)
                     .where(keypairs.c.access_key == access_key)
                     .as_scalar()
@@ -162,7 +164,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
         names: Sequence[str],
     ) -> Sequence[KeyPairResourcePolicy | None]:
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(keypair_resource_policies)
             .where(keypair_resource_policies.c.name.in_(names))
             .order_by(keypair_resource_policies.c.name)
@@ -190,7 +193,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(
                 (keypair_resource_policies.c.name.in_(names))
@@ -220,7 +224,8 @@ class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             keypairs.c.resource_policy == keypair_resource_policies.c.name,
         )
         query = (
-            sa.select(keypair_resource_policies)
+            sa
+            .select(keypair_resource_policies)
             .select_from(j)
             .where(keypairs.c.access_key.in_(access_keys))
             .order_by(keypair_resource_policies.c.name)
@@ -233,7 +238,7 @@ class KeyPairResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class CreateKeyPairResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateKeyPairResourcePolicyInput(graphene.InputObjectType):
     default_for_unspecified = graphene.String(required=True)
     total_resource_slots = graphene.JSONString(required=False, default_value={})
     max_session_lifetime = graphene.Int(required=False, default_value=0)
@@ -281,7 +286,7 @@ class CreateKeyPairResourcePolicyInput(graphene.InputObjectType):  # type: ignor
         )
 
 
-class ModifyKeyPairResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyKeyPairResourcePolicyInput(graphene.InputObjectType):
     default_for_unspecified = graphene.String(required=False)
     total_resource_slots = graphene.JSONString(required=False)
     max_session_lifetime = graphene.Int(required=False)
@@ -343,7 +348,7 @@ class ModifyKeyPairResourcePolicyInput(graphene.InputObjectType):  # type: ignor
         )
 
 
-class CreateKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class CreateKeyPairResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -377,7 +382,7 @@ class CreateKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class ModifyKeyPairResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -416,7 +421,7 @@ class ModifyKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class DeleteKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class DeleteKeyPairResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -444,7 +449,7 @@ class DeleteKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
             LookupKeypairResourcePolicyAction(name=name)
         )
         await graph_ctx.processors.keypair_resource_policy.purge.run(
-            PurgeKeyPairResourcePolicyAction(name=name, policy_id=target.entity_id())
+            PurgeKeyPairResourcePolicyAction(policy_id=target.entity_id())
         )
         return DeleteKeyPairResourcePolicy(
             ok=True,
@@ -452,7 +457,7 @@ class DeleteKeyPairResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class UserResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
+class UserResourcePolicy(graphene.ObjectType):
     id = graphene.ID(required=True)
     name = graphene.String(required=True)
     created_at = GQLDateTime(required=True)
@@ -505,7 +510,8 @@ class UserResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
         names: Sequence[str],
     ) -> Sequence[UserResourcePolicy | None]:
         query = (
-            sa.select(UserResourcePolicyRow)
+            sa
+            .select(UserResourcePolicyRow)
             .where(user_resource_policies.c.name.in_(names))
             .order_by(user_resource_policies.c.name)
         )
@@ -525,10 +531,11 @@ class UserResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
         ctx: GraphQueryContext,
         user_uuids: Sequence[uuid.UUID],
     ) -> Sequence[UserResourcePolicy]:
-        from ai.backend.manager.models.user import UserRow
+        from ai.backend.manager.models.user.row import UserRow
 
         query = (
-            sa.select(UserRow)
+            sa
+            .select(UserRow)
             .where(UserRow.uuid.in_(user_uuids))
             .options(selectinload(UserRow.resource_policy_row))
             .order_by(UserRow.resource_policy)
@@ -541,7 +548,7 @@ class UserResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class CreateUserResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateUserResourcePolicyInput(graphene.InputObjectType):
     max_vfolder_count = graphene.Int(
         description="Added in 24.03.1 and 23.09.6. Limitation of the number of user vfolders."
     )  # Added in (24.03.1, 23.09.6)
@@ -573,7 +580,7 @@ class CreateUserResourcePolicyInput(graphene.InputObjectType):  # type: ignore[m
         )
 
 
-class ModifyUserResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyUserResourcePolicyInput(graphene.InputObjectType):
     max_vfolder_count = graphene.Int(
         description="Added in 24.03.1 and 23.09.6. Limitation of the number of user vfolders."
     )  # Added in (24.03.1, 23.09.6)
@@ -605,7 +612,7 @@ class ModifyUserResourcePolicyInput(graphene.InputObjectType):  # type: ignore[m
         )
 
 
-class CreateUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class CreateUserResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -639,7 +646,7 @@ class CreateUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class ModifyUserResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -678,7 +685,7 @@ class ModifyUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class DeleteUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class DeleteUserResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -706,7 +713,7 @@ class DeleteUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
             LookupUserResourcePolicyAction(name=name)
         )
         await graph_ctx.processors.user_resource_policy.purge.run(
-            PurgeUserResourcePolicyAction(name=name, policy_id=target.entity_id())
+            PurgeUserResourcePolicyAction(policy_id=target.entity_id())
         )
 
         return DeleteUserResourcePolicy(
@@ -715,7 +722,7 @@ class DeleteUserResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ProjectResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
+class ProjectResourcePolicy(graphene.ObjectType):
     allowed_roles = (
         UserRole.SUPERADMIN,
         UserRole.ADMIN,
@@ -770,7 +777,8 @@ class ProjectResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
         names: Sequence[str],
     ) -> Sequence[ProjectResourcePolicy | None]:
         query = (
-            sa.select(ProjectResourcePolicyRow)
+            sa
+            .select(ProjectResourcePolicyRow)
             .where(project_resource_policies.c.name.in_(names))
             .order_by(project_resource_policies.c.name)
         )
@@ -790,10 +798,11 @@ class ProjectResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
         ctx: GraphQueryContext,
         project_uuids: Sequence[uuid.UUID],
     ) -> Sequence[ProjectResourcePolicy]:
-        from ai.backend.manager.models.project import ProjectRow
+        from ai.backend.manager.models.project.row import ProjectRow
 
         query = (
-            sa.select(ProjectRow)
+            sa
+            .select(ProjectRow)
             .where(ProjectRow.id.in_(project_uuids))
             .order_by(ProjectRow.resource_policy)
             .options(selectinload(ProjectRow.resource_policy_row))
@@ -806,7 +815,7 @@ class ProjectResourcePolicy(graphene.ObjectType):  # type: ignore[misc]
             ]
 
 
-class CreateProjectResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class CreateProjectResourcePolicyInput(graphene.InputObjectType):
     max_vfolder_count = graphene.Int(
         description="Added in 24.03.1 and 23.09.6. Limitation of the number of project vfolders."
     )  #  Added in (24.03.1, 23.09.6)
@@ -834,7 +843,7 @@ class CreateProjectResourcePolicyInput(graphene.InputObjectType):  # type: ignor
         )
 
 
-class ModifyProjectResourcePolicyInput(graphene.InputObjectType):  # type: ignore[misc]
+class ModifyProjectResourcePolicyInput(graphene.InputObjectType):
     max_vfolder_count = graphene.Int(
         description="Added in 24.03.1 and 23.09.6. Limitation of the number of project vfolders."
     )  #  Added in (24.03.1, 23.09.6)
@@ -860,7 +869,7 @@ class ModifyProjectResourcePolicyInput(graphene.InputObjectType):  # type: ignor
         )
 
 
-class CreateProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class CreateProjectResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -894,7 +903,7 @@ class CreateProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class ModifyProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class ModifyProjectResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -933,7 +942,7 @@ class ModifyProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
         )
 
 
-class DeleteProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
+class DeleteProjectResourcePolicy(graphene.Mutation):
     allowed_roles = (UserRole.SUPERADMIN,)
 
     class Arguments:
@@ -961,7 +970,7 @@ class DeleteProjectResourcePolicy(graphene.Mutation):  # type: ignore[misc]
             LookupProjectResourcePolicyAction(name=name)
         )
         await graph_ctx.processors.project_resource_policy.purge.run(
-            PurgeProjectResourcePolicyAction(name=name, policy_id=target.entity_id())
+            PurgeProjectResourcePolicyAction(policy_id=target.entity_id())
         )
 
         return DeleteProjectResourcePolicy(

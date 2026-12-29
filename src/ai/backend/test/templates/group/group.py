@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import Any, override
 
@@ -20,7 +20,7 @@ class GroupTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         spec_meta = TestSpecMetaContext.current()
         test_id = spec_meta.test_id
         group_name = f"test-group-{test_id!s}"

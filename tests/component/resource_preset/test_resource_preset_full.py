@@ -17,10 +17,18 @@ applicable at the REST layer.
 
 from __future__ import annotations
 
+import secrets
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio.engine import AsyncEngine as SAEngine
+
+from ai.backend.client.v2.exceptions import NotFoundError
 from ai.backend.client.v2.registry import BackendAIClientRegistry
+from ai.backend.common.data.entity.project import ProjectEntityType, ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_preset import ResourcePresetID
 from ai.backend.common.dto.manager.infra import (
@@ -30,9 +38,13 @@ from ai.backend.common.dto.manager.infra import (
 )
 from ai.backend.common.types import ResourceSlot
 from ai.backend.manager.data.resource_preset.types import ResourcePresetData
+from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.resource_preset.creators import ResourcePresetCreator
 from ai.backend.manager.models.resource_preset.scopes import PublicResourcePresetTarget
 from ai.backend.manager.models.resource_preset.updaters import ResourcePresetUpdater
+from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
+from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
+from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.services.resource_preset.actions.create_preset import (
     CreateResourcePresetAction,
 )
@@ -49,6 +61,7 @@ from ai.backend.manager.services.resource_preset.actions.update_preset import (
 )
 from ai.backend.manager.services.resource_preset.processors import ResourcePresetProcessors
 from ai.backend.manager.types import OptionalState
+from ai.backend.testutils.fixtures import DomainFixtureData
 
 PresetFixtureData = dict[str, Any]
 
@@ -518,6 +531,81 @@ class TestPresetPermissions:
         # The pre-seeded preset should be visible to the regular user
         preset_names = [p["name"] for p in result.presets]
         assert target_preset["name"] in preset_names
+
+    @pytest.fixture()
+    async def another_project_id(
+        self,
+        db_engine: SAEngine,
+        domain_fixture: DomainFixtureData,
+        resource_policy_fixture: str,
+    ) -> AsyncIterator[uuid.UUID]:
+        """A project of the caller's domain that the regular user is not a member of."""
+        project_id = uuid.uuid4()
+        async with db_engine.begin() as conn:
+            await conn.execute(
+                sa.insert(ProjectRow.__table__).values(
+                    id=project_id,
+                    name=f"another-{secrets.token_hex(6)}",
+                    is_active=True,
+                    domain_name=domain_fixture.domain_name,
+                    resource_policy=resource_policy_fixture,
+                )
+            )
+            virtual_entity_id = uuid.uuid4()
+            await conn.execute(
+                sa.insert(VirtualEntityRow.__table__).values(
+                    id=virtual_entity_id,
+                    entity_type=ProjectEntityType(),
+                    entity_id=project_id,
+                )
+            )
+            await conn.execute(
+                sa.insert(EntityMembershipRow.__table__).values(
+                    virtual_entity_id=virtual_entity_id,
+                    member_entity_id=virtual_entity_id,
+                    capped=False,
+                )
+            )
+            await conn.execute(
+                sa.insert(ScopeBindingRow.__table__).values(
+                    virtual_entity_id=virtual_entity_id,
+                    scope_entity_id=virtual_entity_id,
+                    permission_cap=None,
+                )
+            )
+        yield project_id
+        async with db_engine.begin() as conn:
+            await conn.execute(
+                VirtualEntityRow.__table__.delete().where(
+                    VirtualEntityRow.__table__.c.entity_type == ProjectEntityType(),
+                    VirtualEntityRow.__table__.c.entity_id == project_id,
+                )
+            )
+            await conn.execute(
+                ProjectRow.__table__.delete().where(ProjectRow.__table__.c.id == project_id)
+            )
+
+    async def test_regular_user_cannot_check_presets_of_a_project_they_are_not_in(
+        self,
+        user_registry: BackendAIClientRegistry,
+        another_project_id: uuid.UUID,
+        target_preset: PresetFixtureData,
+    ) -> None:
+        with pytest.raises(NotFoundError):
+            await user_registry.infra.check_presets(
+                CheckPresetsRequest(project_id=ProjectID(another_project_id))
+            )
+
+    async def test_admin_can_check_presets_of_a_project_they_are_not_in(
+        self,
+        admin_registry: BackendAIClientRegistry,
+        another_project_id: uuid.UUID,
+        target_preset: PresetFixtureData,
+    ) -> None:
+        result = await admin_registry.infra.check_presets(
+            CheckPresetsRequest(project_id=ProjectID(another_project_id))
+        )
+        assert isinstance(result, CheckPresetsResponse)
 
     async def test_regular_user_can_check_presets(
         self,

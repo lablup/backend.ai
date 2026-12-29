@@ -7,7 +7,6 @@ from uuid import UUID
 from strawberry import Info
 
 from ai.backend.common.exception import DeprecatedAPI
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
@@ -28,12 +27,10 @@ from ai.backend.manager.api.gql.types import StrawberryGQLContext
 from ai.backend.manager.api.gql.utils import check_admin_only
 
 _QUERY_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Role invitations are removed;"
-    " this connection is always empty."
+    "Deprecated since 26.9.0. Role invitations are removed; this connection is always empty."
 )
 _MUTATION_REASON = (
-    f"Deprecated since {NEXT_RELEASE_VERSION}. Role invitations are removed;"
-    " this mutation always fails."
+    "Deprecated since 26.9.0. Role invitations are removed; this mutation always fails."
 )
 _REMOVED_MESSAGE = "Role invitations are removed."
 
@@ -42,7 +39,7 @@ def _meta(description: str) -> BackendAIGQLMeta:
     return BackendAIGQLMeta(
         added_version="26.4.4",
         description=description,
-        deprecated_version=NEXT_RELEASE_VERSION,
+        deprecated_version="26.9.0",
     )
 
 
@@ -51,7 +48,7 @@ def _meta(description: str) -> BackendAIGQLMeta:
 
 @gql_root_field(
     _meta("List the current user's role invitations."), deprecation_reason=_QUERY_REASON
-)  # type: ignore[misc]
+)
 async def my_role_invitations(
     info: Info[StrawberryGQLContext],
     filter: RoleInvitationFilterGQL | None = None,
@@ -68,7 +65,7 @@ async def my_role_invitations(
 
 @gql_root_field(
     _meta("List role invitations sent by the current user."), deprecation_reason=_QUERY_REASON
-)  # type: ignore[misc]
+)
 async def my_sent_role_invitations(
     info: Info[StrawberryGQLContext],
     filter: RoleInvitationFilterGQL | None = None,
@@ -83,7 +80,7 @@ async def my_sent_role_invitations(
     return RoleInvitationConnection.empty()
 
 
-@gql_root_field(_meta("List invitations for a specific role."), deprecation_reason=_QUERY_REASON)  # type: ignore[misc]
+@gql_root_field(_meta("List invitations for a specific role."), deprecation_reason=_QUERY_REASON)
 async def role_scoped_role_invitations(
     info: Info[StrawberryGQLContext],
     role_id: UUID,
@@ -102,7 +99,7 @@ async def role_scoped_role_invitations(
 @gql_root_field(
     _meta("List all role invitations across the system (superadmin only)."),
     deprecation_reason=_QUERY_REASON,
-)  # type: ignore[misc]
+)
 async def admin_role_invitations(
     info: Info[StrawberryGQLContext],
     filter: RoleInvitationFilterGQL | None = None,

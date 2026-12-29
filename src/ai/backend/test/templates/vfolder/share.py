@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager as actxmgr
 from typing import override
 
@@ -22,7 +22,7 @@ class ShareVFolderTemplate(WrapperTestTemplate):
 
     @override
     @actxmgr
-    async def _context(self) -> AsyncIterator[None]:
+    async def _context(self) -> AsyncGenerator[None]:
         vfolder_meta = CreatedVFolderMetaContext.current()
         client_session = ClientSessionContext.current()
         created_user_meta = CreatedUserContext.current()

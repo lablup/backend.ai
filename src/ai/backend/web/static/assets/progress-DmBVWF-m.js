@@ -1,0 +1,1 @@
+var e=1e-4;function t(t,n){return{duration:t.duration,at:e=>n(t.at(e)),velocity:r=>{let i=t.at(r);return(n(i+e)-n(i-e))/(2*e)*t.velocity(r)}}}function n(e,t,{clamp:n=!0}={}){let[r,i]=e,[a,o]=t;return e=>{let t=r===i?e<r?0:1:(e-r)/(i-r);return n&&(t=Math.min(1,Math.max(0,t))),t===0?a:t===1?o:a+(o-a)*t}}export{n,t};

@@ -1,9 +1,12 @@
 """Database source for retention cleanup.
 
-The single caller-facing operation is :meth:`sweep`: it reads every enabled
-policy and drains records past each category's age boundary, stamping
-``last_swept_at`` — all in one transaction. Categories map to purger specs via
-one :meth:`_catalog`, and each spec drains via the shared ``batch_purge``.
+The policy-driven operation is :meth:`sweep`: it reads every enabled policy and
+drains records past each category's age boundary, stamping ``last_swept_at`` — all
+in one transaction. Categories map to purger specs via one :meth:`_catalog`, and
+each spec drains via the shared ``batch_purge``.
+
+A category whose cleanup needs other repositories (``projects``) has no drain
+spec: the task that owns those dependencies reads its policy here and stamps it.
 """
 
 from __future__ import annotations
@@ -18,10 +21,11 @@ import sqlalchemy as sa
 from ai.backend.common.data.endpoint.types import EndpointLifecycle
 from ai.backend.common.data.entity.deployment import DeploymentEntityType
 from ai.backend.common.data.entity.entity_share import EntityShareEntityType
+from ai.backend.common.data.entity.retention_policy import RetentionPolicyID
 from ai.backend.common.data.entity.role import RoleEntityType
 from ai.backend.common.data.entity.session import SessionEntityType
 from ai.backend.common.data.entity.session_group import SessionGroupEntityType
-from ai.backend.logging.utils import BraceStyleAdapter
+from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.auth.login_session_types import LoginSessionStatus
 from ai.backend.manager.data.deployment.types import ReplicaGroupLifecycle, RouteStatus
@@ -43,7 +47,7 @@ from ai.backend.manager.models.error_log.row import ErrorLogRow
 from ai.backend.manager.models.event_log.row import EventLogRow
 from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.login_session.row import LoginHistoryRow, LoginSessionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
 from ai.backend.manager.models.replica_group_history.row import ReplicaGroupHistoryRow
 from ai.backend.manager.models.resource_usage_history.row import (
@@ -65,14 +69,14 @@ from ai.backend.manager.models.scheduling_history.row import (
 )
 from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.session_group.row import SessionGroupRow
-from ai.backend.manager.models.specs.pagination import NoPagination
+from ai.backend.manager.models.specs.pagination import NoPagination, OffsetPagination
 from ai.backend.manager.repositories.ops.v2.retention.provider import RetentionOpsProvider
 from ai.backend.manager.repositories.ops.v2.retention.write import (
     RetentionDrain,
     RetentionWriteOps,
 )
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # usage_bucket_entries.bucket_type discriminators: the three bucket kinds share
 # one FK-less entries table, so each parent purge matches its own entries.
@@ -111,13 +115,15 @@ class RetentionDBSource:
         # RESTRICT-guarded routing points at it, then purged once the blocker
         # ages out -- expressed as correlated NOT EXISTS guards.
         session_has_kernel = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(KernelRow.session_id == SessionRow.id)
             .correlate(SessionRow)
             .exists()
         )
         session_has_routing = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(RoutingRow.session == SessionRow.id)
             .correlate(SessionRow)
             .exists()
@@ -125,7 +131,8 @@ class RetentionDBSource:
         # A placement group outlives its owner replica group, so it is collected
         # once nothing references it any more.
         group_has_replica_group = (
-            sa.select(sa.literal(1))
+            sa
+            .select(sa.literal(1))
             .where(ReplicaGroupRow.session_group_id == SessionGroupRow.id)
             .correlate(SessionGroupRow)
             .exists()
@@ -259,9 +266,11 @@ class RetentionDBSource:
                 # replica_groups) in the same tick rather than the next one.
                 # Nothing else clears them: the application never hard-deletes a
                 # replica group, and the FK points the wrong way for a DB cascade.
+                # The boundary is deleted_at, set when the owning replica group is
+                # drained, so an active group is never collected for its age alone.
                 RetentionDrain(
                     SessionGroupRow,
-                    SessionGroupRow.created_at,
+                    SessionGroupRow.deleted_at,
                     threshold,
                     conditions=(~group_has_replica_group,),
                     entity=SessionGroupEntityType(),
@@ -313,6 +322,32 @@ class RetentionDBSource:
             )
         return specs
 
+    async def enabled_policy(self, category: RetentionCategory) -> RetentionPolicyData | None:
+        """The enabled policy of ``category``, if one is."""
+        async with self._ops.read_ops() as r:
+            result = await r.search_in_global(
+                RetentionPolicySearcher(
+                    pagination=OffsetPagination(limit=1),
+                    conditions=[
+                        lambda: sa.and_(
+                            RetentionPolicyRow.category == category,
+                            RetentionPolicyRow.enabled == sa.true(),
+                        )
+                    ],
+                )
+            )
+        return result.items[0] if result.items else None
+
+    async def current_time(self) -> datetime:
+        """DB-sourced current time, consistent across servers."""
+        async with self._ops.read_ops() as r:
+            return await r.current_time()
+
+    async def record_sweep(self, policy_id: RetentionPolicyID, swept_at: datetime) -> None:
+        """Stamp a policy the cleanup outside the drain catalog ran for."""
+        async with self._ops.write_ops() as w:
+            await w.update_data(LastSweptAtUpdater(policy_id=policy_id, last_swept_at=swept_at))
+
     async def sweep(self) -> list[RetentionPurgeResult]:
         """Purge every enabled category once, each isolated by a savepoint.
 
@@ -342,17 +377,15 @@ class RetentionDBSource:
 
             for policy in policies:
                 if budget_remaining is not None and budget_remaining <= 0:
-                    log.debug(
-                        "retention sweep per-tick budget exhausted; deferring remaining categories"
-                    )
+                    log.debug("retention sweep per-tick budget exhausted, remaining deferred")
                     break
                 threshold = now - policy.retention_period
                 try:
                     specs = self._purger_specs(policy.category, threshold)
                 except RetentionCategoryNotSupportedError:
                     log.debug(
-                        "retention category {} has no cleanup wired yet; skipping",
-                        policy.category.value,
+                        "retention category has no cleanup, skipped",
+                        retention_category=policy.category,
                     )
                     continue
                 try:
@@ -363,8 +396,8 @@ class RetentionDBSource:
                         )
                 except Exception:
                     log.exception(
-                        "retention sweep failed for category {}; isolated and skipped",
-                        policy.category.value,
+                        "retention sweep failed for category, skipped",
+                        retention_category=policy.category,
                     )
                     continue
                 results.append(
@@ -376,9 +409,9 @@ class RetentionDBSource:
         total_deleted = sum(r.deleted_count for r in results)
         if total_deleted:
             log.info(
-                "retention sweep deleted {} record(s) across {} categor(ies)",
-                total_deleted,
-                len(results),
+                "retention sweep deleted records",
+                deleted_count=total_deleted,
+                category_count=len(results),
             )
         return results
 

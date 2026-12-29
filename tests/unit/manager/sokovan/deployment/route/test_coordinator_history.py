@@ -14,6 +14,7 @@ from ai.backend.common.data.entity.deployment import DeploymentID
 from ai.backend.common.data.entity.deployment_revision import DeploymentRevisionID
 from ai.backend.common.data.entity.replica import ReplicaID
 from ai.backend.manager.data.deployment.types import (
+    RouteData,
     RouteHandlerCategory,
     RouteHealthStatus,
     RouteStatus,
@@ -22,8 +23,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteTrafficStatus,
     RouteTransitionTarget,
 )
-from ai.backend.manager.repositories.deployment import DeploymentRepository
-from ai.backend.manager.repositories.deployment.types import RouteData
+from ai.backend.manager.repositories.deployment.repository import DeploymentRepository
 from ai.backend.manager.sokovan.deployment.route.coordinator import RouteCoordinator
 from ai.backend.manager.sokovan.deployment.route.handlers.base import RouteHandler
 from ai.backend.manager.sokovan.deployment.route.types import (
@@ -288,7 +288,7 @@ def coordinator_with_provisioning_routes(
     mock_client_pool: MagicMock,
     mock_service_discovery: MagicMock,
     sample_route_data: RouteData,
-) -> Generator[RouteCoordinator, None, None]:
+) -> Generator[RouteCoordinator]:
     """Coordinator with PROVISIONING routes available."""
     mock_deployment_repository.search_route_datas_with_last_history = AsyncMock(
         return_value=[sample_route_data]
@@ -318,7 +318,7 @@ def coordinator_without_routes(
     mock_scheduling_controller: MagicMock,
     mock_client_pool: MagicMock,
     mock_service_discovery: MagicMock,
-) -> Generator[RouteCoordinator, None, None]:
+) -> Generator[RouteCoordinator]:
     """Coordinator with no routes available."""
     mock_deployment_repository.search_route_datas_with_last_history = AsyncMock(return_value=[])
 

@@ -1,0 +1,43 @@
+name: test-location-check
+
+# A manager component with `tests/scenario/bai_scenario/manager/<component>/`
+# takes no new test in `tests/component/<component>/` (`tests/AGENTS.md`).
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches:
+      - 'main'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-component-test-location:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the revision
+        uses: actions/checkout@v6
+        with:
+          lfs: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check where the added tests are
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          findings=$(.github/scripts/check-component-test-location.sh \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA") || status=$?
+          while IFS= read -r finding; do
+            [ -n "$finding" ] || continue
+            path="${finding%%:*}"
+            echo "::error file=${path},title=Component test location::This component has scenario tests. Add the test under tests/scenario/bai_scenario/manager/, not tests/component/."
+          done <<< "$findings"
+          exit $status

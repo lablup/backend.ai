@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from typing import Any, override
 
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.types import AccessKey, SessionTypes
 from ai.backend.manager.actions.types import ActionOperationType
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.services.session.base import (
     SessionScopeAction,
     SessionScopeActionResult,
@@ -29,7 +30,6 @@ class CreateClusterAction(SessionScopeAction):
     sudo_session_enabled: bool
     template_id: uuid.UUID
     session_type: SessionTypes
-    group_name: str
     domain_name: str
     resource_group_name: str
     requester_access_key: AccessKey
@@ -61,3 +61,7 @@ class CreateClusterActionResult(SessionScopeActionResult):
 
     # TODO: Add proper type
     result: Mapping[str, Any]
+
+    @override
+    def entity_ids(self) -> Sequence[EntityIdentifier]:
+        return (SessionID(self.session_id),)

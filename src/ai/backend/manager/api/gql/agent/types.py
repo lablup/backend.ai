@@ -35,12 +35,12 @@ from ai.backend.common.dto.manager.v2.agent.types import (
     AgentUsage,
     AgentUsedBy,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import AgentId
-from ai.backend.manager.api.gql.base import OrderDirection, StringFilter
+from ai.backend.manager.api.gql.base import OrderDirection, StringFilter, UUIDFilter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_added_field,
+    gql_added_resolver,
     gql_connection_type,
     gql_enum,
     gql_field,
@@ -48,13 +48,13 @@ from ai.backend.manager.api.gql.decorators import (
     gql_pydantic_input,
     gql_pydantic_type,
 )
-from ai.backend.manager.api.gql.entity_label.types import (
-    EntityLabelConnection,
+from ai.backend.manager.api.gql.entity_label.types.field import resolve_entity_labels
+from ai.backend.manager.api.gql.entity_label.types.filters import (
     EntityLabelFilterGQL,
     EntityLabelNestedFilterGQL,
     EntityLabelOrderByGQL,
-    resolve_entity_labels,
 )
+from ai.backend.manager.api.gql.entity_label.types.node import EntityLabelConnection
 from ai.backend.manager.api.gql.pydantic_compat import (
     PydanticInputMixin,
     PydanticNodeMixin,
@@ -127,13 +127,17 @@ class AgentStatusFilterGQL(PydanticInputMixin[AgentStatusFilter]):
 )
 class AgentFilterGQL(PydanticInputMixin[AgentFilter]):
     id: StringFilter | None = None
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by agent entity ID."),
+        default=None,
+    )
     status: AgentStatusFilterGQL | None = None
     schedulable: bool | None = None
     scaling_group: StringFilter | None = None
 
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Select entities by the labels on them.",
         ),
         default=None,
@@ -147,7 +151,7 @@ class AgentFilterGQL(PydanticInputMixin[AgentFilter]):
 @gql_pydantic_input(
     BackendAIGQLMeta(
         description="Entities whose use of an agent narrows the read.",
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="AgentUsedBy",
 )
@@ -166,7 +170,7 @@ class AgentUsedByGQL(PydanticInputMixin[AgentUsedBy]):
             "read each listed entity, or the request is refused. Only agents the caller can "
             "read are returned, even when a listed entity is tied to others."
         ),
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
     ),
     name="AgentUsage",
 )
@@ -224,8 +228,10 @@ class UpdateAgentResourceGroupInputGQL(PydanticInputMixin[UpdateAgentResourceGro
         default=False,
         description=(
             "When false, the change is rejected with a conflict error if the agent still has "
-            "active sessions. When true, the group is changed anyway and the conflicting "
-            "sessions are cleaned up per the policy."
+            "active sessions or unterminated sessions or deployments of other resource groups "
+            "designate it. When true, the group is changed anyway, the active sessions are "
+            "cleaned up per the policy, and those designations are removed. Nothing changes when "
+            "the agent is already in the resource group."
         ),
     )
 
@@ -399,21 +405,21 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
     id: NodeID[str]
     entity_id: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="UUID of the agent.",
         ),
     )
     uuid: UUID = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description=(
                 "Agent UUID. The agent's primary key is its name, so rows keyed on the "
                 "agent carry this instead."
             ),
-            deprecated_version=NEXT_RELEASE_VERSION,
+            deprecated_version="26.9.0",
             deprecation_hint="entityId",
         ),
-        deprecation_reason=f"Deprecated since {NEXT_RELEASE_VERSION}. Use entityId.",
+        deprecation_reason="Deprecated since 26.9.0. Use entityId.",
     )
     resource_info: AgentResourceGQL = gql_field(
         description="Hardware resource capacity, usage, and availability information. Contains capacity (total), used (occupied by sessions), and free (available) resource slots including CPU cores, memory, accelerators (GPUs, TPUs), and other compute resources."
@@ -434,12 +440,12 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
         description="Name of the scaling group this agent belongs to. Scaling groups are logical collections of agents used for resource scheduling, quota management, and workload isolation across different user groups or projects."
     )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="The labels on this agent.",
         )
-    )  # type: ignore[misc]
+    )
     async def entity_labels(
         self,
         info: Info[StrawberryGQLContext],
@@ -465,11 +471,11 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
             offset=offset,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.1.0", description="Load the container count for this agent."
         )
-    )  # type: ignore[misc]
+    )
     async def container_count(
         self,
         info: Info[StrawberryGQLContext],
@@ -479,12 +485,12 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
         """
         return await info.context.data_loaders.container_count_loader.load(AgentId(self.id))
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.2.0",
             description="List of kernels running on this agent with pagination support.",
         )
-    )  # type: ignore[misc]
+    )
     async def kernels(
         self,
         info: Info[StrawberryGQLContext],
@@ -541,12 +547,12 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
             count=payload.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.3.0",
             description="List of sessions running on this agent with pagination support.",
         )
-    )  # type: ignore[misc]
+    )
     async def sessions(
         self,
         info: Info[StrawberryGQLContext],
@@ -607,12 +613,12 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
             count=payload.total_count,
         )
 
-    @gql_added_field(
+    @gql_added_resolver(
         BackendAIGQLMeta(
             added_version="26.3.0",
             description="Per-slot resource capacity and usage for this agent.",
         )
-    )  # type: ignore[misc]
+    )
     async def resource_slots(
         self,
         info: Info[StrawberryGQLContext],
@@ -642,8 +648,6 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
         | None
     ):
         """Fetch per-slot resource capacity and usage for this agent."""
-        from decimal import Decimal
-
         import strawberry as _strawberry
 
         from ai.backend.common.dto.manager.query import StringFilter as StringFilterDTO
@@ -668,12 +672,8 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
         if filter is not None:
             pydantic_filter = filter.to_pydantic()
             if pydantic_filter.agent_id is None:
-                pydantic_filter = AgentResourceFilterDTO(
-                    slot_name=pydantic_filter.slot_name,
-                    agent_id=StringFilterDTO(equals=agent_id),
-                    AND=pydantic_filter.AND,
-                    OR=pydantic_filter.OR,
-                    NOT=pydantic_filter.NOT,
+                pydantic_filter = pydantic_filter.model_copy(
+                    update={"agent_id": StringFilterDTO(equals=agent_id)},
                 )
         else:
             pydantic_filter = AgentResourceFilterDTO(
@@ -698,14 +698,7 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
 
         edges = []
         for item in payload.items:
-            slot_name = item.slot_name
-            node = AgentResourceSlotGQL(
-                id=_strawberry.ID(item.id),
-                field_id=item.field_id,
-                slot_name=slot_name,
-                capacity=Decimal(item.capacity),
-                used=Decimal(item.used),
-            )
+            node = AgentResourceSlotGQL.from_pydantic(item)
             cursor = encode_cursor(item.field_id)
             edges.append(AgentResourceSlotEdgeGQL(node=node, cursor=cursor))
 
@@ -722,7 +715,7 @@ class AgentV2GQL(PydanticNodeMixin[AgentNode]):
 
     @classmethod
     @override
-    async def resolve_nodes(  # type: ignore[override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
+    async def resolve_nodes(  # ty: ignore[incompatible-method-override]  # Strawberry Node uses AwaitableOrValue overloads incompatible with async def
         cls,
         *,
         info: Info[StrawberryGQLContext],

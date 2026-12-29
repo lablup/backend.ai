@@ -20,7 +20,7 @@ from sqlalchemy.types import CHAR, VARCHAR, TypeDecorator
 from ai.backend.account_manager.utils import hash_password
 from ai.backend.logging import BraceStyleAdapter
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = BraceStyleAdapter(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 # The common shared metadata instance
 convention = {
@@ -39,7 +39,7 @@ class Base(DeclarativeBase):
     metadata = mapper_registry.metadata
     # Narrowed from the stubs' ClassVar[FromClause]; declarative mapping always
     # materializes __table__ as a real Table.
-    __table__: ClassVar[sa.Table]
+    __table__: ClassVar[sa.Table]  # ty: ignore[incompatible-mutable-override]
 
 
 pgsql_connect_opts = {
@@ -96,9 +96,6 @@ class GUID[UUID_SubType: uuid.UUID](TypeDecorator[uuid.UUID]):
                 return cast(UUID_SubType, cls.uuid_subtype_func(uuid.UUID(value)))
 
 
-T_StrEnum = TypeVar("T_StrEnum", bound=enum.Enum, covariant=True)
-
-
 class StrEnumType[T_StrEnum: enum.Enum](TypeDecorator[str]):
     """
     Maps Postgres VARCHAR(64) column with a Python enum.StrEnum type.
@@ -113,7 +110,7 @@ class StrEnumType[T_StrEnum: enum.Enum](TypeDecorator[str]):
         self._enum_cls = enum_cls
 
     @override
-    def process_bind_param(  # type: ignore[override]
+    def process_bind_param(  # ty: ignore[incompatible-method-override]
         self,
         value: T_StrEnum | None,
         dialect: Dialect,
@@ -121,7 +118,7 @@ class StrEnumType[T_StrEnum: enum.Enum](TypeDecorator[str]):
         return value.value if value is not None else None
 
     @override
-    def process_result_value(  # type: ignore[override]
+    def process_result_value(  # ty: ignore[incompatible-method-override]
         self,
         value: Any | None,
         dialect: Dialect,
@@ -130,7 +127,7 @@ class StrEnumType[T_StrEnum: enum.Enum](TypeDecorator[str]):
 
     @override
     def copy(self, **kw: Any) -> Self:
-        return StrEnumType(self._enum_cls, **self._opts)  # type: ignore[return-value]
+        return StrEnumType(self._enum_cls, **self._opts)  # ty: ignore[invalid-explicit-return]
 
     @property
     @override

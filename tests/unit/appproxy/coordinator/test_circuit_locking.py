@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -45,7 +45,7 @@ class _FakeCircuitManager:
         self._order = order
 
     @asynccontextmanager
-    async def circuit_lock(self, _circuit_id: UUID) -> AsyncIterator[None]:
+    async def circuit_lock(self, _circuit_id: UUID) -> AsyncGenerator[None]:
         self._order.append("lock_enter")
         try:
             yield

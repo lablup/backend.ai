@@ -3,14 +3,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, override
 
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.types import (
-    AccessKey,
-    SlotQuantity,
+    LegacyResourceSlotState as ResourceSlotState,  # ty: ignore[deprecated]
 )
-from ai.backend.common.types import (
-    LegacyResourceSlotState as ResourceSlotState,
-)
+from ai.backend.common.types import SlotQuantity
 from ai.backend.manager.actions.types import ActionOperationType
 from ai.backend.manager.actions.v2.scope.result import BaseScopeActionResult
 from ai.backend.manager.services.resource_preset.actions.scope_base import (
@@ -22,16 +20,14 @@ from ai.backend.manager.services.resource_preset.actions.scope_base import (
 class CheckResourcePresetsAction(ResourcePresetScopeAction):
     """List the presets the named scopes offer, against the caller's own limits.
 
-    The occupancy it adds is the caller's own: the keypair, group and domain it reports
-    on are theirs.
+    The user occupancy is the caller's own; the group and domain are those of `project_id`.
+    A superadmin needs no membership in the project.
     """
 
-    access_key: AccessKey
-    resource_policy: Mapping[str, Any]
-    domain_name: str
     user_id: uuid.UUID
-    group: str
+    project_id: ProjectID
     resource_group: str | None
+    is_superadmin: bool = False
 
     @override
     @classmethod
@@ -54,7 +50,7 @@ class CheckResourcePresetsActionResult(BaseScopeActionResult):
     group_using: list[SlotQuantity]
     group_remaining: list[SlotQuantity]
     resource_group_remaining: list[SlotQuantity]
-    resource_groups: Mapping[str, Mapping[ResourceSlotState, list[SlotQuantity]]]
+    resource_groups: Mapping[str, Mapping[ResourceSlotState, list[SlotQuantity]]]  # ty: ignore[deprecated]
 
     # TODO: Should return preset row ids after changing to batching.
 

@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import override
 
-from ai.backend.common.plugin.hook import ALL_COMPLETED, PASSED, HookPluginContext
-from ai.backend.logging import BraceStyleAdapter
+from ai.backend.common.plugin.hook import ALL_COMPLETED, PASSED
+from ai.backend.common.plugin.hook_context import HookPluginContext
+from ai.backend.logging.structured import StructuredLogger
 
 from .base import PluginDependency, PluginsInput
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = StructuredLogger(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 class HookPluginDependency(PluginDependency[HookPluginContext]):
@@ -27,7 +28,7 @@ class HookPluginDependency(PluginDependency[HookPluginContext]):
 
     @asynccontextmanager
     @override
-    async def provide(self, setup_input: PluginsInput) -> AsyncIterator[HookPluginContext]:
+    async def provide(self, setup_input: PluginsInput) -> AsyncGenerator[HookPluginContext]:
         """Initialize and provide a HookPluginContext.
 
         Args:
@@ -40,8 +41,9 @@ class HookPluginDependency(PluginDependency[HookPluginContext]):
             RuntimeError: If ACTIVATE_MANAGER hook dispatch does not pass
         """
         ctx = HookPluginContext(setup_input.etcd, setup_input.local_config)
+        plugin_context = await setup_input.etcd.get_prefix("config/plugins")
         await ctx.init(
-            context=setup_input.init_context,
+            context=plugin_context,
             allowlist=setup_input.allowed_plugins,
             blocklist=setup_input.disabled_plugins,
         )
@@ -52,7 +54,7 @@ class HookPluginDependency(PluginDependency[HookPluginContext]):
         )
         if hook_result.status != PASSED:
             raise RuntimeError("Could not activate the manager instance.")
-        log.info("HookPluginContext initialized with plugins: {}", list(ctx.plugins.keys()))
+        log.info("hook plugins initialized", plugin_names=", ".join(ctx.plugins.keys()))
         try:
             yield ctx
         finally:

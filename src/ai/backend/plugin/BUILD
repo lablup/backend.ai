@@ -12,6 +12,7 @@ visibility_private_component(
     ],
     allowed_dependencies=[
         "//src/ai/backend/cli/**",
+        "//src/ai/backend/common/**",
         "//src/ai/backend/logging/**",
     ],
 )
@@ -20,6 +21,7 @@ python_distribution(
     name="dist",
     dependencies=[
         ":src",
+        "!!stubs/aiomonitor:stubs",
         "!!stubs/trafaret:stubs",
     ],
     provides=python_artifact(
@@ -54,6 +56,7 @@ pex_binary(
     dependencies=[
         ":src",
         ":buildscript",
+        "!!stubs/aiomonitor:stubs",
         "!!stubs/trafaret:stubs",
     ],
 )
@@ -64,6 +67,7 @@ pex_binary(
     dependencies=[
         ":src",
         ":buildscript",
+        "!!stubs/aiomonitor:stubs",
         "!!stubs/trafaret:stubs",
     ],
 )

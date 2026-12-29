@@ -15,7 +15,7 @@ from sqlalchemy.sql import text
 
 from ai.backend.common.types import BinarySize, ResourceSlot
 from ai.backend.manager.models.base import ResourceSlotColumn
-from ai.backend.manager.models.resource_policy import keypair_resource_policies
+from ai.backend.manager.models.resource_policy.row import keypair_resource_policies
 
 # revision identifiers, used by Alembic.
 revision = "8e660aa31fe3"
@@ -88,7 +88,8 @@ def upgrade() -> None:
             ))
     for name, slots in updates:
         update_query = (
-            sa.update(keypair_resource_policies)
+            sa
+            .update(keypair_resource_policies)
             .values(total_resource_slots=slots)
             .where(keypair_resource_policies.c.name == name)
         )

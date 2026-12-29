@@ -11,7 +11,7 @@ from pydantic import Field
 from ai.backend.common.api_handlers import BaseRequestModel
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.dto.manager.defs import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
-from ai.backend.common.dto.manager.query import StringFilter
+from ai.backend.common.dto.manager.query import StringFilter, UUIDFilter
 from ai.backend.common.dto.manager.v2.agent.types import (
     AgentOrderField,
     AgentStatusFilter,
@@ -55,6 +55,10 @@ class AgentFilter(BaseRequestModel):
     id: StringFilter | None = Field(
         default=None,
         description="Filter by agent ID. Supports string match operations.",
+    )
+    entity_id: UUIDFilter | None = Field(
+        default=None,
+        description="Added in 26.10.0. Filter by agent entity ID.",
     )
     status: AgentStatusFilter | None = Field(
         default=None,
@@ -133,8 +137,11 @@ class UpdateAgentResourceGroupBody(BaseRequestModel):
         default=False,
         description=(
             "When false, the change is rejected with a conflict error if the agent "
-            "still has active sessions. When true, the group is changed anyway and "
-            "the conflicting sessions are cleaned up per the policy."
+            "still has active sessions or unterminated sessions or deployments of "
+            "other resource groups designate it. When true, the group is changed "
+            "anyway, the active sessions are cleaned up per the policy, and those "
+            "designations are removed. Nothing changes when the agent is already in "
+            "the resource group."
         ),
     )
 

@@ -19,7 +19,8 @@ from ai.backend.manager.models.base import (
     IDColumn,
     convention,
 )
-from ai.backend.manager.models.user import PasswordColumn, UserRole
+from ai.backend.manager.models.hasher.types import PasswordColumn
+from ai.backend.manager.models.user.row import UserRole
 
 # from ai.backend.manager.models import keypairs, users, UserRole
 
@@ -125,7 +126,8 @@ def upgrade() -> None:
             role = UserRole.ADMIN if is_admin else UserRole.USER
             temp_password = keypair["secret_key"][:8]
             insert_stmt = (
-                sa.insert(users)
+                sa
+                .insert(users)
                 .returning(users.c.uuid)
                 .values(
                     username=email,

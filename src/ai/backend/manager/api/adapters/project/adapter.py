@@ -6,19 +6,26 @@ from collections.abc import Sequence
 from typing import assert_never
 from uuid import UUID
 
+from ai.backend.common.data.entity.container_registry import ContainerRegistryID
 from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.project import ProjectID
+from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.role import RoleID
+from ai.backend.common.data.entity.types import EntityIdentifier
 from ai.backend.common.data.entity.user import UserID
+from ai.backend.common.dto.manager.v2.common import PartialBulkFailure, PartialBulkPayload
 from ai.backend.common.dto.manager.v2.group.request import (
     AdminSearchProjectsInput,
     AssignUsersToProjectInput,
+    CreateProjectContainerRegistryRelationsInput,
     CreateProjectInput,
-    DeleteProjectInput,
+    PartialBulkDeleteProjectsInput,
+    PartialBulkRestoreProjectsInput,
+    PartialBulkUpdateProjectsInput,
     ProjectFilter,
     ProjectOrder,
+    PurgeProjectContainerRegistryRelationsInput,
     PurgeProjectInput,
-    RestoreProjectInput,
     ScopedSearchProjectsInput,
     UnassignUsersFromProjectInput,
     UpdateProjectInput,
@@ -26,13 +33,16 @@ from ai.backend.common.dto.manager.v2.group.request import (
 from ai.backend.common.dto.manager.v2.group.response import (
     AdminSearchGroupsPayload,
     AssignUsersToProjectPayload,
+    CreateProjectContainerRegistryRelationsPayload,
     DeleteProjectPayload,
     ProjectBasicInfo,
+    ProjectContainerRegistryRelation,
     ProjectLifecycleInfo,
     ProjectNode,
     ProjectOrganizationInfo,
     ProjectPayload,
     ProjectStorageInfo,
+    PurgeProjectContainerRegistryRelationsPayload,
     PurgeProjectPayload,
     RestoreProjectPayload,
     UnassignUserError,
@@ -50,15 +60,24 @@ from ai.backend.common.dto.manager.v2.group.types import (
 )
 from ai.backend.common.dto.manager.v2.user.response import UserNode
 from ai.backend.common.exception import UnreachableError
+from ai.backend.common.tristate.unset import Unset
 from ai.backend.common.types import AccessKey
+from ai.backend.manager.actions.v2.bulk.result import PartialBulkEntityResult, PartialBulkResult
 from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.api.adapters.user.adapter import UserAdapter
+from ai.backend.manager.data.container_registry.types import ProjectAllowedRegistryData
 from ai.backend.manager.data.project.types import ProjectData
 from ai.backend.manager.data.project.types import ProjectType as DataProjectType
 from ai.backend.manager.data.user.types import UserData, UserStatus
 from ai.backend.manager.models.clauses import QueryCondition, QueryOrder
-from ai.backend.manager.models.condition_utils import combine_conditions_or, negate_conditions
+from ai.backend.manager.models.condition_utils import (
+    combine_conditions_and,
+    combine_conditions_or,
+    negate_conditions,
+)
+from ai.backend.manager.models.container_registry.creators import ContainerRegistryProjectCreator
+from ai.backend.manager.models.container_registry.purgers import ContainerRegistryProjectPurger
 from ai.backend.manager.models.domain.searchable_fields import DomainSearchableFields
 from ai.backend.manager.models.project.creators import ProjectCreator
 from ai.backend.manager.models.project.deprecated_search import (
@@ -67,8 +86,10 @@ from ai.backend.manager.models.project.deprecated_search import (
 )
 from ai.backend.manager.models.project.row import ProjectRow
 from ai.backend.manager.models.project.scopes import (
+    ContainerRegistryProjectTarget,
     DomainProjectTarget,
     ProjectTarget,
+    ResourceGroupProjectTarget,
     UserProjectTarget,
 )
 from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
@@ -83,8 +104,20 @@ from ai.backend.manager.models.user.searchable_fields import UserSearchableField
 from ai.backend.manager.services.domain.actions.lookup import LookupDomainAction
 from ai.backend.manager.services.domain.processors import DomainProcessors
 from ai.backend.manager.services.project.actions.bulk_get import BulkGetProjectsAction
+from ai.backend.manager.services.project.actions.bulk_get_registries import (
+    BulkGetProjectRegistriesAction,
+)
 from ai.backend.manager.services.project.actions.create_project import CreateProjectAction
 from ai.backend.manager.services.project.actions.delete_project import DeleteProjectAction
+from ai.backend.manager.services.project.actions.partial_bulk_delete_projects import (
+    PartialBulkDeleteProjectsAction,
+)
+from ai.backend.manager.services.project.actions.partial_bulk_restore_projects import (
+    PartialBulkRestoreProjectsAction,
+)
+from ai.backend.manager.services.project.actions.partial_bulk_update_projects import (
+    PartialBulkUpdateProjectsAction,
+)
 from ai.backend.manager.services.project.actions.purge_project import PurgeProjectAction
 from ai.backend.manager.services.project.actions.restore_project import RestoreProjectAction
 from ai.backend.manager.services.project.actions.scoped_search import (
@@ -96,6 +129,9 @@ from ai.backend.manager.services.project.actions.search_projects import (
 )
 from ai.backend.manager.services.project.actions.update_project import UpdateProjectAction
 from ai.backend.manager.services.project.processors import ProjectProcessors
+from ai.backend.manager.services.rbac.actions.relation.base import RelationPair
+from ai.backend.manager.services.rbac.actions.relation.create import CreateRelationAction
+from ai.backend.manager.services.rbac.actions.relation.purge import PurgeRelationAction
 from ai.backend.manager.services.rbac.actions.roster.join_project import (
     JoinProjectAction,
 )
@@ -134,10 +170,29 @@ class ProjectAdapter(BaseAdapter):
         self._user = user
 
     async def _resolve_domain_id(self, domain_name: str) -> DomainID:
-        result = await self._domain.lookup.run(LookupDomainAction(name=DomainName(domain_name)))
+        result = await self._domain.lookup_name.run(
+            LookupDomainAction(name=DomainName(domain_name))
+        )
         return result.entity_id()
 
     # ------------------------------------------------------------------ batch load (DataLoader)
+
+    async def batch_load_registries(
+        self, project_ids: Sequence[ProjectID]
+    ) -> Sequence[list[ProjectAllowedRegistryData] | Exception | None]:
+        """The registries each project is allowed on, checked per project."""
+        if not project_ids:
+            return []
+        result = await self._project.bulk_get_registries.run(
+            BulkGetProjectRegistriesAction(project_ids=list(project_ids))
+        )
+        registries: list[list[ProjectAllowedRegistryData] | Exception | None] = []
+        for item in result.items:
+            if item.error is not None:
+                registries.append(self.batch_load_failure(item.error))
+                continue
+            registries.append(item.value)
+        return registries
 
     async def batch_load_by_ids(
         self, group_ids: Sequence[ProjectID]
@@ -212,36 +267,129 @@ class ProjectAdapter(BaseAdapter):
         )
         return ProjectPayload(project=self._group_data_to_node(result.data))
 
-    async def admin_update(self, project_id: UUID, input: UpdateProjectInput) -> ProjectPayload:
-        """Update an existing project (superadmin only)."""
-        updater = ProjectUpdater(
-            project_id=ProjectID(project_id),
+    async def update(self, project_id: ProjectID, input: UpdateProjectInput) -> ProjectPayload:
+        """Update an existing project."""
+        result = await self._project.update_project.run(
+            UpdateProjectAction(updater=self._to_updater(project_id, input))
+        )
+        if result.data is None:
+            raise UnreachableError("modify_group must return data")
+        data = await self._apply_deprecated_is_active(result.data, input.is_active)
+        return ProjectPayload(project=self._group_data_to_node(data))
+
+    async def delete(self, project_id: ProjectID) -> DeleteProjectPayload:
+        """Soft-delete a project."""
+        result = await self._project.delete_project.run(
+            DeleteProjectAction(updater=ProjectSoftDeleteUpdater(project_id=project_id))
+        )
+        return DeleteProjectPayload(deleted=True, project=self._group_data_to_node(result.data))
+
+    async def restore(self, project_id: ProjectID) -> RestoreProjectPayload:
+        """Restore a soft-deleted project."""
+        result = await self._project.restore_project.run(
+            RestoreProjectAction(updater=ProjectRestoreUpdater(project_id=project_id))
+        )
+        return RestoreProjectPayload(restored=True, project=self._group_data_to_node(result.data))
+
+    async def partial_bulk_update(
+        self, input: PartialBulkUpdateProjectsInput
+    ) -> PartialBulkPayload[ProjectNode]:
+        """Update several projects, answering for each one."""
+        result = await self._project.partial_bulk_update.run(
+            PartialBulkUpdateProjectsAction(
+                updaters=[self._to_updater(ProjectID(item.id), item.input) for item in input.items]
+            )
+        )
+        requested = {ProjectID(item.id): item.input.is_active for item in input.items}
+        to_delete: list[ProjectID] = []
+        to_restore: list[ProjectID] = []
+        for item in result.items:
+            if item.value is None:
+                continue
+            project_id = item.value.entity_id()
+            match requested.get(project_id):
+                case False if item.value.is_active is not False:
+                    to_delete.append(project_id)
+                case True if item.value.is_active is not True:
+                    to_restore.append(project_id)
+        transitioned: dict[EntityIdentifier, PartialBulkEntityResult[ProjectData]] = {}
+        if to_delete:
+            deleted = await self._project.partial_bulk_delete.run(
+                PartialBulkDeleteProjectsAction(ids=to_delete)
+            )
+            transitioned.update({item.entity_id: item for item in deleted.items})
+        if to_restore:
+            restored = await self._project.partial_bulk_restore.run(
+                PartialBulkRestoreProjectsAction(ids=to_restore)
+            )
+            transitioned.update({item.entity_id: item for item in restored.items})
+        return self._to_partial_bulk_payload(
+            PartialBulkResult(
+                items=[transitioned.get(item.entity_id, item) for item in result.items]
+            )
+        )
+
+    async def partial_bulk_delete(
+        self, input: PartialBulkDeleteProjectsInput
+    ) -> PartialBulkPayload[ProjectNode]:
+        """Soft-delete several projects, answering for each one."""
+        result = await self._project.partial_bulk_delete.run(
+            PartialBulkDeleteProjectsAction(ids=[ProjectID(project_id) for project_id in input.ids])
+        )
+        return self._to_partial_bulk_payload(result)
+
+    async def partial_bulk_restore(
+        self, input: PartialBulkRestoreProjectsInput
+    ) -> PartialBulkPayload[ProjectNode]:
+        """Restore several soft-deleted projects, answering for each one."""
+        result = await self._project.partial_bulk_restore.run(
+            PartialBulkRestoreProjectsAction(
+                ids=[ProjectID(project_id) for project_id in input.ids]
+            )
+        )
+        return self._to_partial_bulk_payload(result)
+
+    async def _apply_deprecated_is_active(
+        self, data: ProjectData, is_active: bool | Unset | None
+    ) -> ProjectData:
+        """Soft-delete (``False``) or restore (``True``) the project; nothing when it is
+        already there."""
+        if not isinstance(is_active, bool) or data.is_active is is_active:
+            return data
+        if is_active:
+            restored = await self._project.restore_project.run(
+                RestoreProjectAction(updater=ProjectRestoreUpdater(project_id=data.entity_id()))
+            )
+            return restored.data
+        deleted = await self._project.delete_project.run(
+            DeleteProjectAction(updater=ProjectSoftDeleteUpdater(project_id=data.entity_id()))
+        )
+        return deleted.data
+
+    def _to_updater(self, project_id: ProjectID, input: UpdateProjectInput) -> ProjectUpdater:
+        return ProjectUpdater(
+            project_id=project_id,
             name=OptionalState.from_unset(input.name),
             description=TriState.from_unset(input.description),
-            is_active=OptionalState.from_unset(input.is_active),
             integration_name=TriState.from_unset(input.integration_name),
             resource_policy=OptionalState.from_unset(input.resource_policy),
         )
-        result = await self._project.update_project.run(UpdateProjectAction(updater=updater))
-        if result.data is None:
-            raise UnreachableError("modify_group must return data")
-        return ProjectPayload(project=self._group_data_to_node(result.data))
 
-    async def admin_delete(self, input: DeleteProjectInput) -> DeleteProjectPayload:
-        """Soft-delete a project (superadmin only)."""
-        project_id = ProjectID(input.group_id)
-        await self._project.delete_project.run(
-            DeleteProjectAction(updater=ProjectSoftDeleteUpdater(project_id=project_id))
+    def _to_partial_bulk_payload(
+        self, result: PartialBulkResult[ProjectData]
+    ) -> PartialBulkPayload[ProjectNode]:
+        return PartialBulkPayload[ProjectNode](
+            successes=[
+                self._group_data_to_node(item.value)
+                for item in result.items
+                if item.value is not None
+            ],
+            failed=[
+                PartialBulkFailure(id=item.entity_id, message=str(item.error))
+                for item in result.items
+                if item.error is not None
+            ],
         )
-        return DeleteProjectPayload(deleted=True)
-
-    async def admin_restore(self, input: RestoreProjectInput) -> RestoreProjectPayload:
-        """Restore a soft-deleted project (superadmin only)."""
-        project_id = ProjectID(input.group_id)
-        await self._project.restore_project.run(
-            RestoreProjectAction(updater=ProjectRestoreUpdater(project_id=project_id))
-        )
-        return RestoreProjectPayload(restored=True)
 
     async def admin_purge(self, input: PurgeProjectInput) -> PurgeProjectPayload:
         """Permanently purge a project (superadmin only)."""
@@ -312,6 +460,14 @@ class ProjectAdapter(BaseAdapter):
             DomainProjectTarget(domain_id=DomainID(entry.value)) for entry in scope.domain or ()
         ]
         targets.extend(UserProjectTarget(user_id=UserID(entry.value)) for entry in scope.user or ())
+        targets.extend(
+            ResourceGroupProjectTarget(resource_group_id=ResourceGroupID(entry.value))
+            for entry in scope.resource_group or ()
+        )
+        targets.extend(
+            ContainerRegistryProjectTarget(container_registry_id=ContainerRegistryID(entry.value))
+            for entry in scope.container_registry or ()
+        )
         return targets
 
     async def scoped_search(
@@ -345,6 +501,60 @@ class ProjectAdapter(BaseAdapter):
             total_count=result.total_count,
             has_next_page=result.has_next_page,
             has_previous_page=result.has_previous_page,
+        )
+
+    async def create_container_registry_relations(
+        self, input: CreateProjectContainerRegistryRelationsInput
+    ) -> CreateProjectContainerRegistryRelationsPayload:
+        """Create a relation for each named pair. The permission is asked of every project
+        and every registry; a relation that already exists is left as it stands."""
+        result = await self._rbac.create_relation.run(
+            CreateRelationAction(
+                pairs=[
+                    RelationPair(
+                        scope=ProjectID(item.project_id),
+                        target=ContainerRegistryID(item.container_registry_id),
+                    )
+                    for item in input.items
+                ],
+                creator=ContainerRegistryProjectCreator(),
+            )
+        )
+        return CreateProjectContainerRegistryRelationsPayload(
+            items=[
+                ProjectContainerRegistryRelation(
+                    project_id=relation.pair.scope, container_registry_id=relation.pair.target
+                )
+                for relation in result.results
+                if relation.linked
+            ]
+        )
+
+    async def purge_container_registry_relations(
+        self, input: PurgeProjectContainerRegistryRelationsInput
+    ) -> PurgeProjectContainerRegistryRelationsPayload:
+        """Purge the relation of each named pair. The permission is asked of every project
+        and every registry; a relation that does not exist is skipped."""
+        result = await self._rbac.purge_relation.run(
+            PurgeRelationAction(
+                pairs=[
+                    RelationPair(
+                        scope=ProjectID(item.project_id),
+                        target=ContainerRegistryID(item.container_registry_id),
+                    )
+                    for item in input.items
+                ],
+                purger=ContainerRegistryProjectPurger(),
+            )
+        )
+        return PurgeProjectContainerRegistryRelationsPayload(
+            items=[
+                ProjectContainerRegistryRelation(
+                    project_id=relation.pair.scope, container_registry_id=relation.pair.target
+                )
+                for relation in result.results
+                if relation.unlinked
+            ]
         )
 
     async def search_by_user(
@@ -414,6 +624,7 @@ class ProjectAdapter(BaseAdapter):
         fields = ProjectSearchableFields.own
         conditions = [
             *self.apply_uuid_filter(filter.id, fields.id.filter),
+            *self.apply_uuid_filter(filter.entity_id, fields.id.filter),
             *self.apply_string_filter(filter.name, fields.name.filter),
             *self.apply_string_filter(filter.domain_name, fields.domain_name.filter),
             *self.apply_string_filter(filter.description, fields.description.filter),
@@ -433,16 +644,17 @@ class ProjectAdapter(BaseAdapter):
         if filter.OR:
             or_sub_conditions: list[QueryCondition] = []
             for sub_filter in filter.OR:
-                or_sub_conditions.extend(self._convert_group_filter(sub_filter))
+                sub_conditions = self._convert_group_filter(sub_filter)
+                if sub_conditions:
+                    or_sub_conditions.append(combine_conditions_and(sub_conditions))
             if or_sub_conditions:
                 conditions.append(combine_conditions_or(or_sub_conditions))
 
         if filter.NOT:
-            not_sub_conditions: list[QueryCondition] = []
             for sub_filter in filter.NOT:
-                not_sub_conditions.extend(self._convert_group_filter(sub_filter))
-            if not_sub_conditions:
-                conditions.append(negate_conditions(not_sub_conditions))
+                sub_conditions = self._convert_group_filter(sub_filter)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
 
         return conditions
 

@@ -28,7 +28,7 @@ from ai.backend.manager.models.user.row import UserRole, UserRow
 from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
 
 if TYPE_CHECKING:
-    from ai.backend.manager.models.hasher.types import PasswordInfo
+    from ai.backend.common.auth.password import PasswordInfo
 
 
 @dataclass
@@ -111,7 +111,8 @@ class UserCreator(RoleManagedEntityCreator[UserRow, UserData]):
             status_info=self.status_info,
             domain_id=self.domain_id,
             # Deprecated column kept in step with the id, computed inside the INSERT.
-            domain_name=sa.select(DomainRow.name)
+            domain_name=sa
+            .select(DomainRow.name)
             .where(DomainRow.id == self.domain_id)
             .scalar_subquery(),
             role=self.role,

@@ -39,7 +39,7 @@ class KeypairResourcePolicyNode(BaseResponseModel):
     """Node model representing a keypair resource policy entity."""
 
     id: str = Field(description="Policy name (primary key).")
-    entity_id: UUID = Field(description=f"UUID of the policy. Added in {NEXT_RELEASE_VERSION}.")
+    entity_id: UUID = Field(description="UUID of the policy. Added in 26.9.0.")
     name: str = Field(description="Unique name of the keypair resource policy.")
     created_at: datetime | None = Field(
         default=None,
@@ -103,13 +103,16 @@ class DeleteKeypairResourcePolicyPayload(BaseResponseModel):
     """Payload for keypair resource policy deletion mutation result."""
 
     name: str = Field(description="Name of the deleted keypair resource policy.")
+    entity_id: UUID = Field(
+        description="UUID of the deleted keypair resource policy. Added in 26.10.0.",
+    )
 
 
 class UserResourcePolicyNode(BaseResponseModel):
     """Node model representing a user resource policy entity."""
 
     id: str = Field(description="Policy name (primary key).")
-    entity_id: UUID = Field(description=f"UUID of the policy. Added in {NEXT_RELEASE_VERSION}.")
+    entity_id: UUID = Field(description="UUID of the policy. Added in 26.9.0.")
     name: str = Field(description="Unique name of the user resource policy.")
     created_at: datetime | None = Field(
         default=None,
@@ -157,13 +160,16 @@ class DeleteUserResourcePolicyPayload(BaseResponseModel):
     """Payload for user resource policy deletion mutation result."""
 
     name: str = Field(description="Name of the deleted user resource policy.")
+    entity_id: UUID = Field(
+        description="UUID of the deleted user resource policy. Added in 26.10.0.",
+    )
 
 
 class ProjectResourcePolicyNode(BaseResponseModel):
     """Node model representing a project resource policy entity."""
 
     id: str = Field(description="Policy name (primary key).")
-    entity_id: UUID = Field(description=f"UUID of the policy. Added in {NEXT_RELEASE_VERSION}.")
+    entity_id: UUID = Field(description="UUID of the policy. Added in 26.9.0.")
     name: str = Field(description="Unique name of the project resource policy.")
     created_at: datetime | None = Field(
         default=None,
@@ -200,6 +206,9 @@ class DeleteProjectResourcePolicyPayload(BaseResponseModel):
     """Payload for project resource policy deletion mutation result."""
 
     name: str = Field(description="Name of the deleted project resource policy.")
+    entity_id: UUID = Field(
+        description="UUID of the deleted project resource policy. Added in 26.10.0.",
+    )
 
 
 class SearchKeypairResourcePoliciesPayload(BaseResponseModel):
@@ -207,6 +216,14 @@ class SearchKeypairResourcePoliciesPayload(BaseResponseModel):
 
     items: list[KeypairResourcePolicyNode] = Field(description="List of keypair resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchUserResourcePoliciesPayload(BaseResponseModel):
@@ -214,6 +231,14 @@ class SearchUserResourcePoliciesPayload(BaseResponseModel):
 
     items: list[UserResourcePolicyNode] = Field(description="List of user resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchProjectResourcePoliciesPayload(BaseResponseModel):
@@ -221,3 +246,11 @@ class SearchProjectResourcePoliciesPayload(BaseResponseModel):
 
     items: list[ProjectResourcePolicyNode] = Field(description="List of project resource policies.")
     total_count: int = Field(description="Total number of matching policies.")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )

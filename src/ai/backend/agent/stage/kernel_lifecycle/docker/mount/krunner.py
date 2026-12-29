@@ -4,11 +4,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
-from typing import Final, override
+from typing import override
 
 from cachetools import LRUCache, cached
 
-from ai.backend.agent.kernel import match_distro_data
+from ai.backend.agent.defs import (
+    FALLBACK_KERNEL_PYTHON_VERSION,
+    GLIBC_STUB_CONTAINER_DIR,
+    GLIBC_STUB_LIBRARIES,
+)
+from ai.backend.agent.kernel import match_distro_data, read_krunner_python_version
 from ai.backend.agent.resources import ComputerContext, KernelResourceSpec, Mount
 from ai.backend.agent.utils import get_arch_name
 from ai.backend.common.stage.types import (
@@ -29,9 +34,6 @@ ARTIFACT_PATH = Path(str(files("ai.backend.agent").joinpath("../runner")))
 class LibcStyle(enum.StrEnum):
     GLIBC = "glibc"
     MUSL = "musl"
-
-
-FALLBACK_KERNEL_PYTHON_VERSION: Final[str] = "3.6"  # Need to update?
 
 
 @dataclass
@@ -83,6 +85,7 @@ class KernelRunnerMountProvisioner(Provisioner[KernelRunnerMountSpec, KernelRunn
             *self._prepare_krunner_volume_mounts(info),
             *self._prepare_python_lib_mounts(info),
             *self._prepare_musl_mounts(info),
+            *self._prepare_glibc_stub_mounts(info),
             *self._prepare_jail_mounts(info, spec.sandbox_type),
         ]
 
@@ -132,6 +135,17 @@ class KernelRunnerMountProvisioner(Provisioner[KernelRunnerMountSpec, KernelRunn
                 Path("/home/work/.terminfo"),
                 MountPermission.READ_ONLY,
             )
+        ]
+
+    def _prepare_glibc_stub_mounts(self, runner_info: KernelRunnerInfo) -> list[Mount]:
+        if runner_info.libc_style != LibcStyle.GLIBC:
+            return []
+        return [
+            self._parse_mount(
+                f"runner/glibc-stub.{library}.{runner_info.architecture}.so",
+                f"{GLIBC_STUB_CONTAINER_DIR}/{library}",
+            )
+            for library in GLIBC_STUB_LIBRARIES
         ]
 
     def _prepare_static_binary_mounts(self, runner_info: KernelRunnerInfo) -> list[Mount]:
@@ -252,23 +266,9 @@ class KernelRunnerMountProvisioner(Provisioner[KernelRunnerMountSpec, KernelRunn
         matched_libc_style = LibcStyle.GLIBC
         if distro.startswith("alpine"):
             matched_libc_style = LibcStyle.MUSL
-        krunner_pyver = FALLBACK_KERNEL_PYTHON_VERSION
-        if m := re.search(r"^([a-z-]+)(\d+(\.\d+)*)?$", matched_distro):
-            matched_distro_pkgname = m.group(1).replace("-", "_")
-            try:
-                krunner_pyver = (
-                    Path(
-                        str(
-                            files(f"ai.backend.krunner.{matched_distro_pkgname}").joinpath(
-                                f"krunner-python.{matched_distro}.txt"
-                            )
-                        )
-                    )
-                    .read_text()
-                    .strip()
-                )
-            except FileNotFoundError:
-                pass
+        krunner_pyver = (
+            read_krunner_python_version(matched_distro) or FALLBACK_KERNEL_PYTHON_VERSION
+        )
         arch = get_arch_name()
         return KernelRunnerInfo(
             distro=matched_distro,

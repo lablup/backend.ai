@@ -13,35 +13,35 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.project import ProjectEntityType
 from ai.backend.common.data.entity.role import RoleEntityType, RoleID
-from ai.backend.common.data.entity.role_preset import RolePresetID
+from ai.backend.common.data.entity.role_preset import RolePresetEntityType, RolePresetID
 from ai.backend.common.data.filter_specs import (
     StringMatchSpec,
     UUIDEqualMatchSpec,
 )
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.types import ResourceSlot
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.permission.role import RoleData
 from ai.backend.manager.data.role_preset.types import RolePresetData
-from ai.backend.manager.models.agent import AgentRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.clauses import QueryCondition
 
 # ORM cluster registration: configure_mappers() (triggered when this isolated
 # test registers a domain-cluster row) resolves string relationships against the
 # registry. These rows are reachable via relationships but are not otherwise
 # imported/registered by this test; _ORM_CLUSTER keeps them live.
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.rbac_models import UserRoleRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.entity_label.row import EntityLabelRow
+from ai.backend.manager.models.entity_label.searchable_fields import EntityLabelSearchableFields
+from ai.backend.manager.models.image.row import ImageRow
 from ai.backend.manager.models.rbac_models.permission.permission import PermissionRow
-from ai.backend.manager.models.rbac_models.role import RoleRow
 from ai.backend.manager.models.rbac_models.role.deprecated_search import (
     DeprecatedRoleConditions,
 )
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
 from ai.backend.manager.models.rbac_models.role.searchable_fields import (
     RoleSearchableFields,
 )
@@ -51,17 +51,18 @@ from ai.backend.manager.models.rbac_models.role_preset.searchable_fields import 
     RolePresetSearchableFields,
 )
 from ai.backend.manager.models.rbac_models.role_preset.searchers import RolePresetSearcher
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
 from ai.backend.manager.models.rbac_models.user_role.searchable_fields import (
     RoleAssignmentSearchableFields,
 )
-from ai.backend.manager.models.resource_group import ResourceGroupForDomainRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.resource_group.row import ResourceGroupForDomainRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     UserResourcePolicyRow,
 )
 from ai.backend.manager.models.specs.pagination import CursorForwardPagination, OffsetPagination
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
@@ -90,7 +91,7 @@ class TestSearchRoles:
     async def db_with_rbac_tables(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -100,7 +101,6 @@ class TestSearchRoles:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 PermissionRow,
                 VirtualEntityRow,
                 EntityMembershipRow,
@@ -365,7 +365,8 @@ class TestSearchRoles:
                 EntityMembershipRow(virtual_entity_id=scope_node.id, member_entity_id=role_node.id)
             )
             await db_sess.execute(
-                sa.update(RoleRow)
+                sa
+                .update(RoleRow)
                 .where(RoleRow.id == created_roles[0].role_id)
                 .values(scope_type=ProjectEntityType(), scope_id=project_id)
             )
@@ -409,7 +410,7 @@ class TestSearchRolesUsingRolePreset:
     async def db_with_rbac_tables(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -511,6 +512,113 @@ class TestSearchRolesUsingRolePreset:
         assert result.total_count == 1
 
 
+def _labelled_env_prod() -> list[QueryCondition]:
+    exact = StringMatchSpec(value="env", case_insensitive=False, negated=False)
+    prod = StringMatchSpec(value="prod", case_insensitive=False, negated=False)
+    return [
+        EntityLabelSearchableFields.own.key.filter.equals(exact),
+        EntityLabelSearchableFields.own.value.filter.equals(prod),
+    ]
+
+
+@dataclass
+class LabelledRolesAndPresets:
+    labelled_role: uuid.UUID
+    labelled_preset: RolePresetID
+
+
+class TestSearchRolesAndPresetsByLabel:
+    """A label condition keeps only the roles and presets carrying that label."""
+
+    @pytest.fixture
+    async def db_with_rbac_tables(
+        self,
+        database_connection: ExtendedAsyncSAEngine,
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
+        async with with_tables(
+            database_connection,
+            [
+                RolePresetRow,
+                RoleRow,
+                VirtualEntityRow,
+                EntityLabelRow,
+            ],
+        ):
+            yield database_connection
+
+    @pytest.fixture
+    async def labelled(
+        self,
+        db_with_rbac_tables: ExtendedAsyncSAEngine,
+    ) -> LabelledRolesAndPresets:
+        """Two roles and two presets; one of each carries ``env=prod``, the other ``env=dev``."""
+        scope_id = uuid.uuid4()
+        async with db_with_rbac_tables.begin_session() as db_sess:
+            db_sess.add(VirtualEntityRow(entity_type=ProjectEntityType(), entity_id=scope_id))
+            presets = [
+                RolePresetRow(name=name, scope_type=ProjectEntityType())
+                for name in ("preset-prod", "preset-dev")
+            ]
+            roles = [
+                RoleRow(
+                    name=name, description=name, scope_type=ProjectEntityType(), scope_id=scope_id
+                )
+                for name in ("role-prod", "role-dev")
+            ]
+            db_sess.add_all([*presets, *roles])
+            await db_sess.flush()
+            for entity_type, rows in (
+                (RolePresetEntityType(), presets),
+                (RoleEntityType(), roles),
+            ):
+                db_sess.add_all([
+                    EntityLabelRow(
+                        entity_type=entity_type, entity_id=rows[0].id, key="env", value="prod"
+                    ),
+                    EntityLabelRow(
+                        entity_type=entity_type, entity_id=rows[1].id, key="env", value="dev"
+                    ),
+                ])
+            await db_sess.flush()
+            return LabelledRolesAndPresets(labelled_role=roles[0].id, labelled_preset=presets[0].id)
+
+    async def test_a_role_search_keeps_only_the_role_carrying_the_label(
+        self,
+        db_with_rbac_tables: ExtendedAsyncSAEngine,
+        labelled: LabelledRolesAndPresets,
+    ) -> None:
+        searcher = RoleSearcher(
+            conditions=[RoleSearchableFields.nested.labels.correlation.some(_labelled_env_prod())],
+            orders=[],
+            pagination=OffsetPagination(limit=10, offset=0),
+        )
+
+        result = await OpsRepository[RoleData](V2DBOpsProvider(db_with_rbac_tables)).global_search(
+            GlobalSearcher(used_by=(), searcher=searcher)
+        )
+
+        assert [item.id for item in result.items] == [labelled.labelled_role]
+
+    async def test_a_preset_search_keeps_only_the_preset_carrying_the_label(
+        self,
+        db_with_rbac_tables: ExtendedAsyncSAEngine,
+        labelled: LabelledRolesAndPresets,
+    ) -> None:
+        searcher = RolePresetSearcher(
+            conditions=[
+                RolePresetSearchableFields.nested.labels.correlation.some(_labelled_env_prod())
+            ],
+            orders=[],
+            pagination=OffsetPagination(limit=10, offset=0),
+        )
+
+        result = await OpsRepository[RolePresetData](
+            V2DBOpsProvider(db_with_rbac_tables)
+        ).global_search(GlobalSearcher(used_by=(), searcher=searcher))
+
+        assert [item.id for item in result.items] == [labelled.labelled_preset]
+
+
 class TestSearchRolesTotalCountNotInflated:
     """Regression tests for BA-5749: total_count counts roles, not the rows they own."""
 
@@ -518,7 +626,7 @@ class TestSearchRolesTotalCountNotInflated:
     async def db_with_rbac_tables(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(
             database_connection,
             [
@@ -528,7 +636,6 @@ class TestSearchRolesTotalCountNotInflated:
                 RoleRow,
                 UserRoleRow,
                 UserRow,
-                KeyPairRow,
                 PermissionRow,
             ],
         ):

@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import override
 
 import jinja2
+import jinja2.sandbox
 
-from ai.backend.manager.data.notification import NotificationChannelData
+from ai.backend.manager.data.notification.types import NotificationChannelData
 from ai.backend.manager.notification.channels.base import AbstractNotificationChannel
 from ai.backend.manager.notification.notification_center import NotificationCenter
 from ai.backend.manager.notification.types import NotificationMessage, SendResult
@@ -41,7 +42,9 @@ class FakeNotificationCenter(NotificationCenter):
     _sent: list[str]
 
     def __init__(self) -> None:
-        self._template_env = jinja2.Environment(loader=jinja2.BaseLoader(), autoescape=False)
+        self._template_env = jinja2.sandbox.ImmutableSandboxedEnvironment(
+            loader=jinja2.BaseLoader(), autoescape=False
+        )
         self._sent = []
 
     @override

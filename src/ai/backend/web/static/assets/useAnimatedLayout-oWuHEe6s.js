@@ -1,0 +1,1 @@
+import{a as e}from"./rolldown-runtime-BWaJ3C7D.js";import{a as t}from"./framework-CVPMN6D0.js";import{Ct as n}from"./astryx-Bz8_Hhsn.js";var r=e(t(),1);function i({containerRef:e}){return(0,r.useMemo)(()=>n(()=>e.current),[e])}export{i as t};

@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ai.backend.common.contexts.user import with_user
+from ai.backend.common.contexts.user import with_user_context
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.global_entity import GlobalEntityID, GlobalEntityName
 from ai.backend.common.data.entity.secret import SecretFieldType
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.user.types import UserData, UserRole
-from ai.backend.manager.actions.monitors import ActionMonitors
+from ai.backend.manager.actions.monitors.action_monitors import ActionMonitors
 from ai.backend.manager.actions.registry.registry import ProcessorRegistry
 from ai.backend.manager.actions.registry.types import (
     Concern,
@@ -33,7 +33,6 @@ from ai.backend.manager.data.secret.types import (
     SecretStatus,
 )
 from ai.backend.manager.errors.auth import InsufficientPrivilege
-from ai.backend.manager.repositories.ops.repository import OpsRepository
 from ai.backend.manager.repositories.rbac.permission_check_repository import (
     RbacPermissionCheckRepository,
 )
@@ -79,7 +78,7 @@ def registry(global_gate: VirtualEntityGlobalActionRBACValidator) -> ProcessorRe
         ProcessorDependencies(
             monitors=ActionMonitors(),
             validators=ActionValidators(global_scope=[global_gate]),
-            repository=OpsRepository(MagicMock()),
+            repository=MagicMock(),
         )
     )
 
@@ -131,7 +130,7 @@ class TestGetSecretStatus:
         repository: MagicMock,
         non_superadmin: UserData,
     ) -> None:
-        with with_user(non_superadmin), pytest.raises(InsufficientPrivilege):
+        with with_user_context(non_superadmin), pytest.raises(InsufficientPrivilege):
             await processors.get_status.run(GetSecretStatusAction())
         repository.status.assert_not_awaited()
 
@@ -141,7 +140,7 @@ class TestGetSecretStatus:
         repository: MagicMock,
         monitor_user: UserData,
     ) -> None:
-        with with_user(monitor_user):
+        with with_user_context(monitor_user):
             result = await processors.get_status.run(GetSecretStatusAction())
         assert result.status == repository.status.return_value
 
@@ -153,7 +152,7 @@ class TestReencryptSecrets:
         repository: MagicMock,
         non_superadmin: UserData,
     ) -> None:
-        with with_user(non_superadmin), pytest.raises(InsufficientPrivilege):
+        with with_user_context(non_superadmin), pytest.raises(InsufficientPrivilege):
             await processors.reencrypt.run(ReencryptSecretsAction())
         repository.reencrypt.assert_not_awaited()
 
@@ -163,6 +162,6 @@ class TestReencryptSecrets:
         repository: MagicMock,
         monitor_user: UserData,
     ) -> None:
-        with with_user(monitor_user), pytest.raises(InsufficientPrivilege):
+        with with_user_context(monitor_user), pytest.raises(InsufficientPrivilege):
             await processors.reencrypt.run(ReencryptSecretsAction())
         repository.reencrypt.assert_not_awaited()

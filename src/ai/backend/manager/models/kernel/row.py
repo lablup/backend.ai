@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import logging
-import uuid
-from collections.abc import Sequence
-from datetime import datetime, tzinfo
+from datetime import datetime
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -12,22 +9,19 @@ from typing import (
 import sqlalchemy as sa
 import yarl
 from sqlalchemy.dialects import postgresql as pgsql
-from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.orm import (
     Mapped,
     foreign,
     mapped_column,
-    noload,
     relationship,
-    selectinload,
 )
 
 from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.kernel_group import KernelGroupID
 from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.types import (
-    AccessKey,
     ClusterMode,
     KernelId,
     SessionId,
@@ -35,7 +29,6 @@ from ai.backend.common.types import (
     SessionTypes,
     VFolderMount,
 )
-from ai.backend.logging import BraceStyleAdapter
 from ai.backend.manager.data.image.types import ImageIdentifier
 from ai.backend.manager.data.kernel.types import (
     ClusterConfig,
@@ -53,14 +46,15 @@ from ai.backend.manager.data.kernel.types import (
 )
 
 if TYPE_CHECKING:
-    from ai.backend.manager.models.agent import AgentRow
-    from ai.backend.manager.models.image import ImageRow
-    from ai.backend.manager.models.project import ProjectRow
-    from ai.backend.manager.models.session import SessionRow
-    from ai.backend.manager.models.user import UserRow
+    from ai.backend.manager.models.agent.row import AgentRow
+    from ai.backend.manager.models.image.row import ImageRow
+    from ai.backend.manager.models.project.row import ProjectRow
+    from ai.backend.manager.models.session.row import SessionRow
+    from ai.backend.manager.models.user.row import UserRow
+
+import sqlalchemy.sql.elements
 
 from ai.backend.manager.defs import DEFAULT_ROLE
-from ai.backend.manager.errors.kernel import SessionNotFound
 from ai.backend.manager.models.base import (
     GUID,
     Base,
@@ -71,59 +65,11 @@ from ai.backend.manager.models.base import (
     URLColumn,
 )
 from ai.backend.manager.models.mixins.timestamp import CreatedAtMixin
-from ai.backend.manager.models.utils import (
-    ExtendedAsyncSAEngine,
-    execute_with_retry,
-)
 
 __all__ = (
-    "AGENT_RESOURCE_OCCUPYING_KERNEL_STATUSES",
-    "DEAD_KERNEL_STATUSES",
-    "LIVE_STATUS",
-    "RESOURCE_USAGE_KERNEL_STATUSES",
-    "USER_RESOURCE_OCCUPYING_KERNEL_STATUSES",
     "KernelRow",
     "kernels",
 )
-
-log = BraceStyleAdapter(logging.getLogger("ai.backend.manager.models.kernel"))
-
-
-# statuses to consider when calculating current resource usage
-AGENT_RESOURCE_OCCUPYING_KERNEL_STATUSES = tuple(
-    e
-    for e in KernelStatus
-    if e
-    not in (
-        KernelStatus.TERMINATED,
-        KernelStatus.PENDING,
-        KernelStatus.CANCELLED,
-    )
-)
-
-USER_RESOURCE_OCCUPYING_KERNEL_STATUSES = tuple(
-    e
-    for e in KernelStatus
-    if e
-    not in (
-        KernelStatus.TERMINATED,
-        KernelStatus.PENDING,
-        KernelStatus.CANCELLED,
-    )
-)
-
-# statuses to consider when calculating historical resource usage
-RESOURCE_USAGE_KERNEL_STATUSES = (
-    KernelStatus.TERMINATED,
-    KernelStatus.RUNNING,
-)
-
-DEAD_KERNEL_STATUSES = (
-    KernelStatus.CANCELLED,
-    KernelStatus.TERMINATED,
-)
-
-LIVE_STATUS = (KernelStatus.RUNNING,)
 
 
 def default_hostname(context: Any) -> str:
@@ -133,7 +79,7 @@ def default_hostname(context: Any) -> str:
 
 # Defined for avoiding circular import
 def _get_user_row_join_condition() -> sa.sql.elements.ColumnElement[Any]:
-    from ai.backend.manager.models.user import UserRow
+    from ai.backend.manager.models.user.row import UserRow
 
     return UserRow.uuid == foreign(KernelRow.user_uuid)
 
@@ -156,6 +102,20 @@ class KernelRow(CreatedAtMixin, Base):
         unique=False,
         index=True,
         nullable=False,
+    )
+    # NULL until the enqueue write sets it. `use_alter` keeps the FK out of the
+    # CREATE TABLE so table subsets that omit ``kernel_groups`` still build.
+    kernel_group_id: Mapped[KernelGroupID | None] = mapped_column(
+        "kernel_group_id",
+        GUID(KernelGroupID),
+        sa.ForeignKey(
+            "kernel_groups.id",
+            ondelete="RESTRICT",
+            use_alter=True,
+            name="fk_kernels_kernel_group_id_kernel_groups",
+        ),
+        index=True,
+        nullable=True,
     )
     session_creation_id: Mapped[str | None] = mapped_column(
         "session_creation_id", sa.String(length=32), unique=False, index=False, nullable=True
@@ -220,7 +180,12 @@ class KernelRow(CreatedAtMixin, Base):
     group_id: Mapped[ProjectID] = mapped_column(
         "group_id", GUID(ProjectID), sa.ForeignKey("groups.id"), nullable=False
     )
-    user_uuid: Mapped[UserID] = mapped_column("user_uuid", GUID(UserID), nullable=False)
+    user_uuid: Mapped[UserID | None] = mapped_column(
+        "user_uuid",
+        GUID(UserID),
+        sa.ForeignKey("users.uuid", ondelete="SET NULL"),
+        nullable=True,
+    )
     access_key: Mapped[str | None] = mapped_column(
         "access_key", sa.String(length=20), nullable=True
     )
@@ -239,7 +204,7 @@ class KernelRow(CreatedAtMixin, Base):
     )
     # The column name shadows DeclarativeBase.registry; harmless at runtime since
     # SQLAlchemy resolves the mapper registry at Base-class creation time.
-    registry: Mapped[str | None] = mapped_column(  # type: ignore[assignment,misc]
+    registry: Mapped[str | None] = mapped_column(  # ty: ignore[incompatible-attribute-override]
         "registry", sa.String(length=512), nullable=True
     )
     tag: Mapped[str | None] = mapped_column("tag", sa.String(length=64), nullable=True)
@@ -421,79 +386,19 @@ class KernelRow(CreatedAtMixin, Base):
     )
 
     session: Mapped[SessionRow] = relationship("SessionRow", back_populates="kernels")
+    # image_row, group_row and user_row are read only by gql_legacy (kernel.py). Delete them
+    # together with the gql_legacy cleanup.
     image_row: Mapped[ImageRow | None] = relationship(
         "ImageRow",
         foreign_keys="KernelRow.image_id",
     )
     agent_row: Mapped[AgentRow | None] = relationship("AgentRow")
     group_row: Mapped[ProjectRow] = relationship("ProjectRow")
-    user_row: Mapped[UserRow] = relationship(
+    user_row: Mapped[UserRow | None] = relationship(
         "UserRow",
         primaryjoin=_get_user_row_join_condition,
         foreign_keys="KernelRow.user_uuid",
     )
-
-    @property
-    def used_time(self) -> str | None:
-        if self.terminated_at is not None and self.created_at is not None:
-            return str(self.terminated_at - self.created_at)
-        return None
-
-    def get_used_days(self, local_tz: tzinfo) -> int | None:
-        if self.terminated_at is not None and self.created_at is not None:
-            return (
-                self.terminated_at.astimezone(local_tz).toordinal()
-                - self.created_at.astimezone(local_tz).toordinal()
-                + 1
-            )
-        return None
-
-    @staticmethod
-    async def batch_load_main_kernels_by_session_id(
-        session: SASession, session_ids: list[uuid.UUID]
-    ) -> Sequence[KernelRow]:
-        query = (
-            sa.select(KernelRow)
-            .where(KernelRow.session_id.in_(session_ids))
-            .where(KernelRow.cluster_role == DEFAULT_ROLE)
-        )
-        return (await session.execute(query)).scalars().all()
-
-    @staticmethod
-    async def get_kernel(
-        db: ExtendedAsyncSAEngine, kern_id: uuid.UUID, allow_stale: bool = False
-    ) -> KernelRow:
-        from ai.backend.manager.models.agent import AgentStatus
-
-        async def _query() -> KernelRow:
-            async with db.begin_readonly_session() as db_sess:
-                query = (
-                    sa.select(KernelRow)
-                    .where(KernelRow.id == kern_id)
-                    .options(
-                        noload("*"),
-                        selectinload(KernelRow.agent_row).options(noload("*")),
-                    )
-                )
-                result = (await db_sess.execute(query)).scalars().all()
-
-                cand = result
-                if not allow_stale:
-                    cand = [
-                        k
-                        for k in result
-                        if (k.status not in DEAD_KERNEL_STATUSES)
-                        and (k.agent_row is not None and k.agent_row.status == AgentStatus.ALIVE)
-                    ]
-                if not cand:
-                    raise SessionNotFound
-                return cand[0]
-
-        return await execute_with_retry(_query)
-
-    def delegate_ownership(self, user_uuid: UserID, access_key: AccessKey) -> None:
-        self.user_uuid = user_uuid
-        self.access_key = access_key
 
     def to_kernel_info(self) -> KernelInfo:
         return KernelInfo(
@@ -585,12 +490,14 @@ class KernelRow(CreatedAtMixin, Base):
                 callback_url=str(self.callback_url) if self.callback_url else None,
                 internal_data=self.internal_data,
             ),
+            kernel_group_id=self.kernel_group_id,
         )
 
 
 # For compatibility
 kernels = KernelRow.__table__
 
+# Read only by gql_legacy (kernel.py). Delete it together with the gql_legacy cleanup.
 DEFAULT_KERNEL_ORDERING = [
     sa.desc(
         sa.func.greatest(

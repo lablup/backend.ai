@@ -9,12 +9,17 @@ converge state on the next pass.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from ipaddress import ip_network
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 
+from ai.backend.appproxy.coordinator.config import AllowedTargetsConfig
+from ai.backend.appproxy.coordinator.errors.target import ProxyTargetNotAllowedError
 from ai.backend.appproxy.coordinator.repositories.endpoint import (
     EndpointRepository,
     RegisteredRouteSet,
@@ -27,6 +32,7 @@ from ai.backend.common.dto.appproxy_coordinator.v2.endpoint.types import (
     RegisterRoutesItem,
     RouteEntry,
     UnregisterRoutesItem,
+    UpdateRoutesItem,
 )
 
 
@@ -55,6 +61,7 @@ class TestRegisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.register_routes_bulk([])
@@ -86,6 +93,7 @@ class TestRegisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.register_routes_bulk([
@@ -108,6 +116,7 @@ class TestRegisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.register_routes_bulk([
@@ -144,6 +153,7 @@ class TestRegisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.register_routes_bulk([
@@ -186,6 +196,7 @@ class TestRegisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.register_routes_bulk([
@@ -210,6 +221,7 @@ class TestUnregisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.unregister_routes_bulk([])
@@ -241,6 +253,7 @@ class TestUnregisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.unregister_routes_bulk([
@@ -262,6 +275,7 @@ class TestUnregisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.unregister_routes_bulk([
@@ -298,6 +312,7 @@ class TestUnregisterRoutesBulk:
         service = EndpointService(
             cast(EndpointRepository, repo),
             cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[], port_range=None),
         )
 
         result = await service.unregister_routes_bulk([
@@ -307,6 +322,77 @@ class TestUnregisterRoutesBulk:
         assert len(result) == 1
         assert result[0].success is False
         assert "traefik unreachable" in (result[0].error or "")
+
+
+@dataclass(frozen=True)
+class _RouteSyncCase:
+    name: str
+    sync_routes: Callable[[EndpointService, DeploymentID, RouteEntry], Awaitable[object]]
+
+
+@dataclass(frozen=True)
+class _RouteOutsideAllowedNetworksSituation:
+    endpoint_service: EndpointService
+    repository: AsyncMock
+    circuit_manager: AsyncMock
+    deployment_id: DeploymentID
+    route: RouteEntry
+
+
+@pytest.fixture
+def route_outside_the_allowed_networks() -> _RouteOutsideAllowedNetworksSituation:
+    repository = AsyncMock(spec=EndpointRepository)
+    circuit_manager = AsyncMock(spec=CircuitManager)
+    return _RouteOutsideAllowedNetworksSituation(
+        endpoint_service=EndpointService(
+            cast(EndpointRepository, repository),
+            cast(CircuitManager, circuit_manager),
+            AllowedTargetsConfig(networks=[ip_network("10.0.0.0/24")], port_range=None),
+        ),
+        repository=repository,
+        circuit_manager=circuit_manager,
+        deployment_id=DeploymentID(uuid4()),
+        route=RouteEntry(
+            session_id=uuid4(),
+            route_id=uuid4(),
+            kernel_host="192.168.0.10",
+            kernel_port=8000,
+        ),
+    )
+
+
+class TestRouteTargetsOutsideAllowedNetworks:
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _RouteSyncCase(
+                name="update",
+                sync_routes=lambda service, deployment_id, route: service.update_routes_bulk([
+                    UpdateRoutesItem(deployment_id=deployment_id, routes=[route])
+                ]),
+            ),
+            _RouteSyncCase(
+                name="register",
+                sync_routes=lambda service, deployment_id, route: service.register_routes_bulk([
+                    RegisterRoutesItem(deployment_id=deployment_id, routes=[route])
+                ]),
+            ),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_refused_before_any_write(
+        self,
+        route_outside_the_allowed_networks: _RouteOutsideAllowedNetworksSituation,
+        case: _RouteSyncCase,
+    ) -> None:
+        situation = route_outside_the_allowed_networks
+        with pytest.raises(ProxyTargetNotAllowedError):
+            await case.sync_routes(
+                situation.endpoint_service, situation.deployment_id, situation.route
+            )
+        situation.repository.update_routes.assert_not_awaited()
+        situation.repository.register_routes.assert_not_awaited()
+        situation.circuit_manager.update_circuit_routes_bulk.assert_not_awaited()
 
 
 # Avoid unused-import warning for pytest when the file is loaded but no

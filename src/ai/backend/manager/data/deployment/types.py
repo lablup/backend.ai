@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Self, override
 from uuid import UUID
 
 import yarl
@@ -35,7 +35,7 @@ from ai.backend.common.data.model_deployment.types import (
 )
 from ai.backend.common.exception import InvalidAPIParameters
 from ai.backend.manager.data.reconciler.types import BaseReconcilerCategory
-from ai.backend.manager.data.session.options import HandlerOptions
+from ai.backend.manager.data.session.options import AgentSelectionPolicy, HandlerOptions
 
 if TYPE_CHECKING:
     from ai.backend.common.schema.deployment import (
@@ -392,6 +392,7 @@ class DeploymentMetadata:
     # the revision preset default (if any) and ultimately the system default.
     revision_history_limit: int | None = None
     tag: str | None = None
+    destroyed_at: datetime | None = None
 
 
 @dataclass
@@ -537,6 +538,10 @@ class DeploymentOptions(ConfiguredModel):
     """
 
     handler_options: DeploymentHandlerOptions = Field(default_factory=DeploymentHandlerOptions)
+    agent_selection_policy: AgentSelectionPolicy = Field(
+        default=AgentSelectionPolicy.PREFERRED,
+        description="How the deployment's designated agents are enforced on its route sessions.",
+    )
 
 
 class ResourceSpec(ConfiguredModel):
@@ -751,15 +756,13 @@ def _merge_mounts(
         )
     return MountMetadata(
         model_vfolder_id=upper.model_vfolder_id,
-        model_definition_path=upper.model_definition_path
-        if upper.model_definition_path
-        else lower.model_definition_path,
+        model_definition_path=upper.model_definition_path or lower.model_definition_path,
         model_mount_destination=upper.model_mount_destination,
         extra_mounts=list(upper.extra_mounts),
         model_mount_perm=upper.model_mount_perm
         if upper.model_mount_perm is not None
         else lower.model_mount_perm,
-        vfolder_subpath=upper.vfolder_subpath if upper.vfolder_subpath else lower.vfolder_subpath,
+        vfolder_subpath=upper.vfolder_subpath or lower.vfolder_subpath,
     )
 
 
@@ -866,13 +869,30 @@ class DeploymentInfo:
     target_replica_group_id: ReplicaGroupID | None = None
     current_revision_id: DeploymentRevisionID | None = None
     deploying_revision_id: DeploymentRevisionID | None = None
-    # Full revision data, populated only by the legacy (REST v1) / engine
-    # read paths that eagerly load the revision rows. ``None`` on the modern
-    # read path even when ``current_revision_id`` is set.
+    # Full revision data. The DeploymentDBSource reads fill it; a bare DeploymentInfoSearcher
+    # result and the write-path results leave it None even when the id is set.
     current_revision: ModelRevisionData | None = None
     policy: DeploymentPolicyData | None = None
     deploying_revision: ModelRevisionData | None = None
     sub_step: DeploymentLifecycleSubStep | None = None
+
+    def with_revisions_and_policy(
+        self,
+        *,
+        current_revision_id: DeploymentRevisionID | None,
+        deploying_revision_id: DeploymentRevisionID | None,
+        current_revision: ModelRevisionData | None,
+        deploying_revision: ModelRevisionData | None,
+        policy: DeploymentPolicyData | None,
+    ) -> Self:
+        return replace(
+            self,
+            current_revision_id=current_revision_id,
+            deploying_revision_id=deploying_revision_id,
+            current_revision=current_revision,
+            deploying_revision=deploying_revision,
+            policy=policy,
+        )
 
 
 @dataclass(frozen=True)
@@ -1055,6 +1075,14 @@ class ModelDeploymentAccessTokenData(FieldData):
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class AccessTokenRevocationTarget:
+    """An access token and the resource group whose app-proxy coordinator minted it."""
+
+    token: str
+    resource_group: str
+
+
 @dataclass
 class ModelReplicaData(FieldData):
     id: UUID
@@ -1146,6 +1174,30 @@ class PresetAttributionData:
     preset_id: DeploymentPresetID | None
     # value fields are not used, currently dead code
     values: list[RuntimeVariantPresetValueData]
+
+
+class RevisionVFolderReference(enum.StrEnum):
+    """Where a revision references a vfolder."""
+
+    MODEL = "model"
+    EXTRA_MOUNT = "extra_mount"
+
+
+class RevisionServingState(enum.StrEnum):
+    """A revision that serves traffic or is being rolled out."""
+
+    CURRENT = "current"
+    DEPLOYING = "deploying"
+
+
+@dataclass(frozen=True)
+class ServingRevisionRef:
+    """A revision in ``RevisionServingState``, named by its ids and number."""
+
+    revision_id: DeploymentRevisionID
+    revision_number: int
+    deployment_id: DeploymentID
+    state: RevisionServingState
 
 
 @dataclass
@@ -1241,6 +1293,7 @@ class ModelDeploymentMetadataInfo:
 
 @dataclass
 class ReplicaStateData:
+    replica_count: int
     desired_replica_count: int
     replica_ids: list[UUID]
 

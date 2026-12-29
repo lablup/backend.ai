@@ -10,11 +10,11 @@ from ai.backend.common.dto.manager.v2.vfolder.types import (
     VFolderStatusFilter,
     VFolderUsageModeFilter,
 )
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.manager.api.gql.base import (
     DateTimeFilter,
     OrderDirection,
     StringFilter,
+    UUIDFilter,
 )
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
@@ -23,8 +23,9 @@ from ai.backend.manager.api.gql.decorators import (
     gql_field,
     gql_pydantic_input,
 )
-from ai.backend.manager.api.gql.entity_label.types import EntityLabelNestedFilterGQL
+from ai.backend.manager.api.gql.entity_label.types.filters import EntityLabelNestedFilterGQL
 from ai.backend.manager.api.gql.pydantic_compat import PydanticInputMixin
+from ai.backend.manager.api.gql.vfolder_auto_mount.types import VFolderAutoMountNestedFilterGQL
 
 from .enum import VFolderOperationStatusGQL, VFolderUsageModeGQL
 
@@ -91,8 +92,19 @@ class VFolderFilterGQL(PydanticInputMixin[VFolderFilter]):
     created_at: DateTimeFilter | None = None
     labels: EntityLabelNestedFilterGQL | None = gql_added_field(
         BackendAIGQLMeta(
-            added_version=NEXT_RELEASE_VERSION,
+            added_version="26.9.0",
             description="Select entities by the labels on them.",
+        ),
+        default=None,
+    )
+    entity_id: UUIDFilter | None = gql_added_field(
+        BackendAIGQLMeta(added_version="26.10.0", description="Filter by vfolder ID."),
+        default=None,
+    )
+    auto_mounts: VFolderAutoMountNestedFilterGQL | None = gql_added_field(
+        BackendAIGQLMeta(
+            added_version="26.10.0",
+            description="Select vfolders by the auto-mounts set on them.",
         ),
         default=None,
     )

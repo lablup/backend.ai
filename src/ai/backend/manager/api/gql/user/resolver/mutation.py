@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import ipaddress
+from typing import Final
 from uuid import UUID
 
 from strawberry import Info
 
+from ai.backend.common.auth.password import PasswordInfo
 from ai.backend.common.contexts.client_ip import current_client_ip
 from ai.backend.common.contexts.user import current_user
 from ai.backend.common.data.entity.domain import DomainID
@@ -15,46 +17,49 @@ from ai.backend.common.dto.manager.v2.user.request import (
     DeleteUserInput,
     PurgeUserInput,
     RestoreUserInput,
+    UpdatePasswordInput,
 )
 from ai.backend.common.exception import InvalidIpAddressValue, UnreachableError
-from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
-from ai.backend.common.tristate.unset import Unset
-from ai.backend.common.types import AccessKey, ReadableCIDR
+from ai.backend.common.tristate.unset import UNSET
+from ai.backend.common.types import ReadableCIDR
 from ai.backend.manager.api.adapters.user.adapter import UserAdapter
 from ai.backend.manager.api.gql.decorators import (
     BackendAIGQLMeta,
     gql_mutation,
 )
 from ai.backend.manager.api.gql.types import StrawberryGQLContext
-from ai.backend.manager.api.gql.user.types import (
-    BulkCreateUsersV2PayloadGQL,
-    BulkCreateUsersWithKeypairV2PayloadGQL,
+from ai.backend.manager.api.gql.user.types.inputs import (
     BulkCreateUserV2InputGQL,
     BulkPurgeUsersV2InputGQL,
+    BulkUpdateUserV2InputGQL,
+    CreateUserInputGQL,
+    DeleteUsersInputGQL,
+    PurgeUserInputGQL,
+    UpdateMyAllowedClientIPInputGQL,
+    UpdateUserV2InputGQL,
+)
+from ai.backend.manager.api.gql.user.types.payloads import (
+    BulkCreateUsersV2PayloadGQL,
+    BulkCreateUsersWithKeypairV2PayloadGQL,
     BulkPurgeUsersV2PayloadGQL,
     BulkPurgeUserV2ErrorGQL,
     BulkUpdateUsersV2PayloadGQL,
-    BulkUpdateUserV2InputGQL,
-    CreateUserInputGQL,
     CreateUserPayloadGQL,
     DeleteUserPayloadGQL,
-    DeleteUsersInputGQL,
     DeleteUsersPayloadGQL,
-    PurgeUserInputGQL,
     PurgeUserPayloadGQL,
     RestoreUserPayloadGQL,
-    UpdateMyAllowedClientIPInputGQL,
     UpdateMyAllowedClientIPPayloadGQL,
     UpdateUserPayloadGQL,
-    UpdateUserV2InputGQL,
 )
 from ai.backend.manager.api.gql.utils import check_admin_only
 from ai.backend.manager.config.unified import AuthConfig
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.errors.api import InvalidAPIParameters
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.user import UserRole
+from ai.backend.manager.errors.auth import InsufficientPrivilege
+from ai.backend.manager.errors.user import UserModificationBadRequest
 from ai.backend.manager.models.user.creators import UserCreator
+from ai.backend.manager.models.user.row import UserRole
 from ai.backend.manager.models.user.updaters import UserUpdater
 from ai.backend.manager.services.user.actions.create_user import (
     BulkCreateUserAction,
@@ -62,10 +67,16 @@ from ai.backend.manager.services.user.actions.create_user import (
 )
 from ai.backend.manager.services.user.actions.purge_user import BulkPurgeUserAction
 from ai.backend.manager.services.user.actions.update_user import (
-    BulkUpdateUserAction,
     UpdateUserAction,
 )
 from ai.backend.manager.types import OptionalState, TriState
+
+SELF_EDITABLE_USER_FIELDS: Final = frozenset({
+    "full_name",
+    "password",
+    "old_password",
+    "allowed_client_ip",
+})
 
 # Create Mutations
 
@@ -263,91 +274,55 @@ async def admin_bulk_update_users_v2(
         BulkUpdateUsersPayloadGQL with updated users and failures.
     """
     check_admin_only()
-    ctx = info.context
-    auth_config = ctx.config_provider.config.auth
-
-    items: list[UserUpdater] = []
-    default_key_switches: dict[UserID, AccessKey] = {}
-    for user_item in input.users:
-        dto = user_item.input.to_pydantic()
-
-        updater = UserUpdater(
-            user_id=UserID(user_item.user_id),
-            username=OptionalState.from_unset(dto.username),
-            password=(
-                OptionalState.nop()
-                if isinstance(dto.password, Unset) or dto.password is None
-                else OptionalState.update(
-                    PasswordInfo(
-                        password=dto.password,
-                        algorithm=auth_config.password_hash_algorithm,
-                        rounds=auth_config.password_hash_rounds,
-                        salt_size=auth_config.password_hash_salt_size,
-                    )
-                )
-            ),
-            need_password_change=OptionalState.from_unset(dto.need_password_change),
-            full_name=TriState.from_unset(dto.full_name),
-            description=TriState.from_unset(dto.description),
-            status=(
-                OptionalState.nop()
-                if isinstance(dto.status, Unset) or dto.status is None
-                else OptionalState.update(UserStatus(dto.status))
-            ),
-            domain_name=OptionalState.from_unset(dto.domain_name),
-            role=(
-                OptionalState.nop()
-                if isinstance(dto.role, Unset) or dto.role is None
-                else OptionalState.update(UserRole(dto.role))
-            ),
-            allowed_client_ip=TriState.from_unset(dto.allowed_client_ip),
-            resource_policy=OptionalState.from_unset(dto.resource_policy),
-            sudo_session_enabled=OptionalState.from_unset(dto.sudo_session_enabled),
-            container_uid=TriState.from_unset(dto.container_uid),
-            container_main_gid=TriState.from_unset(dto.container_main_gid),
-            container_gids=TriState.from_unset(dto.container_gids),
-            group_ids=(
-                OptionalState.nop()
-                if isinstance(dto.group_ids, Unset) or dto.group_ids is None
-                else OptionalState.update([str(gid) for gid in dto.group_ids])
-            ),
-        )
-
-        if not isinstance(dto.main_access_key, Unset) and dto.main_access_key is not None:
-            default_key_switches[UserID(user_item.user_id)] = AccessKey(dto.main_access_key)
-        items.append(updater)
-
-    action = BulkUpdateUserAction(items=items)
-    payload = await ctx.adapters.user.bulk_modify_users(action, default_key_switches)
+    payload = await info.context.adapters.user.bulk_update_users(input.to_pydantic())
     return BulkUpdateUsersV2PayloadGQL.from_pydantic(payload)
 
 
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.2.0",
-        description="Update the current user's information. Users can only update their own profile. Some fields may be restricted based on user role",
+        description="Update the current user's information. Users can only update their own profile. Non-superadmins can set only fullName, password and allowedClientIp. Password changes require oldPassword",
     )
 )
 async def update_user_v2(
     info: Info[StrawberryGQLContext],
     input: UpdateUserV2InputGQL,
 ) -> UpdateUserPayloadGQL | None:
-    """Update the current user's own information.
-
-    Args:
-        info: Strawberry GraphQL context.
-        input: User update input with fields to modify.
-
-    Returns:
-        UpdateUserPayloadGQL with the updated user.
-
-
-    """
+    """Update the current user's profile, verifying credentials for password changes."""
     ctx = info.context
     me = current_user()
     if me is None:
         raise UnreachableError("User context is not available")
-    payload = await ctx.adapters.user.update_user_by_id(me.user_id, input.to_pydantic())
+    dto = input.to_pydantic()
+    if not me.is_superadmin:
+        restricted = dto.model_fields_set - SELF_EDITABLE_USER_FIELDS
+        if restricted:
+            raise InsufficientPrivilege(
+                f"Cannot update these fields on your own account: {', '.join(sorted(restricted))}"
+            )
+    if isinstance(dto.allowed_client_ip, list):
+        _check_allowed_client_ip(dto.allowed_client_ip, force=False, forceable=False)
+    if isinstance(dto.password, str):
+        if dto.need_password_change is True:
+            raise UserModificationBadRequest(
+                "need_password_change cannot be true when changing your own password"
+            )
+        if not isinstance(dto.old_password, str):
+            raise UserModificationBadRequest(
+                "old_password is required when changing your own password"
+            )
+        current = await ctx.adapters.user.get(me.user_id)
+        await ctx.adapters.auth.update_password(
+            user_id=UserID(me.user_id),
+            domain_name=me.domain_name,
+            email=current.user.basic_info.email,
+            input=UpdatePasswordInput(
+                old_password=dto.old_password,
+                new_password=dto.password,
+            ),
+        )
+        dto = dto.model_copy(update={"password": UNSET, "need_password_change": False})
+    payload = await ctx.adapters.user.update_user_by_id(me.user_id, dto)
     return UpdateUserPayloadGQL.from_pydantic(payload)
 
 
@@ -377,13 +352,13 @@ async def admin_delete_user_v2(
     """
     check_admin_only()
     ctx = info.context
-    await ctx.adapters.user.delete_user_by_id(DeleteUserInput(user_id=user_id))
-    return DeleteUserPayloadGQL(success=True)
+    payload = await ctx.adapters.user.delete_user_by_id(DeleteUserInput(user_id=user_id))
+    return DeleteUserPayloadGQL.from_pydantic(payload)
 
 
 @gql_mutation(
     BackendAIGQLMeta(
-        added_version=NEXT_RELEASE_VERSION,
+        added_version="26.9.0",
         description="Restore a soft-deleted user (admin only). Requires superadmin privileges. Sets the user status back to ACTIVE",
     )
 )
@@ -422,9 +397,8 @@ async def admin_delete_users_v2(
     check_admin_only()
     ctx = info.context
     dto = input.to_pydantic()
-    for user_id in dto.user_ids:
-        await ctx.adapters.user.delete_user_by_id(DeleteUserInput(user_id=user_id))
-    return DeleteUsersPayloadGQL(deleted_count=len(dto.user_ids))
+    payload = await ctx.adapters.user.bulk_delete_users(dto.user_ids)
+    return DeleteUsersPayloadGQL(deleted_count=payload.deleted_count)
 
 
 # Purge Mutations (Hard Delete)
@@ -521,12 +495,54 @@ async def admin_bulk_purge_users_v2(
     ]
 
     return BulkPurgeUsersV2PayloadGQL(
+        successes=payload.successes,
         purged_count=payload.purged_count,
         failed=failed,
     )
 
 
 # IP Allowlist Mutations
+
+
+def _check_allowed_client_ip(allowlist: list[str], *, force: bool, forceable: bool) -> None:
+    """Validate the CIDR entries and, unless forced, refuse a list that locks out the caller.
+
+    ``forceable`` tells whether the mutation takes ``force``; the refusal names it only then.
+    """
+    override_hint = " Use force=true to override this safety check." if forceable else ""
+    for ip_str in allowlist:
+        try:
+            ReadableCIDR(ip_str)
+        except (InvalidIpAddressValue, ValueError) as e:
+            raise InvalidAPIParameters(f"Invalid IP address or CIDR: {ip_str}") from e
+
+    if force:
+        return
+    if len(allowlist) == 0:
+        raise InvalidAPIParameters(f"Empty allowlist would block all access.{override_hint}")
+
+    client_ip = current_client_ip()
+    if client_ip is None:
+        return
+    try:
+        client_addr: ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] = ReadableCIDR(
+            client_ip, is_network=False
+        )
+    except (InvalidIpAddressValue, ValueError) as e:
+        raise InvalidAPIParameters(
+            f"Cannot verify current client IP for lockout prevention.{override_hint}"
+        ) from e
+    allowed_networks: list[ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network]] = [
+        ReadableCIDR(ip_str) for ip_str in allowlist
+    ]
+    if not any(
+        client_addr.address in network.address
+        for network in allowed_networks
+        if network.address is not None
+    ):
+        raise InvalidAPIParameters(
+            f"Current IP ({client_ip}) is not in the new allowlist.{override_hint}"
+        )
 
 
 @gql_mutation(
@@ -548,45 +564,7 @@ async def update_my_allowed_client_ip(
     new_allowlist = input.allowed_client_ip
 
     if new_allowlist is not None:
-        # Validate CIDR format for each entry
-        for ip_str in new_allowlist:
-            try:
-                ReadableCIDR(ip_str)
-            except (InvalidIpAddressValue, ValueError) as e:
-                raise InvalidAPIParameters(f"Invalid IP address or CIDR: {ip_str}") from e
-
-        # Lockout prevention when force=False
-        if not input.force:
-            if len(new_allowlist) == 0:
-                raise InvalidAPIParameters(
-                    "Empty allowlist would block all access. "
-                    "Use force=true to override this safety check."
-                )
-
-            client_ip = current_client_ip()
-            if client_ip is not None:
-                try:
-                    client_addr: ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network] = (
-                        ReadableCIDR(client_ip, is_network=False)
-                    )
-                except (InvalidIpAddressValue, ValueError) as e:
-                    raise InvalidAPIParameters(
-                        "Cannot verify current client IP for lockout prevention. "
-                        "Use force=true to override this safety check."
-                    ) from e
-                allowed_networks: list[
-                    ReadableCIDR[ipaddress.IPv4Network | ipaddress.IPv6Network]
-                ] = [ReadableCIDR(ip_str) for ip_str in new_allowlist]
-                if not any(
-                    client_addr.address in network.address
-                    for network in allowed_networks
-                    if network.address is not None
-                ):
-                    raise InvalidAPIParameters(
-                        f"Current IP ({client_ip}) is not in the new allowlist. "
-                        "Use force=true to override this safety check."
-                    )
-
+        _check_allowed_client_ip(new_allowlist, force=input.force, forceable=True)
         allowed_client_ip = TriState.update(new_allowlist)
     else:
         allowed_client_ip = TriState.nullify()

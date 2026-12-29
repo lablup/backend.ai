@@ -29,18 +29,21 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
+from ai.backend.manager.data.secret.types import KeyProviderType
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.user.types import UserStatus
-from ai.backend.manager.models.agent import AgentRow
-from ai.backend.manager.models.domain import DomainRow
-from ai.backend.manager.models.keypair import KeyPairRow
-from ai.backend.manager.models.project import ProjectRow
-from ai.backend.manager.models.resource_group import ResourceGroupOpts, ResourceGroupRow
-from ai.backend.manager.models.session import SessionRow
-from ai.backend.manager.models.user import UserRow
+from ai.backend.manager.models.agent.row import AgentRow
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_group.types import ResourceGroupOpts
+from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.user.row import UserRow
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.scheduler.db_source.db_source import ScheduleDBSource
+from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.manager.views.sokovan.workload import PreemptionScopeKey
 from ai.backend.testutils.fixtures import DomainFixtureData
@@ -211,7 +214,8 @@ async def _set_preemption_config(
 ) -> None:
     async with db.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(ResourceGroupRow)
+            sa
+            .update(ResourceGroupRow)
             .where(ResourceGroupRow.id == resource_group_id)
             .values(
                 scheduler_opts=ResourceGroupOpts(
@@ -244,7 +248,8 @@ async def preemption_enabled(
     """Turn on preemption for the test scaling group."""
     async with db_with_cleanup.begin_session() as db_sess:
         await db_sess.execute(
-            sa.update(ResourceGroupRow)
+            sa
+            .update(ResourceGroupRow)
             .where(ResourceGroupRow.id == test_scaling_group_id)
             .values(
                 scheduler_opts=ResourceGroupOpts(
@@ -300,7 +305,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -404,7 +411,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -466,7 +475,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -573,7 +584,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -662,7 +675,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -721,7 +736,9 @@ class TestFetchPreemptionCandidates:
             )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -781,7 +798,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -889,7 +908,9 @@ class TestFetchPreemptionCandidates:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -988,7 +1009,9 @@ class TestPreemptionVictimScope:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -1086,7 +1109,9 @@ class TestPreemptionVictimScope:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None
@@ -1172,7 +1197,9 @@ class TestPreemptionVictimScope:
         )
 
         fetch = await ScheduleDBSource(
-            db_with_cleanup, ReconcileOpsProvider(db_with_cleanup)
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
         ).fetch_scheduling_fetch(test_scaling_group_id)
 
         assert fetch is not None

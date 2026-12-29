@@ -10,61 +10,69 @@ from datetime import UTC, datetime
 import pytest
 import sqlalchemy as sa
 
+from ai.backend.common.auth.password import PasswordHashAlgorithm, PasswordInfo
 from ai.backend.common.data.entity.domain import DomainID
+from ai.backend.common.data.entity.user import UserEntityType
 from ai.backend.common.data.filter_specs import StringMatchSpec
 from ai.backend.common.types import ResourceSlot, VFolderHostPermissionMap
-from ai.backend.manager.data.auth.hash import PasswordHashAlgorithm
 from ai.backend.manager.data.project.types import ProjectType
 from ai.backend.manager.data.secret.types import KeyProviderType
-from ai.backend.manager.models.agent import AgentRow
+from ai.backend.manager.models.agent.row import AgentRow
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.container_registry import ContainerRegistryRow
-from ai.backend.manager.models.deployment_auto_scaling_policy import (
+from ai.backend.manager.models.container_registry.row import ContainerRegistryRow
+from ai.backend.manager.models.deployment_auto_scaling_policy.row import (
     DeploymentAutoScalingPolicyRow,
 )
-from ai.backend.manager.models.deployment_policy import DeploymentPolicyRow
-from ai.backend.manager.models.deployment_revision import DeploymentRevisionRow
-from ai.backend.manager.models.deployment_revision_preset import DeploymentRevisionPresetRow
-from ai.backend.manager.models.domain import DomainRow
+from ai.backend.manager.models.deployment_policy.row import DeploymentPolicyRow
+from ai.backend.manager.models.deployment_revision.row import DeploymentRevisionRow
+from ai.backend.manager.models.deployment_revision_preset.row import DeploymentRevisionPresetRow
+from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.domain.searchable_fields import DomainSearchableFields
-from ai.backend.manager.models.endpoint import EndpointRow
-from ai.backend.manager.models.hasher.types import PasswordInfo
-from ai.backend.manager.models.image import ImageRow
-from ai.backend.manager.models.kernel import KernelRow
-from ai.backend.manager.models.keypair import KeyPairRow
+from ai.backend.manager.models.endpoint.row import EndpointRow
+from ai.backend.manager.models.entity_label.row import EntityLabelRow
+from ai.backend.manager.models.entity_label.searchable_fields import EntityLabelSearchableFields
+from ai.backend.manager.models.image.row import ImageRow
+from ai.backend.manager.models.kernel.row import KernelRow
+from ai.backend.manager.models.keypair.row import KeyPairRow
 from ai.backend.manager.models.keypair.searchable_fields import KeyPairSearchableFields
-from ai.backend.manager.models.project import AssocGroupUserRow, ProjectRow
+from ai.backend.manager.models.project.row import AssocGroupUserRow, ProjectRow
 from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
-from ai.backend.manager.models.rbac_models import RoleRow, UserRoleRow
-from ai.backend.manager.models.replica_group import ReplicaGroupRow
-from ai.backend.manager.models.resource_group import ResourceGroupRow
-from ai.backend.manager.models.resource_policy import (
+from ai.backend.manager.models.rbac_models.role.row import RoleRow
+from ai.backend.manager.models.rbac_models.user_role.row import UserRoleRow
+from ai.backend.manager.models.replica_group.row import ReplicaGroupRow
+from ai.backend.manager.models.resource_group.row import ResourceGroupRow
+from ai.backend.manager.models.resource_policy.row import (
     KeyPairResourcePolicyRow,
     ProjectResourcePolicyRow,
     UserResourcePolicyRow,
 )
-from ai.backend.manager.models.resource_preset import ResourcePresetRow
-from ai.backend.manager.models.routing import RoutingRow
-from ai.backend.manager.models.runtime_variant import RuntimeVariantRow
-from ai.backend.manager.models.session import SessionRow
+from ai.backend.manager.models.resource_preset.row import ResourcePresetRow
+from ai.backend.manager.models.routing.row import RoutingRow
+from ai.backend.manager.models.runtime_variant.row import RuntimeVariantRow
+from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.specs.pagination import OffsetPagination
-from ai.backend.manager.models.user import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.user.deprecated_search import (
     DeprecatedUserConditions,
     DeprecatedUserOrders,
 )
+from ai.backend.manager.models.user.row import UserRole, UserRow, UserStatus
 from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
 from ai.backend.manager.models.user.searchers import UserSearcher
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
-from ai.backend.manager.models.vfolder import VFolderRow
+from ai.backend.manager.models.vfolder.row import VFolderRow
+from ai.backend.manager.models.virtual_entity.entity_membership import EntityMembershipRow
+from ai.backend.manager.models.virtual_entity.entity_membership_cap import EntityMembershipCapRow
+from ai.backend.manager.models.virtual_entity.scope_binding import ScopeBindingRow
+from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.ops.v2.resource_policy.provider import (
     ResourcePolicyOpsProvider,
 )
 from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
-from ai.backend.manager.repositories.user.db_source import UserDBSource
+from ai.backend.manager.repositories.user.db_source.db_source import UserDBSource
 from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.testutils.db import TableOrORM, with_tables
+from ai.backend.testutils.virtual_entity import VirtualEntitySeeder
 
 # Row imports above ensure mapper initialization (FK dependency order).
 _WITH_TABLES: list[TableOrORM] = [
@@ -94,6 +102,11 @@ _WITH_TABLES: list[TableOrORM] = [
     ReplicaGroupRow,
     RoutingRow,
     ResourcePresetRow,
+    VirtualEntityRow,
+    EntityMembershipRow,
+    EntityMembershipCapRow,
+    ScopeBindingRow,
+    EntityLabelRow,
 ]
 
 
@@ -179,11 +192,6 @@ class TestKeyPairOwnFields:
         assert field.filter is None
         assert field.order is None
 
-    def test_ssh_private_key_declares_neither_slot(self) -> None:
-        field = KeyPairSearchableFields.own.ssh_private_key
-        assert field.filter is None
-        assert field.order is None
-
     def test_access_key_is_open(self) -> None:
         field = KeyPairSearchableFields.own.access_key
         assert field.filter is not None
@@ -239,7 +247,7 @@ class TestDeprecatedUserConditions:
         assert sql.count("EXISTS") == 1
         assert "domains" in sql
 
-    def test_exists_project_combined_single_exists_over_the_join(self) -> None:
+    def test_exists_project_combined_reads_the_graph_membership(self) -> None:
         def cond_is_active() -> sa.sql.expression.ColumnElement[bool]:
             return ProjectRow.is_active == True  # noqa: E712
 
@@ -249,8 +257,8 @@ class TestDeprecatedUserConditions:
         conditions: list[QueryCondition] = [cond_is_active, cond_name_like]
         combined = DeprecatedUserConditions.exists_project_combined(conditions)
         sql = str(combined().compile(compile_kwargs={"literal_binds": True}))
-        assert sql.count("EXISTS") == 1
-        assert "association_groups_users" in sql
+        assert "entity_memberships" in sql
+        assert "association_groups_users" not in sql
 
     def test_exists_project_combined_with_no_condition_still_compiles(self) -> None:
         combined = DeprecatedUserConditions.exists_project_combined([])
@@ -268,11 +276,12 @@ class TestDeprecatedUserOrders:
         order = DeprecatedUserOrders.by_project_name(ascending=False)
         assert "DESC" in str(order).upper()
 
-    def test_by_project_name_aggregates_over_the_join(self) -> None:
+    def test_by_project_name_aggregates_over_the_graph_membership(self) -> None:
         order = DeprecatedUserOrders.by_project_name(ascending=True)
         sql = str(order.compile(compile_kwargs={"literal_binds": True}))
         assert "min" in sql.lower()
-        assert "association_groups_users" in sql
+        assert "entity_memberships" in sql
+        assert "association_groups_users" not in sql
         assert "groups" in sql
 
 
@@ -305,7 +314,7 @@ class TestUserNestedSearchIntegration:
     async def db_with_cleanup(
         self,
         database_connection: ExtendedAsyncSAEngine,
-    ) -> AsyncGenerator[ExtendedAsyncSAEngine, None]:
+    ) -> AsyncGenerator[ExtendedAsyncSAEngine]:
         async with with_tables(database_connection, _WITH_TABLES):
             yield database_connection
 
@@ -432,12 +441,11 @@ class TestUserNestedSearchIntegration:
                 )
             await session.flush()
 
-            # M:N associations
             for uid, pid in [
                 (user_active_uuid, project_alpha_id),
                 (user_inactive_uuid, project_beta_id),
             ]:
-                session.add(AssocGroupUserRow(user_id=uid, group_id=pid))
+                await VirtualEntitySeeder().enroll_user_in_project(session, pid, uid)
 
             await session.commit()
 
@@ -537,6 +545,34 @@ class TestUserNestedSearchIntegration:
         assert result.total_count == 1
         assert result.items[0].uuid == search_fixture.user_in_inactive_domain
 
+    async def test_search_users_ignores_legacy_only_project_membership(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        user_db_source: UserDBSource,
+        search_fixture: UserSearchFixture,
+    ) -> None:
+        """A membership left only in the legacy association table does not match."""
+        async with db_with_cleanup.begin_session() as session:
+            session.add(
+                AssocGroupUserRow(
+                    user_id=search_fixture.user_in_inactive_domain,
+                    group_id=search_fixture.project_alpha_id,
+                )
+            )
+        spec = StringMatchSpec(value="alpha", case_insensitive=False, negated=False)
+        searcher = UserSearcher(
+            pagination=OffsetPagination(limit=50, offset=0),
+            conditions=[
+                DeprecatedUserConditions.exists_project_combined([
+                    ProjectSearchableFields.own.name.filter.contains(spec)
+                ])
+            ],
+            orders=[],
+        )
+        result = await user_db_source.search_users(searcher)
+
+        assert [item.uuid for item in result.items] == [search_fixture.user_in_active_domain]
+
     # ---- Domain nested order tests ----
 
     async def test_search_users_ordered_by_domain_name(
@@ -593,6 +629,48 @@ class TestUserNestedSearchIntegration:
                 ])
             ],
             orders=[DeprecatedUserOrders.by_project_name(ascending=True)],
+        )
+        result = await user_db_source.search_users(searcher)
+
+        assert result.total_count == 1
+        assert result.items[0].uuid == search_fixture.user_in_active_domain
+
+    async def test_search_users_with_label_filter_keeps_only_the_labelled_user(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        user_db_source: UserDBSource,
+        search_fixture: UserSearchFixture,
+    ) -> None:
+        """A label condition keeps only the user carrying ``env=prod``."""
+        async with db_with_cleanup.begin_session() as session:
+            session.add_all([
+                EntityLabelRow(
+                    entity_type=UserEntityType(),
+                    entity_id=search_fixture.user_in_active_domain,
+                    key="env",
+                    value="prod",
+                ),
+                EntityLabelRow(
+                    entity_type=UserEntityType(),
+                    entity_id=search_fixture.user_in_inactive_domain,
+                    key="env",
+                    value="dev",
+                ),
+            ])
+        labels = EntityLabelSearchableFields.own
+        searcher = UserSearcher(
+            pagination=OffsetPagination(limit=50, offset=0),
+            conditions=[
+                UserSearchableFields.nested.labels.correlation.some([
+                    labels.key.filter.equals(
+                        StringMatchSpec(value="env", case_insensitive=False, negated=False)
+                    ),
+                    labels.value.filter.equals(
+                        StringMatchSpec(value="prod", case_insensitive=False, negated=False)
+                    ),
+                ])
+            ],
+            orders=[],
         )
         result = await user_db_source.search_users(searcher)
 

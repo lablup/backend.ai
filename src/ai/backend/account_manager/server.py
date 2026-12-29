@@ -30,8 +30,9 @@ from aiohttp import web
 from aiohttp.typedefs import Middleware
 from setproctitle import setproctitle
 
-from ai.backend.common.etcd import AsyncEtcd, ConfigScopes
+from ai.backend.common.etcd import AsyncEtcd
 from ai.backend.common.metrics.http import (
+    SystemMetricUpdater,
     build_api_metric_middleware,
     build_prometheus_metrics_handler,
 )
@@ -40,7 +41,7 @@ from ai.backend.common.metrics.multiprocess_setup import cleanup_prometheus_mult
 from ai.backend.common.metrics.profiler import Profiler, PyroscopeArgs
 from ai.backend.common.msgpack import DEFAULT_PACK_OPTS, DEFAULT_UNPACK_OPTS
 from ai.backend.common.networking import force_threaded_dns_resolver
-from ai.backend.common.types import HostPortPair
+from ai.backend.common.process.child_exit import ChildExitMonitor, ChildStatus
 from ai.backend.common.utils import env_info
 from ai.backend.logging import BraceStyleAdapter, Logger, LogLevel
 
@@ -57,7 +58,7 @@ from .exceptions import (
 from .models.utils import connect_database
 from .types import AppCreator, EventLoopType, WebRequestHandler
 
-log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+log = BraceStyleAdapter(logging.getLogger(__spec__.name))  # ty: ignore[missing-union-attribute]
 
 
 global_subapp_pkgs: Final[tuple[str, ...]] = (
@@ -83,7 +84,7 @@ async def api_middleware(request: web.Request, handler: WebRequestHandler) -> we
         raise ex
     request_id = request.headers.get("X-BackendAI-RequestID", str(uuid.uuid4()))
     request["request_id"] = request_id
-    request["log"] = BraceStyleAdapter(logging.getLogger(f"{__spec__.name} - #{request_id}"))
+    request["log"] = BraceStyleAdapter(logging.getLogger(f"{__spec__.name} - #{request_id}"))  # ty: ignore[missing-union-attribute]
     return await _handler(request)
 
 
@@ -111,13 +112,13 @@ async def exception_middleware(
             ) from ex
         log.warning("Bad request: {0!r}", ex)
         raise GenericBadRequest from ex
-    except asyncio.CancelledError as e:
+    except asyncio.CancelledError:
         # The server is closing or the client has disconnected in the middle of
         # request.  Atomic requests are still executed to their ends.
         log.debug("Request cancelled ({0} {1})", request.method, request.rel_url)
-        raise e
+        raise
     except Exception as e:
-        log.exception("Uncaught exception in HTTP request handlers {0!r}", e)
+        log.exception("Uncaught exception in HTTP request handlers")
         if root_ctx.local_config.debug.enabled:
             raise InternalServerError(traceback.format_exc()) from e
         raise InternalServerError() from e
@@ -141,15 +142,12 @@ def handle_loop_error(
     exception = context.get("exception")
     msg = context.get("message", "(empty message)")
     if exception is not None:
-        if sys.exc_info()[0] is not None:
-            log.exception("Error inside event loop: {0}", msg)
-        else:
-            exc_info = (type(exception), exception, exception.__traceback__)
-            log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
+        exc_info = (type(exception), exception, exception.__traceback__)
+        log.error("Error inside event loop: {0}", msg, exc_info=exc_info)
 
 
 @actxmgr
-async def database_ctx(root_ctx: RootContext) -> AsyncIterator[None]:
+async def database_ctx(root_ctx: RootContext) -> AsyncGenerator[None]:
     async with connect_database(root_ctx.local_config) as db:
         root_ctx.db = db
         yield
@@ -200,28 +198,13 @@ def build_root_app(
         ]
     )
 
-    etcd_credentials = None
-    if local_config.etcd.user:
-        etcd_credentials = {
-            "user": local_config.etcd.user,
-            "password": local_config.etcd.password,
-        }
-    scope_prefix_map = {
-        ConfigScopes.GLOBAL: "",
-        # TODO: provide a way to specify other scope prefixes
-    }
-    etcd = AsyncEtcd(
-        HostPortPair(host=local_config.etcd.addr.host, port=local_config.etcd.addr.port),
-        local_config.etcd.namespace,
-        scope_prefix_map,
-        credentials=etcd_credentials,
-    )
+    etcd = AsyncEtcd.create_from_config(local_config.etcd.to_dataclass())
     root_ctx = RootContext()
     root_ctx.etcd = etcd
     root_ctx.local_config = local_config
     root_ctx.pidx = pidx
     root_ctx.cors_options = {
-        "*": aiohttp_cors.ResourceOptions(  # type: ignore[no-untyped-call]
+        "*": aiohttp_cors.ResourceOptions(
             allow_credentials=False, expose_headers="*", allow_headers="*"
         ),
     }
@@ -247,7 +230,11 @@ def build_root_app(
                 yield
         except Exception as e:
             exc_info = (type(e), e, e.__traceback__)
-            log.error("Error initializing cleanup_contexts: {0}", cctx.__name__, exc_info=exc_info)
+            log.exception(
+                "Error initializing cleanup_contexts: {0}",
+                cctx.__name__,  # ty: ignore[missing-attribute]
+                exc_info=exc_info,
+            )
 
     async def _call_cleanup_context_shutdown_handlers(app: web.Application) -> None:
         for cctx in app["_cctx_instances"]:
@@ -274,6 +261,7 @@ def build_internal_app() -> web.Application:
     app = web.Application()
     metric_registry = CommonMetricRegistry.instance()
     app.router.add_route("GET", r"/metrics", build_prometheus_metrics_handler(metric_registry))
+    app.cleanup_ctx.append(SystemMetricUpdater(metric_registry.system).cleanup_ctx)
     return app
 
 
@@ -282,7 +270,7 @@ async def server_main(
     loop: asyncio.AbstractEventLoop,
     pidx: int,
     _args: Sequence[Any],
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     root_app = build_root_app(pidx, _args[0], _subapp_pkgs=global_subapp_pkgs)
     internal_app = build_internal_app()
     root_ctx: RootContext = root_app["_root.context"]
@@ -383,6 +371,8 @@ async def server_main_logwrapper(
     _args: Sequence[Any],
 ) -> AsyncGenerator[None, signal.Signals]:
     setproctitle(f"backend.ai: account-manager worker-{pidx}")
+    child_status: ChildStatus = _args[2][pidx]
+    child_status.publish_pid()
     log_endpoint = _args[1]
     logging_config = _args[0].logging
     logger = Logger(
@@ -398,6 +388,7 @@ async def server_main_logwrapper(
         with logger:
             async with server_main(loop, pidx, _args):
                 yield
+            child_status.mark_clean_shutdown()
     except Exception:
         traceback.print_exc()
 
@@ -444,7 +435,7 @@ def main(
         ipc_base_path.mkdir(exist_ok=True, parents=True)
         log_sockpath = ipc_base_path / f"account-manager-logger-{os.getpid()}.sock"
         log_endpoint = f"ipc://{log_sockpath}"
-        logging_config = server_config.logging  # type: ignore[attr-defined]
+        logging_config = server_config.logging  # ty: ignore[missing-attribute]
         try:
             logger = Logger(
                 logging_config,
@@ -464,13 +455,19 @@ def main(
                 if account_manager_cfg.event_loop == EventLoopType.UVLOOP:
                     uvloop.install()
                     log.info("Using uvloop as the event loop backend")
+                child_statuses = tuple(
+                    ChildStatus() for _ in range(account_manager_cfg.num_workers)
+                )
+                child_exit_monitor = ChildExitMonitor(child_statuses)
                 try:
                     aiotools.start_server(
                         server_main_logwrapper,
                         num_workers=account_manager_cfg.num_workers,
-                        args=(server_config, log_endpoint),
+                        main_ctxmgr=child_exit_monitor.main_context(),
+                        args=(server_config, log_endpoint, child_statuses),
                         wait_timeout=5.0,
                     )
+                    child_exit_monitor.raise_system_exit()
                 finally:
                     cleanup_prometheus_multiprocess_dir()
                     log.info("terminated.")
