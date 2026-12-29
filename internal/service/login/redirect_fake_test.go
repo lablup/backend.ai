@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/authplugin/classify"
-	"github.com/lablup/backend.ai/internal/authplugin/oidc"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -107,12 +106,7 @@ func (w *world) addOIDC(t *testing.T, slug, sub string, mod func(*login.Facts)) 
 func (w *world) addOIDCInstance(t *testing.T, slug string) oidcIdP {
 	t.Helper()
 	idp := authplugintest.NewFakeIdP(t, w.env.Clock, "bai-"+slug, "secret-"+slug)
-	env := w.env.Env
-	env.HTTPClient = idp.Client()
-	m, err := oidc.NewMethod(env, oidc.Config{Issuer: idp.Issuer, ClientID: idp.ClientID, ClientSecret: idp.ClientSecret, Scopes: oidc.DefaultScopes(), AllowInsecureHTTP: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := authplugintest.NewOIDCMethod(t, w.env.Env, idp)
 	w.methods.plugins[slug] = m
 	settings, err := entityext.NewSettings([]byte(`{}`))
 	if err != nil {

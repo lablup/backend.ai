@@ -12,27 +12,21 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/api/artifactstorageapi"
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
+	"github.com/lablup/backend.ai/internal/api/retentionpolicyapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	artifactstoragestore "github.com/lablup/backend.ai/internal/store/api/artifactstorage"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	retentionpolicystore "github.com/lablup/backend.ai/internal/store/api/retentionpolicy"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
-	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 const domainFields = `id entityId name description isDefault desiredState state createdAt updatedAt`
@@ -49,42 +43,33 @@ func newAPI(t *testing.T) *api {
 	if err != nil {
 		t.Fatal(err)
 	}
-	useStores(t, env.Pool, res)
+	useOps(t, res)
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: res}), validate.New(), res)
 	return &api{env: env, h: h}
 }
 
-type dropAudit struct{}
-
-func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
-
-// useStores gives the resolver the retention policy and the artifact storage stores on pool. The
-// session Ops stays unwired: a session field answers not-implemented.
-func useStores(t *testing.T, pool *pgxpool.Pool, res *resolver.Resolver) {
+// useOps gives the resolver the retention policy and the artifact storage Ops. The session Ops
+// stays unwired: a session field answers not-implemented. No test reaches a retention policy
+// operation, so a call of one panics.
+func useOps(t *testing.T, res *resolver.Resolver) {
 	t.Helper()
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
-	retention, err := retentionpolicystore.New(retentionpolicystore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	registry, err := artifactstorage.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	storages, err := artifactstoragestore.New(artifactstoragestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New(), Registry: registry,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.UseRetentionPolicies(retention)
-	res.UseArtifactStorages(storages)
+	res.UseRetentionPolicies(struct{ retentionpolicyapi.Ops }{})
+	res.UseArtifactStorages(artifactStorages{registry: registry})
+}
+
+// artifactStorages refuses the create of an unknown storage type as the store does, with the
+// check of the registry.
+type artifactStorages struct {
+	artifactstorageapi.Ops
+	registry *artifactstorage.Registry
+}
+
+func (a artifactStorages) Create(_ context.Context, in artifactstorage.CreateInput) (artifactstorage.Storage, error) {
+	return artifactstorage.Storage{}, a.registry.CheckChange(nil, entityext.Name(in.Type), false)
 }
 
 // post runs the query as the caller of ctx.
