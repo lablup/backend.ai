@@ -9,6 +9,8 @@ sources:
   - docs/architecture/organization.yaml
   - docs/architecture/record.yaml
   - docs/architecture/session.yaml
+  - docs/architecture/code
+  - proposals/BEP-1107-v2-code-layers.md
   - tools/figure
   - proposals/BEP-1097-v2-metrics.md
   - proposals/BEP-1099-v2-kubernetes-runtime.md
@@ -211,6 +213,14 @@ This structure is planned. BEPs decide the details.
 - The preparation waits until the PVC is `Bound`. After 10 minutes by default (`DefaultWaitTimeout`) the session ends with the reason.
 - The cluster pulls the image after the Pod is created.
 
+## The code is split into five layers
+
+![Code layers of the API server](code/api-server.svg)
+
+![Code layers of the worker](code/worker.svg)
+
+The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md).
+
 ## Each part has its documents and checks
 
 Go through the row of the part you change from the left: whether it differs from the design, whether it follows the code rules, whether the checks pass.
@@ -219,7 +229,7 @@ Go through the row of the part you change from the left: whether it differs from
 |---|---|---|---|
 | Entity or relation | The questions of the groups and the table of the relations | [domain](../../internal/domain/AGENTS.md), [migrations](../../migrations/AGENTS.md) | `tools/figure`, `siblingimport` |
 | Component and connection | [BEP-1084](../../proposals/BEP-1084-v2-architecture.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) | [internal](../../internal/AGENTS.md) | `depguard` |
-| Code layer and import | [BEP-1085](../../proposals/BEP-1085-v2-go-code.md) | "Layers" of [internal](../../internal/AGENTS.md) | `depguard`, `siblingimport` |
+| Code layer and import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md), the figures of `code/*.yaml` | "Layers" of [internal](../../internal/AGENTS.md) | `depguard`, `siblingimport` |
 | API | [BEP-1086](../../proposals/BEP-1086-v2-api.md) | [api](../../api/AGENTS.md), [graphql](../../api/graphql/AGENTS.md) | `tools/apischema` |
 | Permission | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | The test of the permission types (`internal/domain/permission`). Who may do what is checked in review |
 | State transition and worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |

@@ -1,0 +1,44 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Shared layer", ko: "공용 층"}
+layer: shared
+boxes:
+  - id: domain
+    label: {en: "Entity domain", ko: "엔티티 domain"}
+    packages: ["domain/**"]
+    servers: [api, worker, storageproxy]
+    imports: [domain-common]
+  - id: domain-common
+    label: {en: "Shared domain", ko: "공용 domain"}
+    packages: ["domain/entity/**", "domain/query/**", "domain/patch/**", "domain/errcode/**", "domain/rbac/**", "domain/lifecycle/**", "domain/worker/**", "domain/requestctx/**", "domain/entityext/**", "domain/resourceopts/**", "domain/metricsendpoint/**", "domain/export/**", "domain/metric/**"]
+    servers: [api, worker, storageproxy]
+  - id: routine
+    label: {en: "routine", ko: "routine"}
+    packages: [routine]
+    servers: [api, worker, storageproxy]
+  - id: api-shared
+    label: {en: "API tools", ko: "API 도구"}
+    packages: [api/rest/problem, api/restfilter, api/validate, api/graphql/scalar, api/pageinput, api/httpctx, api/compat]
+    servers: [api, storageproxy]
+    imports: [domain, domain-common]
+  - id: contracts
+    label: {en: "Provider contracts", ko: "provider 계약"}
+    packages: [providers/metric, providers/log, providers/notification, providers/containerregistry, providers/auth, providers/runtime, providers/auth/classify]
+    servers: [api, worker]
+    state: planned
+  - id: old-contracts
+    label: {en: "Plugin contracts to move", ko: "이동할 plugin 계약"}
+    packages: [authplugin, authplugin/classify, datasourceplugin]
+    servers: [api, worker]
+    state: deprecated
+    imports: [old-providers, domain, domain-common]
+  - id: specbuilder
+    label: {en: "Data build", ko: "데이터 build"}
+    packages: ["specbuilder/**"]
+    servers: [api, worker]
+    state: planned
+  - id: old-modeldefinition
+    label: {en: "Model definition to move", ko: "이동할 모델 정의"}
+    packages: [service/modeldefinition]
+    servers: [api, worker]
+    state: deprecated
+    imports: [domain, domain-common]

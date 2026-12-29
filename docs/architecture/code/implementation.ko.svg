@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1318" width="980" height="1318" role="img" aria-label="구현 층"><style>
+text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
+.bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
+.exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
+.ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
+@media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
+</style>
+<style>
+.deprecated{fill:#fee2e2;stroke:#b91c1c;stroke-dasharray:8 3}
+@media (prefers-color-scheme: dark){.deprecated{fill:#3f1515;stroke:#f87171}}
+</style>
+<rect class="bg" width="980" height="1318"/>
+<g id="store-api"><rect class="box exists" x="8" y="8" width="380" height="84" rx="7"/><text class="t" x="18" y="29">API 서버 store</text><text class="s" x="18" y="46">store/api/**</text><text class="s" x="18" y="63">서버: api</text></g>
+<g id="store-api-to-0"><rect class="box exists" x="440" y="8" width="532" height="84" rx="7"/><text class="t" x="450" y="29">import</text><text class="s" x="450" y="46">이동할 주기 실행 (폐기 예정), API 서버의 공유 store, 두 서버의 store 코드, 로그인 plugin 구현</text><text class="s" x="450" y="63">(폐기 예정), 이동할 종류별 구현 (폐기 예정), 엔티티 domain, 공용 domain, routine, 이동할</text><text class="s" x="450" y="80">plugin 계약 (폐기 예정)</text></g>
+<path class="ln" d="M388 50H414V50H434"/><path class="ah" d="M440 50l-6 -4v8z"/>
+<g id="store-api-shared"><rect class="box exists" x="8" y="104" width="380" height="101" rx="7"/><text class="t" x="18" y="125">API 서버의 공유 store</text><text class="s" x="18" y="142">store/api/pipeline/**, store/api/search/**,</text><text class="s" x="18" y="159">store/api/standard/**, store/api/rbac/**,</text><text class="s" x="18" y="176">store/api/audit/**, store/api/writepos/**</text><text class="s" x="18" y="193">서버: api</text></g>
+<g id="store-api-shared-to-0"><rect class="box exists" x="440" y="104" width="532" height="50" rx="7"/><text class="t" x="450" y="125">import</text><text class="s" x="450" y="142">두 서버의 store 코드, 공용 domain</text></g>
+<path class="ln" d="M388 129H414V129H434"/><path class="ah" d="M440 129l-6 -4v8z"/>
+<g id="store-worker"><rect class="box exists" x="8" y="217" width="380" height="67" rx="7"/><text class="t" x="18" y="238">worker store</text><text class="s" x="18" y="255">store/worker/**</text><text class="s" x="18" y="272">서버: worker</text></g>
+<g id="store-worker-to-0"><rect class="box exists" x="440" y="217" width="532" height="67" rx="7"/><text class="t" x="450" y="238">import</text><text class="s" x="450" y="255">worker 의 공유 store, 두 서버의 store 코드, 이동할 종류별 구현 (폐기 예정), 이동할 runtime</text><text class="s" x="450" y="272">구현 (폐기 예정), 엔티티 domain, 공용 domain</text></g>
+<path class="ln" d="M388 250H414V250H434"/><path class="ah" d="M440 250l-6 -4v8z"/>
+<g id="store-worker-shared"><rect class="box exists" x="8" y="296" width="380" height="84" rx="7"/><text class="t" x="18" y="317">worker 의 공유 store</text><text class="s" x="18" y="334">store/worker/lease/**, store/worker/listen/**,</text><text class="s" x="18" y="351">store/worker/history/**</text><text class="s" x="18" y="368">서버: worker</text></g>
+<g id="store-worker-shared-to-0"><rect class="box exists" x="440" y="296" width="532" height="50" rx="7"/><text class="t" x="450" y="317">import</text><text class="s" x="450" y="334">두 서버의 store 코드, 공용 domain</text></g>
+<path class="ln" d="M388 321H414V321H434"/><path class="ah" d="M440 321l-6 -4v8z"/>
+<g id="store-common"><rect class="box exists" x="8" y="392" width="380" height="67" rx="7"/><text class="t" x="18" y="413">두 서버의 store 코드</text><text class="s" x="18" y="430">store/common/**</text><text class="s" x="18" y="447">서버: api, worker</text></g>
+<g id="store-common-to-0"><rect class="box exists" x="440" y="392" width="532" height="50" rx="7"/><text class="t" x="450" y="413">import</text><text class="s" x="450" y="430">엔티티 domain, 공용 domain</text></g>
+<path class="ln" d="M388 417H414V417H434"/><path class="ah" d="M440 417l-6 -4v8z"/>
+<g id="clients"><rect class="box planned" x="8" y="471" width="380" height="101" rx="7"/><text class="t" x="18" y="492">외부 시스템 client (예정)</text><text class="s" x="18" y="509">clients/storageproxy/**, clients/prometheus/**,</text><text class="s" x="18" y="526">clients/containerregistry/**, clients/ldap/**,</text><text class="s" x="18" y="543">clients/webhook/**, clients/email/**</text><text class="s" x="18" y="560">서버: api, worker</text></g>
+<g id="clients-kubernetes"><rect class="box planned" x="8" y="584" width="380" height="67" rx="7"/><text class="t" x="18" y="605">Kubernetes client (예정)</text><text class="s" x="18" y="622">clients/kubernetes/**</text><text class="s" x="18" y="639">서버: worker</text></g>
+<g id="providers"><rect class="box planned" x="8" y="663" width="380" height="101" rx="7"/><text class="t" x="18" y="684">종류별 구현 (예정)</text><text class="s" x="18" y="701">providers/metric/**, providers/log/**,</text><text class="s" x="18" y="718">providers/notification/**,</text><text class="s" x="18" y="735">providers/containerregistry/**, providers/auth/**</text><text class="s" x="18" y="752">서버: api, worker</text></g>
+<g id="providers-runtime"><rect class="box planned" x="8" y="776" width="380" height="67" rx="7"/><text class="t" x="18" y="797">runtime 구현 (예정)</text><text class="s" x="18" y="814">providers/runtime/**</text><text class="s" x="18" y="831">서버: worker</text></g>
+<g id="old-auth"><rect class="box deprecated" x="8" y="855" width="380" height="101" rx="7"/><text class="t" x="18" y="876">로그인 plugin 구현 (폐기 예정)</text><text class="s" x="18" y="893">authplugin/ldap, authplugin/oauth2, authplugin/oauthkit,</text><text class="s" x="18" y="910">authplugin/oidc, authplugin/password,</text><text class="s" x="18" y="927">authplugin/webhook</text><text class="s" x="18" y="944">서버: api, worker</text></g>
+<g id="old-auth-to-0"><rect class="box exists" x="440" y="855" width="532" height="50" rx="7"/><text class="t" x="450" y="876">import</text><text class="s" x="450" y="893">이동할 외부 client (폐기 예정), 공용 domain, 이동할 plugin 계약 (폐기 예정)</text></g>
+<path class="ln" d="M388 880H414V880H434"/><path class="ah" d="M440 880l-6 -4v8z"/>
+<g id="old-providers"><rect class="box deprecated" x="8" y="968" width="380" height="118" rx="7"/><text class="t" x="18" y="989">이동할 종류별 구현 (폐기 예정)</text><text class="s" x="18" y="1006">datasourceplugin/prometheus,</text><text class="s" x="18" y="1023">service/containerregistry, service/metricchart,</text><text class="s" x="18" y="1040">service/metricpreset, service/metricquery,</text><text class="s" x="18" y="1057">service/notification</text><text class="s" x="18" y="1074">서버: api, worker</text></g>
+<g id="old-providers-to-0"><rect class="box exists" x="440" y="968" width="532" height="50" rx="7"/><text class="t" x="450" y="989">import</text><text class="s" x="450" y="1006">엔티티 domain, 공용 domain, API 도구, 이동할 plugin 계약 (폐기 예정)</text></g>
+<path class="ln" d="M388 993H414V993H434"/><path class="ah" d="M440 993l-6 -4v8z"/>
+<g id="old-clients"><rect class="box deprecated" x="8" y="1098" width="380" height="84" rx="7"/><text class="t" x="18" y="1119">이동할 외부 client (폐기 예정)</text><text class="s" x="18" y="1136">service/ldapclient, service/vfolder,</text><text class="s" x="18" y="1153">runtime/kubernetes/**, worker/storageproxyclient</text><text class="s" x="18" y="1170">서버: api, worker</text></g>
+<g id="old-clients-to-0"><rect class="box exists" x="440" y="1098" width="532" height="50" rx="7"/><text class="t" x="450" y="1119">import</text><text class="s" x="450" y="1136">이동할 runtime 구현 (폐기 예정), 엔티티 domain, 공용 domain, routine</text></g>
+<path class="ln" d="M388 1123H414V1123H434"/><path class="ah" d="M440 1123l-6 -4v8z"/>
+<g id="old-runtime"><rect class="box deprecated" x="8" y="1194" width="380" height="84" rx="7"/><text class="t" x="18" y="1215">이동할 runtime 구현 (폐기 예정)</text><text class="s" x="18" y="1232">runtime/fake, worker/environment,</text><text class="s" x="18" y="1249">worker/kubernetesenv</text><text class="s" x="18" y="1266">서버: worker</text></g>
+<g id="old-runtime-to-0"><rect class="box exists" x="440" y="1194" width="532" height="50" rx="7"/><text class="t" x="450" y="1215">import</text><text class="s" x="450" y="1232">reconcile, 이동할 외부 client (폐기 예정), 엔티티 domain, 공용 domain, routine</text></g>
+<path class="ln" d="M388 1219H414V1219H434"/><path class="ah" d="M440 1219l-6 -4v8z"/>
+<rect class="box exists" x="18" y="1294" width="22" height="14" rx="3"/><text x="48" y="1305">있음</text>
+<rect class="box planned" x="138" y="1294" width="22" height="14" rx="3"/><text x="168" y="1305">예정</text>
+<rect class="box deprecated" x="258" y="1294" width="22" height="14" rx="3"/><text x="288" y="1305">폐기 예정</text>
+<path class="ln" d="M378 1301h20"/><path class="ah" d="M404 1301l-6 -4v8z"/><text x="412" y="1305">허용하는 import</text>
+<path class="ln go" d="M524 1301h20"/><path class="ah" d="M550 1301l-6 -4v8z"/><text x="558" y="1305">포트 호출(import 아님)</text>
+</svg>

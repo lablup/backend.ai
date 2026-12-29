@@ -19,3 +19,15 @@
 - A box has the table of each of its types (`session_templates` for `SessionTemplate`). Otherwise set `tables` with every table of the box, `[]` for none. The check fails on a table the migrations do not have.
 - Do not write an issue number or a security defect.
 - One figure answers one question. Add a new figure to `KNOWLEDGE.md`, and do not draw what a table can say.
+
+## Code structure data (`code/`)
+
+`code/<layer>.yaml` holds the boxes of one layer of BEP-1107 and `code/<server>.yaml` the figure of one server. `tools/internal/codemap` reads them.
+
+- Every package of `internal/` is in exactly one box. A test of `tools/internal/codemap` names the ones that are not.
+- `packages` are paths under `internal/`: `*` stands for a part of one element, `**` for any number of elements.
+- When patterns of two boxes match a package, the highest one takes it: a box of `test-tools.yaml`, then an exact path, then the longer path before the first wildcard. Two boxes of the same rank are a failure.
+- `state` is `planned` for a box with no package yet and `deprecated` for packages that go away. The test fails on a `planned` box with a package and on another box without one.
+- `imports` are solid lines: the imports the code has and BEP-1107 allows. Besides them a line goes only to a `deprecated` box, for an import the code has now. Do not add another line to make an import pass.
+- `calls` are dotted lines, calls through a port. They allow no import.
+- Imports within one box need no line, and test files may import the boxes of `test-tools.yaml`.

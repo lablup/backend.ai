@@ -1,0 +1,14 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Storage Proxy", ko: "Storage Proxy"}
+layer: storageproxy
+boxes:
+  - id: storageproxy
+    label: {en: "Storage Proxy", ko: "Storage Proxy"}
+    packages: ["storageproxy/**"]
+    servers: [storageproxy]
+    imports: [middleware, domain, domain-common, routine, api-shared, storageproxy-api]
+  - id: storageproxy-api
+    label: {en: "Storage Proxy API", ko: "Storage Proxy API"}
+    packages: ["api/storageproxy/**"]
+    servers: [storageproxy]
+    imports: [domain, domain-common]

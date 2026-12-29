@@ -1,0 +1,73 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Implementation layer", ko: "구현 층"}
+layer: implementation
+boxes:
+  - id: store-api
+    label: {en: "API server stores", ko: "API 서버 store"}
+    packages: ["store/api/**"]
+    servers: [api]
+    imports: [old-periodic, store-api-shared, store-common, old-auth, old-providers, domain, domain-common, routine, old-contracts]
+  - id: store-api-shared
+    label: {en: "Shared stores of the API server", ko: "API 서버의 공유 store"}
+    packages: ["store/api/pipeline/**", "store/api/search/**", "store/api/standard/**", "store/api/rbac/**", "store/api/audit/**", "store/api/writepos/**"]
+    servers: [api]
+    imports: [store-common, domain-common]
+  - id: store-worker
+    label: {en: "Worker stores", ko: "worker store"}
+    packages: ["store/worker/**"]
+    servers: [worker]
+    imports: [store-worker-shared, store-common, old-providers, old-runtime, domain, domain-common]
+  - id: store-worker-shared
+    label: {en: "Shared stores of the worker", ko: "worker 의 공유 store"}
+    packages: ["store/worker/lease/**", "store/worker/listen/**", "store/worker/history/**"]
+    servers: [worker]
+    imports: [store-common, domain-common]
+  - id: store-common
+    label: {en: "Store code of both servers", ko: "두 서버의 store 코드"}
+    packages: ["store/common/**"]
+    servers: [api, worker]
+    imports: [domain, domain-common]
+  - id: clients
+    label: {en: "Clients of outside systems", ko: "외부 시스템 client"}
+    packages: ["clients/storageproxy/**", "clients/prometheus/**", "clients/containerregistry/**", "clients/ldap/**", "clients/webhook/**", "clients/email/**"]
+    servers: [api, worker]
+    state: planned
+  - id: clients-kubernetes
+    label: {en: "Kubernetes client", ko: "Kubernetes client"}
+    packages: ["clients/kubernetes/**"]
+    servers: [worker]
+    state: planned
+  - id: providers
+    label: {en: "Implementations by kind", ko: "종류별 구현"}
+    packages: ["providers/metric/**", "providers/log/**", "providers/notification/**", "providers/containerregistry/**", "providers/auth/**"]
+    servers: [api, worker]
+    state: planned
+  - id: providers-runtime
+    label: {en: "Runtime implementations", ko: "runtime 구현"}
+    packages: ["providers/runtime/**"]
+    servers: [worker]
+    state: planned
+  - id: old-auth
+    label: {en: "Login plugin implementations", ko: "로그인 plugin 구현"}
+    packages: [authplugin/ldap, authplugin/oauth2, authplugin/oauthkit, authplugin/oidc, authplugin/password, authplugin/webhook]
+    servers: [api, worker]
+    state: deprecated
+    imports: [old-clients, domain-common, old-contracts]
+  - id: old-providers
+    label: {en: "Implementations by kind to move", ko: "이동할 종류별 구현"}
+    packages: [datasourceplugin/prometheus, service/containerregistry, service/metricchart, service/metricpreset, service/metricquery, service/notification]
+    servers: [api, worker]
+    state: deprecated
+    imports: [domain, domain-common, api-shared, old-contracts]
+  - id: old-clients
+    label: {en: "Outside clients to move", ko: "이동할 외부 client"}
+    packages: [service/ldapclient, service/vfolder, "runtime/kubernetes/**", worker/storageproxyclient]
+    servers: [api, worker]
+    state: deprecated
+    imports: [old-runtime, domain, domain-common, routine]
+  - id: old-runtime
+    label: {en: "Runtime implementations to move", ko: "이동할 runtime 구현"}
+    packages: [runtime/fake, worker/environment, worker/kubernetesenv]
+    servers: [worker]
+    state: deprecated
+    imports: [reconcile, old-clients, domain, domain-common, routine]

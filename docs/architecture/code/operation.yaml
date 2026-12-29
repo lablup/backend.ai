@@ -1,0 +1,42 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Operation layer", ko: "동작 층"}
+layer: operation
+boxes:
+  - id: entity-api
+    label: {en: "Operations of an entity", ko: "엔티티의 동작"}
+    packages: ["api/*api"]
+    servers: [api]
+    imports: [domain, domain-common, api-shared]
+    calls: [store-api, old-service, old-providers, old-clients, clients]
+  - id: old-service
+    label: {en: "Operations of service", ko: "service 의 동작"}
+    packages: [service/authprovider, service/containerregistrynamespace, service/credential, service/login]
+    servers: [api]
+    state: deprecated
+    imports: [old-auth, domain, domain-common, old-contracts]
+    calls: [store-api, old-auth]
+  - id: machines
+    label: {en: "Machines", ko: "Machine"}
+    packages: ["worker/machines/**"]
+    servers: [worker]
+    imports: [reconcile, old-clients, old-runtime, domain, domain-common]
+    calls: [store-worker, old-runtime, old-clients, clients, providers-runtime]
+  - id: periodic
+    label: {en: "Periodic jobs", ko: "주기 실행"}
+    packages: ["worker/periodic/**"]
+    servers: [worker]
+    state: planned
+    calls: [store-worker, clients, providers]
+  - id: old-periodic
+    label: {en: "Periodic jobs to move", ko: "이동할 주기 실행"}
+    packages: [worker/identityrecheck, worker/modelmigration, worker/notification, worker/retention, worker/revisionports, worker/volumeusage, "worker/routines/**"]
+    servers: [worker]
+    state: deprecated
+    imports: [reconcile, old-runtime, domain, domain-common, old-contracts, old-modeldefinition]
+    calls: [store-worker]
+  - id: historyimport
+    label: {en: "History import", ko: "history 이관"}
+    packages: [worker/historyimport]
+    servers: [worker]
+    state: deprecated
+    imports: [domain, domain-common]

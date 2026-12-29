@@ -1,0 +1,19 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Assembly layer", ko: "조립 층"}
+layer: assembly
+boxes:
+  - id: app-api
+    label: {en: "API server assembly", ko: "API 서버 조립"}
+    packages: [manager/app, apiserver/app]
+    servers: [api]
+    imports: [roleseed, middleware, rest, graphql, entity-api, old-service, store-api, store-api-shared, store-common, old-auth, old-providers, old-clients, domain, domain-common, routine, api-shared, old-contracts, old-modeldefinition]
+  - id: roleseed
+    label: {en: "Role seed", ko: "역할 seed"}
+    packages: [manager/roleseed]
+    servers: [api]
+    imports: [domain, domain-common]
+  - id: app-worker
+    label: {en: "Worker assembly", ko: "worker 조립"}
+    packages: [worker/app]
+    servers: [worker]
+    imports: [reconcile, machines, old-periodic, historyimport, store-worker, store-worker-shared, store-common, old-auth, old-providers, old-clients, old-runtime, domain, domain-common, routine, old-contracts]
