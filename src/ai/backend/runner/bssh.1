@@ -1,6 +1,6 @@
 .\" Manpage for bssh
 .\" Contact the maintainers to correct errors or typos.
-.TH BSSH 1 "December 2026" "v3.3.1" "bssh Manual"
+.TH BSSH 1 "December 2026" "v3.4.0" "bssh Manual"
 
 .SH NAME
 bssh \- Broadcast SSH - SSH-compatible client with parallel execution capabilities
@@ -24,7 +24,7 @@ common SSH options and automatically starting an interactive shell when no comma
 
 .B Multi-Server Mode:
 When used with clusters (--cluster) or multiple hosts (-H), bssh executes commands across multiple nodes
-simultaneously with real-time output monitoring. In interactive terminals, bssh automatically
+simultaneously with real-time output monitoring. In interactive terminals, also with one host after -H, bssh automatically
 launches a Terminal User Interface (TUI) with multiple view modes (Summary, Detail, Split, Diff)
 for real-time monitoring. The TUI can be disabled with --stream (real-time text output) or
 --output-dir (save to files).
@@ -37,10 +37,14 @@ multi-node session environments.
 
 .SS SSH-Compatible Options
 .PP
-The following seven short options use their OpenSSH meanings in the 3.0
-command-line contract. Scripts that used the former bssh meanings must migrate
+The short options \-N, \-f, \-C, \-A, \-S, \-k and \-b have their OpenSSH meanings
+since version 3.0. Scripts that used the former bssh meanings must migrate
 to the long options documented under Multi-Server Options. See
 .BR docs/openssh-short-flags-migration.md .
+
+.TP
+.BR \-2
+Use version 2 of the SSH protocol. This is the only version of bssh, so the option has no effect. It is there for scripts written for OpenSSH.
 
 .TP
 .BR \-N
@@ -49,12 +53,23 @@ Do not execute a remote command. This is normally used with port forwarding.
 .TP
 .BR \-f
 Go to the background after authentication. Authentication and requested
-forward setup complete before the foreground process exits.
+forward setup complete before the foreground process exits. The output of the
+command still goes where bssh was started, so a program that reads it to the end
+waits for the command. Messages of bssh appear there only with
+.B \-v
+and without
+.BR \-E .
 
 .TP
 .BR \-C
 Enable SSH transport compression. Equivalent to
 .IR "Compression yes" .
+It uses the method zlib@openssh.com, which starts after the login. If the server does not offer it, a warning says so, and the connection has no compression.
+As with OpenSSH, everything that flows over a connection in one direction is compressed together, also passwords for sudo and forwarded connections.
+The size of the packets then says something about the content, so do not use it for a connection that carries secrets next to data that others can choose.
+Compression helps on slow connections and slows down transfers on fast ones.
+.B \-v
+shows what the two sides agreed on.
 
 .TP
 .BR \-A
@@ -64,11 +79,146 @@ from
 which selects an agent for authenticating the local bssh client.
 
 .TP
-.BR \-S " " \fIcontrol_path\fR
+.BR \-M ", " \-\-control\-master
+Become the master of a shared connection at the path of
+.B \-S
+or
+.BR ControlPath .
+Equivalent to
+.IR "ControlMaster yes" .
+Given twice, it is
+.IR "ControlMaster ask" ,
+and each use of the connection has to be confirmed.
+
+.TP
+.BR \-O ", " \-\-control\-command " " \fIcommand\fR
+Send a command to the running master of the path of
+.BR \-S :
+.B check
+says whether it runs,
+.B forward
+and
+.B cancel
+add and remove the forwardings of
+.BR \-L ,
+.B \-R
+and
+.BR \-D ,
+.B exit
+ends it,
+.B stop
+makes it take no more sessions,
+.B proxy
+connects through it,
+.B conninfo
+shows its connection, and
+.B channels
+shows its channels.
+
+.TP
+.BR \-S ", " \-\-control\-path " " \fIpath\fR
 Use the specified connection-multiplexing control socket path. Equivalent to
 the
 .I ControlPath
 SSH configuration directive.
+.IP
+If a control master already runs at this path, the session uses its connection. As in OpenSSH, only the path tells one master from another. With a path without tokens, a different host,
+.BR \-l ,
+.B \-p
+or
+.B \-J
+still leads to the host and user of the running master. Use
+.B %C
+in the path to get one master for each destination.
+.IP
+A session on a master keeps its command, subsystem,
+.BR \-n ,
+.BR \-t ,
+.BR \-T ,
+.B SendEnv
+and
+.BR SetEnv .
+.B \-A
+forwards the agent of the master, if the master was started with it, and otherwise gives a warning. Options for the connection and the login, such as
+.B \-i
+or
+.BR \-c ,
+do not apply, because the connection exists already, and
+.B \-\-password
+gives a warning. A session ends with its client, and
+.B ControlPersist
+counts from then. In addition:
+.RS
+.IP \[bu] 2
+.B \-M
+makes its own connection and does not share it, with the message "ControlSocket PATH already exists, disabling multiplexing".
+.IP \[bu] 2
+.BR \-L ,
+.B \-R
+and
+.B \-D
+are added to the master and stay until it ends or
+.B \-O cancel
+removes them. If the master cannot add one, bssh prints a warning and makes its own connection.
+.IP \[bu] 2
+.B \-W
+always makes its own connection and never becomes a master.
+.IP \[bu] 2
+Commands with
+.B \-\-sudo\-password
+or
+.B \-\-output\-dir
+make their own connection and do not become a master. With
+.BR "\-O proxy" ,
+these options are an error.
+.IP \[bu] 2
+.B \-\-timeout
+or a timeout in the configuration file limits the command. The master and its other sessions go on. Without either, a command has no limit here, neither in the first session of the master.
+.IP \[bu] 2
+A session without an exit status, for example because the master has lost its connection, ends with 255, and the command does not start again. If the master ends before the command has started, bssh makes its own connection.
+.IP \[bu] 2
+If nobody reads the output anymore, as with "bssh host command | head \-1", the session ends with 255.
+.IP \[bu] 2
+Only "bssh host" and "bssh host command" share a connection. With
+.BR \-H ,
+.B \-\-cluster
+or a subcommand, and in pdsh mode, bssh makes its own connections, and
+.BR \-M ,
+.B \-S
+and
+.B \-O
+give a warning. It also makes its own connection if something else than the socket of a master is at the path.
+.IP \[bu] 2
+A signal ends a master and removes its socket. One that arrives during the login of
+.B \-f
+or with
+.B ControlPersist
+ends the login.
+.IP \[bu] 2
+Without
+.BR ControlPersist ,
+a master removes its socket at the end of its own command or shell. It stays until
+the sessions and forwarded connections that others have opened are over, but takes
+no new ones and no
+.B \-O
+commands, unlike the master of OpenSSH. A signal ends it then.
+.IP \[bu] 2
+.B \-N
+makes its own connection and holds it until it is interrupted. With
+.B \-f
+or
+.BR ControlPersist ,
+it only adds the forwardings to the master and ends.
+.IP \[bu] 2
+A master with
+.B ControlMaster ask
+or
+.B autoask
+also asks before it adds a forwarding that it has not allowed yet, and before
+.B "\-O stop"
+and
+.BR "\-O exit" .
+.RE
 
 .TP
 .BR \-k
@@ -83,45 +233,330 @@ Equivalent to the
 SSH configuration directive.
 
 .TP
-.BR \-i " " \fIidentity_file\fR
-SSH private key file path (same as ssh -i)
+.BR \-c ", " \-\-cipher " " \fIcipher_spec\fR
+Ciphers for the connection, separated by commas, with the +, \- and ^ modifiers of OpenSSH. Equivalent to
+.BR Ciphers .
+.B \-Q cipher
+lists the supported ones.
 
 .TP
-.BR \-l " " \fIlogin_name\fR
-Specifies the user to log in as on the remote machine (same as ssh -l)
+.BR \-m ", " \-\-macs " " \fImac_spec\fR
+MAC algorithms for the connection, in the same form. Equivalent to
+.BR MACs .
+.B \-Q mac
+lists the supported ones.
 
 .TP
-.BR \-p " " \fIport\fR
-Port to connect to on the remote host (same as ssh -p)
+.BR \-E " " \fIlog_file\fR
+Append the messages and the log of bssh to this file instead of standard error.
 
 .TP
-.BR \-o " " \fIoption\fR
+.BR \-G
+Print the configuration in effect for the destination and exit, without a connection. This is ssh_config with the options of the command line. What is not set has the value that bssh uses, also where the default of OpenSSH differs, for example
+.B stricthostkeychecking accept\-new
+and
+.BR "connecttimeout 30" .
+The settings of config.yaml are not included. It also has the long name
+.BR \-\-print\-config .
+It can be added to the command line of a run on one host. Options such as
+.B \-\-connect\-timeout
+show in the output, and those without a counterpart in ssh_config, such as
+.BR \-\-timeout ,
+change nothing there.
+.BR \-H ,
+.BR \-\-cluster ,
+.BR \-\-filter ,
+.B \-\-exclude
+and
+.B \-\-config
+cannot be combined with it.
+
+.TP
+.BR \-i ", " \-\-identity " " \fIidentity_file\fR
+SSH private key file path (same as ssh -i). It can be given several times. bssh expands
+.B ~
+and
+.B ~user
+at the start of the path, also if the shell did not because of quotes.
+As in OpenSSH, a file of yours that other users can read or change is not used.
+With this option, the default keys are not used. Name them as well if you need them. If the file does not exist, bssh gives a warning and goes on without the option.
+
+.TP
+.BR \-l ", " \-\-login " " \fIlogin_name\fR
+Specifies the user to log in as on the remote machine (same as ssh -l).
+Applies to the destination only, not to jump hosts (see
+.BR \-J ).
+
+.TP
+.BR \-p ", " \-\-port " " \fIport\fR
+Port to connect to on the remote host (same as ssh -p).
+Applies to the destination only, not to jump hosts (see
+.BR \-J ).
+
+.TP
+.BR \-o ", " \-\-option " " \fIoption\fR
 SSH options in key=value format (e.g., -o StrictHostKeyChecking=no)
-Can be specified multiple times
+Can be specified multiple times.
+The options apply to the destination. Jump hosts use only the ones that are listed under
+.BR \-J .
 
 .TP
-.BR \-F " " \fIconfigfile\fR
+.BR \-F ", " \-\-ssh\-config " " \fIconfigfile\fR
 Specifies an alternative SSH configuration file
 
 .TP
-.BR \-q
-Quiet mode (suppress non-error messages)
+.BR \-q ", " \-\-quiet
+Quiet mode (suppress non-error messages). For a command on several hosts, only their output and errors remain, without header and summary. upload, download, ping and network-ping print only what failed. The same holds for
+.I LogLevel QUIET
+of all hosts.
+.I LogLevel ERROR
+and
+.I FATAL
+hide the message about a new host key.
 
 .TP
-.BR \-t
-Force pseudo-terminal allocation
+.BR \-n ", " \-\-stdin\-null
+Read standard input from /dev/null, so that the remote command gets no input. Equivalent to
+.IR "StdinNull yes" .
 
 .TP
-.BR \-T
+.BR \-s ", " \-\-subsystem
+The command is the name of a subsystem of the server, such as
+.BR sftp .
+Equivalent to
+.IR "SessionType subsystem" .
+
+.TP
+.BR \-W ", " \-\-stdio\-forward " " \fIhost:port\fR
+Connect standard input and output to a port that the server can reach, as a
+.B ProxyCommand
+needs it. No command runs, and forwardings of ssh_config are not set up.
+
+.TP
+.BR \-t ", " \-\-tty
+Request a pseudo-terminal. If standard input is no terminal, there is none, and a message says so;
+.B \-tt
+requests one all the same. With one destination, the local terminal is in raw mode during the session, and the remote one has its size and type. With several hosts or
+.BR \-\-output\-dir ,
+what is typed is neither shown nor passed on. If the server refuses to provide a terminal, the session ends with status 255. A shell without this option goes on without a remote terminal.
+.IP
+At the beginning of a line,
+.B ~.
+leaves the session with status 255,
+.B ~^Z
+suspends bssh,
+.B ~?
+lists these commands, and
+.B ~~
+sends one
+.BR ~ .
+
+.TP
+.BR \-e ", " \-\-escape\-char " " \fIescape_char\fR
+Use another escape character than
+.BR ~ :
+one character,
+.B ^
+and a letter for a control character, or
+.BR none .
+Equivalent to the
+.I EscapeChar
+SSH configuration directive. Input from a pipe or a file is passed on unchanged, also with
+.BR \-tt .
+
+.TP
+.BR \-T ", " \-\-no\-tty
 Disable pseudo-terminal allocation
 
 .TP
-.BR \-J " " \fIdestination\fR
-Connect via jump host(s) (ProxyJump). Supports comma-separated list for multiple jump hosts.
-Example: -J jump1@proxy1,jump2@proxy2
+.BR \-P " " \fItag\fR ", " \-\-tag " " \fItag\fR
+Set the tag of the destination for
+.B Match tagged
+blocks in ssh_config. It has priority over
+.B Tag
+there, also if it is empty, and does not apply to jump hosts.
 
 .TP
-.BR \-Q " " \fIquery_option\fR
+.BR \-J ", " \-\-jump\-host " " \fIdestination\fR
+Connect via jump host(s) (ProxyJump). Supports comma-separated list for multiple jump hosts.
+Example: -J jump1@proxy1,jump2@proxy2
+.IP
+A jump host must allow TCP forwarding.
+.BR bssh-server (8)
+does not forward, so it can only be the destination.
+.IP
+An IPv6 address must be in brackets, as in
+.IR "\-J [2001:db8::1]" ,
+because its last group could otherwise be a port.
+.IP
+The user and the port of a jump host each come from the specification
+.RI ([ user @] host [: port ]),
+else from the ssh_config blocks that match the jump host, else they are the local user and 22. Its
+.B HostName
+comes from ssh_config, else it is the name in the specification.
+As in OpenSSH, the port, user and
+.B HostName
+given for the destination do not apply to jump hosts, whether with
+.BR \-p ,
+.BR \-l ,
+.BR \-o ,
+or in the destination itself. To set them for a jump host, use
+.I \-J user@bastion:2222
+or a
+.B Host bastion
+block. The same rules apply to jump hosts from
+.B ProxyJump
+and from
+.B jump_host
+in the configuration file.
+.IP
+.B Match
+blocks and
+.B Include
+paths are evaluated for each jump host with its own name, user and port, as in the separate ssh that OpenSSH starts, so
+.I \-J spec@bastion
+selects
+.B Match user spec
+and
+.I \-l spec
+does not. A command of
+.B Match exec
+therefore runs for jump hosts too. The first jump host uses its own
+.B ProxyJump
+or
+.BR ProxyCommand ,
+whichever ssh_config gives it first, so jump hosts of a jump host are used, too.
+The later ones ignore theirs, because they are reached through the one before.
+A loop, or more jump hosts than
+.B BSSH_MAX_JUMP_HOSTS
+allows, is an error before any connection. If a
+.I Host *
+block sets
+.BR ProxyJump ,
+add a block with
+.I ProxyJump none
+before it for the jump host itself.
+.IP
+.B Options for jump hosts.
+OpenSSH gives a jump host no
+.B \-o
+option and no
+.BR \-i ,
+.BR \-c ,
+.BR \-m ,
+.B \-C
+or
+.BR \-b .
+bssh differs for the options in this list, which apply to the destination and to every jump host:
+.RS
+.IP \(bu 2
+.BR BatchMode=yes .
+The value no applies to the destination only.
+.IP \(bu 2
+.BR StrictHostKeyChecking=yes ,
+also written as true, and ask, unless ssh_config has yes for the jump host. All
+other values apply to the destination only. The flag
+.B \-\-strict\-host\-key\-checking
+applies to all hosts with every value.
+.IP \(bu 2
+.BR RequiredRSASize ,
+if it is larger than the value that ssh_config gives the jump host, or than 1024 without one.
+.IP \(bu 2
+.BR RevokedHostKeys .
+The files of a jump host in ssh_config are used too. The value none applies to the destination only.
+.IP \(bu 2
+.BR IdentityFile ,
+.BR CertificateFile ,
+.BR IdentitiesOnly ,
+.BR SecurityKeyProvider ,
+and
+.BR \-i .
+.IP \(bu 2
+.BR Ciphers ,
+.BR MACs ,
+.BR KexAlgorithms ,
+.BR Compression ,
+.BR ConnectTimeout ,
+.BR ConnectionAttempts ,
+.BR ServerAliveInterval ,
+.BR ServerAliveCountMax ,
+.BR AddressFamily ,
+.BR BindAddress ,
+.BR RekeyLimit ,
+.BR LogLevel ,
+and
+.BR \-c ,
+.BR \-m ,
+.BR \-C ,
+.BR \-b .
+.RE
+.IP
+Every other option applies to the destination only, for example
+.BR UserKnownHostsFile ,
+.BR GlobalKnownHostsFile ,
+.BR KnownHostsCommand ,
+.BR HostKeyAlgorithms ,
+.BR PubkeyAuthentication ,
+.B PasswordAuthentication
+and
+.BR AddKeysToAgent .
+To set one for a jump host, use a block in ssh_config that matches the jump host:
+.IP
+.nf
+Host bastion
+    UserKnownHostsFile ~/.ssh/known_hosts_bastion
+    StrictHostKeyChecking yes
+.fi
+.IP
+Because
+.B \-o UserKnownHostsFile
+and
+.B \-o GlobalKnownHostsFile
+do not apply to a jump host, a key that is only in such a file is unknown for it.
+If the jump host is refused for this reason, a message names the option and the
+file.
+.IP
+A jump host is also refused if such a file speaks against its key. The message
+names the option, the file and the line. A key that the file marks as
+.BR @revoked ,
+or whose certificate is signed by a revoked authority, is refused in every mode,
+also if the files of the jump host trust it. A key that is new to these is refused
+if the file has only other keys for the jump host, also of another type, or a key
+that cannot be read, or if the file trusts the authority of a certificate that is
+not valid. With
+.B StrictHostKeyChecking no
+for the jump host, such a key is accepted, but not stored, and the jump host gets
+no password if the file has another key for it. With
+.B CheckHostIP yes
+for the jump host, its address is looked up too. If the jump host has keys of
+several types and its own files have none,
+.B bssh
+asks for a type that the file has. A file that cannot be read, or is not a regular
+file, refuses the jump host, but does not count with
+.B StrictHostKeyChecking no
+for the jump host. A file without a line for the jump host, or one that does not
+exist, changes nothing.
+.IP
+.B StrictHostKeyChecking yes
+or ask in the ssh_config block of the destination does not apply to its jump hosts. If a
+new key of a jump host is stored and accepted for this reason, a warning appears.
+.IP
+.B \-o PasswordAuthentication=no
+does not keep the password of
+.B \-\-password
+from a jump host, and
+.B \-o PubkeyAuthentication=no
+does not keep your keys from it, also not those in the agent. The same is true for
+.B \-o PreferredAuthentications
+and
+.BR "\-o PubkeyAcceptedAlgorithms" .
+Set these options in a block for the jump host to restrict what it gets.
+.B \-o IdentitiesOnly=yes
+limits the keys for all hosts, and no lifts the limit for all of them, also if
+ssh_config sets it for the jump host.
+
+.TP
+.BR \-Q ", " \-\-query " " \fIquery_option\fR
 Query SSH configuration options (cipher, cipher-auth, mac, kex, compression, key, key-plain, key-cert, key-sig, protocol-version, help). The key lists include the FIDO types sk-ssh-ed25519@openssh.com and sk-ecdsa-sha2-nistp256@openssh.com in OpenSSH's order; webauthn-sk-ecdsa-sha2-nistp256@openssh.com is not listed because bssh does not verify it.
 
 .TP
@@ -151,24 +586,38 @@ forwards from 127.0.0.1 to ::1. See
 below.
 
 .TP
-.BR \-x
-Disable X11 forwarding
+.BR \-x ", " \-\-no\-x11
+Disable X11 forwarding. bssh never forwards X11, so the option only wins over
+.B ForwardX11
+of ssh_config, which would give a warning.
 
 .TP
-.BR \-L " " \fI[bind_address:]port:host:hostport\fR
+.BR \-L ", " \-\-local\-forward " " \fI[bind_address:]port:host:hostport\fR
 Local port forwarding. Binds a local port to forward connections to a remote destination via SSH.
 Multiple -L options can be specified for multiple forwards.
 Example: -L 8080:example.com:80 (localhost:8080 → example.com:80)
+.br
+After the end of the command or shell, bssh stays as long as a connection forwarded with -L, -R or -D is open, as OpenSSH does. Ctrl+C ends it.
+.B \-O stop
+and the end of
+.B ControlPersist
+wait in the same way, and
+.B \-O cancel
+only stops new connections. A command with \-H or \-C, also for one host, and every run with several hosts end their forwarded connections with the session. A forwarding serves up to 4096 connections at the same time.
+.br
+With
+.BR bssh-server (8)
+as the destination, each connection fails, because that server does not forward.
 .br
 A Unix-domain socket path (any field containing a slash) may replace either side, as in OpenSSH:
 .I local_socket:host:hostport ,
 .I local_socket:remote_socket ,
 or
 .I [bind_address:]port:remote_socket .
-A local socket path must not already exist; bssh never unlinks an existing path before binding and never follows a symbolic link at the path. The socket is owner-only (mode 0600) from the moment it appears at the path, its mode is never changed through a path that could have been replaced by a symbolic link, and it is removed when the forwarding stops. On macOS and the BSDs the socket is first bound in a private directory created next to the path and then moved into place, so the directory part of the path plus 14 bytes must stay under the 104-byte socket path limit.
+A local socket path must not already exist; bssh never unlinks an existing path before binding and never follows a symbolic link at the path. The socket is removed at the end, also after SIGTERM and SIGHUP. It is owner-only (mode 0600) from the moment it appears at the path, its mode is never changed through a path that could have been replaced by a symbolic link, and it is removed when the forwarding stops. On macOS and the BSDs the socket is first bound in a private directory created next to the path and then moved into place, so the directory part of the path plus 14 bytes must stay under the 104-byte socket path limit.
 
 .TP
-.BR \-R " " \fI[bind_address:]port:host:hostport\fR
+.BR \-R ", " \-\-remote\-forward " " \fI[bind_address:]port:host:hostport\fR
 Remote port forwarding. Requests the SSH server to bind a port and forward connections to local destination.
 Multiple -R options can be specified for multiple forwards.
 Example: -R 8080:localhost:80 (remote:8080 → localhost:80)
@@ -181,7 +630,7 @@ or
 The server creates and removes a remote socket path according to its own StreamLocalBindUnlink and StreamLocalBindMask settings. Both forms are also accepted by -O forward and -O cancel on a control master.
 
 .TP
-.BR \-D " " \fI[bind_address:]port[/socks_version]\fR
+.BR \-D ", " \-\-dynamic\-forward " " \fI[bind_address:]port[/socks_version]\fR
 Dynamic port forwarding (SOCKS proxy). Creates a local SOCKS proxy that dynamically forwards connections via SSH.
 Supports SOCKS4 and SOCKS5 protocols. Default is SOCKS5.
 SOCKS5 accepts IPv4 literals, domain names, and IPv6 literals.
@@ -217,18 +666,24 @@ Hostlist expressions (range expansion):
 .IP \[bu] 2
 -H "user@[::1]" \[->] the IPv6 loopback address with an explicit user
 .IP \[bu] 2
--H "^/path/to/hostfile" \[->] read hosts from file
+-H "^/path/to/hostfile" \[->] read hosts from file, see
+.B File Input
+under
+.B HOSTLIST EXPRESSIONS
 .PP
-IPv6 address literals must be enclosed in brackets. A bracket group is interpreted as IPv6 only when its complete contents are a syntactically valid IPv6 address; numeric groups such as [1] and [1-3] remain hostlist ranges. Bare forms such as ::1 are rejected with guidance to use [::1], because a trailing numeric IPv6 segment cannot otherwise be distinguished from a port.
+IPv6 address literals must be enclosed in brackets. They may have a zone, as in [fe80::1%eth0]. A bracket group is interpreted as IPv6 only when its complete contents are a syntactically valid IPv6 address; numeric groups such as [1] and [1-3] remain hostlist ranges. Bare forms such as ::1 are rejected with guidance to use [::1], because a trailing numeric IPv6 segment cannot otherwise be distinguished from a port.
 .RE
 
 .TP
 .BR \-\-cluster " " \fICLUSTER\fR
 Cluster name from the bssh configuration file.
+The port and the user of a node each come from the first of these that has a value: the entry of the node, the command line (\-p, \-l, \-o Port and \-o User), the cluster, the defaults section, ssh_config for the name of the entry, and then port 22 and the local user. HostName of ssh_config applies to the name of the entry. Blocks such as \fBHost *\fR count too, so write the port and the user in the configuration file if a node must not take them from there. The nodes of Backend.AI keep their user and port.
 
 .TP
-.BR \-\-config " " \fICONFIG\fR
-Configuration file path (default: ~/.config/bssh/config.yaml)
+.BR \-\-config " " \fIFILE\fR
+Configuration file to use, and no other. It has to exist. See
+.B CONFIGURATION
+for the files that are used without this option.
 
 
 .TP
@@ -249,6 +704,15 @@ environment variable is set and non-empty, it is used instead of
 prompting interactively (not recommended; see
 .BR ENVIRONMENT ).
 This is useful for systems that don't have SSH keys configured.
+.IP
+The password is typed without echo on the controlling terminal, which is
+required. As in OpenSSH, there is no time limit. Signals such as Ctrl+C
+restore the terminal before they take effect, and after Ctrl+Z the question
+is repeated.
+A program can answer instead, see
+.B SSH_ASKPASS
+in
+.BR ENVIRONMENT .
 
 .TP
 .BR \-\-sudo\-password
@@ -258,14 +722,59 @@ When this option is specified, bssh will:
 .IP \[bu] 2
 Securely prompt for sudo password before execution (no terminal echo)
 .IP \[bu] 2
-Detect sudo password prompts in command output
+Request a remote terminal for the command, because sudo asks only there.
+.B \-T
+or
+.B RequestTTY no
+turns that off, for
+.BR "sudo \-S" .
 .IP \[bu] 2
-Automatically inject the password when prompted
+Send the password when sudo asks for it, at most ten times for each host. Input of bssh is not passed on, except for a single host on the local terminal
 .RE
+.IP
+Other programs ask for passwords as well, and some of them send the answer to another host. bssh only sees the text of a question, so it answers these:
+.RS
+.IP \[bu] 2
+A question with "[sudo]" or "[sudo: ...]", which is what sudo of most Linux distributions and sudo-rs ask, in any language
+.IP \[bu] 2
+"Password:" alone, as sudo asks on macOS and FreeBSD, but only as often as the command itself contains the word sudo, and not on a host whose sudo has asked with "[sudo]"
+.RE
+.IP
+Every other question about a password gets no answer. bssh then prints one message for the host, and the command waits until its time limit.
+.IP
+A program could still imitate the text of sudo. To make this certain, put
+.B AcceptEnv SUDO_PROMPT
+into the sshd_config of the server. sudo takes its question from this variable. bssh always offers it to OpenSSH servers, with a random mark, and then only answers questions with this mark.
+.IP
+If sudo is not recognized:
+.RS
+.IP \[bu] 2
+A script that calls sudo where it asks "Password:": start it with
+.BR "sudo \-v && ./script.sh" ,
+or accept SUDO_PROMPT
+.IP \[bu] 2
+.B sudo \-p
+with another text: use a text with "[sudo]" in it. This option wins over SUDO_PROMPT, so bssh does not answer such a question at all on a server that accepts the variable
+.IP \[bu] 2
+.B passprompt
+in sudoers with a text of its own, on a server that does not accept SUDO_PROMPT: put "[sudo]" into that text
+.IP \[bu] 2
+A PAM module with a question of its own, for example of Kerberos: set
+.B Defaults passprompt_override
+in sudoers
+.RE
+.IP
+It cannot be used for a command in the background
+.RB ( \-f ).
 .IP
 Alternatively, set the
 .B BSSH_SUDO_PASSWORD
 environment variable (not recommended for security reasons).
+The password is otherwise asked for in the same way as for
+.BR \-\-password .
+If all hosts use
+.B BatchMode
+and the variable is not set, bssh fails instead of asking.
 .IP
 Security notes:
 .RS
@@ -290,14 +799,32 @@ Examples:
 --filter "node[1-5]" \[->] matches node1 through node5 (hostlist expression)
 .IP \[bu] 2
 --filter "node[1,3,5]" \[->] matches node1, node3, node5 (specific values)
+.IP \[bu] 2
+--filter "^/path/to/hostfile" \[->] matches the hosts of a file
+.PP
+The rules for patterns are those of \-\-exclude.
 .RE
 
 .TP
 .BR \-\-exclude " " \fIHOSTS\fR
 Exclude hosts from target list (comma-separated).
 Supports wildcards, glob patterns, and hostlist expressions.
-Applied after --filter option.
+Both options are compared with all hosts, and a host that is excluded is never used.
 .RS
+.PP
+A pattern of \fB\-\-filter\fR, \fB\-\-exclude\fR or \fB-x\fR is compared with the name of each host as you wrote it, or as \fBconfig.yaml\fR has it, and with its address after ssh_config. One match is enough. A pattern may also have the user, the port, or both, as in \fBadmin@web1:22\fR.
+.IP \[bu] 2
+\fB\-\-filter\fR looks at the address only if the pattern matches no name as you wrote it, or has a user or a port. \fB\-\-exclude\fR and \fB-x\fR always look at both. ssh_config is not evaluated for a host that is left out by its name, so an error or a \fBMatch exec\fR command for it does not matter.
+.IP \[bu] 2
+A pattern without a wildcard means the whole name, in upper or lower case. \fBnode1\fR does not mean \fBnode10\fR, but \fB'*node1*'\fR does. If hosts remain that have the pattern of \fB\-\-exclude\fR or \fB-x\fR as a part of their names, a warning lists them.
+.IP \[bu] 2
+A host that is excluded by one name is left out under its other names too: if another host of the list has the same address and port, and the same jump host and proxy, a warning lists it. A pattern with a user, as in \fBuser@web1\fR, means only the logins of this user. bssh compares addresses in all their forms, such as \fB127.1\fR and \fB127.0.0.1\fR, but does not ask DNS. A name and its address are the same host only if ssh_config or \fBconfig.yaml\fR says so. A \fBMatch exec\fR command does not run for an excluded host, so if its settings depend on one, or have an error, a warning says that other names of it may be used.
+.IP \[bu] 2
+An exclusion with a wildcard is also compared with \fBuser@name:port\fR as a whole, so \fB'*2'\fR leaves out all hosts with port 22. A warning lists them. \fB'*@*2:*'\fR compares each part separately. A filter compares the user and the port only if the pattern has \fB@\fR or \fB:\fR, and tells upper and lower case of the user apart.
+.IP \[bu] 2
+A pattern that matches no host is an error with status 1 before any connection. An entry of a file may match none, but one entry of the file has to match.
+.IP \[bu] 2
+Brackets with numbers are ranges: \fBweb[1,2]\fR means \fBweb1\fR and \fBweb2\fR, and \fBweb[12]\fR means \fBweb12\fR. If \fB\-\-filter\fR or \fB\-\-exclude\fR has the latter and there is a \fBweb1\fR or \fBweb2\fR, bssh asks for a clear form with an error. Other brackets, as in \fBweb[a-c]\fR, are sets of characters.
 .PP
 Glob patterns:
 .IP \[bu] 2
@@ -305,7 +832,7 @@ Glob patterns:
 .IP \[bu] 2
 --exclude "*-backup" \[->] exclude backup nodes
 .IP \[bu] 2
---exclude "web[12]" \[->] exclude web1 and web2 (glob character class)
+--exclude "web[a-c]" \[->] exclude weba, webb and webc (glob character class)
 .PP
 Hostlist expressions:
 .IP \[bu] 2
@@ -320,17 +847,30 @@ Simple patterns:
 --exclude "node2" \[->] exclude single host
 .IP \[bu] 2
 --exclude "web1,web2" \[->] exclude multiple hosts
+.IP \[bu] 2
+--exclude "^/path/to/hostfile" \[->] exclude the hosts of a file
 .RE
 
 .TP
 .BR \-\-parallel " " \fIPARALLEL\fR
-Maximum parallel connections for multi-server mode (default: 10)
+Maximum parallel connections for multi-server mode (default: 10).
+Hosts ask for passwords, passphrases and codes one at a time. A lower value helps if logins fail
+because hosts wait for their turn longer than their servers allow. See
+.B Waiting for Questions of Other Hosts
+in
+.BR NOTES .
 Note: -p is now used for port (SSH compatibility)
 
 .TP
 .BR \-\-timeout " " \fISECONDS\fR
 Command execution timeout in seconds. Set to 0 for unlimited execution time.
-Default is 300 seconds (5 minutes).
+A command that takes longer is ended on the host with SIGTERM, and one second later with SIGKILL. Its exit status is 124.
+The signals need OpenSSH 7.9 or later on the server. A forced command goes on there.
+Default is 300 seconds (5 minutes), and unlimited for a command that has the local terminal with
+.B \-t
+or
+.BR RequestTTY ,
+and for one on a shared connection. A shell has no limit.
 .br
 Example: --timeout 60 (1 minute timeout)
 
@@ -343,7 +883,8 @@ Minimum value is 1 second. Without this option, the ssh_config ConnectTimeout
 of the destination (or of each jump host) applies, else 30 seconds.
 ConnectTimeout 0 in ssh_config (or -o ConnectTimeout=0) means no bssh-side
 timeout, leaving the operating system's TCP connect timeout;
-ConnectTimeout none is treated as unset.
+ConnectTimeout none is treated as unset. ssh_config also takes times such as 30s
+and 1m.
 .br
 This option is useful for:
 .RS
@@ -356,6 +897,20 @@ Setting different timeouts for connection vs command execution
 .RE
 .IP
 Example: --connect-timeout 10 (10 second connection timeout)
+
+.TP
+.BR \-\-server\-alive\-interval " " \fISECONDS\fR
+Send a message to an idle server after this time, so that the connection stays open. The default is 30, and 0 turns it off. Without this option,
+.B ServerAliveInterval
+of ssh_config and then server_alive_interval of config.yaml count.
+
+.TP
+.BR \-\-server\-alive\-count\-max " " \fICOUNT\fR
+End the connection after this many messages without an answer. The default is 3. Without this option,
+.B ServerAliveCountMax
+of ssh_config and then server_alive_count_max of config.yaml count.
+.IP
+The messages start after the login. During it, a server that sends nothing is given up after the same time, or after 10 minutes with the default values, because it may itself wait for a person. For all answers of one login together it has 30 minutes, whatever the options say.
 
 .TP
 .BR \-\-output\-dir " " \fIOUTPUT_DIR\fR
@@ -371,23 +926,42 @@ Creates timestamped files:
 .BR \-\-stream
 Stream output in real-time with [node] prefixes. Each line of output is
 prefixed with the node hostname and displayed as it arrives. Useful for
-monitoring long-running commands across multiple nodes. Automatically
-disabled when output is piped or in CI environments. This disables the
-interactive TUI mode.
+monitoring long-running commands across multiple nodes, also if the output goes
+to a pipe or a file. This disables the interactive TUI mode.
+
+.TP
+.BR \-\-color " " \fIWHEN\fR
+Color the output:
+.B auto
+(the default) on a terminal,
+.B always
+or
+.BR never .
+See
+.B NO_COLOR
+in
+.BR ENVIRONMENT .
 
 .TP
 .BR \-\-no\-prefix
 Disable hostname prefix in output lines. When
 specified, output lines are displayed without the [hostname] prefix,
-which is useful for programmatic parsing or cleaner display. Works
-with both stream mode (--stream) and file mode (--output-dir).
+which is useful for programmatic parsing or cleaner display. Applies
+to stream mode (--stream).
 Example: bssh -H host1,host2 --stream --no-prefix "uname -a"
 
 .TP
 .BR \-\-batch
 Use single-stage interrupt handling: the first Ctrl+C terminates all jobs.
 The default multi-server behavior reports status on the first Ctrl+C and
-terminates on a second Ctrl+C.
+terminates on a second Ctrl+C within one second. Ctrl+C at the question of the last
+host that is not done ends the run without a second one, and so does the first Ctrl+C at a
+command on one host. This covers commands,
+.BR upload ,
+.B download
+and
+.BR ping ,
+which exit with 130 when Ctrl+C terminates them. The TUI has its own keys.
 
 .TP
 .BR \-\-fail\-fast
@@ -403,18 +977,34 @@ Deployment scripts where all nodes must succeed
 Validation checks across clusters
 .RE
 .IP
-Running tasks are terminated gracefully, and the error message clearly
+Running commands are ended as with
+.BR --timeout ,
+and the error message clearly
 indicates which node caused the failure. Can be combined with
 .B --require-all-success
-for strict error handling.
+for strict error handling. The subcommands upload, download, ping and interactive ignore
+this option with a warning.
+
+.TP
+.BR \-\-pdsh\-compat
+Take the options of pdsh. See
+.BR "PDSH COMPATIBILITY MODE" .
 
 .TP
 .BR \-v ", " \-\-verbose
-Increase verbosity (can be used multiple times: -v, -vv, -vvv)
+Increase verbosity (can be used multiple times: -v, -vv, -vvv). The log goes to
+standard error, or to the file of
+.BR \-E .
+What is logged while the TUI is on the screen follows when it ends.
 
 .TP
 .BR \-\-strict\-host\-key\-checking " " \fIMODE\fR
-Host key checking mode: yes, no, or accept-new (default: accept-new)
+Host key checking mode for all hosts: yes (or true), ask, accept-new (or tofu),
+or no (or off, false). Without this option,
+.B \-o StrictHostKeyChecking
+and then ssh_config decide for each host, and accept-new is the default. See
+.B StrictHostKeyChecking
+below.
 
 .TP
 .BR \-h ", " \-\-help
@@ -441,6 +1031,12 @@ If the main rank succeeds but other nodes fail, returns exit code 1.
 If the main rank fails, returns the main rank's actual exit code.
 This hybrid strategy provides detailed error codes from the main rank
 while maintaining awareness of failures on other nodes.
+
+.TP
+.BR \-\-any\-failure
+Return the largest exit code of all nodes, as
+.B pdsh \-S
+does. A node that cannot be reached counts as 1.
 
 .SH COMMANDS
 In multi-server mode (-H or --cluster), commands can be executed directly without the 'exec' subcommand.
@@ -477,11 +1073,19 @@ Unprivileged ICMP datagram sockets are preferred. Restricted Linux systems may r
 .B upload
 Upload files to remote hosts using SFTP (supports glob patterns)
 .RS
-Usage: bssh upload \fISOURCE\fR \fIDESTINATION\fR
+Usage: bssh upload [\fB-r\fR|\fB--recursive\fR] \fISOURCE\fR \fIDESTINATION\fR
 .br
 Uploads the local file(s) matching SOURCE pattern to DESTINATION path on all specified remote hosts.
 SOURCE can be a single file path or a glob pattern (e.g., *.txt, logs/*.log).
-When uploading multiple files, DESTINATION should be a directory (end with /).
+DESTINATION is a directory if it ends with /, if several files are uploaded, or if \fB-r\fR copies a directory.
+Missing directories are created. If one cannot be created, nothing is uploaded to this host.
+Two files with the same target are an error before the first upload.
+In a directory, symbolic links and special files are left out, and a warning has their number. Empty directories are copied.
+A new file or directory has the mode of its source, less what the umask of the server takes away, and without the setuid, setgid and sticky bits. One that exists keeps its mode. This is as with \fBscp\fR without \fB-p\fR. Directories without write permission get their modes after the last file, also if a file failed.
+.br
+Each host gets one connection for all files, and the hosts do not wait for each other. The results are shown in the order of the files. An error of one file does not end the others. See
+.B Lost Connections in Transfers
+in NOTES.
 Uses SFTP protocol for secure file transfer with progress indicators.
 .RE
 
@@ -489,11 +1093,30 @@ Uses SFTP protocol for secure file transfer with progress indicators.
 .B download
 Download files from remote hosts using SFTP (supports glob patterns)
 .RS
-Usage: bssh download \fISOURCE\fR \fIDESTINATION\fR
+Usage: bssh download [\fB-r\fR|\fB--recursive\fR] \fISOURCE\fR \fIDESTINATION\fR
 .br
 Downloads the remote file(s) matching SOURCE pattern from all specified hosts to the local DESTINATION directory.
 SOURCE can be a single file path or a glob pattern (e.g., /var/log/*.log, /etc/*.conf).
-Each downloaded file is saved with a unique name prefixed by the hostname.
+Each downloaded file is saved as \fIaddress\fR_\fIfile\fR. If several hosts of the run have the same address, the name is \fIaddress\fR_\fIport\fR_\fIfile\fR, and if they also have the same port, it is \fIuser\fR@\fIaddress\fR_\fIport\fR_\fIfile\fR. If names are still equal, or differ only in case, a number follows the part before the file.
+A file from an earlier run is replaced.
+.PP
+With \fB-r\fR, a directory is saved in \fIuser\fR@\fIaddress\fR:\fIport\fR, and a file as without \fB-r\fR. Without \fB-r\fR, a directory is an error. Two remote names that are one name on the local file system end the download from this host with an error.
+.PP
+In a directory, symbolic links, pipes, sockets and devices are left out, and a warning has their number. A link that you name yourself is followed. A remote pipe or device is an error.
+.PP
+A new file or directory has the mode of its source, less what the umask takes away, and without the setuid, setgid and sticky bits. You can always write to a new file. A file or directory that exists keeps its mode. This is as with \fBscp\fR without \fB-p\fR.
+.PP
+A local link in the place of a file or directory is an error, and nothing is written to what it leads to. DESTINATION, and the directories above it, can be links.
+.PP
+Each host gets one connection for the search and all files. An error of one file that matches a pattern does not end the others. With \fB-r\fR, the first error in a directory ends its download from this host, and the message has the path. The file that was in transfer can stay incomplete, so look at the exit status before you use the files.
+.PP
+A pattern may hold *, ? and [...], and is resolved on the first host; a backslash takes the next character literally, and a leading ~/ is the home directory.
+Quote it to keep the local shell from expanding it.
+Matching directories are skipped, and so are names with control characters, with a message. Use \fB-r\fR with the path of a directory to download it.
+If nothing but directories matches, or if two matching files would be saved under the same name, nothing is downloaded and the command fails.
+.PP
+If Ctrl+C terminates a transfer, incomplete files can remain.
+.PP
 Uses SFTP protocol for secure file transfer with progress indicators.
 .RE
 
@@ -504,36 +1127,84 @@ Start an interactive shell session on cluster nodes
 Usage: bssh interactive [\fIOPTIONS\fR]
 .br
 Opens an interactive shell session with one or more remote hosts. Supports both single-node
-and multiplex modes. In multiplex mode, commands are sent to all active nodes simultaneously.
+and multiplex modes. With one host, every key goes to the remote shell, and the session ends
+with it. In multiplex mode with several hosts, also at a terminal, whole lines are read and
+sent to all active nodes simultaneously. \fBexit\fR or Ctrl+D ends the session, and so does
+the end of all remote shells.
 .PP
 Options:
 .IP "\-\-single\-node"
 Connect to a single node instead of multiplexing to all nodes
 .IP "\-\-multiplex"
-Multiplex input across all nodes (default behavior)
+Multiplex input across all nodes. This is the default, and wins over default_mode of the configuration file
 .IP "\-\-prompt\-format FORMAT"
-Custom prompt format with variables: {node}, {user}, {host}, {pwd}
+Prompt for the lines that bssh reads, with the variables {node} (user and host), {user}, {host} and {pwd}. With several hosts, a variable shows the different values of the active ones, at most three of them, and the prompt replaces the indicators of the nodes. {pwd} is the directory of the remote shell, also after cd. Control characters and invisible characters in the values are escaped. The format can have colors and line breaks, and its other control characters are escaped. With one host at a terminal, the remote shell shows its own prompt, and the option gives a warning.
+.IP
+For a prompt with {pwd}, bssh sends pwd to each shell at the start and after each line that starts with cd. Otherwise, and with redirected input, it sends only the lines of the user. The built\-in prompt has {pwd} for one host and not for several. If a menu or another program that is no shell reads the lines, as with a forced command, use a format without it, such as "{host}> "
 .IP "\-\-history\-file PATH"
-History file path for command history (default: ~/.bssh_history)
+History file path for command history (default: ~/.bssh_history). It is for the lines that bssh reads, as the prompt is
 .IP "\-\-work\-dir DIR"
-Initial working directory on remote hosts
+Initial working directory on remote hosts. bssh sends a cd to each shell as its first line. The shell replaces ~ at the start and variables such as $USER, and every other character is a part of the name, also spaces and quotes. A name with control characters is an error. A program that runs instead of a shell, or a login script that reads input, gets the line as if it was typed
 .PP
 Interactive mode settings can be configured globally or per-cluster in the configuration file.
-CLI arguments override configuration file settings.
+CLI arguments override configuration file settings, and a cluster only overrides the global settings that it has itself.
 .RE
 
 .SH CONFIGURATION
 .B bssh
-loads configuration from the following sources in priority order:
+uses the first of these sources:
 
 .IP 1. 4
-Backend.AI environment variables (automatic detection)
+The file of \-\-config, which has to exist, and then no other
 .IP 2. 4
-Current directory (./config.yaml)
+Backend.AI environment variables (automatic detection), unless \-\-cluster names
+another cluster
 .IP 3. 4
-XDG config directory ($XDG_CONFIG_HOME/bssh/config.yaml or ~/.config/bssh/config.yaml)
+Current directory (./config.yaml), only for a cluster of this file that \-\-cluster
+names
 .IP 4. 4
-CLI specified path (via --config flag)
+XDG config directory ($XDG_CONFIG_HOME/bssh/config.yaml, or
+~/.config/bssh/config.yaml if XDG_CONFIG_HOME is not set)
+.PP
+A file that cannot be read or parsed is an error, and no later file is used
+instead. A file can have at most 16 MiB. Unknown keys give one warning, except top-level keys that begin with x-.
+.PP
+A key without a value counts as missing. parallel: 0 is an error if the value is used.
+.PP
+Nobody asks for ./config.yaml, so it counts only if \-\-cluster names one of its
+clusters. The run then uses the whole file, with its defaults and interactive, and no
+other. All other runs, such as
+.B bssh host
+or
+.BR "bssh \-H hosts" ,
+take nothing from it.
+.B \-\-config ./config.yaml
+uses it for every run. If the file of the user has a cluster of the same name, a
+warning says which one is used.
+.B bssh list
+shows the clusters of both files.
+.PP
+\&./config.yaml belongs to another program if it has none of the keys defaults,
+clusters and interactive, if one of them has a list or a single value, or if the
+file has several documents. It is then skipped, which \-v shows with the reason.
+Without access to the current directory, the file does not count. If it cannot be read
+or parsed, it is an error for list, and for \-\-cluster unless it is clear that the
+file does not have this cluster.
+.PP
+The file ./config.yaml has to belong to you or to
+root, and must not be writable for everybody. For a symbolic link, the owner of the
+link and the owner and mode of its target count. Any other file with the cluster is
+skipped with a warning that names the reason, and the next source is used.
+.B \-\-config ./config.yaml
+uses it regardless. This is needed with sudo in the directory of a user, and where
+files have other owners or modes, as in some containers and on network or Windows
+drives.
+.PP
+The file in the home or XDG directory is always used. If another user owns it, or
+everybody can write to it, a warning says so.
+.PP
+An environment variable in a host, user or jump_host that is not set is an error
+if the cluster is used.
 
 .SS Configuration File Format
 .nf
@@ -547,12 +1218,14 @@ defaults:
 # Global interactive mode settings (optional)
 interactive:
   default_mode: multiplex        # single_node or multiplex
-  prompt_format: "[{node}] $ "   # Variables: {node}, {user}, {host}, {pwd}
+  prompt_format: "{host} $ "     # Variables: {node}, {user}, {host}, {pwd}
   history_file: ~/.bssh_history
   show_timestamps: false         # Show timestamps in output
   work_dir: /home/admin          # Initial working directory
-  broadcast_prefix: "!all "      # Prefix for broadcasting to all nodes
+  broadcast_prefix: "!all "      # Also sends a line to all nodes, like "!broadcast "
   node_switch_prefix: "!"        # Prefix for special commands
+  colors:                        # Colors of the names of nodes
+    web1.example.com: red
 
 clusters:
   production:
@@ -580,24 +1253,44 @@ clusters:
 .fi
 
 .SS Jump Host Configuration in YAML
-Jump hosts can be configured at three levels with the following priority:
+Jump hosts can be configured at three levels with the following priority. They
+apply to commands, interactive mode, ping, upload and download:
 
 .IP 1. 4
 \fBNode-level\fR (highest priority) - applies to specific node only
 .IP 2. 4
 \fBCluster-level\fR - applies to all nodes in the cluster
 .IP 3. 4
-\fBGlobal defaults\fR - applies to all clusters without explicit jump_host
+\fBGlobal defaults\fR - applies to all clusters without explicit jump_host, and to hosts of the command line
 
 .PP
-The CLI \fB-J\fR option always takes precedence over configuration file settings.
+The \fB-J\fR option takes precedence over the configuration file, and so does a
+.B ProxyJump
+or
+.B ProxyCommand
+that ssh_config or \fB-o\fR gives the node. \fB-J none\fR and \fBProxyJump none\fR
+select a direct connection.
 
 .PP
-Special values:
+Values:
 .IP \[bu] 2
-Empty string (\fB""\fR) - explicitly disables jump host inheritance
+\fB[user@]host[:port]\fR, or several with commas for a chain
+.IP \[bu] 2
+\fB"@alias"\fR or \fB{ssh_config_host: alias}\fR - a Host of ssh_config with its
+address, user, port and key
+.IP \[bu] 2
+\fB{host: bastion, user: me, port: 2222, ssh_key: ~/.ssh/bastion_key}\fR - only host
+is required, and the key is used for this jump host only
+.IP \[bu] 2
+Empty string (\fB""\fR) or \fBnone\fR - explicitly disables jump host inheritance. A
+jump_host without a value inherits
 .IP \[bu] 2
 Environment variables supported: \fB${VAR}\fR or \fB$VAR\fR syntax
+
+.PP
+A jump_host that cannot be used, for example because its variable is not set or empty,
+is an error, and bssh connects to no host. It does not count if \fB-J\fR or ssh_config
+replaces it.
 
 .PP
 Example with all levels:
@@ -625,10 +1318,136 @@ clusters:
 .B bssh
 supports OpenSSH-compatible configuration via the
 .B -F
-flag or default SSH config files (~/.ssh/config, /etc/ssh/ssh_config).
+flag or default SSH config files (~/.ssh/config, /etc/ssh/ssh_config). If
+/etc/ssh/ssh_config does not exist, /usr/etc/ssh/ssh_config is read, the file of
+openSUSE. Its relative Include paths start at /etc/ssh too.
+
+Relative Include paths start at ~/.ssh in ~/.ssh/config and in a file given with
+.BR \-F ,
+wherever that file is, and at /etc/ssh in /etc/ssh/ssh_config. This also applies
+to the files they include. With several hosts, bssh used to look beside the
+.B \-F
+file. It prints a warning if a path only matches there.
+
+Each destination and each jump host has its own evaluation of the files, with one
+host as with several, and the rules of OpenSSH 10.3 apply. An Include path with a
+token that depends on the host, such as conf.d/%h, loads the file of each host for
+that host only. A path with an environment variable that is not set is an error if
+the line applies to a host of the run. OpenSSH prints a message and goes on without
+the file. Hosts that \-\-filter or \-\-exclude removes are not evaluated.
+
+.B Match
+knows all, canonical, final, host, originalhost, user, localuser, tagged, command,
+sessiontype, version, localnetwork and exec.
+.B Match version
+compares with OpenSSH_10.3p1. For
+.B Match sessiontype
+and
+.BR "Match command" ,
+upload and download are a subsystem with the command sftp, ping is an exec of true,
+and interactive is a shell. network\-ping, \-W and jump hosts have the type none,
+and a jump host has no command and no tag from the command line.
+
+.B Match exec
+runs its command in the shell of the environment variable SHELL, else /bin/sh, at
+most once per run for each different command after its tokens are replaced. bssh
+refuses commands of more than 8192 bytes and commands with control characters other
+than a tab, and it ends a command after 30 seconds. The error messages of the
+command are shown, or are in the file of \-E, and its other output is not. With
+several hosts, up to 16 different commands run at the same time. With \-f or
+ControlPersist, the process in the background uses the results that are already
+there. A command that is refused, killed or too slow is an error. Any other exit
+status than 0 means that the block does not apply.
+
+.B %j
+is the name of the last jump host, without its user and port and without the jump
+hosts before it, and
+.B %C
+contains this name. As in OpenSSH, \-J a,inner and \-J user@inner:2222 have the same
+ControlPath with %C, so a run can use the connection that the other one opened. If
+inner is a different machine behind another jump host, give it another name in
+ssh_config or use another ControlPath.
+
+.BR User ,
+.BR IdentityFile ,
+.BR CertificateFile ,
+.B ForwardAgent
+and the socket paths in
+.BR LocalForward ,
+.BR RemoteForward ,
+\-L and \-R can contain tokens, for example IdentityFile ~/.ssh/%n. Each host has its
+own values. User cannot contain %r or %C. An unknown token is an error before any
+connection. ${NAME} in IdentityFile and CertificateFile is the environment variable
+NAME. If it is not set, this is an error for the hosts that use the line.
+
+Only the first
+.B SetEnv
+line that applies counts. It can have several variables. A variable that
+.B SendEnv
+selects but that has more than 32 KiB is not sent, with a warning.
+.B RefuseConnection
+"text" ends bssh with this text before any connection if it applies to a host or
+jump host of the run. A directory that a pattern in Include matches is skipped.
+
+A line that cannot be evaluated, also one in a file that only one host includes,
+ends bssh before the first connection. The message names the host. A file of more
+than 16 MiB is an error, too.
+
+Lists such as Ciphers and MACs may name algorithms that only OpenSSH implements,
+for example umac-128-etm@openssh.com. bssh never offers these, and lists them
+with \-v. A list without any algorithm that bssh supports is an error, and so is an
+unknown name.
+
+Options that bssh accepts but does not implement give a warning if they are in
+effect for a target host or one of its jump hosts, unless the value asks for what
+bssh does anyway. See
+.B Keywords Without Effect
+below. GSSAPIAuthentication, which most
+Linux distributions enable for all hosts, is only mentioned with \-v.
 
 In addition to standard SSH configuration directives, bssh supports advanced options for
 certificate-based authentication and port forwarding control:
+
+.SS Lines With Several Values
+A line with more values than OpenSSH allows, such as
+.IR "HostName a b" ,
+is an error. A value with spaces needs quotes, and the entries of a list such as
+.B Ciphers
+are separated by commas without spaces. The same applies to
+.BR \-o .
+.PP
+An empty value, such as
+.IR "User \(dq\(dq" ,
+is an error, except for keywords where OpenSSH allows it.
+.B LocalForward
+and
+.B RemoteForward
+take the listener and the target as two words. Only
+.B RemoteForward
+may leave out the target, which makes it a dynamic forward.
+.PP
+.SS Keywords Without Effect
+bssh knows these keywords of OpenSSH, of its older versions, and of the packages of Linux distributions and macOS, but does not implement them.
+.B \-G
+prints them as given.
+.TP
+.B X11
+ForwardX11, ForwardX11Timeout, ForwardX11Trusted, XAuthLocation
+.TP
+.B Host-based and GSSAPI authentication
+HostbasedAuthentication, HostbasedAcceptedAlgorithms (also HostbasedKeyTypes), EnableSSHKeysign, GSSAPIAuthentication, GSSAPIDelegateCredentials, GSSAPIKeyExchange, GSSAPIKexAlgorithms, GSSAPIClientIdentity, GSSAPIServerIdentity, GSSAPIRenewalForcesRekey, GSSAPITrustDns. GSSAPIDelegateCredentials no is always true.
+.TP
+.B Host keys and names
+NoHostAuthenticationForLocalhost, VisualHostKey, FingerprintHash (fingerprints are SHA256), WarnWeakCrypto, GlobalKnownHostsFile2, UserKnownHostsFile2, UseBlacklistedKeys, CanonicalizeHostname, CanonicalDomains, CanonicalizeFallbackLocal, CanonicalizeMaxDots, CanonicalizePermittedCNAMEs
+.TP
+.B Forwarding and tunnels
+GatewayPorts (name the address in the forwarding instead, as in \-L 0.0.0.0:8080:web:80), StreamLocalBindMask (sockets have mode 0600), StreamLocalBindUnlink, Tunnel, TunnelDevice
+.TP
+.B Session and log
+ChannelTimeout, EnableEscapeCommandline, ObscureKeystrokeTiming, LogVerbose, SyslogFacility, AppleMultiPath
+.TP
+.B Obsolete
+Cipher, FallBackToRsh, Protocol (always 2), ProtocolKeepAlives, RhostsAuthentication, SetupTimeOut, UsePrivilegedPort, UseRoaming, UseRsh
 
 .SS Connection Options
 .TP
@@ -663,45 +1482,31 @@ Example:
 
 .TP
 .B CASignatureAlgorithms
-Specifies the signature algorithms a certificate authority may have used to sign a host certificate. A presented host certificate whose CA signature uses another algorithm is refused. Comma-separated list (maximum 50 entries) accepting the OpenSSH +, - and ^ modifiers. The default is OpenSSH's: ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, ecdsa-sha2-nistp521, sk-ssh-ed25519@openssh.com, sk-ecdsa-sha2-nistp256@openssh.com, webauthn-sk-ecdsa-sha2-nistp256@openssh.com, rsa-sha2-512, rsa-sha2-256.
+Specifies the signature algorithms a certificate authority may have used to sign a host certificate. A presented host certificate whose CA signature uses another algorithm is refused. Comma-separated list (maximum 256 entries) accepting the OpenSSH +, - and ^ modifiers. The default is OpenSSH's: ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, ecdsa-sha2-nistp521, sk-ssh-ed25519@openssh.com, sk-ecdsa-sha2-nistp256@openssh.com, webauthn-sk-ecdsa-sha2-nistp256@openssh.com, rsa-sha2-512, rsa-sha2-256.
 .br
 Example:
 .I CASignatureAlgorithms ssh-ed25519,rsa-sha2-512,rsa-sha2-256
 
-.TP
-.B HostbasedAuthentication
-Enables or disables host-based authentication. Default is no.
-.br
-Example:
-.I HostbasedAuthentication yes
-
-.TP
-.B HostbasedAcceptedAlgorithms
-Specifies the signature algorithms that will be accepted for host-based authentication.
-Comma-separated list (maximum 50 entries).
-.br
-Example:
-.I HostbasedAcceptedAlgorithms ssh-ed25519,rsa-sha2-512
-
 .SS Port Forwarding Control Options
 .TP
-.B GatewayPorts
-Specifies whether remote hosts are allowed to connect to ports forwarded for the client.
-Possible values:
-.RS
-.IP \[bu] 2
-.B yes
-- Remote hosts can connect to forwarded ports
-.IP \[bu] 2
-.B no
-- Only localhost connections allowed (default)
-.IP \[bu] 2
-.B clientspecified
-- Client can specify which addresses may connect
-.RE
-.IP
+.BR LocalForward ", " RemoteForward ", " DynamicForward
+Forwardings as with
+.BR \-L ,
+.B \-R
+and
+.BR \-D .
+Each can be given several times.
+.br
 Example:
-.I GatewayPorts clientspecified
+.I LocalForward 8080 internal-server:80
+
+.TP
+.B ClearAllForwardings
+Leaves out all forwardings of ssh_config and of the command line. Default is no, and yes with
+.BR \-W .
+.br
+Example:
+.I ClearAllForwardings yes
 
 .TP
 .B ExitOnForwardFailure
@@ -713,14 +1518,15 @@ Example:
 
 .TP
 .B PermitRemoteOpen
-Specifies the destinations to which remote TCP port forwarding is permitted.
-Can be specified multiple times (maximum 1000 entries).
-Format: host:port or host:* to allow any port.
+Specifies the destinations that the users of a remote dynamic forward, which is
+.B \-R
+or
+.B RemoteForward
+without a target, can reach. Several destinations go into one line (at most 1000). As in OpenSSH, only the first line counts.
+Format: host:port or host:* to allow any port. The default is any, and none allows nothing.
 .br
 Example:
-.I PermitRemoteOpen localhost:8080
-.br
-.I PermitRemoteOpen db.internal:5432
+.I PermitRemoteOpen localhost:8080 db.internal:5432
 
 .SS Proxy Options
 .TP
@@ -741,7 +1547,10 @@ identifier. The command template itself remains trusted executable code.
 .I ProxyCommand none
 explicitly selects a direct connection. When ProxyCommand and ProxyJump both
 appear in ssh_config, the first obtained value is used; command-line -J takes
-precedence over both.
+precedence over both. ProxyJump none and \-J none only turn off jump hosts, so a
+ProxyCommand that comes later is used.
+What the command writes to standard error appears while it runs. If it fails, the
+error names its status and these messages.
 .br
 Example:
 .I ProxyCommand nc %h %p
@@ -769,17 +1578,15 @@ Example:
 .TP
 .B LocalCommand
 Specifies a local command to execute after successfully connecting to the remote host.
-Requires PermitLocalCommand to be enabled. Supports token substitution:
+Requires PermitLocalCommand to be enabled. If the command fails, bssh prints a warning and goes on.
+Supports token substitution:
 .RS
 .IP \[bu] 2
 .B %h
-- Remote hostname (from config)
-.IP \[bu] 2
-.B %H
-- Remote hostname (as specified on command line)
+- Remote hostname, after HostName of ssh_config
 .IP \[bu] 2
 .B %n
-- Original hostname
+- Hostname as given on the command line
 .IP \[bu] 2
 .B %p
 - Remote port
@@ -789,6 +1596,9 @@ Requires PermitLocalCommand to be enabled. Supports token substitution:
 .IP \[bu] 2
 .B %u
 - Local username
+.IP \[bu] 2
+.BR %C ", " %d ", " %i ", " %j ", " %k ", " %L ", " %l ", " %T
+- As in OpenSSH
 .IP \[bu] 2
 .B %%
 - Literal percent sign
@@ -800,7 +1610,7 @@ Example:
 .TP
 .B RemoteCommand
 Specifies a command to execute on the remote host instead of starting an interactive shell.
-Alternative to providing command on the command line.
+Alternative to providing command on the command line. With several hosts and no command, each host runs its own one, and all hosts need one.
 .br
 Example:
 .I RemoteCommand tmux attach -t dev || tmux new -s dev
@@ -811,7 +1621,7 @@ Specifies a command to execute to obtain host keys dynamically.
 Supplements UserKnownHostsFile and GlobalKnownHostsFile.
 The command output must be in known_hosts format.
 Its @cert-authority and @revoked lines apply to host certificates exactly as the same lines in a known_hosts file do (except with a pinned key); for a certificate the command receives the certificate itself as %K and its type as %t, and runs once per host-key check.
-Supports token substitution (%h, %H, etc.).
+Supports token substitution (%h, %n, %p and others). %H is the name that is looked up in known_hosts, and exists only here.
 .br
 Example:
 .I KnownHostsCommand /usr/local/bin/fetch-host-key %H
@@ -844,6 +1654,17 @@ Example:
 .I SessionType none
 
 .TP
+.B Tag
+Sets the tag that later
+.B Match tagged
+lines compare with. The first value counts, and
+.B \-P
+has priority.
+.br
+Example:
+.I Tag work
+
+.TP
 .B StdinNull
 Specifies whether to redirect stdin from /dev/null.
 Useful for background operations and scripting. Default is no.
@@ -853,13 +1674,139 @@ Example:
 
 .SS Host Key Verification & Security Options
 .TP
-.B NoHostAuthenticationForLocalhost
-Specifies whether to skip host key verification for localhost connections.
-Convenient for local development and testing environments.
-Reduces known_hosts clutter for local connections. Default is no.
+.B StrictHostKeyChecking
+How to check host keys.
+.B yes
+(or true) refuses unknown hosts and changed keys.
+.B ask
+shows the fingerprint of an unknown host and asks. After a yes, or the right
+fingerprint as the answer, the key is stored in known_hosts. Changed keys are
+refused.
+.B accept-new
+stores the key of an unknown host in known_hosts and refuses changed keys.
+.B no
+(or off, false) accepts every key that is not revoked, which gives no protection
+against a man in the middle. It stores the key of an unknown host, but not a
+changed key.
+.IP
+With
+.BR ask ,
+.B bssh
+ends the connection before it asks and connects again after a yes, so that the
+server and
+.B ConnectTimeout
+do not limit the time for the answer. There are 120 seconds for it. The answer is
+for one key: if the server has another one then, the host is refused. Several hosts
+are asked about one after the other, and an answer counts for the whole run, also
+for a jump host that many hosts share. The question appears on the terminal or in
+the program of
+.BR SSH_ASKPASS .
+If nobody can be asked, that is without both or with
+.BR "BatchMode yes" ,
+an unknown host is refused. For scripts, add the keys to known_hosts beforehand or
+use accept-new. A key that is new when a connection exchanges keys again ends the
+connection.
+.IP
+With
+.B no
+and a changed key,
+.B bssh
+prints a warning and goes on with limits, as OpenSSH does: password and
+keyboard-interactive authentication are off, the password of
+.B \-\-sudo\-password
+is not sent, and neither the agent nor a port is forwarded. With
+.B ExitOnForwardFailure yes
+the host is refused. A jump host is always refused, because it is only good for
+forwarding, unless a block of ssh_config that matches the jump host sets
+.BR "ExitOnForwardFailure no" .
+.IP
+If the key of a new host cannot be stored, because the known_hosts file, its
+directory or the lock file known_hosts.lock next to it cannot be written, or
+because another program does not unlock the lock file, the host is refused with
+.B ask
+and
+.BR accept-new .
+Set
+.B UserKnownHostsFile
+to a file that can be written, or add the key to a known_hosts file beforehand.
+With
+.BR no ,
+.B bssh
+prints one warning for the whole run and goes on, as OpenSSH does. The lock file
+must get free within 25 seconds, or 5/6 of
+.B ConnectTimeout
+if that is less, and within 3 seconds with
+.BR no .
+.IP
+The first of these that is set decides: the flag
+.BR \-\-strict\-host\-key\-checking ,
+.BR "\-o StrictHostKeyChecking" ,
+the first Host or Match block of ssh_config that applies to the host and sets
+it, and accept-new. This is the same for one host and for several (\-H,
+\-\-cluster, pdsh mode, file transfers), so hosts in one run can have different
+modes.
+.IP
+Each jump host has its own mode, also with one destination. The flag applies to
+it with every value, and
+.B \-o StrictHostKeyChecking
+only with yes, or with ask unless ssh_config has yes for the jump host. Else the Host or Match block of ssh_config that applies to the
+jump host decides, and else it is accept-new. The mode that ssh_config gives the
+destination does not apply to its jump hosts.
+.IP
+Any other value is an error, and so are a line that bssh cannot parse and a file
+that it cannot read, also in ~/.ssh/config, /etc/ssh/ssh_config and the files
+they include. bssh then ends before it connects to a host. OpenSSH silently
+skips a default file that it cannot open. A file that does not exist is not an
+error.
 .br
 Example:
-.I NoHostAuthenticationForLocalhost yes
+.I StrictHostKeyChecking yes
+
+.TP
+.BR UserKnownHostsFile ", " GlobalKnownHostsFile
+Files with the keys of known hosts, separated by spaces. The defaults are
+~/.ssh/known_hosts and ~/.ssh/known_hosts2 for the user, and
+/etc/ssh/ssh_known_hosts and /etc/ssh/ssh_known_hosts2 for the system. Each
+option replaces only its own two files. All files count as one list, and new
+keys go to the first user file.
+.IP
+A path may contain ~ for your home directory, percent tokens such as %h, and
+environment variables such as ${NAME}. A path with a variable that is not set, a
+token that does not exist or the home directory of another user (~name) is an
+error before the first connection, if the option applies to a host or jump host
+of the run.
+.IP
+If a file exists but cannot be read, is not a regular file, or is larger than
+256 MiB, the host is refused, because the file can have another key for it. With
+.BR "StrictHostKeyChecking no" ,
+.B bssh
+goes on without the file, as OpenSSH does, does not write to it, and prints one
+warning for the whole run with the path and the reason. The other files count as
+always. The two default files of the system are ignored in every mode.
+.IP
+Lines are read as in OpenSSH: any number of spaces and tabs separates fields,
+letter case does not matter in names, and a list of names may contain patterns
+with * and ?, excluded names with ! and hashed names. A host with another port
+than 22 is [host]:port, also for patterns. If no line has this name, a line for
+the host without the port counts if it has the key.
+.IP
+A key is refused if a @revoked line has it, and it is a changed key if the host
+has only other keys, also of another type. A host whose only keys cannot be read
+is refused too, and the message names the file and the line. A @revoked line may
+have a host certificate, and then counts for the key in it. In every other line,
+a certificate is a key that cannot be read. These differences
+from OpenSSH are intended: a @revoked line for a host counts for all its ports,
+and names with ! do not limit it; a tab may follow a marker, also if there are
+spaces later in the line; a hashed name may be one of several names; a pattern
+may be longer than 1023 characters; a host that only has keys that cannot be
+read is not an unknown host; CheckHostIP also applies to loopback addresses, but
+does nothing with HostKeyAlias; if no line has [host]:port, the server is asked
+first for the types of the keys that the host without the port has; and a host
+certificate of an authority that no line trusts is refused if [host]:port has
+only other keys.
+.br
+Example:
+.I UserKnownHostsFile ~/.ssh/known_hosts ~/.ssh/known_hosts_work
 
 .TP
 .B HashKnownHosts
@@ -876,41 +1823,49 @@ Example:
 Specifies whether to check the host IP address in the known_hosts file.
 Helps detect DNS spoofing attacks by verifying the IP address matches the known_hosts entry.
 .br
-.B Note:
-This option has been deprecated in OpenSSH 8.5+ (2021) and is disabled by default
-in modern OpenSSH. It is retained for legacy compatibility.
+Default is no, as in OpenSSH since version 8.5.
+A new address is stored next to the name, but not if only the output of
+KnownHostsCommand has the name. With HostKeyAlias, or for a host behind a jump host or
+ProxyCommand, whose address bssh does not know, this option does nothing.
 .br
 Example:
 .I CheckHostIP no
 
 .TP
-.B VisualHostKey
-Specifies whether to display an ASCII art representation of the remote host key fingerprint.
-Helps users visually verify host identity. Useful for security-conscious users
-who can recognize the pattern of trusted hosts. Default is no.
+.B KexAlgorithms
+Key exchange methods offered to the server, in preference order, with the OpenSSH +, - and ^ modifiers.
+.B bssh -Q kex
+lists the supported ones and
+.B bssh -G
+.I host
+the ones in effect. Of the finite-field groups, diffie-hellman-group16-sha512, diffie-hellman-group18-sha512 and diffie-hellman-group14-sha256 are offered by default, as in OpenSSH. Groups 15 and 17 have to be added. The name \fInone\fR is never offered, as in OpenSSH.
 .br
 Example:
-.I VisualHostKey yes
+.I KexAlgorithms +diffie-hellman-group15-sha512
 
 .TP
 .B HostKeyAlgorithms
-Host key signature algorithms offered to the server, in preference order, with the OpenSSH +, - and ^ modifiers. Certificate forms (\fI*-cert-v01@openssh.com\fR) are accepted and, by default, the certificate form of every default algorithm is offered ahead of the plain forms, so a server holding a host certificate presents it. bssh always sends certificate names before plain names regardless of their relative order in the list.
+Host key signature algorithms offered to the server, in preference order, with the OpenSSH +, - and ^ modifiers. Certificate forms (\fI*-cert-v01@openssh.com\fR) are accepted and, by default, the certificate form of every default algorithm is offered ahead of the plain forms, so a server holding a host certificate presents it. If the host has no @cert-authority line, but a key of another type in known_hosts, bssh only asks for certificates of the known types. bssh always sends certificate names before plain names regardless of their relative order in the list.
 .br
 A presented host certificate is accepted only when a
 .B @cert-authority
 line in a known_hosts file, or in the KnownHostsCommand output, names the host (or its HostKeyAlias) with the signing CA key (negated !pattern entries exclude a host, and hashed host fields are matched), the certificate is a host certificate with a principal matching that name (principals may be case-sensitive wildcard patterns), its signature by the CA verifies, it is inside its validity window, it carries no critical options, its CA signature uses an algorithm permitted by CASignatureAlgorithms, and neither the CA key nor the certified key is revoked by a
 .B @revoked
-line or by RevokedHostKeys. On a non-default port a @cert-authority line naming the bare host also matches. If no @cert-authority line matches, the certified key is checked as a plain host key under the usual StrictHostKeyChecking rules, provided HostKeyAlgorithms permits its plain key type; a certificate-only HostKeyAlgorithms list refuses the connection instead. A certificate from a matching CA that fails any other check is refused outright. UpdateHostKeys is not applied to certificate-authenticated hosts.
+line or by RevokedHostKeys. On a non-default port a @cert-authority line naming the bare host also matches, if it is in a file. If no @cert-authority line matches, the certified key is checked as a plain host key under the usual StrictHostKeyChecking rules, provided HostKeyAlgorithms permits its plain key type; a certificate-only HostKeyAlgorithms list refuses the connection instead. A certificate from a matching CA that fails any other check is refused outright, except with StrictHostKeyChecking no, which uses its key instead. UpdateHostKeys is not applied to certificate-authenticated hosts.
 
 .TP
 .B RevokedHostKeys
-One or more files listing revoked host keys and host CA keys, one OpenSSH public key per line. A key or certificate listed in any of the files is refused. Each path may use the same percent tokens as UserKnownHostsFile; a path that cannot be expanded (an unset environment variable or an unsupported token) refuses every host key. The value none (or /dev/null) disables the check and must be the only value. Binary key revocation lists (KRL) are not supported: a KRL file, or a file that cannot be read, anywhere in the list refuses every host key until it is replaced.
+One or more files listing revoked host keys and host CA keys, one OpenSSH public key per line. A key or certificate listed in any of the files is refused, and a certificate in a line counts for its key. Each path may use the same percent tokens as UserKnownHostsFile; a path that cannot be expanded is an error before the first connection, as for UserKnownHostsFile. The value none (or /dev/null) disables the check and must be the only value. Binary key revocation lists (KRL) are not supported: a KRL file, or a file that cannot be read or is not a regular file, anywhere in the list refuses every host key until it is replaced. A line without a readable key does the same until it is corrected, and the message names the line.
 
 .TP
 .B HostKeyAlias
 Specifies an alias to use for host key lookup instead of the actual hostname.
 Useful when multiple hosts share the same host key (e.g., load-balanced services).
 The specified alias is used for looking up the host key in the known_hosts file.
+.B \-o HostKeyAlias
+applies to the destination only. A jump host uses the alias that its own
+.B Host
+block in ssh_config sets, or its real name.
 .br
 Example:
 .I HostKeyAlias lb.example.com
@@ -948,16 +1903,25 @@ whether they should be automatically accepted. Possible values:
 - Reject updated host keys (default)
 .IP \[bu] 2
 .B ask
-- Ask the user before accepting
+- Reject them too, with a warning. Unlike OpenSSH, bssh does not ask
 .RE
 .IP
+The key of the host must have been in known_hosts before, or the user must have
+confirmed it, so the first connection with
+.B accept-new
+adds no other keys.
+Lines with keys that stay valid are kept as they are, with their comments.
+Nothing changes if a line for the host has a marker, a pattern or more than two
+names.
+.IP
 Example:
-.I UpdateHostKeys ask
+.I UpdateHostKeys yes
 
 .SS Additional Authentication Options
 .TP
 .B NumberOfPasswordPrompts
-Specifies the number of password prompts before giving up when using password authentication.
+Specifies the number of attempts before giving up, counted separately for password and
+keyboard-interactive authentication and for the passphrase of each key.
 Valid range is 1-10. Default is 3 in OpenSSH.
 Setting this to 1 is useful for automated scripts to fail quickly.
 .br
@@ -965,13 +1929,38 @@ Example:
 .I NumberOfPasswordPrompts 1
 
 .TP
-.B EnableSSHKeysign
-Specifies whether to enable ssh-keysign for host-based authentication.
-ssh-keysign is used to access the local host keys and generate the digital signature
-required for host-based authentication. Default is no.
+.B KbdInteractiveAuthentication
+Specifies whether to answer prompts worded by the server, such as requests for a one-time code.
+Each prompt is shown on the terminal, or by the
+.B SSH_ASKPASS
+program, after
+.RI ( user @ host ),
+where host is the
+.B HostKeyAlias
+if one is set
+.RB ( "\-o HostKeyAlias"
+means the destination only, so the prompt of a jump host shows the alias of its own
+.B Host
+block, or its real name),
+and has to be answered within 30 seconds.
+Prompts of parallel connections are shown one at a time. If the server hangs up before the answer,
+this shows only after the answer; see
+.BR NOTES .
+Ctrl+C ends the prompt and the login it belongs to.
+The method is not used in
+.BR BatchMode ,
+without a terminal or
+.B SSH_ASKPASS
+program, or when the server does not offer it.
+A password given with
+.B \-\-password
+is tried before these prompts, after public keys, and is never sent as an answer to one.
+It is not sent at all once the server has said that it does not take passwords.
+.B ChallengeResponseAuthentication
+is an alias. Default is yes.
 .br
 Example:
-.I EnableSSHKeysign yes
+.I KbdInteractiveAuthentication no
 
 .SS Network & Connection Options
 .TP
@@ -987,42 +1976,30 @@ Example:
 .TP
 .B IPQoS
 Specifies the IP type-of-service (ToS) or DSCP (Differentiated Services Code Point) values.
-Two values are specified: one for interactive traffic and one for bulk traffic.
-Valid values include: af11, af12, af13, af21, af22, af23, af31, af32, af33, af41, af42, af43,
-cs0-cs7, ef, lowdelay, throughput, reliability, or numeric values.
+The first value is for sessions with a remote terminal, and the second for everything else. One value is for both. The default is ef cs0.
+Valid values are af11, af12, af13, af21, af22, af23, af31, af32, af33, af41, af42, af43,
+cs0-cs7, ef, le, va, none, or a number. The older names lowdelay, throughput and reliability are accepted, but change nothing, as in OpenSSH.
 .br
 Example:
-.I IPQoS lowdelay throughput
+.I IPQoS af21 cs1
+
+.TP
+.B TCPKeepAlive
+Whether the system checks that the other side of an idle connection is still there. Default is yes. See also
+.BR ServerAliveInterval .
+.br
+Example:
+.I TCPKeepAlive no
 
 .TP
 .B RekeyLimit
 Specifies the maximum amount of data that may be transmitted or received before the session key
 is renegotiated, optionally followed by a maximum amount of time that may pass.
 Format: "data [time]" where data can use K, M, or G suffixes for kilobytes, megabytes, or gigabytes.
-Time can use s, m, h, d, or w suffixes. Default is "default none" (no rekeying based on data or time).
+Time can use s, m, h, d, or w suffixes. Default is "default none": after 1 gigabyte in one direction, and no limit of time. A higher limit of data counts as 1 gigabyte, with a warning.
 .br
 Example:
 .I RekeyLimit 1G 1h
-
-.SS X11 Forwarding Options
-.TP
-.B ForwardX11Timeout
-Specifies a timeout for untrusted X11 forwarding connections.
-After this time, untrusted X11 connections will be refused.
-The timeout is specified as a time interval (e.g., 1h, 30m, 600s).
-A value of zero means no timeout (default).
-.br
-Example:
-.I ForwardX11Timeout 1h
-
-.TP
-.B ForwardX11Trusted
-Specifies whether to enable trusted X11 forwarding.
-When enabled, the remote X11 clients will have full access to the local X11 display.
-When disabled (default), X11 forwarding is subject to X11 SECURITY extension restrictions.
-.br
-Example:
-.I ForwardX11Trusted yes
 
 .SS Authentication and Security Management Options
 
@@ -1031,29 +2008,90 @@ These options provide essential authentication management, security enforcement,
 .TP
 .B IdentitiesOnly
 Specifies that SSH should only use identity files explicitly configured in the SSH config.
-When enabled, SSH agent keys are ignored, preventing authentication conflicts in multi-account setups.
+When enabled, the keys of the agent that are not named in this way are not offered, preventing authentication conflicts in multi-account setups.
+Without an IdentityFile, the default files are used, and with one they are not, whatever the value of this option is.
 Default is no.
 .br
 Example:
 .I IdentitiesOnly yes
 
 .TP
+.B IdentityAgent
+Selects the agent with the keys of the user: the path of its socket, a variable that has the path, such as
+.BR $VAR ,
+or
+.B SSH_AUTH_SOCK
+for that variable, which is the default. The value
+.B none
+means no agent. A path can have
+.BR ~ ,
+.BR ~user ,
+.B ${VAR}
+and the tokens of ssh_config. The agent is used for the login,
+.BR AddKeysToAgent ,
+.B ForwardAgent yes
+and as
+.B SSH_AUTH_SOCK
+in
+.B KnownHostsCommand
+and
+.BR LocalCommand .
+If it cannot be reached, there is no agent, and no other one is used instead.
+.B \-v
+says so. A jump host uses the value that ssh_config gives it, and not the one of the command line.
+.br
+Example:
+.I IdentityAgent ~/.agents/work.sock
+
+.TP
 .B AddKeysToAgent
-Specifies whether keys should be automatically added to the SSH agent after successful authentication.
+Specifies whether a private key read from a file is added to the agent of
+.BR IdentityAgent .
+The key is added after the server accepts it and before it signs, at most once per bssh run. Each target or jump host uses its own setting; when several of them share a key, the first one that tries to add it decides the lifetime and confirmation.
+Whatever the value is, a key that the agent already holds is signed by the agent and its file is not read, so no passphrase is asked for.
+The key file is used when the agent is unreachable, does not list the key, or closes the connection before it answers, and a problem with adding a key never fails the connection.
+When the agent holds the key but refuses to sign, for example because its
+.B confirm
+question is declined, or does not answer within 30 seconds, bssh does not use that key's file and continues with the next identity or method. This also applies to default keys.
+An agent that has not listed its keys in this run has 5 seconds for that, and after it was silent once 1 second in each later login, until it answers again.
+Use
+.B -vvv
+to see why a key was not added. FIDO security keys
+.RB ( sk-* )
+are not added. Added keys have an empty comment, so
+.B ssh-add -l
+shows no file name for them.
 Possible values:
 .RS
 .IP \[bu] 2
 .B yes
-- Automatically add keys to agent
+(or
+.BR true )
+- Add keys without asking
 .IP \[bu] 2
 .B no
+(or
+.BR false )
 - Do not add keys (default)
 .IP \[bu] 2
 .B ask
-- Ask user before adding
+- Ask on the terminal, or with the SSH_ASKPASS program, before adding. If neither is available, with BatchMode, or without an answer within 30 seconds the key is not added and the connection continues
 .IP \[bu] 2
 .B confirm
-- Require confirmation for each use after adding
+- Add keys so that the agent asks for confirmation before each use
+.IP \[bu] 2
+.I time
+- Same as
+.BR yes ,
+and the agent removes the key after this time (for example
+.B 1h
+or
+.BR 1h30m ;
+0 means no limit)
+.IP \[bu] 2
+.B confirm
+.I time
+- Confirmation for each use and a time limit
 .RE
 .IP
 Example:
@@ -1072,7 +2110,7 @@ prints the value as
 .IP
 Example:
 .nf
-.I IgnoreUnknown UseKeychain,AddKeysToAgent
+.I IgnoreUnknown UseKeychain,GSSAPITrustDns
 .fi
 
 .TP
@@ -1108,33 +2146,16 @@ Example:
 .fi
 
 .TP
-.B IdentityAgent
-Specifies the path to the SSH agent socket to use for authentication.
-Allows integration with custom agent implementations like 1Password, gpg-agent, etc.
-Special values:
-.RS
-.IP \[bu] 2
-.B none
-- Explicitly disable agent authentication
-.IP \[bu] 2
-.B SSH_AUTH_SOCK
-- Use environment variable (default)
-.RE
-.IP
-Example:
-.I IdentityAgent ~/.1password/agent.sock
-
-.TP
 .B SecurityKeyProvider
-Specifies how FIDO authenticator-hosted keys (sk-ssh-ed25519@openssh.com and sk-ecdsa-sha2-nistp256@openssh.com identity files, as enrolled by ssh-keygen -t ed25519-sk or ecdsa-sk) are accessed. The default, internal, is bssh's built-in USB HID provider, which talks CTAP2 (with CTAP1/U2F fallback) to attached authenticators on Linux and macOS without any middleware library; when several authenticators are attached, the one holding the key is used, or, when a PIN is involved, the one that is touched. Otherwise the value is a path to a shared library implementing OpenSSH's sk-api (for example libsk-libfido2.so), or a name starting with $ that selects an environment variable holding that path; an unset variable, or the value none, skips sk-* identities. A library is loaded with dlopen(3); statically linked musl builds cannot load one and say so, but their built-in provider works. When a key requires user presence and standard error is a terminal, bssh prints a confirmation notice while waiting for the touch; when the provider asks for a PIN and BatchMode is off, bssh prompts for it once. At most eight attached authenticators are considered. U2F-only keys work for ecdsa-sk keys but not ed25519-sk keys, and cannot take a PIN. Enrolling keys, loading resident keys, and authenticators that verify the user only through a built-in sensor are not supported. On Linux the provider uses /dev/hidraw devices, which normally need a udev rule granting your user access (for example the FIDO rules from the libfido2 udev package on Debian and Ubuntu); without one, signing fails with a message that FIDO devices were found but none could be opened. On macOS devices are opened non-exclusively. On other platforms the built-in provider reports that it is not available, and an sk-api library must be used. Unlike OpenSSH, the built-in provider gives up on a signature after 120 seconds (for example when the key is never touched), because provider calls are serialized across all hosts. If signing fails (no device, PIN required in BatchMode, timeout, provider error), bssh reports it and continues with the next identity. Keys held by an agent keep signing through the agent.
+Specifies how FIDO authenticator-hosted keys (sk-ssh-ed25519@openssh.com and sk-ecdsa-sha2-nistp256@openssh.com identity files, as enrolled by ssh-keygen -t ed25519-sk or ecdsa-sk) are accessed. The default, internal, is bssh's built-in USB HID provider, which talks CTAP2 (with CTAP1/U2F fallback) to attached authenticators on Linux and macOS without any middleware library; when several authenticators are attached, the one holding the key is used, or, when a PIN is involved, the one that is touched. Otherwise the value is a path to a shared library implementing OpenSSH's sk-api (for example libsk-libfido2.so), or a name starting with $ that selects an environment variable holding that path; an unset variable, or the value none, skips sk-* identities. A library is loaded with dlopen(3); statically linked musl builds cannot load one and say so, but their built-in provider works. When a key requires user presence and standard error is a terminal, bssh prints a confirmation notice while waiting for the touch, and otherwise the SSH_ASKPASS program shows it if the environment allows one, also in BatchMode; when the provider asks for a PIN and BatchMode is off, bssh prompts for it once. At most eight attached authenticators are considered. U2F-only keys work for ecdsa-sk keys but not ed25519-sk keys, and cannot take a PIN. Enrolling keys, loading resident keys, and authenticators that verify the user only through a built-in sensor are not supported. On Linux the provider uses /dev/hidraw devices, which normally need a udev rule granting your user access (for example the FIDO rules from the libfido2 udev package on Debian and Ubuntu); without one, signing fails with a message that FIDO devices were found but none could be opened. On macOS devices are opened non-exclusively. On other platforms the built-in provider reports that it is not available, and an sk-api library must be used. Unlike OpenSSH, the built-in provider gives up on a signature after 120 seconds (for example when the key is never touched), because provider calls are serialized across all hosts. If signing fails (no device, PIN required in BatchMode, timeout, provider error), bssh reports it and continues with the next identity. Keys held by an agent keep signing through the agent.
 .br
 Example:
 .I SecurityKeyProvider /usr/lib/libsk-libfido2.so
 
 .TP
 .B PubkeyAcceptedAlgorithms
-Specifies the signature algorithms that will be used for public key authentication.
-Comma-separated list of algorithms (maximum 50 entries).
+Specifies the signature algorithms that will be used for public key authentication. PubkeyAcceptedKeyTypes is the older name.
+Comma-separated list of algorithms (maximum 256 entries).
 Useful for enforcing security policies by restricting to modern algorithms.
 .br
 Example:
@@ -1142,31 +2163,34 @@ Example:
 
 .TP
 .B RequiredRSASize
-Specifies the minimum RSA key size in bits that will be accepted.
-Valid range is 1024-16384 bits.
-OpenSSH 9.0+ default is 2048 bits. Using values below 2048 will generate a warning.
-Added in OpenSSH 8.7 (2021).
+Specifies the smallest RSA key in bits that is accepted from a host and offered for a login. RSAMinSize is an older name.
+The default is 1024, and a lower value has no effect. Many Linux distributions set 2048 for all hosts.
+Other key types have no limit.
+.IP
+A smaller host key is refused with every value of
+.BR StrictHostKeyChecking ,
+also if known_hosts has it. The same applies to the key in a host certificate.
+.B UpdateHostKeys
+does not add such a key, and removes one that is stored.
+If the server has another key already, but known_hosts has only the small one, bssh still asks for an RSA key, as OpenSSH does. Remove the old line then, and check the new key as for a new host.
+bssh can only check host keys from 1024 to 8192 bits, and reports others as a wrong server signature.
+.IP
+A smaller user key is not offered, whether it comes from a file, a certificate or the agent. For a file, bssh prints one message for the whole run, and goes on with the other keys and methods. Keys of the agent are named only if the login fails, or with
+.BR \-vv .
+.IP
+The key of a certificate authority needs 1024 bits, whatever the value is.
+.IP
+Each host and jump host has its own value. With
+.BR \-o ,
+it means the destination, and a jump host uses it only if it is larger than its own.
+To reach a host with an old key, set 1024 in its
+.B Host
+block in
+.IR ~/.ssh/config ,
+which is read before the files of the system.
 .br
 Example:
 .I RequiredRSASize 2048
-
-.TP
-.B FingerprintHash
-Specifies the hash algorithm to use when displaying SSH key fingerprints.
-Possible values:
-.RS
-.IP \[bu] 2
-.B md5
-- Use MD5 hash (legacy, for compatibility)
-.IP \[bu] 2
-.B sha256
-- Use SHA-256 hash (default since OpenSSH 6.8)
-.RE
-.IP
-Using MD5 will generate a deprecation warning as it's considered weak.
-.br
-Example:
-.I FingerprintHash sha256
 
 .SS SSH Config Example with New Options
 .nf
@@ -1178,15 +2202,11 @@ Host *.prod.example.com
     CertificateFile ~/.ssh/prod-user-cert.pub
     CertificateFile ~/.ssh/prod-host-cert.pub
     CASignatureAlgorithms ssh-ed25519,rsa-sha2-512
-    HostbasedAuthentication yes
-    HostbasedAcceptedAlgorithms ssh-ed25519,rsa-sha2-512
 
 # Secure hosts with strict port forwarding
 Host *.secure.prod.example.com
-    GatewayPorts clientspecified
     ExitOnForwardFailure yes
-    PermitRemoteOpen localhost:8080
-    PermitRemoteOpen db.internal:5432
+    PermitRemoteOpen localhost:8080 db.internal:5432
 
 # HTTP CONNECT proxy
 Host internal-server
@@ -1220,15 +2240,13 @@ Host tunnel
 
 # Local development environment
 Host localhost 127.0.0.1 ::1
-    NoHostAuthenticationForLocalhost yes
     NumberOfPasswordPrompts 1
 
 # Security-hardened configuration
 Host *.secure.example.com
     HashKnownHosts yes
-    VisualHostKey yes
     VerifyHostKeyDNS ask
-    UpdateHostKeys ask
+    UpdateHostKeys yes
     CheckHostIP no
 
 # Load-balanced service with shared host key
@@ -1238,17 +2256,11 @@ Host lb-node-*
 # Multi-homed host with specific interface
 Host vpn-only
     BindInterface tun0
-    IPQoS lowdelay throughput
+    IPQoS af21 cs1
 
 # High-security session with frequent rekeying
 Host sensitive-data
     RekeyLimit 500M 30m
-
-# X11 forwarding with timeout and trust
-Host graphics-workstation
-    ForwardX11 yes
-    ForwardX11Trusted yes
-    ForwardX11Timeout 2h
 
 # Authentication and Security Best Practices
 # Multi-account setup with identity isolation
@@ -1261,19 +2273,13 @@ Host work
 Host *
     AddKeysToAgent yes
 
-# Custom SSH agent (1Password, gpg-agent, etc.)
-Host secure-*
-    IdentityAgent ~/.1password/agent.sock
-
 # Security-hardened public key settings
 Host *.prod.example.com
     PubkeyAcceptedAlgorithms ssh-ed25519,rsa-sha2-512,rsa-sha2-256
     RequiredRSASize 2048
-    FingerprintHash sha256
 
-# Legacy system with MD5 fingerprints
+# Legacy system with a small key
 Host legacy.example.com
-    FingerprintHash md5
     RequiredRSASize 1024
 .fi
 
@@ -1319,20 +2325,28 @@ bind address explicitly always overrides the flag.
 
 .SS Forwarding target resolution
 .IP \[bu] 2
-Forwarding targets and tunneled jump-chain targets. Without
+Forwarding targets. Without
 .B \-4
 or
 .BR \-6 ,
 bssh sends the target hostname from a
 .B \-L
-forward, SOCKS5
+forward or a SOCKS5
 .B \-D
-domain request, later jump-chain hop, or final destination behind a jump chain
-as written in the
+domain request as written in the
 .I direct-tcpip
 channel request. The remote SSH server resolves that name and performs the
 actual connection, matching OpenSSH and allowing names that exist only from the
 server's network position.
+.IP \[bu] 2
+The name of a jump host after the first one, and that of a destination behind jump
+hosts, is always sent as written and looked up by the host before it, as in OpenSSH.
+bssh does not look it up, not even for the check of the host key. The protocol cannot
+tell the jump host the family, so
+.B \-4
+and
+.B \-6
+only refuse an address of the other family that is given in place of a name.
 .IP \[bu] 2
 When a family is forced with
 .B \-4
@@ -1389,7 +2403,7 @@ Create a symlink to use bssh as pdsh:
 
 .TP
 .B Environment variable
-Set BSSH_PDSH_COMPAT to enable pdsh mode:
+Set BSSH_PDSH_COMPAT to 1, true, yes or on to enable pdsh mode:
 .nf
   BSSH_PDSH_COMPAT=1 bssh -w host1,host2 "uptime"
 .fi
@@ -1407,8 +2421,8 @@ Use --pdsh-compat flag:
 l l l.
 pdsh option	bssh equivalent	Description
 _
--w hosts	-H hosts	Target hosts
--x hosts	--exclude hosts	Exclude hosts
+-w hosts	-H hosts	Target hosts (ranges, ^file)
+-x hosts	--exclude hosts	Exclude hosts (ranges, wildcards, ^file)
 -f N	--parallel N	Fanout (default: 32)
 -l user	-l user	Remote username
 -t N	--connect-timeout N	Connection timeout
@@ -1419,6 +2433,18 @@ _
 -q	(query mode)	Show hosts and exit
 -S	--any-failure	Return largest exit code
 .TE
+
+.SS pdsh Mode Output
+Each line of output is printed as it arrives, with the name of its host as in
+.IR "host: line" ,
+so that programs such as
+.B dshbak
+can read it.
+.B \-N
+leaves the name out. The name is that given with
+.BR \-w ,
+without the user and the port, unless these are needed to tell two hosts apart. There is no TUI, header or summary. Messages about hosts are printed to standard error in the form of pdsh, such as
+.IR "pdsh@localhost: host: ssh exited with exit code 1" .
 
 .SS pdsh Mode Examples
 
@@ -1438,7 +2464,7 @@ Exclude specific hosts:
 Query mode (show hosts without executing):
 .B pdsh -w host1,host2,host3 -x host2 -q
 .RS
-Shows only host1 and host3
+Shows only host1 and host3, the hosts that a run with the same options uses
 .RE
 
 .TP
@@ -1463,8 +2489,20 @@ Current node's hostname
 .TP
 .B BACKENDAI_CLUSTER_ROLE
 Current node's role (main or sub)
+.PP
+The cluster has the name bai_auto. It is used without \-\-cluster and \-H, and has all nodes, whatever the role of the current one is.
 
-Note: Backend.AI multi-node clusters use SSH port 2200 by default, which is automatically configured.
+If the first word after the options is exactly the name of a node of this cluster, bssh connects to this node only, as ssh does, so that mpirun, rsync, scp and git can start it. The same applies to a word with the form of a host, such as user@host, and with
+.BR \-W ,
+.BR \-N ,
+.BR \-O ,
+.BR \-M ,
+.BR \-S ,
+or
+.B \-s
+with a destination and a subsystem. Everything else is a command for all nodes.
+
+Note: Backend.AI multi-node clusters use SSH port 2200 by default, which is automatically configured. A connection to one node takes the port of the command line or of ssh_config first.
 
 .SH HOSTLIST EXPRESSIONS
 Hostlist expressions provide a compact way to specify multiple hosts using range notation,
@@ -1510,8 +2548,17 @@ selects one IPv6 host. Brackets are required and are distinct from range bracket
 .SS File Input
 .TP
 .B ^/path/to/hostfile
-Reads hosts from file, one per line. Lines starting with # are comments.
-Maximum file size: 1MB, maximum lines: 100,000.
+Reads hosts from a file.
+.PP
+An item \fB^PATH\fR in \fB-H\fR, \fB\-\-filter\fR, \fB\-\-exclude\fR, and \fB-w\fR and \fB-x\fR of the pdsh mode, stands for the entries of a file, at its place in the list. Quote it, because some shells change \fB^\fR.
+.IP \[bu] 2
+\fBPath:\fR relative to the current directory. A leading \fB~/\fR is your home directory. The path cannot contain a comma. \fB^/dev/stdin\fR reads standard input.
+.IP \[bu] 2
+\fBLines:\fR each line has one entry or several with commas, in every form that the option takes. Empty lines, space at both ends, and everything after \fB#\fR are ignored.
+.IP \[bu] 2
+\fBErrors:\fR a file that cannot be read and a line that cannot be parsed end bssh with status 1 before any connection. The message names the file and the line. \fB#include FILE\fR of pdsh is such an error, and so is \fB^\fR inside a file. A file without entries is an error for \fB-H\fR and \fB-w\fR only.
+.IP \[bu] 2
+\fBLimits:\fR 1 MiB and 100,000 lines for a file, and 100,000 hosts for a list.
 
 .SS Using with Options
 Hostlist expressions can be used with:
@@ -1534,7 +2581,7 @@ Exclude matching hosts:
 bssh -H "compute[001-100]" "hostname"
 
 # Target specific racks
-bssh -H "rack[A-C]-node[1-8]" "uptime"
+bssh -H "rack[1-3]-node[1-8]" "uptime"
 
 # Use hosts from file
 bssh -H "^/etc/cluster/hosts" "date"
@@ -1692,6 +2739,10 @@ Backend.AI multi-node session (automatic):
 .B bssh "nvidia-smi"
 
 .TP
+One node of this session:
+.B bssh sub1 nvidia-smi
+
+.TP
 Increase verbosity for debugging:
 .B bssh -vv -H localhost "echo test"
 
@@ -1705,7 +2756,7 @@ Use SSH agent for authentication:
 
 .TP
 Use password authentication:
-.B bssh -P -H "user@host.com" "uptime"
+.B bssh --password -H "user@host.com" "uptime"
 .RS
 Prompts for password interactively
 .RE
@@ -1760,7 +2811,7 @@ TUI features:
 .br
 - Split view (press s): Monitor 2-4 nodes simultaneously
 .br
-- Diff view (press d): Compare outputs side-by-side
+- Diff view (press d): Compare outputs side-by-side, both scroll together
 .br
 - Log panel (press l): Toggle in-TUI log display
 .br
@@ -1799,7 +2850,7 @@ Useful for monitoring long-running commands or when piping output.
 Stop on first failure during critical deployment:
 .B bssh --fail-fast --cluster production "deploy.sh"
 .RS
-Execution stops immediately if any node fails the deployment script
+If a node fails the script or cannot be reached, no other node starts, the running scripts are ended with SIGTERM (and one second later with SIGKILL), and their nodes are shown as cancelled. The exit status is that of the node that failed
 .RE
 
 .TP
@@ -1850,7 +2901,9 @@ Downloads all files matching app*.log from /var/log/ on each node
 Start interactive mode with all nodes:
 .B bssh --cluster production interactive
 .RS
-Opens an interactive shell session with all nodes in multiplex mode
+Opens an interactive shell session with all nodes in multiplex mode.
+The shells use the ssh_config options of each host, such as SendEnv, SetEnv, ForwardAgent and LocalCommand.
+RemoteCommand, SessionType, RequestTTY and StdinNull do not apply to them.
 .RE
 
 .TP
@@ -1877,6 +2930,7 @@ Interactive mode with keepalive for long-running sessions:
 .RS
 Configure SSH keepalive settings to prevent idle disconnection in long-running sessions (e.g., tmux).
 The keepalive settings apply to both the destination host and any jump hosts in the connection chain.
+They also end a login that the server does not go on with, and a transfer to a server that takes no more data.
 .RE
 
 .SS Exit Code Handling Examples
@@ -1948,14 +3002,17 @@ Show help for special commands
 .IP "exit"
 Exit interactive mode
 .PP
-Note: The special command prefix can be customized in the configuration file.
+Note: node_switch_prefix in the configuration file replaces the ! of these commands. broadcast_prefix is one more way to write
+.BR "!broadcast " .
+.PP
+The colors for the names of nodes in the output are black, red, green, yellow, blue, magenta, cyan and white, also with bright_ before them. The default is cyan.
 
 .SH EXIT STATUS
 .B bssh
 uses different exit code strategies depending on command-line flags.
 
 .SS Default Behavior
-Returns the exit code from the main rank (rank 0 or first node).
+Returns the exit code from the main rank (see Main Rank Detection under NOTES).
 This matches standard MPI tool behavior (mpirun, srun, mpiexec).
 
 .TP
@@ -1976,7 +3033,7 @@ Common exit codes:
 \- Misuse of shell command
 .IP \(bu 2
 .B 124
-\- Command timeout
+\- Command timeout, also for a command that \-\-timeout ended
 .IP \(bu 2
 .B 126
 \- Command cannot execute
@@ -1995,6 +3052,9 @@ Common exit codes:
 .IP \(bu 2
 .B 143
 \- Terminated by SIGTERM
+.IP \(bu 2
+.B 255
+\- The connection failed, or a signal ended the command itself. The message names the signal
 .RE
 
 .SS All-Nodes Mode (--require-all-success)
@@ -2026,6 +3086,82 @@ Main rank succeeded but other nodes failed
 .TP
 .B 2-255
 Main rank failed with this exit code
+
+.SS Interactive Sessions
+.B bssh interactive
+with several hosts ends with 0 if the user leaves, with the exit code of the shell of the
+main rank if all shells have ended, and with 255 if no host can be connected or all
+connections are lost. With redirected input, it ends with the exit code of that shell,
+or with 255 instead of 0 if another host could not be connected or its shell ended
+without a status.
+.BR --require-all-success ,
+.B --check-all-nodes
+and
+.B --any-failure
+apply only to commands. With one host, it ends with the exit code of the
+remote shell. SIGINT from another program ends it with 130, SIGHUP with 129, SIGQUIT with
+131, and SIGTERM with 143. After the end of a
+redirected input, it waits until the remote shells have ended, as
+.BR ssh (1)
+does.
+.PP
+In a session that reads whole lines, Ctrl+C removes the line that is typed. If there is none,
+a second Ctrl+C within one second ends the remote shells of all active hosts together with
+what they run, also if they only wait for input. The session goes on with the other hosts.
+This needs OpenSSH 7.9 or later on the server, and has no effect on a forced command. To keep a
+POSIX shell, type
+.B trap : INT
+in it first. It then goes on with the rest of its line after the command that was ended.
+
+.SS Largest Exit Code (--any-failure)
+With
+.BR --any-failure ,
+or
+.B -S
+in pdsh compatibility mode, the exit code is the largest one of all nodes. It cannot be combined with
+.B --require-all-success
+or
+.BR --check-all-nodes .
+
+.SS Exit Codes of All Strategies
+The strategies give the same result in every output mode. A host without an exit status, such as one that could not be reached or still ran when the TUI was left, counts as failed with 1. These exit codes do not depend on the strategy:
+
+.TP
+.B 1
+Output could not be written, for example to a full disk, also for
+.BR "bssh host" .
+Also for a remote exit status that is a multiple of 256, which would otherwise look like success, except for
+.B bssh host command
+
+.TP
+.B 129
+The terminal was closed while the TUI ran, or bssh got SIGHUP
+
+.TP
+.B 130
+Ctrl+C terminated the run, also with
+.B \-N
+
+.TP
+.B 141
+Standard output was closed, as by a pipe to
+.BR head ,
+or with the terminal.
+This is noticed when the next output is written. The hosts are then disconnected. If SIGHUP is ignored, a run that prints nothing goes on until its hosts are done. With
+.BR --output-dir ,
+also for a single host, all files are written first, and
+.BR upload " and " download
+finish their transfers.
+
+.TP
+.B 255
+For
+.BR "bssh host command" ,
+as in OpenSSH: the connection failed, also with
+.BR --output-dir ,
+the server refused the command, or standard output was closed. For
+.BR "bssh host" :
+the connection failed, the shell ended without an exit status, or the terminal was closed
 
 .SS ping Subcommand
 The
@@ -2082,7 +3218,7 @@ option, bssh creates the following files:
 
 .TP
 .I hostname_YYYYMMDD_HHMMSS.stdout
-Standard output from successful command execution
+Standard output of the command, whatever its exit status, or what arrived until the connection broke or the timeout ended the command
 
 .TP
 .I hostname_YYYYMMDD_HHMMSS.stderr
@@ -2090,7 +3226,7 @@ Standard error output (created only if stderr is not empty)
 
 .TP
 .I hostname_YYYYMMDD_HHMMSS.error
-Error messages for failed connections or command execution
+Why the host has no exit status, such as a failed connection
 
 .TP
 .I hostname_YYYYMMDD_HHMMSS.empty
@@ -2100,31 +3236,73 @@ Marker file when command produces no output
 .I summary_YYYYMMDD_HHMMSS.txt
 Overall execution summary with success/failure counts for all nodes
 
-Each output file includes metadata headers with command, host, user, exit status, and timestamp information.
+Each output file includes metadata headers with command, host, user, exit status, and timestamp information. The time is local time. If several hosts have the same name, their file names also contain the port, as in
+.IR hostname_PORT_YYYYMMDD_HHMMSS.stdout .
+Existing files are never replaced: if a name is taken, for example by another run that started within the same second, a number follows the time. New files have the permissions that the umask allows.
+
+The files have the whole output, and they grow while the hosts run. They have no limit, so a command that prints without end fills the disk. The time is that of the start. Until a host has ended, and if it has no exit status, the line
+.B "# Incomplete: end missing"
+stands in the place of the exit status. It stays if bssh is killed or the disk is full, so a file with an exit status is always complete. Blanks may follow the time, so that the header keeps its size.
 
 .SH FILES
 .TP
+.I ~/.ssh/config, /etc/ssh/ssh_config
+SSH configuration, read in this order unless
+.B \-F
+is given. ~/.ssh/config must belong to you or root, and only its owner may write
+to it. If /etc/ssh/ssh_config does not exist, /usr/etc/ssh/ssh_config is read.
+
+.TP
 .I ~/.config/bssh/config.yaml
-Default configuration file (XDG Base Directory standard)
+Configuration file when XDG_CONFIG_HOME is not set
 
 .TP
 .I $XDG_CONFIG_HOME/bssh/config.yaml
 Configuration file when XDG_CONFIG_HOME is set
 
 .TP
-.I ~/.ssh/known_hosts
-SSH known hosts file for host key verification
+.IR ~/.ssh/known_hosts ", " ~/.ssh/known_hosts2 ", " /etc/ssh/ssh_known_hosts ", " /etc/ssh/ssh_known_hosts2
+Files with the keys of known hosts. New keys go to the first one.
 
 .TP
-.I ~/.ssh/id_ed25519, ~/.ssh/id_ed25519_sk, ~/.ssh/id_rsa, ~/.ssh/id_ecdsa, ~/.ssh/id_ecdsa_sk, ~/.ssh/id_dsa
-Default SSH private keys (checked in order of preference). If a key is
-encrypted, bssh will prompt for the passphrase.
+.I ~/.ssh/id_rsa, ~/.ssh/id_ecdsa, ~/.ssh/id_ecdsa_sk, ~/.ssh/id_ed25519, ~/.ssh/id_ed25519_sk, ~/.ssh/id_mldsa44_ed25519, ~/.ssh/id_dsa
+Default SSH private keys, in the order in which they are offered. They are only used if no key is named with
+.BR \-i ,
+.B IdentityFile
+or ssh_key in config.yaml.
+.IP
+As with OpenSSH, bssh offers the certificates of
+.BR CertificateFile ,
+the named keys or default keys that the agent holds in the order of the agent, the other keys of the agent, and then the files that the agent does not hold in the order in which they are named. A certificate FILE\-cert.pub comes after its key, and only counts if no
+.B CertificateFile
+is given. A server ends the login after a number of keys (MaxAuthTries, 6 by default in OpenSSH). If the agent holds many keys,
+.B IdentitiesOnly yes
+leaves out those that are not named.
+.IP
+If a key is encrypted and the agent does not hold it, bssh asks for the passphrase after the server has accepted the public key, at most once per run for each key file across hosts and jump hosts. After a wrong passphrase it asks again, up to
+.B NumberOfPasswordPrompts
+times in all, and an empty answer goes on with the next key. A key in a PEM file needs KEY.pub for that, otherwise bssh asks first.
+.IP
+PKCS#8 files
+.RB ( "BEGIN ENCRYPTED PRIVATE KEY" )
+can be encrypted with AES-CBC or 3DES, with a key from PBKDF2 (up to 10,000,000 iterations) or scrypt (up to 32 MiB). In the older PEM formats
+.RB ( "BEGIN RSA PRIVATE KEY" )
+only RSA keys with AES-128-CBC can be read. A key with another encryption is named and not used.
+.B ssh\-keygen \-p \-f FILE
+converts it to the OpenSSH format.
 
 .TP
 .I $SSH_AUTH_SOCK
-SSH agent socket for agent-based authentication
+SSH agent socket for agent-based authentication, unless
+.B IdentityAgent
+names another one
 
 .SH ENVIRONMENT
+Switches take 1, true, yes, on, 0, false, no and off in any letter case. If a number
+or switch of BSSH_MAX_JUMP_HOSTS, BSSH_MAX_TEMP_OUTPUT_MB,
+BSSH_TUI_LOG_MAX_ENTRIES, BSSH_PDSH_COMPAT,
+BSSH_CACHE_* or BSSH_ENV_CACHE_* cannot be read, bssh prints one warning and uses
+the default.
 .TP
 .B BSSH_MAX_JUMP_HOSTS
 Maximum number of jump hosts allowed in a connection chain. Default is 10,
@@ -2165,8 +3343,87 @@ Prefer the interactive prompt for security-sensitive operations.
 Example: BSSH_SUDO_PASSWORD=mypassword bssh --sudo-password --cluster cluster "sudo apt update"
 
 .TP
+.B SSH_ASKPASS
+Program that asks a question when the terminal is not used. It is run without a shell, gets the question as its only argument, and prints the answer. If the variable is empty or not set, the first
+.I ssh-askpass
+in the usual places is used (/usr/bin, /usr/libexec/openssh, /usr/lib/ssh, /usr/libexec, /usr/X11R6/bin, /usr/local/bin, /usr/local/libexec, /opt/homebrew/bin).
+.IP
+It answers every question of bssh: the
+.B \-\-password
+and
+.B \-\-sudo\-password
+questions, login passwords and keyboard-interactive prompts, key passphrases and security key PINs, and the confirmations of
+.B AddKeysToAgent ask
+and
+.BR "ControlMaster ask" .
+It also shows the notice that a security key waits for a touch.
+.BR bssh-keygen (1)
+and
+.B bssh-server hash-password
+use it for PINs and passwords. Questions are asked one at a time.
+.B BatchMode
+asks no question.
+.IP
+The terminal is used if there is one, even if standard input is redirected. Without one, the program is used if
+.B DISPLAY
+or
+.B WAYLAND_DISPLAY
+is set and not empty.
+.B SSH_ASKPASS_REQUIRE
+changes this. If nobody can be asked, a login goes on with the methods that need no question. If it fails, the error names the skipped methods and the reason. A login that succeeds prints nothing about it.
+.IP
+.B SSH_ASKPASS_PROMPT
+tells the program what is asked: it is not set for a question with an answer,
+.B confirm
+for a yes or no question, where exit status 0 with no output or the output
+.B yes
+means yes, and
+.B none
+for a notice, which is ended when it is no longer needed.
+.IP
+Differences from OpenSSH:
+.RS
+.IP \[bu] 2
+A login question, and every confirmation, has a limit of 30 seconds, after which the program is ended. OpenSSH waits without a limit. The up-front questions (\-\-password, \-\-sudo-password, bssh-keygen PINs, bssh-server hash-password) have none either
+.IP \[bu] 2
+The program runs in its own session with standard input from /dev/null, so it cannot use the terminal. Its process group is ended with SIGTERM, and with SIGKILL one second later, on the time limit, a cancelled login, Ctrl+C, SIGTERM, SIGHUP and exit. When it succeeds, bssh waits until its first line is complete or its output is closed, and then ends the processes it has left behind
+.IP \[bu] 2
+A program that fails gives no answer: the question is cancelled and that login fails, even if other keys or methods are left. OpenSSH continues with an empty answer. A key whose passphrase or PIN nobody can be asked for is only skipped
+.IP \[bu] 2
+An answer longer than 1024 bytes, or one with a NUL byte or invalid UTF-8, is refused instead of cut. More than 64 KiB of output is refused too. Only the first line counts
+.IP \[bu] 2
+Without SSH_ASKPASS, the first ssh-askpass found in a short list of usual places is used. OpenSSH has one path, set when it is built
+.IP \[bu] 2
+A question of more than 40 lines or 4096 bytes is cut after that and ends with the number of bytes left out, so that a server cannot push the host name out of the window
+.IP \[bu] 2
+BSSH_PASSWORD and BSSH_SUDO_PASSWORD are removed from the environment of the program, and so is an inherited SSH_ASKPASS_PROMPT for plain questions
+.IP \[bu] 2
+The touch notice also respects never, ignores an empty DISPLAY, and accepts force in any case. It makes way while a question is asked and comes back afterwards, no question and no signature waits for it, and it ends after 120 seconds at the latest
+.IP \[bu] 2
+The ControlMaster ask question names the host as it was given to bssh. With a terminal, the AddKeysToAgent ask and ControlMaster ask questions are asked there with [y/N], and only y or yes means yes
+.RE
+.br
+Example: SSH_ASKPASS=/usr/local/bin/my-askpass SSH_ASKPASS_REQUIRE=force bssh host uptime < /dev/null
+
+.TP
+.B SSH_ASKPASS_REQUIRE
+.B never
+never uses the
+.B SSH_ASKPASS
+program.
+.B prefer
+uses it instead of the terminal if
+.B DISPLAY
+or
+.B WAYLAND_DISPLAY
+is set.
+.B force
+always uses it. Case is ignored, and any other value has no effect.
+
+.TP
 .B BSSH_TUI_LOG_MAX_ENTRIES
-Maximum number of log entries to keep in the TUI log panel buffer.
+Maximum number of log entries to keep in the TUI log panel buffer, and to print
+on standard error when the TUI ends.
 .br
 Default: 1000
 .br
@@ -2175,8 +3432,50 @@ Maximum: 10000 (prevents memory exhaustion)
 Example: BSSH_TUI_LOG_MAX_ENTRIES=5000 bssh --cluster cluster "command"
 
 .TP
+.B TMPDIR
+Directory for the temporary file of large outputs. The default is /tmp. Without
+.B \-\-stream
+and
+.BR \-\-output\-dir ,
+bssh shows the output of a host when all hosts are done. Of each host, up to 256 KB of standard output and of standard error wait in memory, and more goes to this file. It has no name, nobody else can open it, and the system removes it however bssh ends. If it cannot be written or has no more room, the command ends on the hosts that print more. They fail with an error, and bssh ends with 1, whatever the exit codes of the other hosts are. On many Linux systems, /tmp is in memory, so that /var/tmp is the better place for large outputs.
+
+.TP
+.B BSSH_MAX_TEMP_OUTPUT_MB
+The most that this file may have for all hosts together, in MB. None of several hosts stores more than it leaves free for the others, neither of this limit nor on the disk, so one that prints without end takes at most half.
+.br
+Default: 10240
+.br
+Example: TMPDIR=/var/tmp BSSH_MAX_TEMP_OUTPUT_MB=50000 bssh --cluster cluster "command"
+
+.TP
+.BR BSSH_CACHE_ENABLED ", " BSSH_CACHE_SIZE ", " BSSH_CACHE_TTL
+Whether a run of bssh keeps the ssh_config files that it has read (default: yes), how many (100), and for how many seconds (300).
+
+.TP
+.BR BSSH_ENV_CACHE_ENABLED ", " BSSH_ENV_CACHE_SIZE ", " BSSH_ENV_CACHE_TTL
+The same for the values of environment variables in paths of ssh_config. The defaults are yes, 50 and 30 seconds.
+
+.TP
+.B NO_COLOR
+If it is set and not empty, the output has no colors, except with
+.BR "\-\-color always" .
+.B TERM=dumb
+does the same.
+
+.TP
+.B RUST_LOG
+Filter for the log, for example
+.BR bssh=debug,russh=trace .
+It replaces the level of
+.BR \-v .
+
+.TP
+.BR CI ", " GITHUB_ACTIONS ", " GITLAB_CI ", " JENKINS_URL ", " TRAVIS
+If one of them is set, the TUI does not open.
+
+.TP
 .B USER
-Used as default username when not specified
+Used as the default user name only if the user ID has no account, as in some containers. Otherwise, the name of the account counts, as with ssh
 
 .TP
 .B HOME
@@ -2205,14 +3504,63 @@ the SSH agent for authentication without specifying
 The main rank is automatically identified using the following priority order:
 .RS
 .IP 1. 4
+With
 .B BACKENDAI_CLUSTER_ROLE=main
-environment variable (Backend.AI multi-node sessions)
-.IP 2. 4
+(Backend.AI multi-node sessions), the node that
 .B BACKENDAI_CLUSTER_HOST
-matching with the node list
+names, which is the current one
+.IP 2. 4
+In another container of such a session, the node
+.BR main1 ,
+as Backend.AI names the main one
 .IP 3. 4
-First node in the list (fallback)
+First node in the list
 .RE
+
+.SS Waiting for Questions of Other Hosts
+Parallel hosts ask for passwords, passphrases and codes one at a time, so with many hosts one of them can wait longer than its server allows for a login
+.RB ( LoginGraceTime ,
+120 seconds by default in OpenSSH).
+If the server hangs up while a host waits for its turn, no password or passphrase is asked for the ended connection. bssh connects this host again once, with a new host key check and through the same jump hosts or
+.BR ProxyCommand ,
+and then asks at once. If it takes more than 10 seconds to get that far, the other hosts go on asking, and this one waits for its turn again. With
+.BR \-v ,
+the log tells when bssh connects again.
+If the second connection fails too, the error names the length of the wait. A lower
+.B \-\-parallel
+helps then.
+.PP
+The second connection is a whole new login. Keys and a password given with
+.B \-\-password
+are sent again, and a
+.B ProxyCommand
+that asks something itself asks again. A password that the server has refused is not sent again, because that could lock the account, and an agent that declined a key is not asked for it again.
+.PP
+There is no second connection if this host or one of its jump hosts has asked something already, if a security key was to be touched, if an agent or the macOS Keychain took a second or longer (it may have asked), or if the server hung up within a second after its last answer, because that is a refusal.
+.PP
+For keyboard-interactive questions, security key PINs and touches, and
+.BR "AddKeysToAgent ask" ,
+bssh notices the end of the connection only after the answer, because the SSH library russh 0.67.1 does not read the connection until then. The question is still shown, the login fails, and the error names the wait as a possible cause. A question that is already visible stays until it is answered or its 30 seconds are over.
+
+.SS Too Many Connections at a Time
+Servers limit how many connections may exist without a login, all together
+.RB ( MaxStartups
+in OpenSSH, which refuses some from 10 on by default) or from one address (50 with bssh-server). A server that refuses a connection for this reason closes it before the key exchange, and the error says so. This can happen with many hosts behind one address, and with
+.BR \-J ,
+because each host has its own connection to the jump host. Use a lower
+.B \-\-parallel
+then.
+
+.SS Lost Connections in Transfers
+If
+.B upload
+or
+.B download
+loses the connection to a host, bssh connects again once, with a warning, and goes on with the file that was interrupted, which it transfers from its start. This is a new login, which can ask for a password or a code again. It goes to the same address as the first one, also if the name has others. If it fails, if the server has another host key, or if the connection is lost again, the rest of the files from this host are errors. An upload is an error as well, and not repeated, if the connection fell silent before the server had opened the file, because the request that empties the file could still arrive.
+.PP
+Slow connections and servers have as much time as they need, and there is no limit for the whole transfer. After 10 seconds without data, bssh asks the server whether it is there. If it does not answer within 30 seconds, the connection is lost. If it does, but does nothing for the file for 5 minutes, or sends or takes less than 32 KB of it in this time, this file is an error, and after three such files in a row, so is the rest of the files from this host. At the end of a large upload, there is more time to write it to the disk.
+.PP
+A transfer is an error if the file becomes shorter while it is read. An incomplete file can remain after an error, so look at the exit status before you use the files.
 
 .SS SFTP Requirements
 The upload and download commands require SFTP subsystem to be enabled on the remote SSH servers.
