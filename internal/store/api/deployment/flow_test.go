@@ -16,30 +16,19 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
-// image inserts a ready image and returns its id.
 func (e *env) image(t *testing.T) entity.ImageID {
 	t.Helper()
-	name := "img" + suffix()
-	id := e.scan(t, `WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ($1, $2, 'docker') RETURNING id),
-		n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id)
-		INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
-		SELECT $1, 'registry.example.com', 'lib', $1, 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE', '{}'::json FROM n
-		RETURNING id`, name, "https://"+name+".example.com")
-	return entity.NewID[entity.ImageKind](id)
+	return e.world().Image(t)
 }
 
-// modelFolder inserts a ready folder of the project and returns its id.
 func (e *env) modelFolder(t *testing.T) entity.VFolderID {
 	t.Helper()
-	id := e.scan(t, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
-		VALUES ('model'||$2::text, $1, '/mnt/model', 'user:x', 'model', false, 'rw', 'ready') RETURNING id`, e.project, suffix())
-	return entity.NewID[entity.VFolderKind](id)
+	return e.world().ModelFolder(t)
 }
 
 func (e *env) revisionInput(t *testing.T, image entity.ImageID, folder entity.VFolderID) deployment.RevisionInput {
 	t.Helper()
-	variant := entity.NewID[entity.RuntimeVariantKind](e.variant)
-	return deployment.RevisionInput{RuntimeVariantID: &variant, ImageID: &image, ModelMount: &deployment.ModelMountInput{VFolderID: folder}}
+	return e.world().RevisionInput(t, image, folder)
 }
 
 func (e *env) count(t *testing.T, sql string, args ...any) int {

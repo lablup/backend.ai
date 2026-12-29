@@ -1,5 +1,6 @@
-// Package deploymentstoretest builds the deployment store for the tests of another entity that
-// check what its writes take.
+// Package deploymentstoretest builds the deployment store and the components of its deployment
+// groups, for its own tests, those of another entity that check what its writes take and those
+// of the worker app.
 package deploymentstoretest
 
 import (
