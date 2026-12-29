@@ -151,7 +151,7 @@ func TestAUserWhoMustChangeThePasswordGoesThroughTheStep(t *testing.T) {
 		t.Fatalf("done = %+v", done)
 	}
 	facts, _, _ := w.store.UserByID(w.ctx(), id)
-	if facts.NeedPasswordChange || !login.VerifyPassword(*facts.PasswordHash, "better") {
+	if facts.NeedPasswordChange || !login.VerifyPassword(*facts.PasswordHash, "better", fakeBcrypt{}) {
 		t.Errorf("the password was not changed: %+v", facts)
 	}
 	if _, err := w.flow.Continue(w.ctx(), login.ContinueInput{Challenge: first.Step.Challenge, NewPassword: &next}, first.Start.Value); kindOf(t, err) != errcode.InvalidInput {

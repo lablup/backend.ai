@@ -72,7 +72,7 @@ func (f *Flow) Continue(ctx context.Context, in login.ContinueInput, start strin
 	if !facts.MayLogin() {
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.Forbidden).WithMsg("the login method rejects the account")
 	}
-	if p.newPassword != nil && facts.PasswordHash != nil && login.VerifyPassword(*facts.PasswordHash, *p.newPassword) {
+	if p.newPassword != nil && facts.PasswordHash != nil && login.VerifyPassword(*facts.PasswordHash, *p.newPassword, f.d.Bcrypt) {
 		return login.Result{}, errcode.NewSystem(login.ErrorDomain, op, errcode.InvalidInput).WithMsg("the new password is the current password")
 	}
 	p.inst, p.facts = inst, facts

@@ -221,13 +221,12 @@ func (s *sweeping) removeUpload(dir *os.File, upload string) error {
 	return nil
 }
 
-// purgeUploads deletes every file of the staging directory that is of the vfolder at folder, locked
+// purgeUploads deletes every file of the staging directory that is of the vfolder in the quota scope directory scope, locked
 // or not: a request that still writes into one cannot publish it, and a creation that makes files
 // after this finds the vfolder gone and removes them (Uploads.create). The data files go last, so an
 // upload whose info file stays does not look complete.
-func (v *VFS) purgeUploads(ctx context.Context, folder string) error {
-	scope, vfolder := path.Split(folder)
-	dir, err := openStagingDir(v.root.Name(), strings.TrimSuffix(scope, "/"))
+func (v *VFS) purgeUploads(ctx context.Context, scope, vfolder string) error {
+	dir, err := openStagingDir(v.root.Name(), scope)
 	if err != nil {
 		return internalFailure("open the staging directory of "+scope, err)
 	}
@@ -255,7 +254,7 @@ func (v *VFS) purgeUploads(ctx context.Context, folder string) error {
 			return err
 		}
 		if err := unlinkAt(dir, name); err != nil && !isNotExist(err) {
-			return internalFailure("remove "+scope+StagingDir+"/"+name, err)
+			return internalFailure("remove "+scope+"/"+StagingDir+"/"+name, err)
 		}
 	}
 	return nil

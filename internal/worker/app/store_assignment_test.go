@@ -1,29 +1,145 @@
-package agentstore_test
+package app_test
 
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	workersession "github.com/lablup/backend.ai/internal/store/worker/session"
 	"github.com/lablup/backend.ai/internal/store/worker/session/sessiontest"
 )
 
+type storeDropAudit struct{}
+
+func (storeDropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+type storeDropWake struct{}
+
+func (storeDropWake) Notify(entity.Type) {}
+
+type storeAgentEnv struct {
+	pool  *pgxpool.Pool
+	store *agentstore.Store
+	// reporter stores the reports of the agents.
+	reporter *workeragent.Store
+	admin    context.Context
+	group    entity.ResourceGroupID
+}
+
+func storeUserCtx(role rbac.SystemRole) context.Context {
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	user := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+	u := requestctx.ActorUser{ID: user, Role: role}
+	return requestctx.WithActor(ctx, requestctx.UserActor(u, u))
+}
+
+// buildStoreAgentStore builds the store on the pool.
+func buildStoreAgentStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons) *agentstore.Store {
+	t.Helper()
+	store, err := agentstore.New(agentstore.Deps{
+		Pools:     db.NewPools(pool, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit:     storeDropAudit{},
+		Graph:     graph.New(),
+		History:   history.New(),
+		Positions: writepos.New(),
+		Wakeup:    storeDropWake{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+// newStoreAgentEnv builds the store on a test database with a default resource group and the slot types
+// cpu and mem; the test is skipped under -short.
+func newStoreAgentEnv(t *testing.T) *storeAgentEnv {
+	t.Helper()
+	pool := dbtest.New(t)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := buildStoreAgentStore(t, pool, singletons)
+	reporter, err := workeragent.New(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &storeAgentEnv{pool: pool, store: store, reporter: reporter, admin: storeUserCtx(rbac.Superadmin)}
+	for _, name := range []string{"cpu", "mem"} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.group = e.resourceGroup(t, "default", true)
+	return e
+}
+
+// resourceGroup inserts a resource group with its permission graph node.
+func (e *storeAgentEnv) resourceGroup(t *testing.T, name string, isDefault bool) entity.ResourceGroupID {
+	t.Helper()
+	var profile, id uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp-"+name).Scan(&profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, $2, $3) RETURNING id`, name, isDefault, profile).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	rg := entity.NewID[entity.ResourceGroupKind](id)
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error { return graph.New().ProvisionGlobal(t.Context(), tx, rg.Runtime()) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rg
+}
+
+func storeEpoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+
+func storeReport(name string, at time.Time) agent.Report {
+	return agent.Report{
+		Name: name, ObservedAt: at, Status: agent.StatusAlive, Architecture: "x86_64", Version: "1.0",
+		Capacities: []agent.Capacity{{SlotName: "cpu", Capacity: "4"}},
+	}
+}
+
+func (e *storeAgentEnv) agentByName(t *testing.T, name string) agent.Agent {
+	t.Helper()
+	res, err := e.store.GlobalSearch(e.admin, agent.SearchInput{Filter: agent.Filter{Name: &query.StringFilter{Equals: &name}}})
+	if err != nil || len(res.Items) != 1 {
+		t.Fatalf("GlobalSearch(%s) = %+v, %v", name, res, err)
+	}
+	return res.Items[0]
+}
+
 // assigner returns a placement of the sessions, as the worker runs it.
-func (e *env) assigner(t *testing.T, ids ...uuid.UUID) func() error {
+func (e *storeAgentEnv) assigner(t *testing.T, ids ...uuid.UUID) func() error {
 	t.Helper()
 	wake, err := wakeup.New(e.pool, wakeup.Options{})
 	if err != nil {
@@ -57,7 +173,7 @@ func (e *env) assigner(t *testing.T, ids ...uuid.UUID) func() error {
 // environmentReport registers the agent of a node of an execution environment of the default
 // group, and returns a later report of the node from the environment moved to group. The later
 // report has no capacities, so it does not wait for the reservation of an assignment.
-func (e *env) environmentReport(t *testing.T, group entity.ResourceGroupID) (string, func() error) {
+func (e *storeAgentEnv) environmentReport(t *testing.T, group entity.ResourceGroupID) (string, func() error) {
 	t.Helper()
 	var envID uuid.UUID
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO execution_environments (name, kind) VALUES ('cluster-a', 'fake') RETURNING id`).Scan(&envID); err != nil {
@@ -81,21 +197,21 @@ func (e *env) environmentReport(t *testing.T, group entity.ResourceGroupID) (str
 		_, err := e.reporter.ReportFromEnvironment(t.Context(), agent.EnvironmentWrite{Environment: id, Lease: lease, ResourceGroup: &group}, r)
 		return err
 	}
-	if err := send(report(name, epoch()), e.group); err != nil {
+	if err := send(storeReport(name, storeEpoch()), e.group); err != nil {
 		t.Fatal(err)
 	}
-	later := report(name, epoch().Add(time.Second))
+	later := storeReport(name, storeEpoch().Add(time.Second))
 	later.Capacities = nil
 	return name, func() error { return send(later, group) }
 }
 
-// raced are the errors of the two transactions of race.
-type raced struct{ first, second error }
+// storeRaced are the errors of the two transactions of race.
+type storeRaced struct{ first, second error }
 
 // race runs first and then second while first holds its transaction open: a trigger on the
 // statement `after` of first waits for an advisory lock of the test. second ends or waits for a
 // lock of first before first goes on.
-func (e *env) race(t *testing.T, after string, first, second func() error) raced {
+func (e *storeAgentEnv) race(t *testing.T, after string, first, second func() error) storeRaced {
 	t.Helper()
 	conn, err := pgx.ConnectConfig(t.Context(), e.pool.Config().ConnConfig.Copy())
 	if err != nil {
@@ -142,14 +258,14 @@ func (e *env) race(t *testing.T, after string, first, second func() error) raced
 	if _, err := conn.Exec(t.Context(), `SELECT pg_advisory_unlock(1)`); err != nil {
 		t.Fatal(err)
 	}
-	return raced{first: <-firstDone, second: <-secondDone}
+	return storeRaced{first: <-firstDone, second: <-secondDone}
 }
 
 // The change of the agent an assignment races with.
 const (
-	changeMove          = "move"
-	changeReport        = "report"
-	changeUnschedulable = "unschedulable"
+	storeChangeMove          = "move"
+	storeChangeReport        = "report"
+	storeChangeUnschedulable = "unschedulable"
 )
 
 // A change of the agent that runs at the same time as its assignment never leaves a session on an
@@ -160,41 +276,41 @@ func TestAnAssignmentAndAChangeOfItsAgentAtTheSameTime(t *testing.T) {
 		change      string
 		changeFirst bool
 	}{
-		"move, then assignment":          {change: changeMove, changeFirst: true},
-		"assignment, then move":          {change: changeMove},
-		"report, then assignment":        {change: changeReport, changeFirst: true},
-		"assignment, then report":        {change: changeReport},
-		"unschedulable, then assignment": {change: changeUnschedulable, changeFirst: true},
+		"move, then assignment":          {change: storeChangeMove, changeFirst: true},
+		"assignment, then move":          {change: storeChangeMove},
+		"report, then assignment":        {change: storeChangeReport, changeFirst: true},
+		"assignment, then report":        {change: storeChangeReport},
+		"unschedulable, then assignment": {change: storeChangeUnschedulable, changeFirst: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newStoreAgentEnv(t)
 			other := e.resourceGroup(t, "other", false)
 			third := e.resourceGroup(t, "third", false)
 			rows := sessiontest.New(t, e.pool)
 			var agentName string
 			var change func() error
-			if tc.change == changeReport {
+			if tc.change == storeChangeReport {
 				agentName, change = e.environmentReport(t, other)
 			} else {
 				agentName = "agent-1"
-				if _, err := e.reporter.Report(t.Context(), report(agentName, epoch())); err != nil {
+				if _, err := e.reporter.Report(t.Context(), storeReport(agentName, storeEpoch())); err != nil {
 					t.Fatal(err)
 				}
 			}
 			a := e.agentByName(t, agentName)
-			bystander := report("bystander", epoch())
+			bystander := storeReport("bystander", storeEpoch())
 			bystander.ResourceGroup = "third"
 			if _, err := e.reporter.Report(t.Context(), bystander); err != nil {
 				t.Fatal(err)
 			}
 			after := `UPDATE OF resource_group_id ON agents`
 			switch tc.change {
-			case changeMove:
+			case storeChangeMove:
 				change = func() error {
 					_, err := e.store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: other, Policy: agent.PolicyTerminate})
 					return err
 				}
-			case changeUnschedulable:
+			case storeChangeUnschedulable:
 				after = `UPDATE OF schedulable ON agents`
 				change = func() error {
 					off := false
@@ -217,7 +333,7 @@ func TestAnAssignmentAndAChangeOfItsAgentAtTheSameTime(t *testing.T) {
 			if assignErr != nil {
 				t.Fatalf("Apply = %v", assignErr)
 			}
-			if tc.change == changeMove && !tc.changeFirst {
+			if tc.change == storeChangeMove && !tc.changeFirst {
 				if !errors.Is(changeErr, errcode.Conflict) {
 					t.Fatalf("Move of the assigned agent = %v, want Conflict", changeErr)
 				}

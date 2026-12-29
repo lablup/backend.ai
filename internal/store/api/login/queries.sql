@@ -117,6 +117,11 @@ UPDATE users
 SET password = @password, need_password_change = false, password_changed_at = now(), updated_at = now()
 WHERE id = @id;
 
+-- name: RehashLoginUserPassword :exec
+UPDATE users
+SET password = @password
+WHERE id = @id AND password = @old_password;
+
 -- name: RevokeLoginSessionsOfUser :many
 UPDATE login_sessions
 SET status = 'revoked', invalidated_at = now()

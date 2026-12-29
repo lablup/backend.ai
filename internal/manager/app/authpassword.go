@@ -27,7 +27,8 @@ type loginUsers interface {
 // can, and then only a superadmin logs in with it. The method is authplugin/password over the
 // users of the login store and the password check of the domain.
 type passwordProvider struct {
-	users loginUsers
+	users  loginUsers
+	bcrypt login.Bcrypt
 }
 
 // Descriptor declares the kind password.
@@ -52,7 +53,7 @@ func (p *passwordProvider) Configure(env authplugin.Env, cfg authplugin.Config) 
 	if _, err := entityext.DecodeSettings[passwordSettings](cfg.Settings); err != nil {
 		return nil, err
 	}
-	return password.NewMethod(passwordUsers{users: p.users}, passwordChecker{}), nil
+	return password.NewMethod(passwordUsers{users: p.users}, passwordChecker{bcrypt: p.bcrypt}), nil
 }
 
 // passwordUsers gives the method the users of the login store as plain values.
@@ -69,7 +70,9 @@ func (u passwordUsers) UserByName(ctx context.Context, name string) (password.Us
 }
 
 // passwordChecker checks a password with the hash of the domain.
-type passwordChecker struct{}
+type passwordChecker struct{ bcrypt login.Bcrypt }
 
-func (passwordChecker) Verify(hash, plain string) bool { return login.VerifyPassword(hash, plain) }
-func (passwordChecker) Spend(plain string)             { login.SpendPasswordCheck(plain) }
+func (c passwordChecker) Verify(hash, plain string) bool {
+	return login.VerifyPassword(hash, plain, c.bcrypt)
+}
+func (passwordChecker) Spend(plain string) { login.SpendPasswordCheck(plain) }

@@ -27,8 +27,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
-	"github.com/lablup/backend.ai/internal/store/common/secretcol"
-	workernotification "github.com/lablup/backend.ai/internal/store/worker/notification"
 )
 
 type dropAudit struct{}
@@ -380,57 +378,6 @@ func TestTypes(t *testing.T) {
 	if err != nil || len(list) != 4 {
 		t.Fatalf("Types() = %+v, %v", list, err)
 	}
-}
-
-// A rule made through the store is read by the sender of the worker: the session that starts
-// after it is a delivery with the values of its message.
-func TestTheWorkerSendsARuleOfTheStore(t *testing.T) {
-	e := newEnv(t)
-	created := e.rule(t, e.channel(t), "r")
-	secrets, err := secretcol.Config{}.Pool()
-	if err != nil {
-		t.Fatal(err)
-	}
-	worker, err := workernotification.New(e.pool, secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	session := e.session(t, "train")
-	e.exec(t, `INSERT INTO transition_history (id, created_at, updated_at, target_type, target_id, category, from_state, to_state, actor_type, result)
-		VALUES (gen_random_uuid(), now(), now(), 'session', $1, 'state', 'creating', 'running', 'worker', 'success')`, session)
-	added, err := worker.Collect(t.Context(), 2*time.Hour, []string{"webhook", "email"})
-	if err != nil || added != 1 {
-		t.Fatalf("Collect() = %d, %v, want 1", added, err)
-	}
-	due, err := worker.Due(t.Context(), 10)
-	if err != nil || len(due) != 1 || due[0].RuleID != created.ID || due[0].Data["session_name"] != "train" {
-		t.Fatalf("Due() = %+v, %v", due, err)
-	}
-}
-
-// session makes a session row. The foreign keys are off while it is inserted.
-func (e env) session(t *testing.T, name string) uuid.UUID {
-	t.Helper()
-	conn, err := e.pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
-	if _, err := conn.Exec(t.Context(), `SET session_replication_role = replica`); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := conn.Exec(t.Context(), `RESET session_replication_role`); err != nil {
-			t.Error(err)
-		}
-	}()
-	id, ref := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-	_, err = conn.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, priority, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-		VALUES ($1, $2, 'interactive', 0, 0, 1, $3, $3, 'running', 'strict', '{}', 'running', now(), now())`, id, name, ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
 }
 
 // The rule type names of the domain are the ones the sender of the worker reads.

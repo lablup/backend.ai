@@ -19,7 +19,7 @@ Split the v2 Go code into five layers (assembly, entry, operation, implementatio
 | Packages for external calls | Not present. There is no client package per external system (`internal/`) | External request code is in `clients/<system>`, except the IdP HTTP of auth | (no issue yet) |
 | Implementation selection by kind | Not present. The packages that select an implementation have no common place (`internal/`) | A kind is added by adding `providers/<capability>/<impl>` and registering it in assembly | (no issue yet) |
 | Structure check | Not present (`tools/lint/rules/`) | An import that the structure diagram does not have fails `go tool lint run` | BAI-3116 |
-| Switch of an alembic DB to goose | Not present (`internal/store/common/migrate/`) | `migrate up` gives the same schema on a DB at the latest 26.10 head and on an empty DB | (no issue yet) |
+| Switch of an alembic DB to goose | Takeover only. The resulting schemas of the two DBs are not compared (`internal/store/common/migrate/`) | `migrate up` gives the same schema on a DB at the latest 26.10 head and on an empty DB | BAI-3343 |
 
 ## Non-goals
 

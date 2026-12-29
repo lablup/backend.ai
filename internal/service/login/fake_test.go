@@ -74,6 +74,8 @@ type fakeStore struct {
 	userGone bool
 	// totp is the TOTP state of the users that have a key.
 	totp map[entity.UserID]*login.TOTPState
+	// rehashErr is the error RehashPassword returns when set.
+	rehashErr error
 	// totpErr is the error ChangeTOTP returns when set: a failure to write.
 	totpErr error
 }
@@ -412,6 +414,20 @@ func (s *fakeStore) ChangeTOTP(ctx context.Context, v login.TOTPVerification) (l
 	return s.applyTOTP(v), nil
 }
 
+func (s *fakeStore) RehashPassword(_ context.Context, r login.Rehash) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rehashErr != nil {
+		return s.rehashErr
+	}
+	for i := range s.users {
+		if h := s.users[i].facts.PasswordHash; s.users[i].facts.ID == r.User && h != nil && *h == r.Old {
+			s.users[i].facts.PasswordHash = &r.New
+		}
+	}
+	return nil
+}
+
 func (s *fakeStore) RecordHistory(_ context.Context, h login.History) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -483,7 +499,7 @@ func newWorld(t *testing.T) *world {
 	methods := &fakeMethods{store: store, plugins: map[string]authplugin.Method{}}
 	identities := &fakeIdentities{store: store}
 	flow, err := loginservice.New(loginservice.Deps{
-		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Options: login.DefaultOptions(),
+		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Bcrypt: fakeBcrypt{}, Options: login.DefaultOptions(),
 		Redirect: login.RedirectOptions{CallbackBase: "https://bai.example/api", ReturnOrigins: []string{"https://webui.example"}},
 	})
 	if err != nil {
@@ -546,7 +562,7 @@ func (m fakePassword) Authenticate(ctx context.Context, username, password strin
 	if err != nil {
 		return login.Verdict{}, err
 	}
-	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password) {
+	if !found || f.PasswordHash == nil || !login.VerifyPassword(*f.PasswordHash, password, fakeBcrypt{}) {
 		return login.Verdict{Failure: &login.Failure{Class: login.FailureInvalidCredentials}}, nil
 	}
 	if !f.Active {

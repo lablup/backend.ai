@@ -30,6 +30,8 @@ type Deps struct {
 	Now  func() time.Time
 	// Hasher makes the hash of a new password.
 	Hasher user.PasswordHasher
+	// Bcrypt checks the bcrypt values the v1 manager stored.
+	Bcrypt login.Bcrypt
 	// Identities links the external identity of a credential or redirect method to a user.
 	Identities Identities
 	Options    login.Options
@@ -55,6 +57,8 @@ func New(d Deps) (*Flow, error) {
 		return nil, errors.New("login flow: Rand and Now are required")
 	case d.Hasher == nil:
 		return nil, errors.New("login flow: Hasher is required")
+	case d.Bcrypt == nil:
+		return nil, errors.New("login flow: Bcrypt is required")
 	case d.Identities == nil:
 		return nil, errors.New("login flow: Identities is required")
 	}
@@ -114,6 +118,8 @@ type attempt struct {
 	startHash []byte
 	// inputSteps is how many input_required steps the login has taken before this request.
 	inputSteps int
+	// password is the entered password of a credential login.
+	password string
 	// link is the first link_required step of a login that logs in to link an external account.
 	link *linkStep
 	// session is what the IdP gave a redirect login: its session keeps it. Zero for a credential login.
@@ -158,7 +164,7 @@ func (f *Flow) Login(ctx context.Context, in login.Input) (login.Result, error) 
 		login.SpendPasswordCheck(in.Password)
 		return login.Result{}, login.Unauthorized(op)
 	}
-	a := attempt{inst: inst, username: in.Username, key: loginKeyOf(ctx, inst, in.Username), link: link}
+	a := attempt{inst: inst, username: in.Username, key: loginKeyOf(ctx, inst, in.Username), link: link, password: in.Password}
 	blocked, err := f.d.Failures.Blocked(ctx, a.key)
 	if err != nil {
 		return login.Result{}, internal(op, err)
@@ -252,6 +258,9 @@ func (f *Flow) countFailure(ctx context.Context, a attempt, result login.History
 	}
 	if known {
 		key = key.WithUser(facts.ID)
+		if h := facts.PasswordHash; h != nil && login.BcryptCostTooHigh(*h) {
+			slog.WarnContext(ctx, "the stored password of a user has a bcrypt cost above the supported range", "user_id", facts.ID)
+		}
 	}
 	if err := f.d.Failures.Record(ctx, key); err != nil {
 		slog.WarnContext(ctx, "count a failed login", "error", err)
@@ -308,7 +317,26 @@ func (f *Flow) verified(ctx context.Context, a attempt, subject, acr string) (lo
 		f.countFailure(ctx, a, login.HistoryRejectedByPolicy, "the password login is disabled")
 		return login.Result{}, login.Unauthorized(op)
 	}
+	f.rehash(ctx, facts, a.password)
 	return f.proceed(ctx, a, facts, acr)
+}
+
+// rehash replaces a stored value of v1 with the form v2 writes, once the password verified
+// against it. The store keeps a value that changed since it was read. A failure does not fail
+// the login: the next login tries again.
+func (f *Flow) rehash(ctx context.Context, facts login.Facts, password string) {
+	old := facts.PasswordHash
+	if old == nil || !login.NeedsRehash(*old, password) || !login.VerifyPassword(*old, password, f.d.Bcrypt) {
+		return
+	}
+	hash, err := f.d.Hasher.Hash(password)
+	if err != nil {
+		slog.WarnContext(ctx, "hash the password of a login again", "error", err)
+		return
+	}
+	if err := f.d.Store.RehashPassword(ctx, login.Rehash{User: facts.ID, Old: *old, New: hash}); err != nil {
+		slog.WarnContext(ctx, "store the new hash of the password of a login", "error", err)
+	}
 }
 
 // proceed goes on with a user whose credential verified: the rule of who logs in, the second

@@ -1,5 +1,6 @@
--- Gives a database that alembic built the constraint, index and column names of 0001: it drops what
--- 0001 does not have and renames or adds what it has. On a database built from 0001 it changes nothing.
+-- Gives a database that alembic built the constraint, index and column names and the column types of
+-- 0001: it drops what 0001 does not have and renames or adds what it has. On a database built from
+-- 0001 it changes nothing.
 
 -- +goose Up
 
@@ -19,6 +20,10 @@ ALTER TABLE public.prometheus_query_presets ADD CONSTRAINT fk_prometheus_query_p
 DROP INDEX IF EXISTS public.ix_prometheus_query_presets_category_id;
 DROP INDEX IF EXISTS public.ix_prometheus_query_presets_metric_name;
 DROP INDEX IF EXISTS public.ix_prometheus_query_presets_name;
+
+-- Column types of a database upgraded from 26.4.
+ALTER TABLE public.audit_logs ALTER COLUMN action_kind TYPE character varying(64);
+ALTER TABLE public.role_permission_presets ALTER COLUMN permission TYPE smallint;
 
 -- Foreign keys that alembic created without a name or with a short one.
 ALTER TABLE public.deployment_revisions DROP CONSTRAINT IF EXISTS deployment_revisions_endpoint_fkey;

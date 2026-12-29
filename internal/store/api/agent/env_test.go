@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,7 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
-	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
+	"github.com/lablup/backend.ai/internal/store/worker/agent/agentstoretest"
 )
 
 type dropAudit struct{}
@@ -35,7 +36,7 @@ type env struct {
 	pool  *pgxpool.Pool
 	store *agentstore.Store
 	// reporter stores the reports of the agents.
-	reporter *workeragent.Store
+	reporter agentstoretest.Reporter
 	admin    context.Context
 	user     context.Context
 	group    entity.ResourceGroupID
@@ -83,11 +84,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	store := buildStore(t, pool, singletons)
-	reporter, err := workeragent.New(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{pool: pool, store: store, reporter: reporter, admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
+	e := &env{pool: pool, store: store, reporter: agentstoretest.New(t, pool), admin: userCtx(rbac.Superadmin), user: userCtx(rbac.User)}
 	for _, name := range []string{"cpu", "mem"} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO resource_slot_types (slot_name, slot_type) VALUES ($1, 'count') ON CONFLICT DO NOTHING`, name); err != nil {
 			t.Fatal(err)
@@ -113,4 +110,60 @@ func (e *env) resourceGroup(t *testing.T, name string, isDefault bool) entity.Re
 		t.Fatal(err)
 	}
 	return rg
+}
+
+// raced are the errors of the two transactions of race.
+type raced struct{ first, second error }
+
+// race runs first and then second while first holds its transaction open: a trigger on the
+// statement `after` of first waits for an advisory lock of the test. second ends or waits for a
+// lock of first before first goes on.
+func (e *env) race(t *testing.T, after string, first, second func() error) raced {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(t.Context(), e.pool.Config().ConnConfig.Copy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	for _, sql := range []string{
+		`CREATE FUNCTION test_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(1); RETURN NEW; END $$`,
+		`CREATE TRIGGER test_pause AFTER ` + after + ` FOR EACH ROW EXECUTE FUNCTION test_pause()`,
+		`SELECT pg_advisory_lock(1)`,
+	} {
+		if _, err := conn.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(f func() error) <-chan error {
+		done := make(chan error, 1)
+		go func() { done <- f() }()
+		return done
+	}
+	// waiters reports whether n transactions wait for a lock.
+	waiters := func(n int) bool {
+		var got int
+		if err := conn.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got >= n
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	poll := func() {
+		if time.Now().After(deadline) {
+			t.Fatal("the transactions did not reach the expected locks")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	firstDone := run(first)
+	for !waiters(1) {
+		poll()
+	}
+	secondDone := run(second)
+	for len(secondDone) == 0 && !waiters(2) {
+		poll()
+	}
+	if _, err := conn.Exec(t.Context(), `SELECT pg_advisory_unlock(1)`); err != nil {
+		t.Fatal(err)
+	}
+	return raced{first: <-firstDone, second: <-secondDone}
 }
