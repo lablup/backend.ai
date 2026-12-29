@@ -29,7 +29,8 @@ const (
 	kindClientTrafficPolicy = "ClientTrafficPolicy"
 )
 
-var errNoDynamicClient = errors.New("kubernetes runtime: no dynamic client for the Envoy Gateway objects")
+// ErrNoDynamicClient is the error of a gateway request of a runtime with no dynamic client.
+var ErrNoDynamicClient = errors.New("kubernetes runtime: no dynamic client for the Envoy Gateway objects")
 
 // ApplyGatewayAuth writes the SecurityPolicy (ext_authz and CORS) and the ClientTrafficPolicy
 // (the component token) of the Gateway, or replaces them when the settings changed. The
@@ -48,7 +49,7 @@ func (r *Runtime) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (
 
 func (r *Runtime) applyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) error {
 	if r.opts.DynamicClient == nil {
-		return errNoDynamicClient
+		return ErrNoDynamicClient
 	}
 	if !regexp.MustCompile(tokenPattern).MatchString(string(auth.Token)) {
 		return rejected(CodeInvalid, "the component token is shorter than 16 characters or has a character that is not allowed")
@@ -92,7 +93,7 @@ func (r *Runtime) writePolicy(ctx context.Context, objects policyObjects, policy
 // HTTPRoutes of the Gateway before it: without the SecurityPolicy they take every request.
 func (r *Runtime) DeleteGatewayAuth(ctx context.Context, gateway string) error {
 	if r.opts.DynamicClient == nil {
-		return errNoDynamicClient
+		return ErrNoDynamicClient
 	}
 	name := gatewayAuthPrefix + gateway
 	if err := remove(ctx, r.limit, drop(r.clientTrafficPolicies(), name)); err != nil {
@@ -101,32 +102,31 @@ func (r *Runtime) DeleteGatewayAuth(ctx context.Context, gateway string) error {
 	return remove(ctx, r.limit, drop(r.securityPolicies(), name))
 }
 
-// ObserveGatewayAuth reads whether the Gateway enforces its settings: both policies are accepted
-// at their current generation and neither is overridden for a listener or a route.
+// ObserveGatewayAuth reads whether the Gateway enforces its settings: Envoy Gateway accepted both
+// policies for the Gateway at their current generation, and no other policy overrides or is
+// merged into them.
 func (r *Runtime) ObserveGatewayAuth(ctx context.Context, gateway string) (gatewayauth.Status, error) {
 	if r.opts.DynamicClient == nil {
-		return gatewayauth.Status{}, errNoDynamicClient
+		return gatewayauth.Status{}, ErrNoDynamicClient
 	}
-	var security egv1a1.SecurityPolicy
-	found, err := r.readPolicy(ctx, r.securityPolicies(), gatewayAuthPrefix+gateway, &security.ObjectMeta, &security.Status)
+	security, found, err := r.readPolicy(ctx, r.securityPolicies(), gatewayAuthPrefix+gateway)
 	if err != nil {
 		return gatewayauth.Status{}, err
 	}
 	if !found {
 		return gatewayauth.Status{Reason: kindSecurityPolicy + " is absent"}, nil
 	}
-	var traffic egv1a1.ClientTrafficPolicy
-	found, err = r.readPolicy(ctx, r.clientTrafficPolicies(), gatewayAuthPrefix+gateway, &traffic.ObjectMeta, &traffic.Status)
+	traffic, found, err := r.readPolicy(ctx, r.clientTrafficPolicies(), gatewayAuthPrefix+gateway)
 	if err != nil {
 		return gatewayauth.Status{}, err
 	}
 	if !found {
 		return gatewayauth.Status{Reason: kindClientTrafficPolicy + " is absent"}, nil
 	}
-	if reason := notApplied(security.Generation, security.Status); reason != "" {
+	if reason := r.notApplied(security, gateway); reason != "" {
 		return gatewayauth.Status{Reason: kindSecurityPolicy + ": " + reason}, nil
 	}
-	if reason := notApplied(traffic.Generation, traffic.Status); reason != "" {
+	if reason := r.notApplied(traffic, gateway); reason != "" {
 		// The message is left out: one about an invalid header may quote the token.
 		reason, _, _ = strings.Cut(reason, ": ")
 		return gatewayauth.Status{Reason: kindClientTrafficPolicy + ": " + reason}, nil
@@ -134,48 +134,71 @@ func (r *Runtime) ObserveGatewayAuth(ctx context.Context, gateway string) (gatew
 	return gatewayauth.Status{Applied: true}, nil
 }
 
-// readPolicy reads the metadata and the status of a policy. The spec is not decoded, so the
-// token of a ClientTrafficPolicy does not leave this function. found is false when it is absent.
-func (r *Runtime) readPolicy(ctx context.Context, objects policyObjects, name string, meta *metav1.ObjectMeta, status *gwapiv1.PolicyStatus) (bool, error) {
-	obj, found, err := find(ctx, r.limit, objects, name)
-	if err != nil || !found {
-		return false, err
-	}
-	var policy struct {
-		Metadata metav1.ObjectMeta    `json:"metadata"`
-		Status   gwapiv1.PolicyStatus `json:"status"`
-	}
-	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, &policy); err != nil {
-		return false, fmt.Errorf("decode the policy %s: %w", name, err)
-	}
-	*meta, *status = policy.Metadata, policy.Status
-	return true, nil
+// policyState is the generation and the status of a policy.
+type policyState struct {
+	Metadata metav1.ObjectMeta    `json:"metadata"`
+	Status   gwapiv1.PolicyStatus `json:"status"`
 }
 
-// notApplied returns why the status of a policy of the generation does not say it is in force,
-// empty when it is.
-func notApplied(generation int64, status gwapiv1.PolicyStatus) string {
-	if len(status.Ancestors) == 0 {
-		return "no status yet"
+// readPolicy reads the metadata and the status of a policy. The spec is not decoded, so the
+// token of a ClientTrafficPolicy does not leave this function. found is false when it is absent.
+func (r *Runtime) readPolicy(ctx context.Context, objects policyObjects, name string) (policyState, bool, error) {
+	var state policyState
+	obj, found, err := find(ctx, r.limit, objects, name)
+	if err != nil || !found {
+		return state, false, err
 	}
-	for _, ancestor := range status.Ancestors {
-		accepted := false
-		for _, c := range ancestor.Conditions {
-			switch {
-			case c.ObservedGeneration != generation:
-				return "the status is of an earlier generation"
-			case c.Type == string(egv1a1.PolicyConditionOverridden) && c.Status == metav1.ConditionTrue:
+	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, &state); err != nil {
+		return state, false, fmt.Errorf("decode the policy %s: %w", name, err)
+	}
+	return state, true, nil
+}
+
+// notApplied returns why the status of a policy does not say it is in force on the Gateway,
+// empty when it is. Only what Envoy Gateway says about this Gateway counts.
+func (r *Runtime) notApplied(policy policyState, gateway string) string {
+	reason := "no status of Envoy Gateway for the Gateway yet"
+	for _, ancestor := range policy.Status.Ancestors {
+		if !r.isGateway(ancestor, gateway) {
+			continue
+		}
+		if reason = refusal(policy.Metadata.Generation, ancestor.Conditions); reason != "" {
+			return reason
+		}
+	}
+	return reason
+}
+
+// isGateway reports whether the entry of a policy status is of Envoy Gateway and the Gateway.
+func (r *Runtime) isGateway(ancestor gwapiv1.PolicyAncestorStatus, gateway string) bool {
+	ref := ancestor.AncestorRef
+	return ancestor.ControllerName == egv1a1.GatewayControllerName &&
+		ref.Kind != nil && *ref.Kind == "Gateway" && string(ref.Name) == gateway &&
+		(ref.Namespace == nil || string(*ref.Namespace) == r.opts.Namespace)
+}
+
+// refusal returns why the conditions of a policy of the generation do not say it is in force.
+// A policy merged into or overriding it for a route or a listener may change what it enforces.
+func refusal(generation int64, conditions []metav1.Condition) string {
+	accepted := false
+	for _, c := range conditions {
+		if c.ObservedGeneration != generation {
+			return "the status is of an earlier generation"
+		}
+		switch c.Type {
+		case string(egv1a1.PolicyConditionOverridden), string(egv1a1.PolicyConditionMerged):
+			if c.Status == metav1.ConditionTrue {
 				return c.Reason + ": " + c.Message
-			case c.Type == string(gwapiv1.PolicyConditionAccepted):
-				if c.Status != metav1.ConditionTrue {
-					return c.Reason + ": " + c.Message
-				}
-				accepted = true
 			}
+		case string(gwapiv1.PolicyConditionAccepted):
+			if c.Status != metav1.ConditionTrue {
+				return c.Reason + ": " + c.Message
+			}
+			accepted = true
 		}
-		if !accepted {
-			return "not accepted yet"
-		}
+	}
+	if !accepted {
+		return "not accepted yet"
 	}
 	return ""
 }

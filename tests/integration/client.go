@@ -33,7 +33,7 @@
 //	BAI_K8S_CLUSTER=bai-it scripts/k8s-local.sh proxy-down   # `down` stops it too
 //
 // The test of the authentication of a Gateway (gateway_auth_test.go) needs the cluster of
-// `up`, BAI_K8S_KUBECONFIG and no database.
+// `up`, BAI_K8S_KUBECONFIG, go, docker, kind and kubectl, and no database.
 //
 // The test of a session that writes to a vfolder needs the cluster, its image and the Storage
 // Proxy together; it checks that a file a kernel writes is in the directory of the vfolder on the

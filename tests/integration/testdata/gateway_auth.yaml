@@ -26,15 +26,12 @@ spec:
       terminationGracePeriodSeconds: 1
       containers:
         - name: server
-          image: python:3.13-alpine
-          command: [python3, /server/gateway_auth_server.py]
+          image: __IMAGE__
           readinessProbe: {tcpSocket: {port: 8000}}
           env:
             - {name: MODE, value: app}
             - name: TOKEN
               valueFrom: {secretKeyRef: {name: it-auth-token, key: token}}
-          volumeMounts: [{name: server, mountPath: /server}]
-      volumes: [{name: server, configMap: {name: it-auth-server}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -50,15 +47,12 @@ spec:
       terminationGracePeriodSeconds: 1
       containers:
         - name: server
-          image: python:3.13-alpine
-          command: [python3, /server/gateway_auth_server.py]
+          image: __IMAGE__
           readinessProbe: {tcpSocket: {port: 8000}}
           env:
             - {name: MODE, value: authz}
             - name: TOKEN
               valueFrom: {secretKeyRef: {name: it-auth-token, key: token}}
-          volumeMounts: [{name: server, mountPath: /server}]
-      volumes: [{name: server, configMap: {name: it-auth-server}}]
 ---
 apiVersion: v1
 kind: Service

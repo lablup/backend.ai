@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,7 +26,8 @@ import (
 // The test of the authentication of a Gateway (BEP-1092) needs the cluster of
 // scripts/k8s-local.sh, which installs Envoy Gateway, the variables of `k8s-local.sh env` and the
 // kubeconfig (BAI_K8S_KUBECONFIG) and kubectl for the objects an administrator prepares. It needs
-// no database. The runtime uses the ServiceAccount token, so deploy/k8s/rbac.yaml is checked too.
+// no database. It builds its servers into an image (go, docker) and loads it into the cluster
+// (kind). The runtime uses the ServiceAccount token, so deploy/k8s/rbac.yaml is checked too.
 
 const (
 	authGateway = "it-auth"
@@ -89,6 +91,58 @@ func (g *gatewayCluster) forward() {
 	}
 	g.url = "http://" + address
 	go func() { _, _ = io.Copy(io.Discard, out) }()
+}
+
+// tool is one run of a program on the machine of the test.
+type tool struct {
+	env   []string
+	stdin string
+}
+
+func (g *gatewayCluster) run(with tool, name string, args ...string) string {
+	g.t.Helper()
+	cmd := exec.CommandContext(g.t.Context(), name, args...)
+	cmd.Env = append(os.Environ(), with.env...)
+	cmd.Stdin = strings.NewReader(with.stdin)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		g.t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// loadServer builds the image of testdata/gatewayauthserver and loads it into the kind cluster.
+func (g *gatewayCluster) loadServer() string {
+	g.t.Helper()
+	cluster, found := strings.CutPrefix(g.kubectl(g.t.Context(), "", "config", "current-context"), "kind-")
+	if !found {
+		g.t.Skip("the kubeconfig is not of a kind cluster")
+	}
+	cluster = strings.TrimSpace(cluster)
+	arch := g.kubectl(g.t.Context(), "", "get", "nodes", "-o", "jsonpath={.items[0].status.nodeInfo.architecture}")
+	dir := g.t.TempDir()
+	g.run(tool{env: []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=" + arch}}, "go", "build", "-tags", "integration",
+		"-o", filepath.Join(dir, "server"), "./testdata/gatewayauthserver")
+	image := "bai-it/gateway-auth-server:" + cluster
+	g.run(tool{stdin: "FROM scratch\nCOPY server /server\nENTRYPOINT [\"/server\"]\n"}, "docker", "build", "-q", "-t", image, "-f", "-", dir)
+	g.t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(g.t.Context()), cleanupWithin)
+		defer cancel()
+		if out, err := exec.CommandContext(ctx, "docker", "rmi", image).CombinedOutput(); err != nil {
+			g.t.Errorf("remove the image: %v\n%s", err, out)
+		}
+	})
+	g.run(tool{}, "kind", "load", "docker-image", image, "--name", cluster)
+	return image
+}
+
+func (g *gatewayCluster) manifest(image string) string {
+	g.t.Helper()
+	raw, err := os.ReadFile("testdata/gateway_auth.yaml")
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(raw), "__IMAGE__", image)
 }
 
 // gatewayResponse is a response of the Gateway; app holds the headers the app received, nil when the
@@ -191,17 +245,17 @@ func TestKubernetesGatewayAuth(t *testing.T) {
 	g := &gatewayCluster{t: t, kubeconfig: kubeconfig}
 	token := newToken(t)
 	ctx := t.Context()
-	g.kubectl(ctx, "", "-n", k8sNamespace, "create", "configmap", "it-auth-server", "--from-file=testdata/gateway_auth_server.py")
+	manifest := g.manifest(g.loadServer())
 	g.kubectl(ctx, string(token), "-n", k8sNamespace, "create", "secret", "generic", "it-auth-token", "--from-file=token=/dev/stdin")
-	g.kubectl(ctx, "", "-n", k8sNamespace, "apply", "-f", "testdata/gateway_auth.yaml")
+	g.kubectl(ctx, manifest, "-n", k8sNamespace, "apply", "-f", "-")
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), cleanupWithin)
 		defer cancel()
 		if err := rt.DeleteGatewayAuth(ctx, authGateway); err != nil {
 			t.Error(err)
 		}
-		g.kubectl(ctx, "", "-n", k8sNamespace, "delete", "--ignore-not-found", "-f", "testdata/gateway_auth.yaml")
-		g.kubectl(ctx, "", "-n", k8sNamespace, "delete", "--ignore-not-found", "configmap/it-auth-server", "secret/it-auth-token")
+		g.kubectl(ctx, manifest, "-n", k8sNamespace, "delete", "--ignore-not-found", "-f", "-")
+		g.kubectl(ctx, "", "-n", k8sNamespace, "delete", "--ignore-not-found", "secret/it-auth-token")
 	})
 	g.kubectl(ctx, "", "-n", k8sNamespace, "wait", "--for=condition=Available",
 		"deployment/it-auth-app", "deployment/it-auth-authz", "--timeout=240s")

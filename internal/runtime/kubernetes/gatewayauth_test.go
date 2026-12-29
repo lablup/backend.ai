@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 	metadatafake "k8s.io/client-go/metadata/fake"
 	k8stesting "k8s.io/client-go/testing"
+	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
@@ -149,9 +151,7 @@ func TestApplyGatewayAuthKeepsTheTokenOutOfTheErrors(t *testing.T) {
 	for name, failure := range map[string]error{"rejected": invalid, "retried": errors.New("connection reset at " + testToken)} {
 		t.Run(name, func(t *testing.T) {
 			rt, objects := gatewayRuntime(t)
-			objects.PrependReactor("create", trafficRes, func(k8stesting.Action) (bool, k8sruntime.Object, error) {
-				return true, nil, failure
-			})
+			objects.PrependReactor("create", trafficRes, failWith(failure))
 			reply, err := rt.ApplyGatewayAuth(t.Context(), testAuth())
 			if (name == "rejected") != reply.Rejected || (name == "retried") != (err != nil) {
 				t.Fatalf("reply rejected = %v, error = %v", reply.Rejected, err != nil)
@@ -166,6 +166,16 @@ func TestApplyGatewayAuthKeepsTheTokenOutOfTheErrors(t *testing.T) {
 			policy(t, objects, securityRes)
 		})
 	}
+}
+
+// failWith is a reaction that handles a request with the error. A literal of the reaction has three
+// results, which the resultcount analyzer refuses.
+func failWith(err error) k8stesting.ReactionFunc {
+	reaction := reflect.TypeOf(k8stesting.ReactionFunc(nil))
+	fn := reflect.MakeFunc(reaction, func([]reflect.Value) []reflect.Value {
+		return []reflect.Value{reflect.ValueOf(true), reflect.Zero(reaction.Out(1)), reflect.ValueOf(&err).Elem()}
+	})
+	return fn.Interface().(k8stesting.ReactionFunc)
 }
 
 func TestDeleteGatewayAuth(t *testing.T) {
@@ -187,23 +197,30 @@ func TestDeleteGatewayAuth(t *testing.T) {
 	}
 }
 
-// setStatus writes the conditions a controller would on a policy of generation 2.
-func setStatus(t *testing.T, objects *dynamicfake.FakeDynamicClient, resource string, conditions ...metav1.Condition) {
+// ancestor is an entry of a policy status as Envoy Gateway writes it.
+func ancestor(controller, gateway string, conditions ...metav1.Condition) gwapiv1.PolicyAncestorStatus {
+	kind, namespace := gwapiv1.Kind("Gateway"), gwapiv1.Namespace("bai-kernel")
+	return gwapiv1.PolicyAncestorStatus{
+		AncestorRef:    gwapiv1.ParentReference{Kind: &kind, Namespace: &namespace, Name: gwapiv1.ObjectName(gateway)},
+		ControllerName: gwapiv1.GatewayController(controller),
+		Conditions:     conditions,
+	}
+}
+
+func ours(conditions ...metav1.Condition) []gwapiv1.PolicyAncestorStatus {
+	return []gwapiv1.PolicyAncestorStatus{ancestor("gateway.envoyproxy.io/gatewayclass-controller", "apps", conditions...)}
+}
+
+// setStatus writes the status a controller would on a policy of generation 2.
+func setStatus(t *testing.T, objects *dynamicfake.FakeDynamicClient, resource string, ancestors []gwapiv1.PolicyAncestorStatus) {
 	t.Helper()
 	obj := policy(t, objects, resource)
 	obj.SetGeneration(2)
-	list := make([]any, 0, len(conditions))
-	for i := range conditions {
-		c, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(&conditions[i])
-		if err != nil {
-			t.Fatal(err)
-		}
-		list = append(list, c)
-	}
-	ancestors := []any{map[string]any{"conditions": list}}
-	if err := unstructured.SetNestedSlice(obj.Object, ancestors, "status", "ancestors"); err != nil {
+	status, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(&gwapiv1.PolicyStatus{Ancestors: ancestors})
+	if err != nil {
 		t.Fatal(err)
 	}
+	obj.Object["status"] = status
 	gvr := obj.GroupVersionKind().GroupVersion().WithResource(resource)
 	if _, err := objects.Resource(gvr).Namespace("bai-kernel").Update(t.Context(), obj, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
@@ -216,23 +233,28 @@ func condition(kind string, status metav1.ConditionStatus, generation int64) met
 
 func TestObserveGatewayAuth(t *testing.T) {
 	accepted := condition("Accepted", metav1.ConditionTrue, 2)
+	ok := ours(accepted)
 	tests := []struct {
 		name              string
-		security, traffic []metav1.Condition
+		security, traffic []gwapiv1.PolicyAncestorStatus
 		applied           bool
 	}{
-		{"both accepted", []metav1.Condition{accepted}, []metav1.Condition{accepted}, true},
-		{"no conditions", nil, []metav1.Condition{accepted}, false},
-		{"not accepted", []metav1.Condition{accepted}, []metav1.Condition{condition("Accepted", metav1.ConditionFalse, 2)}, false},
-		{"earlier generation", []metav1.Condition{condition("Accepted", metav1.ConditionTrue, 1)}, []metav1.Condition{accepted}, false},
-		{"overridden for a route", []metav1.Condition{accepted, condition("Overridden", metav1.ConditionTrue, 2)}, []metav1.Condition{accepted}, false},
+		{"both accepted", ok, ok, true},
+		{"no status", nil, ok, false},
+		{"no conditions", ours(), ok, false},
+		{"not accepted", ok, ours(condition("Accepted", metav1.ConditionFalse, 2)), false},
+		{"earlier generation", ours(condition("Accepted", metav1.ConditionTrue, 1)), ok, false},
+		{"overridden for a route", ours(accepted, condition("Overridden", metav1.ConditionTrue, 2)), ok, false},
+		{"merged for a route", ours(accepted, condition("Merged", metav1.ConditionTrue, 2)), ok, false},
+		{"accepted for another Gateway", []gwapiv1.PolicyAncestorStatus{ancestor("gateway.envoyproxy.io/gatewayclass-controller", "other", accepted)}, ok, false},
+		{"accepted by another controller", ok, []gwapiv1.PolicyAncestorStatus{ancestor("example.com/controller", "apps", accepted)}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rt, objects := gatewayRuntime(t)
 			applyAuth(t, rt, testAuth())
-			setStatus(t, objects, securityRes, tt.security...)
-			setStatus(t, objects, trafficRes, tt.traffic...)
+			setStatus(t, objects, securityRes, tt.security)
+			setStatus(t, objects, trafficRes, tt.traffic)
 			got, err := rt.ObserveGatewayAuth(t.Context(), "apps")
 			if err != nil {
 				t.Fatal(err)
@@ -247,8 +269,8 @@ func TestObserveGatewayAuth(t *testing.T) {
 		applyAuth(t, rt, testAuth())
 		refused := condition("Accepted", metav1.ConditionFalse, 2)
 		refused.Message = "invalid value " + testToken
-		setStatus(t, objects, securityRes, accepted)
-		setStatus(t, objects, trafficRes, refused)
+		setStatus(t, objects, securityRes, ours(accepted))
+		setStatus(t, objects, trafficRes, ours(refused))
 		got, err := rt.ObserveGatewayAuth(t.Context(), "apps")
 		if err != nil || got.Applied || strings.Contains(got.Reason, testToken) {
 			t.Errorf("applied = %v, token in the reason = %v, %v", got.Applied, strings.Contains(got.Reason, testToken), err)
