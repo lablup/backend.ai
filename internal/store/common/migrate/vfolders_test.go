@@ -23,18 +23,18 @@ const (
 // vfolderRows are the vfolders of main: a user's, a group's, one per deletion status, and an unmanaged one.
 const vfolderRows = volumeRows + `
 INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", "group", creator, creator_id, cloneable, status, status_changed, max_size, updated_at) VALUES
-	('` + vfUser + `', 'local:vol1', 'd1', 'q', 'mine', 'model', 'WD', 'user', '` + stUser1 + `', '` + stPersonal + `', 'u1@example.com', '` + stUser1 + `', true, 'ready', NULL, 1, '2026-03-01T00:00:00Z'),
-	('` + vfGroup + `', 'local:vol1', 'd1', 'q', 'shared', 'general', 'ro', 'group', NULL, '` + stTeam + `', NULL, '` + stUser2 + `', false, 'mounted', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('` + vfGone + `', 'local:vol1', 'd1', 'q', 'gone', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-complete', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('` + vfPending + `', 'local:vol1', 'd1', 'q', 'pending', 'data', 'rw', 'group', NULL, '` + stTeam + `', NULL, '0192a1b2-0500-7000-8000-0000000000ff', false, 'delete-pending', '2026-03-02T00:00:00Z', NULL, '2026-03-01T00:00:00Z'),
-	('` + vfOngoing + `', 'local:vol1', 'd1', 'q', 'ongoing', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-ongoing', NULL, NULL, '2026-03-05T00:00:00Z'),
-	('0192a1b2-0500-7000-8000-000000000008', 'local:vol1', 'd1', 'q', 'making', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'creating', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('0192a1b2-0500-7000-8000-000000000009', 'local:vol1', 'd1', 'q', 'busy', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'performing', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('0192a1b2-0500-7000-8000-00000000000a', 'local:vol1', 'd1', 'q', 'copying', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'cloning', NULL, NULL, '2026-03-01T00:00:00Z'),
-	('` + vfError + `', 'local:vol1', 'd1', 'q', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-error', '2026-03-06T00:00:00Z', NULL, '2026-03-01T00:00:00Z'),
-	('0192a1b2-0500-7000-8000-00000000000b', 'local:vol1', 'd1', 'q', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'ready', NULL, NULL, '2026-03-01T00:00:00Z');
+	('` + vfUser + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'mine', 'model', 'WD', 'user', '` + stUser1 + `', '` + stPersonal + `', 'u1@example.com', '` + stUser1 + `', true, 'ready', NULL, 1, '2026-03-01T00:00:00Z'),
+	('` + vfGroup + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'shared', 'general', 'ro', 'group', NULL, '` + stTeam + `', NULL, '` + stUser2 + `', false, 'mounted', NULL, NULL, '2026-03-01T00:00:00Z'),
+	('` + vfGone + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'gone', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-complete', NULL, NULL, '2026-03-01T00:00:00Z'),
+	('` + vfPending + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'pending', 'data', 'rw', 'group', NULL, '` + stTeam + `', NULL, '0192a1b2-0500-7000-8000-0000000000ff', false, 'delete-pending', '2026-03-02T00:00:00Z', NULL, '2026-03-01T00:00:00Z'),
+	('` + vfOngoing + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'ongoing', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-ongoing', NULL, NULL, '2026-03-05T00:00:00Z'),
+	('0192a1b2-0500-7000-8000-000000000008', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'making', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'creating', NULL, NULL, '2026-03-01T00:00:00Z'),
+	('0192a1b2-0500-7000-8000-000000000009', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'busy', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'performing', NULL, NULL, '2026-03-01T00:00:00Z'),
+	('0192a1b2-0500-7000-8000-00000000000a', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'copying', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'cloning', NULL, NULL, '2026-03-01T00:00:00Z'),
+	('` + vfError + `', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'delete-error', '2026-03-06T00:00:00Z', NULL, '2026-03-01T00:00:00Z'),
+	('0192a1b2-0500-7000-8000-00000000000b', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'failed-delete', 'general', 'rw', 'group', NULL, '` + stTeam + `', NULL, NULL, false, 'ready', NULL, NULL, '2026-03-01T00:00:00Z');
 INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", "group", cloneable, status, unmanaged_path) VALUES
-	('` + vfUnman + `', '', 'd1', 'q', 'unmanaged', 'general', 'rw', 'user', '` + stUser2 + `', '` + stOther + `', false, 'error', '/mnt/x');
+	('` + vfUnman + `', '', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'unmanaged', 'general', 'rw', 'user', '` + stUser2 + `', '` + stOther + `', false, 'error', '/mnt/x');
 `
 
 func TestVFoldersBelongToProjectsAndVolumes(t *testing.T) {
@@ -198,7 +198,7 @@ func TestVFolderConstraints(t *testing.T) {
 	db := storageDB(t)
 	upOK(t, db, "vfolders")
 
-	const insert = `INSERT INTO public.vfolders (project_id, name, quota_scope_id, storage_volume_id, unmanaged_path, state, desired_state, deleted_at, usage_mode, default_mount_permission, cloneable) VALUES ($1, $2, 'q', $3, $4, $5, $6, $7, $8, $9, false)`
+	const insert = `INSERT INTO public.vfolders (project_id, name, quota_scope_id, storage_volume_id, unmanaged_path, state, desired_state, deleted_at, usage_mode, default_mount_permission, cloneable) VALUES ($1, $2, 'project:0192a1b2-0100-7000-8000-000000000023', $3, $4, $5, $6, $7, $8, $9, false)`
 	exec(t, db, `INSERT INTO public.storage_volumes (id, name) VALUES ('`+idVol1+`', 'vol1')`)
 	exec(t, db, insert, stTeam, "ok", idVol1, nil, "ready", nil, nil, "general", "rw")
 	refuses(t, db, "uq_vfolders_project_id_name", insert, stTeam, "ok", idVol1, nil, "ready", nil, nil, "general", "rw")
@@ -223,55 +223,55 @@ func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
 			setup: `INSERT INTO public.users (id, username, email, status, domain_name, domain_id, role, resource_policy, sudo_session_enabled)
 					VALUES ('0192a1b2-0100-7000-8000-000000000013', 'u3', 'u3@example.com', 'active', 'd1', '` + stDomain + `', 'user', 'up', false);
 				INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", cloneable, status)
-					VALUES ('local:v', 'd1', 'q', 'lost', 'general', 'rw', 'user', '0192a1b2-0100-7000-8000-000000000013', false, 'ready')`,
+					VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'lost', 'general', 'rw', 'user', '0192a1b2-0100-7000-8000-000000000013', false, 'ready')`,
 			want: []string{"personal project", "lost"},
 		},
 		"a folder of a user without a group": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", cloneable, status)
-				VALUES ('local:v', 'd1', 'q', 'nogroup', 'general', 'rw', 'user', '` + stUser1 + `', false, 'ready')`,
+				VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'nogroup', 'general', 'rw', 'user', '` + stUser1 + `', false, 'ready')`,
 			want: []string{"personal project", "nogroup"},
 		},
 		"a folder with an empty host and no path": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-				VALUES ('', 'd1', 'q', 'hostless', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready')`,
+				VALUES ('', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'hostless', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready')`,
 			want: []string{"a host without a colon", "vfolders"},
 		},
 		"a mount permission of a folder that is not known": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-				VALUES ('local:v', 'd1', 'q', 'oddperm', 'general', 'admin', 'group', '` + stTeam + `', false, 'ready')`,
+				VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'oddperm', 'general', 'admin', 'group', '` + stTeam + `', false, 'ready')`,
 			want: []string{"mount permission", "oddperm", "admin"},
 		},
 		"a mount permission of an auto mount that is not known": {
 			setup: `INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'q', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
+					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
 				INSERT INTO public.vfolder_auto_mounts (scope_type, scope_id, vfolder_id, mount_destination, mount_permission)
 					VALUES ('project', '` + stTeam + `', '` + vfGroup + `', '/x', 'admin')`,
 			want: []string{"auto mount", "admin"},
 		},
 		"a mount permission of a user policy that is not known": {
 			setup: `INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'q', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
+					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
 				INSERT INTO public.vfolder_user_mount_policies (vfolder_id, user_id, permission) VALUES ('` + vfGroup + `', '` + stUser1 + `', 'admin')`,
 			want: []string{"user mount policy", "admin"},
 		},
 		"a folder of a user whose group is another project": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "user", "group", cloneable, status)
-				VALUES ('local:v', 'd1', 'q', 'strayed', 'general', 'rw', 'user', '` + stUser1 + `', '` + stTeam + `', false, 'ready')`,
+				VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'strayed', 'general', 'rw', 'user', '` + stUser1 + `', '` + stTeam + `', false, 'ready')`,
 			want: []string{"personal project", "strayed"},
 		},
 		"a folder of a group without the group": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, cloneable, status)
-				VALUES ('local:v', 'd1', 'q', 'orphan', 'general', 'rw', 'group', false, 'ready')`,
+				VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'orphan', 'general', 'rw', 'group', false, 'ready')`,
 			want: []string{"project", "orphan"},
 		},
 		"a status without a counterpart": {
 			setup: `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-				VALUES ('local:v', 'd1', 'q', 'weird', 'general', 'rw', 'group', '` + stTeam + `', false, 'frozen')`,
+				VALUES ('local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'weird', 'general', 'rw', 'group', '` + stTeam + `', false, 'frozen')`,
 			want: []string{"status", "frozen"},
 		},
 		"an auto mount of a scope that is neither a project nor a user": {
 			setup: `INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'q', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
+					VALUES ('` + vfGroup + `', 'local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'ready');
 				INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', '` + stDomain + `') ON CONFLICT DO NOTHING;
 				INSERT INTO public.vfolder_auto_mounts (scope_type, scope_id, vfolder_id, mount_destination, mount_permission)
 					VALUES ('domain', '` + stDomain + `', '` + vfGroup + `', '/x', 'rw')`,
@@ -279,7 +279,7 @@ func TestVFolderSourcesThatCannotBeMovedStopTheMigration(t *testing.T) {
 		},
 		"a model card of a folder that is delete-complete": {
 			setup: `INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-				VALUES ('` + vfGone + `', 'local:v', 'd1', 'q', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'delete-complete');
+				VALUES ('` + vfGone + `', 'local:v', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'f', 'general', 'rw', 'group', '` + stTeam + `', false, 'delete-complete');
 				INSERT INTO public.model_cards (name, vfolder, domain, project, creator, access_level)
 				VALUES ('card', '` + vfGone + `', 'd1', '` + stTeam + `', '` + stUser1 + `', 'public')`,
 			want: []string{"model card", vfGone},

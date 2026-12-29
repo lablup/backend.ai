@@ -114,7 +114,7 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 		`INSERT INTO public.runtime_variant_presets (id, runtime_variant_id, name, rank, preset_target, value_type, key)
 			VALUES ('`+rcPreset+`', '`+rcVariant+`', 'p', 100, 'env', 'str', 'K')`,
 		`INSERT INTO public.vfolders (id, project_id, name, quota_scope_id, storage_volume_id, state, usage_mode, default_mount_permission, cloneable)
-			VALUES ('`+rcVFolder+`', '`+rcProject+`', 'f', 'q', '`+rcProject+`', 'ready', 'general', 'rw', false)`)
+			VALUES ('`+rcVFolder+`', '`+rcProject+`', 'f', 'project:0192a1b2-0100-7000-8000-000000000023', '`+rcProject+`', 'ready', 'general', 'rw', false)`)
 	mustExec(t, db, `INSERT INTO public.recipe_references (revision_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id) VALUES
 		($1, 'image', 'image', $2, NULL, NULL, NULL), ($1, 'variant', 'runtime_variant', NULL, $3, NULL, NULL),
 		($1, 'preset', 'runtime_variant_preset', NULL, NULL, $4, NULL), ($1, 'input', 'vfolder', NULL, NULL, NULL, $5)`,
