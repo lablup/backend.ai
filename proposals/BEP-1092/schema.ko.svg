@@ -43,7 +43,7 @@
 <text class="s" x="514" y="250">ingress_backend_id, ingress_group_id</text>
 <text class="s" x="514" y="268">subdomain, port(지정 가능)</text>
 <text class="s" x="514" y="286">url, 상태, 실패 이유</text>
-<text class="s" x="514" y="304">(group, 이름), (group, 포트) 고유</text>
+<text class="s" x="514" y="304">(group, 이름), (group, 443 외 포트) 고유</text>
 <rect class="acc" x="800" y="190" width="250" height="124" rx="10"/>
 <text class="t" x="814" y="212">ingresses</text>
 <text class="h" x="814" y="232">클러스터의 실제 입구</text>
