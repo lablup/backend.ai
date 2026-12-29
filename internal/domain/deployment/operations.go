@@ -30,6 +30,11 @@ func PartialBulkUpdateOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionUpdate, "partial_bulk_update_deployments", errcode.Update)}
 }
 
+// PurgeOperation is the purge of one deployment.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_deployment", errcode.Purge)}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

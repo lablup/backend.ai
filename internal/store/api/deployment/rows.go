@@ -18,7 +18,7 @@ import (
 )
 
 // deploymentRows is the deployments table as the standard operations see it: standard.Rows,
-// standard.Edit and standard.Searchable. A deployment has no soft delete, so it is not a
+// standard.Edit, standard.Immediate and standard.Searchable. A deployment has no soft delete, so it is not a
 // standard.Lifetime (the row of the entry for an entity with no soft delete in internal/store/KNOWLEDGE.md).
 type deploymentRows struct {
 	s *Store
@@ -35,6 +35,7 @@ func (deploymentRows) Ops() standard.Ops {
 		Update:            deployment.UpdateOperation(),
 		BulkGet:           deployment.BulkGetOperation(),
 		PartialBulkUpdate: deployment.PartialBulkUpdateOperation(),
+		Purge:             deployment.PurgeOperation(),
 	}
 }
 

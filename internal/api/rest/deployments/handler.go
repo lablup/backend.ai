@@ -151,6 +151,15 @@ func (h *Handler) PartialBulkTerminateDeployment(ctx context.Context, req gen.Pa
 	return gen.PartialBulkTerminateDeployment202JSONResponse(payload(res)), nil
 }
 
+// PurgeDeployment deletes a terminated deployment.
+func (h *Handler) PurgeDeployment(ctx context.Context, req gen.PurgeDeploymentRequestObject) (gen.PurgeDeploymentResponseObject, error) {
+	d, err := h.ops.Purge(ctx, deploymentID(req.DeploymentId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeDeployment200JSONResponse(response(d)), nil
+}
+
 func deploymentID(id openapi_types.UUID) entity.DeploymentID {
 	return entity.NewID[entity.DeploymentKind](id)
 }

@@ -30,6 +30,7 @@ type fakeDeployments struct {
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
 	stopped []deployment.BulkTerminateInput
+	purged  []entity.DeploymentID
 	created []deployment.RevisionInput
 }
 
@@ -52,6 +53,11 @@ func (f *fakeDeployments) BulkGet(_ context.Context, ids []entity.DeploymentID) 
 
 func (f *fakeDeployments) Update(_ context.Context, id entity.DeploymentID, in deployment.UpdateInput) (deployment.Deployment, error) {
 	f.updated = append(f.updated, deployment.UpdateItem{ID: id, Input: in})
+	return f.row, nil
+}
+
+func (f *fakeDeployments) Purge(_ context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
+	f.purged = append(f.purged, id)
 	return f.row, nil
 }
 
@@ -188,6 +194,15 @@ func TestTerminateDeploymentInput(t *testing.T) {
 		map[string]any{"id": ops.row.ID.String()})
 	if out["errors"] != nil || len(ops.stopped) != 1 || !ops.stopped[0].Force {
 		t.Fatalf("terminate: %v %+v", out["errors"], ops.stopped)
+	}
+}
+
+func TestPurgeDeploymentMutation(t *testing.T) {
+	ops := newDeploymentFake()
+	h := deploymentHandler(t, ops)
+	out := postDeployment(t, h, `mutation($id: UUID!) { purgeDeployment(id: $id) { entityId } }`, map[string]any{"id": ops.row.ID.UUID()})
+	if out["errors"] != nil || len(ops.purged) != 1 || ops.purged[0] != ops.row.ID {
+		t.Fatalf("purge: %v %v", out["errors"], ops.purged)
 	}
 }
 

@@ -68,6 +68,15 @@ func TestCheckOwnedUpdate(t *testing.T) {
 	}
 }
 
+func TestCheckPurgeable(t *testing.T) {
+	for _, state := range []deployment.State{deployment.StatePending, deployment.StateTerminating, deployment.StateTerminated} {
+		err := deployment.CheckPurgeable(state)
+		if (err == nil) != (state == deployment.StateTerminated) {
+			t.Errorf("CheckPurgeable(%s) = %v", state, err)
+		}
+	}
+}
+
 func TestCheckPurgeableModel(t *testing.T) {
 	for _, state := range []deployment.State{
 		deployment.StatePending, deployment.StateDeploying, deployment.StateRollingBack,

@@ -1,0 +1,124 @@
+package deploymentstore_test
+
+import (
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+// terminateNow is a deployment as the worker leaves a terminated one.
+func (e *env) terminateNow(t *testing.T, id entity.DeploymentID) {
+	t.Helper()
+	e.exec(t, `UPDATE deployments SET desired_state = 'terminated', state = 'terminated', terminated_at = now() WHERE id = $1`, id.UUID())
+}
+
+// wantGone checks that neither entity of the id has a row or a graph node.
+func (e *env) wantGone(t *testing.T, id entity.DeploymentID) {
+	t.Helper()
+	for _, sql := range []string{
+		`SELECT count(*) FROM deployments WHERE id = $1`,
+		`SELECT count(*) FROM model_deployments WHERE id = $1`,
+		`SELECT count(*) FROM virtual_entities WHERE entity_id = $1 AND entity_type IN ('deployment', 'model_deployment')`,
+	} {
+		if n := e.count(t, sql, id.UUID()); n != 0 {
+			t.Fatalf("%s = %d", sql, n)
+		}
+	}
+}
+
+func TestPurgeADeployment(t *testing.T) {
+	e := newEnv(t)
+	id := e.insert(t, fixture{name: "web"})
+	e.provision(t, id.Runtime())
+	e.replicaGroup(t, id, e.revision(t, id, 1))
+	group := entity.NewID[entity.SessionGroupKind](e.scan(t, `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`, id.UUID()))
+	e.provision(t, group.Runtime())
+
+	_, err := e.store.Purge(e.admin, id)
+	wantKind(t, err, errcode.Conflict)
+	e.exec(t, `UPDATE deployments SET desired_state = 'terminated', state = 'terminating' WHERE id = $1`, id.UUID())
+	_, err = e.store.Purge(e.admin, id)
+	wantKind(t, err, errcode.Conflict)
+	if _, err := e.store.Get(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+
+	e.terminateNow(t, id)
+	got, err := e.store.Purge(e.admin, id)
+	if err != nil || got.ID != id || got.State != deployment.StateTerminated {
+		t.Fatalf("purge = %+v, %v", got, err)
+	}
+	e.wantGone(t, id)
+	if n := e.count(t, `SELECT (SELECT count(*) FROM session_groups WHERE id = $1) + (SELECT count(*) FROM virtual_entities WHERE entity_id = $1)`, group.UUID()); n != 0 {
+		t.Fatalf("%d rows of the session group", n)
+	}
+	_, err = e.store.Get(e.admin, id)
+	wantKind(t, err, errcode.NotFound)
+	_, err = e.store.Purge(e.admin, id)
+	wantKind(t, err, errcode.NotFound)
+}
+
+func TestPurgeADeploymentOfADeploymentGroup(t *testing.T) {
+	e := newEnv(t)
+	group := e.createGroup(t, e.groupOf(t, "svc", e.plainComponent(t, "db", nil)), nil)
+	id := e.insert(t, fixture{name: "db"})
+	e.provision(t, id.Runtime())
+	e.deployComponent(t, group.ID, "db", id)
+	e.terminateNow(t, id)
+
+	for _, state := range []deployment.DeploymentGroupState{
+		deployment.DeploymentGroupCreating, deployment.DeploymentGroupReady, deployment.DeploymentGroupFailed, deployment.DeploymentGroupTerminating,
+	} {
+		e.setGroupState(t, group.ID, state)
+		_, err := e.store.Purge(e.admin, id)
+		wantKind(t, err, errcode.Conflict)
+	}
+	e.setGroupState(t, group.ID, deployment.DeploymentGroupTerminated)
+	if _, err := e.store.Purge(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, id)
+}
+
+func TestPurgeNeedsTheHardDeleteOfTheOwner(t *testing.T) {
+	e := newEnv(t)
+	store, records := e.audited(t)
+	s := e.ownedSetup(t)
+	e.terminateNow(t, s.generic)
+	e.terminateNow(t, s.owned)
+
+	softDelete := e.grantedUser(t, map[entity.Type]rbac.Permission{deployment.Type(): rbac.PermissionSoftDelete})
+	_, err := store.Purge(softDelete, s.generic)
+	records.refused(t, err)
+	_, err = store.Purge(e.projectUser(t, deployment.Type()), s.owned)
+	records.refused(t, err)
+	_, err = store.Purge(e.projectUser(t, modeldeployment.Kind{}.Type()), s.generic)
+	records.refused(t, err)
+
+	if _, err := store.Purge(e.projectUser(t, deployment.Type()), s.generic); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, s.generic)
+	if _, err := store.Purge(e.projectUser(t, modeldeployment.Kind{}.Type()), s.owned); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, s.owned)
+}
+
+func TestPurgeAModelDeploymentThatIsNotMigrated(t *testing.T) {
+	e := newEnv(t)
+	m := e.unmigratedModel(t)
+	_, err := e.store.Purge(e.admin, m.dep)
+	wantKind(t, err, errcode.Conflict)
+	e.wantMigrated(t, m.dep, false)
+
+	e.terminateNow(t, m.dep)
+	if _, err := e.store.Purge(e.admin, m.dep); err != nil {
+		t.Fatal(err)
+	}
+	e.wantGone(t, m.dep)
+}

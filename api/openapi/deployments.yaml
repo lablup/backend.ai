@@ -3512,6 +3512,44 @@ paths:
       summary: Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
       tags:
       - deployments
+  /v2/deployments/{deployment_id}/purge:
+    post:
+      operationId: purgeDeployment
+      parameters:
+      - in: path
+        name: deployment_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        '200':
+          content:
+            'application/json':
+              schema:
+                $ref: '#/components/schemas/Deployment'
+          description: The deployment as it was.
+        '403':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment.
+        '409':
+          content:
+            'application/problem+json':
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The deployment is not terminated, or it is a component of a deployment group that is not terminated.
+      summary: 'Delete a terminated deployment at once. It needs the permission to purge the deployment, and that of the model deployment for one a model deployment owns, which goes with it.'
+      tags:
+      - deployments
   /v2/deployments/{deployment_id}/replica-groups/search:
     post:
       operationId: searchReplicaGroupsOfDeployment

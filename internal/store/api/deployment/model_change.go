@@ -3,7 +3,6 @@ package deploymentstore
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -327,8 +326,7 @@ func (r modelRows) PurgeRow(id modeldeployment.ModelDeploymentID) row.Purger {
 	return modelPurger{s: r.s, id: id}
 }
 
-// modelPurger deletes the deployment of a model deployment, which takes the model deployment
-// with it, the session groups of its replica groups and the graph nodes of both.
+// modelPurger deletes the deployment of a model deployment (Store.deleteDeployment).
 // row.Purge tears down the node of the model deployment.
 type modelPurger struct {
 	s  *Store
@@ -336,47 +334,17 @@ type modelPurger struct {
 }
 
 func (p modelPurger) Conflicts() []row.Conflict {
-	return []row.Conflict{notTerminated(p), inDeploymentGroup{s: p.s, id: deploymentOf(p.id), op: errcode.Purge}}
+	dep := deploymentOf(p.id)
+	return []row.Conflict{
+		notTerminated{s: p.s, id: dep, check: deployment.CheckPurgeableModel},
+		inDeploymentGroup{s: p.s, id: dep, op: errcode.Purge},
+	}
 }
 
 func (p modelPurger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
-	typ, op, dep := p.id.Runtime().Type, errcode.Purge, deploymentOf(p.id)
-	groups, err := p.s.q.ListReplicaGroupSessionGroups(ctx, tx, dep)
-	if err != nil {
-		return false, db.TranslateError(err, typ, op)
-	}
-	n, err := p.s.q.DeleteDeployment(ctx, tx, dep)
-	if err != nil || n == 0 {
-		return false, db.TranslateError(err, typ, op)
-	}
-	ids := make([]uuid.UUID, len(groups))
-	nodes := []entity.RuntimeID{dep.Runtime()}
-	for i, g := range groups {
-		ids[i] = g.UUID()
-		nodes = append(nodes, g.Runtime())
-	}
-	if err := p.s.q.DeleteSessionGroups(ctx, tx, ids); err != nil {
-		return false, db.TranslateError(err, typ, op)
-	}
-	return true, p.s.std.Graph.TeardownAll(ctx, tx, nodes)
+	return p.s.deleteDeployment(ctx, tx, deploymentOf(p.id), p.id.Runtime().Type)
 }
 
 func (p modelPurger) Target() entity.RuntimeID { return p.id.Runtime() }
 
 func (modelPurger) Guards() []row.Guard { return nil }
-
-// notTerminated is the conflict of the purge of a deployment that is not terminated.
-type notTerminated struct {
-	s  *Store
-	id modeldeployment.ModelDeploymentID
-}
-
-func (c notTerminated) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	got, err := c.s.q.GetDeployment(ctx, tx, deploymentOf(c.id))
-	if err != nil {
-		return false, db.TranslateError(err, c.id.Runtime().Type, errcode.Purge)
-	}
-	return deployment.CheckPurgeableModel(deployment.State(got.State)) != nil, nil
-}
-
-func (notTerminated) Err() error { return deployment.CheckPurgeableModel(deployment.StateTerminating) }

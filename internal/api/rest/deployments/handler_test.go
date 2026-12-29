@@ -25,6 +25,7 @@ type fakeOps struct {
 	updated []deployment.UpdateItem
 	search  []deployment.SearchInput
 	stopped []deployment.BulkTerminateInput
+	purged  []entity.DeploymentID
 
 	revisionScopes []entity.DeploymentID
 	tokenScopes    []entity.DeploymentID
@@ -49,6 +50,11 @@ func (f *fakeOps) PartialBulkUpdate(_ context.Context, items []deployment.Update
 func (f *fakeOps) GlobalSearch(_ context.Context, in deployment.SearchInput) (query.Result[deployment.Deployment], error) {
 	f.search = append(f.search, in)
 	return query.Result[deployment.Deployment]{Items: []deployment.Deployment{f.row}, Total: 1}, nil
+}
+
+func (f *fakeOps) Purge(_ context.Context, id entity.DeploymentID) (deployment.Deployment, error) {
+	f.purged = append(f.purged, id)
+	return f.row, nil
 }
 
 func (f *fakeOps) Terminate(_ context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error) {
@@ -139,6 +145,14 @@ func TestGetUpdateAndSearch(t *testing.T) {
 	status, _ = do(t, http.MethodPost, base+"/search", map[string]any{"filter": map[string]any{"replica_count": map[string]any{"equals": 1}}})
 	if status != http.StatusOK || ops.search[len(ops.search)-1].Filter.ReplicaCount == nil {
 		t.Fatalf("a replica count filter is applied, got %d %+v", status, ops.search[len(ops.search)-1].Filter)
+	}
+}
+
+func TestPurge(t *testing.T) {
+	srv, ops := newServer(t)
+	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+ops.row.ID.String()+"/purge", nil)
+	if status != http.StatusOK || got["id"] != ops.row.ID.String() || len(ops.purged) != 1 || ops.purged[0] != ops.row.ID {
+		t.Fatalf("purge = %d %v %v", status, got, ops.purged)
 	}
 }
 
