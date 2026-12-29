@@ -89,6 +89,7 @@ from ai.backend.manager.repositories.base import (
     QueryOrder,
     combine_conditions_and,
     combine_conditions_or,
+    negate_conditions,
 )
 from ai.backend.manager.repositories.base.updater import Updater
 from ai.backend.manager.repositories.deployment_revision_preset.creators import (
@@ -515,6 +516,11 @@ class DeploymentRevisionPresetAdapter(BaseAdapter):
                     or_conds.append(combine_conditions_and(sub_conditions))
             if or_conds:
                 conditions.append(combine_conditions_or(or_conds))
+        if filter_.NOT:
+            for sub in filter_.NOT:
+                sub_conditions = self._convert_filter(sub)
+                if sub_conditions:
+                    conditions.append(negate_conditions(sub_conditions))
         return conditions
 
     def _convert_orders(self, orders: list[DeploymentRevisionPresetOrder]) -> list[QueryOrder]:
