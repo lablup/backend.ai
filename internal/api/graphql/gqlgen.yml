@@ -181,8 +181,14 @@ models:
         resolver: true
       entityLabels:
         resolver: true
+  IngressGroup:
+    fields:
+      ingressFrontends:
+        resolver: true
   Deployment:
     fields:
+      ingressFrontends:
+        resolver: true
       sessions:
         resolver: true
       domain:

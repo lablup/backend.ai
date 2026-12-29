@@ -36,6 +36,7 @@
 - Do not use them for any other entity. Exception: the search of data source names, which reads a separate type that holds the public columns only.
 - They go through `pipeline.ReadSignedIn` and `ReadSignedInBulk`, the only reads by an actor with no permission decision. Only a list that is not a standard operation calls `ReadSignedIn` itself (`pipeline/AGENTS.md`).
 - An entity implements `standard.Rows`, `Lifetime`, `Edit` and `Searchable` with one unexported type, and a relation implements `Searchable` for its search. The statements are the entity's; `standard` runs them through `pipeline`.
+- An `Edit` whose update changes other entities too implements `pipeline.AuditTargeter`, and `Update` adds them to the audit entry.
 - An entity with no state implements `Immediate` (`Rows`, `Lock`, `PurgeRow`) for `PurgeNow` and `PartialBulkPurgeNow`, and sets `Env.Graph`.
 - `PurgeNow` and `PartialBulkPurgeNow` lock the row (the `Lock` of an entity is a `FOR UPDATE` read), delete it and tear down its node in one transaction, and return the row.
 - They answer NotFound for an id that does not exist once the gate passed. They write no transition record and send no wake-up.

@@ -87,6 +87,19 @@ func (q *Queries) CreateIngressGroup(ctx context.Context, db DBTX, arg CreateIng
 	return i, err
 }
 
+const deleteIngressGroup = `-- name: DeleteIngressGroup :execrows
+DELETE FROM ingress_groups
+WHERE id = $1
+`
+
+func (q *Queries) DeleteIngressGroup(ctx context.Context, db DBTX, id ingressgroup.IngressGroupID) (int64, error) {
+	result, err := db.Exec(ctx, deleteIngressGroup, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getIngressGroup = `-- name: GetIngressGroup :one
 SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
 FROM ingress_groups
@@ -150,6 +163,49 @@ func (q *Queries) GetIngressGroups(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const ingressGroupHasFrontends = `-- name: IngressGroupHasFrontends :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontends
+    WHERE ingress_group_id = $1 OR previous_ingress_group_id = $1::uuid)
+`
+
+func (q *Queries) IngressGroupHasFrontends(ctx context.Context, db DBTX, ingressGroupID ingressgroup.IngressGroupID) (bool, error) {
+	row := db.QueryRow(ctx, ingressGroupHasFrontends, ingressGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ingressGroupHasIngresses = `-- name: IngressGroupHasIngresses :one
+SELECT EXISTS (SELECT 1 FROM ingresses WHERE ingress_group_id = $1)
+`
+
+func (q *Queries) IngressGroupHasIngresses(ctx context.Context, db DBTX, ingressGroupID ingressgroup.IngressGroupID) (bool, error) {
+	row := db.QueryRow(ctx, ingressGroupHasIngresses, ingressGroupID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ingressGroupPortsInUse = `-- name: IngressGroupPortsInUse :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_ports
+    WHERE ingress_group_id = $1 AND port = ANY($2::integer[]))
+`
+
+type IngressGroupPortsInUseParams struct {
+	IngressGroupID ingressgroup.IngressGroupID
+	Ports          []int32
+}
+
+// Whether a frontend holds one of the ports in the group, as its current or its previous port.
+func (q *Queries) IngressGroupPortsInUse(ctx context.Context, db DBTX, arg IngressGroupPortsInUseParams) (bool, error) {
+	row := db.QueryRow(ctx, ingressGroupPortsInUse, arg.IngressGroupID, arg.Ports)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockDefaultIngressGroup = `-- name: LockDefaultIngressGroup :exec
 SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || $1::text, 0))
 `
@@ -157,4 +213,107 @@ SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || $1::te
 func (q *Queries) LockDefaultIngressGroup(ctx context.Context, db DBTX, purpose string) error {
 	_, err := db.Exec(ctx, lockDefaultIngressGroup, purpose)
 	return err
+}
+
+const lockIngressGroup = `-- name: LockIngressGroup :one
+SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
+FROM ingress_groups
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockIngressGroup(ctx context.Context, db DBTX, id ingressgroup.IngressGroupID) (IngressGroup, error) {
+	row := db.QueryRow(ctx, lockIngressGroup, id)
+	var i IngressGroup
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Purpose,
+		&i.Network,
+		&i.WildcardDomain,
+		&i.HttpsPorts,
+		&i.TcpPorts,
+		&i.AllowedClientIps,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const pendIngressGroupFrontends = `-- name: PendIngressGroupFrontends :exec
+UPDATE ingress_frontends
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE state <> 'releasing'
+  AND ((ingress_group_id = $1 AND ($2::boolean OR port = ANY($3::integer[])))
+    OR (previous_ingress_group_id = $1::uuid AND ($2::boolean OR previous_port = ANY($3::integer[]))))
+`
+
+type PendIngressGroupFrontendsParams struct {
+	IngressGroupID ingressgroup.IngressGroupID
+	EveryPort      bool
+	Ports          []int32
+}
+
+// The frontends with an address in the group, or with one of the ports when every_port is false,
+// wait for the worker again. A releasing one stays.
+func (q *Queries) PendIngressGroupFrontends(ctx context.Context, db DBTX, arg PendIngressGroupFrontendsParams) error {
+	_, err := db.Exec(ctx, pendIngressGroupFrontends, arg.IngressGroupID, arg.EveryPort, arg.Ports)
+	return err
+}
+
+const updateIngressGroup = `-- name: UpdateIngressGroup :one
+UPDATE ingress_groups
+SET name = $1,
+    network = $2,
+    wildcard_domain = $3,
+    https_ports = $4::integer[],
+    tcp_ports = $5::integer[],
+    allowed_client_ips = $6::cidr[],
+    is_default = $7::boolean,
+    updated_at = now()
+WHERE id = $8
+RETURNING id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
+`
+
+type UpdateIngressGroupParams struct {
+	Name             string
+	Network          string
+	WildcardDomain   pgtype.Text
+	HttpsPorts       []int32
+	TcpPorts         []int32
+	AllowedClientIps []netip.Prefix
+	IsDefault        bool
+	ID               ingressgroup.IngressGroupID
+}
+
+func (q *Queries) UpdateIngressGroup(ctx context.Context, db DBTX, arg UpdateIngressGroupParams) (IngressGroup, error) {
+	row := db.QueryRow(ctx, updateIngressGroup,
+		arg.Name,
+		arg.Network,
+		arg.WildcardDomain,
+		arg.HttpsPorts,
+		arg.TcpPorts,
+		arg.AllowedClientIps,
+		arg.IsDefault,
+		arg.ID,
+	)
+	var i IngressGroup
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Purpose,
+		&i.Network,
+		&i.WildcardDomain,
+		&i.HttpsPorts,
+		&i.TcpPorts,
+		&i.AllowedClientIps,
+		&i.IsDefault,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -663,5 +665,30 @@ func TestWithOnlyPlaceholdersACreateWaits(t *testing.T) {
 	router := environment.NewNetworkRouter(reg)
 	if _, err := router.CreateNetwork(t.Context(), network.Request{ID: newNetworkID()}); !errors.Is(err, environment.ErrNoEnvironment) {
 		t.Fatalf("create = %v, want ErrNoEnvironment", err)
+	}
+}
+
+func TestAppAddressesReachOnlyTheRuntimeOfTheirEnvironment(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	a, ok := f.reg.Lookup(f.aID)
+	if !ok {
+		t.Fatal("env-a is not registered")
+	}
+	backend := appaddress.Backend{ID: entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))}
+	address := appaddress.Address{
+		Frontend: entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7())), Hostname: "model.apps.example.com",
+		Backend: backend.ID, Backends: []appaddress.Backend{backend},
+		Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
+	}
+	if reply, err := a.Env.AppAddresses().ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+		t.Fatalf("ApplyAppAddress = %+v, %v", reply, err)
+	}
+	if _, ok := f.a.AppAddress.Address(address.Frontend); !ok {
+		t.Error("env-a has no route")
+	}
+	for name, other := range map[string]*environment.FakeEnvironment{"env-b": f.b, "default": f.def} {
+		if _, ok := other.AppAddress.Address(address.Frontend); ok {
+			t.Errorf("%s has the route", name)
+		}
 	}
 }
