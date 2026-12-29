@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -99,6 +100,20 @@ func TestVFolderStatusBecomesStateAndDeletedAt(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("vfolders =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// The values of main that v2 does not keep are counted in a notice.
+func TestTheValuesAVFolderLosesAreCountedInANotice(t *testing.T) {
+	db, notices := noticeStorageDB(t)
+	exec(t, db, vfolderRows)
+	exec(t, db, `UPDATE public.vfolders SET max_files = 0, num_files = 1, cur_size = 2, last_used = now(), status_history = '{}',
+		status_changed = now() WHERE id = '`+vfUser+`'`)
+	upOK(t, db, "vfolders")
+
+	want := "vfolders lose values that v2 does not keep: 1 max_files, 1 max_size, 1 num_files, 1 cur_size, 1 last_used, 1 status_history, 1 status_changed, 1 creator_id of no user"
+	if got := notices(); !slices.ContainsFunc(got, func(n string) bool { return strings.Contains(n, want) }) {
+		t.Errorf("notices = %q, want %q", got, want)
 	}
 }
 
