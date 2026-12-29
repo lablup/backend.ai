@@ -3,6 +3,8 @@ package ingressfrontend_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,15 +69,27 @@ func TestTokenTextIsNotPrinted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	encodedSecret, err := json.Marshal(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The forms fmt and JSON give a byte slice.
+	raw := []byte(secret.Hash)
+	hashes := []string{strings.Trim(fmt.Sprintf("%d", raw), "[]"), hex.EncodeToString(raw), base64.StdEncoding.EncodeToString(raw), strings.TrimPrefix(fmt.Sprintf("%#v", raw), "[]byte")}
 	var logged bytes.Buffer
 	slog.New(slog.NewJSONHandler(&logged, nil)).Info("issued", "token", token, "issued", issued, "secret", secret)
 	for name, out := range map[string]string{
-		"format": fmt.Sprintf("%v %+v %#v %s %v %#v", issued, issued, issued, token, secret, secret),
-		"json":   string(encoded),
+		"format": fmt.Sprintf("%v %+v %#v %s %v %#v %x", issued, issued, issued, token, secret, secret, secret.Hash),
+		"json":   string(encoded) + string(encodedSecret),
 		"log":    logged.String(),
 	} {
 		if strings.Contains(out, part) {
 			t.Errorf("%s output has the secret", name)
+		}
+		for _, hash := range hashes {
+			if strings.Contains(out, hash) {
+				t.Errorf("%s output has the hash", name)
+			}
 		}
 	}
 }

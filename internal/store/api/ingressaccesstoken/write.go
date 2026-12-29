@@ -28,7 +28,7 @@ type issueWrite struct {
 }
 
 func (issueWrite) Requirement() rbac.Requirement {
-	return rbac.FieldOwnerRequirement{Op: ingressfrontend.IssueTokenOperation()}
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.IssueTokenOperation(), Read: ingressfrontend.GetTokenOperation()}
 }
 
 func (w issueWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
@@ -78,7 +78,7 @@ type purgeWrite struct {
 }
 
 func (purgeWrite) Requirement() rbac.Requirement {
-	return rbac.FieldOwnerRequirement{Op: ingressfrontend.PurgeTokenOperation()}
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.PurgeTokenOperation(), Read: ingressfrontend.GetTokenOperation()}
 }
 
 func (w purgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {

@@ -41,8 +41,8 @@ func TestFilterColumns(t *testing.T) {
 			Want:   search.Eq(schema.IngressAccessTokensID, entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)),
 		},
 		"ExpiresAt": {
-			Filter: ingressfrontend.TokenFilter{ExpiresAt: &query.TimeFilter{After: &at}},
-			Want:   search.TimeNullable(schema.IngressAccessTokensExpiresAt, query.TimeFilter{After: &at}),
+			Filter: ingressfrontend.TokenFilter{ExpiresAt: &query.TimeFilter{NotEquals: &at}},
+			Want:   search.TimeNullable(schema.IngressAccessTokensExpiresAt, query.TimeFilter{NotEquals: &at}),
 		},
 		"CreatedAt": {
 			Filter: ingressfrontend.TokenFilter{CreatedAt: &query.TimeFilter{After: &at}},

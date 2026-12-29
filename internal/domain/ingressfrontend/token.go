@@ -56,8 +56,23 @@ type TokenSecret struct {
 	// Text is exported so that fmt calls its methods: it prints an unexported field as it is.
 	Text TokenText
 	// Hash is the SHA-256 of the text of the secret.
-	Hash []byte
+	Hash TokenHash
 }
+
+// TokenHash is the hash of the secret of a token. It never prints its value.
+type TokenHash []byte
+
+// String implements fmt.Stringer.
+func (TokenHash) String() string { return redacted }
+
+// GoString implements fmt.GoStringer.
+func (TokenHash) GoString() string { return redacted }
+
+// LogValue implements slog.LogValuer.
+func (TokenHash) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalText implements encoding.TextMarshaler, so that an encoded value has no hash.
+func (TokenHash) MarshalText() ([]byte, error) { return []byte(redacted), nil }
 
 // NewTokenSecret returns a random secret of 256 bits.
 func NewTokenSecret() (TokenSecret, error) {

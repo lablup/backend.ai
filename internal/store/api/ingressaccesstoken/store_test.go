@@ -315,11 +315,11 @@ func TestPermissionsOfTheTarget(t *testing.T) {
 		t.Errorf("search of the session of the same id = %v", err)
 	}
 	for name, ctx := range map[string]context.Context{"READ": e.user, "monitor": e.monitor} {
-		if _, err := e.issue(ctx, nil); err == nil {
-			t.Errorf("%s issued a token", name)
+		if _, err := e.issue(ctx, nil); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("issue with %s = %v, want forbidden", name, err)
 		}
-		if _, err := e.store.PurgeToken(ctx, token); err == nil {
-			t.Errorf("%s purged a token", name)
+		if _, err := e.store.PurgeToken(ctx, token); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("purge with %s = %v, want forbidden", name, err)
 		}
 	}
 	e.grant(rbac.PermissionUpdate)
