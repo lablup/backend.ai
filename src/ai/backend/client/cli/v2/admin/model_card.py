@@ -52,11 +52,16 @@ def model_card() -> None:
 
 
 @model_card.command()
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
-@click.option("--name-contains", default=None, type=str)
-@click.option("--domain-name", default=None, type=str)
-@click.option("--project-id", default=None, type=click.UUID)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
+@click.option(
+    "--name-contains",
+    default=None,
+    type=str,
+    help="Filter by name containing this string.",
+)
+@click.option("--domain-name", default=None, type=str, help="Filter by domain name.")
+@click.option("--project-id", default=None, type=click.UUID, help="Filter by project UUID.")
 @click.option("--order-by", multiple=True, help="e.g., name:asc, created_at:desc")
 @click.option("--json", "json_str", default=None, help="Full search input as JSON.")
 def search(
@@ -157,7 +162,10 @@ def create(body: str) -> None:
 @click.argument("card_id", type=click.UUID)
 @click.argument("body", type=str)
 def update(card_id: uuid.UUID, body: str) -> None:
-    """Update a model card."""
+    """Update a model card.
+
+    BODY is a JSON string with fields to update. Omitted fields keep their values.
+    """
     from ai.backend.common.dto.manager.v2.model_card.request import UpdateModelCardInput
 
     try:

@@ -27,7 +27,10 @@ def domain() -> None:
 @click.option(
     "--order-by",
     multiple=True,
-    help="Order by field:direction (e.g., period_start:desc).",
+    help=(
+        "Order by field:direction (e.g., period_start:desc). "
+        "Currently ignored: the server does not take an order here."
+    ),
 )
 def search(
     limit: int | None,

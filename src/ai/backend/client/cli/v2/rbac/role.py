@@ -391,7 +391,10 @@ async def _resolve_role_id(
     help="Operation set kind to grant on every resource entity type.",
 )
 def add_permission(role_id: UUID | None, by_name: str | None, kind: str) -> None:
-    """Add the standard <kind> permissions for every resource entity type to a role."""
+    """Add the standard <kind> permissions for every resource entity type to a role.
+
+    Not implemented yet: the command always ends with an error.
+    """
     _validate_role_selector(role_id, by_name)
 
     async def _run() -> None:
@@ -421,7 +424,10 @@ def remove_permission(
     by_name: str | None,
     kind: str,
 ) -> None:
-    """Remove the standard <kind> permissions for every resource entity type from a role."""
+    """Remove the standard <kind> permissions for every resource entity type from a role.
+
+    Not implemented yet: the command always ends with an error.
+    """
     _validate_role_selector(role_id, by_name)
 
     async def _run() -> None:

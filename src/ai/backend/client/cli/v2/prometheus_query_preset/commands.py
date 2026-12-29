@@ -88,7 +88,7 @@ def prometheus_query_preset() -> None:
     "--name-contains",
     default=None,
     type=str,
-    help="Filter presets whose name contains this substring.",
+    help="Filter query definitions whose name contains this substring.",
 )
 @click.option(
     "--order-by",

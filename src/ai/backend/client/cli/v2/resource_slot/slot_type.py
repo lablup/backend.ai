@@ -155,13 +155,18 @@ def create(
     "--binary/--decimal",
     "binary",
     default=None,
-    help="Binary (1024) or decimal (1000) prefixes. Sets the number format.",
+    help=(
+        "Binary (1024) or decimal (1000) prefixes. "
+        "Without --round-length, it also resets the decimal places to 0."
+    ),
 )
 @click.option(
     "--round-length",
     type=int,
     default=None,
-    help="Decimal places when displaying. Sets the number format.",
+    help=(
+        "Decimal places when displaying. Without --binary, it also resets the prefixes to decimal."
+    ),
 )
 @click.option("--rank", type=int, default=None, help="Display ordering rank.")
 def update(
