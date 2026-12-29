@@ -303,9 +303,8 @@ func (m servedModel) healthCheck(op errcode.Operation, port int32, migrated bool
 	if h.Enable == nil || !*h.Enable {
 		return nil, nil
 	}
-	if migrated && h.MaxRetries != nil && *h.MaxRetries == 0 {
-		one := int32(1)
-		h.MaxRetries = &one
+	if migrated {
+		h.MaxRetries = oneForNoRetries(h.MaxRetries)
 	}
 	check := HealthCheckInput{
 		Port: port, Path: h.Path, Interval: h.Interval, MaxRetries: h.MaxRetries,

@@ -187,6 +187,8 @@ After `0112` the worker fills the ports and the command of each model revision m
 
 - The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
 - A health check with `max_retries` 0 is read as 1.
+- main started the service of every model of a definition. A replica runs the command of the first model only, with the ports of every model.
+  `BACKEND_MODEL_PATH` stays the path of the last model.
 - A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
   Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
   The deployment needs a new revision after the upgrade.
