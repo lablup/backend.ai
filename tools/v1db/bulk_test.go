@@ -83,6 +83,33 @@ func TestAFailedMigrationKeepsTheTimesSoFar(t *testing.T) {
 	}
 }
 
+func TestBulkAuditLogsAlone(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewEmpty(t)
+	args := []string{
+		"-schema", "fresh", "-schema-dir", "schema", "-database-url", dbtest.URL(t, pool),
+		"-bulk", "-bulk-users", "0", "-bulk-sessions", "0", "-bulk-kernels", "0", "-bulk-session-histories", "0",
+		"-bulk-audit-logs", "3", "-bulk-vfolders", "0",
+	}
+	if err := run(t.Context(), args, io.Discard, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	checkQuery(t, pool, "3", "SELECT count(*)::text FROM public.audit_logs WHERE id::text LIKE '33520000-%'")
+}
+
+func TestAnErrorOfNoMigrationFileIsNotAFailedMigration(t *testing.T) {
+	t.Parallel()
+	db := stdlib.OpenDBFromPool(dbtest.NewEmpty(t))
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := timeMigrations(t.Context(), db, fstest.MapFS{"0002_first.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;")}})
+	err := got.result(limits{total: time.Hour, file: time.Hour})
+	if err == nil || errors.Is(err, ErrMigrationFailed) || exitCode(err) != exitFailed {
+		t.Fatalf("result: %v, want another error", err)
+	}
+}
+
 func TestRunRejectsTheFlagsOfTheBulkSizeAndTheTimes(t *testing.T) {
 	t.Parallel()
 	for name, args := range map[string][]string{

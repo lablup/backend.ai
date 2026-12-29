@@ -68,7 +68,7 @@ type timing struct {
 	// files is the applied files, longest first.
 	files []fileTime
 	total time.Duration
-	// failed is the file that stopped the run, when err is set.
+	// failed is the file that stopped the run, empty when err is not of a file.
 	failed fileTime
 	err    error
 }
@@ -126,10 +126,14 @@ func (t timing) over(l limits) []string {
 	return lines
 }
 
-// result is ErrMigrationFailed or ErrOverLimit, or nil. A failure comes before a time.
+// result is ErrMigrationFailed or ErrOverLimit, or nil. A failure comes before a time. An error
+// that no migration file made, such as of the connection or the lock, is neither.
 func (t timing) result(l limits) error {
 	if t.err != nil {
-		return fmt.Errorf("%w: %w", ErrMigrationFailed, t.err)
+		if t.failed.name != "" {
+			return fmt.Errorf("%w: %w", ErrMigrationFailed, t.err)
+		}
+		return fmt.Errorf("run the migrations: %w", t.err)
 	}
 	if over := t.over(l); len(over) > 0 {
 		return fmt.Errorf("%w: %s", ErrOverLimit, strings.Join(over, "; "))

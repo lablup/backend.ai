@@ -23,7 +23,7 @@ go build -o "$BIN/v1db" ./tools/v1db
 "$BIN/v1db" -schema upgraded -database-url "$EMPTY_DATABASE_URL" -bulk -migrate -report times.txt
 ```
 
-`-bulk` adds generated rows over the rows of the areas. The default size is an estimate of a large installation: no database was counted for it.
+`-bulk` adds generated rows over the rows of the areas, with the columns 26.10.3 fills (`bulk_values.go`). The default size is an estimate of a large installation: no database was counted for it.
 
 | Flag | Rows | Default |
 |---|---|---|
@@ -44,7 +44,7 @@ go build -o "$BIN/v1db" ./tools/v1db
 | Exit code | Meaning |
 |---|---|
 | 0 | every migration applied within the limits |
-| 1 | another error |
+| 1 | another error, such as of the connection or the migration lock |
 | 2 | every migration applied and one is over a limit |
 | 3 | a migration failed; the report has the times of the files before it and the failed file |
 
