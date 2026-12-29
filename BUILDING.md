@@ -1,7 +1,8 @@
 # Build System and Development Commands
 
-This project uses **Pants** (version 2) for build automation and dependency management.
-All development commands use `pants` instead of `pip`, `poetry`, or `uv`.
+This project uses **Pants** (version 2) for packaging, lockfiles, the exported virtualenvs, BUILD file
+checks and tests. ruff, flake8 and import-linter run outside Pants. ty runs outside Pants with `./ty`,
+or through Pants with `pants check`, which is slower.
 
 ## BUILD Files Policy
 
@@ -123,7 +124,7 @@ pants lint --changed-since=HEAD~1
 pants check ::
 
 # Run tests
-pants test tests/manager::
+pants test tests/unit/manager::
 ```
 
 ### Dependency Management
@@ -158,7 +159,7 @@ The change that bumps the version updates and commits:
 | `pyproject.toml` | `requires-python`, `[tool.ty.environment].python`, `[tool.pyright].venv` |
 | `scripts/python.sh`, `scripts/pyscript.sh` | `PYVER` |
 | `tools/build-macros.py` | `--scie-python-version` |
-| `README.md`, `src/ai/backend/README.md` | The required CPython version |
+| `README.md`, `src/ai/backend/README.md`, `docs/install/install-from-package/os-preparation.rst` | The required CPython version |
 | `*.lock` | `pants generate-lockfiles` |
 
 Every checkout, including the one making the change, then runs the following, also after pulling a
@@ -180,7 +181,8 @@ A Pants error that no interpreter matches `CPython==<version>` means `.pants.rc`
 ### Running Project Entrypoints
 
 **Using skills** (recommended):
-- `/cli-executor` - Interactive guide with pre-flight checks
+- `/local-dev` - Start, stop and restart the component servers
+- `/bai-cli` - Run the `./bai` (v2) CLI
 
 **Manual execution:**
 ```bash
@@ -195,15 +197,14 @@ A Pants error that no interpreter matches `CPython==<version>` means `.pants.rc`
 ./ruff check
 ```
 
-See `.claude/skills/cli-executor/SKILL.md` for detailed operations.
+See `.claude/skills/local-dev/SKILL.md` and `.claude/skills/bai-cli/SKILL.md` for detailed operations.
 
 ## Database Schema Management
 
 This project uses Alembic for three separate databases.
 
 **Using skills** (recommended):
-- `/db-status` - Check schema version and migration status
-- `/db-migrate` - Apply pending migrations
+- `/db-migrate` - Check the schema version and apply pending migrations
 
 **Manual execution:**
 ```bash
@@ -215,7 +216,7 @@ This project uses Alembic for three separate databases.
 - `alembic-accountmgr.ini` - Account manager database
 - `alembic-appproxy.ini` - App proxy database
 
-See `.claude/skills/db-status/SKILL.md` and `.claude/skills/db-migrate/SKILL.md` for details.
+See `.claude/skills/db-migrate/SKILL.md` for details.
 
 ## Troubleshooting
 
@@ -241,6 +242,6 @@ See `.claude/skills/db-status/SKILL.md` and `.claude/skills/db-migrate/SKILL.md`
 - Use `typing.cast()` for unavoidable cases with justification
 
 For component-specific guidance, see:
-- `/cli-executor` - Component CLI operations
-- `/db-status`, `/db-migrate` - Database operations
+- `/local-dev`, `/bai-cli` - Component server and CLI operations
+- `/db-migrate` - Database operations
 - `tests/AGENTS.md` - Testing guidelines

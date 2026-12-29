@@ -22,6 +22,9 @@ modules. Some of the major components are:
   offloads the Manager's burden of handling long-running file I/O operations. It
   embeds a plugin backend structure that provides dedicated features for each
   storage type.
+- Backend.AI App Proxy : Forwards user traffic to the apps that run in a session,
+  such as Jupyter and Terminal. It has two services: the app proxy coordinator
+  decides the routes, and the app proxy worker forwards the traffic.
 - Backend.AI Webserver : A web server that provides persistent user web
   sessions. Users can use the Backend.AI features without subsequent
   authentication upon initial login. It also serves the statically built
@@ -52,4 +55,4 @@ more management nodes, although this is not the focus of this guide.
    install-from-package/install-agent
    install-from-package/install-storage-proxy
    install-from-package/install-webserver
-   install-from-package/install-wsproxy
+   install-from-package/install-app-proxy

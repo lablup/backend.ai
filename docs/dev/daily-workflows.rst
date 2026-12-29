@@ -4,9 +4,10 @@ Daily Development Workflows
 About Pants
 -----------
 
-Since 22.09, we have migrated to `Pants <https://pantsbuild.org>`_ as our
-primary build system and dependency manager for the mono-repository of Python
-components.
+We use `Pants <https://pantsbuild.org>`_ to build packages, manage the lockfiles,
+export the virtualenvs, check ``BUILD`` files and run tests in the mono-repository
+of Python components.  ruff, flake8 and import-linter run outside Pants.  ty runs
+outside Pants with ``./ty``, or through Pants with ``pants check``, which is slower.
 
 Pants is a graph-based async-parallel task executor written in Rust and Python.
 It is tailored to building programs with explicit and auto-inferred
@@ -31,7 +32,7 @@ Key concepts
 
 * The global configuration is at ``pants.toml``.
 
-* Recommended reading: https://www.pantsbuild.org/docs/concepts
+* Recommended reading: https://www.pantsbuild.org/2.32/docs/using-pants/key-concepts/targets-and-build-files
 
 Inspecting build configurations
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -53,12 +54,12 @@ Inspecting build configurations
 
       $ pants dependencies --transitive src/ai/backend/common:src
 
-* Display all dependees of a specific target (i.e., all targets affected when
+* Display all dependents of a specific target (i.e., all targets affected when
   this target is changed)
 
   .. code-block:: console
 
-      $ pants dependees --transitive src/ai/backend/common:src
+      $ pants dependents --transitive src/ai/backend/common:src
 
 .. note::
 
@@ -70,17 +71,29 @@ Inspecting build configurations
 Running lint and type check
 ---------------------------
 
-Run lint for all targets:
+The linters run outside Pants:
+
+.. code-block:: console
+
+    $ ./ruff check
+    $ ./ruff format --check
+    $ dist/devtools-venv/bin/flake8   # the repository rules
+    $ ./lint-imports                  # the import contracts between layers
+
+``./ruff`` and ``./lint-imports`` install the ``lint`` group of ``pyproject.toml``
+into ``dist/devtools-venv``, which also contains flake8.
+
+To check only a part of the tree, pass the paths:
+
+.. code-block:: console
+
+    $ ./ruff check src/ai/backend/common tests/unit/common
+
+``pants lint`` runs only the visibility rules of the ``BUILD`` files:
 
 .. code-block:: console
 
     $ pants lint ::
-
-To run lint for a specific target or a set of targets:
-
-.. code-block:: console
-
-    $ pants lint src/ai/backend/common:: tests/common::
 
 Type checking runs `ty <https://docs.astral.sh/ty/>`_ outside Pants.
 Run it with ``./ty`` over the whole tree or over the paths you work on.
@@ -115,14 +128,17 @@ Here are various methods to run tests:
 .. code-block:: console
 
     $ pants test ::
-    $ pants test tests/manager/test_scheduler.py::
-    $ pants test tests/manager/test_scheduler.py:: -- -k test_scheduler_configs
-    $ pants test tests/common::            # Run common/**/test_*.py
-    $ pants test tests/common:tests        # Run common/test_*.py
-    $ pants test tests/common/redis::      # Run common/redis/**/test_*.py
-    $ pants test tests/common/redis:tests  # Run common/redis/test_*.py
+    $ pants test tests/unit/manager/test_registry.py
+    $ pants test tests/unit/manager/test_registry.py -- -k test_drops_zero_quantity_slots
+    $ pants test tests/unit/common::          # Run common/**/test_*.py
+    $ pants test tests/unit/common:tests      # Run common/test_*.py
+    $ pants test tests/unit/common/clients::  # Run common/clients/**/test_*.py
 
-You may also try ``--changed-since`` option like ``lint`` and ``check``.
+To run only the tests of the changed files, use ``--changed-since``:
+
+.. code-block:: console
+
+    $ pants test --changed-since=HEAD~1
 
 To specify extra environment variables for tests, use the ``--test-extra-env-vars``
 option:
@@ -131,7 +147,7 @@ option:
 
     $ pants test \
     >   --test-extra-env-vars=MYVARIABLE=MYVALUE \
-    >   tests/common:tests
+    >   tests/unit/common:tests
 
 Running integration tests
 -------------------------
@@ -425,18 +441,24 @@ To develop Backend.AI plugins together, the repository offers a special location
 
 .. code-block:: console
 
-    $ scripts/install-plugin.sh lablup/backend.ai-accelerator-cuda-mock
+    $ scripts/install-plugin.sh <github-owner>/<repo-name>
 
 This is equivalent to:
 
 .. code-block:: console
 
     $ git clone \
-    >   https://github.com/lablup/backend.ai-accelerator-cuda-mock \
-    >   plugins/backend.ai-accelerator-cuda-mock
+    >   https://github.com/<github-owner>/<repo-name> \
+    >   plugins/<repo-name>
 
-These plugins are auto-detected by scanning ``setup.cfg`` of plugin subdirectories
-by the ``ai.backend.plugin.entrypoint`` module, even without explicit editable installations.
+Then install the plugin into the exported virtualenv, because the components load
+a plugin only when it is installed:
+
+.. code-block:: console
+
+    $ ./py -m pip install -e plugins/<repo-name>
+
+Repeat the installation when ``pants export`` recreates the virtualenv.
 
 Writing test cases
 ------------------
@@ -465,20 +487,18 @@ Here are considerations for writing Pants-friendly tests:
 * If required, use the environment variable ``BACKEND_TEST_EXEC_SLOT`` (an integer
   value) to uniquely define TCP port numbers and other resource identifiers to
   allow parallel execution.
-  `Refer the Pants docs <https://www.pantsbuild.org/docs/reference-pytest#section-execution-slot-var](https://www.pantsbuild.org/docs/reference-pytest#section-execution-slot-var>`_.
+  Refer to ``execution_slot_var`` in
+  `the Pants docs <https://www.pantsbuild.org/2.32/reference/subsystems/pytest>`_.
 
 * Use ``ai.backend.testutils.bootstrap`` to populate a single-node
-  Redis/etcd/Postgres container as fixtures of your test cases.
-  Import the fixture and use it like a plain pytest fixture.
+  Valkey/etcd/PostgreSQL container as fixtures of your test cases.
+  Import the fixture in ``conftest.py`` and use it like a plain pytest fixture.
 
   - These fixtures create those containers with **OS-assigned public port
     numbers** and give you a tuple of container ID and a
     ``ai.backend.common.types.HostPortPair`` for use in test codes. In manager and
     agent tests, you could just refer ``local_config`` to get a pre-populated
     local configurations with those port numbers.
-
-  - In this case, you may encounter ``flake8`` complaining about unused imports
-    and redefinition. Use ``# noqa: F401`` and ``# noqa: F811`` respectively for now.
 
 .. warning::
 
@@ -585,49 +605,6 @@ Note that you may find out the concrete path inside ``/tmp`` from ``.pants.rc``'
    may be owned by root and running ``pants`` as the user privilege would not work.
    In such cases, remove the directories with ``sudo`` and retry.
 
-Resolve the error message 'Pants is not abailable for your platform', When installing Backend.AI with pants
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-When installing Backend.AI, you may find the following error message saying 'Pants is not available for your platform' if you have installed Pants 2.17 or older with prior versions of Backend.AI.
-
-.. code-block:: text
-
-   [INFO] Bootstrapping the Pants build system...
-   Pants system command is already installed.
-   Failed to fetch https://binaries.pantsbuild.org/tags/pantsbuild.pants/release_2.19.0: [22] HTTP response code said error (The requested URL returned error: 404)
-   Bootstrapping Pants 2.19.0 using cpython 3.9.15
-   Installing pantsbuild.pants==2.19.0 into a virtual environment at /home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/bindings/venvs/2.19.0
-       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 65.4/65.4 KB 3.3 MB/s eta 0:00:00
-   ERROR: Could not find a version that satisfies the requirement pantsbuild.pants==2.19.0 (from versions: 0.0.17, 0.0.18, 0.0.20, 0.0.21, 0.0.22, ... (a long list of versions) ..., 2.17.0,
-   2.17.1rc0, 2.17.1rc1, 2.17.1rc2, 2.17.1rc3, 2.17.1, 2.18.0.dev0, 2.18.0.dev1, 2.18.0.dev3, 2.18.0.dev4, 2.18.0.dev5, 2.18.0.dev6, 2.18.0.dev7, 2.18.0a0)
-   ERROR: No matching distribution found for pantsbuild.pants==2.19.0
-   Install failed: Command '['/home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/bindings/venvs/2.19.0/bin/python', '-sE', '-m', 'pip', '--disable-pip-versi
-   on-check', '--no-python-version-warning', '--log', PosixPath('/home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/bindings/venvs/2.19.0/pants-install.log'
-   ), 'install', '--quiet', '--find-links', 'file:///home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/bindings/find_links/2.19.0/e430175b/index.html', '--p
-   rogress-bar', 'off', 'pantsbuild.pants==2.19.0']' returned non-zero exit status 1.
-   More information can be found in the log at: /home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/bindings/logs/install.log
-
-   Error: Isolates your Pants from the elements.
-
-   Please select from the following boot commands:
-
-   <default>: Detects the current Pants installation and launches it.
-   bootstrap-tools: Introspection tools for the Pants bootstrap process.
-   pants: Runs a hermetic Pants installation.
-   pants-debug: Runs a hermetic Pants installation with a debug server for debugging Pants code.
-   update: Update scie-pants.
-
-   You can select a boot command by passing it as the 1st argument or else by setting the SCIE_BOOT environment variable.
-
-   ERROR: Failed to establish atomic directory /home/aaa/.cache/nce/bad1ad5b44f41a6ca9c99a135f9af8849a3b93ec5a018c7b2d13acaf0a969e3a/locks/install-a4f15e2d2c97473883ec33b4ee0f9d11f99dcf5bee63
-   8b1cc7a0270d55d0ec8d. Population of work directory failed: Boot binding command failed: exit status: 1
-
-   [ERROR] Cannot proceed the installation because Pants is not available for your platform!
-
-To resolve this error, `reinstall or upgrade Pants <https://www.pantsbuild.org/2.19/docs/getting-started/installing-pants>`_.
-As of the Pants 2.18.0 release, they no longer use the Python Package Index but GitHub releases to distribute the binary builds.
-
-
 Resolving missing directories error when running Pants
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -711,12 +688,12 @@ In this case, we recommend to do it as follows:
 4. Link these directories in the target environment.
 
    For example, if it is a Docker container, you could add
-   ``-v {MONOREPO_PATH}/src/ai/backend/{COMPONENT}:/usr/local/lib/python3.10/site-packages/ai/backend/{COMPONENT}``
+   ``-v {MONOREPO_PATH}/src/ai/backend/{COMPONENT}:/usr/local/lib/python3.13/site-packages/ai/backend/{COMPONENT}``
    to the ``docker create`` or ``docker run`` commands for all the component
    directories found in the previous step.
 
    If it is a local checkout with a virtualenv, you could replace
-   ``{VIRTUALENV_PATH}/lib/python3.10/site-packages/ai/backend/{COMPONENT}`` directories
+   ``{VIRTUALENV_PATH}/lib/python3.13/site-packages/ai/backend/{COMPONENT}`` directories
    with symbolic links to the mono-repo's component source directories.
 
 Boosting the performance of Pants commands
@@ -788,7 +765,7 @@ What the script does, in the order that matters:
   last**, so it always matches a tag; it is never a development placeholder.
 
 * ``NEXT_RELEASE_VERSION`` references (``src/ai/backend/common/meta/meta.py``)
-  are frozen to the target, then ``pants fix``/``fmt`` clean up.  This is skipped
+  are frozen to the target, then ``ruff check --fix`` and ``ruff format`` clean up.  This is skipped
   for pre-releases (``rc``/``a``/``b``/``dev``/``post``) so the placeholder
   survives until the stable release is cut.
 
@@ -996,18 +973,23 @@ Backporting to legacy per-pkg repositories
 * When referring the PR/issue numbers in the commit for per-pkg repositories,
   update them like ``lablup/backend.ai#NNN`` instead of ``#NNN``.
 
-Writing down new REST API
-~~~~~~~~~~~~~~~~~~~~~~~~~
+Writing a new REST API
+~~~~~~~~~~~~~~~~~~~~~~
 
-Be advised that starting from 24.03, every new and updated REST APIs should adapt pydantic as its request and response validator. For starters our `service` API implementations can be a good boilerplate.
+Add new endpoints to REST v2 only.  A v2 endpoint consists of the following parts:
 
-.. note::
-   Do not adapt legacy trafaret-based approach for fresh new REST APIs! This approach is deprecated.
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
 
-Use ``ai.backend.manager.api.utils.pydantic_response_api_handler()``` as a function decorator for API handlers without request body or queryparam to consume. Otherwise adapt ``ai.backend.manager.utils.pydantic_params_api_handler()``.
-Every response data model should inherit ``ai.backend.manager.api.utils.BaseResponseModel`` as its parent class. To use arbitrary HTTP response status code other than 200, fill in ``status`` value of ``BaseResponseModel``.
+   * - Part
+     - Location
+   * - Handler
+     - ``src/ai/backend/manager/api/rest/v2/{entity}/``
+   * - Request and response models
+     - ``src/ai/backend/common/dto/manager/v2/{entity}/``, shared with GraphQL
+   * - Adapter
+     - ``src/ai/backend/manager/api/adapters/{entity}/``, shared with GraphQL
 
-Here are some examples:
-
-* `list_serve() <https://github.com/lablup/backend.ai/blob/main/src/ai/backend/manager/api/service.py#L147-L152>`_
-* `get_info() <https://github.com/lablup/backend.ai/blob/main/src/ai/backend/manager/api/service.py#L221-L224>`_
+The rules are in
+`src/ai/backend/manager/api/rest/v2/AGENTS.md <https://github.com/lablup/backend.ai/blob/main/src/ai/backend/manager/api/rest/v2/AGENTS.md>`_.
