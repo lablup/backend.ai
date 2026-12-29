@@ -8748,7 +8748,7 @@ type ModelDeployment struct {
 	EntityID uuid.UUID `json:"entityId"`
 	// Time the model deployment was created.
 	CreatedAt time.Time `json:"createdAt"`
-	// The deployment of the same UUID. The read permission of the model deployment reads it.
+	// The deployment of the same UUID. The `deployment` read permission on that UUID reads it.
 	Deployment *Deployment `json:"deployment,omitempty"`
 	// UUID of the model revision of the current revision of the deployment. `null` until the worker has deployed one.
 	CurrentRevisionID *uuid.UUID `json:"currentRevisionId,omitempty"`

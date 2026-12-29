@@ -295,7 +295,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the model deployment, the image, a folder or the recipe.
+          description: The caller lacks the permission on the deployment of the same id, the image, a folder or the recipe.
         '404':
           content:
             'application/problem+json':
@@ -458,7 +458,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: 'Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.'
+      summary: 'Search the model deployments of the scopes named. The caller needs the read permission of deployments in every scope named. With no limit the page has 10 model deployments.'
       tags:
       - model-deployments
   /v2/model-deployments/my/search:

@@ -16,7 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -643,7 +642,7 @@ func TestAModelDeploymentAndATokenOfADeploymentGroup(t *testing.T) {
 
 	_, err := e.store.TerminateModel(e.admin, served.id, deployment.TerminateInput{})
 	wantKind(t, err, errcode.Conflict)
-	bulk, err := e.store.PartialBulkTerminateModel(e.admin, deployment.BulkTerminateModelInput{IDs: []modeldeployment.ModelDeploymentID{served.id}})
+	bulk, err := e.store.PartialBulkTerminateModel(e.admin, deployment.BulkTerminateModelInput{IDs: []entity.DeploymentID{served.id}})
 	if err != nil || len(bulk.Failed) != 1 {
 		t.Fatalf("bulk = %+v, %v", bulk, err)
 	}

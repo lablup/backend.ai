@@ -13,7 +13,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 )
 
 // Deployment is the resolver for the deployment field.
@@ -130,7 +129,7 @@ func (r *mutationResolver) AddModelRevision(ctx context.Context, modelDeployment
 // ActivateModelRevision is the resolver for the activateModelRevision field.
 func (r *mutationResolver) ActivateModelRevision(ctx context.Context, modelDeploymentID uuid.UUID, input gen.ActivateModelRevisionInput) (*gen.ModelDeployment, error) {
 	m, err := r.Deployments.ActivateModelRevision(ctx, deployment.ActivateModelInput{
-		ModelDeploymentID: entity.NewID[modeldeployment.Kind](modelDeploymentID), RevisionID: modelRevisionID(input.RevisionID),
+		ModelDeploymentID: entity.NewID[entity.DeploymentKind](modelDeploymentID), RevisionID: modelRevisionID(input.RevisionID),
 	})
 	if err != nil {
 		return nil, err
@@ -183,7 +182,7 @@ func (r *mutationResolver) TerminateModelDeployment(ctx context.Context, id uuid
 
 // PartialBulkTerminateModelDeployment is the resolver for the partialBulkTerminateModelDeployment field.
 func (r *mutationResolver) PartialBulkTerminateModelDeployment(ctx context.Context, input gen.PartialBulkTerminateModelDeploymentInput) (*gen.PartialBulkModelDeploymentPayload, error) {
-	in := deployment.BulkTerminateModelInput{IDs: make([]modeldeployment.ModelDeploymentID, len(input.Ids))}
+	in := deployment.BulkTerminateModelInput{IDs: make([]entity.DeploymentID, len(input.Ids))}
 	for i, id := range input.Ids {
 		in.IDs[i] = modelDeploymentID(id)
 	}

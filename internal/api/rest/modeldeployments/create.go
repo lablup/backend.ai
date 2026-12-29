@@ -9,7 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -183,7 +182,7 @@ func recipeRequest(in gen.RecipeStartInput, op errcode.Operation) (*recipeentity
 		return out, nil
 	}
 	var err error
-	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: modeldeployment.Kind{}.Type(), Op: op}, *in.Inputs)
+	out.Inputs, err = recipeapi.Inputs(recipeapi.Request{Type: entity.DeploymentKind{}.Type(), Op: op}, *in.Inputs)
 	return out, err
 }
 
