@@ -107,12 +107,10 @@ SELECT id, 1, false FROM public.entity_memberships WHERE capped;
 INSERT INTO public.entity_membership_fields (cap_id, path) SELECT id, 'name' FROM public.entity_membership_caps;
 `
 
-// modelValuesDB is a database with the seed and the rows, before the migration. since is the time
-// of the database before the rows.
+// modelValuesDB is a database with the seed and the rows, before the migration.
 type modelValuesDB struct {
-	pool  *pgxpool.Pool
-	db    *sql.DB
-	since time.Time
+	pool *pgxpool.Pool
+	db   *sql.DB
 }
 
 func openModelValues(t *testing.T) modelValuesDB {
@@ -121,9 +119,8 @@ func openModelValues(t *testing.T) modelValuesDB {
 	pool := dbtest.NewSeeded(t, migrationFiles(t, "unfinished_sessions", false), withIDs(deploymentSeed+modelValuesSeed), before)
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
-	since := databaseNow(t, db)
 	mustExec(t, db, withIDs(modelValuesRows))
-	return modelValuesDB{pool: pool, db: db, since: since}
+	return modelValuesDB{pool: pool, db: db}
 }
 
 // addResolvedColumn adds the column of the migration alone, for a test that moves the values itself.

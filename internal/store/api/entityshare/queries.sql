@@ -58,6 +58,10 @@ SELECT type FROM projects WHERE id = @id;
 -- name: SelectPersonalProject :one
 SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 
+-- name: LockSharedDeployment :many
+-- A purge of the deployment deletes this row, so it waits for the offer and sees its share.
+SELECT id FROM deployments WHERE id = @id FOR SHARE;
+
 -- name: SelectModelDeploymentExists :one
 SELECT EXISTS (SELECT 1 FROM model_deployments WHERE id = @id);
 

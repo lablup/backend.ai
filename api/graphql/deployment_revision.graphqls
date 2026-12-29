@@ -616,7 +616,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with `recipe` that of the recipe. With `activate` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past `revisionHistoryLimit` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A deployment a model deployment owns answers a conflict: add a model revision with `addModelRevision`. A model deployment that is not moved yet answers a conflict too: add the model revision with `addModelRevision` after it is moved.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with `recipe` that of the recipe. With `activate` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past `revisionHistoryLimit` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A deployment a model deployment owns answers a conflict: add a model revision with `addModelRevision`.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }

@@ -88,9 +88,9 @@ func (e *env) searchModels(t *testing.T, ctx context.Context, in deployment.Mode
 func TestSearchModelsFiltersOrdersAndPages(t *testing.T) {
 	e := newEnv(t)
 	ids, folders := e.models(t, "a", "b", "c")
-	// A generic deployment and one owned but not migrated are no model deployments.
+	// A generic deployment and one with managed_by and no model_deployments row are no model deployments.
 	e.insert(t, fixture{name: "generic"})
-	e.exec(t, `UPDATE deployments SET managed_by = 'model_deployment' WHERE id = $1`, e.insert(t, fixture{name: "unmigrated"}).UUID())
+	e.exec(t, `UPDATE deployments SET managed_by = 'model_deployment' WHERE id = $1`, e.insert(t, fixture{name: "no-row"}).UUID())
 
 	newest := []string{"c", "b", "a"}
 	if got := e.searchModels(t, e.admin, deployment.ModelSearchInput{}); !slices.Equal(got, newest) {

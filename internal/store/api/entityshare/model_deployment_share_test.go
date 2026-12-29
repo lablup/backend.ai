@@ -15,9 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// ownedDeployment inserts a deployment that a model deployment owns, in the project of the
-// vfolder of the fixture, and gives the recipient roles on both types.
-func (f *fixture) ownedDeployment(t *testing.T) (dep, model entity.RuntimeID) {
+// insertDeployment inserts a deployment in the project of the vfolder of the fixture, with its
+// node in the permission graph.
+func (f *fixture) insertDeployment(t *testing.T, state string) (dep, project entity.RuntimeID) {
 	t.Helper()
 	scan := func(sql string, args ...any) uuid.UUID {
 		var id uuid.UUID
@@ -26,28 +26,41 @@ func (f *fixture) ownedDeployment(t *testing.T) (dep, model entity.RuntimeID) {
 		}
 		return id
 	}
-	project := scan(`SELECT project_id FROM vfolders WHERE id = $1`, f.vfolder.UUID)
+	projectUUID := scan(`SELECT project_id FROM vfolders WHERE id = $1`, f.vfolder.UUID)
 	profile := scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES (gen_random_uuid()::text, 'fifo', '{}') RETURNING id`)
 	group := scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||left(gen_random_uuid()::text, 8), $1) RETURNING id`, profile)
-	id := scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, open_to_public, state, state_changed_at, updated_at, managed_by)
-		SELECT gen_random_uuid()::text, p.domain_id, p.id, $2, $3, false, 'ready', now(), now(), 'model_deployment' FROM projects p WHERE p.id = $1
-		RETURNING id`, project, group, f.sharer.UUID())
-	exec(t, f.pool, `INSERT INTO model_deployments (id) VALUES ($1)`, id)
-	projectID := entity.NewID[entity.ProjectKind](project).Runtime()
+	id := scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, open_to_public, state, state_changed_at, updated_at, terminated_at)
+		SELECT gen_random_uuid()::text, p.domain_id, p.id, $2, $3, false, $4::text, now(), now(), CASE WHEN $4::text = 'terminated' THEN now() END FROM projects p WHERE p.id = $1
+		RETURNING id`, projectUUID, group, f.sharer.UUID(), state)
+	project = entity.NewID[entity.ProjectKind](projectUUID).Runtime()
 	dep = entity.NewID[entity.DeploymentKind](id).Runtime()
-	model = entity.NewID[modeldeployment.Kind](id).Runtime()
+	f.provision(t, project, dep)
+	return dep, project
+}
+
+// provision adds the node of id in the project.
+func (f *fixture) provision(t *testing.T, project, id entity.RuntimeID) {
+	t.Helper()
 	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
-		if err := graph.New().ProvisionGlobal(t.Context(), tx, projectID); err != nil {
+		if err := graph.New().ProvisionGlobal(t.Context(), tx, project); err != nil {
 			return err
 		}
-		if err := graph.New().ProvisionIn(t.Context(), tx, dep, []entity.RuntimeID{projectID}); err != nil {
-			return err
-		}
-		return graph.New().ProvisionIn(t.Context(), tx, model, []entity.RuntimeID{projectID})
+		return graph.New().ProvisionIn(t.Context(), tx, id, []entity.RuntimeID{project})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// ownedDeployment inserts a deployment that a model deployment owns, and gives the recipient
+// roles on both types.
+func (f *fixture) ownedDeployment(t *testing.T) (dep, model entity.RuntimeID) {
+	t.Helper()
+	dep, project := f.insertDeployment(t, "ready")
+	exec(t, f.pool, `UPDATE deployments SET managed_by = 'model_deployment' WHERE id = $1`, dep.UUID)
+	exec(t, f.pool, `INSERT INTO model_deployments (id) VALUES ($1)`, dep.UUID)
+	model = entity.NewID[modeldeployment.Kind](dep.UUID).Runtime()
+	f.provision(t, project, model)
 	for _, typ := range []entity.Type{dep.Type, model.Type} {
 		for _, p := range []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate} {
 			grant(t, f.pool, f.recipient, role{f.personal, typ, p})
