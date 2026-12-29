@@ -72,6 +72,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - `FieldOwners(ctx, tx)` runs in the transaction before the gate and returns the owner of each row. A row that does not exist is an `errcode.NotFound` error.
 - `Gate.Bulk` decides the bit on every owner.
 - A rejected owner and a missing row are the same `InvalidInput` for a caller that is not a superadmin; a superadmin gets the `NotFound`.
+- With `Read` set to the read of the owner, a caller that holds it on every rejected owner gets `Forbidden`. Set it on a write whose rows the caller can find with a read.
 - The audit entry of a write records a rejected owner as a rejection and a missing row as a failure. A write names the owners as the targets of its entry.
 - `Requirement()` returns the requirement without the owners: it is fixed before the read.
 - The entity's own function finds the owner (a column of the row); the `entity_fields` table is not read.
