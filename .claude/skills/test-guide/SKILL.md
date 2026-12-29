@@ -98,7 +98,7 @@ class TestFeature:
 Verify against the tests you added or changed, not a transitive sweep.
 
 ```bash
-pants test tests/unit/manager/repositories/test_feature.py
+pants test tests/manager/repositories/test_feature.py
 pants test tests/.../test_feature.py::TestFeature::test_case
 ```
 
