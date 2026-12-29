@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import override
 from uuid import UUID
 
+import sqlalchemy as sa
+
+from ai.backend.common.data.entity.project import ProjectID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
+from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.dto.manager.v2.fair_share.request import (
     BulkUpsertDomainFairShareWeightInput,
     BulkUpsertProjectFairShareWeightInput,
@@ -71,6 +77,8 @@ from ai.backend.manager.models.condition_utils import (
     combine_conditions_or,
     negate_conditions,
 )
+from ai.backend.manager.models.domain.row import DomainRow
+from ai.backend.manager.models.domain.searchable_fields import DomainSearchableFields
 from ai.backend.manager.models.fair_share.deprecated_search import (
     DeprecatedDomainFairShareFields,
     DeprecatedProjectFairShareFields,
@@ -91,6 +99,10 @@ from ai.backend.manager.models.fair_share.searchable_fields import (
     ProjectFairShareSearchableFields,
     UserFairShareSearchableFields,
 )
+from ai.backend.manager.models.project.row import ProjectRow
+from ai.backend.manager.models.project.searchable_fields import ProjectSearchableFields
+from ai.backend.manager.models.user.row import UserRow
+from ai.backend.manager.models.user.searchable_fields import UserSearchableFields
 from ai.backend.manager.services.fair_share.actions import (
     BulkUpsertDomainFairShareWeightAction,
     BulkUpsertProjectFairShareWeightAction,
@@ -116,24 +128,117 @@ from ai.backend.manager.services.resource_group.actions.lookup import LookupReso
 from ai.backend.manager.services.resource_group.processors import ResourceGroupProcessors
 
 
+@dataclass(frozen=True)
+class _FairSharePaginationSpec(PaginationSpec):
+    """A spec whose cursor carries the id of a fair share node, which is not a row id.
+
+    The lists of a resource group also hold scopes with no fair share row.
+    """
+
+    cursor_row_condition: Callable[[str], sa.ColumnElement[bool]]
+    """Selects the row a node id names. Raises ``ValueError`` on a malformed id."""
+
+    @override
+    def _condition(
+        self, order: QueryOrder, tiebreaker_ascending: bool, cursor: str
+    ) -> QueryCondition:
+        is_cursor_row = self.cursor_row_condition(cursor)
+
+        def inner() -> sa.ColumnElement[bool]:
+            cursor_column = self.cursor_column.expression
+            order_column, order_ascending = self._unpack(order)
+            cursor_row_id = sa.select(cursor_column).where(is_cursor_row).scalar_subquery()
+            cursor_row_value = sa.select(order_column).where(is_cursor_row).scalar_subquery()
+            return sa.or_(
+                self._past(order_column, order_ascending, cursor_row_value),
+                sa.and_(
+                    order_column == cursor_row_value,
+                    self._past(cursor_column, tiebreaker_ascending, cursor_row_id),
+                ),
+            )
+
+        return inner
+
+
 def _domain_fair_share_pagination_spec() -> PaginationSpec:
-    return PaginationSpec(
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        resource_group, domain_name = node_id.rsplit(":", 1)
+        return sa.and_(
+            DomainFairShareRow.resource_group == resource_group,
+            DomainFairShareRow.domain_name == domain_name,
+        )
+
+    return _FairSharePaginationSpec(
         forward_order=DomainFairShareSearchableFields.own.created_at.order.apply(ascending=False),
         cursor_column=DomainFairShareRow.id,
+        cursor_row_condition=is_cursor_row,
+    )
+
+
+def _rg_domain_fair_share_pagination_spec() -> PaginationSpec:
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        _, domain_name = node_id.rsplit(":", 1)
+        return DomainRow.name == domain_name
+
+    return _FairSharePaginationSpec(
+        forward_order=DomainSearchableFields.own.created_at.order.apply(ascending=False),
+        cursor_column=DomainRow.id,
+        cursor_row_condition=is_cursor_row,
     )
 
 
 def _project_fair_share_pagination_spec() -> PaginationSpec:
-    return PaginationSpec(
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        resource_group, project_id = node_id.rsplit(":", 1)
+        return sa.and_(
+            ProjectFairShareRow.resource_group == resource_group,
+            ProjectFairShareRow.project_id == ProjectID(UUID(project_id)),
+        )
+
+    return _FairSharePaginationSpec(
         forward_order=ProjectFairShareSearchableFields.own.created_at.order.apply(ascending=False),
         cursor_column=ProjectFairShareRow.id,
+        cursor_row_condition=is_cursor_row,
+    )
+
+
+def _rg_project_fair_share_pagination_spec() -> PaginationSpec:
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        _, project_id = node_id.rsplit(":", 1)
+        return ProjectRow.id == ProjectID(UUID(project_id))
+
+    return _FairSharePaginationSpec(
+        forward_order=ProjectSearchableFields.own.created_at.order.apply(ascending=False),
+        cursor_column=ProjectRow.id,
+        cursor_row_condition=is_cursor_row,
     )
 
 
 def _user_fair_share_pagination_spec() -> PaginationSpec:
-    return PaginationSpec(
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        resource_group, user_id, project_id = node_id.rsplit(":", 2)
+        return sa.and_(
+            UserFairShareRow.resource_group == resource_group,
+            UserFairShareRow.user_uuid == UserID(UUID(user_id)),
+            UserFairShareRow.project_id == ProjectID(UUID(project_id)),
+        )
+
+    return _FairSharePaginationSpec(
         forward_order=UserFairShareSearchableFields.own.created_at.order.apply(ascending=False),
         cursor_column=UserFairShareRow.id,
+        cursor_row_condition=is_cursor_row,
+    )
+
+
+def _rg_user_fair_share_pagination_spec() -> PaginationSpec:
+    def is_cursor_row(node_id: str) -> sa.ColumnElement[bool]:
+        _, user_id, _ = node_id.rsplit(":", 2)
+        return UserRow.uuid == UserID(UUID(user_id))
+
+    return _FairSharePaginationSpec(
+        forward_order=UserSearchableFields.own.created_at.order.apply(ascending=False),
+        cursor_column=UserRow.uuid,
+        cursor_row_condition=is_cursor_row,
     )
 
 
@@ -208,11 +313,15 @@ class FairShareAdapter(BaseAdapter):
             LookupResourceGroupAction(name=ResourceGroupName(resource_group))
         )
         conditions = self._convert_domain_filter_rg(input.filter) if input.filter else []
-        orders = self._convert_domain_orders_rg(input.order) if input.order else []
+        orders = (
+            self._convert_domain_orders_rg(input.order)
+            if input.order
+            else [DomainFairShareSearchableFields.own.created_at.order.apply(ascending=False)]
+        )
         querier = self._build_querier(
             conditions=conditions,
             orders=orders,
-            pagination_spec=_domain_fair_share_pagination_spec(),
+            pagination_spec=_rg_domain_fair_share_pagination_spec(),
             first=input.first,
             after=input.after,
             last=input.last,
@@ -331,11 +440,15 @@ class FairShareAdapter(BaseAdapter):
             LookupResourceGroupAction(name=ResourceGroupName(resource_group))
         )
         conditions = self._convert_project_filter_rg(input.filter) if input.filter else []
-        orders = self._convert_project_orders_rg(input.order) if input.order else []
+        orders = (
+            self._convert_project_orders_rg(input.order)
+            if input.order
+            else [ProjectFairShareSearchableFields.own.created_at.order.apply(ascending=False)]
+        )
         querier = self._build_querier(
             conditions=conditions,
             orders=orders,
-            pagination_spec=_project_fair_share_pagination_spec(),
+            pagination_spec=_rg_project_fair_share_pagination_spec(),
             first=input.first,
             after=input.after,
             last=input.last,
@@ -460,11 +573,15 @@ class FairShareAdapter(BaseAdapter):
             LookupResourceGroupAction(name=ResourceGroupName(resource_group))
         )
         conditions = self._convert_user_filter_rg(input.filter) if input.filter else []
-        orders = self._convert_user_orders_rg(input.order) if input.order else []
+        orders = (
+            self._convert_user_orders_rg(input.order)
+            if input.order
+            else [UserFairShareSearchableFields.own.created_at.order.apply(ascending=False)]
+        )
         querier = self._build_querier(
             conditions=conditions,
             orders=orders,
-            pagination_spec=_user_fair_share_pagination_spec(),
+            pagination_spec=_rg_user_fair_share_pagination_spec(),
             first=input.first,
             after=input.after,
             last=input.last,
