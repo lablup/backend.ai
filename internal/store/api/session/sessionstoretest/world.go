@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -170,6 +171,41 @@ func (w *World) GPUAgent(t *testing.T, group uuid.UUID, devices int, memory stri
 		SELECT @p1, 'gpu.nvidia.com', 'p', uuid_generate_v7()::text, @p3, true FROM generate_series(1, @p2::int)`,
 		pgx.NamedArgs{"p1": id, "p2": devices, "p3": memory})
 	return id
+}
+
+// NewModel inserts a device model of memory GiB.
+func (w *World) NewModel(t *testing.T, name string, memory int64) devicemodelentity.DeviceModelID {
+	t.Helper()
+	var model uuid.UUID
+	w.Scan(t, &model, `INSERT INTO device_models (display_name, memory) VALUES (@p1, @p2) RETURNING id`, pgx.NamedArgs{"p1": name, "p2": memory << 30})
+	return entity.NewID[devicemodelentity.Kind](model)
+}
+
+// ModelAgent is an agent of the group with count devices of a new model of memory GiB each; it
+// returns the model.
+func (w *World) ModelAgent(t *testing.T, name string, count int, memory int64) devicemodelentity.DeviceModelID {
+	t.Helper()
+	bytes := memory << 30
+	model := w.NewModel(t, name, memory)
+	agent := w.Agent(t, w.Group, "x86_64", map[uuid.UUID]string{w.CPU: "64"})
+	w.Exec(t, `INSERT INTO agent_resources (agent_id, resource_slot_type_id, capacity) VALUES (@p1, @p2, @p3::numeric * @p4)`,
+		pgx.NamedArgs{"p1": agent, "p2": w.CudaMem, "p3": bytes, "p4": count})
+	w.Exec(t, `INSERT INTO agent_devices (agent_id, device_model_id, driver, pool, device_name, memory, shareable)
+		SELECT @p1, @p2, 'gpu.nvidia.com', 'p', uuid_generate_v7()::text, @p3, true FROM generate_series(1, @p4::int)`,
+		pgx.NamedArgs{"p1": agent, "p2": model.UUID(), "p3": bytes, "p4": count})
+	return model
+}
+
+// ProvisionUser lets the sessions of the user be created.
+func (w *World) ProvisionUser(t *testing.T) {
+	t.Helper()
+	user := entity.RuntimeID{Type: entity.UserKind{}.Type(), UUID: w.User}
+	domain := entity.RuntimeID{Type: entity.DomainKind{}.Type(), UUID: w.Domain}
+	if err := pgx.BeginFunc(t.Context(), w.Pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, user, []entity.RuntimeID{domain})
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Rows are the ids of a session, its kernel and its kernel group.

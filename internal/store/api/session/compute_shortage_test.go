@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -17,13 +16,6 @@ type deviceSet struct {
 	model  devicemodelentity.DeviceModelID
 	count  int
 	memory int64
-}
-
-func (e *env) newModel(t *testing.T, name string, memory int64) devicemodelentity.DeviceModelID {
-	t.Helper()
-	var model uuid.UUID
-	e.Scan(t, &model, `INSERT INTO device_models (display_name, memory) VALUES (@p1, @p2) RETURNING id`, pgx.NamedArgs{"p1": name, "p2": memory << 30})
-	return entity.NewID[devicemodelentity.Kind](model)
 }
 
 // devicesAgent is an agent of the group with the cpu and the devices.
@@ -74,7 +66,7 @@ func devicesOf(n string) session.SlotInput { return slot("cuda.device", n) }
 // A share a larger device of the node holds is not short of cuda.mem.
 func TestShortageOfAShareOnANodeOfSeveralMemories(t *testing.T) {
 	e := newEnv(t)
-	small, large := e.newModel(t, "A100", 40), e.newModel(t, "H100", 80)
+	small, large := e.NewModel(t, "A100", 40), e.NewModel(t, "H100", 80)
 	e.devicesAgent(t, "4", deviceSet{small, 8, 40}, deviceSet{large, 1, 80})
 	slots, devices := e.shortage(t, "8", askedKernel{gpu: slot("cuda.mem", "53687091200")})
 	if want := []session.SlotInput{slot("cpu", "4.000000")}; !reflect.DeepEqual(slots, want) || devices != nil {
@@ -85,7 +77,7 @@ func TestShortageOfAShareOnANodeOfSeveralMemories(t *testing.T) {
 // Kernels of two models the node has are not short of devices.
 func TestShortageOfKernelsOfTwoModelsTheNodeHas(t *testing.T) {
 	e := newEnv(t)
-	h100, a100 := e.newModel(t, "H100", 80), e.newModel(t, "A100", 40)
+	h100, a100 := e.NewModel(t, "H100", 80), e.NewModel(t, "A100", 40)
 	e.devicesAgent(t, "4", deviceSet{h100, 2, 80}, deviceSet{a100, 2, 40})
 	slots, devices := e.shortage(t, "4", askedKernel{devicesOf("2"), &h100}, askedKernel{devicesOf("2"), &a100})
 	if want := []session.SlotInput{slot("cpu", "4.000000")}; !reflect.DeepEqual(slots, want) || devices != nil {
@@ -96,7 +88,7 @@ func TestShortageOfKernelsOfTwoModelsTheNodeHas(t *testing.T) {
 // A node with no GPU is short of each model by the devices of the kernels that chose it.
 func TestShortageOfANodeWithNoGPU(t *testing.T) {
 	e := newEnv(t)
-	h100, a100 := e.newModel(t, "H100", 80), e.newModel(t, "A100", 40)
+	h100, a100 := e.NewModel(t, "H100", 80), e.NewModel(t, "A100", 40)
 	off := e.devicesAgent(t, "64", deviceSet{h100, 1, 80}, deviceSet{a100, 1, 40})
 	e.Exec(t, `UPDATE agents SET schedulable = false WHERE id = @p1`, pgx.NamedArgs{"p1": off})
 	e.devicesAgent(t, "64")
@@ -112,7 +104,7 @@ func TestShortageOfANodeWithNoGPU(t *testing.T) {
 // A kernel of no model that another model holds adds nothing to the model that is short.
 func TestShortageOfAKernelOfNoModelBesideAChosenOne(t *testing.T) {
 	e := newEnv(t)
-	h100, a100 := e.newModel(t, "H100", 80), e.newModel(t, "A100", 40)
+	h100, a100 := e.NewModel(t, "H100", 80), e.NewModel(t, "A100", 40)
 	e.devicesAgent(t, "64", deviceSet{h100, 2, 80}, deviceSet{a100, 1, 40})
 	slots, devices := e.shortage(t, "1", askedKernel{devicesOf("4"), &h100}, askedKernel{gpu: devicesOf("1")})
 	if want := []session.DeviceShortage{{DeviceModelID: &h100, Devices: 2}}; !reflect.DeepEqual(devices, want) {
@@ -128,7 +120,7 @@ func TestShortageOfAKernelOfNoModelBesideAChosenOne(t *testing.T) {
 // A kernel of no model has no model to list on nodes with no device.
 func TestShortageOfAKernelOfNoModelOnANodeWithNoGPU(t *testing.T) {
 	e := newEnv(t)
-	h100 := e.newModel(t, "H100", 80)
+	h100 := e.NewModel(t, "H100", 80)
 	off := e.devicesAgent(t, "64", deviceSet{h100, 1, 80})
 	e.Exec(t, `UPDATE agents SET schedulable = false WHERE id = @p1`, pgx.NamedArgs{"p1": off})
 	e.devicesAgent(t, "64")
