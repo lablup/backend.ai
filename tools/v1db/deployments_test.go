@@ -47,11 +47,7 @@ func TestDeploymentSearchOnAnUpgradedDatabase(t *testing.T) {
 			continue
 		}
 		f := dpFound{Name: d.name, State: d.state, ReplicaCount: max(d.replicas, 0)}
-		if d.group != "" && !d.terminated() {
-			current := d.revisionID(d.revisions)
-			if d.stage == "deploying" {
-				current = d.revisionID(d.revisions - 1)
-			}
+		if current := d.serving(); current != "" && !d.terminated() {
 			f.Revision = &current
 		}
 		want[d.id()] = f.line()
@@ -119,13 +115,13 @@ func TestDeploymentsDeletedByTheUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadRows(t, pool, target{schema: upgradedSchema, ddl: ddl, areas: areas(), now: time.Now()})
-	checkQuery(t, pool, "4", "SELECT count(*)::text FROM public.endpoint_tokens")
-	checkQuery(t, pool, "12", "SELECT count(*)::text FROM public.endpoints")
+	checkQuery(t, pool, "5", "SELECT count(*)::text FROM public.endpoint_tokens")
+	checkQuery(t, pool, "17", "SELECT count(*)::text FROM public.endpoints")
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := migrate.UpFS(t.Context(), sqlDB, after0001(t)); err != nil {
 		t.Fatal(err)
 	}
 	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.deployment_access_tokens")
-	checkQuery(t, pool, "11", "SELECT count(*)::text FROM public.deployments")
+	checkQuery(t, pool, "16", "SELECT count(*)::text FROM public.deployments")
 }

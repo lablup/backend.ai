@@ -175,6 +175,10 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
 | `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
 | `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |
+| `0051` | A `preset_values` entry of a revision whose preset does not exist is deleted, and of two entries of one preset the later one stays (`NOTICE`) |
+| `0051` | A `revision_history_limit` of 0 or less becomes 2147483647, a negative replica count 0 and a `cooldown_seconds` of 0 or less 1 (`NOTICE`) |
+| `0051` | The target replica group of a rolling deploy, which is the primary group, is cleared, and so is a null `count` or `percent` of a rolling policy |
+| `0051` | `deployment_auto_scaling_policies` is dropped (`NOTICE`). The rules it was made of are moved on their own |
 | `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
 | `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |

@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,13 +22,16 @@ import (
 //   - alembic c1a7f3e0d94b (tokens and revisions have a foreign key to their deployment) and
 //     ecc9f6322be4 (the owner and the creator of a deployment have none)
 //
-// A runtime variant and a variant preset are here as the revisions refer to them; their cases are
-// not. 0047 moves the metric presets, 0048 the variant presets, 0051 the deployments, 0052 the
+// A runtime variant, a variant preset and a revision preset are here as the revisions refer to
+// them; their cases are not. 0047 moves the metric presets, 0048 the variant presets, 0051 the deployments, 0052 the
 // replica sessions, 0084 the model deployment tables and 0111 moves every deployment that has a
 // revision with a runtime variant to a model deployment.
 //
-// The data has no designated agent (it needs an agent), no deployment history and no
-// deployment_auto_scaling_policies row (no code of 26.10.3 writes one).
+// alembic 3a8f1c2d4e5b inserted a deployment_auto_scaling_policies row for each deployment that had
+// an auto scaling rule then, so a database upgraded from an earlier version has such rows. 0051
+// drops them; the rules they were made of stay in endpoint_auto_scaling_rules.
+//
+// The data has no designated agent (it needs an agent) and no deployment history.
 
 const (
 	dpDomainID    = "33510000-0000-7000-8000-000000000001"
@@ -36,7 +41,7 @@ const (
 	dpPurgedOwner = "33510000-0000-7000-8000-0000000001ff"
 	dpProject     = "33510000-0000-7000-8000-000000000201"
 	dpVariant     = "33510000-0000-7000-8000-000000000301"
-	dpVariantSet  = "33510000-0000-7000-8000-000000000302"
+	dpRevPreset   = "33510000-0000-7000-8000-000000000302"
 	dpPreset      = "33510000-0000-7000-8000-000000000303"
 )
 
@@ -52,6 +57,7 @@ const (
 	dpRuleKind
 	dpSlotKind
 	dpPolicyKind
+	dpScalingKind
 )
 
 const (
@@ -69,47 +75,78 @@ type v1Deployment struct {
 	// sub is the sub_step of a deploying deployment.
 	sub string
 	// state is the one of v2, empty when the deployment is deleted.
-	state        string
-	owner        string
+	state string
+	owner string
+	// creator is who created the deployment, the owner when empty.
+	creator string
+	// strategy is rolling when empty.
+	strategy     string
 	replicas     int
 	desired      any
 	historyLimit int
 	// revisions is how many revisions the deployment has; the current one is the last.
 	revisions int
-	group     string // lifecycle of its replica group, empty for no group
-	options   values
+	// group is the lifecycle of its primary replica group.
+	group   string
+	options values
 }
 
 func (d v1Deployment) id() string { return dpID(dpDeploymentKind, d.n) }
 
 // The deployments other rows point at.
 const (
-	dpReady     = 4
-	dpDeploying = 5
-	dpDestroyed = 8
+	dpReady                = 4
+	dpBlueGreenDeploying   = 5
+	dpRollingBack          = 6
+	dpDestroyed            = 8
+	dpPurged               = 12
+	dpRollingDeploying     = 13
+	dpBlueGreenRollingBack = 14
+	dpInitialDeploying     = 15
+)
+
+const (
+	dpRolling   = "rolling"
+	dpBlueGreen = "blue_green"
 )
 
 func v1Deployments() []v1Deployment {
 	strict := values{"agent_selection_policy": "strict", "handler_options": values{"default": values{"timeout": 60}}}
 	list := []v1Deployment{
-		{name: "pending", stage: "pending", state: "pending", replicas: 1},
+		{name: "pending", stage: "pending", state: "pending", group: "stable", replicas: 1},
 		{name: "created", stage: "created", state: "ready", revisions: 1, group: "stable"},
 		{name: "scaling", stage: "scaling", state: "ready", revisions: 1, group: "stable", replicas: 2, desired: 3},
 		{name: "ready", stage: "ready", state: "ready", revisions: 3, group: "stable", replicas: 1, options: strict},
-		{name: "deploying", stage: "deploying", sub: "deploying_provisioning", state: "deploying", revisions: 2, group: "rolling", replicas: 1},
-		{name: "rolling-back", stage: "deploying", sub: "deploying_rolling_back", state: "rolling_back", revisions: 2, group: "failed", replicas: 1},
+		{name: "deploying", stage: "deploying", sub: "deploying_provisioning", state: "deploying", strategy: dpBlueGreen,
+			revisions: 2, group: "stable", replicas: 1},
+		{name: "rolling-back", stage: "deploying", sub: "deploying_rolling_back", state: "rolling_back", revisions: 2,
+			group: "rolling", replicas: 1},
 		{name: "destroying", stage: "destroying", state: "terminating", revisions: 1, group: "draining"},
 		{name: "destroyed", stage: "destroyed", state: "terminated", revisions: 1, group: "drained", replicas: -1, desired: -1},
 		{name: strings.Repeat("d", 512), stage: "ready", state: "ready", revisions: 1, group: "stable", historyLimit: -1},
 		{name: "배포 🚀", stage: "pending", state: "ready", revisions: 1, group: "stable"},
 		{name: "of-a-deleted-owner", stage: "ready", state: "ready", owner: dpGoneOwner, revisions: 1, group: "stable"},
-		{name: "destroyed-of-a-purged-owner", stage: "destroyed", owner: dpPurgedOwner, replicas: -1},
+		{name: "destroyed-of-a-purged-owner", stage: "destroyed", owner: dpPurgedOwner, revisions: 1, replicas: -1},
+		{name: "rolling-deploying", stage: "deploying", sub: "deploying_provisioning", state: "deploying", revisions: 2,
+			group: "rolling", replicas: 1},
+		{name: "rolling-back-blue-green", stage: "deploying", sub: "deploying_rolling_back", state: "rolling_back",
+			strategy: dpBlueGreen, revisions: 2, group: "stable", replicas: 1},
+		{name: "initial-deploying", stage: "deploying", sub: "deploying_provisioning", state: "deploying", revisions: 1,
+			group: "rolling", replicas: 1},
+		{name: "created-by-another", stage: "ready", state: "ready", creator: dpGoneOwner, revisions: 1, group: "stable"},
+		{name: "created-by-a-purged-user", stage: "ready", state: "ready", creator: dpPurgedOwner, revisions: 1, group: "stable"},
 	}
 	for i := range list {
 		d := &list[i]
 		d.n = i + 1
 		if d.owner == "" {
 			d.owner = dpOwner
+		}
+		if d.creator == "" {
+			d.creator = d.owner
+		}
+		if d.strategy == "" {
+			d.strategy = dpRolling
 		}
 		if d.historyLimit == 0 {
 			d.historyLimit = 10
@@ -127,9 +164,74 @@ func (d v1Deployment) revisionID(i int) string { return dpID(dpRevisionKind, d.n
 // terminated says that v2 keeps no replica group of d.
 func (d v1Deployment) terminated() bool { return d.state == "terminated" }
 
+// scopes are the nodes that own what d has: a purged user has none.
+func (d v1Deployment) scopes() []string {
+	if d.owner == dpPurgedOwner {
+		return []string{dpProject}
+	}
+	return []string{dpProject, d.owner}
+}
+
+// deploying says that v1 was rolling a revision out, or rolling one back.
+func (d v1Deployment) deploying() bool { return d.stage == "deploying" }
+
+// blueGreen says that the revision rolls out into a second replica group.
+func (d v1Deployment) blueGreen() bool { return d.deploying() && d.strategy == dpBlueGreen }
+
+func (d v1Deployment) targetGroupID() string { return dpID(dpGroupKind, d.n+100) }
+
+// serving is the revision the primary group serves, empty when it serves none.
+func (d v1Deployment) serving() string {
+	switch {
+	case d.revisions == 0:
+		return ""
+	case !d.deploying():
+		return d.revisionID(d.revisions)
+	case d.revisions > 1:
+		return d.revisionID(d.revisions - 1)
+	}
+	return ""
+}
+
+// rollout is the revision that rolls out, empty when none does.
+func (d v1Deployment) rollout() string {
+	if !d.deploying() {
+		return ""
+	}
+	return d.revisionID(d.revisions)
+}
+
+// policy is the strategy_spec of v1 and the settings it means in v2. A rolling amount of v1 names
+// both count and percent, one of them null; v2 takes one key.
+func (d v1Deployment) policy() (spec, settings values) {
+	amount := func(key string, v any) (values, values) {
+		other := "percent"
+		if key == "percent" {
+			other = "count"
+		}
+		return values{key: v, other: nil}, values{key: v}
+	}
+	switch {
+	case d.strategy == dpBlueGreen:
+		spec = values{"auto_promote": true, "promote_delay_seconds": 0}
+		return spec, spec
+	case d.n == dpReady || d.n == dpInitialDeploying:
+		surge, surgeAfter := amount("count", 1)
+		unavailable, unavailableAfter := amount("count", 0)
+		return values{"max_surge": surge, "max_unavailable": unavailable}, values{"max_surge": surgeAfter, "max_unavailable": unavailableAfter}
+	case d.n == dpRollingDeploying || d.n == dpRollingBack:
+		surge, surgeAfter := amount("percent", 0.5)
+		unavailable, unavailableAfter := amount("count", 0)
+		return values{"max_surge": surge, "max_unavailable": unavailable}, values{"max_surge": surgeAfter, "max_unavailable": unavailableAfter}
+	}
+	// The policy alembic 930e9f2dd502 gave to the deployments that had none.
+	spec = values{"max_surge": values{"percent": 0.5}, "max_unavailable": values{"percent": 0.0}}
+	return spec, spec
+}
+
 func (d v1Deployment) rows() []row {
 	id := d.id()
-	var tag, sub, destroyed, public, primary, group any
+	var tag, sub, destroyed, public any
 	if d.sub != "" {
 		sub = d.sub
 	}
@@ -139,23 +241,24 @@ func (d v1Deployment) rows() []row {
 	if d.n == dpReady {
 		tag, public = "made-up-tag", true
 	}
-	if d.group != "" {
-		group = dpID(dpGroupKind, d.n)
-		if !d.terminated() {
-			primary = group
-		}
-	}
 	v := values{
-		"id": id, "name": d.name, "created_user": d.owner, "session_owner": d.owner, "replicas": d.replicas,
+		"id": id, "name": d.name, "created_user": d.creator, "session_owner": d.owner, "replicas": d.replicas,
 		"desired_replicas": d.desired, "domain": "dp-domain", "project": dpProject, "resource_group": "dp-group",
 		"lifecycle_stage": d.stage, "sub_step": sub, "tag": tag, "open_to_public": public, "created_at": dpCreatedAt,
 		"destroyed_at": destroyed, "revision_history_limit": d.historyLimit, "options": d.options,
 	}
 	r := row{name: fmt.Sprintf("deployment %d", d.n), table: "endpoints", values: v}
+	rows := []row{r}
+	rows = append(rows, entityRows(r.name, "deployment", id, d.scopes()...)...)
+	for i := 1; i <= d.revisions; i++ {
+		rows = append(rows, d.revisionRows(i)...)
+	}
+	rows = append(rows, d.groupRows()...)
+	rows = append(rows, d.policyRow())
 	key := values{"id": id}
 	if d.state == "" {
-		r.want = []want{{table: "deployments", key: key, gone: "0051 deletes a destroyed deployment whose owner is not a user"}}
-		return []row{r}
+		rows[0].want = []want{{table: "deployments", key: key}}
+		return deletedByTheUpgrade(rows)
 	}
 	history, timeout, policy := d.historyLimit, 7200, "preferred"
 	if history <= 0 {
@@ -164,51 +267,51 @@ func (d v1Deployment) rows() []row {
 	if d.n == dpReady {
 		timeout, policy = 60, "strict"
 	}
-	var creator any = d.owner
+	// The users of v1 that were purged are no creators.
+	var creator any = d.creator
+	if d.creator == dpPurgedOwner {
+		creator = nil
+	}
 	desiredState := "ready"
 	if d.stage == "destroying" || d.stage == "destroyed" {
 		desiredState = "terminated"
 	}
-	var target, managed, tags any = nil, nil, []any{}
+	var primary, targetGroup, target, managed, terminatedAt any
+	tags := []any{}
 	if tag != nil {
 		tags = []any{tag}
 	}
-	if d.stage == "deploying" {
-		target = d.revisionID(d.revisions)
+	if !d.terminated() {
+		primary = dpID(dpGroupKind, d.n)
+	}
+	if d.blueGreen() {
+		targetGroup = d.targetGroupID()
+	}
+	if d.deploying() {
+		target = d.rollout()
 	}
 	if d.revisions > 0 {
 		managed = "model_deployment"
 	}
-	strategy, settings := "rolling", values{}
-	switch d.n {
-	case dpReady:
-		settings = values{"max_surge": 1, "max_unavailable": 0}
-	case dpDeploying:
-		strategy, settings = "blue_green", values{"auto_promote": true, "promote_delay_seconds": 0}
-	}
-	var terminatedAt any
 	if d.terminated() {
 		terminatedAt = dpDestroyedAt
 	}
+	_, settings := d.policy()
 	var open any = false
 	if public != nil {
 		open = public
 	}
-	r.want = []want{{table: "deployments", key: key, values: values{
+	rows[0].want = []want{{table: "deployments", key: key, values: values{
 		"name": d.name, "project_id": dpProject, "domain_id": dpDomainID, "resource_group_id": dpResourceID,
 		"owner_id": d.owner, "creator_id": creator, "replica_count": max(d.replicas, 0),
 		"desired_replica_count": nonNegative(d.desired), "revision_history_limit": history, "state": d.state,
-		"desired_state": desiredState, "strategy": strategy, "strategy_settings": settings,
+		"desired_state": desiredState, "strategy": d.strategy, "strategy_settings": settings,
 		"deploying_timeout_seconds": timeout, "agent_selection_policy": policy, "tags": tags, "open_to_public": open,
 		"created_at": dpCreatedAt, "terminated_at": terminatedAt, "primary_replica_group_id": primary,
-		"target_revision_id": target, "managed_by": managed,
+		"target_replica_group_id": targetGroup, "target_revision_id": target, "managed_by": managed,
 	}}}
 	if d.revisions > 0 {
-		r.want = append(r.want, want{table: "model_deployments", key: key})
-	}
-	rows := []row{r}
-	rows = append(rows, entityRows(r.name, "deployment", id, dpProject, d.owner)...)
-	if d.revisions > 0 {
+		rows[0].want = append(rows[0].want, want{table: "model_deployments", key: key})
 		node := ref{table: "virtual_entities", column: "id", key: values{"entity_type": "model_deployment", "entity_id": id}}
 		for _, owner := range []string{nodeID(dpProject), nodeID(d.owner)} {
 			rows[0].want = append(rows[0].want,
@@ -217,13 +320,34 @@ func (d v1Deployment) rows() []row {
 			)
 		}
 	}
-	for i := 1; i <= d.revisions; i++ {
-		rows = append(rows, d.revisionRows(i)...)
-	}
-	if d.group != "" {
-		rows = append(rows, d.groupRows()...)
+	return rows
+}
+
+// deletedByTheUpgrade turns the expectations of the rows of a deployment 0051 deletes into their
+// absence. The session group of a replica group is no child of the deployment and stays.
+func deletedByTheUpgrade(rows []row) []row {
+	for i := range rows {
+		if strings.HasPrefix(rows[i].name, "session group ") {
+			continue
+		}
+		// The rows 0111 makes of a model revision have no key without it.
+		rows[i].want = slices.DeleteFunc(rows[i].want, func(w want) bool { return strings.HasPrefix(w.table, "model_revision_") })
+		for j := range rows[i].want {
+			rows[i].want[j].values = nil
+			rows[i].want[j].gone = "0051 deletes a destroyed deployment whose owner is not a user, with what it has"
+		}
 	}
 	return rows
+}
+
+func (d v1Deployment) policyRow() row {
+	spec, settings := d.policy()
+	strategy := strings.ToUpper(d.strategy)
+	return row{
+		name: fmt.Sprintf("policy of deployment %d", d.n), table: "deployment_policies",
+		values: values{"id": dpID(dpPolicyKind, d.n), "endpoint": d.id(), "strategy": strategy, "strategy_spec": spec},
+		want:   []want{{table: "deployments", key: values{"id": d.id()}, values: values{"strategy_settings": settings}}},
+	}
 }
 
 func nonNegative(v any) any {
@@ -233,48 +357,94 @@ func nonNegative(v any) any {
 	return v
 }
 
-// late points the deployment at its replica group, which refers to it.
+// late points the deployment at its replica groups, which refer to it. v1 sets the target group
+// when a rollout begins: the primary one of a rolling deployment, a new one otherwise.
 func (d v1Deployment) late() values {
 	if d.group == "" {
 		return nil
 	}
 	v := values{"primary_replica_group_id": dpID(dpGroupKind, d.n)}
-	if d.stage == "deploying" {
-		v["deploying_revision_id"] = d.revisionID(d.revisions)
+	if d.deploying() {
+		v["deploying_revision_id"] = d.rollout()
+		v["target_replica_group_id"] = dpID(dpGroupKind, d.n)
+		if d.blueGreen() {
+			v["target_replica_group_id"] = d.targetGroupID()
+		}
 	}
 	return v
 }
 
-func (d v1Deployment) groupRows() []row {
-	id, sessions := dpID(dpGroupKind, d.n), dpID(dpSessionGroupKind, d.n)
-	current := d.revisionID(d.revisions)
-	var target any
-	if d.stage == "deploying" && d.revisions > 1 {
-		current, target = d.revisionID(d.revisions-1), d.revisionID(d.revisions)
-	}
-	state := map[string]string{"stable": "ready", "rolling": "deploying", "failed": "terminating", "draining": "terminating", "drained": "terminated"}[d.group]
-	rows := []row{
-		{
-			name: "session group " + sessions, table: "session_groups",
-			values: values{"id": sessions, "domain_id": dpDomainID, "project_id": dpProject, "owner_user_id": d.owner,
-				"placement_direction": "spread", "placement_enforcement": "preferred", "created_at": dpCreatedAt},
-			want: []want{{table: "session_groups", key: values{"id": sessions}, values: values{"project_id": dpProject, "owner_user_id": d.owner}}},
-		},
-		{
-			name: "replica group " + id, table: "replica_groups",
-			values: values{"id": id, "deployment_id": d.id(), "current_revision_id": current, "target_revision_id": target,
-				"desired_current_replica_count": max(d.replicas, 0), "session_group_id": sessions, "lifecycle": d.group, "rollout": values{}},
-			want: []want{{table: "replica_groups", key: values{"id": id}, values: values{
-				"deployment_id": d.id(), "current_revision_id": current, "target_revision_id": target, "state": state,
-				"session_group_id": sessions,
-			}}},
-		},
-	}
-	return append(rows, entityRows("session group "+sessions, "session_group", sessions, dpProject, d.owner)...)
+// v1Group is one replica group of v1.
+type v1Group struct {
+	id, sessions    string
+	current, target string
+	lifecycle       string
+	weight          int
+	desiredCurrent  int
+	desiredTarget   int
 }
 
-// The environment and the model definitions of the revisions, in turn: empty, Unicode, long, and
-// a definition without the key models, as an earlier writer could leave it.
+// groups are the replica groups of d. A deployment of a purged user has none: the session group of
+// a replica group refers to its owner and keeps that user from being purged, as a route does.
+func (d v1Deployment) groups() []v1Group {
+	if d.group == "" {
+		return nil
+	}
+	primary := v1Group{
+		id: dpID(dpGroupKind, d.n), sessions: dpID(dpSessionGroupKind, d.n), current: d.serving(),
+		lifecycle: d.group, weight: 100, desiredCurrent: max(d.replicas, 0),
+	}
+	if d.serving() == "" {
+		primary.desiredCurrent = 0
+	}
+	if !d.blueGreen() {
+		primary.target = d.rollout()
+		if d.deploying() && d.serving() == "" {
+			primary.desiredTarget = d.replicas
+		}
+		return []v1Group{primary}
+	}
+	return []v1Group{primary, {
+		id: d.targetGroupID(), sessions: dpID(dpSessionGroupKind, d.n+100), target: d.rollout(),
+		lifecycle: "rolling", desiredTarget: d.replicas,
+	}}
+}
+
+func (d v1Deployment) groupRows() []row {
+	var rows []row
+	for _, g := range d.groups() {
+		state := map[string]string{"stable": "ready", "rolling": "deploying", "draining": "terminating", "drained": "terminated"}[g.lifecycle]
+		rows = append(rows,
+			row{
+				name: "session group " + g.sessions, table: "session_groups",
+				values: values{"id": g.sessions, "domain_id": dpDomainID, "project_id": dpProject, "owner_user_id": d.owner,
+					"placement_direction": "spread", "placement_enforcement": "preferred", "created_at": dpCreatedAt},
+				want: []want{{table: "session_groups", key: values{"id": g.sessions}, values: values{"project_id": dpProject, "owner_user_id": d.owner}}},
+			},
+			row{
+				name: "replica group " + g.id, table: "replica_groups",
+				values: values{"id": g.id, "deployment_id": d.id(), "current_revision_id": orNil(g.current), "target_revision_id": orNil(g.target),
+					"desired_current_replica_count": g.desiredCurrent, "desired_target_replica_count": g.desiredTarget,
+					"traffic_weight": g.weight, "session_group_id": g.sessions, "lifecycle": g.lifecycle, "rollout": values{}},
+				want: []want{{table: "replica_groups", key: values{"id": g.id}, values: values{
+					"deployment_id": d.id(), "current_revision_id": orNil(g.current), "target_revision_id": orNil(g.target), "state": state,
+					"session_group_id": g.sessions, "traffic_weight": g.weight,
+				}}},
+			})
+		rows = append(rows, entityRows("session group "+g.sessions, "session_group", g.sessions, d.scopes()...)...)
+	}
+	return rows
+}
+
+func orNil(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// The environment and the model definitions of the revisions, in turn: empty, Unicode, long and
+// with spaces.
 func dpRevisionValues(n int) (environ values, definition any) {
 	switch n % 4 {
 	case 0:
@@ -286,7 +456,7 @@ func dpRevisionValues(n int) (environ values, definition any) {
 			"name": "made-up", "model_path": "/models/" + strings.Repeat("p", 512),
 		}}}
 	default:
-		return values{"NULL_VALUE": nil}, values{}
+		return values{"SPACE": " made up "}, values{"models": []any{values{"name": "made-up", "model_path": "/models"}}}
 	}
 }
 
@@ -344,28 +514,59 @@ func (d v1Deployment) revisionRows(i int) []row {
 		"runtime_variant_id": dpVariant, "extra_mounts": mounts, "preset_values": presets, "vfolder_subpath": subpath,
 		"created_at": dpCreatedAt,
 	}
+	// One revision has a value in every column the others leave at its default.
+	var opts any = values{}
+	var path, startup, bootstrap, callback, revisionPreset any
+	permission, grace := "ro", 30.0
+	if d.n == dpReady && i == d.revisions {
+		opts, path = values{"shmem": "64m"}, "model-definition.yaml"
+		startup, bootstrap = "made-up start", "echo made-up"
+		callback, revisionPreset = "http://made-up.example/callback", dpRevPreset
+		permission, grace = "rw", 120.0
+		v["resource_opts"], v["model_definition_path"], v["startup_command"] = opts, path, startup
+		v["bootstrap_script"], v["callback_url"], v["revision_preset_id"] = bootstrap, callback, revisionPreset
+		v["model_mount_perm"], v["termination_grace_period"] = permission, grace
+	}
 	r := row{name: "revision " + id, table: "deployment_revisions", values: v}
 	r.want = []want{
 		{table: "deployment_revisions", key: values{"id": id}, values: values{
 			"deployment_id": d.id(), "revision_number": i, "image_id": image, "model_vfolder_id": after,
-			"model_mount_subpath": subpath, "model_mount_permission": "ro", "resource_group_id": group,
+			"model_mount_subpath": subpath, "model_mount_permission": permission, "resource_group_id": group,
+			"resource_opts": opts, "model_definition_path": path, "startup_command": startup, "bootstrap_script": bootstrap,
+			"callback_url": callback, "revision_preset_id": revisionPreset,
 			"cluster_mode": clusterAfter, "cluster_size": i, "environ": environ, "model_definition": definition,
-			"runtime_variant_id": dpVariant, "termination_grace_period": 30.0,
+			"runtime_variant_id": dpVariant, "termination_grace_period": grace,
 		}},
 		{table: "model_revisions", key: values{"deployment_revision_id": id}, values: values{
 			"model_deployment_id": d.id(), "revision_number": i, "image_id": image, "model_vfolder_id": after,
 			"cluster_mode": clusterAfter, "environ": environ, "model_definition_override": definition,
 			"model_definition_resolved": definition != nil, "runtime_variant_id": dpVariant,
+			"model_mount_permission": permission, "resource_opts": opts, "model_definition_path": path,
+			"revision_preset_id": revisionPreset,
 		}},
 	}
 	r.want = append(r.want, mountWants...)
 	slot := dpID(dpSlotKind, n)
 	cpu := ref{table: "resource_slot_types", column: "id", key: values{"slot_name": "cpu"}}
+	model := ref{table: "model_revisions", column: "id", key: values{"deployment_revision_id": id}}
+	// 0111 copies the mounts and the preset values of the revision to its model revision.
+	for _, w := range mountWants {
+		copied := maps.Clone(w.values)
+		table := "model_revision_mounts"
+		if w.table == "deployment_revision_runtime_variant_preset_values" {
+			table = "model_revision_preset_values"
+		}
+		r.want = append(r.want, want{table: table, key: values{"model_revision_id": model}, values: copied})
+	}
 	return []row{r, {
 		name: "slot of " + id, table: "deployment_revision_resource_slots",
 		values: values{"id": slot, "revision_id": id, "slot_name": "cpu", "quantity": 0.5},
-		want: []want{{table: "deployment_revision_resource_slots",
-			key: values{"deployment_revision_id": id, "resource_slot_type_id": cpu}, values: values{"quantity": 0.5}}},
+		want: []want{
+			{table: "deployment_revision_resource_slots",
+				key: values{"deployment_revision_id": id, "resource_slot_type_id": cpu}, values: values{"quantity": 0.5}},
+			{table: "model_revision_resource_slots",
+				key: values{"model_revision_id": model, "resource_slot_type_id": cpu}, values: values{"quantity": 0.5}},
+		},
 	}}
 }
 
@@ -388,8 +589,12 @@ func dpRouteRows() []row {
 		{deployment: dpReady, status: "provisioning", sub: "pending", traffic: "inactive", state: "creating", trafficAfter: "inactive", noGroup: true},
 		{deployment: dpReady, status: "provisioning", sub: "warming_up", traffic: "active", state: "running", trafficAfter: "inactive", session: true},
 		{deployment: dpReady, status: "terminating", sub: "draining", traffic: "active", state: "terminating", trafficAfter: "inactive", session: true},
-		{deployment: dpDeploying, status: "terminated", traffic: "inactive", state: "terminated", trafficAfter: "inactive", session: true, lostRevision: true},
+		{deployment: dpBlueGreenDeploying, status: "terminated", traffic: "inactive", state: "terminated", trafficAfter: "inactive", session: true, lostRevision: true},
 		{deployment: dpReady, status: "failed_to_start", traffic: "inactive", noGroup: true},
+		{deployment: dpBlueGreenDeploying, status: "running", traffic: "active", state: "running", trafficAfter: "active", session: true},
+		{deployment: dpRollingBack, status: "running", traffic: "active", state: "running", trafficAfter: "active", session: true},
+		{deployment: dpRollingDeploying, status: "running", traffic: "active", state: "running", trafficAfter: "active", session: true},
+		{deployment: dpBlueGreenRollingBack, status: "running", traffic: "active", state: "running", trafficAfter: "active", session: true},
 	} {
 		d := deployments[c.deployment-1]
 		id := dpID(dpRouteKind, i+1)
@@ -427,7 +632,7 @@ func dpRouteRows() []row {
 }
 
 func dpSessionRows(id, owner string) []row {
-	return []row{{
+	rows := []row{{
 		name: "session " + id, table: "sessions",
 		values: values{"id": id, "name": "dp-" + id, "session_type": "inference", "priority": 10, "cluster_size": 1,
 			"options": values{}, "resource_group_id": dpResourceID, "scaling_group_name": "dp-group", "domain_name": "dp-domain",
@@ -435,6 +640,7 @@ func dpSessionRows(id, owner string) []row {
 			"status": "TERMINATED", "terminated_at": dpDestroyedAt, "created_at": dpCreatedAt},
 		want: []want{{table: "sessions", key: values{"id": id}, values: values{"state": "terminated"}}},
 	}}
+	return append(rows, entityRows("session "+id, "session", id, dpProject, owner)...)
 }
 
 // dpTokenRows are access tokens: one that does not expire, one valid, one expired and one of another
@@ -445,7 +651,7 @@ func dpTokenRows() []row {
 	for i, c := range []struct {
 		deployment int
 		expires    any
-	}{{dpReady, nil}, {dpReady, ago(-24 * time.Hour)}, {dpReady, ago(time.Hour)}, {dpDeploying, nil}} {
+	}{{dpReady, nil}, {dpReady, ago(-24 * time.Hour)}, {dpReady, ago(time.Hour)}, {dpBlueGreenDeploying, nil}, {dpPurged, nil}} {
 		d := deployments[c.deployment-1]
 		rows = append(rows, row{
 			name: fmt.Sprintf("token %d", i+1), table: "endpoint_tokens", secrets: []string{"token"},
@@ -470,42 +676,69 @@ func dpRuleRows() []row {
 		values: values{"id": metricPreset, "name": "dp-preset", "metric_name": "made_up", "query_template": "made_up{${{labels}}}"},
 		want:   []want{{table: "metric_presets", key: values{"id": metricPreset}, values: values{"name": "dp-preset"}}},
 	}}
-	for _, r := range entityRows("metric preset", "prometheus_query_preset", metricPreset, publicID) {
+	for _, r := range entityRows("metric preset", "prometheus_query_preset", metricPreset, globalID, publicID) {
 		for i := range r.want {
 			r.want[i].values, r.want[i].gone = nil, "0047 moves the node to metric_preset and 0086 deletes it"
 		}
 		rows = append(rows, r)
 	}
 	for i, c := range []struct {
-		source, metric string
-		preset         any
-		min, max       any
-		cooldown       int
-		after          string
+		source, metric           string
+		preset                   any
+		min, max                 any
+		cooldown                 int
+		after                    string
+		minReplicas, maxReplicas any
+		deployment               int
 	}{
-		{source: "kernel", metric: "cpu_util", min: "10", max: "90.5", cooldown: 0, after: cpu},
-		{source: "kernel", metric: "mem", max: "1e2", cooldown: 300, after: mem},
-		{source: "kernel", metric: "cuda_util", min: "0", cooldown: 300, after: gpu},
-		{source: "kernel", metric: "net_rx", min: "1", cooldown: 300},
-		{source: "inference_framework", metric: "queue", max: "1", cooldown: 300},
-		{source: "prometheus", metric: "made_up", preset: metricPreset, min: "-1", max: ".5", cooldown: 300, after: metricPreset},
-		{source: "prometheus", metric: "made_up", min: "1", cooldown: 300},
+		{source: "kernel", metric: "cpu_util", min: "10", max: "90.5", cooldown: 0, after: cpu, maxReplicas: 5},
+		{source: "kernel", metric: "mem", max: "1e2", cooldown: 300, after: mem, maxReplicas: 5},
+		{source: "kernel", metric: "cuda_util", min: "0", cooldown: 300, after: gpu, maxReplicas: 5},
+		{source: "kernel", metric: "net_rx", min: "1", cooldown: 300, maxReplicas: 5},
+		{source: "inference_framework", metric: "queue", max: "1", cooldown: 300, maxReplicas: 5},
+		{source: "prometheus", metric: "made_up", preset: metricPreset, min: "-1", max: ".5", cooldown: 300, after: metricPreset, maxReplicas: 5},
+		{source: "prometheus", metric: "made_up", min: "1", cooldown: 300, maxReplicas: 5},
+		{source: "kernel", metric: "cpu_util", min: "0.5", max: "100", cooldown: 300, after: cpu, minReplicas: 2, maxReplicas: 5},
+		{source: "kernel", metric: "mem", min: "0.5", cooldown: 300, after: mem, minReplicas: 1},
+		{source: "kernel", metric: "cpu_util", min: "100", cooldown: 300, after: cpu, maxReplicas: 5, deployment: dpPurged},
 	} {
 		id := dpID(dpRuleKind, i+1)
-		deployment := v1Deployments()[dpReady-1].id()
+		if c.deployment == 0 {
+			c.deployment = dpReady
+		}
+		deployment := v1Deployments()[c.deployment-1].id()
 		after := want{table: "deployment_auto_scaling_rules", key: values{"id": id}, values: values{
 			"deployment_id": deployment, "metric_preset_id": c.after, "min_threshold": dpNumber(c.min), "max_threshold": dpNumber(c.max),
-			"step_size": 1, "cooldown_seconds": max(c.cooldown, 1), "min_replicas": nil, "max_replicas": 5,
+			"step_size": 1, "cooldown_seconds": max(c.cooldown, 1), "min_replicas": c.minReplicas, "max_replicas": c.maxReplicas,
 		}}
-		if c.after == "" {
+		switch {
+		case c.deployment == dpPurged:
+			after = want{table: "deployment_auto_scaling_rules", key: after.key, gone: "0051 deletes the rules with their deployment"}
+		case c.after == "":
 			after = want{table: "deployment_auto_scaling_rules", key: after.key, gone: "0051 does not move a rule with no preset"}
 		}
 		rows = append(rows, row{
 			name: fmt.Sprintf("rule %d %s", i+1, c.source), table: "endpoint_auto_scaling_rules",
 			values: values{"id": id, "endpoint": deployment, "metric_source": c.source, "metric_name": c.metric,
 				"prometheus_query_preset_id": c.preset, "min_threshold": c.min, "max_threshold": c.max, "step_size": 1,
-				"cooldown_seconds": c.cooldown, "max_replicas": 5},
+				"cooldown_seconds": c.cooldown, "min_replicas": c.minReplicas, "max_replicas": c.maxReplicas},
 			want: []want{after},
+		})
+	}
+	return rows
+}
+
+// dpScalingRows are the rows alembic 3a8f1c2d4e5b made of the rules of the deployments that had
+// some when the database was upgraded to it. 0051 drops them.
+func dpScalingRows() []row {
+	var rows []row
+	deployments := v1Deployments()
+	for i, n := range []int{dpReady, dpPurged} {
+		rows = append(rows, row{
+			name: fmt.Sprintf("auto scaling policy %d", i+1), table: "deployment_auto_scaling_policies",
+			values: values{"id": dpID(dpScalingKind, i+1), "endpoint": deployments[n-1].id(), "min_replicas": 1, "max_replicas": 10,
+				"metric_source": "kernel", "metric_name": "cpu_util"},
+			want: []want{{table: "deployment_auto_scaling_rules", key: values{"id": dpID(dpScalingKind, i+1)}, gone: "0051 drops the policies"}},
 		})
 	}
 	return rows
@@ -517,27 +750,7 @@ func dpNumber(v any) any {
 	if !ok {
 		return nil
 	}
-	return map[string]float64{"10": 10, "90.5": 90.5, "1e2": 100, "0": 0, "-1": -1, ".5": 0.5, "1": 1}[s]
-}
-
-func dpPolicyRows() []row {
-	var rows []row
-	for i, c := range []struct {
-		deployment int
-		strategy   string
-		spec       values
-	}{
-		{dpReady, "ROLLING", values{"max_surge": 1, "max_unavailable": 0}},
-		{dpDeploying, "BLUE_GREEN", values{"auto_promote": true, "promote_delay_seconds": 0}},
-	} {
-		d := v1Deployments()[c.deployment-1]
-		rows = append(rows, row{
-			name: fmt.Sprintf("policy %d", i+1), table: "deployment_policies",
-			values: values{"id": dpID(dpPolicyKind, i+1), "endpoint": d.id(), "strategy": c.strategy, "strategy_spec": c.spec},
-			want:   []want{{table: "deployments", key: values{"id": d.id()}, values: values{"strategy_settings": c.spec}}},
-		})
-	}
-	return rows
+	return map[string]float64{"10": 10, "90.5": 90.5, "1e2": 100, "0": 0, "-1": -1, ".5": 0.5, "1": 1, "0.5": 0.5, "100": 100}[s]
 }
 
 // dpOwnerRows are the domain, the users, the project and the resource group of the deployments.
@@ -563,9 +776,13 @@ func dpOwnerRows() []row {
 	rows = append(rows, row{
 		name: "resource group", table: "scaling_groups",
 		values: values{"id": dpResourceID, "name": "dp-group", "driver": "static", "driver_opts": values{}, "scheduler": "fifo",
-			"use_host_network": false, "scheduler_opts": values{}, "default_deployment_options": values{}, "default_session_options": values{}},
+			"use_host_network": false, "scheduler_opts": values{}, "is_active": true, "default_deployment_options": values{}, "default_session_options": values{}},
 		want: []want{{table: "resource_groups", key: values{"id": dpResourceID}, values: values{"name": "dp-group"}}},
 	})
+	rows = append(rows, entityRows("resource group", "resource_group", dpResourceID, globalID)...)
+	rows = append(rows, entityRows("runtime variant", "runtime_variant", dpVariant, globalID, publicID)...)
+	rows = append(rows, entityRows("variant preset", "runtime_variant_preset", dpPreset, globalID, publicID)...)
+	rows = append(rows, dpUsableRows()...)
 	return append(rows, []row{
 		{
 			name: "runtime variant", table: "runtime_variants",
@@ -578,7 +795,47 @@ func dpOwnerRows() []row {
 				"preset_target": "env", "value_type": "str", "key": "MADE_UP"},
 			want: []want{{table: "runtime_variant_presets", key: values{"id": dpPreset}, values: values{"runtime_variant_id": dpVariant}}},
 		},
+		{
+			name: "revision preset", table: "deployment_revision_presets",
+			values: values{"id": dpRevPreset, "runtime_variant": dpVariant, "name": "dp-revision-preset", "rank": 1, "image_id": imageID(1)},
+			want:   []want{{table: "deployment_revision_presets", key: values{"id": dpRevPreset}, values: values{"name": "dp-revision-preset"}}},
+		},
 	}...)
+}
+
+// dpUsableRows let the owner make sessions in the resource group: its relations with the domain and
+// the project, and the membership of the owner in the project.
+func dpUsableRows() []row {
+	const membership = "33510000-0000-7000-8000-000000000501"
+	owner, member := nodeID(dpProject), nodeID(dpOwner)
+	key := values{"virtual_entity_id": owner, "member_entity_id": member}
+	return []row{
+		{
+			name: "resource group of the domain", table: "sgroups_for_domains",
+			values: values{"resource_group_id": dpResourceID, "domain_id": dpDomainID},
+			want:   []want{{table: "domain_resource_group_relations", key: values{"resource_group_id": dpResourceID, "domain_id": dpDomainID}}},
+		},
+		{
+			name: "resource group of the project", table: "sgroups_for_groups",
+			values: values{"resource_group_id": dpResourceID, "group": dpProject},
+			want:   []want{{table: "project_resource_group_relations", key: values{"resource_group_id": dpResourceID, "project_id": dpProject}}},
+		},
+		{
+			name: "dp membership", table: "association_groups_users",
+			values: values{"user_id": dpOwner, "group_id": dpProject},
+			want:   []want{{table: "entity_memberships", key: key, values: values{"capped": true}}},
+		},
+		{
+			name: "dp membership edge", table: "entity_memberships",
+			values: values{"id": membership, "virtual_entity_id": owner, "member_entity_id": member, "capped": true},
+			want:   []want{{table: "entity_memberships", key: values{"id": membership}}},
+		},
+		{
+			name: "dp membership cap", table: "entity_membership_caps",
+			values: values{"membership_id": membership, "permission": 1, "all_fields": true},
+			want:   []want{{table: "entity_membership_caps", key: values{"membership_id": membership, "permission": 1}}},
+		},
+	}
 }
 
 func deploymentArea() area {
@@ -591,5 +848,5 @@ func deploymentArea() area {
 	rows = append(rows, dpRouteRows()...)
 	rows = append(rows, dpTokenRows()...)
 	rows = append(rows, dpRuleRows()...)
-	return area{name: "deployments", rows: append(rows, dpPolicyRows()...)}
+	return area{name: "deployments", rows: append(rows, dpScalingRows()...)}
 }
