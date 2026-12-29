@@ -930,7 +930,7 @@ setup_environment() {
   install_git_lfs
 
   show_info "Ensuring checkout of LFS files..."
-  git lfs pull
+  git lfs pull --exclude=""
 
   show_info "Configuring the standard git hooks..."
   install_git_hooks

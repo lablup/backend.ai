@@ -253,7 +253,9 @@ def socket_relay_image() -> None:
             if not head.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
                 already_fetched = True
         if not already_fetched:
-            proc = subprocess.Popen(["git", "lfs", "pull", "--include", image_path], cwd=build_root)
+            proc = subprocess.Popen(
+                ["git", "lfs", "pull", "--include", image_path, "--exclude="], cwd=build_root
+            )
             try:
                 proc.wait()
             except (KeyboardInterrupt, SystemExit):

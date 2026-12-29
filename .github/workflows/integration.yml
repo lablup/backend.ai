@@ -24,7 +24,7 @@ jobs:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-assets-id') }}
     - name: Git LFS Pull
-      run: git lfs pull
+      run: git lfs pull --exclude=""
     - name: Extract Python version from pants.toml
       run: |
         PYTHON_VERSION=$(grep -m 1 -oP '(?<=CPython==)([^"]+)' pants.toml)

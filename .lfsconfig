@@ -1,0 +1,4 @@
+# Do not download the LFS files on clone, checkout and pull.
+# Run `git lfs pull --exclude=""` to download them.
+[lfs]
+    fetchexclude = **/*
