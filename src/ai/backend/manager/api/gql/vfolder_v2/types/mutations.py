@@ -320,7 +320,7 @@ class FileEntryNodeGQL(PydanticOutputMixin[FileEntryNodeDTO]):
     type: str = gql_field(description="Entry type (FILE, DIRECTORY, SYMLINK).")
     size: int = gql_field(
         description="File size in bytes.",
-        deprecation_reason="Use sizeV2; this field cannot carry sizes over 2 GiB.",
+        deprecation_reason="Deprecated since 26.10.0. Use `sizeV2`: this field cannot carry a size over 2 GiB.",
     )
     size_v2: BigInt | None = gql_added_field(
         BackendAIGQLMeta(

@@ -228,7 +228,7 @@ class ImageV2MetadataInfoGQL:
     digest: str | None = gql_field(description="Config digest (image hash) for verification.")
     size_bytes: int = gql_field(
         description="Image size in bytes.",
-        deprecation_reason="Use sizeV2; this field cannot carry sizes over 2 GiB.",
+        deprecation_reason="Deprecated since 26.10.0. Use `sizeV2`: this field cannot carry a size over 2 GiB.",
     )
     size_v2: BigInt | None = gql_added_field(
         BackendAIGQLMeta(
