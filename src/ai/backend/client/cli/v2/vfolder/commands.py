@@ -17,8 +17,8 @@ def vfolder() -> None:
 
 
 @vfolder.command(name="my-search")
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 def my_search(limit: int, offset: int) -> None:
     """Search vfolders owned by the current user."""
 
@@ -38,8 +38,8 @@ def my_search(limit: int, offset: int) -> None:
 
 @vfolder.command(name="project-search")
 @click.argument("project_id", type=str)
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
 def project_search(project_id: str, limit: int, offset: int) -> None:
     """Search vfolders within a project."""
 
@@ -278,19 +278,22 @@ def restore(vfolder_id: UUID) -> None:
     "--open-to-public",
     type=bool,
     default=None,
-    help="Override open_to_public. Defaults to the preset value.",
+    help="Override open_to_public. Defaults to the preset value, then False.",
 )
 @click.option(
     "--replica-count",
     type=int,
     default=None,
-    help="Override replica_count. Defaults to the preset value.",
+    help=(
+        "Override replica_count. "
+        "Defaults to the preset value, then the --desired-replica-count value."
+    ),
 )
 @click.option(
     "--revision-history-limit",
     type=int,
     default=None,
-    help="Override revision_history_limit. Defaults to the preset value.",
+    help="Override revision_history_limit. Defaults to the preset value, then 10.",
 )
 def deploy(
     vfolder_id: UUID,

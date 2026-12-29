@@ -182,7 +182,7 @@ def ssh() -> None:
     "--public-key-file",
     required=True,
     type=click.Path(exists=True, dir_okay=False, readable=True),
-    help="Path to PEM-encoded SSH public key file.",
+    help="Path to an SSH public key file in the OpenSSH format (e.g., id_ed25519.pub).",
 )
 def ssh_register(access_key: str, public_key_file: str) -> None:
     """Register (overwrite) a user's SSH public key (superadmin only)."""

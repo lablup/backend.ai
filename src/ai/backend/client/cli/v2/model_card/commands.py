@@ -53,10 +53,15 @@ def model_card() -> None:
 
 @model_card.command(name="project-search")
 @click.argument("project_id", type=click.UUID)
-@click.option("--limit", type=int, default=20)
-@click.option("--offset", type=int, default=0)
-@click.option("--name-contains", default=None, type=str)
-@click.option("--domain-name", default=None, type=str)
+@click.option("--limit", type=int, default=20, help="Maximum number of items to return.")
+@click.option("--offset", type=int, default=0, help="Number of items to skip.")
+@click.option(
+    "--name-contains",
+    default=None,
+    type=str,
+    help="Filter by name containing this string.",
+)
+@click.option("--domain-name", default=None, type=str, help="Filter by domain name.")
 @click.option("--order-by", multiple=True, help="e.g., name:asc, created_at:desc")
 @click.option("--json", "json_str", default=None, help="Full search input as JSON.")
 def project_search(
