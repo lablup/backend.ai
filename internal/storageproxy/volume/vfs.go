@@ -29,7 +29,9 @@ const (
 	usersSuffix  = ".users"
 	partialInfix = ".partial-"
 	pathParts    = 3
-	copyChunk    = 16 << 20
+	// mainPathParts is the number of names of a vfolder path of the layout of main.
+	mainPathParts = 4
+	copyChunk     = 16 << 20
 	// defaultMaxDepth is the depth of directories a walk goes down when VFSOptions.MaxDepth is 0.
 	defaultMaxDepth = 64
 	// defaultMaxStallRounds is the number of rounds without progress a purge stands when
@@ -131,28 +133,71 @@ func folderPath(scope storageproxy.QuotaScope, vf fmt.Stringer) string {
 	return scope.Kind + "/" + scope.ID.String() + "/" + vf.String()
 }
 
-// checkShape checks that p is the path of a vfolder: `<kind>/<scope id>/<vfolder id>`.
-func checkShape(p string) error {
-	parts := strings.Split(p, "/")
-	if len(parts) != pathParts {
-		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not <kind>/<scope id>/<vfolder id>", p), nil)
-	}
-	if _, err := storageproxy.ParseQuotaScopeID(parts[0] + ":" + parts[1]); err != nil {
-		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q has no quota scope", p), err)
-	}
-	if u, err := uuid.Parse(parts[2]); err != nil || u.String() != parts[2] {
-		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q has no vfolder id", p), err)
-	}
-	return nil
+// mainFolderPath is the path of the vfolder vf in the layout of main:
+// `<scope id in hex>/<2>/<2>/<rest>`, the last three being the hex of the vfolder id.
+func mainFolderPath(scope storageproxy.QuotaScope, vf fmt.Stringer) string {
+	h := hexID(vf)
+	return path.Join(hexID(scope.ID), h[:2], h[2:4], h[4:])
 }
 
-// checkFolderPath checks that p is the path of the vfolder vf.
-func checkFolderPath(p string, vf fmt.Stringer) error {
-	if err := checkShape(p); err != nil {
-		return err
+// hexID is a uuid without dashes.
+func hexID(id fmt.Stringer) string { return strings.ReplaceAll(id.String(), "-", "") }
+
+// isHexID reports whether s is a uuid as 32 lower case hex digits.
+func isHexID(s string) bool {
+	id, err := uuid.Parse(s)
+	return err == nil && hexID(id) == s
+}
+
+// folderRef is a parsed path of a vfolder.
+type folderRef struct {
+	path string
+	// scopeDir is the quota scope directory above the vfolder.
+	scopeDir string
+	// hex is the vfolder id as 32 hex digits.
+	hex string
+}
+
+// parseFolderPath parses the path of a vfolder: `<kind>/<scope id>/<vfolder id>`, or the layout of
+// main, `<scope id in hex>/<2>/<2>/<rest>`.
+func parseFolderPath(p string) (folderRef, error) {
+	parts := strings.Split(p, "/")
+	switch len(parts) {
+	case pathParts:
+		if _, err := storageproxy.ParseQuotaScopeID(parts[0] + ":" + parts[1]); err != nil {
+			return folderRef{}, Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q has no quota scope", p), err)
+		}
+		u, err := uuid.Parse(parts[2])
+		if err != nil || u.String() != parts[2] {
+			return folderRef{}, Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q has no vfolder id", p), err)
+		}
+		return folderRef{path: p, scopeDir: parts[0] + "/" + parts[1], hex: hexID(u)}, nil
+	case mainPathParts:
+		h := parts[1] + parts[2] + parts[3]
+		if !isHexID(parts[0]) || len(parts[1]) != 2 || len(parts[2]) != 2 || !isHexID(h) {
+			return folderRef{}, Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not <scope hex>/<2>/<2>/<rest>", p), nil)
+		}
+		return folderRef{path: p, scopeDir: parts[0], hex: h}, nil
 	}
-	if !strings.HasSuffix(p, "/"+vf.String()) {
-		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not of vfolder %s", p, vf), nil)
+	return folderRef{}, Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not the path of a vfolder", p), nil)
+}
+
+// checkNoLink checks that neither p nor a directory above it is a symbolic link, which os.Root
+// would follow to another directory of the volume. What does not exist is not a link.
+func (v *VFS) checkNoLink(p string) error {
+	var cur string
+	for name := range strings.SplitSeq(p, "/") {
+		cur = path.Join(cur, name)
+		info, err := v.root.Lstat(cur)
+		if err != nil {
+			if isNotExist(err) {
+				return nil
+			}
+			return internalFailure("read "+cur, err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q goes through the link %q", p, cur), nil)
+		}
 	}
 	return nil
 }
@@ -257,7 +302,7 @@ func (v *VFS) CreateFolder(ctx context.Context, in Folder) (string, error) {
 // and every directory below it relative to its parent, checks with os.SameFile that what it opened
 // is what lstat read, and copies a symbolic link as a link.
 func (v *VFS) CloneFolder(ctx context.Context, in Clone) (string, error) {
-	if err := checkShape(in.Source); err != nil {
+	if _, err := parseFolderPath(in.Source); err != nil {
 		return "", err
 	}
 	folder := folderPath(in.Scope, in.VFolder)
@@ -274,6 +319,9 @@ func (v *VFS) clone(ctx context.Context, in Clone, folder string) error {
 	}
 	if _, err := v.root.Lstat(folder); err == nil {
 		return nil
+	}
+	if err := v.checkNoLink(in.Source); err != nil {
+		return err
 	}
 	src, err := v.root.Lstat(in.Source)
 	if err != nil {
@@ -521,32 +569,39 @@ func (v *VFS) copyFile(ctx context.Context, p pair, name string, info fs.FileInf
 }
 
 // PurgeFolder removes the vfolder, its user directories, what is left of its copies and its uploads
-// in the staging directory. A vfolder that is gone is not an error. A path that is not `<kind>/<scope id>/<vfolder id>` of the vfolder
-// is refused, so no other directory of the volume is deleted. A link inside the vfolder is removed,
-// not followed.
+// in the staging directory. A vfolder that is gone is not an error. A path that is not the path of
+// the vfolder, in either layout, or that goes through a link is refused, so no other directory of
+// the volume is deleted. A link inside the vfolder is removed, not followed.
 func (v *VFS) PurgeFolder(ctx context.Context, in Purge) error {
-	if err := checkFolderPath(in.Path, in.VFolder); err != nil {
+	ref, err := parseFolderPath(in.Path)
+	if err != nil {
 		return err
 	}
-	err := v.locks.do(ctx, in.Path, func() error { return v.purge(ctx, in.Path) })
+	if ref.hex != hexID(in.VFolder) {
+		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not of vfolder %s", in.Path, in.VFolder), nil)
+	}
+	err = v.locks.do(ctx, ref.path, func() error { return v.purge(ctx, ref, in.VFolder.String()) })
 	if err == nil {
 		v.forgetWarning(in.VFolder.String())
 	}
 	return err
 }
 
-func (v *VFS) purge(ctx context.Context, folder string) error {
-	partials, err := v.partials(folder)
+func (v *VFS) purge(ctx context.Context, ref folderRef, vfolder string) error {
+	if err := v.checkNoLink(ref.path); err != nil {
+		return err
+	}
+	partials, err := v.partials(ref.path)
 	if err != nil {
 		return err
 	}
-	for _, p := range append([]string{folder, folder + usersSuffix}, partials...) {
+	for _, p := range append([]string{ref.path, ref.path + usersSuffix}, partials...) {
 		if err := v.removeTree(ctx, p); err != nil {
 			return err
 		}
 	}
 	// After the vfolder: once it is gone no upload of it can be created or published.
-	return v.purgeUploads(ctx, folder)
+	return v.purgeUploads(ctx, ref.scopeDir, vfolder)
 }
 
 // partials lists the temporary copies of the vfolder.
@@ -584,7 +639,7 @@ func readAndClose(d *os.File) ([]fs.DirEntry, error) {
 
 // CreateUserDirectory makes `<vfolder path>.users` (owned by the process, 0755) and the user
 // directory in it, owned by the user, 0700. The vfolder path is the one of the quota scope and the
-// vfolder of the request. A user directory that exists with the user as owner is kept and its mode
+// vfolder of the request, in either layout, and goes through no link. A user directory that exists with the user as owner is kept and its mode
 // is set again; one with another owner is a failure.
 func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 	if err := ctx.Err(); err != nil {
@@ -592,10 +647,13 @@ func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 	}
 	parent := path.Dir(in.Path)
 	folder, ok := strings.CutSuffix(parent, usersSuffix)
-	if !ok || folder != folderPath(in.Scope, in.VFolder) {
-		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not %s%s/<user id> of the vfolder and the quota scope", in.Path, folderPath(in.Scope, in.VFolder), usersSuffix), nil)
+	if !ok || (folder != folderPath(in.Scope, in.VFolder) && folder != mainFolderPath(in.Scope, in.VFolder)) {
+		return Fail(storageproxy.CodeInvalidPath, fmt.Sprintf("path %q is not <vfolder path>%s/<user id> of the vfolder and the quota scope", in.Path, usersSuffix), nil)
 	}
 	return v.locks.do(ctx, folder, func() error {
+		if err := v.checkNoLink(folder); err != nil {
+			return err
+		}
 		info, err := v.root.Lstat(folder)
 		if err != nil || !info.IsDir() {
 			return Fail(storageproxy.CodeVFolderNotFound, "the vfolder "+folder+" does not exist", err)
@@ -720,7 +778,7 @@ func (v *VFS) mainScopes() ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if id, err := uuid.Parse(e.Name()); err == nil && e.IsDir() && strings.ReplaceAll(id.String(), "-", "") == e.Name() {
+		if e.IsDir() && isHexID(e.Name()) {
 			out = append(out, e.Name())
 		}
 	}

@@ -46,6 +46,9 @@
 //
 // A volume is a directory tree. Every path of a Backend is relative to the volume root and is
 // opened through os.Root, so no path escapes the root, and `.bai` is not a path of a vfolder.
+// The path of a vfolder is `<kind>/<scope id>/<vfolder id>`, or the one of the layout of main,
+// `<scope id in hex>/<2>/<2>/<rest>`. A purge, a clone source and a user directory accept both and
+// refuse a path that goes through a link. A new vfolder is always made in the first.
 // The management directory holds:
 //
 //   - `requests/`: the request files. The Storage Proxy api creates them and the worker deletes them.
