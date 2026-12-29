@@ -7,7 +7,7 @@ boxes:
     packages: ["api/*api"]
     servers: [api]
     imports: [domain, domain-common, api-shared]
-    calls: [store-api, old-service, old-providers, old-clients, old-modeldefinition]
+    calls: [store-api, old-modeldefinition]
   - id: old-service
     label: {en: "Operations of service", ko: "service 의 동작"}
     packages: [service/authprovider, service/containerregistrynamespace, service/credential, service/login]

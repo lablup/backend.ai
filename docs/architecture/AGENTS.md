@@ -30,5 +30,5 @@
 - When patterns of two boxes match a package, the highest one takes it: a box of `test-tools.yaml`, then an exact path, then the longer path before the first wildcard. Two boxes of the same rank are a failure.
 - `state` is `planned` for a box with no package yet and `deprecated` for packages that go away. The test fails on a `planned` box with a package and on another box without one.
 - `imports` are solid lines: the imports the code files have and BEP-1107 allows. An import only a test file has gets no line. Besides them a line goes only to a `deprecated` box, for an import the code has now. Do not add another line to make an import pass.
-- `calls` are dotted lines: only the port calls of entry and operation boxes, to what the assembly code puts in the port now. Do not draw the port calls of the implementation layer. They allow no import.
+- `calls` are dotted lines: only the port calls of entry and operation boxes, to what the assembly code puts in the port now. Do not draw the port calls of the implementation layer, or a call to a box that already has a solid line. They allow no import.
 - Imports within one box need no line. The lines are about code files, not test files.

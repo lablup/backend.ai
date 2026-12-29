@@ -219,7 +219,7 @@ This structure is planned. BEPs decide the details.
 
 ![Code layers of the worker](code/worker.svg)
 
-The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md). A solid line is an import of the code files; an import only a test file has gets no line. A dotted line shows only a port call of a box in the entry or operation layer, to what the assembly code puts in the port now. Port calls of the implementation layer are not drawn.
+The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md). A solid line is an import of the code files; an import only a test file has gets no line. A dotted line shows only a port call of a box in the entry or operation layer, to what the assembly code puts in the port now. Port calls of the implementation layer, and calls to a box that already has a solid line, are not drawn.
 
 ## Each part has its documents and checks
 
