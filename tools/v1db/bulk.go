@@ -8,7 +8,8 @@ import (
 )
 
 // The rows of the bulk size, over the rows of the areas, to time the migrations. They set the
-// columns v1 fills when it creates and runs what they are (bulk_values.go), except
+// columns v1 fills when it creates and runs what they are (bulk_values.go). A column v1 fills only
+// when a request or a user sets it, such as a startup command or a tag, stays empty. So does
 // kernel_group_id: the kernels have no kernel group, as the ones of earlier releases, so 0018 makes
 // the groups. They refer to the domain, the resource group, the agent, the image, the storage
 // volume and the default resource policies of the areas. Each user has a personal project and one
@@ -168,7 +169,7 @@ SELECT ` + session + `, md5('creation-' || n), 'bulk-' || n, 'INTERACTIVE', 10, 
 			bulkKernelGroup("'sub'", kernels+" - 1", "img.id", groupMounts) + `)
         ELSE jsonb_build_array(` + bulkKernelGroup("'main'", "1", "img.id", groupMounts) + `) END,
         'handler_options', '{"default": {"timeout": null, "max_retry_count": 5}, "by_handler": {}}'::jsonb,
-        'agent_selection_policy', 'preferred', 'interpolation', null),
+        'agent_selection_policy', 'preferred', 'interpolation', ` + bulkInterpolation + `),
     $4::uuid, 's-fifo', $5, $6::uuid, ` + project + `, ` + user + `, 'AKIABULK' || lpad(` + owner + `::text, 12, '0'),
     ARRAY['s-agent-alive'], ARRAY[img.name], ARRAY[img.id], ` + bulkEnviron + `, ` + mounts + `, false, 'volatile',
     'TERMINATED', 'user-requested', '{"kernel": {"exit_code": 0}}'::jsonb, 'SUCCESS',
@@ -184,7 +185,7 @@ CROSS JOIN LATERAL (VALUES ('session', ` + session + `), ('project', ` + project
     local_rank, cluster_hostname, scaling_group, resource_group_id, agent, agent_addr, domain_name, group_id, user_uuid,
     access_key, image, image_id, architecture, registry, container_id, occupied_shares, environ, mounts, vfolder_mounts,
     attached_devices, resource_opts, internal_data, preopen_ports, repl_in_port, repl_out_port, stdin_port, stdout_port,
-    service_ports, kernel_host, use_host_network, status, status_info, status_data, status_history, result, status_changed,
+    service_ports, kernel_host, gids, use_host_network, status, status_info, status_data, status_history, result, status_changed,
     created_at, terminated_at, starts_at, last_stat, last_observed_at, container_log)
 SELECT ` + kernel + `, s.id, s.creation_id, s.name, s.session_type, s.cluster_mode, s.cluster_size,
     CASE WHEN ` + place + ` = 0 THEN 'main' ELSE 'sub' END, greatest(` + place + `, 1), ` + place + `,
@@ -194,7 +195,7 @@ SELECT ` + kernel + `, s.id, s.creation_id, s.name, s.session_type, s.cluster_mo
     ARRAY['LANG=en_US.UTF-8', 'BACKEND_MODEL_NAME=made-up', 'BULK=1', 'TZ=Asia/Seoul'],
     CASE WHEN ` + kernelMounts + ` = '[]'::jsonb THEN '{}'::varchar[] ELSE ARRAY['bulk']::varchar[] END, ` + kernelMounts + `,
     ` + bulkDevices + `, '{"shmem": "67108864"}', ` + bulkInternalData(kernelOwner) + `, '{}'::int[], 2000, 2001, 2002, 2003,
-    ` + bulkServicePorts + `, '192.0.2.1', false, 'TERMINATED', 'user-requested', '{"kernel": {"exit_code": 0}}',
+    ` + bulkServicePorts + `, '192.0.2.1', '{}'::int[], false, 'TERMINATED', 'user-requested', '{"kernel": {"exit_code": 0}}',
     ` + bulkHistory("s.created_at", "s.terminated_at") + `, 'SUCCESS', s.terminated_at, s.created_at, s.terminated_at,
     s.starts_at, ` + bulkStat + `, s.terminated_at, ` + bulkLog("n") + series + `
 JOIN public.sessions s ON s.id = ` + bulkID(bulkSessionKind, ofKernel) + `

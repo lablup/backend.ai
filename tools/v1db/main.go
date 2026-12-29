@@ -86,6 +86,9 @@ func parseOptions(args []string) (options, error) {
 	if unused != "" {
 		return options{}, fmt.Errorf("-%s", unused)
 	}
+	if o.limits.total < 0 || o.limits.file < 0 {
+		return options{}, fmt.Errorf("-max-total and -max-file must not be negative")
+	}
 	if !o.bulk {
 		o.size = bulkSize{}
 	}

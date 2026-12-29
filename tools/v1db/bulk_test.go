@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -105,15 +107,18 @@ WHERE id::text LIKE '33520000-%' AND (entity_id IS NOT NULL OR triggered_by IS N
 
 func TestAnErrorOfNoMigrationFileIsNotAFailedMigration(t *testing.T) {
 	t.Parallel()
-	db := stdlib.OpenDBFromPool(dbtest.NewEmpty(t))
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	got := timeMigrations(t.Context(), db, fstest.MapFS{"0002_first.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;")}})
+	got := timeMigrations(t.Context(), closedDB(dbtest.NewEmpty(t)), fstest.MapFS{"0002_first.sql": &fstest.MapFile{Data: []byte("-- +goose Up\nSELECT 1;")}})
 	err := got.result(limits{total: time.Hour, file: time.Hour})
 	if err == nil || errors.Is(err, ErrMigrationFailed) || exitCode(err) != exitFailed {
 		t.Fatalf("result: %v, want another error", err)
 	}
+}
+
+// closedDB is a database of pool that is closed, so it gives no connection.
+func closedDB(pool *pgxpool.Pool) *sql.DB {
+	db := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = db.Close() }()
+	return db
 }
 
 func TestRunRejectsTheFlagsOfTheBulkSizeAndTheTimes(t *testing.T) {
@@ -122,6 +127,8 @@ func TestRunRejectsTheFlagsOfTheBulkSizeAndTheTimes(t *testing.T) {
 		"rows without bulk":        {"-bulk-users", "1"},
 		"limit without migrate":    {"-max-file", "1s"},
 		"report without migrate":   {"-report", "unused"},
+		"negative file limit":      {"-migrate", "-max-file", "-1s"},
+		"negative total limit":     {"-migrate", "-max-total", "-1s"},
 		"negative rows":            {"-bulk", "-bulk-users", "-1"},
 		"sessions without users":   {"-bulk", "-bulk-users", "0"},
 		"kernels without sessions": {"-bulk", "-bulk-sessions", "0"},

@@ -127,7 +127,8 @@ func (t timing) over(l limits) []string {
 }
 
 // result is ErrMigrationFailed or ErrOverLimit, or nil. A failure comes before a time. An error
-// that no migration file made, such as of the connection or the lock, is neither.
+// before a file starts, such as of the connection or the lock, is neither. A connection lost while
+// a file runs is a failed file.
 func (t timing) result(l limits) error {
 	if t.err != nil {
 		if t.failed.name != "" {
