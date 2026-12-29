@@ -10,7 +10,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/runtime/fake"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentimagepurge"
 )
 
@@ -43,6 +42,40 @@ func (f *fakeStore) FinishImagePurge(_ context.Context, a agent.PurgeAnswer) err
 	return nil
 }
 
+// images answers as the runtime of the images does: a failed call first, then for each image
+// the rejection, No such image when it was deleted before, or success.
+type images struct {
+	deleted  map[string]bool
+	purges   map[string]int
+	reject   map[string]string
+	failNext error
+}
+
+func newImages() *images {
+	return &images{deleted: map[string]bool{}, purges: map[string]int{}, reject: map[string]string{}}
+}
+
+func (i *images) PurgeImages(_ context.Context, c agent.PurgeImagesCall) ([]agent.PurgeImageReply, error) {
+	if err := i.failNext; err != nil {
+		i.failNext = nil
+		return nil, err
+	}
+	replies := make([]agent.PurgeImageReply, 0, len(c.Images))
+	for _, img := range c.Images {
+		i.purges[img]++
+		switch msg, ok := i.reject[img]; {
+		case ok:
+			replies = append(replies, agent.PurgeImageReply{Image: img, Error: msg})
+		case i.deleted[img]:
+			replies = append(replies, agent.PurgeImageReply{Image: img, Error: "No such image: " + img})
+		default:
+			i.deleted[img] = true
+			replies = append(replies, agent.PurgeImageReply{Image: img})
+		}
+	}
+	return replies, nil
+}
+
 func opts() agentimagepurge.Options {
 	return agentimagepurge.Options{CheckInterval: time.Second, Batch: 2, CallTimeout: time.Second, Expiry: time.Minute}
 }
@@ -68,21 +101,21 @@ func build(t *testing.T, st *fakeStore, rt agentimagepurge.Runtime) *agentimagep
 }
 
 func TestCheckDeletesTheImagesAndEndsTheRequestSucceeded(t *testing.T) {
-	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "b:2")}}, fake.NewImages()
+	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "b:2")}}, newImages()
 	if err := build(t, st, rt).Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(st.got) != 1 || st.got[0].Status != agent.PurgeSucceeded || st.got[0].Message != "" {
 		t.Fatalf("answers = %+v, want one succeeded", st.got)
 	}
-	if !rt.Deleted("a:1") || !rt.Deleted("b:2") {
+	if !rt.deleted["a:1"] || !rt.deleted["b:2"] {
 		t.Fatal("the runtime did not delete both images")
 	}
 }
 
 func TestCheckRecordsTheErrorOfARejectedImage(t *testing.T) {
-	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "busy:1")}}, fake.NewImages()
-	rt.Reject("busy:1", "in use by a container")
+	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "busy:1")}}, newImages()
+	rt.reject["busy:1"] = "in use by a container"
 	if err := build(t, st, rt).Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -93,20 +126,20 @@ func TestCheckRecordsTheErrorOfARejectedImage(t *testing.T) {
 }
 
 func TestCheckAsksOnceForAnImageNamedTwice(t *testing.T) {
-	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "a:1")}}, fake.NewImages()
+	st, rt := &fakeStore{pending: []agent.PurgeRequest{request("a:1", "a:1")}}, newImages()
 	if err := build(t, st, rt).Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if st.got[0].Status != agent.PurgeSucceeded || rt.Purges("a:1") != 1 {
-		t.Fatalf("answer = %+v with %d requests, want succeeded and 1 request", st.got[0], rt.Purges("a:1"))
+	if st.got[0].Status != agent.PurgeSucceeded || rt.purges["a:1"] != 1 {
+		t.Fatalf("answer = %+v with %d requests, want succeeded and 1 request", st.got[0], rt.purges["a:1"])
 	}
 }
 
 func TestCheckFailsARequestAloneWhenTheCallFailsOrItIsExpired(t *testing.T) {
 	old := request("old:1")
 	old.Expired = true
-	st, rt := &fakeStore{pending: []agent.PurgeRequest{old, request("down:1"), request("ok:1")}}, fake.NewImages()
-	rt.FailNext(errors.New("agent unreachable"))
+	st, rt := &fakeStore{pending: []agent.PurgeRequest{old, request("down:1"), request("ok:1")}}, newImages()
+	rt.failNext = errors.New("agent unreachable")
 	if err := build(t, st, rt).Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +155,7 @@ func TestCheckFailsARequestAloneWhenTheCallFailsOrItIsExpired(t *testing.T) {
 			t.Errorf("answer %d = %+v, want %s %q", i, st.got[i], w.status, w.msg)
 		}
 	}
-	if rt.Purges("old:1") != 0 {
+	if rt.purges["old:1"] != 0 {
 		t.Error("the runtime got the expired request")
 	}
 }
@@ -163,7 +196,7 @@ func TestWithoutARuntimeEveryRequestFails(t *testing.T) {
 
 func TestCheckReadsUntilABatchIsNotFull(t *testing.T) {
 	st := &fakeStore{pending: []agent.PurgeRequest{request("a:1"), request("b:1"), request("c:1")}}
-	if err := build(t, st, fake.NewImages()).Check(t.Context()); err != nil {
+	if err := build(t, st, newImages()).Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if len(st.got) != 3 {
@@ -173,16 +206,16 @@ func TestCheckReadsUntilABatchIsNotFull(t *testing.T) {
 
 func TestCheckReturnsTheErrorOfTheStore(t *testing.T) {
 	st := &fakeStore{err: errors.New("db down")}
-	if err := build(t, st, fake.NewImages()).Check(t.Context()); err == nil {
+	if err := build(t, st, newImages()).Check(t.Context()); err == nil {
 		t.Fatal("Check succeeded with a failing store")
 	}
 }
 
 func TestNewRefusesMissingPartsAndBadOptions(t *testing.T) {
-	if _, err := agentimagepurge.New(nil, fake.NewImages(), fakeClock{}, opts()); err == nil {
+	if _, err := agentimagepurge.New(nil, newImages(), fakeClock{}, opts()); err == nil {
 		t.Error("New without a store succeeded")
 	}
-	if _, err := agentimagepurge.New(&fakeStore{}, fake.NewImages(), fakeClock{}, agentimagepurge.Options{}); err == nil {
+	if _, err := agentimagepurge.New(&fakeStore{}, newImages(), fakeClock{}, agentimagepurge.Options{}); err == nil {
 		t.Error("New with zero options succeeded")
 	}
 }

@@ -1,4 +1,4 @@
-package networkmachine_test
+package app_test
 
 import (
 	"context"
@@ -20,30 +20,7 @@ import (
 	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
 )
 
-const (
-	waitFor    = 30 * time.Second
-	checkEvery = 50 * time.Millisecond
-	stopWithin = 10 * time.Second
-)
-
-// running is a started worker.
-type running struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-}
-
-func (r *running) stop(t *testing.T) {
-	t.Helper()
-	defer r.cancel()
-	r.cancel()
-	select {
-	case <-r.done:
-	case <-time.After(stopWithin):
-		t.Error("the worker did not stop")
-	}
-}
-
-func start(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) {
+func startNetworks(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) {
 	t.Helper()
 	leases, err := leasestore.New(pool)
 	if err != nil {
@@ -78,12 +55,12 @@ func start(t *testing.T, pool *pgxpool.Pool, rt networkmachine.Runtime) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(requestctx.WithActor(t.Context(), requestctx.WorkerActor()))
-	r := &running{cancel: cancel, done: make(chan struct{})}
+	r := &running{t: t, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(r.done)
 		_ = w.Run(ctx)
 	}()
-	t.Cleanup(func() { r.stop(t) })
+	t.Cleanup(r.stop)
 }
 
 func addNetwork(t *testing.T, pool *pgxpool.Pool, state string, desired *string) uuid.UUID {
@@ -103,18 +80,7 @@ func addNetwork(t *testing.T, pool *pgxpool.Pool, state string, desired *string)
 	return id
 }
 
-func waitUntil(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(waitFor)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(checkEvery)
-	}
-}
-
-func stateOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
+func networkState(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 	t.Helper()
 	var s string
 	err := pool.QueryRow(t.Context(), `SELECT state FROM networks WHERE id = $1`, id).Scan(&s)
@@ -129,8 +95,8 @@ func TestACreatingNetworkBecomesReady(t *testing.T) {
 	pool := dbtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
-	start(t, pool, rt)
-	waitUntil(t, "the network to be ready", func() bool { return stateOf(t, pool, id) == "ready" })
+	startNetworks(t, pool, rt)
+	waitUntil(t, "the network to be ready", func() bool { return networkState(t, pool, id) == "ready" })
 }
 
 // A network the runtime rejects fails with the reason of the runtime.
@@ -139,8 +105,8 @@ func TestARejectedNetworkFails(t *testing.T) {
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
 	rt.Reject(id.String(), "driver_unknown", "no such driver")
-	start(t, pool, rt)
-	waitUntil(t, "the network to fail", func() bool { return stateOf(t, pool, id) == "failed" })
+	startNetworks(t, pool, rt)
+	waitUntil(t, "the network to fail", func() bool { return networkState(t, pool, id) == "failed" })
 	var code string
 	err := pool.QueryRow(t.Context(), `SELECT error_code FROM transition_history
 		WHERE target_type = 'network' AND target_id = $1 AND to_state = 'failed'`, id).Scan(&code)
@@ -168,13 +134,13 @@ func TestAPurgedNetworkWaitsForItsSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := fake.NewTargetedNetworks()
-	start(t, pool, rt)
+	startNetworks(t, pool, rt)
 	time.Sleep(10 * checkEvery)
-	if got := stateOf(t, pool, id); got != "ready" {
+	if got := networkState(t, pool, id); got != "ready" {
 		t.Fatalf("state with a session naming it = %q, want ready", got)
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE sessions SET state = 'terminated', terminated_at = now() WHERE id = $1`, session); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the network to be deleted", func() bool { return stateOf(t, pool, id) == "" })
+	waitUntil(t, "the network to be deleted", func() bool { return networkState(t, pool, id) == "" })
 }
