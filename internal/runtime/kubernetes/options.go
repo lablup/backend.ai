@@ -126,13 +126,15 @@ type Options struct {
 	EntrypointResources *corev1.ResourceRequirements
 
 	// EntrypointImage is the image whose initContainer copies the kernel entrypoint to
-	// EntrypointDir. Empty starts the image's own command and sets no readiness probe.
+	// EntrypointDir. Empty starts the image's own command and sets no probe of the entrypoint; the
+	// health check of a request still sets its readiness probe.
 	EntrypointImage string
 	// EntrypointDir is where the entrypoint is mounted. Default "/opt/backend.ai/entrypoint".
 	EntrypointDir string
 	// BootstrapDir is where the bootstrap script of the kernel is mounted as bootstrap.sh. Default "/etc/backend.ai/bootstrap".
 	BootstrapDir string
-	// ReadinessPort is the port the readiness probe of the kernel opens. Default 2000.
+	// ReadinessPort is the port the probe of the kernel entrypoint opens: the readiness probe, or the
+	// startup probe of a kernel with a health check. Default 2000.
 	ReadinessPort int32
 
 	// DiscoveryRetry is how long the watch routine waits before it asks the cluster again which
