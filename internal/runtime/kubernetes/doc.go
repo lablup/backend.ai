@@ -103,6 +103,14 @@
 // with the consumed memory of a share. It carries no allocation, which is unknown, without a claim
 // or before the allocation.
 //
+// Gateway authentication (BEP-1092): ApplyGatewayAuth writes the SecurityPolicy and the
+// ClientTrafficPolicy `bai-auth-<gateway>` of a Gateway of the kernel namespace (package
+// domain/gatewayauth). ObserveGatewayAuth answers applied once both are accepted at their
+// generation and neither is overridden. The api of the SecurityPolicy has to be ready: with no
+// ready endpoint the policy is not accepted and the Gateway answers 500. The ClientTrafficPolicy
+// holds the component token in clear text, and a Gateway takes one policy of each kind, so the
+// Gateway is one that Backend.AI alone configures. DeleteGatewayAuth deletes both.
+//
 // The container receives the fields of the kernel request that the kernel entrypoint reads as
 // the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,
 // BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,

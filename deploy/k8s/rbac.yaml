@@ -39,6 +39,11 @@ rules:
   - apiGroups: ["gateway.envoyproxy.io"]
     resources: [securitypolicies]
     verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+  # clienttrafficpolicies: the component token of the ext_authz of a Gateway (BEP-1092). The
+  # policy holds it in clear text, so give the read of this resource to no other subject.
+  - apiGroups: ["gateway.envoyproxy.io"]
+    resources: [clienttrafficpolicies]
+    verbs: [get, create, update, delete]
   - apiGroups: [""]
     resources: [secrets]
     verbs: [get, list, watch, create, update, patch, delete]

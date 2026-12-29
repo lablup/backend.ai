@@ -285,6 +285,8 @@ const (
 	sTemplate3  = "0192a1b2-0000-7000-8000-000000000603"
 	sTemplate4  = "0192a1b2-0000-7000-8000-000000000604"
 	sProjFolder = "0192a1b2-0000-7000-8000-000000000801"
+	sProject2   = "0192a1b2-0000-7000-8000-000000000802"
+	sHeldFolder = "0192a1b2-0000-7000-8000-000000000803"
 )
 
 // seedMainOthers is the rows of the other tables of the area: the keypair policies, an idle
@@ -306,7 +308,7 @@ INSERT INTO public.session_templates (id, is_active, domain_name, group_id, user
 	('` + sTemplate1 + `', true, 'd1', '` + sProject + `', '` + sUser + `', 'TASK', 't1', '{"api_version": "6", "kind": "task_template", "metadata": {"name": "n", "tag": "v1"},
 		"spec": {"session_type": "batch", "kernel": {"image": "cr/python:3.10", "architecture": "x86_64", "environ": {"E": "1"},
 			"run": {"bootstrap": "echo b", "startup_command": "run"}, "git": {"repository": "https://h/r.git", "branch": "dev", "dest_dir": "r", "commit": "abc", "credential": {"username": "u", "password": "p"}}},
-			"scaling_group": "rg1", "mounts": {"data": "/home/work/d", "logs": "/home/work/d", "docs/a/../b": "docs-rel", "tmp": "", "tmp/../x": null, "shared": null, "notes/inner": null, "nope": null, "trash": null}, "resources": {"cpu": "2", "mem": "4g", "shmem": "1g"}, "agent_list": ["agent-1", "agent-x"]}}'),
+			"scaling_group": "rg1", "mounts": {"data": "/home/work/d", "logs": "/home/work/d", "docs/a/../b": "docs-rel", "tmp": "", "tmp/../x": null, "shared": null, "notes/inner": null, "nope": null, "trash": null, "held": null}, "resources": {"cpu": "2", "mem": "4g", "shmem": "1g"}, "agent_list": ["agent-1", "agent-x"]}}'),
 	('` + sTemplate2 + `', true, 'd1', NULL, '` + sUser + `', 'CLUSTER', NULL, '{"api_version": "6", "kind": "cluster_template", "mode": "multi-node", "metadata": {"name": "c1"},
 		"spec": {"environ": {"E": "2", "F": "3"}, "mounts": {"data": null}, "nodes": [{"role": "main", "session_template": "` + sTemplate1 + `", "replicas": 1}, {"role": "sub", "session_template": "` + sTemplate1 + `", "replicas": 3}]}}'),
 	('` + sTemplate3 + `', NULL, 'd1', NULL, '` + sUser2 + `', 'TASK', 't3', '{"api_version": "6", "kind": "task_template", "metadata": {"name": "n3"},
@@ -324,6 +326,16 @@ INSERT INTO public.vfolders (id, name, host, domain_name, quota_scope_id, owners
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 	SELECT p.id, u.id, true FROM public.virtual_entities p, public.virtual_entities u
 	WHERE p.entity_type = 'project' AND p.entity_id = '` + sProject + `' AND u.entity_type = 'user' AND u.entity_id = '` + sUser + `';
+-- held is in the trash of the project of the template and ready in another project of the owner.
+INSERT INTO public.projects (id, name, domain_name, type, resource_policy, total_resource_slots, allowed_vfolder_hosts, dotfiles)
+	VALUES ('` + sProject2 + `', 'p2', 'd1', 'general', 'pp', '{}', '{}', ''::bytea);
+INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', '` + sProject2 + `');
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+	SELECT p.id, u.id, true FROM public.virtual_entities p, public.virtual_entities u
+	WHERE p.entity_type = 'project' AND p.entity_id = '` + sProject2 + `' AND u.entity_type = 'user' AND u.entity_id = '` + sUser + `';
+INSERT INTO public.vfolders (id, name, host, domain_name, quota_scope_id, ownership_type, usage_mode, cloneable, default_mount_permission, "user", "group", status)
+	VALUES (uuid_generate_v7(), 'held', 'local', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'group', 'general', false, 'rw', NULL, '` + sProject + `', 'delete-pending'),
+		('` + sHeldFolder + `', 'held', 'local', 'd1', 'project:0192a1b2-0100-7000-8000-000000000024', 'group', 'general', false, 'rw', NULL, '` + sProject2 + `', 'ready');
 INSERT INTO public.virtual_entities (entity_type, entity_id) SELECT 'vfolder', v.id FROM public.vfolders v WHERE v.name = 'shared';
 INSERT INTO public.entity_shares (sharer_user_id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, status)
 	SELECT '` + sUser2 + `', 'project', '` + sProject + `', 'vfolder', v.id, 'accepted' FROM public.vfolders v WHERE v.name = 'shared';
@@ -444,12 +456,13 @@ func TestSessionTemplatesAreConverted(t *testing.T) {
 		"inactive template is deleted":   {`SELECT state || ',' || (deleted_at IS NOT NULL)::text FROM public.session_templates WHERE id = '` + sTemplate3 + `'`, "deleted,true"},
 		"missing resource group cleared": {`SELECT COALESCE(resource_group_id::text, 'null') FROM public.session_templates WHERE id = '` + sTemplate3 + `'`, "null"},
 		"task group":                     {`SELECT image_id::text || ',' || replica_count || ',' || shmem || ',' || startup_command FROM public.session_template_kernel_groups WHERE id = (` + group(sTemplate1, "main") + `)`, sImage + ",1,1073741824,run"},
-		"git clone before bootstrap":     {`SELECT bootstrap_script FROM public.session_template_kernel_groups WHERE id = (` + group(sTemplate1, "main") + `)`, "CWD=$(pwd)\ngit clone 'https://h/r.git' -b 'dev' 'r'\ncd 'r'\ngit checkout 'abc'\ncd \"$CWD\"\necho b"},
+		"git clone after bootstrap":      {`SELECT bootstrap_script FROM public.session_template_kernel_groups WHERE id = (` + group(sTemplate1, "main") + `)`, "echo b\nCWD=$(pwd)\ngit clone 'https://h/r.git' -b 'dev' 'r'\ncd 'r'\ngit checkout 'abc'\ncd \"$CWD\""},
 		"missing image cleared":          {`SELECT count(*)::text FROM public.session_template_kernel_groups WHERE session_template_id = '` + sTemplate3 + `' AND image_id IS NULL`, "1"},
 		"task slots":                     {`SELECT string_agg(t.slot_name || '=' || s.quantity::text, ',' ORDER BY t.slot_name) FROM public.session_template_kernel_group_resource_slots s JOIN public.resource_slot_types t ON t.id = s.resource_slot_type_id WHERE s.kernel_group_id = (` + group(sTemplate1, "main") + `)`, "cpu=2.000000,mem=4294967296.000000"},
-		"task mounts":                    {`SELECT string_agg(m.mount_destination || ':' || m.subpath, ',' ORDER BY m.mount_destination) FROM public.session_template_kernel_group_vfolder_mounts m WHERE m.kernel_group_id = (` + group(sTemplate1, "main") + `)`, "/home/work/d:.,/home/work/docs-rel:b,/home/work/notes:inner,/home/work/shared:.,/home/work/tmp:."},
+		"task mounts":                    {`SELECT string_agg(m.mount_destination || ':' || m.subpath, ',' ORDER BY m.mount_destination) FROM public.session_template_kernel_group_vfolder_mounts m WHERE m.kernel_group_id = (` + group(sTemplate1, "main") + `)`, "/home/work/d:.,/home/work/docs-rel:b,/home/work/held:.,/home/work/notes:inner,/home/work/shared:.,/home/work/tmp:."},
 		"project folder of the template wins over the own folder of the same name": {`SELECT m.vfolder_id::text FROM public.session_template_kernel_group_vfolder_mounts m WHERE m.mount_destination = '/home/work/d' AND m.kernel_group_id = (` + group(sTemplate1, "main") + `)`, sProjFolder},
-		"git commit without dest_dir and a base64 bootstrap":                       {`SELECT bootstrap_script FROM public.session_template_kernel_groups WHERE id = (` + group(sTemplate4, "main") + `)`, "CWD=$(pwd)\ngit clone 'https://h/x.git' 'x.git'\ncd 'x.git'\ngit checkout 'c1'\ncd \"$CWD\"\necho b"},
+		"ready folder wins over the trashed one of the project of the template":    {`SELECT m.vfolder_id::text FROM public.session_template_kernel_group_vfolder_mounts m WHERE m.mount_destination = '/home/work/held' AND m.kernel_group_id = (` + group(sTemplate1, "main") + `)`, sHeldFolder},
+		"git commit without dest_dir and a base64 bootstrap":                       {`SELECT bootstrap_script FROM public.session_template_kernel_groups WHERE id = (` + group(sTemplate4, "main") + `)`, "echo b\nCWD=$(pwd)\ngit clone 'https://h/x.git' 'x.git'\ncd 'x.git'\ngit checkout 'c1'\ncd \"$CWD\""},
 		"agent relation":             {`SELECT count(*)::text FROM public.session_template_agent_relations WHERE session_template_id = '` + sTemplate1 + `' AND agent_id = '` + sAgent1 + `'`, "1"},
 		"cluster groups":             {`SELECT string_agg(role || '=' || replica_count, ',' ORDER BY role) FROM public.session_template_kernel_groups WHERE session_template_id = '` + sTemplate2 + `'`, "main=1,sub=3"},
 		"cluster environ overlays":   {`SELECT string_agg(e.key || '=' || e.value, ',' ORDER BY e.key) FROM public.session_template_kernel_group_environ e WHERE e.kernel_group_id = (` + group(sTemplate2, "sub") + `)`, "E=2,F=3"},

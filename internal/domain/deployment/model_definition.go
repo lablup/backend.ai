@@ -21,6 +21,56 @@ type PortlessRevision struct {
 	ReadsFiles bool
 	// Folder is where the model definition file is.
 	Folder ModelFolder
+	// ServedName, DeploymentName, VariantName, Metrics, Bootstrap, Environ, Destination and
+	// Values are what ServeModel takes beside the definitions (ModelSources).
+	ServedName, DeploymentName, VariantName string
+	Metrics                                 *MetricsEndpoint
+	Bootstrap                               *string
+	Environ                                 json.RawMessage
+	Destination                             string
+	Values                                  []PresetValue
+}
+
+// Serve returns what the revision serves from the layers of its definitions, so that it runs as
+// main ran it: ServeModel, which runs the first model, without the stored startup command, which main did not run for a model
+// deployment, and BACKEND_MODEL_PATH set to the model path of the last model over any other value. A revision
+// ServeModel refuses is served with its ports and health check alone, and Refused says why.
+// There is no port for layers that name none.
+func (r PortlessRevision) Serve(layers []DefinitionLayer) (Serving, error) {
+	merged, err := definedModels(layers)
+	if err != nil {
+		return Serving{}, err
+	}
+	out, err := servingOfModels(merged, true)
+	if err != nil || len(out.Ports) == 0 {
+		return out, err
+	}
+	definitions := make([]json.RawMessage, len(layers))
+	for i, l := range layers {
+		definitions[i] = l.Raw
+	}
+	model, err := ServeModel(errcode.Update, ModelSources{
+		ServedName: r.ServedName, DeploymentName: r.DeploymentName, VariantName: r.VariantName, Definitions: definitions,
+		Metrics: r.Metrics, Bootstrap: r.Bootstrap, Values: r.Values, Environ: r.Environ, Destination: &r.Destination, Migrated: true,
+	})
+	if err != nil {
+		out.Refused = err
+		return out, nil
+	}
+	// main started every model in one kernel, whose BACKEND_MODEL_PATH was the path of the last.
+	path := model.Destination
+	if last := merged[len(merged)-1].ModelPath; last != nil {
+		path = *last
+	}
+	if model.Environ, err = withVariable(model.Environ, modelPathVariable, path); err != nil {
+		return Serving{}, err
+	}
+	served := Serving{Ports: model.Ports, Model: &model}
+	if model.HealthCheck != nil {
+		check := model.HealthCheck.Resolve()
+		served.HealthCheck = &check
+	}
+	return served, nil
 }
 
 // NeedsFile reports a revision whose definition can be in the model folder only: a runtime
@@ -53,10 +103,29 @@ type DefinitionLayer struct {
 	Resolved bool
 }
 
+// withVariable returns the environment with the variable set to value.
+func withVariable(environ json.RawMessage, name, value string) (json.RawMessage, error) {
+	env := map[string]json.RawMessage{}
+	if err := json.Unmarshal(environ, &env); err != nil {
+		return nil, fmt.Errorf("read the environment: %w", err)
+	}
+	b, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	env[name] = b
+	return json.Marshal(env)
+}
+
 // Serving is what a model definition says a replica serves. HealthCheck is nil for none.
 type Serving struct {
 	Ports       []Port
 	HealthCheck *HealthCheck
+	// Model holds the command, the bootstrap script, the environment and the metrics endpoint;
+	// nil for none.
+	Model *ModelServing
+	// Refused is why Model is nil for a revision PortlessRevision.Serve was asked for.
+	Refused error
 }
 
 // ServingOf merges the layers, from the lowest priority to the highest, as the model
@@ -65,11 +134,20 @@ type Serving struct {
 // and the health check is the one of the first model, when it is enabled. A health check that
 // does not meet the rules is left out; the ports stay.
 func ServingOf(layers ...DefinitionLayer) (Serving, error) {
+	merged, err := definedModels(layers)
+	if err != nil {
+		return Serving{}, err
+	}
+	return servingOfModels(merged, false)
+}
+
+// definedModels merges the models of the layers by their position.
+func definedModels(layers []DefinitionLayer) ([]definedModel, error) {
 	var merged []definedModel
 	for _, l := range layers {
 		models, err := parseDefinition(l)
 		if err != nil {
-			return Serving{}, err
+			return nil, err
 		}
 		for i, m := range models {
 			if i == len(merged) {
@@ -79,6 +157,11 @@ func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 			merged[i] = merged[i].under(m)
 		}
 	}
+	return merged, nil
+}
+
+// servingOfModels is ServingOf of merged models. migrated is as ModelSources.Migrated.
+func servingOfModels(merged []definedModel, migrated bool) (Serving, error) {
 	var out Serving
 	for _, m := range merged {
 		p := m.Service.Port
@@ -102,6 +185,9 @@ func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 	if merged[0].badCheck || h.Enable == nil || !*h.Enable {
 		return out, nil
 	}
+	if migrated {
+		h.MaxRetries = oneForNoRetries(h.MaxRetries)
+	}
 	check := HealthCheckInput{
 		Port: *merged[0].Service.Port, Path: h.Path, Interval: h.Interval, MaxRetries: h.MaxRetries,
 		InitialDelay: h.InitialDelay, MaxWaitTime: h.MaxWaitTime, ExpectedStatusCode: h.ExpectedStatusCode,
@@ -117,7 +203,8 @@ func ServingOf(layers ...DefinitionLayer) (Serving, error) {
 // definedModel holds the values of one model of a definition that a replica serves with. A nil
 // value is not given.
 type definedModel struct {
-	Service struct {
+	ModelPath *string
+	Service   struct {
 		Port        *int32
 		HealthCheck definedHealthCheck
 	}
@@ -138,6 +225,7 @@ type definedHealthCheck struct {
 // under returns the values of over on m.
 func (m definedModel) under(over definedModel) definedModel {
 	m.badCheck = m.badCheck || over.badCheck
+	m.ModelPath = pick(m.ModelPath, over.ModelPath)
 	s, o := &m.Service, over.Service
 	s.Port = pick(s.Port, o.Port)
 	h, oh := &s.HealthCheck, o.HealthCheck
@@ -145,6 +233,15 @@ func (m definedModel) under(over definedModel) definedModel {
 	h.MaxRetries, h.InitialDelay = pick(h.MaxRetries, oh.MaxRetries), pick(h.InitialDelay, oh.InitialDelay)
 	h.MaxWaitTime, h.ExpectedStatusCode = pick(h.MaxWaitTime, oh.MaxWaitTime), pick(h.ExpectedStatusCode, oh.ExpectedStatusCode)
 	return m
+}
+
+// oneForNoRetries reads max_retries 0, which main took as one failure, as 1.
+func oneForNoRetries(n *int32) *int32 {
+	if n != nil && *n == 0 {
+		one := int32(1)
+		return &one
+	}
+	return n
 }
 
 func pick[T any](base, over *T) *T {
@@ -180,6 +277,11 @@ func parseDefinition(l DefinitionLayer) ([]definedModel, error) {
 		if raw := service["port"]; hasDefinition(raw) {
 			if err := json.Unmarshal(raw, &out[i].Service.Port); err != nil {
 				return nil, fmt.Errorf("read the port: %w", err)
+			}
+		}
+		if raw := snakeCase(m)["model_path"]; hasDefinition(raw) {
+			if err := json.Unmarshal(raw, &out[i].ModelPath); err != nil {
+				return nil, fmt.Errorf("read the model path: %w", err)
 			}
 		}
 		check, ok := parseHealthCheck(service["health_check"], l.Resolved)

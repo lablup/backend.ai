@@ -41,6 +41,8 @@ func typedRoots() typedColumns {
 		"execution_environments.id":        {Import: entityImport, Type: "ExecutionEnvironmentID"},
 		"idle_checkers.id":                 {Import: entityImport, Type: "IdleCheckerID"},
 		"images.id":                        {Import: entityImport, Type: "ImageID"},
+		"ingress_groups.id":                {Import: entityImport + "/ingressgroup", Type: "IngressGroupID"},
+		"ingresses.id":                     {Import: entityImport + "/ingress", Type: "IngressID"},
 		"login_client_types.id":            {Import: entityImport, Type: "LoginClientTypeID"},
 		"model_deployments.id":             {Import: entityImport + "/modeldeployment", Type: "ModelDeploymentID"},
 		"metric_presets.id":                {Import: entityImport, Type: "MetricPresetID"},

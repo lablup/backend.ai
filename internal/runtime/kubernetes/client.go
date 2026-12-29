@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
@@ -35,6 +36,15 @@ func newMetadataClient(o Options) (metadata.Interface, error) {
 		return nil, fmt.Errorf("build the kube metadata client: %w", err)
 	}
 	return m, nil
+}
+
+// newDynamicClient builds the dynamic client of the options that name an address.
+func newDynamicClient(o Options) (dynamic.Interface, error) {
+	d, err := dynamic.NewForConfig(restConfig(o))
+	if err != nil {
+		return nil, fmt.Errorf("build the kube dynamic client: %w", err)
+	}
+	return d, nil
 }
 
 // tokenTransport sets the bearer token of the source on each request.

@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0114`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -37,6 +37,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0108` locks `model_revisions` until it commits: it adds a column and a check.
 - `0108`: stop the manager and the worker. An old one does not read the device count of a stored deployment group component, so it makes, or rewrites in a device model merge, a component with no GPU. Start only the new ones after the run.
 - `0111`: stop the manager and the worker. An old one does not write `model_revisions.model_definition_resolved`. Start only the new ones after the run.
+- `0112`: stop the manager and the worker. An old worker mounts the model folder from the column and from the new mount, so twice. Start only the new ones after the run.
 - `0114`: stop the manager and the worker. An old one decides a model deployment by the `model_deployment` node and makes that node for a new one. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
@@ -65,6 +66,8 @@ The list is not complete. A migration that stops names what it found.
 |---|---|---|
 | `0015` | A session or a kernel that is not `TERMINATED`, `ERROR` or `CANCELLED` (the count and up to 20 ids) | End every session with the previous version |
 | `0018` | A shared memory size of a kernel that is not a number of bytes, a batch timeout below 0 or over 2147483647 | Correct the value and run it again |
+| `0017` | A network of a project that does not exist, two networks of one reference name, a session group of a domain other than the one of its project | |
+| `0021` | A session template with no spec, usable name or kernel image, an invalid session type, environment variable name or quantity, a cluster template with no node or a missing node template | Correct the template |
 | `0024` | A host that does not hold `proxy:volume`, a volume name that is empty or over 64 characters, one volume name on two proxies, a JSON value or a status with no counterpart | |
 | `0027` | A Reservoir revision that main stored with the id of the remote artifact | Delete the revision and scan the registry again |
 | `0028` | A vfolder of a user whose `group` is empty or not the personal project, a mount permission or a status with no counterpart | |
@@ -155,6 +158,10 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 
 | Migration | Change |
 |---|---|
+| `0018` | An environment variable name that is not valid, a mount of no folder or of a used destination and a persistent network that does not exist are left out (`NOTICE`) |
+| `0018` | `kernel_groups.requested_starts_at` and `batch_timeout_sec` are dropped. The session keeps its own |
+| `0021` | The document of a session template is dropped. An image, resource group, slot, folder or agent it names that does not exist, and git credentials, are left out (`NOTICE`) |
+| `0021` | A mount of a folder that is being purged or failed to be purged, or that the owner cannot reach, of a path that leaves its folder, or at a destination another mount took is left out (`NOTICE`) |
 | `0025` | `object_storage` and `vfs_storage` become `artifact_storage` in the graph, the permissions and the presets. The audit log keeps the old names |
 | `0027` | The graph node of an artifact registry moves from the id of its kind row to the id of the artifact registry |
 | `0028` | A `delete-complete` vfolder is deleted with its auto mounts, mount policies, shares and roles (`NOTICE`) |
@@ -170,14 +177,25 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0034` | A user takes the policy of the first keypair by `is_default DESC, is_active DESC, created_at, access_key` |
 | `0035` | The allowed hosts of a keypair policy go to the users that have an active or default keypair with it |
 | `0036` | Handler settings the scheduling profile does not hold, `default_failure_policy` and `default_kernel_execution_spec.starts_at` are not moved (`NOTICE`) |
+| `0036` | `fair_share_spec.decay_unit_days` is not moved (`NOTICE`). A usage bucket is one day, as `main` writes it whatever the value is |
 | `0038` | A preset of a deleted resource group goes with its node, edges, labels, shares and the roles scoped to it |
 | `0039` | The decayed usage of a slot that `resource_slot_types` does not have is dropped from a fair share |
+| `0039` | A fair share of a resource group, domain, project or user that does not exist is deleted (`NOTICE`). The `resource_weights`, `half_life_days`, `lookback_days` and `decay_unit_days` of a row are dropped |
+| `0040` | The domain name of a usage record or bucket is dropped. A deleted domain gets a new id, which a `NOTICE` gives with its name |
 | `0041` | The rows of an old policy that became no policy are dropped. A label of one key on one policy keeps the keypair policy value |
 | `0042` | `projects.dotfiles`, `association_groups_users` and `users.status_info` are dropped. Auto generated files and the permission graph hold the first two; a membership the graph does not have is lost (`NOTICE`) |
 | `0044` | The login sessions of main are deleted |
 | `0045`, `0046` | A fragment with no owner scope, a label with no entity node and a notification rule with no channel are deleted |
 | `0046` | `audit_logs.lookup_kind`, `lookup_key` and `error_logs.is_read` are dropped, and a `triggered_by` that is not a UUID becomes NULL |
 | `0047` to `0051` | A row the spec drops goes with its node, the roles scoped to it, its shares and its labels (`NOTICE`) |
+| `0051` | Every access token is deleted, and a `NOTICE` gives the number of them. Issue them again |
+| `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
+| `0051` | A finished replica without a replica group is deleted (`NOTICE`) |
+| `0051` | An auto scaling rule is moved when it is a `kernel` rule of `cpu_util`, `mem` or `cuda_util` or a `prometheus` rule with a preset. The others are deleted (`NOTICE`) |
+| `0051` | A `preset_values` entry of a revision whose preset does not exist is deleted, and of two entries of one preset the later one stays (`NOTICE`) |
+| `0051` | A `revision_history_limit` of 0 or less becomes 2147483647, a negative replica count 0 and a `cooldown_seconds` of 0 or less 1 (`NOTICE`) |
+| `0051` | The target replica group of a rolling deploy, which is the primary group, is cleared, and so is a null `count` or `percent` of a rolling policy |
+| `0051` | `deployment_auto_scaling_policies` is dropped (`NOTICE`). The rules it was made of are moved on their own |
 | `0053` | A filter label `agent_id` of an idle checker becomes `backendai_agent_id`, with the id of the agent as its value |
 | `0069` | The old `login_failures` rows are deleted. `failed_rejected_by_hook` in `login_history` becomes `failed_rejected_by_policy` |
 | `0079` | Every `admin` user becomes `user`. Only a `ready` one gets the `domain_admin` role of its domain |
@@ -188,3 +206,13 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0114` | The permissions of `deployment` and `model_deployment` in a role or a role preset are merged as a union, so a role or a preset may become wider (`NOTICE`) |
 | `0114` | A `deployment` label whose key the model deployment holds too is dropped (`NOTICE`) |
 | `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
+
+After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
+
+- The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
+- A health check with `max_retries` 0 is read as 1.
+- main started the service of every model of a definition. A replica runs the command of the first model only, with the ports of every model.
+  `BACKEND_MODEL_PATH` stays the path of the last model.
+- A definition a new revision cannot hold gets its ports and health check only, with no start command and no preset value, and the worker logs why.
+  Such a definition has, for example, a `write_tempfile` action, or preset values of the args target and no start command.
+  The deployment needs a new revision after the upgrade.

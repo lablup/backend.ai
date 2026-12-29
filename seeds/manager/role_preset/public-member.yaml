@@ -24,6 +24,8 @@ items:
       entity_share:                     []
       idle_checker:                     []
       image:                            [read]
+      ingress:                          []
+      ingress_group:                    []
       login_client_type:                [read]
       model_card:                       []
       network:                          []

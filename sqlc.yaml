@@ -104,6 +104,11 @@ overrides:
       - {column: deployment_revisions.resource_group_id, go_type: &resource_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
       - {column: deployment_revisions.revision_preset_id, go_type: &deployment_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: DeploymentPresetID, pointer: true}}
       - {column: deployment_revisions.runtime_variant_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantID, pointer: true}}
+      - {column: entity_ingress_group_relations.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingresses.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
+      - {column: ingresses.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
+      - {column: ingresses.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
       - {column: model_deployments.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/modeldeployment, type: ModelDeploymentID, package: modeldeployment}}
       - {column: model_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
       - {column: model_revision_preset_values.runtime_variant_preset_id, go_type: *runtime_variant_preset_id_ptr}

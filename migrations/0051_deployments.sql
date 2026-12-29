@@ -456,6 +456,8 @@ ALTER TABLE public.deployments RENAME COLUMN created_user TO creator_id;
 ALTER TABLE public.deployments RENAME COLUMN session_owner TO owner_id;
 ALTER TABLE public.deployments RENAME COLUMN replicas TO replica_count;
 ALTER TABLE public.deployments RENAME COLUMN desired_replicas TO desired_replica_count;
+-- A creator that does not exist is cleared below.
+ALTER TABLE public.deployments ALTER COLUMN creator_id DROP NOT NULL;
 ALTER TABLE public.deployments RENAME CONSTRAINT fk_deployments_project_groups TO fk_deployments_project_id_projects;
 
 -- One statement for the whole row. A group or revision that does not exist is cleared. The target
@@ -467,7 +469,9 @@ UPDATE public.deployments d SET
     tags = CASE WHEN d.tag IS NOT NULL THEN ARRAY[d.tag] ELSE '{}' END,
     open_to_public = COALESCE(d.open_to_public, false),
     primary_replica_group_id = (SELECT g.id FROM public.replica_groups g WHERE g.id = d.primary_replica_group_id),
-    target_replica_group_id = (SELECT g.id FROM public.replica_groups g WHERE g.id = d.target_replica_group_id),
+    -- main names the primary group as the target of a rolling deploy; here a target is a second group.
+    target_replica_group_id = (SELECT g.id FROM public.replica_groups g
+        WHERE g.id = d.target_replica_group_id AND g.id IS DISTINCT FROM d.primary_replica_group_id),
     target_revision_id = CASE WHEN d.lifecycle_stage = 'deploying' THEN COALESCE(
         (SELECT r.id FROM public.deployment_revisions r WHERE r.id = d.deploying_revision_id),
         (SELECT g.current_revision_id FROM public.replica_groups g WHERE g.id = d.primary_replica_group_id)) END,
@@ -485,7 +489,7 @@ UPDATE public.deployments d SET
     state_changed_at = COALESCE(d.destroyed_at, d.created_at),
     updated_at = COALESCE(d.destroyed_at, d.created_at),
     strategy = COALESCE((SELECT pg_catalog.lower(p.strategy) FROM public.deployment_policies p WHERE p.endpoint = d.id), 'rolling'),
-    strategy_settings = COALESCE((SELECT p.strategy_spec FROM public.deployment_policies p WHERE p.endpoint = d.id), '{}'),
+    strategy_settings = COALESCE((SELECT pg_catalog.jsonb_strip_nulls(p.strategy_spec) FROM public.deployment_policies p WHERE p.endpoint = d.id), '{}'),
     deploying_timeout_seconds = COALESCE((d.options #>> '{handler_options,default,timeout}')::numeric::integer, 7200),
     agent_selection_policy = pg_catalog.lower(COALESCE(d.options ->> 'agent_selection_policy', 'preferred'));
 
@@ -502,7 +506,6 @@ ALTER TABLE public.deployments ALTER COLUMN state SET NOT NULL;
 ALTER TABLE public.deployments ALTER COLUMN state_changed_at SET NOT NULL;
 ALTER TABLE public.deployments ALTER COLUMN updated_at SET NOT NULL;
 ALTER TABLE public.deployments ALTER COLUMN open_to_public SET NOT NULL;
-ALTER TABLE public.deployments ALTER COLUMN creator_id DROP NOT NULL;
 
 ALTER TABLE public.deployments DROP COLUMN domain;
 ALTER TABLE public.deployments DROP COLUMN resource_group;
@@ -516,6 +519,16 @@ ALTER TABLE public.deployments DROP COLUMN deploying_revision_id;
 ALTER TABLE public.deployments DROP COLUMN options;
 
 DROP TABLE public.deployment_policies;
+-- +goose StatementBegin
+DO $$
+DECLARE
+    dropped bigint;
+BEGIN
+    SELECT pg_catalog.count(*) INTO dropped FROM public.deployment_auto_scaling_policies;
+    RAISE NOTICE 'dropped % deployment auto scaling policies; the auto scaling rules are moved on their own', dropped;
+END
+$$;
+-- +goose StatementEnd
 DROP TABLE public.deployment_auto_scaling_policies;
 
 ALTER TABLE public.deployments ADD CONSTRAINT fk_deployments_domain_id_domains FOREIGN KEY (domain_id) REFERENCES public.domains(id) ON DELETE RESTRICT;

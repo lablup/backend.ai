@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -34,6 +35,19 @@ func (s *Store) Portless(ctx context.Context, after deployment.RevisionID, limit
 	if err != nil {
 		return nil, fmt.Errorf("find the revisions with no port: %w", err)
 	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	values, err := s.q.ListPresetValues(ctx, s.pool, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the preset values of the revisions with no port: %w", err)
+	}
+	valuesOf := map[uuid.UUID][]deployment.PresetValue{}
+	for _, v := range values {
+		valuesOf[v.DeploymentRevisionID.UUID] = append(valuesOf[v.DeploymentRevisionID.UUID], deployment.PresetValue{
+			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value})
+	}
 	out := make([]deployment.PortlessRevision, len(rows))
 	for i, r := range rows {
 		out[i] = deployment.PortlessRevision{
@@ -42,6 +56,14 @@ func (s *Store) Portless(ctx context.Context, after deployment.RevisionID, limit
 			Folder: deployment.ModelFolder{
 				VolumeName: r.VolumeName, QuotaScopeID: r.QuotaScopeID, RelativePath: r.RelativePath, DefinitionPath: r.ModelDefinitionPath,
 			},
+			ServedName: r.ServedName, DeploymentName: r.DeploymentName, VariantName: r.VariantName,
+			Environ: r.Environ, Destination: r.ModelMountDestination, Values: valuesOf[r.ID],
+		}
+		if r.BootstrapScript.Valid {
+			out[i].Bootstrap = &r.BootstrapScript.String
+		}
+		if r.MetricsPort.Valid {
+			out[i].Metrics = &deployment.MetricsEndpoint{Port: r.MetricsPort.Int32, Path: r.MetricsPath.String}
 		}
 		if r.ModelVfolderID != nil {
 			out[i].Folder.VFolderID = *r.ModelVfolderID
@@ -93,5 +115,33 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deplo
 			return false, err
 		}
 	}
+	if err := s.setCommand(ctx, tx, id, serving); err != nil {
+		return false, err
+	}
 	return true, s.q.MarkRouteChanged(ctx, tx, owners[0])
+}
+
+// setCommand writes what the revision runs. A refused revision gets no startup command, and a
+// serving with neither a model nor a refusal writes nothing.
+func (s *Store) setCommand(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deployment.Serving) error {
+	if serving.Refused != nil {
+		return s.q.ClearStartupCommand(ctx, tx, id)
+	}
+	model := serving.Model
+	if model == nil {
+		return nil
+	}
+	params := sqlgen.SetCommandParams{ID: id, StartupCommand: text(model.Startup), BootstrapScript: text(model.Bootstrap), Environ: model.Environ}
+	if m := model.Metrics; m != nil {
+		params.MetricsPort = pgtype.Int4{Int32: m.Port, Valid: true}
+		params.MetricsPath = pgtype.Text{String: m.Path, Valid: true}
+	}
+	return s.q.SetCommand(ctx, tx, params)
+}
+
+func text(p *string) pgtype.Text {
+	if p == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *p, Valid: true}
 }

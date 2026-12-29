@@ -60,6 +60,9 @@ type ModelSources struct {
 	Environ json.RawMessage
 	// Destination is where the request mounts the model folder; nil for none.
 	Destination *string
+	// Migrated reports a revision main made: a health check with max_retries 0, which main took
+	// as one failure, is read as 1.
+	Migrated bool
 }
 
 // ModelServing is what the deployment revision of a model revision takes.
@@ -126,7 +129,7 @@ func ServeModel(op errcode.Operation, src ModelSources) (ModelServing, error) {
 	if out.Ports, err = model.ports(op, src.Metrics); err != nil {
 		return zero, err
 	}
-	if out.HealthCheck, err = model.healthCheck(op, port); err != nil {
+	if out.HealthCheck, err = model.healthCheck(op, port, src.Migrated); err != nil {
 		return zero, err
 	}
 	preset, err := presetArguments(src, out.Destination)
@@ -292,13 +295,16 @@ func (m servedModel) ports(op errcode.Operation, metrics *MetricsEndpoint) ([]Po
 }
 
 // healthCheck is the health check of the model when it is enabled.
-func (m servedModel) healthCheck(op errcode.Operation, port int32) (*HealthCheckInput, error) {
+func (m servedModel) healthCheck(op errcode.Operation, port int32, migrated bool) (*HealthCheckInput, error) {
 	h, ok := parseHealthCheck(m.service["health_check"], false)
 	if !ok {
 		return nil, invalid(op, "models[0].service.health_check has a value of the wrong type")
 	}
 	if h.Enable == nil || !*h.Enable {
 		return nil, nil
+	}
+	if migrated {
+		h.MaxRetries = oneForNoRetries(h.MaxRetries)
 	}
 	check := HealthCheckInput{
 		Port: port, Path: h.Path, Interval: h.Interval, MaxRetries: h.MaxRetries,
