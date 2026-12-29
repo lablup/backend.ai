@@ -85,7 +85,7 @@ def _parse_default(raw: str | None) -> int | None:
     type=str,
     help=(
         "Load the full request body from a JSON file when prefixed with '@' "
-        "(e.g., --config @options.json). The other options are ignored."
+        "(e.g., --config @options.json). Overrides --default-timeout / --handler."
     ),
 )
 @click.option(
