@@ -41874,7 +41874,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A deployment a model deployment owns answers a conflict: add a model revision with ` + "`" + `addModelRevision` + "`" + `. A model deployment that is not moved yet answers a conflict too: add the model revision with ` + "`" + `addModelRevision` + "`" + ` after it is moved.
+  Added in 27.01.0. Add a revision to a deployment. The caller needs the update permission of the deployment and the read permission of the image and of each folder, and with ` + "`" + `recipe` + "`" + ` that of the recipe. With ` + "`" + `activate` + "`" + ` the revision becomes the target revision in the same transaction. A deployment whose termination is requested answers a conflict. Revisions past ` + "`" + `revisionHistoryLimit` + "`" + ` are removed, except the target revision and the revisions replica groups or unfinished replicas use. A deployment a model deployment owns answers a conflict: add a model revision with ` + "`" + `addModelRevision` + "`" + `.
   """
   addDeploymentRevision(deploymentId: UUID!, input: AddDeploymentRevisionInput!): DeploymentRevision!
 }
@@ -50901,19 +50901,19 @@ extend type Query {
   """
   modelDeployment(id: UUID!): ModelDeployment
   """
-  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search model deployments (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   adminModelDeployments(filter: AdminModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   scopedModelDeployments(scope: ModelDeploymentScope!, filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Search the model deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Search the model deployments of the caller. With no ` + "`" + `limit` + "`" + ` the page has 10 model deployments. The default order is ` + "`" + `createdAt` + "`" + ` descending.
   """
   myModelDeployments(filter: ScopedModelDeploymentFilter = null, orderBy: [ModelDeploymentOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ModelDeploymentPage!
   """
-  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminModelDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100. A deployment that has not been migrated to a model deployment is not listed.
+  Added in 27.01.0. Aggregate model deployments in total and by group (a superadmin or a monitor, as ` + "`" + `adminModelDeployments` + "`" + `). ` + "`" + `groupBy` + "`" + ` sets the group fields (at most two); with none the answer has the total only. ` + "`" + `orderBy` + "`" + ` lists the order keys of the groups, the group keys ascending is the default. With no ` + "`" + `limit` + "`" + ` there are 10 groups, and ` + "`" + `limit` + "`" + ` is at most 100.
   """
   adminModelDeploymentAggregate(filter: AdminModelDeploymentFilter = null, groupBy: ModelDeploymentGroupBy = null, orderBy: [ModelDeploymentAggregateOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null): ModelDeploymentAggregate!
   """

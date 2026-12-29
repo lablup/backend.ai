@@ -270,7 +270,7 @@ const lockSharedDeployment = `-- name: LockSharedDeployment :many
 SELECT id FROM deployments WHERE id = $1 FOR SHARE
 `
 
-// A migration of the deployment moves its shares under the FOR UPDATE of this row.
+// A purge of the deployment deletes this row, so it waits for the offer and sees its share.
 func (q *Queries) LockSharedDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) ([]entity.DeploymentID, error) {
 	rows, err := db.Query(ctx, lockSharedDeployment, id)
 	if err != nil {

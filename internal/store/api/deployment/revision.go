@@ -339,7 +339,7 @@ func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment
 // the READ of the image and the folders. With Activate the revision becomes the target
 // revision, and the worker is woken after the commit. The revisions past revision_history_limit
 // are removed, the target revision and the revisions in use kept. A deployment a model deployment
-// owns, and a model deployment that is not migrated, are a conflict; neither is migrated here.
+// owns is a conflict.
 func (s *Store) AddRevision(ctx context.Context, in deployment.AddRevisionInput) (deployment.Revision, error) {
 	if err := checkNoModel(errcode.Update, in.Revision); err != nil {
 		return deployment.Revision{}, err
@@ -387,14 +387,6 @@ func (w addRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	}
 	if cur.ManagedBy.Valid {
 		return addedRevision{}, deployment.Conflict(op, "the deployment belongs to a model deployment: add a model revision with the model deployment API")
-	}
-	// The condition of modelmigration for a deployment with no owner.
-	unmigrated, err := s.q.HasModelColumnRevision(ctx, tx, w.in.DeploymentID)
-	if err != nil {
-		return addedRevision{}, db.TranslateError(err, deployment.Type(), op)
-	}
-	if unmigrated {
-		return addedRevision{}, deployment.Conflict(op, "the deployment serves a model: once it is moved to a model deployment, add a model revision with the model deployment API")
 	}
 	added, err := s.writeRevision(ctx, tx, revisionWrite{cur: cur, in: w.in.Revision, started: w.in.Started})
 	if err != nil {

@@ -142,7 +142,8 @@ SELECT p.scheduling_profile_id, g.name, g.name = 'default', g.scheduler,
        COALESCE(g.scheduler_opts -> 'preemption' ->> 'victim_scope', 'user'),
        COALESCE((g.fair_share_spec ->> 'half_life_days')::integer, 7),
        COALESCE((g.fair_share_spec ->> 'lookback_days')::integer, 28),
-       COALESCE((g.fair_share_spec ->> 'default_weight')::numeric, 1)
+       CASE WHEN g.fair_share_spec ->> 'default_weight' IS NULL THEN 1
+            ELSE pg_temp.json_numeric('the default weight in the fair share of resource group ' || g.name, g.fair_share_spec -> 'default_weight') END
 FROM public.resource_groups g
 JOIN pg_temp.group_profile p ON p.resource_group_id = g.id;
 

@@ -43,7 +43,7 @@
 <text class="s" x="514" y="250">ingress_backend_id, ingress_group_id</text>
 <text class="s" x="514" y="268">subdomain, port (can be chosen)</text>
 <text class="s" x="514" y="286">url, state, failure reason</text>
-<text class="s" x="514" y="304">unique (group, name), (group, port)</text>
+<text class="s" x="514" y="304">unique (group, name), (group, port not 443)</text>
 <rect class="acc" x="800" y="190" width="250" height="124" rx="10"/>
 <text class="t" x="814" y="212">ingresses</text>
 <text class="h" x="814" y="232">real entrance of a cluster</text>

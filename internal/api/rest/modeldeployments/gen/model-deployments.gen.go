@@ -1452,10 +1452,10 @@ type ServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(w http.ResponseWriter, r *http.Request)
-	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.
+	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/model-deployments/aggregate)
 	AdminAggregateModelDeployments(w http.ResponseWriter, r *http.Request)
-	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/my/search)
 	MySearchModelDeployments(w http.ResponseWriter, r *http.Request)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
@@ -1467,10 +1467,10 @@ type ServerInterface interface {
 	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/model-deployments/scoped/aggregate)
 	ScopedAggregateModelDeployments(w http.ResponseWriter, r *http.Request)
-	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/scoped/search)
 	ScopedSearchModelDeployments(w http.ResponseWriter, r *http.Request)
-	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/search)
 	AdminSearchModelDeployments(w http.ResponseWriter, r *http.Request)
 	// GetModelDeployment Get a model deployment.
@@ -2796,10 +2796,10 @@ type StrictServerInterface interface {
 	// CreateModelDeployment Create a model deployment and the deployment of the same UUID, with the first model revision and deployment revision, in one transaction. The model definition file of the model folder is read with the Storage Proxy.
 	// (POST /v2/model-deployments)
 	CreateModelDeployment(ctx context.Context, request CreateModelDeploymentRequestObject) (CreateModelDeploymentResponseObject, error)
-	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.
+	// AdminAggregateModelDeployments Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.
 	// (POST /v2/model-deployments/aggregate)
 	AdminAggregateModelDeployments(ctx context.Context, request AdminAggregateModelDeploymentsRequestObject) (AdminAggregateModelDeploymentsResponseObject, error)
-	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// MySearchModelDeployments Search the model deployments of the caller. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/my/search)
 	MySearchModelDeployments(ctx context.Context, request MySearchModelDeploymentsRequestObject) (MySearchModelDeploymentsResponseObject, error)
 	// PartialBulkTerminateModelDeployment Request the termination of several model deployments. Each item is answered for separately.
@@ -2811,10 +2811,10 @@ type StrictServerInterface interface {
 	// ScopedAggregateModelDeployments Aggregate the model deployments of each scope named, as the scoped search. The answers are in the order of the scopes, and a scope the caller may not read has an error and no values.
 	// (POST /v2/model-deployments/scoped/aggregate)
 	ScopedAggregateModelDeployments(ctx context.Context, request ScopedAggregateModelDeploymentsRequestObject) (ScopedAggregateModelDeploymentsResponseObject, error)
-	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// ScopedSearchModelDeployments Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/scoped/search)
 	ScopedSearchModelDeployments(ctx context.Context, request ScopedSearchModelDeploymentsRequestObject) (ScopedSearchModelDeploymentsResponseObject, error)
-	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.
+	// AdminSearchModelDeployments Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments.
 	// (POST /v2/model-deployments/search)
 	AdminSearchModelDeployments(ctx context.Context, request AdminSearchModelDeploymentsRequestObject) (AdminSearchModelDeploymentsResponseObject, error)
 	// GetModelDeployment Get a model deployment.

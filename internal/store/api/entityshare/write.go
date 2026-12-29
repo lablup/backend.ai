@@ -47,8 +47,8 @@ func (s *Store) refuseOwned(ctx context.Context, tx pgx.Tx, target entity.Runtim
 	return nil
 }
 
-// lockDeployment keeps a deployment target from being migrated while an offer of it is written,
-// so the ownership read after it holds until the commit. Other targets take no lock.
+// lockDeployment keeps a purge of a deployment target from running while an offer of it is
+// written, so the purge sees the share and removes it with its node. Other targets take no lock.
 func (s *Store) lockDeployment(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
 	if target.Type != (entity.DeploymentKind{}).Type() {
 		return nil
@@ -120,7 +120,6 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	// Before the lock of a share, the order of a migration.
 	if err := s.lockDeployment(ctx, tx, in.Target); err != nil {
 		return entityshare.EntityShare{}, err
 	}
