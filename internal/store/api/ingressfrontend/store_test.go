@@ -3,6 +3,7 @@ package ingressfrontendstore
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -80,6 +82,12 @@ func (e *env) exec(sql string, args pgx.NamedArgs) {
 	if _, err := e.pool.Exec(e.f.T.Context(), sql, args); err != nil {
 		e.f.T.Fatalf("%s: %v", sql, err)
 	}
+}
+
+// allowGroup gives the user the READ of the group.
+func (e *env) allowGroup(group ingressgroup.IngressGroupID) {
+	e.f.Grant(e.userID, group.Runtime(), ingressgroup.Kind{}.Type(), rbac.PermissionRead)
+	e.f.Share(group.Runtime(), e.userID, rbac.PermissionRead)
 }
 
 // deployment makes the permission graph node of a deployment of the project, which is all the
@@ -200,10 +208,101 @@ func TestSearchOfGroup(t *testing.T) {
 		t.Fatalf("SearchOfGroup as a superadmin = %v, %v; want both deployments", ids(res), err)
 	}
 
-	e.f.Grant(e.userID, e.public.Runtime(), ingressgroup.Kind{}.Type(), rbac.PermissionRead)
-	e.f.Share(e.public.Runtime(), e.userID, rbac.PermissionRead)
+	e.allowGroup(e.public)
 	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Page: query.Page{Limit: new(1)}})
 	if err != nil || res.Total != 1 || res.HasNext || len(res.Items) != 1 || res.Items[0].ID != e.pending {
 		t.Fatalf("SearchOfGroup = %+v, %v; want the frontend of the readable deployment alone", res, err)
+	}
+}
+
+func TestOrdersAreServedByAnIndex(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	searchtest.CheckOrderIndexes(t, e.pool, e.store.spec, e.store.orders)
+}
+
+// sessionFrontend makes the permission graph node of a session of the project and a frontend of one of
+// its apps in the public group.
+func (e *env) sessionFrontend(project entity.ProjectID) ingressfrontendid.FrontendID {
+	target := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+	e.f.Provision(target, project.Runtime())
+	backend := entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
+	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@id, @type, @entity, 'jupyter')`,
+		pgx.NamedArgs{"id": backend.UUID(), "type": string(target.Type), "entity": target.UUID})
+	return e.frontend(frontendRow{backend: backend, group: e.public, subdomain: "d", port: 443, state: "pending"})
+}
+
+var bySubdomain = []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}
+
+func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	session := e.sessionFrontend(e.project)
+	e.allowGroup(e.public)
+	res, err := e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{})
+	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != e.pending {
+		t.Fatalf("SearchOfGroup without the READ of the session = %v, %v; want the deployment alone", ids(res), err)
+	}
+	e.f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Order: bySubdomain})
+	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != session {
+		t.Fatalf("SearchOfGroup = %v, %v; want the deployment and the session", ids(res), err)
+	}
+	if got := res.Items[1]; got.AppName == nil || *got.AppName != "jupyter" || got.TargetPort != nil {
+		t.Fatalf("session frontend = %+v; want the app and no port", got)
+	}
+}
+
+func TestMonitorReadsEveryFrontend(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	monitor := sessionstoretest.Actor(e.userID, rbac.Monitor)
+	res, err := e.store.SearchOfGroup(monitor, e.public, ingressfrontend.SearchInput{Order: bySubdomain})
+	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.other {
+		t.Fatalf("SearchOfGroup as a monitor = %v, %v; want both deployments", ids(res), err)
+	}
+	res, err = e.store.SearchOfTarget(monitor, e.theirs, ingressfrontend.SearchInput{})
+	if err != nil || res.Total != 1 {
+		t.Fatalf("SearchOfTarget as a monitor = %v, %v; want one", ids(res), err)
+	}
+	if _, err := e.store.GetFrontend(monitor, e.other); err != nil {
+		t.Fatalf("GetFrontend as a monitor = %v", err)
+	}
+}
+
+// Or and Not of a filter stay within the group or the target searched.
+func TestNestedFiltersKeepTheParent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.allowGroup(e.public)
+	subdomain := func(name string) ingressfrontend.Filter {
+		return ingressfrontend.Filter{Subdomain: &query.StringFilter{Equals: &name}}
+	}
+	or := ingressfrontend.Filter{Or: []ingressfrontend.Filter{subdomain("a"), subdomain("b"), subdomain("c")}}
+	not := ingressfrontend.Filter{Not: []ingressfrontend.Filter{subdomain("a")}}
+	for name, c := range map[string]struct {
+		ctx    context.Context
+		target bool
+		filter ingressfrontend.Filter
+		want   []ingressfrontendid.FrontendID
+	}{
+		"or of the group":            {ctx: e.admin, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.other}},
+		"not of the group":           {ctx: e.admin, filter: not, want: []ingressfrontendid.FrontendID{e.other}},
+		"or of the readable targets": {ctx: e.user, filter: or, want: []ingressfrontendid.FrontendID{e.pending}},
+		"not of readable targets":    {ctx: e.user, filter: not, want: []ingressfrontendid.FrontendID{}},
+		"or of the target":           {ctx: e.user, target: true, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.failed}},
+		"not of the target":          {ctx: e.user, target: true, filter: not, want: []ingressfrontendid.FrontendID{e.failed}},
+	} {
+		in := ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain}
+		var res query.Result[ingressfrontend.FrontendInfo]
+		var err error
+		if c.target {
+			res, err = e.store.SearchOfTarget(c.ctx, e.mine, in)
+		} else {
+			res, err = e.store.SearchOfGroup(c.ctx, e.public, in)
+		}
+		if err != nil || res.Total != len(c.want) || !slices.Equal(ids(res), c.want) {
+			t.Errorf("%s = %v, total %d, %v; want %v", name, ids(res), res.Total, err, c.want)
+		}
 	}
 }
