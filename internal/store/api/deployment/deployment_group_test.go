@@ -429,9 +429,9 @@ func TestDeploymentGroupPermissions(t *testing.T) {
 	e.provisionIn(t, plain.Create.Revision.ImageID.Runtime(), project)
 	e.provisionIn(t, model.Create.Revision.ModelMount.VFolderID.Runtime(), project)
 
-	groupType, imageType, folderType, modelType := deploymentgroup.Kind{}.Type(), entity.ImageKind{}.Type(), entity.VFolderKind{}.Type(), modeldeployment.Kind{}.Type()
+	groupType, imageType, folderType := deploymentgroup.Kind{}.Type(), entity.ImageKind{}.Type(), entity.VFolderKind{}.Type()
 	all := map[entity.Type]rbac.Permission{
-		groupType: rbac.PermissionCreate, deployment.Type(): rbac.PermissionCreate, modelType: rbac.PermissionCreate,
+		groupType: rbac.PermissionCreate, deployment.Type(): rbac.PermissionCreate,
 		imageType: rbac.PermissionRead, folderType: rbac.PermissionRead,
 	}
 	without := func(typ entity.Type) context.Context {

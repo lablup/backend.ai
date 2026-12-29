@@ -9,7 +9,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -96,7 +95,6 @@ func TestStartOnADeploymentOfAModelDeploymentIsAConflict(t *testing.T) {
 	made, _ := e.deployed(t, group, recipe.KindDeployment)
 	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionUpdate},
 	}})
 	_, err := e.store.Start(e.member, recipe.StartInput{
 		SuggestInput: recipe.SuggestInput{RecipeID: made.ID, DeploymentID: &id}, Kind: recipe.KindDeployment,

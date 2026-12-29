@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/modeldeployment"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -42,8 +41,7 @@ func newModelEnv(t *testing.T) modelEnv {
 	e := newEnv(t)
 	e.launcher(t)
 	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionCreate},
-		{On: modeldeployment.Kind{}.Type(), Perm: rbac.PermissionUpdate},
+		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
 	}})
 	group := e.group(t, "h", e.h100, nil)

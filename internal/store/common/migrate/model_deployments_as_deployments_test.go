@@ -28,7 +28,7 @@ func asDeploymentsIDs(q string) string {
 	pairs := []string{}
 	for i, name := range []string{
 		"project", "domain", "d1", "d2", "mdRead", "depRead", "twoRoles", "bothFields", "splitFields",
-		"shared", "revoked", "leftover", "domainRole", "preset", "audit",
+		"shared", "revoked", "leftover", "domainRole", "preset", "audit", "d3",
 	} {
 		pairs = append(pairs, "{"+name+"}", asDeploymentsID(i+1))
 	}
@@ -63,13 +63,30 @@ INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permissio
 SELECT d.id, s.id, CASE d.entity_type WHEN 'model_deployment' THEN 1 ELSE 31 END FROM public.virtual_entities s, public.virtual_entities d
 WHERE s.entity_type = 'domain' AND d.entity_id IN ('{d1}', '{d2}');
 
+-- d3 is a model deployment whose project edges are on the deployment node only.
+INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('deployment', '{d3}'), ('model_deployment', '{d3}');
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT v.id, v.id, false FROM public.virtual_entities v WHERE v.entity_id = '{d3}';
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id)
+SELECT v.id, v.id FROM public.virtual_entities v WHERE v.entity_id = '{d3}';
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT s.id, d.id, false FROM public.virtual_entities s, public.virtual_entities d
+WHERE s.entity_type = 'project' AND d.entity_type = 'deployment' AND d.entity_id = '{d3}';
+INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id)
+SELECT d.id, s.id FROM public.virtual_entities s, public.virtual_entities d
+WHERE s.entity_type = 'project' AND d.entity_type = 'deployment' AND d.entity_id = '{d3}';
+-- The recipient of the capped share holds an uncapped edge on the deployment node of d1.
+INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
+SELECT s.id, d.id, false FROM public.virtual_entities s, public.virtual_entities d
+WHERE s.entity_id = '{shared}' AND d.entity_type = 'deployment' AND d.entity_id = '{d1}';
+
 -- A share of the model deployment, one that was revoked, and a capped edge left on the deployment.
 INSERT INTO public.entity_shares (id, recipient_entity_type, recipient_entity_id, target_entity_type, target_entity_id, permission_cap, status, created_at, updated_at) VALUES
 	('{shared}', 'user', '{shared}', 'model_deployment', '{d1}', 1, 'accepted', now(), now()),
 	('{revoked}', 'user', '{revoked}', 'model_deployment', '{d1}', 1, 'revoked', now(), now());
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT s.id, d.id, true FROM public.virtual_entities s, public.virtual_entities d
-WHERE s.entity_id = '{shared}' AND d.entity_type = 'model_deployment';
+WHERE s.entity_id = '{shared}' AND d.entity_type = 'model_deployment' AND d.entity_id = '{d1}';
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
 SELECT s.id, d.id, true FROM public.virtual_entities s, public.virtual_entities d
 WHERE s.entity_id = '{leftover}' AND d.entity_type = 'deployment' AND d.entity_id = '{d1}';
@@ -128,12 +145,15 @@ func openAsDeployments(t *testing.T) (*pgxpool.Pool, *sql.DB) {
 	return pool, db
 }
 
-// decided is what the gate grants each user on the node of typ with the id of deployment d.
-func decided(t *testing.T, pool *pgxpool.Pool, typ, d string, users []string) map[string]rbac.Permission {
+// node is a node of the permission graph, by its type and the placeholder of its id.
+type node struct{ typ, id string }
+
+// decided is what the gate grants each user on the node.
+func decided(t *testing.T, pool *pgxpool.Pool, on node, users []string) map[string]rbac.Permission {
 	t.Helper()
 	out := map[string]rbac.Permission{}
 	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		id := entity.RuntimeID{Type: entity.Type(typ), UUID: uuid.MustParse(asDeploymentsIDs(d))}
+		id := entity.RuntimeID{Type: entity.Type(on.typ), UUID: uuid.MustParse(asDeploymentsIDs(on.id))}
 		for _, u := range users {
 			p := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.MustParse(asDeploymentsIDs("{" + u + "}"))), Role: rbac.User}
 			got, err := rbacstore.NewReader().Owned(t.Context(), tx, p, []entity.RuntimeID{id})
@@ -185,29 +205,34 @@ func TestModelDeploymentsAsDeploymentsKeepsWhatEachUserMayDo(t *testing.T) {
 	// What the gate decided before on a model deployment, and after on its deployment. Only the
 	// users whose role holds one of the two types gain, on the other type.
 	cases := []struct {
-		name, typ, d string
-		want         map[string]rbac.Permission
+		name string
+		on   node
+		want map[string]rbac.Permission
 	}{
-		{"model deployment before", "model_deployment", "{d1}", map[string]rbac.Permission{"mdRead": read, "twoRoles": update, "bothFields": update, "shared": read, "domainRole": read}},
-		{"deployment before", "deployment", "{d2}", map[string]rbac.Permission{"depRead": read, "twoRoles": read, "leftover": 0}},
+		{"model deployment before", node{"model_deployment", "{d1}"}, map[string]rbac.Permission{"mdRead": read, "twoRoles": update, "bothFields": update, "shared": read, "domainRole": read}},
+		{"deployment before", node{"deployment", "{d2}"}, map[string]rbac.Permission{"depRead": read, "twoRoles": read, "leftover": 0}},
 	}
 	for _, c := range cases {
-		wantDecided(t, c.name, decided(t, pool, c.typ, c.d, users), users, c.want)
+		wantDecided(t, c.name, decided(t, pool, c.on, users), c.want)
 	}
 
 	notices := runBlock(t, pool, asDeploymentsStep)
 	for _, want := range []string{
-		"moved 1 model deployment nodes", "10 roles and 1 role presets become wider", "dropped 1 share edges", "dropped 1 deployment labels",
+		"moved 2 model deployment nodes", "10 roles and 1 role presets become wider", "removed 3 and changed 2 edges",
+		asDeploymentsIDs("left with no owning scope: 1 rows (at most 20 listed): {d3}"), "dropped 1 deployment labels",
 	} {
 		if !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, want) }) {
 			t.Errorf("notices %q lack %q", notices, want)
 		}
 	}
 
-	wantDecided(t, "model deployment after", decided(t, pool, "deployment", "{d1}", users), users,
+	wantDecided(t, "model deployment after", decided(t, pool, node{"deployment", "{d1}"}, users),
 		map[string]rbac.Permission{"mdRead": read, "depRead": read, "twoRoles": read | update, "bothFields": update, "shared": read, "domainRole": read})
+	// The edges of d3 gave nothing on the model deployment, so they give nothing after.
+	wantDecided(t, "edges of the deployment node only", decided(t, pool, node{"deployment", "{d3}"}, users), nil)
+
 	// The merge of a role widens it on the deployments that nothing owns too.
-	wantDecided(t, "deployment after", decided(t, pool, "deployment", "{d2}", users), users,
+	wantDecided(t, "deployment after", decided(t, pool, node{"deployment", "{d2}"}, users),
 		map[string]rbac.Permission{"mdRead": read, "depRead": read, "twoRoles": read | update, "bothFields": update, "domainRole": read | update})
 
 	q := func(want, query string) { wantText(t, db, want, asDeploymentsIDs(query)) }
@@ -231,7 +256,7 @@ func TestModelDeploymentsAsDeploymentsKeepsWhatEachUserMayDo(t *testing.T) {
 	// The owner revokes the share by taking the edge of the recipient off the deployment.
 	mustExec(t, db, asDeploymentsIDs(`DELETE FROM public.entity_memberships m USING public.virtual_entities s
 		WHERE m.virtual_entity_id = s.id AND s.entity_id = '{shared}' AND m.capped`))
-	wantDecided(t, "after the revoke", decided(t, pool, "deployment", "{d1}", []string{"shared"}), []string{"shared"}, nil)
+	wantDecided(t, "after the revoke", decided(t, pool, node{"deployment", "{d1}"}, []string{"shared"}), nil)
 
 	// Applying it again moves nothing.
 	if notices := runBlock(t, pool, asDeploymentsStep); !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, "moved 0 model deployment nodes") }) {
@@ -240,11 +265,11 @@ func TestModelDeploymentsAsDeploymentsKeepsWhatEachUserMayDo(t *testing.T) {
 }
 
 // wantDecided compares got with want, where a user that want leaves out holds nothing.
-func wantDecided(t *testing.T, name string, got map[string]rbac.Permission, users []string, want map[string]rbac.Permission) {
+func wantDecided(t *testing.T, name string, got, want map[string]rbac.Permission) {
 	t.Helper()
-	for _, u := range users {
-		if got[u] != want[u] {
-			t.Errorf("%s: %s holds %d, want %d", name, u, got[u], want[u])
+	for u, p := range got {
+		if p != want[u] {
+			t.Errorf("%s: %s holds %d, want %d", name, u, p, want[u])
 		}
 	}
 }
@@ -275,7 +300,7 @@ func TestModelDeploymentsAsDeploymentsStops(t *testing.T) {
 				parts[i] = asDeploymentsIDs(p)
 			}
 			wantError(t, upThrough(t, db, asDeploymentsStep), parts...)
-			wantText(t, db, "1", `SELECT count(*) FROM public.virtual_entities WHERE entity_type = 'model_deployment'`)
+			wantText(t, db, "2", `SELECT count(*) FROM public.virtual_entities WHERE entity_type = 'model_deployment'`)
 		})
 	}
 }

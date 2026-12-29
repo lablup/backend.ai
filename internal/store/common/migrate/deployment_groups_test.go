@@ -90,8 +90,8 @@ func TestDeploymentGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 		if !ok {
 			t.Fatalf("the seed preset %s does not name deployment_group", preset.Name)
 		}
-		if !slices.Equal(operations, preset.Permissions["model_deployment"]) {
-			t.Errorf("%s: deployment_group = %v, want the operations of model_deployment", preset.Name, operations)
+		if !slices.Equal(operations, preset.Permissions["deployment"]) {
+			t.Errorf("%s: deployment_group = %v, want the operations of deployment", preset.Name, operations)
 		}
 		if bits := permissionBits(t, operations); bits != 0 {
 			want = append(want, preset.Name+":"+itoa(bits))

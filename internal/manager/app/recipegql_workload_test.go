@@ -177,7 +177,7 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	// Revisions of one deployment of each kind, with no other row of the deployment.
 	e.deploymentID, e.modelID = entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())), entity.NewID[modeldeployment.Kind](uuid.Must(uuid.NewV7()))
 	f.Provision(e.deploymentID.Runtime(), project.Runtime())
-	f.Provision(e.modelID.Runtime(), project.Runtime())
+	f.Provision(entity.NewID[entity.DeploymentKind](e.modelID.UUID()).Runtime(), project.Runtime())
 	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
 			return err
