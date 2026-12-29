@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -31,9 +32,9 @@ func Tail() string {
 }
 
 // Exec runs a statement of a fixture.
-func Exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+func Exec(t *testing.T, pool *pgxpool.Pool, sql string, named pgx.NamedArgs) {
 	t.Helper()
-	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+	if _, err := pool.Exec(t.Context(), sql, named); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
 }

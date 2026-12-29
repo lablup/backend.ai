@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -222,13 +223,13 @@ func TestAScanPastItsDeadlineFails(t *testing.T) {
 	}
 	driveStoreScan(t, ctx, m)
 	// The deadline counts from the move to running, so an older created_at alone does not fail the scan.
-	scanstoretest.Exec(t, pool, `UPDATE container_registry_namespace_scans SET created_at = now() - interval '2 hours' WHERE id = $1`, scan)
+	scanstoretest.Exec(t, pool, `UPDATE container_registry_namespace_scans SET created_at = now() - interval '2 hours' WHERE id = @scan`, pgx.NamedArgs{"scan": scan})
 	driveStoreScan(t, ctx, m)
 	if s, _ := storeScanState(t, pool, scan); s != "running" {
 		t.Fatalf("state = %s, want running while the move to running is recent", s)
 	}
 	scanstoretest.Exec(t, pool, `UPDATE transition_history SET created_at = now() - interval '1 hour'
-		WHERE target_id = $1 AND from_state = 'pending' AND to_state = 'running'`, scan)
+		WHERE target_id = @scan AND from_state = 'pending' AND to_state = 'running'`, pgx.NamedArgs{"scan": scan})
 	driveStoreScan(t, ctx, m)
 	if s, _ := storeScanState(t, pool, scan); s != "failed" {
 		t.Fatalf("state = %s, want failed past the deadline", s)
