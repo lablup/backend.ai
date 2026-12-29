@@ -59,6 +59,10 @@ from ai.backend.manager.repositories.ops.v2.permission.provider import Permissio
 from ai.backend.manager.repositories.ops.v2.provider import V2DBOpsProvider
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.relation.provider import RelationOpsProvider
+from ai.backend.manager.repositories.ops.v2.resource_policy.provider import (
+    ResourcePolicyOpsProvider,
+)
+from ai.backend.manager.repositories.ops.v2.share.provider import ShareOpsProvider
 from ai.backend.manager.repositories.prometheus_query_preset.repository import (
     PrometheusQueryPresetRepository,
 )
@@ -187,7 +191,13 @@ async def adapter(
                 engine, provider, registry_db_source=ContainerRegistryDBSource(provider)
             ),
             scheduler_repository=scheduler_repository,
-            user_repository=unwired(UserRepository, "only writes resolve the owner"),
+            user_repository=UserRepository(
+                engine,
+                provider,
+                ShareOpsProvider(engine),
+                ResourcePolicyOpsProvider(engine),
+                KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+            ),
             agent_registry=agent_registry,
             event_fetcher=unwired(EventFetcher, "only long-running work waits on events"),
             background_task_manager=unwired(BackgroundTaskManager, "only background work"),

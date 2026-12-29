@@ -89,7 +89,9 @@ async def session_service(
             scheduler_repository=scheduler_repository,
             scheduling_controller=scheduling_controller,
             appproxy_client_pool=MagicMock(),
-            user_repository=MagicMock(),
+            user_repository=MagicMock(
+                get_user_by_uuid=AsyncMock(return_value=MagicMock(sudo_session_enabled=False))
+            ),
         )
     )
 

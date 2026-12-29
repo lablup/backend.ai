@@ -1573,6 +1573,8 @@ class SessionService:
                 )
             user_id = owner.id
             access_key = owner_access_key
+        else:
+            owner = await self._user_repository.get_user_by_uuid(action.user_id)
 
         owned_session_group_searcher = action.to_owned_session_group_searcher(UserID(user_id))
         held_session_group_searcher = action.to_held_session_group_searcher(UserID(user_id))
@@ -1705,7 +1707,7 @@ class SessionService:
                     ),
                 ),
                 internal_data_extras=InternalDataExtras(
-                    sudo_session_enabled=False,
+                    sudo_session_enabled=owner.sudo_session_enabled,
                 ),
             ),
             scope=SessionScopeDraft(

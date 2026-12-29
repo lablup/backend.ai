@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -31,7 +31,9 @@ _OWNER_ACCESS_KEY = AccessKey("AKOWNER")
 _PROJECT_ID = ProjectID(uuid.uuid4())
 
 
-def _user(user_id: UserID, role: UserRole, domain_name: str) -> UserData:
+def _user(
+    user_id: UserID, role: UserRole, domain_name: str, *, sudo_session_enabled: bool = False
+) -> UserData:
     return UserData(
         id=user_id,
         uuid=user_id,
@@ -52,7 +54,7 @@ def _user(user_id: UserID, role: UserRole, domain_name: str) -> UserData:
         allowed_client_ip=None,
         totp_activated=False,
         totp_activated_at=None,
-        sudo_session_enabled=False,
+        sudo_session_enabled=sudo_session_enabled,
         container_uid=None,
         container_main_gid=None,
         container_gids=None,
@@ -231,3 +233,50 @@ class TestEnqueueSessionDelegation:
 
         draft = scheduling_controller.enqueue_session_from_draft.call_args.args[0]
         assert draft.resource_spec.identity.user_uuid == _REQUESTER_ID
+
+
+@dataclass(frozen=True)
+class _SudoSessionCase:
+    owner_id: UserID | None
+    sudo_session_enabled: bool
+
+
+class TestEnqueueSessionSudo:
+    @pytest.fixture
+    def user_repository(self) -> MagicMock:
+        """Only the requester may create sudo sessions."""
+        users = {
+            _REQUESTER_ID: _user(
+                _REQUESTER_ID, UserRole.SUPERADMIN, "default", sudo_session_enabled=True
+            ),
+            _OWNER_ID: _user(_OWNER_ID, UserRole.USER, "default", sudo_session_enabled=False),
+        }
+        repository = MagicMock()
+        repository.get_user_by_uuid = AsyncMock(side_effect=users.__getitem__)
+        repository.default_access_key = AsyncMock(return_value=_OWNER_ACCESS_KEY)
+        return repository
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _SudoSessionCase(owner_id=None, sudo_session_enabled=True),
+            _SudoSessionCase(owner_id=_OWNER_ID, sudo_session_enabled=False),
+        ],
+        ids=["own-session", "delegated-session"],
+    )
+    async def test_follows_the_sudo_setting_of_the_session_owner(
+        self,
+        session_service: SessionService,
+        scheduling_controller: MagicMock,
+        action: EnqueueSessionAction,
+        case: _SudoSessionCase,
+    ) -> None:
+        await session_service.enqueue_session(
+            replace(action, user_role=UserRole.SUPERADMIN, owner_id=case.owner_id)
+        )
+
+        draft = scheduling_controller.enqueue_session_from_draft.call_args.args[0]
+        assert (
+            draft.resource_spec.internal_data_extras.sudo_session_enabled
+            == case.sudo_session_enabled
+        )
