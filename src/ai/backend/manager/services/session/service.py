@@ -22,6 +22,7 @@ from ai.backend.common.asyncio import IgnoreTaskExceptionHandler
 from ai.backend.common.bgtask.bgtask import BackgroundTaskManager
 from ai.backend.common.contexts.user import triggered_user
 from ai.backend.common.data.entity.image import ImageID
+from ai.backend.common.data.entity.network import NetworkID
 from ai.backend.common.data.entity.resource_group import ResourceGroupName
 from ai.backend.common.data.entity.resource_slot import ResourceSlotName
 from ai.backend.common.data.entity.session import SessionID
@@ -1589,6 +1590,10 @@ class SessionService:
         # Keep the image resolve so callers passing a stale UUID get a
         # sharp error here instead of deep inside the preparer chain.
         await self._session_repository.resolve_image_by_id(action.image_id)
+        if action.scheduling.attach_network is not None:
+            await self._scheduler_repository.get_attached_network(
+                NetworkID(action.scheduling.attach_network)
+            )
 
         resource_entries = tuple(
             ResourceSlotEntry(
