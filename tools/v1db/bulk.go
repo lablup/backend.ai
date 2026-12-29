@@ -236,12 +236,17 @@ SELECT ` + bulkID(bulkHistoryKind, "n") + `, ` + ofSession + `, 'terminate-sessi
     'terminate-sessions success', jsonb_build_array(jsonb_build_object('step', 'terminate_kernel', 'result', 'SUCCESS',
         'error_code', null, 'message', null, 'started_at', t.at, 'ended_at', t.at)), 1, t.at, t.at` + series + `
 CROSS JOIN LATERAL (SELECT now() - make_interval(mins => n % 129600) AS at) AS t`},
-		{table: "audit_logs", args: []any{s.auditLogs, max(s.sessions, 1), max(s.users, 1)}, query: `INSERT INTO public.audit_logs
+		// A log of a size with no session or user names none, as the records of v1 about no entity
+		// (models/audit_log/creators.py, DanglingAuditLogCreator).
+		{table: "audit_logs", args: []any{s.auditLogs, s.sessions, s.users}, query: `INSERT INTO public.audit_logs
 (id, entity_type, operation, entity_id, created_at, action_id, request_id, triggered_by, description, duration, status,
     action_name, action_kind, client_ip)
-SELECT ` + bulkID(bulkAuditKind, "n") + `, 'session', 'create', ` + ofSession + `, now() - make_interval(mins => n % 259200),
-    public.uuid_generate_v7(), 'req-' || n, ` + bulkID(bulkUserKind, "((n - 1) % $3::int + 1)") + `::text, 'made-up action',
-    interval '10 milliseconds', 'success', 'session.create', 'single_entity', '192.0.2.2'` + series},
+SELECT ` + bulkID(bulkAuditKind, "n") + `, 'session', 'create',
+    CASE WHEN $2::int > 0 THEN ` + bulkID(bulkSessionKind, "((n - 1) % greatest($2::int, 1) + 1)") + ` END,
+    now() - make_interval(mins => n % 259200), public.uuid_generate_v7(), 'req-' || n,
+    CASE WHEN $3::int > 0 THEN ` + bulkID(bulkUserKind, "((n - 1) % greatest($3::int, 1) + 1)") + `::text END, 'made-up action',
+    interval '10 milliseconds', 'success', 'session.create',
+    CASE WHEN $2::int > 0 THEN 'single_entity' ELSE 'global' END, '192.0.2.2'` + series},
 	}
 }
 

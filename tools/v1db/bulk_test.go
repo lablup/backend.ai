@@ -44,6 +44,10 @@ func TestBulkMigrate(t *testing.T) {
 	}
 	// The mounts of the bulk kernels name folders that 0018 finds.
 	checkQuery(t, pool, "true", "SELECT (count(*) > 0)::text FROM public.kernel_group_vfolder_mounts WHERE mount_destination = '/home/work/bulk'")
+	// Every bulk audit log names a session and a user that were added.
+	checkQuery(t, pool, "50", `SELECT count(*)::text FROM public.audit_logs a
+JOIN public.sessions s ON s.id = a.entity_id JOIN public.users u ON u.id = a.triggered_by
+WHERE a.id::text LIKE '33520000-%'`)
 	kept, err := os.ReadFile(report)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +99,8 @@ func TestBulkAuditLogsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkQuery(t, pool, "3", "SELECT count(*)::text FROM public.audit_logs WHERE id::text LIKE '33520000-%'")
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.audit_logs
+WHERE id::text LIKE '33520000-%' AND (entity_id IS NOT NULL OR triggered_by IS NOT NULL)`)
 }
 
 func TestAnErrorOfNoMigrationFileIsNotAFailedMigration(t *testing.T) {
