@@ -15,8 +15,10 @@
 ## 테스트 실행
 
 ```bash
-pants test tests/manager::                                   # whole directory
-pants test tests/manager/repositories/test_fair_share.py     # specific file
+# whole directory
+pants test tests/unit/manager::
+# specific file
+pants test tests/unit/manager/repositories/fair_share/test_fair_share_repository.py
 ```
 
 변경 영향 범위는 CI 에 맡기고, local 에서는 직접 관련된 test 만 대상으로 한다. 넓은 범위의 `--changed-dependents=transitive` 실행은 피한다.

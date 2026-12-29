@@ -28,8 +28,10 @@ Korean: [KNOWLEDGE.ko.md](KNOWLEDGE.ko.md)
 ## Running tests
 
 ```bash
-pants test tests/manager::                                   # whole directory
-pants test tests/manager/repositories/test_fair_share.py     # specific file
+# whole directory
+pants test tests/unit/manager::
+# specific file
+pants test tests/unit/manager/repositories/fair_share/test_fair_share_repository.py
 ```
 
 Leave the scope of change impact to CI, and locally target the directly related tests

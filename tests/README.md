@@ -1,6 +1,6 @@
 # Backend.AI Test Suite
 
-This directory holds the test suite for Backend.AI, in three categories by testing scope and isolation level.
+This directory holds the test suite for Backend.AI, divided by testing scope and isolation level.
 
 ## Directory Structure
 
@@ -8,6 +8,7 @@ This directory holds the test suite for Backend.AI, in three categories by testi
 tests/
 ├── unit/           # Unit tests - isolated, fast tests with mocked dependencies
 ├── component/      # Component tests - external behavior tests for Backend.AI components
+├── scenario/       # Scenario tests - one adapter call against a real database and Valkey
 └── integration/    # Integration tests - multi Backend.AI component workflow tests
 ```
 
@@ -36,6 +37,13 @@ Tests one complete Backend.AI component, such as the manager, the agent or the s
 - **When to use**: Testing component APIs, routes, complete workflows within one component
 
 **Examples**: HTTP API routes, GraphQL queries, external behavior of a component
+
+### [Scenario Tests](scenario/README.md) (`tests/scenario/`)
+
+Runs one manager adapter against a real database and a real Valkey, and checks what a single request returns.
+
+- **Scope**: One adapter call
+- **When to use**: Testing the behavior of a manager component that has a directory in `tests/scenario/bai_scenario/manager/`
 
 ### [Integration Tests](integration/README.md) (`tests/integration/`)
 
@@ -71,6 +79,7 @@ pants test ::
 # Run specific category
 pants test tests/unit/::
 pants test tests/component/::
+pants test tests/scenario/::
 pants test tests/integration/::
 
 # Run specific component
@@ -143,13 +152,14 @@ file that uses `test_database_url` gets a new database.
 For detailed guidelines on each test category, see:
 - [Unit Tests Guide](unit/README.md)
 - [Component Tests Guide](component/README.md)
+- [Scenario Tests Guide](scenario/README.md)
 - [Integration Tests Guide](integration/README.md)
 
 ## Build System
 
 This project uses **Pants** for test execution and dependency management.
 
-Each test directory requires a `BUILD` file:
+Each test directory requires a `BUILD` file. Pants infers the dependencies from the imports:
 
 ```python
 # Test utilities (conftest.py, helpers)
@@ -160,7 +170,6 @@ python_test_utils(
 # Test files
 python_tests(
     name="tests",
-    dependencies=["src/ai/backend/{component}:src"],
 )
 ```
 
@@ -168,7 +177,7 @@ python_tests(
 
 When adding new tests:
 
-1. Choose the appropriate category (unit, component or integration)
+1. Choose the appropriate category (unit, component, scenario or integration)
 2. Follow existing patterns in that category
 3. Ensure BUILD files are properly configured
 4. Run tests locally before committing

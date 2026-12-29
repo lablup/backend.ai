@@ -33,19 +33,19 @@ A unit test can cover various parts of a Backend.AI component:
 
 **Service Layer Tests** - Business logic in service classes:
 - `tests/unit/manager/services/auth/test_authorize.py` - Authorization logic
-- `tests/unit/manager/services/session/actions/test_create.py` - Session creation business rules
+- `tests/unit/manager/services/session/test_enqueue_session_image.py` - Session creation business rules
 
 **Repository Tests** - Data access layers, often with real PostgreSQL:
 - `tests/unit/manager/repositories/agent/test_repository.py` - Agent data queries
-- `tests/unit/manager/repositories/user/test_user_repository.py` - User CRUD operations
+- `tests/unit/manager/repositories/user/test_bulk_delete_users.py` - User deletion
 
 **Internal API Components** - API implementation details:
 - `tests/unit/manager/api/gql/test_adapter.py` - GraphQL adapters
-- `tests/unit/manager/api/artifact/test_dataloader.py` - DataLoaders
+- `tests/unit/manager/api/gql/data_loader/` - DataLoaders
 
 **Model Utilities** - Model helpers and serialization:
-- `tests/unit/manager/models/gql_models/test_container_registry_nodes.py` - GraphQL node structure
-- `tests/unit/manager/models/test_utils.py` - Model helper functions
+- `tests/unit/manager/models/test_pydantic_column.py` - Column types
+- `tests/unit/manager/models/test_dbutils.py` - Database helper functions
 
 **Configuration and Dependencies** - Setup and bootstrap logic:
 - `tests/unit/manager/config/test_unified.py` - Configuration loading
@@ -57,7 +57,7 @@ A unit test can cover various parts of a Backend.AI component:
 
 **Utilities and Helpers** - Reusable functions:
 - `tests/unit/common/test_types.py` - Type utilities
-- `tests/unit/manager/test_utils.py` - Manager utilities
+- `tests/unit/common/test_utils.py` - Common utilities
 
 **Background Tasks** - Background task logic:
 - `tests/unit/manager/bgtask/tasks/test_commit_session.py` - Session commit task
@@ -75,12 +75,11 @@ tests/unit/
 │   ├── actions/       # Action processor tests
 │   ├── api/           # API implementation tests
 │   │   ├── gql/       # GraphQL adapter tests
-│   │   ├── artifact/  # Artifact dataloader tests
+│   │   ├── artifact/  # Artifact DTO tests
 │   │   └── ...
 │   ├── bgtask/        # Background task tests
 │   ├── config/        # Configuration tests
 │   ├── dependencies/  # Dependency injection tests
-│   ├── integration/   # Service integration tests
 │   ├── models/        # Model utility tests
 │   ├── repositories/  # Repository tests
 │   ├── services/      # Service layer tests
