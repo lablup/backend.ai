@@ -46,16 +46,17 @@ SELECT d.id, d.created_at FROM deployments d WHERE d.id = @id::uuid;
 
 -- name: InsertModelRevisions :exec
 -- One model revision for each revision, with its number and its creation time. A revision of main
--- keeps the complete definition in model_definition; a model revision has the one column.
+-- keeps the complete definition in model_definition; a model revision has the one column and
+-- marks such a definition resolved.
 INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, image_id, cluster_mode, cluster_size,
     resource_opts, environ, model_vfolder_id, model_mount_destination, model_mount_subpath, model_mount_permission,
-    runtime_variant_id, model_definition_path, model_definition_override, revision_preset_id, device_model_id,
-    recipe_revision_id, recipe_configuration_id, recipe_changed_fields, cuda_devices, created_at)
+    runtime_variant_id, model_definition_path, model_definition_override, model_definition_resolved, revision_preset_id,
+    device_model_id, recipe_revision_id, recipe_configuration_id, recipe_changed_fields, cuda_devices, created_at)
 SELECT v.deployment_id, v.revision_number, v.id, v.image_id, v.cluster_mode, v.cluster_size,
     v.resource_opts, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath, v.model_mount_permission,
     v.runtime_variant_id, v.model_definition_path, COALESCE(v.model_definition_override, v.model_definition),
-    v.revision_preset_id, v.device_model_id,
-    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices, v.created_at
+    v.model_definition_override IS NULL AND COALESCE(jsonb_typeof(v.model_definition) <> 'null', false),
+    v.revision_preset_id, v.device_model_id, v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices, v.created_at
 FROM deployment_revisions v
 WHERE v.deployment_id = @id::uuid;
 

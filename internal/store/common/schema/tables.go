@@ -1088,6 +1088,7 @@ const (
 	ModelRevisionsImageID                                              Col[entity.ImageID]                      = "model_revisions.image_id"
 	ModelRevisionsModelDefinitionOverride                              Col[[]byte]                              = "model_revisions.model_definition_override"
 	ModelRevisionsModelDefinitionPath                                  Col[string]                              = "model_revisions.model_definition_path"
+	ModelRevisionsModelDefinitionResolved                              Col[bool]                                = "model_revisions.model_definition_resolved"
 	ModelRevisionsModelDeploymentID                                    Col[modeldeployment.ModelDeploymentID]   = "model_revisions.model_deployment_id"
 	ModelRevisionsModelMountDestination                                Col[string]                              = "model_revisions.model_mount_destination"
 	ModelRevisionsModelMountPermission                                 Col[string]                              = "model_revisions.model_mount_permission"
