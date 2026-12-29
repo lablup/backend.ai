@@ -317,7 +317,10 @@ def unquote(_cli_ctx: CLIContext, value: str) -> None:
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to put the value.",
+    help=(
+        "The configuration scope to look up the storage proxy in. "
+        "The value is always put in the global scope."
+    ),
 )
 @click.pass_obj
 def set_storage_sftp_resource_group(
@@ -352,7 +355,10 @@ def set_storage_sftp_resource_group(
     "--scope",
     type=EnumChoice(ConfigScopes),
     default=ConfigScopes.GLOBAL,
-    help="The configuration scope to remove the value from.",
+    help=(
+        "The configuration scope to look up the storage proxy in. "
+        "The value is always removed from the global scope."
+    ),
 )
 @click.pass_obj
 def remove_storage_sftp_resource_group(
