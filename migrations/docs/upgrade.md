@@ -186,4 +186,5 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0111` | The entity shares of a model deployment move to `model_deployment` |
 | `0112` | The `model_deployment` node, edges, shares, labels, fields and audit records move to `deployment` of the same id |
 | `0112` | The permissions of `deployment` and `model_deployment` in a role or a role preset are merged as a union, so a role or a preset may become wider (`NOTICE`) |
-| `0112` | A `deployment` label whose key the model deployment holds too, and a share edge on the `deployment` node of a model deployment, are dropped (`NOTICE`) |
+| `0112` | A `deployment` label whose key the model deployment holds too is dropped (`NOTICE`) |
+| `0112` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |

@@ -1,6 +1,6 @@
 -- BEP-1104: a model deployment is decided by the permission on `deployment`. Everything kept under
 -- the type `model_deployment` moves to the `deployment` node of the same id: the edges of the graph
--- in both directions, the entity shares with their caps, the labels, the fields and the audit
+-- in both directions (they replace the ones into the deployment node), the entity shares with their caps, the labels, the fields and the audit
 -- records. The bits of `model_deployment` in roles and role presets are merged into those of
 -- `deployment`, and the `model_deployment` node is deleted.
 --
@@ -14,7 +14,8 @@ DO $$
 DECLARE
     total bigint;
     listed text;
-    dropped_edges bigint;
+    removed_edges bigint;
+    changed_edges bigint;
     dropped_labels bigint;
     wider_roles bigint;
     wider_presets bigint;
@@ -52,19 +53,40 @@ BEGIN
         RAISE EXCEPTION 'deployments shared with one recipient both as deployment and as model_deployment: % pairs (at most 20 listed): %', total, listed;
     END IF;
 
-    -- A share edge on the deployment node of a model deployment gave nothing, as the model
-    -- deployment node decided it, so it is not kept.
-    DELETE FROM public.entity_memberships e USING pg_temp.model_nodes t
-    WHERE e.member_entity_id = t.to_node AND e.capped;
-    GET DIAGNOSTICS dropped_edges = ROW_COUNT;
+    -- The edges of the model deployment node are the ones that decided, so they take the place of
+    -- those of the deployment node: an edge only the deployment node holds gave nothing and goes,
+    -- and one both hold with another cap keeps the values of the model deployment node.
+    CREATE TEMPORARY TABLE dep_edges ON COMMIT DROP AS
+    SELECT e.virtual_entity_id, t.id, x.id IS NULL AS removed,
+        x.id IS NOT NULL AND (x.capped <> e.capped OR (e.capped AND (
+            ARRAY(SELECT (c.permission, c.all_fields)::text FROM public.entity_membership_caps c WHERE c.membership_id = e.id ORDER BY 1)
+            <> ARRAY(SELECT (c.permission, c.all_fields)::text FROM public.entity_membership_caps c WHERE c.membership_id = x.id ORDER BY 1)))) AS changed,
+        NOT e.capped AS owning
+    FROM pg_temp.model_nodes t
+    JOIN public.entity_memberships e ON e.member_entity_id = t.to_node AND e.virtual_entity_id <> t.to_node
+    LEFT JOIN public.entity_memberships x ON x.member_entity_id = t.from_node AND x.virtual_entity_id = e.virtual_entity_id;
 
-    -- The edges move with their caps. An edge the deployment node holds already is its own edge,
-    -- and the one left on the model deployment node goes with the node.
+    CREATE TEMPORARY TABLE dep_bindings ON COMMIT DROP AS
+    SELECT b.scope_entity_id, t.id, x.virtual_entity_id IS NULL AS removed,
+        x.virtual_entity_id IS NOT NULL AND x.permission_cap IS DISTINCT FROM b.permission_cap AS changed
+    FROM pg_temp.model_nodes t
+    JOIN public.scope_bindings b ON b.virtual_entity_id = t.to_node AND b.scope_entity_id <> t.to_node
+    LEFT JOIN public.scope_bindings x ON x.virtual_entity_id = t.from_node AND x.scope_entity_id = b.scope_entity_id;
+
+    SELECT (SELECT pg_catalog.count(*) FILTER (WHERE d.removed) FROM pg_temp.dep_edges d)
+            + (SELECT pg_catalog.count(*) FILTER (WHERE d.removed) FROM pg_temp.dep_bindings d),
+        (SELECT pg_catalog.count(*) FILTER (WHERE d.changed) FROM pg_temp.dep_edges d)
+            + (SELECT pg_catalog.count(*) FILTER (WHERE d.changed) FROM pg_temp.dep_bindings d)
+    INTO removed_edges, changed_edges;
+
+    DELETE FROM public.entity_memberships e USING pg_temp.model_nodes t
+    WHERE e.member_entity_id = t.to_node AND e.virtual_entity_id <> t.to_node;
+    DELETE FROM public.scope_bindings b USING pg_temp.model_nodes t
+    WHERE b.virtual_entity_id = t.to_node AND b.scope_entity_id <> t.to_node;
+
     UPDATE public.entity_memberships e SET member_entity_id = t.to_node
     FROM pg_temp.model_nodes t
-    WHERE e.member_entity_id = t.from_node AND e.virtual_entity_id <> t.from_node
-        AND NOT EXISTS (SELECT 1 FROM public.entity_memberships x
-            WHERE x.virtual_entity_id = e.virtual_entity_id AND x.member_entity_id = t.to_node);
+    WHERE e.member_entity_id = t.from_node AND e.virtual_entity_id <> t.from_node;
 
     UPDATE public.entity_memberships e SET virtual_entity_id = t.to_node
     FROM pg_temp.model_nodes t
@@ -72,18 +94,30 @@ BEGIN
         AND NOT EXISTS (SELECT 1 FROM public.entity_memberships x
             WHERE x.virtual_entity_id = t.to_node AND x.member_entity_id = e.member_entity_id);
 
-    -- The cap of a govern edge of the model deployment node is the one that decided.
     INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap, created_at)
     SELECT t.to_node, b.scope_entity_id, b.permission_cap, b.created_at
     FROM pg_temp.model_nodes t
-    JOIN public.scope_bindings b ON b.virtual_entity_id = t.from_node AND b.scope_entity_id <> t.from_node
-    ON CONFLICT (virtual_entity_id, scope_entity_id) DO UPDATE SET permission_cap = EXCLUDED.permission_cap;
+    JOIN public.scope_bindings b ON b.virtual_entity_id = t.from_node AND b.scope_entity_id <> t.from_node;
 
     INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap, created_at)
     SELECT b.virtual_entity_id, t.to_node, b.permission_cap, b.created_at
     FROM pg_temp.model_nodes t
     JOIN public.scope_bindings b ON b.scope_entity_id = t.from_node AND b.virtual_entity_id <> t.from_node
     ON CONFLICT (virtual_entity_id, scope_entity_id) DO NOTHING;
+
+    -- The deployments that lose every owning scope.
+    SELECT pg_catalog.count(*), pg_catalog.string_agg(x.id::text, ', ' ORDER BY x.id) FILTER (WHERE x.n <= 20)
+    INTO total, listed
+    FROM (
+        SELECT t.id, pg_catalog.row_number() OVER (ORDER BY t.id) AS n
+        FROM pg_temp.model_nodes t
+        WHERE EXISTS (SELECT 1 FROM pg_temp.dep_edges d WHERE d.id = t.id AND d.owning)
+            AND NOT EXISTS (SELECT 1 FROM public.entity_memberships e
+                WHERE e.member_entity_id = t.to_node AND e.virtual_entity_id <> t.to_node AND NOT e.capped)
+    ) AS x;
+    IF total > 0 THEN
+        RAISE NOTICE 'model deployments left with no owning scope: % rows (at most 20 listed): %', total, listed;
+    END IF;
 
     -- A share keeps its id.
     UPDATE public.entity_shares SET target_entity_type = 'deployment' WHERE target_entity_type = 'model_deployment';
@@ -174,7 +208,7 @@ BEGIN
     SELECT pg_catalog.count(*) INTO total FROM pg_temp.model_nodes;
     RAISE NOTICE 'moved % model deployment nodes to their deployment nodes', total;
     RAISE NOTICE '% roles and % role presets become wider by the merge of the deployment and model_deployment permissions', wider_roles, wider_presets;
-    RAISE NOTICE 'dropped % share edges of a deployment node that gave nothing', dropped_edges;
+    RAISE NOTICE 'removed % and changed % edges of deployment nodes by those of their model deployment nodes', removed_edges, changed_edges;
     RAISE NOTICE 'dropped % deployment labels whose key the model deployment holds too', dropped_labels;
 END
 $$;
