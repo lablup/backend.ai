@@ -47,6 +47,10 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	plain := revision(1, "")
 	overridden := revision(2, `{"models": [{"service": {"port": 9000}}]}`)
 	filled := revision(3, "")
+	// The model revision keeps the complete definition of moved, which the revision has not.
+	moved := revision(4, "")
+	exec(`INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, model_definition_override, model_definition_resolved)
+		VALUES ($1, 4, $2, $3, true)`, dep, moved, `{"models": [{"service": {"port": 9100, "health_check": {"enable": true, "path": "/ready"}}}]}`)
 	volume := scan(`INSERT INTO storage_volumes (name, storage_group_id) VALUES ('vol-fill', gen_random_uuid()) RETURNING id`)
 	folder := scan(`INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, usage_mode, default_mount_permission, cloneable, state, relative_path)
 		VALUES ('m', gen_random_uuid(), $1, 'project:x', 'model', 'ro', false, 'ready', 'a/b') RETURNING id`, volume)
@@ -96,8 +100,8 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 		after = page[0].ID
 		listed = append(listed, after.UUID())
 	}
-	if !slices.Equal(listed, []uuid.UUID{plain, overridden}) {
-		t.Fatalf("portless = %v, want %s and %s", listed, plain, overridden)
+	if !slices.Equal(listed, []uuid.UUID{plain, overridden, moved}) {
+		t.Fatalf("portless = %v, want %s, %s and %s", listed, plain, overridden, moved)
 	}
 	all, err := store.Portless(ctx, deployment.RevisionID{}, 100)
 	if err != nil {
@@ -120,8 +124,8 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	if changed() {
 		t.Fatal("the route changed before a fill")
 	}
-	if n := pass(); n != 2 {
-		t.Fatalf("first pass wrote %d, want 2", n)
+	if n := pass(); n != 3 {
+		t.Fatalf("first pass wrote %d, want 3", n)
 	}
 	if !changed() {
 		t.Error("a fill does not mark the route")
@@ -129,7 +133,7 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	if n := pass(); n != 0 {
 		t.Errorf("second pass wrote %d, want 0", n)
 	}
-	for id, port := range map[uuid.UUID]int{plain: 8000, overridden: 9000, filled: 7000} {
+	for id, port := range map[uuid.UUID]int{plain: 8000, overridden: 9000, filled: 7000, moved: 9100} {
 		var got, checks int
 		if err := conn.QueryRow(ctx, `SELECT p.port, count(r.health_check_port) FROM deployment_revisions r
 			JOIN deployment_revision_ports p ON p.deployment_revision_id = r.id WHERE r.id = $1 GROUP BY p.port`, id).Scan(&got, &checks); err != nil {
