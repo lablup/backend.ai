@@ -6,7 +6,7 @@ This package is the **entry-point scanner / CLI** (`entrypoint.py`, `cli.py`). P
 
 - Discovered via Python entry points, group `backendai_{domain}_v{N}` (for example `backendai_hook_v20`, `backendai_accelerator_v21`, `backendai_webapp_v20`).
 - `scan_entrypoints(group)` chains three sources: Pants BUILD files, plugin checkouts, installed package metadata.
-- Inspect with `./bai plugin scan <group>`.
+- Inspect with `./backend.ai plugin scan <group>`.
 
 ## Write / register a plugin
 

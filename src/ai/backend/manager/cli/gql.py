@@ -23,6 +23,7 @@ def cli() -> None:
 @cli.command()
 @click.pass_obj
 def show(_cli_ctx: CLIContext) -> None:
+    """Show the legacy GraphQL schema (deprecated: use `mgr api dump-gql-schema`)."""
     warnings.warn(
         "The 'gql' subcommand is deprecated. Use the 'api' subcommand.",
         DeprecationWarning,
