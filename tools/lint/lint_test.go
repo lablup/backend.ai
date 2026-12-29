@@ -141,6 +141,13 @@ func UseStore(entitystore.Store) {}
 `, 4, 6)
 }
 
+// codemapSrc puts every package of the fixture in one box, so layerimport reports nothing.
+const codemapSrc = `title: {en: a, ko: a}
+layer: shared
+boxes:
+  - {id: all, label: {en: a, ko: a}, packages: ["**"]}
+`
+
 // fixtureFiles returns the files of the fixture module. A `// want <linter>` comment marks a line
 // with an issue of the linter (`// want-below <linter>` on the line above); a file without one has none.
 func fixtureFiles() map[string]string {
@@ -148,6 +155,7 @@ func fixtureFiles() map[string]string {
 	rejectedKind := markLines(kindSrc, 5)
 	testSrc := strings.Replace(errorsSrc, "func F(", "func G(", 1)
 	return map[string]string{
+		"docs/architecture/code/all.yaml":    codemapSrc,
 		"internal/domain/errcode/errcode.go": "package errcode\n\nfunc KindOf(err error) int { return 0 }\n",
 
 		// errors.Is, errors.As, errors.AsType and errcode.KindOf
