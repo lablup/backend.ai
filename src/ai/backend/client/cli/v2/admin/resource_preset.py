@@ -185,7 +185,7 @@ def create(body: str) -> None:
 def update(body: str) -> None:
     """Update a resource preset (superadmin only).
 
-    BODY is a JSON string with fields to update. The preset is identified by path param.
+    BODY is a JSON string with fields to update. Its "id" field selects the preset and is required.
 
     \b
     Example:

@@ -27,7 +27,10 @@ def revision() -> None:
     "--config",
     required=True,
     type=str,
-    help="Revision config as JSON string or @file path. Must include cluster_config, resource_config, image, model_runtime_config, model_mount_config.",
+    help=(
+        "Revision config as JSON string or @file path. model_mount_config is required. "
+        "image and model_runtime_config are required unless --preset-id supplies them."
+    ),
 )
 @click.option("--preset-id", default=None, type=str, help="Revision preset UUID to apply.")
 @click.option(
@@ -99,10 +102,10 @@ def current(deployment_id: str) -> None:
 @revision.command()
 @click.argument("deployment_id", type=str)
 @click.option(
-    "--revision-number", type=int, default=None, help="Filter by revision number (exact match)"
+    "--revision-number", type=int, default=None, help="Filter by revision number (exact match)."
 )
-@click.option("--limit", type=int, default=20, help="Maximum number of results")
-@click.option("--offset", type=int, default=0, help="Offset for pagination")
+@click.option("--limit", type=int, default=20, help="Maximum number of results to return.")
+@click.option("--offset", type=int, default=0, help="Number of results to skip.")
 def search(deployment_id: str, revision_number: int | None, limit: int, offset: int) -> None:
     """Search revisions for a deployment."""
 
