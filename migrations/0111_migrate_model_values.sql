@@ -1,8 +1,8 @@
 -- BEP-1104: every model deployment that is not migrated (a deployment with no owner and no
 -- model_deployments row that has a revision with a runtime variant, a model folder or a model
--- definition) becomes a model deployment. It writes what internal/store/common/modelmigration
--- writes: the model deployment and its model revisions, `managed_by`, its place in the permission
--- graph and its entity shares. The old columns of deployment_revisions stay.
+-- definition) becomes a model deployment. It writes the model
+-- deployment and its model revisions, `managed_by`, its place in the permission graph and its
+-- entity shares. The old columns of deployment_revisions stay.
 --
 -- model_definition_resolved marks a model definition that is stored in its complete form, as main
 -- stored it, so the default of the runtime variant is not put under it and the file of the model

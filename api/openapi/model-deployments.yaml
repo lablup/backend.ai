@@ -427,7 +427,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is neither a superadmin nor a monitor.
-      summary: 'Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.'
+      summary: 'Search model deployments (a superadmin or a monitor). With no limit the page has 10 model deployments.'
       tags:
       - model-deployments
   /v2/model-deployments/scoped/search:
@@ -458,7 +458,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller lacks the permission in a scope named.
-      summary: 'Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.'
+      summary: 'Search the model deployments of the scopes named. The caller needs the read permission of model deployments in every scope named. With no limit the page has 10 model deployments.'
       tags:
       - model-deployments
   /v2/model-deployments/my/search:
@@ -483,7 +483,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule, or the order is empty or repeats a key.
-      summary: 'Search the model deployments of the caller. With no limit the page has 10 model deployments. A deployment that has not been migrated to a model deployment is not listed.'
+      summary: 'Search the model deployments of the caller. With no limit the page has 10 model deployments.'
       tags:
       - model-deployments
   /v2/model-deployments/aggregate:
@@ -514,7 +514,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The caller is neither a superadmin nor a monitor.
-      summary: 'Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups. A deployment that has not been migrated to a model deployment is not listed.'
+      summary: 'Aggregate model deployments in total and by group (a superadmin or a monitor, as the search). At most two group fields; with none the answer has the total only. With no limit there are 10 groups.'
       tags:
       - model-deployments
   /v2/model-deployments/scoped/aggregate:

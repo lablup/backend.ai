@@ -316,5 +316,7 @@ func TestAGeneralDeploymentTakesNoModel(t *testing.T) {
 	}
 	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: general.ID, Revision: e.revisionInput(t, image, folder)})
 	wantKind(t, err, errcode.InvalidInput)
-	e.wantMigrated(t, general.ID, false)
+	if n := e.count(t, `SELECT count(*) FROM model_deployments WHERE id = $1`, general.ID.UUID()); n != 0 {
+		t.Fatalf("model deployments = %d, want 0", n)
+	}
 }

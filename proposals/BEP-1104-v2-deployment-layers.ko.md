@@ -36,7 +36,7 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 |---|---|
 | revision, 배포 전략과 설정, `deployingTimeoutSeconds`, `revisionHistoryLimit`, 이름 | model deployment API. deployment API 는 409(revision 활성화는 예외, 권한과 이관의 쓰기 규칙) |
 | replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로. group 이 발급한 토큰의 purge 는 409(deployment group 의 배포 토큰 규칙) |
-| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음. model deployment 는 포트를 고르지 않는 것이 기본이라 새 model revision 의 포트를 따름. 활성 revision 에 없는 포트를 route 가 고르면 400. `ports` 가 빈 revision 의 deployment 에는 route 를 만들지 않으며, 포트를 고르거나 공개를 요청하면 400. route 가 있는 deployment 에서 `ports` 가 빈 revision 의 활성화는 409. 이관 작업이 포트를 아직 채우지 않은 기존 revision 은 예외이며 route 의 기존 포트를 유지 |
+| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음. model deployment 는 포트를 고르지 않는 것이 기본이라 새 model revision 의 포트를 따름. 활성 revision 에 없는 포트를 route 가 고르면 400. `ports` 가 빈 revision 의 deployment 에는 route 를 만들지 않으며, 포트를 고르거나 공개를 요청하면 400. route 가 있는 deployment 에서 `ports` 가 빈 revision 의 활성화는 409. worker 가 포트를 아직 채우지 않은 기존 revision 은 예외이며 route 의 기존 포트를 유지 |
 
 기각한 대안: 모델 칸 삭제 후에도 deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
 
@@ -106,10 +106,10 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 
 | 이관 대상 | 규칙 |
 |---|---|
-| 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 의 값을 model deployment 단계에서 model revision 으로 옮김. table 의 옛 칼럼은 이관의 원본으로만 남고 새로 쓰지 않으며 모델 칸 삭제 단계에서 삭제 |
-| 조회 | deployment API 의 revision 조회와 필터에는 모델 칸이 없음. 모델 값은 model deployment API 로 조회. 아직 이관되지 않은 deployment 의 모델 값은 이관 후에 조회 |
-| 쓰기 | deployment API 의 생성과 revision 추가는 모델 칸을 받지 않으며, model deployment 가 소유한 deployment 와 아직 이관되지 않은 기존 모델 deployment 의 revision 추가는 409. owned deployment 의 revision 활성화는 deployment API 로도 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `model_deployment` 의 SOFT_DELETE, HARD_DELETE). 아직 이관되지 않은 기존 모델 deployment 에 활성화, 종료, purge 요청이 오면 같은 transaction 에서 먼저 model deployment 로 이관한 후 처리. 이 이관은 DB 의 옛 칼럼만 읽고, 파일을 읽어 채우는 포트와 health check 는 worker 의 이관 작업이 담당. 모델 칸(runtime variant, 모델 vfolder, model definition)이 있는 revision 이 하나라도 있는 deployment 는 아직 이관되지 않은 기존 모델 deployment 로 봄. 나머지 수정은 위의 owned deployment 수정 표를 따름 |
-| 포트, health check | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 이관 작업이 storage proxy 로 읽어 채움. 채우기 전에는 기존 route 와 replica 를 유지하고, 그 revision 의 활성화(rollback)를 허용 |
+| 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 의 값을 업그레이드의 SQL migration `0111_migrate_model_values.sql` 이 model revision 으로 옮김. table 의 옛 칼럼은 이관의 원본으로만 남고 새로 쓰지 않으며 모델 칸 삭제 단계에서 삭제 |
+| 조회 | deployment API 의 revision 조회와 필터에는 모델 칸이 없음. 모델 값은 model deployment API 로 조회. |
+| 쓰기 | deployment API 의 생성과 revision 추가는 모델 칸을 받지 않으며, model deployment 가 소유한 deployment 의 revision 추가는 409. owned deployment 의 revision 활성화는 deployment API 로도 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `model_deployment` 의 SOFT_DELETE, HARD_DELETE). 기존 모델 deployment(모델 칸이 있는 revision 을 가진 deployment)는 `0111` 이 모두 model deployment 로 이관하므로 deployment API 는 이관하지 않음. 나머지 수정은 위의 owned deployment 수정 표를 따름 |
+| 포트, health check | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 포트 채우기 작업이 storage proxy 로 읽어 채움. 채우기 전에는 기존 route 와 replica 를 유지하고, 그 revision 의 활성화(rollback)를 허용 |
 | 권한 | `deployment` 의 권한 row 와 역할 프리셋을 같은 id 의 `model_deployment` 로 복사. entity share 는 회수할 record 가 하나가 되도록 대상을 `model_deployment` 로 옮김 |
 | API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
 
