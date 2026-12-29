@@ -9,7 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	usertokensrest "github.com/lablup/backend.ai/internal/api/rest/usertokens"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	usertokenstore "github.com/lablup/backend.ai/internal/store/api/usertoken"
 )
 
@@ -21,7 +20,7 @@ type userTokenSlot struct {
 }
 
 func (s *userTokenSlot) build(d storeDeps) error {
-	store, err := usertokenstore.New(usertokenstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	store, err := usertokenstore.New(usertokenstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
 	if err != nil {
 		return err
 	}

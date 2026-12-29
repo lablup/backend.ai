@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	domainfairsharesrest "github.com/lablup/backend.ai/internal/api/rest/domainfairshares"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	fairsharestore "github.com/lablup/backend.ai/internal/store/api/fairshare"
 )
 
@@ -23,7 +22,7 @@ func (s *domainFairShareSlot) build(d storeDeps) error {
 	store, err := fairsharestore.New(fairsharestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Positions: d.positions,
 	})
 	if err != nil {

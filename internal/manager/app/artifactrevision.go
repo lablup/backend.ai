@@ -9,7 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	artifactrevisionstore "github.com/lablup/backend.ai/internal/store/api/artifactrevision"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
@@ -30,7 +29,7 @@ func (s *artifactRevisionSlot) build(d storeDeps) error {
 	st, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
 		Pools:      d.pools,
 		Gate:       d.gate,
-		Audit:      audit.New(),
+		Audit:      d.audit,
 		History:    history.New(),
 		Positions:  d.positions,
 		Wakeup:     d.wake,

@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	schedulingprofilestore "github.com/lablup/backend.ai/internal/store/api/schedulingprofile"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -31,7 +30,7 @@ func (s *schedulingProfileSlot) build(d storeDeps) error {
 	store, err := schedulingprofilestore.New(schedulingprofilestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

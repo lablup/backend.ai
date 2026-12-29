@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	resourceallocationsrest "github.com/lablup/backend.ai/internal/api/rest/resourceallocations"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	resourceallocationstore "github.com/lablup/backend.ai/internal/store/api/resourceallocation"
 )
 
@@ -21,7 +20,7 @@ type resourceAllocationSlot struct {
 
 func (s *resourceAllocationSlot) build(d storeDeps) error {
 	store, err := resourceallocationstore.New(resourceallocationstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions,
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
 	})
 	if err != nil {
 		return err

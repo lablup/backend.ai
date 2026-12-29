@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	kernelgroupsrest "github.com/lablup/backend.ai/internal/api/rest/kernelgroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	kernelgroupstore "github.com/lablup/backend.ai/internal/store/api/kernelgroup"
 )
 
@@ -21,7 +20,7 @@ type kernelGroupSlot struct {
 
 func (s *kernelGroupSlot) build(d storeDeps) error {
 	store, err := kernelgroupstore.New(kernelgroupstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions,
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
 	})
 	if err != nil {
 		return err

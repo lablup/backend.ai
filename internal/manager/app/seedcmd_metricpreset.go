@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricpresetstore "github.com/lablup/backend.ai/internal/store/api/metricpreset"
 	metricpresetcategorystore "github.com/lablup/backend.ai/internal/store/api/metricpresetcategory"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -173,14 +172,18 @@ func applyMetricPresetSeeds(ctx context.Context, pools *db.Pools, seeds metricPr
 		return fmt.Errorf("load the global singletons: %w", err)
 	}
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return err
+	}
 	categories, err := metricpresetcategorystore.New(metricpresetcategorystore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Pools: pools, Gate: gate, Audit: recorder, Graph: graph.New(), Positions: writepos.New(),
 	})
 	if err != nil {
 		return err
 	}
 	presets, err := metricpresetstore.New(metricpresetstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), Positions: writepos.New(),
+		Pools: pools, Gate: gate, Audit: recorder, Graph: graph.New(), Positions: writepos.New(),
 		Queries: metricpresetservice.Parser{},
 	})
 	if err != nil {

@@ -24,7 +24,7 @@ import (
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/secret"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -67,7 +67,7 @@ func storeWith(t *testing.T, pool *pgxpool.Pool, secrets *secret.Pool) *datasour
 	s, err := datasourcestore.New(datasourcestore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 		Graph:     graph.New(),
 		Positions: writepos.New(),
 		Secrets:   secrets,

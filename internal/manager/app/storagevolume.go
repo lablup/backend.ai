@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	storagevolumesrest "github.com/lablup/backend.ai/internal/api/rest/storagevolumes"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	storagevolumestore "github.com/lablup/backend.ai/internal/store/api/storagevolume"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -24,7 +23,7 @@ func (s *storageVolumeSlot) build(d storeDeps) error {
 	st, err := storagevolumestore.New(storagevolumestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		History:   history.New(),
 		Graph:     graph.New(),
 		Positions: d.positions,

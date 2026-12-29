@@ -61,7 +61,9 @@ type storeDeps struct {
 	pools     *db.Pools
 	gate      *rbacstore.Gate
 	positions *writepos.Recorder
-	wake      *wakeup.Notifier
+	// audit records the operations of every store.
+	audit audit.Recorder
+	wake  *wakeup.Notifier
 	// registries are the entity extension registries of the entity kinds.
 	registries        []entityext.Switchable
 	entityExtNotifier *wakeup.Notifier
@@ -102,7 +104,7 @@ func newStores(d storeDeps) (stores, error) {
 	domain, err := domainstore.New(domainstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,
@@ -118,7 +120,7 @@ func newStores(d storeDeps) (stores, error) {
 	extStore, err := entityextstore.New(entityextstore.Deps{
 		Pools:      d.pools,
 		Gate:       d.gate,
-		Audit:      audit.New(),
+		Audit:      d.audit,
 		Positions:  d.positions,
 		Registries: d.registries,
 		Notifier:   d.entityExtNotifier,

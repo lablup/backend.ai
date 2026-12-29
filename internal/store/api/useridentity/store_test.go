@@ -26,7 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/domain/useridentity"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/user/userstoretest"
@@ -84,7 +84,7 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	deps := useridentitystore.Deps{
-		Pools: pools, Audit: audit.New(), Positions: writepos.New(), Graph: graph.New(), Users: users, RefreshToken: col,
+		Pools: pools, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(), Graph: graph.New(), Users: users, RefreshToken: col,
 	}
 	store, err := useridentitystore.New(deps)
 	if err != nil {

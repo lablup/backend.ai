@@ -11,20 +11,32 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/lablup/backend.ai/internal/domain/clientipmasking"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/audit/internal/sqlgen"
 )
 
+// Masker makes of the client address of an entry the address its records store.
+type Masker interface {
+	// Mask reads the masking policy in tx, the transaction of the record, so a record follows
+	// the policy of its commit. Nil when the record stores no address.
+	Mask(ctx context.Context, tx pgx.Tx, addr netip.Addr) (*string, error)
+}
+
 // Store writes the records into audit_logs and audit_log_scopes. Build it once with New
 // and share it.
 type Store struct {
-	q *sqlgen.Queries
+	q      *sqlgen.Queries
+	masker Masker
 }
 
-// New returns a Store.
-func New() *Store { return &Store{q: sqlgen.New()} }
+// New returns a Store. It fails without a Masker, so no record stores an address as it is.
+func New(masker Masker) (*Store, error) {
+	if masker == nil {
+		return nil, errors.New("audit store: a client address Masker is required")
+	}
+	return &Store{q: sqlgen.New(), masker: masker}, nil
+}
 
 // Record writes the records of the entry in the transaction: a record for each target,
 // or one record with no entity when the entry has none, and a scope row of each scope for
@@ -39,9 +51,9 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 	if err != nil {
 		return err
 	}
-	masked, err := s.maskedClientIP(ctx, tx, e.ClientIP)
+	masked, err := s.masker.Mask(ctx, tx, e.ClientIP)
 	if err != nil {
-		return err
+		return fmt.Errorf("mask the client address of %s: %w", e.Operation.ActionName, err)
 	}
 	c := common{
 		kind:        string(e.Kind),
@@ -74,29 +86,6 @@ func (s *Store) Record(ctx context.Context, tx pgx.Tx, e Entry) error {
 		return fmt.Errorf("record the audit scopes of %s: %w", e.Operation.ActionName, err)
 	}
 	return nil
-}
-
-// maskedClientIP returns the address to store: the one the client IP masking policy of the
-// audit logs, else the default one, makes of addr. The policy is read in the transaction, so the
-// record is masked by the policy of its commit. Nil when the policy drops the address.
-func (s *Store) maskedClientIP(ctx context.Context, tx pgx.Tx, addr netip.Addr) (*string, error) {
-	rows, err := s.q.ListAuditMaskingPolicies(ctx, tx)
-	if err != nil {
-		return nil, fmt.Errorf("read the client IP masking policies: %w", err)
-	}
-	policies := make([]clientipmasking.Policy, len(rows))
-	for i, r := range rows {
-		policies[i] = clientipmasking.Policy{TargetType: clientipmasking.Target(r.TargetType), Mode: clientipmasking.Mode(r.Mode)}
-		if r.Ipv4Prefix.Valid {
-			n := int(r.Ipv4Prefix.Int16)
-			policies[i].IPv4Prefix = &n
-		}
-		if r.Ipv6Prefix.Valid {
-			n := int(r.Ipv6Prefix.Int16)
-			policies[i].IPv6Prefix = &n
-		}
-	}
-	return clientipmasking.MaskWrite(policies, clientipmasking.TargetAuditLogs, addr), nil
 }
 
 func clientText(v *string) pgtype.Text {

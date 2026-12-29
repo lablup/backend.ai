@@ -18,7 +18,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/loginfailure"
 	ldapclientservice "github.com/lablup/backend.ai/internal/service/ldapclient"
 	loginservice "github.com/lablup/backend.ai/internal/service/login"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginstore "github.com/lablup/backend.ai/internal/store/api/login"
 	loginfailurestore "github.com/lablup/backend.ai/internal/store/api/loginfailure"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
@@ -55,7 +54,7 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := loginstore.New(loginstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions,
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
 		Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecret, IDToken: idToken,
 	})
 	if err != nil {

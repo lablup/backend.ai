@@ -15,7 +15,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
 	appconfigstore "github.com/lablup/backend.ai/internal/store/api/appconfig"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -172,10 +171,14 @@ func applyAppConfigSeeds(ctx context.Context, pools *db.Pools, seeds appConfigSe
 	if err != nil {
 		return fmt.Errorf("build the wake-up notifier: %w", err)
 	}
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return err
+	}
 	deps := appconfigstore.Deps{
 		Pools:     pools,
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     recorder,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),

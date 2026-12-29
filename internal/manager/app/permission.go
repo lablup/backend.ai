@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/permissionapi"
 	permissionsrest "github.com/lablup/backend.ai/internal/api/rest/permissions"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	permissionstore "github.com/lablup/backend.ai/internal/store/api/permission"
 	rolestore "github.com/lablup/backend.ai/internal/store/api/role"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -27,7 +26,7 @@ func (s *permissionSlot) build(d storeDeps) error {
 	st, err := permissionstore.New(permissionstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Positions: d.positions,
 	})
 	if err != nil {
@@ -36,7 +35,7 @@ func (s *permissionSlot) build(d storeDeps) error {
 	roles, err := rolestore.New(rolestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

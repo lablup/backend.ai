@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 )
 
 func entry(op errcode.Operation, kind audit.ActionKind) audit.Entry {
@@ -33,7 +34,7 @@ func entry(op errcode.Operation, kind audit.ActionKind) audit.Entry {
 
 func record(t *testing.T, pool *pgxpool.Pool, e audit.Entry) error {
 	t.Helper()
-	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error { return audit.New().Record(t.Context(), tx, e) })
+	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error { return clientipmaskingstoretest.Recorder(t).Record(t.Context(), tx, e) })
 }
 
 type row struct {
@@ -209,6 +210,13 @@ func TestRecordRejectsAnIncompleteEntry(t *testing.T) {
 				t.Fatalf("rows = %+v", got)
 			}
 		})
+	}
+}
+
+// Without a Masker there is no Store, so no record stores an address as it is.
+func TestNewRejectsNoMasker(t *testing.T) {
+	if s, err := audit.New(nil); err == nil || s != nil {
+		t.Fatalf("New(nil) = %v, %v, want an error", s, err)
 	}
 }
 

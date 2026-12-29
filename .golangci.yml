@@ -343,7 +343,9 @@ linters:
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
             - ${base-path}/internal/store/api/standard/**
-            # The test files of pipeline, search and standard are under the rule too.
+            - ${base-path}/internal/store/api/audit/**
+            - ${base-path}/internal/store/api/writepos/**
+            # The test files of pipeline, search, standard, audit and writepos are under the rule too.
             - "!${base-path}/internal/store/common/**_test.go"
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$

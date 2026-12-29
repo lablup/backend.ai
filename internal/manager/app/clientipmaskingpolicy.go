@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	clientipmaskingpoliciesrest "github.com/lablup/backend.ai/internal/api/rest/clientipmaskingpolicies"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	clientipmaskingstore "github.com/lablup/backend.ai/internal/store/api/clientipmasking"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -22,7 +21,7 @@ func (s *clientIPMaskingPolicySlot) build(d storeDeps) error {
 	store, err := clientipmaskingstore.New(clientipmaskingstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

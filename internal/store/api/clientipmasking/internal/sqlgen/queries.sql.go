@@ -66,6 +66,44 @@ func (q *Queries) GetClientIPMaskingPolicy(ctx context.Context, db DBTX, id enti
 	return i, err
 }
 
+const listAuditMaskingPolicies = `-- name: ListAuditMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'audit_logs')
+`
+
+type ListAuditMaskingPoliciesRow struct {
+	TargetType string
+	Mode       string
+	Ipv4Prefix pgtype.Int2
+	Ipv6Prefix pgtype.Int2
+}
+
+func (q *Queries) ListAuditMaskingPolicies(ctx context.Context, db DBTX) ([]ListAuditMaskingPoliciesRow, error) {
+	rows, err := db.Query(ctx, listAuditMaskingPolicies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditMaskingPoliciesRow{}
+	for rows.Next() {
+		var i ListAuditMaskingPoliciesRow
+		if err := rows.Scan(
+			&i.TargetType,
+			&i.Mode,
+			&i.Ipv4Prefix,
+			&i.Ipv6Prefix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockClientIPMaskingPolicy = `-- name: LockClientIPMaskingPolicy :one
 SELECT id, target_type, mode, ipv4_prefix, ipv6_prefix, created_at, updated_at
 FROM client_ip_masking_policies

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/usertoken"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	usertokenstore "github.com/lablup/backend.ai/internal/store/api/usertoken"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -144,7 +143,11 @@ func newTokenStore(ctx context.Context, pools *db.Pools) (*usertokenstore.Store,
 	if err != nil {
 		return nil, fmt.Errorf("load the global singletons: %w", err)
 	}
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return nil, err
+	}
 	return usertokenstore.New(usertokenstore.Deps{
-		Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(), Positions: writepos.New(),
+		Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New(),
 	})
 }

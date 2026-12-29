@@ -11,7 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	permissionstore "github.com/lablup/backend.ai/internal/store/api/permission"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -32,7 +32,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *permissionstore.Store {
 		t.Fatal(err)
 	}
 	s, err := permissionstore.New(permissionstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audit.New(), Positions: writepos.New(),
+		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

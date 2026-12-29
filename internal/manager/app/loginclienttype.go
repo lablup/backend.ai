@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	loginclienttypesrest "github.com/lablup/backend.ai/internal/api/rest/loginclienttypes"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	loginclienttypestore "github.com/lablup/backend.ai/internal/store/api/loginclienttype"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -22,7 +21,7 @@ func (s *loginClientTypeSlot) build(d storeDeps) error {
 	store, err := loginclienttypestore.New(loginclienttypestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

@@ -13,8 +13,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -72,7 +72,7 @@ func TestTheReadOfASessionReadsItsRecords(t *testing.T) {
 		Pools:     db.NewPools(e.pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
 		Positions: writepos.New(),
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	vfolderautomountsrest "github.com/lablup/backend.ai/internal/api/rest/vfolderautomounts"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	vfolderautomountstore "github.com/lablup/backend.ai/internal/store/api/vfolderautomount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -23,7 +22,7 @@ func (s *vFolderAutoMountSlot) build(d storeDeps) error {
 	st, err := vfolderautomountstore.New(vfolderautomountstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

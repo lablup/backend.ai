@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/imageapi"
 	imagesrest "github.com/lablup/backend.ai/internal/api/rest/images"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
 	imagestore "github.com/lablup/backend.ai/internal/store/api/image"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -31,7 +30,7 @@ func (s *imageSlot) build(d storeDeps) error {
 	st, err := imagestore.New(imagestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,

@@ -17,7 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -47,7 +47,7 @@ func New(t *testing.T, pool *pgxpool.Pool, kinds datasource.Kinds) *Env {
 	store, err := datasourcestore.New(datasourcestore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 		Graph:     graph.New(),
 		Positions: writepos.New(),
 		Secrets:   Secrets(t),

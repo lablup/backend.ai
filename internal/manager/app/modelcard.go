@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deploymentrevisionpreset"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentrevisionpresetstore "github.com/lablup/backend.ai/internal/store/api/deploymentrevisionpreset"
 	modelcardstore "github.com/lablup/backend.ai/internal/store/api/modelcard"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -39,7 +38,7 @@ func (s *modelCardSlot) build(d storeDeps) error {
 	store, err := modelcardstore.New(modelcardstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

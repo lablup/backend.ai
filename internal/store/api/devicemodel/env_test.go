@@ -14,7 +14,7 @@ import (
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -98,7 +98,7 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *devicem
 	store, err := devicemodelstore.New(devicemodelstore.Deps{
 		Pools:     db.NewPools(pool, nil, nil, ""),
 		Gate:      gate,
-		Audit:     audit.New(),
+		Audit:     clientipmaskingstoretest.Recorder(t),
 		Positions: writepos.New(),
 		Graph:     graph.New(),
 	})

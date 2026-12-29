@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	sshkeysrest "github.com/lablup/backend.ai/internal/api/rest/sshkeys"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sshkeystore "github.com/lablup/backend.ai/internal/store/api/sshkey"
 )
 
@@ -18,7 +17,7 @@ type sshKeySlot struct {
 }
 
 func (s *sshKeySlot) build(d storeDeps) error {
-	store, err := sshkeystore.New(sshkeystore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	store, err := sshkeystore.New(sshkeystore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
 	if err != nil {
 		return err
 	}

@@ -29,7 +29,7 @@ type bulkAnswer struct {
 func TestBulkWritesInOppositeOrdersDoNotDeadlock(t *testing.T) {
 	h := newHarness(t)
 	env := h.env
-	env.Audit = audit.New()
+	env.Audit = newRecorder(t)
 	x, y := newID(), newID()
 	for _, id := range []entity.DomainID{x, y} {
 		if _, err := h.pool.Exec(t.Context(), `INSERT INTO probe (v) VALUES ($1)`, id.String()); err != nil {

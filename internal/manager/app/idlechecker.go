@@ -9,7 +9,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	idlecheckerstore "github.com/lablup/backend.ai/internal/store/api/idlechecker"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -28,7 +27,7 @@ func (s *idleCheckerSlot) build(d storeDeps) error {
 	store, err := idlecheckerstore.New(idlecheckerstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 		Registry:  reg,

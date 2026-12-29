@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	usersrest "github.com/lablup/backend.ai/internal/api/rest/users"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -32,7 +31,7 @@ func (s *userSlot) build(d storeDeps) error {
 	st, err := userstore.New(userstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

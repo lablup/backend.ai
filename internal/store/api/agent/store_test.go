@@ -18,7 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	agentstore "github.com/lablup/backend.ai/internal/store/api/agent"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -140,7 +140,7 @@ func TestMoveRecordsOneAuditRecordOfTheAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := buildStoreWithAudit(t, e.pool, singletons, audit.New())
+	store := buildStoreWithAudit(t, e.pool, singletons, clientipmaskingstoretest.Recorder(t))
 	if _, err := store.Move(e.admin, agent.MoveInput{ID: a.ID, ResourceGroupID: other, Policy: agent.PolicyTerminate}); err != nil {
 		t.Fatal(err)
 	}

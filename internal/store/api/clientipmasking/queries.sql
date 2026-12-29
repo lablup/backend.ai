@@ -32,3 +32,8 @@ RETURNING id, target_type, mode, ipv4_prefix, ipv6_prefix, created_at, updated_a
 -- name: PurgeClientIPMaskingPolicy :execrows
 DELETE FROM client_ip_masking_policies
 WHERE id = @id;
+
+-- name: ListAuditMaskingPolicies :many
+SELECT target_type, mode, ipv4_prefix, ipv6_prefix
+FROM client_ip_masking_policies
+WHERE target_type IN ('default', 'audit_logs');

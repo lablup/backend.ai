@@ -14,7 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -39,7 +38,7 @@ func (s *sessionSlot) build(d storeDeps) error {
 	store, err := sessionstore.New(sessionstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

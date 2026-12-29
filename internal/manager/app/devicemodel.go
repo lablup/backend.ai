@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	devicemodelsrest "github.com/lablup/backend.ai/internal/api/rest/devicemodels"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -23,7 +22,7 @@ func (s *deviceModelSlot) build(d storeDeps) error {
 	store, err := devicemodelstore.New(devicemodelstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Positions: d.positions,
 		Graph:     graph.New(),
 	})

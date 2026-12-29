@@ -8,7 +8,6 @@ import (
 	sessionprofilesrest "github.com/lablup/backend.ai/internal/api/rest/sessionprofiles"
 	"github.com/lablup/backend.ai/internal/api/sessionprofileapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sessionprofilestore "github.com/lablup/backend.ai/internal/store/api/sessionprofile"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -24,7 +23,7 @@ func (s *sessionProfileSlot) build(d storeDeps) error {
 	store, err := sessionprofilestore.New(sessionprofilestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,

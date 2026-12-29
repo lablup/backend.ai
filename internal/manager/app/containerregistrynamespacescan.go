@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	scansrest "github.com/lablup/backend.ai/internal/api/rest/containerregistrynamespacescans"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	scanstore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespacescan"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
@@ -24,7 +23,7 @@ func (s *containerRegistryNamespaceScanSlot) build(d storeDeps) error {
 	store, err := scanstore.New(scanstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		History:   history.New(),
 		Positions: d.positions,
 		Wakeup:    d.wake,

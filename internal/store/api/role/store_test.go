@@ -18,7 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/role"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	rolestore "github.com/lablup/backend.ai/internal/store/api/role"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -73,7 +73,7 @@ func newEnv(t *testing.T) env {
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	pools := db.NewPools(pool, nil, nil, "")
 	roles, err := rolestore.New(rolestore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake{},
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake{},
 	})
 	if err != nil {
 		t.Fatal(err)

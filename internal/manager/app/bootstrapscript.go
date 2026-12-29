@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	bootstrapscriptsrest "github.com/lablup/backend.ai/internal/api/rest/bootstrapscripts"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	bootstrapscriptstore "github.com/lablup/backend.ai/internal/store/api/bootstrapscript"
 )
 
@@ -20,7 +19,7 @@ type bootstrapScriptSlot struct {
 
 func (s *bootstrapScriptSlot) build(d storeDeps) error {
 	store, err := bootstrapscriptstore.New(bootstrapscriptstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions,
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
 	})
 	if err != nil {
 		return err

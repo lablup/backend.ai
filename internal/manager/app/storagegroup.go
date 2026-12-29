@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	storagegroupsrest "github.com/lablup/backend.ai/internal/api/rest/storagegroups"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -22,7 +21,7 @@ func (s *storageGroupSlot) build(d storeDeps) error {
 	store, err := storagegroupstore.New(storagegroupstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

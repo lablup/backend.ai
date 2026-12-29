@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	kernelsrest "github.com/lablup/backend.ai/internal/api/rest/kernels"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	kernelstore "github.com/lablup/backend.ai/internal/store/api/kernel"
 )
 
@@ -24,7 +23,7 @@ func (s *kernelSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := kernelstore.New(kernelstore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions})
+	store, err := kernelstore.New(kernelstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
 	if err != nil {
 		return err
 	}

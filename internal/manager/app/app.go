@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 
 	"github.com/lablup/backend.ai/internal/api/exportapi"
@@ -393,15 +392,19 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("build the entity extension registries: %w", err)
 	}
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return fmt.Errorf("build the audit recorder: %w", err)
+	}
 	err = ensureMetricSource(ctx, metricSourceDeps{
-		store:     datasourcestore.Deps{Pools: s.pools, Gate: s.gate, Audit: audit.New(), Graph: graph.New(), Positions: s.positions, Secrets: s.secrets},
+		store:     datasourcestore.Deps{Pools: s.pools, Gate: s.gate, Audit: recorder, Graph: graph.New(), Positions: s.positions, Secrets: s.secrets},
 		bootstrap: s.metricBootstrap,
 	})
 	if err != nil {
 		return fmt.Errorf("build the metric data source: %w", err)
 	}
 	s.stores, err = newStores(storeDeps{
-		pools: s.pools, gate: s.gate, positions: s.positions, wake: s.wakeup,
+		pools: s.pools, gate: s.gate, positions: s.positions, audit: recorder, wake: s.wakeup,
 		registries: regs.switchables(), entityExtNotifier: s.entityExtNotifier,
 		secrets:                        s.secrets,
 		storageProxies:                 s.storageProxies,

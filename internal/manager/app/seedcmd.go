@@ -14,7 +14,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 	"github.com/lablup/backend.ai/internal/manager/roleseed"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	rolepresetstore "github.com/lablup/backend.ai/internal/store/api/rolepreset"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -182,10 +181,14 @@ func newSeedRolePresetStore(ctx context.Context, pools *db.Pools) (*rolepresetst
 	if err != nil {
 		return nil, fmt.Errorf("build the wake-up notifier: %w", err)
 	}
+	recorder, err := newAuditRecorder()
+	if err != nil {
+		return nil, err
+	}
 	return rolepresetstore.New(rolepresetstore.Deps{
 		Pools:     pools,
 		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     audit.New(),
+		Audit:     recorder,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: writepos.New(),

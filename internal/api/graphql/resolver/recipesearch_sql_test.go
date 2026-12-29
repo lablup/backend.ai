@@ -24,7 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
 	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
 	projectstore "github.com/lablup/backend.ai/internal/store/api/project"
@@ -56,25 +56,25 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 	require.NoError(t, err)
 	pools, gate := db.NewPools(pool, nil, nil, ""), rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	recipes, err := recipestore.New(recipestore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 	})
 	require.NoError(t, err)
 	folders, err := vfolderstore.New(vfolderstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 	})
 	require.NoError(t, err)
 
 	projects, err := projectstore.New(projectstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 	})
 	require.NoError(t, err)
 	users, err := userstore.New(userstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 		Hasher: userstore.PBKDF2Hasher{},
 	})
 	require.NoError(t, err)
 	models, err := devicemodelstore.New(devicemodelstore.Deps{
-		Pools: pools, Gate: gate, Audit: audit.New(), Positions: writepos.New(), Graph: graph.New(),
+		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(), Graph: graph.New(),
 	})
 	require.NoError(t, err)
 

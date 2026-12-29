@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/patch"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	executionenvironmentstore "github.com/lablup/backend.ai/internal/store/api/executionenvironment"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -112,7 +112,7 @@ func TestUpdateRecordsOneAuditRecordOfTheEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := buildStore(t, e.pool, singletons, audit.New())
+	store := buildStore(t, e.pool, singletons, clientipmaskingstoretest.Recorder(t))
 	if _, err := store.Update(e.admin, created.ID, executionenvironment.UpdateInput{DataGID: patch.Set(int32(1000))}); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,6 @@ import (
 	notificationrulesrest "github.com/lablup/backend.ai/internal/api/rest/notificationrules"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	notificationservice "github.com/lablup/backend.ai/internal/service/notification"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	notificationrulestore "github.com/lablup/backend.ai/internal/store/api/notificationrule"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -26,7 +25,7 @@ func (s *notificationRuleSlot) build(d storeDeps) error {
 	st, err := notificationrulestore.New(notificationrulestore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

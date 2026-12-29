@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/resourcepresetapi"
 	resourcepresetsrest "github.com/lablup/backend.ai/internal/api/rest/resourcepresets"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	resourcepresetstore "github.com/lablup/backend.ai/internal/store/api/resourcepreset"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -24,7 +23,7 @@ func (s *resourcePresetSlot) build(d storeDeps) error {
 	store, err := resourcepresetstore.New(resourcepresetstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/resourcegroupapi"
 	resourcepoliciesrest "github.com/lablup/backend.ai/internal/api/rest/resourcepolicies"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	resourcepolicystore "github.com/lablup/backend.ai/internal/store/api/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -32,7 +31,7 @@ func (s *resourcePolicySlot) build(d storeDeps) error {
 	store, err := resourcepolicystore.New(resourcepolicystore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	})

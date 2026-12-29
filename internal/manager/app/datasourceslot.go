@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	datasourcesrest "github.com/lablup/backend.ai/internal/api/rest/datasources"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	datasourcestore "github.com/lablup/backend.ai/internal/store/api/datasource"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -23,7 +22,7 @@ func (s *dataSourceSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := newDataSourceStore(datasourcestore.Deps{Pools: d.pools, Gate: d.gate, Audit: audit.New(), Graph: graph.New(), Positions: d.positions, Secrets: d.secrets}, registry)
+	store, err := newDataSourceStore(datasourcestore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Graph: graph.New(), Positions: d.positions, Secrets: d.secrets}, registry)
 	if err != nil {
 		return err
 	}

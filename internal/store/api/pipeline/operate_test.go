@@ -133,7 +133,7 @@ func (d testDB) harness(t *testing.T) *harness {
 	if err := pool.QueryRow(t.Context(), `SELECT COALESCE(array_agg(id), '{}') FROM audit_logs`).Scan(&earlierLogs); err != nil {
 		t.Fatal(err)
 	}
-	rec := &recorder{inner: audit.New()}
+	rec := &recorder{inner: newRecorder(t)}
 	g := &grants{owned: map[entity.RuntimeID]rbac.Permission{}, governed: map[entity.RuntimeID]rbac.Permission{}}
 	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
 	return &harness{

@@ -8,7 +8,6 @@ import (
 	metricchartsrest "github.com/lablup/backend.ai/internal/api/rest/metriccharts"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	metricchartservice "github.com/lablup/backend.ai/internal/service/metricchart"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	metricchartstore "github.com/lablup/backend.ai/internal/store/api/metricchart"
 )
 
@@ -20,7 +19,7 @@ type metricChartSlot struct {
 
 func (s *metricChartSlot) build(d storeDeps) error {
 	store, err := metricchartstore.New(metricchartstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: audit.New(), Positions: d.positions, Queries: metricchartservice.Checker{},
+		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions, Queries: metricchartservice.Checker{},
 	}, metricchartstore.Options{MaxPerUser: d.maxMetricCharts})
 	if err != nil {
 		return err

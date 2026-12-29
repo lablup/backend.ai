@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	auditlogsrest "github.com/lablup/backend.ai/internal/api/rest/auditlogs"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
 )
 
@@ -20,7 +19,7 @@ type auditLogSlot struct {
 }
 
 func (s *auditLogSlot) build(d storeDeps) error {
-	store, err := auditlogstore.New(auditlogstore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions, Audit: audit.New()})
+	store, err := auditlogstore.New(auditlogstore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions, Audit: d.audit})
 	if err != nil {
 		return err
 	}

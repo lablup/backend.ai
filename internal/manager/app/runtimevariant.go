@@ -7,7 +7,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	runtimevariantsrest "github.com/lablup/backend.ai/internal/api/rest/runtimevariants"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	runtimevariantstore "github.com/lablup/backend.ai/internal/store/api/runtimevariant"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -24,7 +23,7 @@ func (s *runtimeVariantSlot) build(d storeDeps) error {
 	deps := runtimevariantstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		Positions: d.positions,
 	}

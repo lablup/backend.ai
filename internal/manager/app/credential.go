@@ -8,7 +8,6 @@ import (
 	credentialsrest "github.com/lablup/backend.ai/internal/api/rest/credentials"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	credentialservice "github.com/lablup/backend.ai/internal/service/credential"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	credentialstore "github.com/lablup/backend.ai/internal/store/api/credential"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -25,7 +24,7 @@ func (s *credentialSlot) build(d storeDeps) error {
 	store, err := credentialstore.New(credentialstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
-		Audit:     audit.New(),
+		Audit:     d.audit,
 		Graph:     graph.New(),
 		History:   history.New(),
 		Positions: d.positions,
