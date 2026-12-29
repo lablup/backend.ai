@@ -214,7 +214,7 @@ func TestALimitOfZeroAfterTheLinkIsAConflictAndAtTheCallbackA403(t *testing.T) {
 func TestNewRequiresTheIdentities(t *testing.T) {
 	w := newWorld(t)
 	_, err := loginservice.New(loginservice.Deps{
-		Store: w.store, Failures: w.failures, Methods: w.methods, Rand: w.env.Rand, Now: w.env.Clock.Now, Hasher: fakeHasher{t}, Options: login.DefaultOptions(),
+		Store: w.store, Failures: w.failures, Methods: w.methods, Rand: w.env.Rand, Now: w.env.Clock.Now, Hasher: fakeHasher{t}, Bcrypt: noBcrypt{}, Options: login.DefaultOptions(),
 	})
 	if err == nil {
 		t.Fatal("New with no Identities succeeded")

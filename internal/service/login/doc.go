@@ -6,7 +6,10 @@
 // counts, the sessions and the history are the store it calls through the interfaces it defines.
 //
 // It reaches a login method through login.Methods: the adapter over the plugins is built in
-// manager/app. A credential method of the kind password names the user itself. A credential method
+// manager/app. A password that verified against a stored value of the v1 manager (login.Bcrypt
+// checks the bcrypt ones) is stored again in the form v2 writes.
+//
+// A credential method of the kind password names the user itself. A credential method
 // of another kind (ldap, webhook) names an external identity, which the Identities interface links
 // to a user (the policy of the instance), and a method that needs more input (input_required)
 // keeps its state in the carry of the challenge, which login/continue takes. A redirect method

@@ -37,7 +37,7 @@ func TestVerifyPassword(t *testing.T) {
 		"bad salt":      {strings.Replace(good, "$73616c74$", "$zz$", 1), "pw", false},
 		"missing field": {"pbkdf2_sha256$2$aa", "pw", false},
 	} {
-		if got := login.VerifyPassword(tc.stored, tc.plain); got != tc.want {
+		if got := login.VerifyPassword(tc.stored, tc.plain, nil); got != tc.want {
 			t.Errorf("%s: got %v, want %v", name, got, tc.want)
 		}
 	}
@@ -70,7 +70,7 @@ func TestSessionCredentialRules(t *testing.T) {
 }
 
 func TestAMalformedStoredHashIsNoMatch(t *testing.T) {
-	if login.VerifyPassword("not a hash", "pw") || login.VerifyPassword("pbkdf2_sha256$x$aa$bb", "pw") {
+	if login.VerifyPassword("not a hash", "pw", nil) || login.VerifyPassword("pbkdf2_sha256$x$aa$bb", "pw", nil) {
 		t.Error("a malformed hash matched")
 	}
 }

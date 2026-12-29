@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/authprovider"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/login"
+	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 )
 
 // passwordSettings is the `settings` of the built-in password instance.
@@ -71,5 +72,7 @@ func (u passwordUsers) UserByName(ctx context.Context, name string) (password.Us
 // passwordChecker checks a password with the hash of the domain.
 type passwordChecker struct{}
 
-func (passwordChecker) Verify(hash, plain string) bool { return login.VerifyPassword(hash, plain) }
-func (passwordChecker) Spend(plain string)             { login.SpendPasswordCheck(plain) }
+func (passwordChecker) Verify(hash, plain string) bool {
+	return login.VerifyPassword(hash, plain, userstore.Bcrypt{})
+}
+func (passwordChecker) Spend(plain string) { login.SpendPasswordCheck(plain) }

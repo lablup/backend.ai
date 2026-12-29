@@ -183,6 +183,21 @@ func (w recordHistory) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
 	return struct{}{}, hw.write(ctx, w.h.Result, w.h.FailReason, 1)
 }
 
+// RehashPassword replaces the stored hash of the password of a user when it is still Old.
+func (s *Store) RehashPassword(ctx context.Context, r login.Rehash) error {
+	_, err := write(ctx, s, "replace the hash of a password", rehashPassword{s: s, r: r})
+	return err
+}
+
+type rehashPassword struct {
+	s *Store
+	r login.Rehash
+}
+
+func (w rehashPassword) Write(ctx context.Context, tx pgx.Tx) (struct{}, error) {
+	return struct{}{}, w.s.q.RehashLoginUserPassword(ctx, tx, sqlgen.RehashLoginUserPasswordParams{ID: w.r.User, Password: text(&w.r.New), OldPassword: text(&w.r.Old)})
+}
+
 // TouchSession records the last access of an active session at now unless it was recorded in the
 // last minInterval.
 func (s *Store) TouchSession(ctx context.Context, id entity.LoginSessionID, now time.Time, minInterval time.Duration) error {

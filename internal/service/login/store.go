@@ -60,6 +60,9 @@ type Store interface {
 	RevokeExternalSessions(ctx context.Context, e login.ExternalLogout) (int, error)
 	// RecordHistory writes one login history row.
 	RecordHistory(ctx context.Context, h login.History) error
+	// RehashPassword replaces the stored hash of the password of a user when it is still Old.
+	// need_password_change and password_changed_at stay: the password did not change.
+	RehashPassword(ctx context.Context, r login.Rehash) error
 
 	// VerifyLoginTOTP checks the code of a login (login.TOTPCheck or login.TOTPEnroll) and
 	// records the step of an accepted code. login.TOTPEnroll also activates the key.
