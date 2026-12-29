@@ -188,51 +188,6 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// Defines values for PresetTarget.
-const (
-	Args PresetTarget = "args"
-	Env  PresetTarget = "env"
-)
-
-// Valid indicates whether the value is a known member of the PresetTarget enum.
-func (e PresetTarget) Valid() bool {
-	switch e {
-	case Args:
-		return true
-	case Env:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PresetValueType.
-const (
-	Bool  PresetValueType = "bool"
-	Flag  PresetValueType = "flag"
-	Float PresetValueType = "float"
-	Int   PresetValueType = "int"
-	Str   PresetValueType = "str"
-)
-
-// Valid indicates whether the value is a known member of the PresetValueType enum.
-func (e PresetValueType) Valid() bool {
-	switch e {
-	case Bool:
-		return true
-	case Flag:
-		return true
-	case Float:
-		return true
-	case Int:
-		return true
-	case Str:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for ReplicaGroupState.
 const (
 	ReplicaGroupStateDeploying   ReplicaGroupState = "deploying"
@@ -537,10 +492,6 @@ type AdminDeploymentRevisionFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ImageId *UUIDFilter `json:"image_id,omitempty"`
 
-	// ModelVfolderId UUID of the model folder.
-	// Deprecated: Use the model deployment API.
-	ModelVfolderId *UUIDFilter `json:"model_vfolder_id,omitempty"`
-
 	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
@@ -548,14 +499,6 @@ type AdminDeploymentRevisionFilter struct {
 
 	// RevisionNumber Filter for integer fields supporting equality and comparison operations.
 	RevisionNumber *IntFilter `json:"revision_number,omitempty"`
-
-	// RevisionPresetId UUID of the deployment revision preset.
-	// Deprecated: Use the model deployment API.
-	RevisionPresetId *UUIDFilter `json:"revision_preset_id,omitempty"`
-
-	// RuntimeVariantId UUID of the runtime variant.
-	// Deprecated: Use the model deployment API.
-	RuntimeVariantId *UUIDFilter `json:"runtime_variant_id,omitempty"`
 }
 
 // AdminReplicaFilter Filter for the top-level search of a replica: the fields of `ReplicaFilter`, `AND`, `OR`, `NOT`.
@@ -1365,23 +1308,11 @@ type DeploymentRevision struct {
 	// MetricsEndpoint Where the metrics are read. `null` collects none.
 	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metrics_endpoint"`
 
-	// ModelDefinition The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
-	// Deprecated: Use the ModelRevision of the model deployment.
-	ModelDefinition *JSON `json:"model_definition"`
-
-	// ModelMountConfig The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mount_destination`, and its `mounts` does not hold it.
-	// Deprecated: Use the ModelRevision of the model deployment.
-	ModelMountConfig *ModelMountConfig `json:"model_mount_config"`
-
 	// Mounts The extra folders.
 	Mounts []DeploymentRevisionMount `json:"mounts"`
 
 	// Ports The ports the containers take.
 	Ports []DeploymentRevisionPort `json:"ports"`
-
-	// PresetValues The values of the runtime variant presets.
-	// Deprecated: Use the ModelRevision of the model deployment.
-	PresetValues []DeploymentRevisionPresetValue `json:"preset_values"`
 
 	// RecipeChangedFields Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
 	RecipeChangedFields []string `json:"recipe_changed_fields"`
@@ -1406,14 +1337,6 @@ type DeploymentRevision struct {
 
 	// RevisionNumber Number of the revision in its deployment, from 1.
 	RevisionNumber int `json:"revision_number"`
-
-	// RevisionPresetId UUID of the deployment revision preset the revision started from.
-	// Deprecated: Use the ModelRevision of the model deployment.
-	RevisionPresetId *openapi_types.UUID `json:"revision_preset_id"`
-
-	// RuntimeVariantId UUID of the runtime variant. `null` for a revision that names no model.
-	// Deprecated: Use the ModelRevision of the model deployment.
-	RuntimeVariantId *openapi_types.UUID `json:"runtime_variant_id"`
 
 	// StartupCommand Startup command.
 	StartupCommand *string `json:"startup_command"`
@@ -1448,10 +1371,6 @@ type DeploymentRevisionFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	ImageId *UUIDFilter `json:"image_id,omitempty"`
 
-	// ModelVfolderId UUID of the model folder.
-	// Deprecated: Use the model deployment API.
-	ModelVfolderId *UUIDFilter `json:"model_vfolder_id,omitempty"`
-
 	// ResourceGroupId Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
@@ -1459,14 +1378,6 @@ type DeploymentRevisionFilter struct {
 
 	// RevisionNumber Filter for integer fields supporting equality and comparison operations.
 	RevisionNumber *IntFilter `json:"revision_number,omitempty"`
-
-	// RevisionPresetId UUID of the deployment revision preset.
-	// Deprecated: Use the model deployment API.
-	RevisionPresetId *UUIDFilter `json:"revision_preset_id,omitempty"`
-
-	// RuntimeVariantId UUID of the runtime variant.
-	// Deprecated: Use the model deployment API.
-	RuntimeVariantId *UUIDFilter `json:"runtime_variant_id,omitempty"`
 }
 
 // DeploymentRevisionMount An extra folder a revision mounts.
@@ -1533,24 +1444,6 @@ type DeploymentRevisionPortInput struct {
 
 	// Protocol The protocol of a port of a deployment revision.
 	Protocol DeploymentPortProtocol `json:"protocol"`
-}
-
-// DeploymentRevisionPresetValue The value of a runtime variant preset a revision keeps. It is copied, so it stays when the preset changes or is deleted.
-type DeploymentRevisionPresetValue struct {
-	// Key Name of the environment variable or argument.
-	Key string `json:"key"`
-
-	// PresetTarget Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument).
-	PresetTarget PresetTarget `json:"preset_target"`
-
-	// RuntimeVariantPresetId UUID of the runtime variant preset. `null` after the preset is purged.
-	RuntimeVariantPresetId *openapi_types.UUID `json:"runtime_variant_preset_id"`
-
-	// Value The value, as text.
-	Value string `json:"value"`
-
-	// ValueType The type of the value of a runtime variant preset: `STR`, `INT`, `FLOAT`, `BOOL` or `FLAG` (an argument with no value, for `ARGS` only).
-	ValueType PresetValueType `json:"value_type"`
 }
 
 // DeploymentRevisionRelationFilter Condition of a search on the revisions of a deployment. The operators that are set apply together. `some`, `every` and `none` take a filter with at least one condition, and an empty one is rejected as invalid input.
@@ -1763,24 +1656,6 @@ type LinkDeploymentAgentInput struct {
 	AgentId openapi_types.UUID `json:"agent_id" validate:"required"`
 }
 
-// ModelMountConfig The model folder of a revision and where it is mounted.
-type ModelMountConfig struct {
-	// DefinitionPath Path of the model definition file in the folder.
-	DefinitionPath *string `json:"definition_path"`
-
-	// MountDestination Path the folder is mounted at. Default `/models`.
-	MountDestination string `json:"mount_destination"`
-
-	// Permission How a vfolder is mounted: none (not at all), read_only or read_write.
-	Permission VFolderMountPermission `json:"permission"`
-
-	// Subpath Path inside the folder. `null` is the root.
-	Subpath *string `json:"subpath"`
-
-	// VfolderId UUID of the folder. `null` after the folder is purged.
-	VfolderId *openapi_types.UUID `json:"vfolder_id"`
-}
-
 // MySearchDeploymentsInput The filter, the order and the page of the search of the deployments of the caller. The page arguments are those of PageInput.
 type MySearchDeploymentsInput struct {
 	// Filter Filter for the scoped search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.
@@ -1924,12 +1799,6 @@ type PartialBulkUpdateDeploymentItemInput struct {
 	// Input Input for updating a deployment. A field left out stays as it is. Changing `replicaCount` clears `desiredReplicaCount`, and changing `strategy` needs `strategySettings`.
 	Input *UpdateDeploymentInput `json:"input" validate:"required"`
 }
-
-// PresetTarget Where a runtime variant preset value goes: `ENV` (an environment variable) or `ARGS` (a command line argument).
-type PresetTarget string
-
-// PresetValueType The type of the value of a runtime variant preset: `STR`, `INT`, `FLOAT`, `BOOL` or `FLAG` (an argument with no value, for `ARGS` only).
-type PresetValueType string
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {

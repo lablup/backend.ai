@@ -226,10 +226,6 @@ models:
         resolver: true
       resourceGroup:
         resolver: true
-      runtimeVariant:
-        resolver: true
-      revisionPreset:
-        resolver: true
   DeploymentRevisionPreset:
     fields:
       runtimeVariant:

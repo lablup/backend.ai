@@ -288,7 +288,7 @@ func TestDeploymentInputsTakeNoModel(t *testing.T) {
 	}
 }
 
-const servingSelection = `{ cudaDevices runtimeVariantId runtimeVariant { name } modelMountConfig { vfolderId } ports { port protocol }
+const servingSelection = `{ cudaDevices ports { port protocol }
 	healthCheck { port path interval maxRetries initialDelay maxWaitTime expectedStatusCode } metricsEndpoint { port path } }`
 
 func TestDeploymentRevisionServingFields(t *testing.T) {
@@ -338,8 +338,7 @@ func TestDeploymentRevisionServingFields(t *testing.T) {
 		}
 	}
 	const wantJSON = `{"cudaDevices":1,"healthCheck":{"expectedStatusCode":200,"initialDelay":60,"interval":10,"maxRetries":10,"maxWaitTime":15,"path":"/health","port":8000},` +
-		`"metricsEndpoint":{"path":"/metrics","port":8000},"modelMountConfig":null,"ports":[{"port":8000,"protocol":"HTTP"}],` +
-		`"runtimeVariant":null,"runtimeVariantId":null}`
+		`"metricsEndpoint":{"path":"/metrics","port":8000},"ports":[{"port":8000,"protocol":"HTTP"}]}`
 	for name, got := range map[string]any{"addDeploymentRevision": added, "deploymentRevision": out["data"].(map[string]any)["deploymentRevision"]} {
 		b, err := json.Marshal(got)
 		if err != nil {

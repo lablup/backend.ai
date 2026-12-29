@@ -332,9 +332,8 @@ WHERE v.deployment_id = @deployment_id
 
 -- name: GetRevision :one
 SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id, v.cluster_mode, v.cluster_size,
-    v.resource_opts, v.runtime_variant_id, v.environ, v.model_vfolder_id, v.model_mount_destination, v.model_mount_subpath,
-    v.model_mount_permission, v.model_definition_path, v.model_definition, v.startup_command, v.bootstrap_script,
-    v.callback_url, v.termination_grace_period, v.revision_preset_id, v.health_check_port, v.health_check_path,
+    v.resource_opts, v.environ, v.startup_command, v.bootstrap_script,
+    v.callback_url, v.termination_grace_period, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
     v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
@@ -361,12 +360,6 @@ FROM deployment_revision_mounts m
 WHERE m.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY m.deployment_revision_id, m.id;
 
--- name: ListRevisionPresetValuesOf :many
-SELECT v.deployment_revision_id, v.runtime_variant_preset_id, v.preset_target, v.value_type, v.key, v.value
-FROM deployment_revision_runtime_variant_preset_values v
-WHERE v.deployment_revision_id = ANY(@revision_ids::uuid[])
-ORDER BY v.deployment_revision_id, v.id;
-
 -- name: InsertRevisionPort :exec
 INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
 VALUES (@revision_id, @position, @port, @protocol);
@@ -382,15 +375,6 @@ ORDER BY p.deployment_revision_id, p.position;
 SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY(@revision_ids::uuid[]);
-
--- name: ListRevisionModelValues :many
--- The model revision each deployment revision of a model deployment was made from, with the
--- values the deployment API answers for it.
-SELECT m.id, m.deployment_revision_id::uuid AS deployment_revision_id, m.runtime_variant_id, m.model_vfolder_id,
-    m.model_mount_destination, m.model_mount_subpath, m.model_mount_permission, m.model_definition_path,
-    m.model_definition_override, m.revision_preset_id
-FROM model_revisions m
-WHERE m.deployment_revision_id = ANY(@revision_ids::uuid[]);
 
 -- name: RevisionOwners :many
 SELECT v.id, v.deployment_id

@@ -874,13 +874,7 @@ input AdminDeploymentRevisionFilter {
   deploymentId: UUIDFilter = null
   revisionNumber: IntFilter = null
   imageId: UUIDFilter = null
-  """
-  UUID of the model folder.
-  """
-  modelVfolderId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
-  revisionPresetId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null
@@ -9974,25 +9968,9 @@ type DeploymentRevision implements Node {
   """
   cudaDevices: Int!
   """
-  UUID of the runtime variant. `null` for a revision that names no model.
-  """
-  runtimeVariantId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
   Environment variables, names and text values.
   """
   environ: JSON!
-  """
-  The values of the runtime variant presets.
-  """
-  presetValues: [DeploymentRevisionPresetValue!]! @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mountDestination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mountDestination`, and its `mounts` does not hold it.
-  """
-  modelMountConfig: ModelMountConfig @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
-  """
-  modelDefinition: JSON @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The extra folders.
   """
@@ -10013,10 +9991,6 @@ type DeploymentRevision implements Node {
   Seconds to wait before a replica is killed.
   """
   terminationGracePeriod: Float!
-  """
-  UUID of the deployment revision preset the revision started from.
-  """
-  revisionPresetId: UUID @deprecated(reason: "Use the ModelRevision of the model deployment.")
   """
   The ports the containers take.
   """
@@ -10046,14 +10020,6 @@ type DeploymentRevision implements Node {
   """
   resourceGroup: ResourceGroup
   """
-  The runtime variant.
-  """
-  runtimeVariant: RuntimeVariant @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
-  The preset the revision started from.
-  """
-  revisionPreset: DeploymentRevisionPreset @deprecated(reason: "Use the ModelRevision of the model deployment.")
-  """
   Added in 27.01.0. The recipe the revision started from. `null` with no recipe, after the purge of the recipe, and without the READ of the recipe.
   """
   recipe: Recipe
@@ -10079,13 +10045,7 @@ input DeploymentRevisionFilter {
   deploymentId: UUIDFilter = null
   revisionNumber: IntFilter = null
   imageId: UUIDFilter = null
-  """
-  UUID of the model folder.
-  """
-  modelVfolderId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   resourceGroupId: UUIDFilter = null
-  runtimeVariantId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
-  revisionPresetId: UUIDFilter = null@deprecated(reason: "Use the model deployment API.")
   clusterMode: ClusterModeEnumFilter = null
   clusterSize: IntFilter = null
   createdAt: DateTimeFilter = null

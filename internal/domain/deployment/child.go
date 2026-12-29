@@ -168,19 +168,13 @@ type Revision struct {
 	Slots           []SlotQuantity
 	// CudaDevices is the number of whole GPU devices each kernel asks for; 0 is a request of the
 	// memory of the slot cuda.mem.
-	CudaDevices int32
-	// RuntimeVariantID and ModelMount are nil for a revision that names no model.
-	RuntimeVariantID       *entity.RuntimeVariantID
+	CudaDevices            int32
 	Environ                json.RawMessage
-	PresetValues           []PresetValue
-	ModelMount             *ModelMount
-	ModelDefinition        json.RawMessage
 	Mounts                 []RevisionMount
 	StartupCommand         *string
 	BootstrapScript        *string
 	CallbackURL            *string
 	TerminationGracePeriod float64
-	RevisionPresetID       *entity.DeploymentPresetID
 	Ports                  []Port
 	HealthCheck            *HealthCheck
 	MetricsEndpoint        *MetricsEndpoint
@@ -429,17 +423,14 @@ func (in Search[F, O]) OffsetPage() query.Page { return in.Page }
 // RevisionFilter is the filter of the revision search. The conditions that are set apply
 // together.
 type RevisionFilter struct {
-	ID               *query.UUIDFilter
-	DeploymentID     *query.UUIDFilter
-	RevisionNumber   *query.IntFilter
-	ImageID          *query.UUIDFilter
-	ModelVFolderID   *query.UUIDFilter
-	ResourceGroupID  *query.UUIDFilter
-	RuntimeVariantID *query.UUIDFilter
-	RevisionPresetID *query.UUIDFilter
-	ClusterMode      *query.EnumFilter[ClusterMode]
-	ClusterSize      *query.IntFilter
-	CreatedAt        *query.TimeFilter
+	ID              *query.UUIDFilter
+	DeploymentID    *query.UUIDFilter
+	RevisionNumber  *query.IntFilter
+	ImageID         *query.UUIDFilter
+	ResourceGroupID *query.UUIDFilter
+	ClusterMode     *query.EnumFilter[ClusterMode]
+	ClusterSize     *query.IntFilter
+	CreatedAt       *query.TimeFilter
 
 	And []RevisionFilter
 	Or  []RevisionFilter

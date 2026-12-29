@@ -23,17 +23,15 @@ import (
 )
 
 // revisionColumns are the columns revisionScanner reads, in order. The slots, the mounts and the
-// preset values are in other tables and are read after the page.
+// ports are in other tables and are read after the page.
 func revisionColumns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.DeploymentRevisionsID, schema.DeploymentRevisionsDeploymentID, schema.DeploymentRevisionsRevisionNumber,
 		schema.DeploymentRevisionsImageID, schema.DeploymentRevisionsResourceGroupID, schema.DeploymentRevisionsClusterMode,
-		schema.DeploymentRevisionsClusterSize, schema.DeploymentRevisionsResourceOpts, schema.DeploymentRevisionsRuntimeVariantID,
-		schema.DeploymentRevisionsEnviron, schema.DeploymentRevisionsModelVfolderID, schema.DeploymentRevisionsModelMountDestination,
-		schema.DeploymentRevisionsModelMountSubpath, schema.DeploymentRevisionsModelMountPermission,
-		schema.DeploymentRevisionsModelDefinitionPath, schema.DeploymentRevisionsModelDefinition,
+		schema.DeploymentRevisionsClusterSize, schema.DeploymentRevisionsResourceOpts,
+		schema.DeploymentRevisionsEnviron,
 		schema.DeploymentRevisionsStartupCommand, schema.DeploymentRevisionsBootstrapScript, schema.DeploymentRevisionsCallbackURL,
-		schema.DeploymentRevisionsTerminationGracePeriod, schema.DeploymentRevisionsRevisionPresetID,
+		schema.DeploymentRevisionsTerminationGracePeriod,
 		schema.DeploymentRevisionsHealthCheckPort, schema.DeploymentRevisionsHealthCheckPath,
 		schema.DeploymentRevisionsHealthCheckInterval, schema.DeploymentRevisionsHealthCheckMaxRetries,
 		schema.DeploymentRevisionsHealthCheckInitialDelay, schema.DeploymentRevisionsHealthCheckMaxWaitTime,
@@ -51,24 +49,19 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 	var v deployment.Revision
 	var id uuid.UUID
 	var mode string
-	var opts, environ, def []byte
-	var mount deployment.ModelMount
+	var opts, environ []byte
 	var checks revisionChecks
 	if err := r.Scan(
-		&id, &v.DeploymentID, &v.RevisionNumber, &v.ImageID, &v.ResourceGroupID, &mode, &v.ClusterSize, &opts, &v.RuntimeVariantID,
-		&environ, &mount.VFolderID, &mount.Destination, &mount.Subpath, &mount.Permission,
-		&mount.DefinitionPath, &def, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
-		&v.RevisionPresetID, &checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
+		&id, &v.DeploymentID, &v.RevisionNumber, &v.ImageID, &v.ResourceGroupID, &mode, &v.ClusterSize, &opts,
+		&environ, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
+		&checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
 		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.DeviceModelID, &v.CreatedAt,
 		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields, &v.CudaDevices,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
 	v.ID = entity.NewFieldID[deployment.RevisionKind](id)
-	v.ClusterMode, v.ResourceOpts, v.Environ, v.ModelDefinition = deployment.ClusterMode(mode), opts, environ, def
-	if v.RuntimeVariantID != nil {
-		v.ModelMount = &mount
-	}
+	v.ClusterMode, v.ResourceOpts, v.Environ = deployment.ClusterMode(mode), opts, environ
 	v.HealthCheck, v.MetricsEndpoint = checks.healthCheck(), checks.metricsEndpoint()
 	return v, nil
 }
@@ -116,25 +109,6 @@ func (s *Store) initRevisions() error {
 	return nil
 }
 
-// modelValueCond is the condition on a model value of a revision, as fillModelValues answers
-// it: model on the model revision the revision was made from, own on a revision with none.
-func modelValueCond(own, model search.Cond) search.Cond {
-	has := func(where search.Cond) search.Cond {
-		return search.Exists(schema.ModelRevisionsDeploymentRevisionID, where)
-	}
-	return search.Or(search.And(search.Not(has(search.Cond{})), own), has(model))
-}
-
-// ownModelCond is the condition of f on a model column of a revision, true or false and never
-// NULL: NOT and every then answer a revision with no value as they answer a model revision.
-func ownModelCond[T comparable](col schema.Col[T], f query.UUIDFilter, wrap func(uuid.UUID) T) search.Cond {
-	c := uuidFilterCond(col, f, wrap, true)
-	if f.Equals == nil && f.In == nil {
-		return c
-	}
-	return search.And(search.Not(search.IsNull(col)), c)
-}
-
 // revisionCond turns a revision filter into a condition.
 func revisionCond(f deployment.RevisionFilter) search.Cond {
 	var cs []search.Cond
@@ -150,23 +124,8 @@ func revisionCond(f deployment.RevisionFilter) search.Cond {
 	if f.ImageID != nil {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsImageID, *f.ImageID, entity.NewID[entity.ImageKind], true))
 	}
-	if f.ModelVFolderID != nil {
-		cs = append(cs, modelValueCond(
-			ownModelCond(schema.DeploymentRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind]),
-			uuidFilterCond(schema.ModelRevisionsModelVfolderID, *f.ModelVFolderID, entity.NewID[entity.VFolderKind], true)))
-	}
 	if f.ResourceGroupID != nil {
 		cs = append(cs, uuidFilterCond(schema.DeploymentRevisionsResourceGroupID, *f.ResourceGroupID, entity.NewID[entity.ResourceGroupKind], true))
-	}
-	if f.RuntimeVariantID != nil {
-		cs = append(cs, modelValueCond(
-			ownModelCond(schema.DeploymentRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind]),
-			uuidFilterCond(schema.ModelRevisionsRuntimeVariantID, *f.RuntimeVariantID, entity.NewID[entity.RuntimeVariantKind], true)))
-	}
-	if f.RevisionPresetID != nil {
-		cs = append(cs, modelValueCond(
-			ownModelCond(schema.DeploymentRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind]),
-			uuidFilterCond(schema.ModelRevisionsRevisionPresetID, *f.RevisionPresetID, entity.NewID[entity.DeploymentPresetKind], true)))
 	}
 	if f.ClusterMode != nil {
 		cs = append(cs, enumCond(schema.DeploymentRevisionsClusterMode, f.ClusterMode))
@@ -256,19 +215,13 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 	v := deployment.Revision{
 		ID: entity.NewFieldID[deployment.RevisionKind](got.ID), DeploymentID: got.DeploymentID, RevisionNumber: got.RevisionNumber,
 		ImageID: got.ImageID, ResourceGroupID: got.ResourceGroupID, ClusterMode: deployment.ClusterMode(got.ClusterMode),
-		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, RuntimeVariantID: got.RuntimeVariantID, Environ: got.Environ,
-		ModelDefinition: got.ModelDefinition, StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
-		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod, RevisionPresetID: got.RevisionPresetID,
+		ClusterSize: got.ClusterSize, ResourceOpts: got.ResourceOpts, Environ: got.Environ,
+		StartupCommand: textPtr(got.StartupCommand), BootstrapScript: textPtr(got.BootstrapScript),
+		CallbackURL: textPtr(got.CallbackUrl), TerminationGracePeriod: got.TerminationGracePeriod,
 		DeviceModelID: got.DeviceModelID, CudaDevices: got.CudaDevices, CreatedAt: got.CreatedAt.Time,
 		Recipe: recipeentity.Source{
 			RevisionID: got.RecipeRevisionID, ConfigurationID: got.RecipeConfigurationID, ChangedFields: got.RecipeChangedFields,
 		},
-	}
-	if got.RuntimeVariantID != nil {
-		v.ModelMount = &deployment.ModelMount{
-			VFolderID: got.ModelVfolderID, Destination: got.ModelMountDestination, Subpath: textPtr(got.ModelMountSubpath),
-			Permission: got.ModelMountPermission, DefinitionPath: textPtr(got.ModelDefinitionPath),
-		}
 	}
 	checks := revisionChecks{
 		port: int4Ptr(got.HealthCheckPort), path: textPtr(got.HealthCheckPath), interval: float8Ptr(got.HealthCheckInterval),
@@ -331,7 +284,7 @@ func (s *Store) revisionPortsByID(ctx context.Context, tx pgx.Tx, op errcode.Ope
 	return out, nil
 }
 
-// fillRevisions reads the slots, the mounts, the preset values and the ports of the
+// fillRevisions reads the slots, the mounts and the ports of the
 // revisions in one statement each.
 func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
 	typ, op := deployment.Type(), errcode.Read
@@ -378,63 +331,6 @@ func (s *Store) fillRevisions(ctx context.Context, tx pgx.Tx, items []deployment
 	for _, p := range ports {
 		i := at[p.DeploymentRevisionID]
 		items[i].Ports = append(items[i].Ports, deployment.Port{Port: p.Port, Protocol: deployment.PortProtocol(p.Protocol)})
-	}
-	values, err := s.q.ListRevisionPresetValuesOf(ctx, tx, ids)
-	if err != nil {
-		return db.TranslateError(err, typ, op)
-	}
-	for _, v := range values {
-		i := at[v.DeploymentRevisionID]
-		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
-			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
-		})
-	}
-	return s.fillModelValues(ctx, tx, items)
-}
-
-// fillModelValues replaces the model values of each revision made from a model revision with
-// those of the model revision: its own columns hold none. A revision with no model revision, of
-// a general deployment or of a model deployment that is not migrated, keeps its own.
-func (s *Store) fillModelValues(ctx context.Context, tx pgx.Tx, items []deployment.Revision) error {
-	typ, op := deployment.Type(), errcode.Read
-	ids := make([]uuid.UUID, len(items))
-	at := make(map[uuid.UUID]int, len(items))
-	for i, v := range items {
-		ids[i] = v.ID.UUID()
-		at[ids[i]] = i
-	}
-	models, err := s.q.ListRevisionModelValues(ctx, tx, ids)
-	if err != nil {
-		return db.TranslateError(err, typ, op)
-	}
-	if len(models) == 0 {
-		return nil
-	}
-	modelIDs := make([]uuid.UUID, len(models))
-	of := make(map[uuid.UUID]int, len(models))
-	for n, m := range models {
-		i := at[m.DeploymentRevisionID]
-		modelIDs[n], of[m.ID] = m.ID, i
-		v := &items[i]
-		v.RuntimeVariantID, v.ModelDefinition, v.RevisionPresetID = m.RuntimeVariantID, m.ModelDefinitionOverride, m.RevisionPresetID
-		v.ModelMount, v.PresetValues = nil, nil
-		// A migrated revision that named no model has neither.
-		if m.RuntimeVariantID != nil || m.ModelVfolderID != nil {
-			v.ModelMount = &deployment.ModelMount{
-				VFolderID: m.ModelVfolderID, Destination: m.ModelMountDestination, Subpath: textPtr(m.ModelMountSubpath),
-				Permission: m.ModelMountPermission, DefinitionPath: textPtr(m.ModelDefinitionPath),
-			}
-		}
-	}
-	values, err := s.q.ListModelRevisionPresetValues(ctx, tx, modelIDs)
-	if err != nil {
-		return db.TranslateError(err, typ, op)
-	}
-	for _, v := range values {
-		i := of[v.ModelRevisionID]
-		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
-			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
-		})
 	}
 	return nil
 }

@@ -12124,20 +12124,6 @@ components:
             - $ref: '#/components/schemas/DeploymentMetricsEndpoint'
           description: Where the metrics are read. `null` collects none.
           nullable: true
-        model_definition:
-          allOf:
-            - $ref: '#/components/schemas/JSON'
-          deprecated: true
-          description: The model definition. A revision of a deployment a model deployment owns answers the definitions of the revision preset and of the request merged, from its creation on. A revision written before its deployment was moved to a model deployment answers the value moved at the migration, which may be the definition merged with the files of the model folder. A revision of a deployment not migrated yet answers the value it holds. `null` without one.
-          nullable: true
-          x-deprecated-reason: Use the ModelRevision of the model deployment.
-        model_mount_config:
-          allOf:
-            - $ref: '#/components/schemas/ModelMountConfig'
-          deprecated: true
-          description: 'The model folder. `null` for a revision that names no model. In a revision written from a model revision, `mount_destination` is the requested one: the `model_path` of the model definition replaces it, and `mounts` holds the folder where it is mounted. A revision written before its deployment was moved to a model deployment, and one of a deployment not moved yet, mounts the folder at `mount_destination`, and its `mounts` does not hold it.'
-          nullable: true
-          x-deprecated-reason: Use the ModelRevision of the model deployment.
         mounts:
           description: The extra folders.
           items:
@@ -12148,13 +12134,6 @@ components:
           items:
             $ref: '#/components/schemas/DeploymentRevisionPort'
           type: array
-        preset_values:
-          deprecated: true
-          description: The values of the runtime variant presets.
-          items:
-            $ref: '#/components/schemas/DeploymentRevisionPresetValue'
-          type: array
-          x-deprecated-reason: Use the ModelRevision of the model deployment.
         recipe_changed_fields:
           description: Names of the settings the request changed over the recipe. They are settings of the revision itself, so the READ of the recipe is not needed.
           items:
@@ -12190,20 +12169,6 @@ components:
         revision_number:
           description: Number of the revision in its deployment, from 1.
           type: integer
-        revision_preset_id:
-          deprecated: true
-          description: UUID of the deployment revision preset the revision started from.
-          format: uuid
-          nullable: true
-          type: string
-          x-deprecated-reason: Use the ModelRevision of the model deployment.
-        runtime_variant_id:
-          deprecated: true
-          description: UUID of the runtime variant. `null` for a revision that names no model.
-          format: uuid
-          nullable: true
-          type: string
-          x-deprecated-reason: Use the ModelRevision of the model deployment.
         startup_command:
           description: Startup command.
           nullable: true
@@ -12221,7 +12186,6 @@ components:
         - resource_slots
         - cuda_devices
         - environ
-        - preset_values
         - ports
         - mounts
         - termination_grace_period
@@ -12243,28 +12207,10 @@ components:
           $ref: '#/components/schemas/UUIDFilter'
         image_id:
           $ref: '#/components/schemas/UUIDFilter'
-        model_vfolder_id:
-          allOf:
-            - $ref: '#/components/schemas/UUIDFilter'
-          deprecated: true
-          description: UUID of the model folder.
-          x-deprecated-reason: Use the model deployment API.
         resource_group_id:
           $ref: '#/components/schemas/UUIDFilter'
         revision_number:
           $ref: '#/components/schemas/IntFilter'
-        revision_preset_id:
-          allOf:
-            - $ref: '#/components/schemas/UUIDFilter'
-          deprecated: true
-          description: UUID of the deployment revision preset.
-          x-deprecated-reason: Use the model deployment API.
-        runtime_variant_id:
-          allOf:
-            - $ref: '#/components/schemas/UUIDFilter'
-          deprecated: true
-          description: UUID of the runtime variant.
-          x-deprecated-reason: Use the model deployment API.
       type: object
     DeploymentRevisionMount:
       description: An extra folder a revision mounts.

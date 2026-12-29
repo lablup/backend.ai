@@ -81,9 +81,8 @@
 //     the write reads the file, and a variant that does with no file read is a conflict.
 //   - Create and AddRevision refuse a request that names a model (InvalidInput): the deployment
 //     API has no model field. No path writes a model column of deployment_revisions.
-//   - A read of a revision made from a model revision answers its runtime variant, model mount,
-//     model definition override, revision preset and preset values, and a filter on them matches
-//     those. A revision with no model revision answers its own columns.
+//   - A revision read of the deployment API answers no model value and its filter has none: the
+//     model deployment API answers those of a model revision.
 //   - A model revision request takes no ports, health check or metrics endpoint, and no startup
 //     command over the start command of its model definition (deployment.ServeModel).
 //   - AddModelRevision writes a model revision and the deployment revision made from it as

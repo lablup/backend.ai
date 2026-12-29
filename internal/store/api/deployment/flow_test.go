@@ -368,12 +368,12 @@ func TestCreateOfAGeneralDeploymentKeepsThePortsTheHealthCheckAndTheMetricsEndpo
 	if len(page.Items) != 1 {
 		t.Fatalf("revisions = %d", len(page.Items))
 	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_revisions WHERE deployment_id = $1 AND (runtime_variant_id IS NOT NULL OR model_vfolder_id IS NOT NULL)`, got.ID.UUID()); n != 0 {
+		t.Fatal("a general revision names a model")
+	}
 	wantPorts := []deployment.Port{{Port: 8000, Protocol: deployment.PortHTTP}, {Port: 9100, Protocol: deployment.PortTCP}}
 	wantCheck := deployment.HealthCheck{Port: 8000, Path: "/health", Interval: 10, MaxRetries: 10, InitialDelay: 60, MaxWaitTime: 15, ExpectedStatusCode: 200}
 	for _, v := range []deployment.Revision{rev, page.Items[0]} {
-		if v.RuntimeVariantID != nil || v.ModelMount != nil {
-			t.Fatalf("a general revision names no model: %v %v", v.RuntimeVariantID, v.ModelMount)
-		}
 		if !slices.Equal(v.Ports, wantPorts) {
 			t.Fatalf("ports = %v", v.Ports)
 		}

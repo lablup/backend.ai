@@ -22,8 +22,6 @@ type DeploymentRevisionResolver interface {
 	Deployment(ctx context.Context, obj *DeploymentRevision) (*Deployment, error)
 	Image(ctx context.Context, obj *DeploymentRevision) (*Image, error)
 	ResourceGroup(ctx context.Context, obj *DeploymentRevision) (*ResourceGroup, error)
-	RuntimeVariant(ctx context.Context, obj *DeploymentRevision) (*RuntimeVariant, error)
-	RevisionPreset(ctx context.Context, obj *DeploymentRevision) (*DeploymentRevisionPreset, error)
 	Recipe(ctx context.Context, obj *DeploymentRevision) (*Recipe, error)
 	RecipeRevision(ctx context.Context, obj *DeploymentRevision) (*RecipeRevision, error)
 	RecipeConfiguration(ctx context.Context, obj *DeploymentRevision) (*RecipeConfiguration, error)
@@ -564,29 +562,6 @@ func (ec *executionContext) fieldContext_DeploymentRevision_cudaDevices(_ contex
 	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "Int")
 }
 
-func (ec *executionContext) _DeploymentRevision_runtimeVariantId(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_runtimeVariantId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.RuntimeVariantID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
-			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_runtimeVariantId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "UUID")
-}
-
 func (ec *executionContext) _DeploymentRevision_environ(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -607,93 +582,6 @@ func (ec *executionContext) _DeploymentRevision_environ(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_DeploymentRevision_environ(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "JSON")
-}
-
-func (ec *executionContext) _DeploymentRevision_presetValues(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_presetValues(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.PresetValues, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*DeploymentRevisionPresetValue) graphql.Marshaler {
-			return ec.marshalNDeploymentRevisionPresetValue2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPresetValueᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_presetValues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "DeploymentRevision",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DeploymentRevisionPresetValue(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _DeploymentRevision_modelMountConfig(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_modelMountConfig(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ModelMountConfig, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
-			return ec.marshalOModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_modelMountConfig(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "DeploymentRevision",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ModelMountConfig(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _DeploymentRevision_modelDefinition(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_modelDefinition(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ModelDefinition, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v any) graphql.Marshaler {
-			return ec.marshalOJSON2interface(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_modelDefinition(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "JSON")
 }
 
@@ -819,29 +707,6 @@ func (ec *executionContext) _DeploymentRevision_terminationGracePeriod(ctx conte
 }
 func (ec *executionContext) fieldContext_DeploymentRevision_terminationGracePeriod(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "Float")
-}
-
-func (ec *executionContext) _DeploymentRevision_revisionPresetId(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_revisionPresetId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.RevisionPresetID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
-			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_revisionPresetId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "UUID")
 }
 
 func (ec *executionContext) _DeploymentRevision_ports(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
@@ -1054,70 +919,6 @@ func (ec *executionContext) fieldContext_DeploymentRevision_resourceGroup(_ cont
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ResourceGroup(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _DeploymentRevision_runtimeVariant(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_runtimeVariant(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.DeploymentRevision().RuntimeVariant(ctx, obj)
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *RuntimeVariant) graphql.Marshaler {
-			return ec.marshalORuntimeVariant2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐRuntimeVariant(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_runtimeVariant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "DeploymentRevision",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_RuntimeVariant(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _DeploymentRevision_revisionPreset(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_DeploymentRevision_revisionPreset(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.DeploymentRevision().RevisionPreset(ctx, obj)
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *DeploymentRevisionPreset) graphql.Marshaler {
-			return ec.marshalODeploymentRevisionPreset2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentRevisionPreset(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_DeploymentRevision_revisionPreset(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "DeploymentRevision",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DeploymentRevisionPreset(ctx, field)
 		},
 	}
 	return fc, nil
@@ -1870,7 +1671,7 @@ func (ec *executionContext) unmarshalInputAdminDeploymentRevisionFilter(ctx cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fieldId", "deploymentId", "revisionNumber", "imageId", "modelVfolderId", "resourceGroupId", "runtimeVariantId", "revisionPresetId", "clusterMode", "clusterSize", "createdAt", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"fieldId", "deploymentId", "revisionNumber", "imageId", "resourceGroupId", "clusterMode", "clusterSize", "createdAt", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1905,13 +1706,6 @@ func (ec *executionContext) unmarshalInputAdminDeploymentRevisionFilter(ctx cont
 				return it, err
 			}
 			it.ImageID = data
-		case "modelVfolderId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelVfolderId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelVfolderID = data
 		case "resourceGroupId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
 			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
@@ -1919,20 +1713,6 @@ func (ec *executionContext) unmarshalInputAdminDeploymentRevisionFilter(ctx cont
 				return it, err
 			}
 			it.ResourceGroupID = data
-		case "runtimeVariantId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runtimeVariantId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RuntimeVariantID = data
-		case "revisionPresetId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RevisionPresetID = data
 		case "clusterMode":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clusterMode"))
 			data, err := ec.unmarshalOClusterModeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐClusterModeEnumFilter(ctx, v)
@@ -2218,7 +1998,7 @@ func (ec *executionContext) unmarshalInputDeploymentRevisionFilter(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fieldId", "deploymentId", "revisionNumber", "imageId", "modelVfolderId", "resourceGroupId", "runtimeVariantId", "revisionPresetId", "clusterMode", "clusterSize", "createdAt"}
+	fieldsInOrder := [...]string{"fieldId", "deploymentId", "revisionNumber", "imageId", "resourceGroupId", "clusterMode", "clusterSize", "createdAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2253,13 +2033,6 @@ func (ec *executionContext) unmarshalInputDeploymentRevisionFilter(ctx context.C
 				return it, err
 			}
 			it.ImageID = data
-		case "modelVfolderId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("modelVfolderId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ModelVfolderID = data
 		case "resourceGroupId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceGroupId"))
 			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
@@ -2267,20 +2040,6 @@ func (ec *executionContext) unmarshalInputDeploymentRevisionFilter(ctx context.C
 				return it, err
 			}
 			it.ResourceGroupID = data
-		case "runtimeVariantId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runtimeVariantId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RuntimeVariantID = data
-		case "revisionPresetId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revisionPresetId"))
-			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RevisionPresetID = data
 		case "clusterMode":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clusterMode"))
 			data, err := ec.unmarshalOClusterModeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐClusterModeEnumFilter(ctx, v)
@@ -2876,29 +2635,9 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "runtimeVariantId":
-			out.Values[i] = ec._DeploymentRevision_runtimeVariantId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "environ":
 			out.Values[i] = ec._DeploymentRevision_environ(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "presetValues":
-			out.Values[i] = ec._DeploymentRevision_presetValues(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "modelMountConfig":
-			out.Values[i] = ec._DeploymentRevision_modelMountConfig(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "modelDefinition":
-			out.Values[i] = ec._DeploymentRevision_modelDefinition(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mounts":
@@ -2924,11 +2663,6 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 		case "terminationGracePeriod":
 			out.Values[i] = ec._DeploymentRevision_terminationGracePeriod(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "revisionPresetId":
-			out.Values[i] = ec._DeploymentRevision_revisionPresetId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ports":
@@ -2968,18 +2702,6 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._DeploymentRevision_resourceGroup(ctx, field, obj)
-				})
-		case "runtimeVariant":
-			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, false,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._DeploymentRevision_runtimeVariant(ctx, field, obj)
-				})
-		case "revisionPreset":
-			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
-				true, false,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._DeploymentRevision_revisionPreset(ctx, field, obj)
 				})
 		case "recipe":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -3543,13 +3265,6 @@ func (ec *executionContext) unmarshalOInitialDeploymentRevisionInput2ᚖgithub�
 	}
 	res, err := ec.unmarshalInputInitialDeploymentRevisionInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalOModelMountConfig2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfig(ctx context.Context, sel ast.SelectionSet, v *ModelMountConfig) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return ec._ModelMountConfig(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOModelMountConfigInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐModelMountConfigInput(ctx context.Context, v any) (*ModelMountConfigInput, error) {
