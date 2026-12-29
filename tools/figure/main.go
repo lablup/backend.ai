@@ -10,6 +10,9 @@
 // is printed. `go generate ./...` runs it, so CI fails on a figure that is behind its data, and
 // on a box whose tables the migrations do not have.
 //
+// It also draws the data files of the code structure in the `code` directory of the data files
+// (code.go; `tools/internal/codemap` reads them).
+//
 //	go run ./tools/figure structure [--root <dir>] [--dir <dir of the data files>]
 //
 // prints the entities, the relations between them, the operations of the APIs and the permissions
@@ -86,6 +89,15 @@ func run(args []string) error {
 	}
 	if err := errors.Join(problems...); err != nil {
 		return err
+	}
+	code, err := drawCode(filepath.Join(*root, *dir, "code"))
+	if err != nil {
+		return err
+	}
+	for path, svg := range code {
+		if err := os.WriteFile(path, []byte(svg), 0o644); err != nil {
+			return err
+		}
 	}
 	fields := belongings(figures)
 	for base, f := range drawn {

@@ -1,0 +1,3 @@
+# The 1 depth figure of one server.
+title: {en: "Code layers of the API server", ko: "API 서버의 코드 계층"}
+server: api

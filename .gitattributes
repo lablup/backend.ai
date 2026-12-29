@@ -4,3 +4,4 @@ api/openapi.yaml linguist-generated=true
 internal/store/**/sqlgen/** linguist-generated=true
 internal/store/common/schema/tables.go linguist-generated=true
 docs/architecture/*.svg linguist-generated=true
+docs/architecture/code/*.svg linguist-generated=true

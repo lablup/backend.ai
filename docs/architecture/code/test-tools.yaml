@@ -1,0 +1,8 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Test tools", ko: "테스트 도구"}
+layer: testtool
+boxes:
+  - id: testtool
+    label: {en: "Test helpers, no import limit", ko: "테스트 helper. import 제한 없음"}
+    packages: ["**/*test", "api/frametest/**", "dbtest/**", example]
+    servers: [api, worker, storageproxy]

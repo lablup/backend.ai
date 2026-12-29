@@ -186,6 +186,14 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 - 준비 단계는 PVC 가 `Bound` 일 때까지 기다립니다. 기본 10분(`DefaultWaitTimeout`)이 지나면 세션은 이유를 남기고 종료됩니다.
 - 이미지는 Pod 를 만든 뒤에 클러스터가 받습니다.
 
+## 코드는 다섯 층으로 나눈다
+
+![API 서버의 코드 계층](code/api-server.ko.svg)
+
+![worker 의 코드 계층](code/worker.ko.svg)
+
+층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다.
+
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
 
 변경하는 부분의 행을 왼쪽부터 확인합니다. 설계와 다르지 않은지, 코드 규칙을 지켰는지, 자동 검사가 통과하는지의 순서입니다.
@@ -194,7 +202,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 |---|---|---|---|
 | 엔티티나 관계 | 묶음의 원칙과 관계 표 | [domain](../../internal/domain/AGENTS.md), [migrations](../../migrations/AGENTS.md) | `tools/figure`, `siblingimport` |
 | 컴포넌트와 연결 | [BEP-1084](../../proposals/BEP-1084-v2-architecture.ko.md), [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) | [internal](../../internal/AGENTS.md) | `depguard` |
-| 코드 계층과 import | [BEP-1085](../../proposals/BEP-1085-v2-go-code.ko.md) | [internal](../../internal/AGENTS.md) 의 "Layers" | `depguard`, `siblingimport` |
+| 코드 계층과 import | [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md), `code/*.yaml` 의 구조도 | [internal](../../internal/AGENTS.md) 의 "Layers" | `depguard`, `siblingimport` |
 | API | [BEP-1086](../../proposals/BEP-1086-v2-api.ko.md) | [api](../../api/AGENTS.md), [graphql](../../api/graphql/AGENTS.md) | `tools/apischema` |
 | 권한 | [BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md) | [rbac](../../internal/store/api/rbac/AGENTS.md) | 권한 타입의 테스트(`internal/domain/permission`). 누가 무엇을 할 수 있는지는 리뷰에서 확인 |
 | 상태 전이와 worker | [BEP-1087](../../proposals/BEP-1087-v2-worker.ko.md), [BEP-1095](../../proposals/BEP-1095-v2-transition-history.ko.md) | [reconcile](../../internal/reconcile/AGENTS.md) | `depguard`, `goroutine` |

@@ -1,0 +1,28 @@
+# The boxes of one layer (BEP-1107). See ../AGENTS.md.
+title: {en: "Entry layer", ko: "진입 층"}
+layer: entry
+boxes:
+  - id: middleware
+    label: {en: "HTTP middleware", ko: "HTTP middleware"}
+    packages: [api/middleware]
+    servers: [api, storageproxy]
+    imports: [domain, domain-common, api-shared]
+    calls: [store-api, store-api-shared]
+  - id: rest
+    label: {en: "REST handlers", ko: "REST handler"}
+    packages: ["api/rest/**"]
+    servers: [api]
+    imports: [entity-api, domain, domain-common, api-shared]
+    calls: [store-api, old-service, old-providers, old-clients]
+  - id: graphql
+    label: {en: "GraphQL resolvers", ko: "GraphQL resolver"}
+    packages: [api/graphql, "api/graphql/gen/**", "api/graphql/resolver/**"]
+    servers: [api]
+    imports: [entity-api, domain, domain-common, api-shared]
+    calls: [store-api, old-service, old-providers, old-clients]
+  - id: reconcile
+    label: {en: "reconcile", ko: "reconcile"}
+    packages: [reconcile]
+    servers: [worker]
+    imports: [domain-common, routine]
+    calls: [store-worker-shared, machines, old-periodic, old-runtime]
