@@ -1,18 +1,26 @@
 package main
 
+import "strings"
+
 // The domains of v1. The values and their ranges are from 26.10.3:
 // src/ai/backend/manager/models/domain/row.py (name up to 64 characters, description up to 512,
 // data/domain/types.py for status) and fixtures/manager/example-users.json.
 // 0002 and 0006 give the lifecycle columns, 0003 drops the legacy ones, 0034 moves the slots of a
 // domain to a resource policy, where a size such as 16g is in bytes.
+// The name is unique and compared as is, so two names may differ in case only.
 func domainArea() area {
 	return area{name: "domains", rows: []row{
-		domainRow("default", values{"description": "The default domain", "is_default": true},
+		domainRow("default", values{"id": defaultDomainID, "description": "The default domain", "is_default": true},
 			values{"description": "The default domain", "state": "ready", "deleted_at": nil, "resource_policy_id": nil}),
 		domainRow("no-description", values{"description": nil},
 			values{"description": nil, "state": "ready", "resource_policy_id": nil}),
 		domainRow("deleted", values{"is_active": false, "status": "deleted"},
 			values{"state": "deleted", "desired_state": nil, "resource_policy_id": nil}),
+		domainRow("other-domain", values{"id": otherDomainID, "description": ""},
+			values{"id": otherDomainID, "description": "", "state": "ready"}),
+		domainRow("Other-Domain", values{"description": strings.Repeat("한", 512)},
+			values{"description": strings.Repeat("한", 512), "state": "ready"}),
+		domainRow(strings.Repeat("도", 64), values{}, values{"state": "ready"}),
 		domainWithSlots("with-slots", values{"cpu": "8", "mem": "16g"}, 8, 16<<30),
 	}}
 }

@@ -111,6 +111,10 @@ func TestFormat(t *testing.T) {
 		t.Error("an ago that at does not replace is written as JSON")
 	}
 
+	if _, err := json.Marshal(values{"id": ref{table: "sessions", column: "id"}}); err == nil {
+		t.Error("a ref inside a JSON value is written as JSON")
+	}
+
 	wants := func(w want) row { return row{want: []want{w}} }
 	session := values{"name": "train"}
 	for name, c := range map[string]struct {

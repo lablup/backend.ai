@@ -50,6 +50,11 @@ type ref struct {
 	key    values
 }
 
+// MarshalJSON rejects a ref in a JSON value, which check does not resolve and JSON would write as {}.
+func (r ref) MarshalJSON() ([]byte, error) {
+	return nil, fmt.Errorf("ref to %s.%s in a JSON value: a ref is the whole value of a column", r.table, r.column)
+}
+
 // want is what one row of a v2 table is after the migrations. key finds the row; exactly one row
 // must match it, or none when gone says why the row does not exist.
 type want struct {
@@ -64,6 +69,11 @@ func areas() []area {
 	return []area{
 		resourcePolicyArea(),
 		domainArea(),
+		globalEntityArea(),
+		userArea(),
+		projectArea(),
+		keypairArea(),
+		roleArea(),
 	}
 }
 

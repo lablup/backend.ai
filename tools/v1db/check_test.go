@@ -71,6 +71,10 @@ func (c checker) check(ctx context.Context, w want) error {
 			return fmt.Errorf("%s.%s: %w", w.table, column, err)
 		}
 		if !same {
+			// A stored hash is not written to a log, not even one of a test.
+			if column == "password" {
+				got, value = "<hidden>", "<hidden>"
+			}
 			errs = append(errs, fmt.Errorf("%s.%s = %s, want %v", w.table, column, got, value))
 		}
 	}
