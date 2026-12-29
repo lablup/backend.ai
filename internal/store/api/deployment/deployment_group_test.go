@@ -339,9 +339,10 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	same(t, "ports", ports, e.wholeRows(t, rowsOf{table: "deployment_revision_ports", owner: "deployment_revision_id", id: revision}))
 
 	if m := spec.ModelRevision; m != nil {
+		// model_definition_resolved marks a definition moved from main; a creation writes false.
 		same(t, "model revision", []columns{revisionColumns(*m)},
 			e.wholeRows(t, rowsOf{table: "model_revisions", owner: "model_deployment_id", id: id,
-				ignored: []string{"revision_number", "deployment_revision_id"}}))
+				ignored: []string{"revision_number", "deployment_revision_id", "model_definition_resolved"}}))
 		model := e.scan(t, `SELECT id FROM model_revisions WHERE model_deployment_id = $1`, id)
 		e.sameChildren(t, *m, revisionTables{prefix: "model_revision", owner: "model_revision_id", values: "model_revision_preset_values", id: model})
 	}
