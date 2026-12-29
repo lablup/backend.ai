@@ -29,6 +29,8 @@ def cli() -> None:
 @click.argument("fixture_path", type=Path)
 @click.pass_obj
 def populate(cli_ctx: CLIContext, fixture_path: Path) -> None:
+    """Populate fixtures (deprecated: use `mgr seed apply`)."""
+
     async def _impl() -> None:
         log.warning(
             "fixture populate is deprecated and will be removed in the next LTS; use"
@@ -54,7 +56,6 @@ def populate(cli_ctx: CLIContext, fixture_path: Path) -> None:
         finally:
             await engine.dispose()
 
-    """Populate fixtures (deprecated: use `mgr seed apply`)."""
     asyncio.run(_impl())
 
 

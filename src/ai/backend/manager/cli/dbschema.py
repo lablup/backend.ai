@@ -96,7 +96,7 @@ def show(_cli_ctx: CLIContext, alembic_config: str) -> None:
 )
 @click.pass_obj
 def dump_history(_cli_ctx: CLIContext, alembic_config: str, output: str) -> None:
-    """Dump current alembic history in a serialiazable format."""
+    """Dump current alembic history in a serializable format."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
