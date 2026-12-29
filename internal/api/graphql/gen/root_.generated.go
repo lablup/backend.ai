@@ -53,6 +53,7 @@ type ResolverRoot interface {
 	IdleChecker() IdleCheckerResolver
 	IdleCheckerBinding() IdleCheckerBindingResolver
 	Image() ImageResolver
+	Ingress() IngressResolver
 	Kernel() KernelResolver
 	KernelDevice() KernelDeviceResolver
 	KernelGroup() KernelGroupResolver
@@ -1668,6 +1669,25 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	Ingress struct {
+		CreatedAt              func(childComplexity int) int
+		EntityID               func(childComplexity int) int
+		ExecutionEnvironment   func(childComplexity int) int
+		ExecutionEnvironmentID func(childComplexity int) int
+		Gateway                func(childComplexity int) int
+		ID                     func(childComplexity int) int
+		IngressGroup           func(childComplexity int) int
+		IngressGroupID         func(childComplexity int) int
+		Kind                   func(childComplexity int) int
+		Settings               func(childComplexity int) int
+		UpdatedAt              func(childComplexity int) int
+	}
+
+	IngressGateway struct {
+		Name      func(childComplexity int) int
+		Namespace func(childComplexity int) int
+	}
+
 	IngressGroup struct {
 		AllowedClientIps func(childComplexity int) int
 		CreatedAt        func(childComplexity int) int
@@ -2102,6 +2122,7 @@ type ComplexityRoot struct {
 		AdminCreateDomain                            func(childComplexity int, input CreateDomainInput) int
 		AdminCreateExecutionEnvironment              func(childComplexity int, input CreateExecutionEnvironmentInput) int
 		AdminCreateIdleChecker                       func(childComplexity int, input CreateIdleCheckerInput) int
+		AdminCreateIngress                           func(childComplexity int, input CreateIngressInput) int
 		AdminCreateIngressGroup                      func(childComplexity int, input CreateIngressGroupInput) int
 		AdminCreateLoginClientType                   func(childComplexity int, input CreateLoginClientTypeInput) int
 		AdminCreateMetricPreset                      func(childComplexity int, input CreateMetricPresetInput) int
@@ -3608,6 +3629,7 @@ type ComplexityRoot struct {
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
+		Ingress                                  func(childComplexity int, id uuid.UUID) int
 		IngressGroup                             func(childComplexity int, id uuid.UUID) int
 		Kernel                                   func(childComplexity int, id uuid.UUID) int
 		LoginClientType                          func(childComplexity int, id uuid.UUID) int
@@ -11656,6 +11678,86 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IncludeSessionIdleChecksPayload.Successes(childComplexity), true
 
+	case "Ingress.createdAt":
+		if e.ComplexityRoot.Ingress.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.CreatedAt(childComplexity), true
+	case "Ingress.entityId":
+		if e.ComplexityRoot.Ingress.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.EntityID(childComplexity), true
+	case "Ingress.executionEnvironment":
+		if e.ComplexityRoot.Ingress.ExecutionEnvironment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.ExecutionEnvironment(childComplexity), true
+	case "Ingress.executionEnvironmentId":
+		if e.ComplexityRoot.Ingress.ExecutionEnvironmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.ExecutionEnvironmentID(childComplexity), true
+	case "Ingress.gateway":
+		if e.ComplexityRoot.Ingress.Gateway == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.Gateway(childComplexity), true
+	case "Ingress.id":
+		if e.ComplexityRoot.Ingress.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.ID(childComplexity), true
+	case "Ingress.ingressGroup":
+		if e.ComplexityRoot.Ingress.IngressGroup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.IngressGroup(childComplexity), true
+	case "Ingress.ingressGroupId":
+		if e.ComplexityRoot.Ingress.IngressGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.IngressGroupID(childComplexity), true
+	case "Ingress.kind":
+		if e.ComplexityRoot.Ingress.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.Kind(childComplexity), true
+	case "Ingress.settings":
+		if e.ComplexityRoot.Ingress.Settings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.Settings(childComplexity), true
+	case "Ingress.updatedAt":
+		if e.ComplexityRoot.Ingress.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.UpdatedAt(childComplexity), true
+
+	case "IngressGateway.name":
+		if e.ComplexityRoot.IngressGateway.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGateway.Name(childComplexity), true
+	case "IngressGateway.namespace":
+		if e.ComplexityRoot.IngressGateway.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGateway.Namespace(childComplexity), true
+
 	case "IngressGroup.allowedClientIps":
 		if e.ComplexityRoot.IngressGroup.AllowedClientIps == nil {
 			break
@@ -13654,6 +13756,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminCreateIdleChecker(childComplexity, args["input"].(CreateIdleCheckerInput)), true
+	case "Mutation.adminCreateIngress":
+		if e.ComplexityRoot.Mutation.AdminCreateIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminCreateIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminCreateIngress(childComplexity, args["input"].(CreateIngressInput)), true
 	case "Mutation.adminCreateIngressGroup":
 		if e.ComplexityRoot.Mutation.AdminCreateIngressGroup == nil {
 			break
@@ -23265,6 +23378,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Image(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.ingress":
+		if e.ComplexityRoot.Query.Ingress == nil {
+			break
+		}
+
+		args, err := ec.field_Query_ingress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Ingress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.ingressGroup":
 		if e.ComplexityRoot.Query.IngressGroup == nil {
 			break
@@ -31903,6 +32027,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("CreateIngressGroupInput", ec.unmarshalInputCreateIngressGroupInput),
+			graphql.NewInputUnmarshaler("CreateIngressInput", ec.unmarshalInputCreateIngressInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("CreateMetricChartInput", ec.unmarshalInputCreateMetricChartInput),
 			graphql.NewInputUnmarshaler("CreateMetricPresetCategoryInput", ec.unmarshalInputCreateMetricPresetCategoryInput),
@@ -32046,6 +32171,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ImportArtifactModelInput", ec.unmarshalInputImportArtifactModelInput),
 			graphql.NewInputUnmarshaler("ImportArtifactRevisionInput", ec.unmarshalInputImportArtifactRevisionInput),
 			graphql.NewInputUnmarshaler("IncludeSessionIdleChecksInput", ec.unmarshalInputIncludeSessionIdleChecksInput),
+			graphql.NewInputUnmarshaler("IngressGatewayInput", ec.unmarshalInputIngressGatewayInput),
 			graphql.NewInputUnmarshaler("InitialDeploymentRevisionInput", ec.unmarshalInputInitialDeploymentRevisionInput),
 			graphql.NewInputUnmarshaler("InitialModelRevisionInput", ec.unmarshalInputInitialModelRevisionInput),
 			graphql.NewInputUnmarshaler("IntFilter", ec.unmarshalInputIntFilter),
@@ -47566,6 +47692,124 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress group (a superadmin, or a role with the global create permission).
   """
   adminCreateIngressGroup(input: CreateIngressGroupInput!): IngressGroup!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""
+Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind ` + "`" + `kubernetes` + "`" + ` is.
+"""
+type IngressGateway {
+  """
+  Namespace of the Gateway.
+  """
+  namespace: String!
+  """
+  Name of the Gateway.
+  """
+  name: String!
+}
+
+"""
+Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
+"""
+type Ingress implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+  """
+  UUID of the execution environment, the cluster of the ingress.
+  """
+  executionEnvironmentId: UUID!
+  """
+  Name of the entity extension that runs the ingress.
+  """
+  kind: String!
+  """
+  The settings of the kind, a JSON object.
+  """
+  settings: JSON!
+  """
+  The Gateway of an ingress of the kind ` + "`" + `kubernetes` + "`" + `. null for a kind without one.
+  """
+  gateway: IngressGateway
+  """
+  Time the ingress was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The ingress group of the ingress. ` + "`" + `null` + "`" + ` where the caller may not read it.
+  """
+  ingressGroup: IngressGroup
+  """
+  The execution environment of the ingress. ` + "`" + `null` + "`" + ` where the caller may not read it.
+  """
+  executionEnvironment: ExecutionEnvironment
+}
+
+"""
+Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind ` + "`" + `kubernetes` + "`" + `.
+"""
+input IngressGatewayInput {
+  """
+  Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+  """
+  namespace: String! @goTag(key: "validate", value: "min=1,max=63")
+  """
+  Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=253")
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
+"""
+input CreateIngressInput {
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the execution environment, the cluster of the ingress.
+  """
+  executionEnvironmentId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the entity extension that runs the ingress: ` + "`" + `kubernetes` + "`" + `.
+  """
+  kind: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The settings of the kind, a JSON object. ` + "`" + `kubernetes` + "`" + ` has none. Left out, ` + "`" + `{}` + "`" + `.
+  """
+  settings: JSON = null
+  """
+  The Gateway. Required for the kind ` + "`" + `kubernetes` + "`" + `, which takes an execution environment of the Kubernetes runtime.
+  """
+  gateway: IngressGatewayInput = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  """
+  ingress(id: UUID!): Ingress
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
+  """
+  adminCreateIngress(input: CreateIngressInput!): Ingress!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
@@ -72950,6 +73194,44 @@ func (ec *executionContext) childFields_IncludeSessionIdleChecksPayload(ctx cont
 		return ec.fieldContext_IncludeSessionIdleChecksPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IncludeSessionIdleChecksPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_Ingress(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Ingress_id(ctx, field)
+	case "entityId":
+		return ec.fieldContext_Ingress_entityId(ctx, field)
+	case "ingressGroupId":
+		return ec.fieldContext_Ingress_ingressGroupId(ctx, field)
+	case "executionEnvironmentId":
+		return ec.fieldContext_Ingress_executionEnvironmentId(ctx, field)
+	case "kind":
+		return ec.fieldContext_Ingress_kind(ctx, field)
+	case "settings":
+		return ec.fieldContext_Ingress_settings(ctx, field)
+	case "gateway":
+		return ec.fieldContext_Ingress_gateway(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Ingress_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Ingress_updatedAt(ctx, field)
+	case "ingressGroup":
+		return ec.fieldContext_Ingress_ingressGroup(ctx, field)
+	case "executionEnvironment":
+		return ec.fieldContext_Ingress_executionEnvironment(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Ingress", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "namespace":
+		return ec.fieldContext_IngressGateway_namespace(ctx, field)
+	case "name":
+		return ec.fieldContext_IngressGateway_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressGateway", field.Name)
 }
 
 func (ec *executionContext) childFields_IngressGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

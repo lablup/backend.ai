@@ -1,0 +1,117 @@
+"""
+Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+"""
+type IngressGateway {
+  """
+  Namespace of the Gateway.
+  """
+  namespace: String!
+  """
+  Name of the Gateway.
+  """
+  name: String!
+}
+
+"""
+Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
+"""
+type Ingress implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+  """
+  UUID of the execution environment, the cluster of the ingress.
+  """
+  executionEnvironmentId: UUID!
+  """
+  Name of the entity extension that runs the ingress.
+  """
+  kind: String!
+  """
+  The settings of the kind, a JSON object.
+  """
+  settings: JSON!
+  """
+  The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
+  """
+  gateway: IngressGateway
+  """
+  Time the ingress was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The ingress group of the ingress. `null` where the caller may not read it.
+  """
+  ingressGroup: IngressGroup
+  """
+  The execution environment of the ingress. `null` where the caller may not read it.
+  """
+  executionEnvironment: ExecutionEnvironment
+}
+
+"""
+Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+"""
+input IngressGatewayInput {
+  """
+  Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+  """
+  namespace: String! @goTag(key: "validate", value: "min=1,max=63")
+  """
+  Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=253")
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
+"""
+input CreateIngressInput {
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the execution environment, the cluster of the ingress.
+  """
+  executionEnvironmentId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the entity extension that runs the ingress: `kubernetes`.
+  """
+  kind: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
+  """
+  settings: JSON = null
+  """
+  The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
+  """
+  gateway: IngressGatewayInput = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  """
+  ingress(id: UUID!): Ingress
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
+  """
+  adminCreateIngress(input: CreateIngressInput!): Ingress!
+}

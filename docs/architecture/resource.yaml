@@ -129,11 +129,12 @@ panels:
         label: {en: Ingress group, ko: ingress group}
         note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
       - id: ingress
-        state: planned
+        type: Ingress
+        state: exists
         external: true
         label: {en: Ingress, ko: ingress}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
-        refs: [{to: ingress_group, member: true}]
+        refs: [{field: ingressGroupId, to: ingress_group, member: true}]
   - id: images
     group: resource
     label: {en: "Image", ko: "이미지"}

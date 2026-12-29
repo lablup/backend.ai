@@ -192,11 +192,12 @@ panels:
         label: {en: "Storage volume", ko: "스토리지 볼륨"}
         note: {en: "Its clusters are not recorded", ko: "연결된 클러스터를 기록하지 않음"}
       - id: ingress
-        state: planned
+        type: Ingress
+        state: exists
         external: true
         label: {en: Ingress, ko: ingress}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
-        refs: [{to: ingress_group, member: true}]
+        refs: [{field: ingressGroupId, to: ingress_group, member: true}]
       - id: image
         type: Image
         state: exists
