@@ -858,3 +858,29 @@ func TestTheReadAndTheListOfInstancesHaveTheirSecretDecrypted(t *testing.T) {
 		t.Errorf("the list = %+v, want the instance %s", list, slug)
 	}
 }
+
+// The hash of a password is replaced only while it is the one that was read, and the facts of
+// the password change stay.
+func TestRehashPasswordReplacesTheHashThatWasRead(t *testing.T) {
+	s, pool := newStore(t)
+	user := insertUser(t, pool, unique(), nil)
+	read := func() (hash, facts string) {
+		if err := pool.QueryRow(t.Context(), `SELECT password, need_password_change::text || password_changed_at::text FROM users WHERE id = $1`, user).Scan(&hash, &facts); err != nil {
+			t.Fatal(err)
+		}
+		return hash, facts
+	}
+	old, facts := read()
+	if err := s.RehashPassword(t.Context(), login.Rehash{User: user, Old: "another", New: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if hash, _ := read(); hash != old {
+		t.Error("a hash that changed was overwritten")
+	}
+	if err := s.RehashPassword(t.Context(), login.Rehash{User: user, Old: old, New: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if hash, after := read(); hash != "new" || after != facts {
+		t.Error("the hash was not replaced alone")
+	}
+}
