@@ -86,7 +86,7 @@ BEGIN
 
     UPDATE public.entity_memberships e SET member_entity_id = t.to_node
     FROM pg_temp.model_nodes t
-    WHERE e.member_entity_id = t.from_node AND e.virtual_entity_id <> t.from_node;
+    WHERE e.member_entity_id = t.from_node AND e.virtual_entity_id NOT IN (t.from_node, t.to_node);
 
     UPDATE public.entity_memberships e SET virtual_entity_id = t.to_node
     FROM pg_temp.model_nodes t
@@ -97,7 +97,7 @@ BEGIN
     INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap, created_at)
     SELECT t.to_node, b.scope_entity_id, b.permission_cap, b.created_at
     FROM pg_temp.model_nodes t
-    JOIN public.scope_bindings b ON b.virtual_entity_id = t.from_node AND b.scope_entity_id <> t.from_node;
+    JOIN public.scope_bindings b ON b.virtual_entity_id = t.from_node AND b.scope_entity_id NOT IN (t.from_node, t.to_node);
 
     INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap, created_at)
     SELECT b.virtual_entity_id, t.to_node, b.permission_cap, b.created_at

@@ -70,7 +70,7 @@ func (s *Store) checkModel(ctx context.Context, tx pgx.Tx, id modeldeployment.Mo
 }
 
 // AddModelRevision adds a model revision and the deployment revision made from it, as
-// AddRevision adds one. The gate is the UPDATE of the model deployment with the READ of the
+// AddRevision adds one. The gate is the UPDATE of the deployment with the READ of the
 // image and the folders. file is what the read of ModelRevisionFileRequest gave.
 func (s *Store) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput, file deployment.ModelFile) (deployment.ModelRevision, error) {
 	if err := in.Validate(); err != nil {
@@ -131,7 +131,7 @@ func (w addModelRevisionWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.
 }
 
 // ActivateModelRevision makes the deployment revision of a model revision the target revision,
-// as ActivateRevision does, with the UPDATE of the model deployment. A model revision of
+// as ActivateRevision does, with the UPDATE of the deployment. A model revision of
 // another model deployment is not found, and one whose deployment revision was removed is a
 // conflict.
 func (s *Store) ActivateModelRevision(ctx context.Context, in deployment.ActivateModelInput) (deployment.ModelDeployment, error) {
@@ -280,7 +280,7 @@ func (s *Store) terminateModel(ctx context.Context, tx pgx.Tx, id modeldeploymen
 }
 
 // TerminateModel requests the termination of the deployment of a model deployment, as
-// Terminate does, with the SOFT_DELETE of the model deployment (HARD_DELETE for a forced one).
+// Terminate does, with the SOFT_DELETE of the deployment (HARD_DELETE for a forced one).
 func (s *Store) TerminateModel(ctx context.Context, id modeldeployment.ModelDeploymentID, in deployment.TerminateInput) (deployment.ModelDeployment, error) {
 	t, err := pipeline.Write(ctx, s.std.Pipeline, terminateModelWrite{s: s, id: id, force: in.Force})
 	if err != nil {
@@ -349,7 +349,7 @@ func (w bulkTerminateModelWrite) Write(ctx context.Context, tx pgx.Tx, id modeld
 }
 
 // PurgeModel deletes a model deployment and the deployment it owns at once, with the
-// HARD_DELETE of the model deployment. A deployment that is not terminated is a conflict.
+// HARD_DELETE of the deployment. A deployment that is not terminated is a conflict.
 func (s *Store) PurgeModel(ctx context.Context, id modeldeployment.ModelDeploymentID) (deployment.ModelDeployment, error) {
 	return standard.PurgeNow(ctx, s.std, modelRows{s: s}, deploymentOf(id))
 }
