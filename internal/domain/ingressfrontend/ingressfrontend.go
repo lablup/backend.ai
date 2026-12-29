@@ -32,18 +32,18 @@ const (
 	StateReleasing State = "releasing"
 )
 
-// Address is the name and port of a frontend under the domain of its group.
+// Address is the name and port of a frontend under the domain of a group.
 type Address struct {
-	Subdomain string
-	Port      int
+	IngressGroupID ingressgroup.IngressGroupID
+	Subdomain      string
+	Port           int
 }
 
 // Frontend is one address a user reaches: a backend published through an ingress group.
 type Frontend struct {
-	ID             ingressfrontend.FrontendID
-	BackendID      ingressfrontend.BackendID
-	IngressGroupID ingressgroup.IngressGroupID
-	Address        Address
+	ID        ingressfrontend.FrontendID
+	BackendID ingressfrontend.BackendID
+	Address   Address
 	// Previous is the address the frontend keeps until the worker closes it, and nil when there
 	// is none.
 	Previous *Address

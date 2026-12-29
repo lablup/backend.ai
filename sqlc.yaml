@@ -111,6 +111,7 @@ overrides:
       - {column: ingress_frontend_ports.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
       - {column: ingress_frontend_subdomains.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
       - {column: ingress_frontends.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_frontends.previous_ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID, pointer: true}}
       - {column: ingress_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
       - {column: ingresses.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
       - {column: ingresses.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}

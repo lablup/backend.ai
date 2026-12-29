@@ -903,6 +903,7 @@ const (
 	IngressFrontendsIngressBackendID                                   Col[uuid.UUID]                           = "ingress_frontends.ingress_backend_id"
 	IngressFrontendsIngressGroupID                                     Col[ingressgroup.IngressGroupID]         = "ingress_frontends.ingress_group_id"
 	IngressFrontendsPort                                               Col[int32]                               = "ingress_frontends.port"
+	IngressFrontendsPreviousIngressGroupID                             Col[ingressgroup.IngressGroupID]         = "ingress_frontends.previous_ingress_group_id"
 	IngressFrontendsPreviousPort                                       Col[int32]                               = "ingress_frontends.previous_port"
 	IngressFrontendsPreviousSubdomain                                  Col[string]                              = "ingress_frontends.previous_subdomain"
 	IngressFrontendsState                                              Col[string]                              = "ingress_frontends.state"

@@ -20,8 +20,8 @@ CREATE TABLE public.ingress_backends (
     CONSTRAINT ck_ingress_backends_port CHECK (port IS NULL OR (entity_type = 'deployment' AND port BETWEEN 1 AND 65535))
 );
 
--- One address of a backend through a group. previous_subdomain and previous_port are the address
--- the frontend keeps until the worker closes it. A frontend does not go with its backend: the
+-- One address of a backend through a group. previous_ingress_group_id, previous_subdomain and
+-- previous_port are the address the frontend keeps until the worker closes it. A frontend does not go with its backend: the
 -- route of a cluster is removed before the row.
 CREATE TABLE public.ingress_frontends (
     id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
@@ -29,6 +29,7 @@ CREATE TABLE public.ingress_frontends (
     ingress_group_id uuid NOT NULL,
     subdomain character varying(63) NOT NULL,
     port integer NOT NULL,
+    previous_ingress_group_id uuid,
     previous_subdomain character varying(63),
     previous_port integer,
     url character varying(512),
@@ -39,24 +40,27 @@ CREATE TABLE public.ingress_frontends (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT pk_ingress_frontends PRIMARY KEY (id),
     CONSTRAINT uq_ingress_frontends_ingress_backend_id_ingress_group_id UNIQUE (ingress_backend_id, ingress_group_id),
-    CONSTRAINT uq_ingress_frontends_id_ingress_group_id UNIQUE (id, ingress_group_id),
     CONSTRAINT fk_ingress_frontends_ingress_backend_id_ingress_backends FOREIGN KEY (ingress_backend_id) REFERENCES public.ingress_backends(id),
     CONSTRAINT fk_ingress_frontends_ingress_group_id_ingress_groups FOREIGN KEY (ingress_group_id) REFERENCES public.ingress_groups(id),
-    CONSTRAINT ck_ingress_frontends_previous CHECK ((previous_subdomain IS NULL) = (previous_port IS NULL)),
+    CONSTRAINT fk_ingress_frontends_previous_ingress_group_id_ingress_groups FOREIGN KEY (previous_ingress_group_id) REFERENCES public.ingress_groups(id),
+    CONSTRAINT ck_ingress_frontends_previous CHECK (num_nulls(previous_ingress_group_id, previous_subdomain, previous_port) IN (0, 3)),
     CONSTRAINT ck_ingress_frontends_state CHECK (state IN ('pending', 'applied', 'failed', 'releasing'))
 );
 
 CREATE INDEX ix_ingress_frontends_ingress_group_id ON public.ingress_frontends USING btree (ingress_group_id);
+CREATE INDEX ix_ingress_frontends_previous_ingress_group_id ON public.ingress_frontends USING btree (previous_ingress_group_id) WHERE previous_ingress_group_id IS NOT NULL;
 
 -- The names and ports the frontends hold, current and previous ones alike, so that one frontend
--- has each in a group. The frontends refer to their own rows, checked at the commit.
+-- has each in a group. A frontend that changes its group holds rows of both groups. The frontends
+-- refer to their own rows, checked at the commit.
 CREATE TABLE public.ingress_frontend_subdomains (
     ingress_group_id uuid NOT NULL,
     subdomain character varying(63) NOT NULL,
     ingress_frontend_id uuid NOT NULL,
     CONSTRAINT pk_ingress_frontend_subdomains PRIMARY KEY (ingress_group_id, subdomain),
     CONSTRAINT uq_ingress_frontend_subdomains_ingress_frontend_id UNIQUE (ingress_frontend_id, ingress_group_id, subdomain),
-    CONSTRAINT fk_ingress_frontend_subdomains_ingress_frontends FOREIGN KEY (ingress_frontend_id, ingress_group_id) REFERENCES public.ingress_frontends(id, ingress_group_id) ON DELETE CASCADE,
+    CONSTRAINT fk_ingress_frontend_subdomains_ingress_frontends FOREIGN KEY (ingress_frontend_id) REFERENCES public.ingress_frontends(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ingress_frontend_subdomains_ingress_group_id_ingress_groups FOREIGN KEY (ingress_group_id) REFERENCES public.ingress_groups(id),
     CONSTRAINT ck_ingress_frontend_subdomains_subdomain CHECK (subdomain ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
 );
 
@@ -65,18 +69,20 @@ CREATE TABLE public.ingress_frontend_ports (
     port integer NOT NULL,
     ingress_frontend_id uuid NOT NULL,
     CONSTRAINT pk_ingress_frontend_ports PRIMARY KEY (ingress_frontend_id, ingress_group_id, port),
-    CONSTRAINT fk_ingress_frontend_ports_ingress_frontends FOREIGN KEY (ingress_frontend_id, ingress_group_id) REFERENCES public.ingress_frontends(id, ingress_group_id) ON DELETE CASCADE,
+    CONSTRAINT fk_ingress_frontend_ports_ingress_frontends FOREIGN KEY (ingress_frontend_id) REFERENCES public.ingress_frontends(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ingress_frontend_ports_ingress_group_id_ingress_groups FOREIGN KEY (ingress_group_id) REFERENCES public.ingress_groups(id),
     CONSTRAINT ck_ingress_frontend_ports_port CHECK (port BETWEEN 1 AND 65535)
 );
 
 -- The frontends of a group share port 443.
 CREATE UNIQUE INDEX uq_ingress_frontend_ports_ingress_group_id_port ON public.ingress_frontend_ports USING btree (ingress_group_id, port) WHERE port <> 443;
+CREATE INDEX ix_ingress_frontend_ports_ingress_group_id ON public.ingress_frontend_ports USING btree (ingress_group_id);
 
 ALTER TABLE public.ingress_frontends
     ADD CONSTRAINT fk_ingress_frontends_subdomain FOREIGN KEY (id, ingress_group_id, subdomain) REFERENCES public.ingress_frontend_subdomains(ingress_frontend_id, ingress_group_id, subdomain) DEFERRABLE INITIALLY DEFERRED,
-    ADD CONSTRAINT fk_ingress_frontends_previous_subdomain FOREIGN KEY (id, ingress_group_id, previous_subdomain) REFERENCES public.ingress_frontend_subdomains(ingress_frontend_id, ingress_group_id, subdomain) DEFERRABLE INITIALLY DEFERRED,
+    ADD CONSTRAINT fk_ingress_frontends_previous_subdomain FOREIGN KEY (id, previous_ingress_group_id, previous_subdomain) REFERENCES public.ingress_frontend_subdomains(ingress_frontend_id, ingress_group_id, subdomain) DEFERRABLE INITIALLY DEFERRED,
     ADD CONSTRAINT fk_ingress_frontends_port FOREIGN KEY (id, ingress_group_id, port) REFERENCES public.ingress_frontend_ports(ingress_frontend_id, ingress_group_id, port) DEFERRABLE INITIALLY DEFERRED,
-    ADD CONSTRAINT fk_ingress_frontends_previous_port FOREIGN KEY (id, ingress_group_id, previous_port) REFERENCES public.ingress_frontend_ports(ingress_frontend_id, ingress_group_id, port) DEFERRABLE INITIALLY DEFERRED;
+    ADD CONSTRAINT fk_ingress_frontends_previous_port FOREIGN KEY (id, previous_ingress_group_id, previous_port) REFERENCES public.ingress_frontend_ports(ingress_frontend_id, ingress_group_id, port) DEFERRABLE INITIALLY DEFERRED;
 
 -- A token of a program for a frontend, kept as its SHA-256. user_id is the user of a personal
 -- token, and deployment_group_id the group that issued it, whose tokens alone do not expire.
@@ -123,7 +129,8 @@ CREATE TABLE public.ingress_access_logins (
     CONSTRAINT ck_ingress_access_logins_state_hash CHECK (pg_catalog.octet_length(state_hash) = 32),
     CONSTRAINT ck_ingress_access_logins_cookie_hash CHECK (pg_catalog.octet_length(cookie_hash) = 32),
     -- A path of the same host: `//host` and `/\host` leave it.
-    CONSTRAINT ck_ingress_access_logins_return_path CHECK (return_path ~ '^/($|[^/\\])')
+    -- A browser drops tabs and line breaks from a URL, so a control character hides such a path.
+    CONSTRAINT ck_ingress_access_logins_return_path CHECK (return_path ~ '^/($|[^/\\])' AND return_path !~ '[[:cntrl:]]')
 );
 
 CREATE INDEX ix_ingress_access_logins_ingress_frontend_id ON public.ingress_access_logins USING btree (ingress_frontend_id);
