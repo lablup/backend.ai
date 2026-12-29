@@ -103,11 +103,15 @@ type KernelRequest struct {
 	CudaDeviceMemory int64
 	// Device is the GPU the claim of the kernel is limited to, nil when none is settled. Its
 	// memory takes the place of CudaDeviceMemory.
-	Device           *KernelDevice
-	Shmem            *int64
-	Environ          map[string]string
-	Mounts           []KernelMount
-	PreopenPorts     []int32
+	Device       *KernelDevice
+	Shmem        *int64
+	Environ      map[string]string
+	Mounts       []KernelMount
+	PreopenPorts []int32
+	// RevisionPorts are the ports of the model revision of a replica, in their order, set for its
+	// main kernel. The runtime declares them on the kernel, the first one under a name a route
+	// refers to. They are apart from PreopenPorts.
+	RevisionPorts    []int32
 	UID              *int32
 	MainGID          *int32
 	DataGID          *int32

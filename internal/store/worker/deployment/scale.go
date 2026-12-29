@@ -60,13 +60,21 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		if err != nil {
 			return fmt.Errorf("read the replica groups to scale: %w", err)
 		}
-		if err := s.lockCreators(ctx, tx, facts); err != nil {
+		plans, err := plansOf(facts)
+		if err != nil {
+			return err
+		}
+		if err := s.lockCreators(ctx, tx, facts, plans); err != nil {
 			return err
 		}
 		var c history.Changes
 		var ended []history.StateChange
-		for _, f := range facts {
-			made, err := s.scaleGroup(ctx, tx, f)
+		for i, f := range facts {
+			// A replacement that waits for its new replicas to serve has nothing to do yet.
+			if plans[i].IsEmpty() {
+				continue
+			}
+			made, err := s.scaleGroup(ctx, tx, f, plans[i])
 			if err != nil {
 				return err
 			}
@@ -103,11 +111,10 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 // when the savepoint of a refused creation is rolled back. The lock of a domain stays until the
 // transaction of the batch ends, so every other session creation of that domain waits for the batch. A
 // group that only ends replicas takes none.
-func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.GroupScaleFactsRow) error {
+func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.GroupScaleFactsRow, plans []deployment.ScalePlan) error {
 	var ids []uuid.UUID
-	for _, f := range facts {
-		plan := planOf(f)
-		if plan.CreateCurrent+plan.CreateTarget == 0 {
+	for i, f := range facts {
+		if plans[i].CreateCurrent+plans[i].CreateTarget == 0 {
 			continue
 		}
 		ids = append(ids, f.OwnerID.UUID(), f.ProjectID.UUID(), f.DomainID.UUID())
@@ -121,8 +128,38 @@ func (s *Store) lockCreators(ctx context.Context, tx pgx.Tx, facts []sqlgen.Grou
 	return nil
 }
 
-// planOf is the scale plan of a replica group.
-func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
+func plansOf(facts []sqlgen.GroupScaleFactsRow) ([]deployment.ScalePlan, error) {
+	out := make([]deployment.ScalePlan, 0, len(facts))
+	for _, f := range facts {
+		plan, err := planOf(f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, plan)
+	}
+	return out, nil
+}
+
+// planOf is the scale plan of a replica group. Without a target revision, the replicas of the
+// current one that did not declare its ports are replaced in the steps of the rolling settings,
+// the default ones for another strategy.
+func planOf(f sqlgen.GroupScaleFactsRow) (deployment.ScalePlan, error) {
+	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+		var settings []byte
+		if f.Strategy == deployment.StrategyRolling {
+			settings = f.StrategySettings
+		}
+		rolling, err := deployment.ParseRolling(settings)
+		if err != nil {
+			return deployment.ScalePlan{}, fmt.Errorf("read the rolling settings of the replica group %s: %w", f.ID, err)
+		}
+		want := f.DesiredCurrentReplicaCount
+		return deployment.PlanReplace(deployment.ReplaceInput{
+			Want: want, Surge: rolling.MaxSurge.Surge(want), Unavailable: rolling.MaxUnavailable.Unavailable(want),
+			Live: f.LiveCurrent, Serving: f.ServingCurrent,
+			Undeclared: f.UndeclaredCurrent, UndeclaredServing: f.UndeclaredServingCurrent,
+		}), nil
+	}
 	want := deployment.Counts{Current: f.DesiredCurrentReplicaCount, Target: f.DesiredTargetReplicaCount}
 	// An unfilled revision keeps the replicas it has and gets no new one.
 	if f.CurrentUnfilled {
@@ -138,7 +175,7 @@ func planOf(f sqlgen.GroupScaleFactsRow) deployment.ScalePlan {
 		Live:        deployment.Counts{Current: f.LiveCurrent, Target: f.LiveTarget},
 		FillCurrent: f.State == string(deployment.GroupReady) || !f.TargetRevisionID.Valid,
 		HasTarget:   f.TargetRevisionID.Valid,
-	})
+	}), nil
 }
 
 // rejection is the reason a session creation was refused.
@@ -160,8 +197,7 @@ type scaled struct {
 }
 
 // scaleGroup creates and ends the replicas of one group.
-func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow) (scaled, error) {
-	plan := planOf(f)
+func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) (scaled, error) {
 	var out scaled
 	stopped, err := s.stop(ctx, tx, f, plan)
 	if err != nil {
@@ -192,14 +228,24 @@ func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFa
 // stop ends the surplus replicas of the plan and returns their history rows.
 func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) ([]history.StateChange, error) {
 	var changes []history.StateChange
+	// A replacement ends the declared replicas and the undeclared ones apart.
+	var declared, undeclared pgtype.Bool
+	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
+		declared, undeclared = pgtype.Bool{Bool: true, Valid: true}, pgtype.Bool{Valid: true}
+	}
 	for _, side := range []struct {
 		revision uuid.NullUUID
 		n        int32
-	}{{f.CurrentRevisionID, plan.StopCurrent}, {f.TargetRevisionID, plan.StopTarget}} {
+		declared pgtype.Bool
+	}{
+		{f.CurrentRevisionID, plan.StopCurrent, declared},
+		{f.CurrentRevisionID, plan.StopUndeclared, undeclared},
+		{f.TargetRevisionID, plan.StopTarget, pgtype.Bool{}},
+	} {
 		if side.n == 0 {
 			continue
 		}
-		victims, err := s.q.ScaleVictims(ctx, tx, sqlgen.ScaleVictimsParams{GroupID: f.ID, RevisionID: side.revision, Lim: side.n})
+		victims, err := s.q.ScaleVictims(ctx, tx, sqlgen.ScaleVictimsParams{GroupID: f.ID, RevisionID: side.revision, PortsDeclared: side.declared, Lim: side.n})
 		if err != nil {
 			return nil, fmt.Errorf("find the replicas of %s to end: %w", f.ID, err)
 		}

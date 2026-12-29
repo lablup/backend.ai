@@ -22,6 +22,11 @@
 //     has not filled, gets no new replica; the replicas it has stay. While the target revision is
 //     one, the replicas of the current revision are not stopped down to less than the replica count.
 //     Metrics and Routes are optional: an Action that needs one is served only when it is set.
+//   - A replica records whether its revision had ports when it was made (`ports_declared`). The
+//     live replicas that did not and whose revision has ports are replaced while the group has no
+//     target revision (deployment.PlanReplace): by the rolling settings of the deployment, the
+//     default ones for another strategy, so that the serving replicas stay at the count less
+//     max_unavailable or more. Both counts of 0 after rounding leave the replicas as they are.
 //   - A replica of the current revision that is lost while the group deploys is not made again.
 //     The next rolling step counts it as gone and goes on from the live replicas.
 //   - The session of a replica takes the environment variables of its revision without the names
