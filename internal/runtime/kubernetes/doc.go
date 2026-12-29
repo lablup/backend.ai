@@ -90,6 +90,12 @@
 // is not set; another discovery error is tried again. The runtime writes no DB: Runtime.Observations returns every observation for the caller
 // that records them.
 //
+// A kernel whose request has a health check has an HTTP readiness probe of it, and the readiness
+// probe of the kernel entrypoint is its startup probe. It is running once its container started,
+// and ObserveHealth answers Pod Ready as the health of the application.
+// An HTTP probe takes every status from 200 to 399 as success, so the expected status code of the
+// health check is not compared: a kernel that expects a code outside that range is never healthy.
+//
 // A kernel report carries the devices of GPUDriver in the allocation of the claim of the kernel,
 // with the consumed memory of a share. It carries no allocation, which is unknown, without a claim
 // or before the allocation.

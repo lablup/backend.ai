@@ -31,6 +31,9 @@ type KernelRuntime interface {
 	// Observe returns the report of each kernel of names; a kernel the runtime does not know has
 	// the state absent.
 	Observe(ctx context.Context, names []string) ([]session.KernelReport, error)
+	// ObserveHealth returns the health of each kernel of names that has a health check; a kernel
+	// with none, or that the runtime does not know, is left out.
+	ObserveHealth(ctx context.Context, names []string) ([]session.KernelHealthReport, error)
 }
 
 // NetworkRuntime is the runtime of the networks of one execution environment.
