@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import TypeVar
+from typing import Protocol, Self, TypeVar
 
 from pydantic import Field
 
@@ -16,6 +16,16 @@ from ai.backend.common.data.filter_specs import (
 )
 
 _QC = TypeVar("_QC")
+
+
+class _Invertible(Protocol):
+    """A condition expression which ``~`` negates."""
+
+    def __invert__(self) -> Self: ...
+
+
+def _negate[T: _Invertible](condition: Callable[[], T]) -> Callable[[], T]:
+    return lambda: ~condition()
 
 
 class DateFilter(BaseRequestModel):
@@ -132,28 +142,31 @@ class DateTimeFilter(BaseRequestModel):
     equals: datetime | None = Field(default=None, description="Exact datetime match")
     not_equals: datetime | None = Field(default=None, description="Not equal to this datetime")
 
-    def build_query_conditions(
+    def build_query_conditions[T: _Invertible](
         self,
-        before_factory: Callable[[datetime], _QC],
-        after_factory: Callable[[datetime], _QC],
-        equals_factory: Callable[[datetime], _QC],
-    ) -> list[_QC]:
+        before_factory: Callable[[datetime], Callable[[], T]],
+        after_factory: Callable[[datetime], Callable[[], T]],
+        equals_factory: Callable[[datetime], Callable[[], T]],
+    ) -> list[Callable[[], T]]:
         """Build one query condition for each comparison this filter sets.
 
         Args:
             before_factory: Factory function that takes datetime and returns a condition for <= comparison
             after_factory: Factory function that takes datetime and returns a condition for >= comparison
-            equals_factory: Factory function for = comparison
+            equals_factory: Factory function for = comparison, negated for not_equals
 
         Returns:
             The query conditions, empty if no filter field is set
         """
-        operations: list[tuple[datetime | None, Callable[[datetime], _QC]]] = [
+        operations: list[tuple[datetime | None, Callable[[datetime], Callable[[], T]]]] = [
             (self.equals, equals_factory),
             (self.before, before_factory),
             (self.after, after_factory),
         ]
-        return [factory(value) for value, factory in operations if value is not None]
+        conditions = [factory(value) for value, factory in operations if value is not None]
+        if self.not_equals is not None:
+            conditions.append(_negate(equals_factory(self.not_equals)))
+        return conditions
 
 
 class NullableDateTimeFilter(DateTimeFilter):
@@ -168,15 +181,15 @@ class NullableDateTimeFilter(DateTimeFilter):
         description="Filter by null status: true = IS NULL, false = IS NOT NULL",
     )
 
-    def build_query_conditions(
+    def build_query_conditions[T: _Invertible](
         self,
-        before_factory: Callable[[datetime], _QC],
-        after_factory: Callable[[datetime], _QC],
-        equals_factory: Callable[[datetime], _QC],
-        is_null_factory: Callable[[], _QC] | None = None,
-        is_not_null_factory: Callable[[], _QC] | None = None,
-    ) -> list[_QC]:
-        conditions: list[_QC] = []
+        before_factory: Callable[[datetime], Callable[[], T]],
+        after_factory: Callable[[datetime], Callable[[], T]],
+        equals_factory: Callable[[datetime], Callable[[], T]],
+        is_null_factory: Callable[[], Callable[[], T]] | None = None,
+        is_not_null_factory: Callable[[], Callable[[], T]] | None = None,
+    ) -> list[Callable[[], T]]:
+        conditions: list[Callable[[], T]] = []
         if self.is_null is not None:
             if self.is_null and is_null_factory is not None:
                 conditions.append(is_null_factory())
