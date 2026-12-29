@@ -509,7 +509,7 @@ func TestSessionProfileMountsReadTheFolderIDOfMain(t *testing.T) {
 	mustExec(t, db, seedStorage)
 	mustExec(t, db, seedGroups)
 	mustExec(t, db, `INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status)
-		VALUES ('`+folder+`', 'local:vol1', 'd1', 'q', 'data', 'general', 'rw', 'group', '`+pProject1+`', false, 'ready')`)
+		VALUES ('`+folder+`', 'local:vol1', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'data', 'general', 'rw', 'group', '`+pProject1+`', false, 'ready')`)
 	mustExec(t, db, `UPDATE public.resource_groups SET default_session_options = jsonb_set(default_session_options, '{default_kernel_execution_spec,mounts}',
 		'[{"vfid": "user:x/`+strings.ReplaceAll(folder, "-", "")+`", "kernel_path": "/home/work/data", "mount_perm": "ro"}]') WHERE name = 'g1'`)
 	mustUpThrough(t, db, groupProfilesStep)

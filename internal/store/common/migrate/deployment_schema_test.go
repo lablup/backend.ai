@@ -78,7 +78,7 @@ INSERT INTO public.container_registries (id, url, registry_name) VALUES ('{reg}'
 INSERT INTO public.images (id, name, image, registry, registry_id, architecture, config_digest, size_bytes, type, labels, resources)
 	VALUES ('{img}', 'r/i:1', 'i', 'r', '{reg}', 'x86_64', 'sha256:x', 1, 'COMPUTE', '{}', '{}');
 INSERT INTO public.vfolders (id, host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable)
-	VALUES ('{vf}', 'proxy:vol', 'd1', 'q', 'model', 'model', 'rw', 'group', '{project}', false);
+	VALUES ('{vf}', 'proxy:vol', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'model', 'model', 'rw', 'group', '{project}', false);
 
 INSERT INTO public.runtime_variants (id, name, default_model_definition) VALUES ('{rv}', 'vllm', '{}');
 INSERT INTO public.runtime_variant_presets (id, runtime_variant, name, rank, preset_target, value_type, key)

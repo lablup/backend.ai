@@ -80,6 +80,7 @@ The list is not complete. A migration that stops names what it found.
 | `0079` | A ready admin user whose domain has no ready `domain_admin` role and cannot get one | See below |
 | `0094` | A resource group with more than one execution environment (`fake` included) | Split the group, see below |
 | `0096` | An execution environment whose resource group or node pool label differs from the cluster of the resource group | See below |
+| `0110` | A vfolder of main whose `quota_scope_id` is not `user:<uuid>` or `project:<uuid>`, the uuid lowercase and with hyphens (the ids) | Correct the value and run it again |
 | `0111` | A model deployment with no node in the permission graph | Add its `deployment` node, self own and govern rows, and the own and govern rows of its project and owner. With the node alone it passes, but both lose their permissions |
 
 For `0079`, do one of these and run it again:

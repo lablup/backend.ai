@@ -24,7 +24,7 @@ const (
 // insertManagedFolder is a vfolder of main on a host; the host is `proxy:volume`.
 const insertManagedFolder = `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission,
 		ownership_type, "user", "group", cloneable, status)
-	VALUES ($1, 'd1', 'q', $2, 'general', 'rw', 'group', NULL, '` + stTeam + `', false, $3)`
+	VALUES ($1, 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', $2, 'general', 'rw', 'group', NULL, '` + stTeam + `', false, $3)`
 
 func TestStorageBackendTypeCapabilitiesBecomeASortedArray(t *testing.T) {
 	t.Parallel()
@@ -117,7 +117,7 @@ func TestStorageVolumesAreCreatedForTheHostsOfMain(t *testing.T) {
 	// A vfolder that is gone, and an unmanaged one, name no volume.
 	exec(t, db, insertManagedFolder, "nowhere:gone", "gone", "delete-complete")
 	exec(t, db, `INSERT INTO public.vfolders (host, domain_name, quota_scope_id, name, usage_mode, default_mount_permission, ownership_type, "group", cloneable, status, unmanaged_path)
-		VALUES ('', 'd1', 'q', 'unmanaged', 'general', 'rw', 'group', '`+stTeam+`', false, 'ready', '/mnt/x')`)
+		VALUES ('', 'd1', 'project:0192a1b2-0100-7000-8000-000000000023', 'unmanaged', 'general', 'rw', 'group', '`+stTeam+`', false, 'ready', '/mnt/x')`)
 	upOK(t, db, "storage_volumes")
 
 	got := column(t, db, `SELECT name FROM public.storage_volumes ORDER BY name`)
