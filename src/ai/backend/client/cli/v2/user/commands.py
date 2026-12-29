@@ -177,11 +177,10 @@ def search(
     order_by: tuple[str, ...],
     label: tuple[EntityLabelTerm, ...],
 ) -> None:
-    """Search users with optional scope filtering.
+    """Search users within a domain, project, or role.
 
-    Use --scope-domain, --scope-project, or --scope-role to narrow the search
-    to a specific domain, project, or role. Without scope options, searches
-    all accessible users.
+    Exactly one of --scope-domain, --scope-project, and --scope-role is required.
+    Use 'admin user search' to search all users.
     """
     from ai.backend.common.dto.manager.v2.user.request import (
         SearchUsersRequest,
