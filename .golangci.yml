@@ -231,19 +231,35 @@ linters:
         manager-app:
           files:
             - ${base-path}/internal/manager/app/**
+            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/worker
               desc: the manager app does not import the worker app
             - pkg: github.com/lablup/backend.ai/internal/store/worker
               desc: the manager assembly uses only the api store
+        # A test of an assembly package joins the layers of both servers, so it may import the
+        # other server's store (BEP-1107).
+        manager-app-test:
+          files:
+            - ${base-path}/internal/manager/app/**_test.go
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/worker
+              desc: the manager app does not import the worker app
         worker-app:
           files:
             - ${base-path}/internal/worker/app/**
+            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/manager
               desc: the worker app does not import the manager app
             - pkg: github.com/lablup/backend.ai/internal/store/api
               desc: the worker assembly uses only the worker store
+        worker-app-test:
+          files:
+            - ${base-path}/internal/worker/app/**_test.go
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/manager
+              desc: the worker app does not import the manager app
         assembly:
           list-mode: lax
           files:

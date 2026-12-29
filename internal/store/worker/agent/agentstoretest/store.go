@@ -15,7 +15,6 @@ import (
 // Reporter stores the reports of the agents and marks the silent ones lost.
 type Reporter interface {
 	Report(ctx context.Context, r agent.Report) (agent.ReportResult, error)
-	ReportFromEnvironment(ctx context.Context, w agent.EnvironmentWrite, r agent.Report) (agent.ReportResult, error)
 	MarkLost(ctx context.Context, before time.Time, limit int32) (int, error)
 }
 
