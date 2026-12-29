@@ -9,23 +9,25 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingress"
 )
 
-func TestKubernetesSettings(t *testing.T) {
+func TestGateway(t *testing.T) {
+	label := strings.Repeat("a", 63)
 	cases := []struct {
 		namespace, name string
 		ok              bool
 	}{
 		{"backend-ai", "apps", true},
-		{"backend-ai", "apps.external", true},
+		{"backend-ai", "apps." + label, true},
 		{"", "apps", false},
 		{"backend-ai", "", false},
 		{"Backend", "apps", false},
 		{"a.b", "apps", false},
-		{strings.Repeat("a", 64), "apps", false},
+		{label + "a", "apps", false},
 		{"backend-ai", "apps..external", false},
-		{"backend-ai", strings.Repeat("a", 254), false},
+		{"backend-ai", "apps." + label + "a", false},
+		{"backend-ai", strings.Repeat(label+".", 3) + label, false},
 	}
 	for _, c := range cases {
-		err := ingress.KubernetesSettings{GatewayNamespace: c.namespace, GatewayName: c.name}.Validate(errcode.Create)
+		err := ingress.Gateway{Namespace: c.namespace, Name: c.name}.Validate(errcode.Create)
 		if c.ok != (err == nil) {
 			t.Errorf("%q/%q: %v", c.namespace, c.name, err)
 			continue
@@ -36,13 +38,16 @@ func TestKubernetesSettings(t *testing.T) {
 	}
 }
 
-// The unique index of the Gateway reads these keys of the settings column.
-func TestKubernetesSettingsKeysMatchTheGatewayIndex(t *testing.T) {
-	b, err := json.Marshal(ingress.KubernetesSettings{GatewayNamespace: "ns", GatewayName: "gw"})
+func TestKubernetesTakesNoSettings(t *testing.T) {
+	r, err := ingress.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(b), `{"gateway_namespace":"ns","gateway_name":"gw"}`; got != want {
-		t.Errorf("settings = %s, want %s", got, want)
+	if _, err := r.Validate(errcode.Create, ingress.KindKubernetes, json.RawMessage(`{}`), nil); err != nil {
+		t.Errorf("empty settings: %v", err)
+	}
+	_, err = r.Validate(errcode.Create, ingress.KindKubernetes, json.RawMessage(`{"gateway_name":"apps"}`), nil)
+	if k, _ := errcode.KindOf(err); k != errcode.InvalidInput || !strings.Contains(err.Error(), "settings.gateway_name") {
+		t.Errorf("an unknown field: %v, want InvalidInput at settings.gateway_name", err)
 	}
 }

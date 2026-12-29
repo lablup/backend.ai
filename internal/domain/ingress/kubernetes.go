@@ -8,40 +8,40 @@ import (
 )
 
 const (
-	// maxNamespaceLength is the length limit of a Kubernetes namespace (a DNS label).
-	maxNamespaceLength = 63
+	// maxLabelLength is the length limit of a DNS label, which a namespace is one of.
+	maxLabelLength = 63
 	// maxGatewayNameLength is the length limit of a Kubernetes object name (a DNS subdomain).
 	maxGatewayNameLength = 253
 )
 
-// KubernetesSettings is the settings of a KindKubernetes ingress: the Gateway the install made.
-// The DB index `uq_ingresses_gateway` keeps a Gateway of a cluster to one ingress.
-type KubernetesSettings struct {
-	GatewayNamespace string `json:"gateway_namespace" description:"namespace of the Gateway"`
-	GatewayName      string `json:"gateway_name" description:"name of the Gateway"`
+// Gateway is the Gateway the install made for a KindKubernetes ingress: the columns
+// `ingresses.gateway_namespace` and `ingresses.gateway_name`.
+type Gateway struct {
+	Namespace string
+	Name      string
 }
 
 // Validate is the invalid input of a namespace that is not a DNS label or a name that is not a
 // DNS subdomain.
-func (s KubernetesSettings) Validate(op errcode.Operation) error {
-	if len(s.GatewayNamespace) > maxNamespaceLength || !isDNSLabel(s.GatewayNamespace) {
-		return invalid(op, fmt.Sprintf("gateway_namespace is not a DNS label of 1 to %d characters", maxNamespaceLength))
+func (g Gateway) Validate(op errcode.Operation) error {
+	if !isDNSLabel(g.Namespace) {
+		return invalid(op, fmt.Sprintf("the Gateway namespace is not a DNS label of 1 to %d characters", maxLabelLength))
 	}
-	if len(s.GatewayName) > maxGatewayNameLength {
-		return invalid(op, fmt.Sprintf("gateway_name is over %d characters", maxGatewayNameLength))
+	if len(g.Name) > maxGatewayNameLength {
+		return invalid(op, fmt.Sprintf("the Gateway name is over %d characters", maxGatewayNameLength))
 	}
-	for _, part := range strings.Split(s.GatewayName, ".") {
-		if !isDNSLabel(part) {
-			return invalid(op, "gateway_name is not a DNS subdomain")
+	for label := range strings.SplitSeq(g.Name, ".") {
+		if !isDNSLabel(label) {
+			return invalid(op, fmt.Sprintf("the Gateway name is not a DNS subdomain of labels of 1 to %d characters", maxLabelLength))
 		}
 	}
 	return nil
 }
 
-// isDNSLabel reports whether s is lower case letters, digits and `-`, starting and ending with
-// a letter or a digit.
+// isDNSLabel reports whether s is 1 to maxLabelLength lower case letters, digits and `-`,
+// starting and ending with a letter or a digit.
 func isDNSLabel(s string) bool {
-	if s == "" || s[0] == '-' || s[len(s)-1] == '-' {
+	if s == "" || len(s) > maxLabelLength || s[0] == '-' || s[len(s)-1] == '-' {
 		return false
 	}
 	return !strings.ContainsFunc(s, func(r rune) bool {

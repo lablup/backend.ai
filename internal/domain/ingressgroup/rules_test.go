@@ -46,9 +46,12 @@ func TestWildcardDomain(t *testing.T) {
 }
 
 func TestPortPool(t *testing.T) {
-	many := make([]int, ingressgroup.MaxPoolPorts+1)
-	for i := range many {
-		many[i] = 1000 + i
+	ports := func(n int) []int {
+		out := make([]int, n)
+		for i := range out {
+			out[i] = 1000 + i
+		}
+		return out
 	}
 	cases := []struct {
 		name string
@@ -62,7 +65,10 @@ func TestPortPool(t *testing.T) {
 		{"twice", ingressgroup.PortPool{HTTPS: []int{80, 80}}, false},
 		{"both protocols", ingressgroup.PortPool{HTTPS: []int{80}, TCP: []int{80}}, false},
 		{"tcp 443", ingressgroup.PortPool{TCP: []int{443}}, false},
-		{"too many", ingressgroup.PortPool{TCP: many}, false},
+		{"full without 443", ingressgroup.PortPool{TCP: ports(ingressgroup.MaxListeners - 1)}, true},
+		{"no room for 443", ingressgroup.PortPool{TCP: ports(ingressgroup.MaxListeners)}, false},
+		{"full with 443", ingressgroup.PortPool{HTTPS: []int{443}, TCP: ports(ingressgroup.MaxListeners - 1)}, true},
+		{"over with 443", ingressgroup.PortPool{HTTPS: []int{443}, TCP: ports(ingressgroup.MaxListeners)}, false},
 	}
 	for _, c := range cases {
 		check(t, c.name, ingressgroup.CheckPortPool(errcode.Update, c.pool), c.ok)
@@ -81,7 +87,6 @@ func TestAllowedClientIPs(t *testing.T) {
 		{"host bits", []netip.Prefix{prefix("10.0.0.1/8")}, false},
 		{"zero", []netip.Prefix{{}}, false},
 		{"twice", []netip.Prefix{prefix("10.0.0.0/8"), prefix("10.0.0.0/8")}, false},
-		{"too many", make([]netip.Prefix, ingressgroup.MaxAllowedClientIPs+1), false},
 	}
 	for _, c := range cases {
 		check(t, c.name, ingressgroup.CheckAllowedClientIPs(errcode.Create, c.in), c.ok)

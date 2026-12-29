@@ -3,6 +3,7 @@ package ingressgroup
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,10 +17,9 @@ const (
 	// MaxWildcardDomainLength is the length limit of a wildcard domain, the size of the
 	// `ingress_groups.wildcard_domain` column: 253 of a DNS name less a label of 63 and its dot.
 	MaxWildcardDomainLength = 189
-	// MaxPoolPorts is the number of ports of a pool at most, the listeners one Gateway takes.
-	MaxPoolPorts = 64
-	// MaxAllowedClientIPs is the number of client networks of a group at most.
-	MaxAllowedClientIPs = 100
+	// MaxListeners is the number of listeners one Gateway takes: one for each port of a pool,
+	// and the one of port 443 when the pool does not name it.
+	MaxListeners = 64
 
 	maxLabelLength = 63
 	maxPort        = 65535
@@ -81,11 +81,15 @@ func isLabel(s string) bool {
 	})
 }
 
-// CheckPortPool is the invalid input of a pool of more than MaxPoolPorts ports, a port outside
-// 1 to 65535, a port named twice, and 443 as a TCP port.
+// CheckPortPool is the invalid input of a pool that needs more than MaxListeners listeners, a
+// port outside 1 to 65535, a port named twice, and 443 as a TCP port.
 func CheckPortPool(op errcode.Operation, pool PortPool) error {
-	if n := len(pool.HTTPS) + len(pool.TCP); n > MaxPoolPorts {
-		return invalid(op, fmt.Sprintf("%d ports, over the limit %d", n, MaxPoolPorts))
+	n := len(pool.HTTPS) + len(pool.TCP)
+	if !slices.Contains(pool.HTTPS, httpsDefaultPort) {
+		n++
+	}
+	if n > MaxListeners {
+		return invalid(op, fmt.Sprintf("%d listeners with the one of port 443, over the limit %d", n, MaxListeners))
 	}
 	seen := make(map[int]struct{}, len(pool.HTTPS)+len(pool.TCP))
 	for _, ports := range [][]int{pool.HTTPS, pool.TCP} {
@@ -99,20 +103,15 @@ func CheckPortPool(op errcode.Operation, pool PortPool) error {
 			seen[port] = struct{}{}
 		}
 	}
-	for _, port := range pool.TCP {
-		if port == httpsDefaultPort {
-			return invalid(op, "port 443 is the default port of HTTP apps and cannot be a TCP port")
-		}
+	if slices.Contains(pool.TCP, httpsDefaultPort) {
+		return invalid(op, "port 443 is the default port of HTTP apps and cannot be a TCP port")
 	}
 	return nil
 }
 
-// CheckAllowedClientIPs is the invalid input of more than MaxAllowedClientIPs networks, a zero
-// network, one with bits set after its prefix (a `cidr` column refuses them) and one named twice.
+// CheckAllowedClientIPs is the invalid input of a zero network, one with bits set after its
+// prefix (a `cidr` column refuses them) and one named twice.
 func CheckAllowedClientIPs(op errcode.Operation, prefixes []netip.Prefix) error {
-	if len(prefixes) > MaxAllowedClientIPs {
-		return invalid(op, fmt.Sprintf("%d client networks, over the limit %d", len(prefixes), MaxAllowedClientIPs))
-	}
 	seen := make(map[netip.Prefix]struct{}, len(prefixes))
 	for _, p := range prefixes {
 		if !p.IsValid() || p != p.Masked() {

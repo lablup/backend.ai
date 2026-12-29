@@ -37,27 +37,32 @@ CREATE TABLE public.ingress_groups (
 CREATE UNIQUE INDEX uq_ingress_groups_default_purpose ON public.ingress_groups USING btree (purpose) WHERE is_default;
 
 -- ingresses: the place a cluster takes the app requests of a group. `kind` selects the
--- implementation and `settings` holds its values.
+-- implementation and `settings` holds the values only that implementation reads. gateway_namespace
+-- and gateway_name name the Gateway of a `kubernetes` ingress.
 CREATE TABLE public.ingresses (
     id uuid DEFAULT public.uuid_generate_v7() NOT NULL,
     ingress_group_id uuid NOT NULL,
     execution_environment_id uuid NOT NULL,
     kind character varying(64) NOT NULL,
     settings jsonb DEFAULT '{}' NOT NULL,
+    gateway_namespace character varying(63),
+    gateway_name character varying(253),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT pk_ingresses PRIMARY KEY (id),
     CONSTRAINT uq_ingresses_ingress_group_id_execution_environment_id UNIQUE (ingress_group_id, execution_environment_id),
+    -- A Gateway of a cluster serves one ingress.
+    CONSTRAINT uq_ingresses_gateway UNIQUE (execution_environment_id, gateway_namespace, gateway_name),
     CONSTRAINT fk_ingresses_ingress_group_id_ingress_groups FOREIGN KEY (ingress_group_id) REFERENCES public.ingress_groups(id),
     CONSTRAINT fk_ingresses_execution_environment_id_execution_environments FOREIGN KEY (execution_environment_id) REFERENCES public.execution_environments(id),
     CONSTRAINT ck_ingresses_kind CHECK (kind ~ '^[a-z][a-z0-9_-]*$'),
     CONSTRAINT ck_ingresses_settings_object CHECK (jsonb_typeof(settings) = 'object'),
-    CONSTRAINT ck_ingresses_settings_size CHECK (octet_length(settings::text) <= 8192)
+    CONSTRAINT ck_ingresses_settings_size CHECK (octet_length(settings::text) <= 8192),
+    CONSTRAINT ck_ingresses_gateway_namespace CHECK (gateway_namespace <> ''),
+    CONSTRAINT ck_ingresses_gateway_name CHECK (gateway_name <> ''),
+    CONSTRAINT ck_ingresses_kubernetes_gateway CHECK (kind <> 'kubernetes' OR (gateway_namespace IS NOT NULL AND gateway_name IS NOT NULL))
 );
 
--- A Gateway of a cluster serves one ingress. Settings with no gateway_name are not compared. The
--- index leads with execution_environment_id and serves its foreign key.
-CREATE UNIQUE INDEX uq_ingresses_gateway ON public.ingresses USING btree (execution_environment_id, (COALESCE(settings ->> 'gateway_namespace', '')), (settings ->> 'gateway_name'));
 CREATE INDEX ix_ingresses_settings ON public.ingresses USING gin (settings jsonb_path_ops);
 
 -- A domain or a project may use an ingress group.
@@ -83,33 +88,34 @@ UNION ALL SELECT 'domain', id FROM public.domains
 UNION ALL SELECT 'project', id FROM public.projects
 ON CONFLICT (entity_type, entity_id) DO NOTHING;
 
--- The groups own and govern themselves, and the global scope owns and governs them.
+-- The self rows, and the own and govern rows of the scopes each node is created in, as the API
+-- makes them: the global scope for a group and a domain, the domain and the global scope for a
+-- project. A node that has the rows keeps them.
+CREATE TEMPORARY TABLE pg_temp.ingress_holder_nodes ON COMMIT DROP AS
+SELECT v.id AS node, v.id AS holder_node
+FROM public.virtual_entities v
+WHERE v.entity_type IN ('ingress_group', 'domain', 'project')
+UNION ALL
+SELECT v.id, g.id
+FROM public.virtual_entities v
+CROSS JOIN (
+    SELECT gv.id
+    FROM public.virtual_entities gv
+    JOIN public.global_entities ge ON ge.id = gv.entity_id
+    WHERE gv.entity_type = 'global' AND ge.name = 'global') g
+WHERE v.entity_type IN ('ingress_group', 'domain', 'project')
+UNION ALL
+SELECT pv.id, dv.id
+FROM public.projects p
+JOIN public.virtual_entities pv ON pv.entity_type = 'project' AND pv.entity_id = p.id
+JOIN public.virtual_entities dv ON dv.entity_type = 'domain' AND dv.entity_id = p.domain_id;
+
 INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
-SELECT ve.id, ve.id, false
-FROM public.virtual_entities ve
-WHERE ve.entity_type IN ('ingress_group', 'domain', 'project')
+SELECT holder_node, node, false FROM pg_temp.ingress_holder_nodes
 ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
 
 INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
-SELECT ve.id, ve.id, NULL
-FROM public.virtual_entities ve
-WHERE ve.entity_type IN ('ingress_group', 'domain', 'project')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO public.entity_memberships (virtual_entity_id, member_entity_id, capped)
-SELECT g.id, ve.id, false
-FROM public.virtual_entities ve
-JOIN public.global_entities ge ON ge.name = 'global'
-JOIN public.virtual_entities g ON g.entity_type = 'global' AND g.entity_id = ge.id
-WHERE ve.entity_type = 'ingress_group'
-ON CONFLICT (virtual_entity_id, member_entity_id) DO NOTHING;
-
-INSERT INTO public.scope_bindings (virtual_entity_id, scope_entity_id, permission_cap)
-SELECT ve.id, g.id, NULL
-FROM public.virtual_entities ve
-JOIN public.global_entities ge ON ge.name = 'global'
-JOIN public.virtual_entities g ON g.entity_type = 'global' AND g.entity_id = ge.id
-WHERE ve.entity_type = 'ingress_group'
+SELECT node, holder_node, NULL FROM pg_temp.ingress_holder_nodes
 ON CONFLICT DO NOTHING;
 
 INSERT INTO public.entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)

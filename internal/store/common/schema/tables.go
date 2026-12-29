@@ -871,6 +871,8 @@ const (
 	IngressGroupsWildcardDomain                                        Col[string]                              = "ingress_groups.wildcard_domain"
 	IngressesCreatedAt                                                 Col[time.Time]                           = "ingresses.created_at"
 	IngressesExecutionEnvironmentID                                    Col[entity.ExecutionEnvironmentID]       = "ingresses.execution_environment_id"
+	IngressesGatewayName                                               Col[string]                              = "ingresses.gateway_name"
+	IngressesGatewayNamespace                                          Col[string]                              = "ingresses.gateway_namespace"
 	IngressesID                                                        Col[ingress.IngressID]                   = "ingresses.id"
 	IngressesIngressGroupID                                            Col[ingressgroup.IngressGroupID]         = "ingresses.ingress_group_id"
 	IngressesKind                                                      Col[string]                              = "ingresses.kind"
