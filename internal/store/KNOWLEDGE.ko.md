@@ -100,6 +100,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - column 값을 변경하는 migration 은 그 column 을 조건으로 사용하는 부분 unique index 를 먼저 삭제한다. UPDATE 중에도 index 가 row 를 검사한다.
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/0025_artifact_storages.sql`, `migrations/0028_vfolders.sql`).
 - storage volume 의 graph 간선은 migration `0074_storage_graph.sql` 이 기존 행의 storage group 간선(group 이 volume 을 own, govern)을 채운다.
+- ingress group 을 사용할 수 있는 도메인, 프로젝트는 `entity_ingress_group_relations` 의 row 를 가지고 그 group 을 READ 로 govern 한다(관계의 scope binding). 용도별 기본 group 은 고정 이름이 아니라 `is_default` 인 row 다.
 - migration `0077_permission_types.sql` 은 권한 matrix 에서 빠진 쌍의 `permissions`, `role_permission_presets` row 를 삭제하고, 적용한 DB 에는 그 쌍이 남지 않는다.
 - migration `0078_scope_admin.sql` 은 main 이 남긴 `scope_admin` row 중 domain, project 의 UPDATE 가 아닌 것을 삭제하고(`permissions`, `role_permission_presets`), preset `domain_admin`, `project_admin`(scope id NULL)과 그 preset 으로 만든 role 에 `scope_admin` UPDATE 를 추가한다.
 - role 을 넣는 migration 테스트는 그 scope 의 `virtual_entities` row 를 먼저 넣는다. `fk_roles_scope_virtual_entities` 는 테스트 연결의 commit 마다 검사한다.

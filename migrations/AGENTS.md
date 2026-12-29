@@ -42,6 +42,7 @@ Update `docs/upgrade.md` in the same change when you add a migration that needs 
 | 1:1 | An FK column on the dependent table with a UNIQUE constraint on it. When both rows have the same lifetime, make it a column of the same table |
 | 1:n | An FK column (`<target>_id`) on the n side and an index on it |
 | m:n | A relation table `<entity>_<entity>_relations`: the two FK columns, a primary key of both columns and an index on the second column. A value of the link is a column of this table |
+| m:n with several entity types on one side | A relation table `entity_<entity>_relations`: the FK column of `<entity>`, `entity_type` and `entity_id` with a composite FK to `virtual_entities` and a CHECK of the types it takes, a primary key of the three and an index on `(entity_type, entity_id)` |
 
 - A column of `0001_initial_schema.sql` that breaks this rule (an array such as `domains.allowed_docker_registries`) moves to a relation table and is then dropped.
 
