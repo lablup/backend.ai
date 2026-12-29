@@ -2,12 +2,12 @@
 
 ## 목표
 
-사용자가 App Proxy 없이 ingress 로 세션과 deployment 의 앱에 접근하고, 공개 여부, 주소, 접근 토큰을 대상과 ingress group 을 연결한 ingress frontend 로 정합니다.
+사용자가 App Proxy 없이 ingress 로 세션과 deployment 의 앱에 접근하고, 공개 여부, 주소, 접근 토큰을 대상과 ingress group 을 연결한 ingress frontend 로 정합니다. 이름 뒤의 (bai) 는 Backend.AI 의 모델, (k8s) 는 Kubernetes 의 객체입니다.
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
 | ingress 와 사용 허용 | 아직 없음(`migrations/`) | 허용된 ingress group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
-| 앱 접근 | 아직 없음. HTTPRoute 를 쓰는 구현이 없음(`internal/worker/app/`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress 를 거쳐 앱 포트에 도달 | BAI-3186 |
+| 앱 접근 | 아직 없음. HTTPRoute(k8s) 를 쓰는 구현이 없음(`internal/worker/app/`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
 | 로그인으로 접근 | 아직 없음. ext_authz 를 받는 경로가 없음(`internal/api/`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
 | 접근 토큰 | 아직 없음. 토큰이 deployment 에만 있음(`migrations/`) | 세션과 deployment 의 ingress frontend 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
 | 접근 정보 조회 | 아직 없음. 주소의 반영 상태를 기록하지 않음(`migrations/`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
@@ -18,11 +18,11 @@
 
 - 인증 틀과 로그인 세션, WebUI 와 api 의 도메인 조건: BEP-1086, BEP-1093 에서 다룹니다.
 - agent gateway 의 연결과 내장 앱의 기동: BEP-1089, BEP-1090 에서 다룹니다.
-- egress 정책, 커널 사이의 network, DNS 레코드와 TLS 인증서의 발급: 이 BEP 밖입니다.
-- 요청 수, 오류율, 지연의 수집과 화면: 후속으로 다루고 수집 경로는 BEP-1097 을 따릅니다.
+- 세션 사이의 network 는 BEP-1099 에서, 세션에서 외부로의 egress 는 후속으로 다룹니다.
+- DNS 레코드와 TLS 인증서의 발급: 이 BEP 밖입니다.
 - superadmin 이 수정하는 전역 값의 기능, WebUI 채팅의 연결 정보 저장: 별도 Epic 입니다.
 - 브라우저 터널, CLI 터널의 인증, group 도메인 밖의 사용자 소유 도메인: 후속으로 다룹니다.
-- 열린 연결의 강제 종료, Envoy 설정의 ACK 확인, 접근 기록의 수집 주기: 후속으로 다룹니다.
+- 열린 연결의 강제 종료, 접근 기록의 수집 주기, 요청 지표(BEP-1097): 후속으로 다룹니다.
 
 ## 설계
 
@@ -37,24 +37,24 @@
 | ingress group(`ingress_groups`) | 같은 용도의 ingress 묶음. entity | 이름, 용도(`public`, `authenticated`, 변경 불가), 망(`external`, `internal`), 와일드카드 도메인(group 마다 다름), 지정할 수 있는 포트 pool(포트마다 HTTPS 나 TCP), IP 허용 목록, 용도별 기본 group |
 | ingress(`ingresses`) | 외부의 앱 요청이 클러스터로 들어오는 지점. entity | group, 클러스터, 종류(구현 선택), 설정. (group, 클러스터) 고유 |
 | 사용 허용(`entity_ingress_group_relations`) | 도메인이나 프로젝트가 group 을 사용할 수 있음 | group, `entity_type`(`domain`, `project`), `entity_id`. 셋이 PK 이고 뒤의 둘은 `virtual_entities` 의 복합 FK. 새 도메인, 프로젝트는 기본 인증 group 만 자동 연결하고 기본 공개 group 은 관리자가 연결. 연결을 해제해도 기존 ingress frontend 는 유지하고 관리자가 조회해 해제 |
-| ingress backend(`ingress_backends`) | 요청을 받을 쪽. 세션의 앱 하나나 deployment 의 포트 하나이고 주소를 모름. 세션, deployment 의 field | `entity_type`(`session`, `deployment`)과 `entity_id`(`virtual_entities` 의 복합 FK), 세션은 앱 이름, deployment 는 `port`(비우면 revision 의 첫 항목). 대상마다 앱 이름이나 포트가 고유 |
+| ingress backend(`ingress_backends`) | 요청을 받을 쪽. 세션의 앱 하나나 deployment 의 포트 하나이고 주소를 모름. deployment 의 replica 는 worker 가 찾음. 세션, deployment 의 field | `entity_type`(`session`, `deployment`)과 `entity_id`(`virtual_entities` 의 복합 FK), 세션은 앱 이름, deployment 는 `port`(비우면 revision 의 첫 항목). 대상마다 앱 이름이나 포트가 고유 |
 | ingress frontend(`ingress_frontends`) | 사용자가 접근할 주소 하나. backend 하나를 ingress group 하나로 공개. 권한은 backend 의 대상을 따름 | backend, group, 이름 `subdomain`, 포트 `port`, 주소 `url`, 상태(반영 대기, 반영됨, 실패, 해제 대기)와 실패 이유, `changed_at`. (group, 이름), 443 을 뺀 (group, 포트), (backend, group) 이 고유 |
 | 접근 토큰(`ingress_access_tokens`) | 프로그램이 frontend 에 접근할 때 쓰는 토큰 | frontend, hash, 만료, 발급한 사용자나 deployment group |
 | 로그인 접근(`ingress_access_logins`) | 브라우저가 로그인으로 frontend 에 접근할 때 쓰는 값 | frontend, 로그인 세션, 코드와 state 와 앱 쿠키의 hash |
 
 | 항목 | Kubernetes | bare-metal |
 |---|---|---|
-| ingress 의 실체 | 설치가 준비한 Gateway(Envoy Gateway). ingress 마다 다른 Gateway | 사이트 Envoy 하나(BEP-1089). ingress 마다 다른 listener |
-| 기록 | worker 의 실행 환경이 `clients/kubernetes`(지금 `internal/runtime/kubernetes`)로 클러스터에 HTTPRoute 를 직접 기록 | agent gateway 가 설정 파일(LDS, CDS)을 교체 |
-| 기록 단위 | ingress frontend 하나에 HTTPRoute 하나(TCP 앱은 TCPRoute). parentRefs 는 자원 그룹의 클러스터에 있는 그 group 의 ingress | ingress frontend 하나에 route 설정 하나 |
+| ingress(bai) 의 실체 | 설치가 준비한 Gateway(k8s). Envoy Gateway 가 처리하고 ingress 마다 다름 | 사이트 Envoy 하나(BEP-1089). ingress 마다 다른 listener |
+| 기록 | worker 의 실행 환경이 `clients/kubernetes`(지금 `internal/runtime/kubernetes`)로 클러스터에 HTTPRoute(k8s) 를 직접 기록 | agent gateway 가 설정 파일(LDS, CDS)을 교체 |
+| 기록 단위 | ingress frontend(bai) 하나에 HTTPRoute(k8s) 하나(TCP 앱은 TCPRoute(k8s)). HTTPRoute 는 주소로 온 요청을 Service(k8s) 로 보내는 Gateway API 의 객체이고 table 이 없음. parentRefs 는 자원 그룹의 클러스터에 있는 그 group 의 ingress(bai) | ingress frontend 하나에 route 설정 하나 |
 | 다시 기록하는 때 | ingress frontend, replica, 비율, group 도메인의 설정과 변경, ingress 의 등록과 삭제. 해제와 대상 종료에는 삭제 | 같음 |
-| 도메인이 빈 group | HTTPRoute 를 쓰지 않고 주소는 null | route 설정을 쓰지 않고 주소는 null |
-| 해제 순서 | HTTPRoute 를 모두 삭제한 뒤 ext_authz 설정을 삭제. ingress frontend 가 남은 ingress, group 의 삭제는 거부. 삭제할 때까지 해제 대기 | 같음 |
-| deployment 의 비율 | HTTPRoute 의 backendRefs weight | 설정 파일의 cluster weight |
+| 도메인이 빈 group | HTTPRoute(k8s) 를 쓰지 않고 주소는 null | route 설정을 쓰지 않고 주소는 null |
+| 해제 순서 | HTTPRoute(k8s) 를 모두 삭제한 뒤 ext_authz 설정을 삭제. ingress frontend(bai) 가 남은 ingress(bai), group 의 삭제는 거부. 삭제할 때까지 해제 대기 | 같음 |
+| 요청을 받을 replica(bai) | replica group(bai) 마다 Service(k8s) 하나. 요청을 받을 replica 의 Pod(k8s) 를 label 로 찾고, HTTPRoute(k8s) 의 backendRefs weight 에 비율을 기록. 세션은 Service 하나. Service 는 table 과 API 에 두지 않고 `runtime_objects` 로 추적 | replica group 마다 cluster 하나. endpoint 는 replica 의 주소와 포트, 비율은 cluster weight |
 
 ingress 와 ingress group 은 관리자가 등록하고, ingress frontend 의 생성에는 대상의 UPDATE 권한과 대상의 도메인, 프로젝트 모두의 사용 허용이 필요하며 허용이 없는 group 을 지정한 요청은 거부합니다. 클러스터는 대상의 자원 그룹이 정하고, 그 클러스터에 group 의 ingress 가 없으면 ingress frontend 는 실패 상태이고 주소는 비어 있습니다. 구조 가이드에서 자원의 ingress, ingress group 과 그 사용 허용을 이 모양으로 정하고, 작업의 route 는 ingress frontend 와 backend 로 변경하며, 세션과 deployment 의 차이는 deployment 의 요청이 여러 replica 로 분산되는 점입니다.
 
-기각한 대안: frontend 를 자원 그룹에 직접 연결하면 같은 클러스터에서 공개와 인증을 나눠 허용할 수 없습니다. frontend 에 대상을 직접 두면 한 포트를 여러 group 으로 공개할 때 대상과 포트를 거듭 저장합니다.
+기각한 대안: replica(bai) 마다 backend 를 두면 확장과 배포마다 backend 를 변경해야 합니다. worker 가 EndpointSlice(k8s) 에 Pod(k8s) 주소를 직접 기록하면 Pod 가 종료된 뒤 worker 가 다시 기록할 때까지 요청이 실패합니다. frontend 를 자원 그룹에 직접 연결하면 같은 클러스터에서 공개와 인증을 나눠 허용할 수 없습니다. frontend 에 대상을 직접 두면 한 포트를 여러 group 으로 공개할 때 대상과 포트를 거듭 저장합니다.
 
 ### 인증과 권한
 
@@ -79,7 +79,7 @@ ingress 와 ingress group 은 관리자가 등록하고, ingress frontend 의 �
 | 저장 | 코드, state, 앱 쿠키의 hash 를 `ingress_access_logins`(ingress frontend, 로그인 세션)에 서로 다른 칸으로 저장하고, 코드의 만료는 코드에만 적용. 코드를 앱 쿠키로 받지 않음. 코드는 사용하면 삭제 |
 | 같은 출처의 확인 | 앱 쿠키를 쓰는 요청은 `Origin`, `Sec-Fetch-Site` 로 확인. WebSocket 도 같음. 다른 출처에서 페이지를 여는 `GET` 은 허용 |
 | 앱에 전달하기 전 | 허용한 접근 토큰, state 쿠키, 앱 쿠키를 제거. 앱의 쿠키와 접근 토큰이 아닌 `Authorization` 은 유지 |
-| ext_authz | 인증 group 의 ingress 전체에 적용한 뒤 HTTPRoute 를 씀. 호출 실패(연결 실패, 시간 초과, 5xx)는 거부. Envoy 는 컴포넌트 토큰(BEP-1086, BEP-1089, BEP-1099)과 `Authorization`, `Cookie`, `Origin`, `Sec-Fetch-*` 를 전달 |
+| ext_authz | 인증 group 의 ingress(bai) 전체에 적용한 뒤 HTTPRoute(k8s) 를 씀. 호출 실패(연결 실패, 시간 초과, 5xx)는 거부. Envoy 는 컴포넌트 토큰(BEP-1086, BEP-1089, BEP-1099)과 `Authorization`, `Cookie`, `Origin`, `Sec-Fetch-*` 를 전달 |
 | USE 권한 | 세션, deployment 의 앱을 사용하는 권한을 RBAC 에 추가. READ 는 조회, UPDATE 는 ingress frontend 와 토큰의 관리. monitor 는 갖지 않고, 프로젝트 관리자와 도메인 관리자의 기본 역할은 세션의 USE 를 갖지 않음 |
 
 Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 backend 의 대상으로 권한을 확인하며 DB 만으로 판정합니다. WebSocket 은 upgrade 요청에서 한 번 판정하므로 로그아웃과 권한 해지는 새 요청과 새 연결부터 적용됩니다. group 도메인은 WebUI 와 api 의 쿠키 범위 밖에 두고, WebUI 의 앱 열기도 앱 주소를 여는 것으로 시작합니다.
@@ -102,10 +102,10 @@ Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 backend 의 �
 
 | 이관 대상 | 규칙 |
 |---|---|
-| 기본 group 과 사용 허용 | 공개와 인증 group 을 하나씩 생성하고 기존 도메인과 프로젝트를 연결. 도메인은 비워 두고 관리자가 설정 |
+| 기본 group 과 사용 허용 | 공개와 인증 group 을 하나씩 생성하고 기존 도메인과 프로젝트를 연결. 도메인은 migration 이 알 수 없어 비워 둠. 관리자가 업그레이드 절차에서 설정하며, 그 전까지 주소는 null 이고 실패 이유는 도메인이 없음 |
 | 종료되지 않은 deployment | 포트가 있거나 이관 전 revision 이면 `route_port` 의 backend 와 ingress frontend 를 생성. `open_to_public` 이 true 면 기본 공개 group, 아니면 기본 인증 group |
 | v2 의 배포 토큰(`deployment_access_tokens`) | id, hash, 만료, 발급한 group 을 유지해 옮김. deployment group 이 발급하지 않은 만료 없는 토큰은 최대 일수를 넣음 |
-| main 의 JWT(`endpoint_tokens`) | `0051` 이 table 을 삭제하기 전에 토큰 전체의 SHA-256 과 `exp` 를 옮김. hash 로만 찾고 서명과 claim 은 확인하지 않으며 없으면 거부. `Bearer` 대신 `BackendAI` 를 쓴 헤더도 받음. 새 JWT 는 발급하지 않음 |
+| main 의 JWT(`endpoint_tokens`) | `0051` 파일을 직접 수정해, table 을 삭제하기 전에 토큰 전체의 SHA-256 과 `exp` 를 남기고 이후의 새 migration 이 접근 토큰으로 옮김. 수정하기 전의 `0051` 을 적용한 DB 는 옮길 JWT 가 없음. hash 로만 찾고 서명과 claim 은 확인하지 않으며 없으면 거부. `Bearer` 대신 `BackendAI` 를 쓴 헤더도 받음. 새 JWT 는 발급하지 않음 |
 | 옮기지 않는 토큰 | 만료된 토큰, ingress frontend 가 없는 deployment 의 토큰, `jwt_secret` 이 예제 값인 설치의 JWT. 개수를 알림 |
 | `deployments` 의 칼럼, 프리셋과 component 의 `openToPublic` | `route_port` 는 backend 로, `route_changed_at` 은 frontend 로 옮기고 `open_to_public`, `url` 은 삭제. 프리셋과 component 의 값은 기본 공개 group 이나 기본 인증 group 으로 변환 |
 | USE 권한 | UPDATE 를 가진 역할과 공유에 추가. 프로젝트 관리자와 도메인 관리자의 세션 권한은 제외 |
@@ -114,22 +114,28 @@ group 의 도메인은 와일드카드 DNS 로 ingress 를 참조하고, ingress
 
 기각한 대안: 이름 없이 포트만으로 HTTP 앱을 구분하면 쿠키가 포트를 구분하지 않아 같은 host 의 다른 앱에 전달됩니다. 경로(`<도메인>/<이름>/`)나 헤더로 ingress frontend 를 구분하면 경로는 절대 경로를 쓰는 앱이 깨지고, 헤더는 브라우저와 bare-metal 에서 맞추기 어렵습니다.
 
-### 조회, 포트 모드, CLI 터널, 마지막 접근
+### 배포 전략, 조회, 포트 모드, CLI 터널, 마지막 접근
+
+![배포 중의 요청 비율](BEP-1092/rollout.ko.svg)
 
 ![포트 모드, CLI 터널, 마지막 접근](BEP-1092/port-tunnel.ko.svg)
 
-| ingress frontend 에서 조회하는 값 | 의미 |
+| 배포 중의 요청 | 규칙 |
 |---|---|
-| 주소와 포트, 앱 이름 | 요청을 보낼 주소와 그 주소가 연결된 대상의 포트 |
-| ingress group 의 이름, 용도, 망 | 토큰이나 로그인이 필요한지와 접근할 수 있는 망 |
-| 상태 | 반영 대기, 반영됨, 실패, 해제 대기. 해제 대기의 주소는 아직 열려 있음 |
-| 실패 이유 | 클러스터에 group 의 ingress 가 없음, group 의 도메인이 없음, Gateway 가 HTTPRoute 를 거부함 |
+| 공통 | backend, 주소, 토큰은 그대로이고 replica group 의 비율(`traffic_weight`)과 replica 만 변경. deployment 의 ingress frontend 모두에 같은 비율을 적용 |
+| rolling | replica group 하나 안에서 replica 를 교체. 비율은 그대로이고 endpoint 만 변경 |
+| blue-green | 새 replica group(bai) 을 비율 0 으로 기록하고, 전환할 때 HTTPRoute(k8s) 를 한 번 변경해 0 과 100 을 교체 |
+| canary | 단계마다 두 replica group 의 비율을 변경. 다음 단계까지의 시간은 반영된 때부터 셈 |
+| 반영의 대기 | 반영 대기인 ingress frontend 가 있는 동안 다음 비율로 넘어가지 않고 이전 replica 를 종료하지 않음. 모두 반영된 뒤 종료 유예 시간을 셈. 실패 상태는 기다리지 않음 |
+| 되돌리기 | 이전 replica group 의 비율을 100 으로 기록하고, 같은 대기를 거친 뒤 새 replica 를 종료 |
+| 받을 replica 가 없는 replica group | 비율을 0 으로 기록. 모든 replica group 에 없으면 503 |
 
 | 접근 | 경로와 규칙 |
 |---|---|
+| 조회하는 값 | 주소와 포트, 앱 이름, ingress group(bai) 의 이름과 용도와 망, 상태, 실패 이유(클러스터에 group 의 ingress(bai) 가 없음, group 의 도메인이 없음, Gateway(k8s) 가 HTTPRoute(k8s) 를 거부함). 해제 대기의 주소는 아직 열려 있음 |
 | 포트를 지정한 HTTP 앱 | pool 의 포트 → ingress 의 HTTPS listener → 커널 앱 포트. 이름이 있는 주소라 ext_authz 와 쿠키의 규칙이 443 과 같음 |
 | 포트 모드(TCP 앱) | pool 의 포트 → ingress 의 TCP listener → 커널 앱 포트. ext_authz 대상이 아니며 IP 허용 목록과 앱 자체 인증으로 제한. IP 허용 목록이 없는 group 에는 생성을 거부 |
-| pool 의 listener | Kubernetes 는 설치가 Gateway 에 준비(Gateway 하나에 64개까지)하고 worker 가 HTTPRoute, TCPRoute 를 연결. bare-metal 은 LDS 파일에 추가 |
+| pool 의 listener | Kubernetes 는 설치가 Gateway(k8s) 에 준비(Gateway 하나에 64개까지)하고 worker 가 HTTPRoute(k8s), TCPRoute(k8s) 를 연결. bare-metal 은 LDS 파일에 추가 |
 | CLI 터널 | 로컬 포트 → HTTP CONNECT → ingress → 커널 앱 포트. SSH, VNC, RDP |
 | 마지막 접근 | Envoy 접근 기록에서 생성. runner 의 연결 보고는 없음 |
 
@@ -137,10 +143,10 @@ ingress frontend 는 대상의 READ 권한으로 조회합니다. ext_authz 는 
 
 ## 영향
 
-- 설치: group 별 Gateway, DNS, 인증서가 필요하고 기본 group 의 도메인을 정해야 주소가 생깁니다.
+- 설치: group 별 Gateway(k8s), DNS, 인증서가 필요합니다.
+- 업그레이드: 기본 group 의 도메인을 정할 때까지 기존 deployment 에 접속할 수 없습니다.
 - 사용자: App Proxy 의 앱 주소는 바뀌고, 기존 배포 토큰과 JWT 는 새 주소에서 유지합니다.
-- API: 공개 여부의 입력이 `openToPublic` 에서 ingress group 으로 바뀝니다.
-- BEP-1104: 포트 하나의 선택, URL 유지, `openToPublic` 입력이 이 BEP 의 규칙으로 바뀝니다.
+- API, BEP-1104: 공개 여부의 입력이 ingress group 으로, 포트와 URL 이 이 BEP 의 규칙으로 바뀝니다.
 - 권한: RBAC 에 USE 가 추가되어 역할, 공유, 화면에 반영해야 합니다.
 - 보안: 이관 전 DB 백업에는 JWT 원문이 있어 만료될 때까지 비밀값으로 관리합니다.
 - 성능: 인증 group 의 요청마다 Manager api 가 토큰이나 권한을 확인합니다.
@@ -151,7 +157,7 @@ ingress frontend 는 대상의 READ 권한으로 조회합니다. ext_authz 는 
 2. ingress frontend, 접근 토큰, 이관(이슈 미정): 기존 토큰과 공개 설정이 ingress frontend 로 옮겨짐
 3. USE 권한(이슈 미정): 설정 변경 없이 앱의 사용만 공유
 4. ext_authz 와 로그인 확인(BAI-3185): 앱 요청을 토큰이나 로그인으로 판정
-5. Kubernetes 의 기록(BAI-3186): worker 가 HTTPRoute 를 쓰고 삭제하며 상태를 기록
+5. Kubernetes 의 기록(BAI-3186): worker 가 HTTPRoute(k8s) 를 쓰고 삭제하며 상태를 기록
 6. bare-metal 의 기록(이슈 미정): 사이트 Envoy 에 ingress frontend 를 반영
 7. 포트 모드, CLI 터널, 마지막 접근(이슈 미정): SSH 접속과 접근 시각의 반영
 
@@ -160,7 +166,7 @@ ingress frontend 는 대상의 READ 권한으로 조회합니다. ext_authz 는 
 - v2 전체 아키텍처: BEP-1084
 - v2 API 와 인증 틀, 로그인 세션: BEP-1086, BEP-1093
 - gateway 계약과 Kernel Entrypoint: BEP-1089, BEP-1090
-- Kubernetes runtime: BEP-1099
+- Kubernetes runtime 과 network: BEP-1099
 - 배포 계층과 v2 코드 구조: BEP-1104, BEP-1107
 - [v2 구조 가이드](../docs/architecture/KNOWLEDGE.ko.md)
 - Envoy ext_authz, xDS(filesystem), HTTP upgrade, access log 문서
