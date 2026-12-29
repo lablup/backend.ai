@@ -32,7 +32,7 @@ A model deployment and a deployment group sit on top of a deployment that refere
 
 ![Deployment layers](BEP-1104/layers.svg)
 
-A deployment is a long-running workload that references no model. Its revision holds image, resources, command, environ, mounts, ports, health check and metric endpoint, and the model vfolder is one mount. A deployment owned by a model deployment has `managed_by` set to `model_deployment`, and its revisions and deployment settings change only through the model deployment API (except in the deprecated period, see the write rule under permission and migration).
+A deployment is a long-running workload that references no model. Its revision holds image, resources, command, environ, mounts, ports, health check and metric endpoint, and the model vfolder is one mount. A deployment owned by a model deployment has `managed_by` set to `model_deployment`, and its revisions and deployment settings change only through the model deployment API (except for revision activation, see the write rule under permission and migration).
 
 | Revision field | Meaning |
 |---|---|
@@ -43,7 +43,7 @@ A deployment is a long-running workload that references no model. Its revision h
 
 | Deployment field | Change on an owned deployment |
 |---|---|
-| Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 (except in the deprecated period, see the write rule under permission and migration) |
+| Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 (except for revision activation, see the write rule under permission and migration) |
 | Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before. Purging a group-issued token is 409 (the deployment token rule of the deployment group) |
 | Route | Selects one port to expose, or no route. A model deployment selects no port by default, so it follows the ports of a new model revision. A route selecting a port the active revision lacks is 400. A deployment whose revision has empty `ports` gets no route, and selecting a port or requesting exposure is 400. On a deployment with a route, activating a revision with empty `ports` is 409. An existing revision whose ports the migration task has not filled yet is exempt, and the route keeps its port |
 
@@ -106,7 +106,7 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 | Target | Decision |
 |---|---|
 | READ, UPDATE on an owned deployment | The same bit on the model deployment |
-| Create, terminate, purge of an owned deployment | CREATE, SOFT_DELETE, HARD_DELETE on the model deployment. The deployment API returns 409 (except in the deprecated period, see the write rule below) |
+| Create, terminate, purge of an owned deployment | CREATE, SOFT_DELETE, HARD_DELETE on the model deployment. A termination or purge requested through the deployment API follows the write rule below |
 | Deployment search (`scopedDeployments`) | Owned deployments are filtered by `model_deployment` READ. The `managedBy` filter tells them apart |
 | Group create | No component exists yet, so CREATE on `deployment_group` in the project scope, and CREATE in the project scope for each component kind in the input (`model_deployment`, `deployment`) |
 | Group terminate | SOFT_DELETE on the group and SOFT_DELETE on each component |
@@ -116,8 +116,8 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 | Migration target | Rule |
 |---|---|
 | Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` values move to the model revision in the model deployment step. The old table columns stay as the migration source only, take no new writes and are deleted at model field removal |
-| Reads in the deprecated period | From the model deployment step until model field removal, the model fields of the deployment API are deprecated and return the model revision's values. A deployment not yet migrated returns the old columns' values |
-| Writes in the deprecated period | The deprecated period of the inputs is over. A create and a revision add of the deployment API take no model field, and a revision add is 409 for a deployment a model deployment owns and for an existing model deployment not yet migrated. Revision activation on an owned deployment is also accepted by the deployment API and handled as a model deployment activation. Termination and purge of an owned deployment requested through the deployment API are handled as termination and purge of the model deployment (with SOFT_DELETE, HARD_DELETE on `model_deployment`). An activation, termination or purge request on an existing model deployment not yet migrated first migrates it to a model deployment in the same transaction, then handles the request. That migration reads only the old database columns, and the worker migration task still fills the ports and health check that need a file read. A deployment with a revision that has a model field (runtime variant, model vfolder or model definition) counts as an existing model deployment that is not migrated yet. Other changes follow the owned deployment change table above |
+| Reads | The revision reads and filters of the deployment API have no model field. The model values are read through the model deployment API. The model values of a deployment not yet migrated are read after its migration |
+| Writes | A create and a revision add of the deployment API take no model field, and a revision add is 409 for a deployment a model deployment owns and for an existing model deployment not yet migrated. Revision activation on an owned deployment is also accepted by the deployment API and handled as a model deployment activation. Termination and purge of an owned deployment requested through the deployment API are handled as termination and purge of the model deployment (with SOFT_DELETE, HARD_DELETE on `model_deployment`). An activation, termination or purge request on an existing model deployment not yet migrated first migrates it to a model deployment in the same transaction, then handles the request. That migration reads only the old database columns, and the worker migration task still fills the ports and health check that need a file read. A deployment with a revision that has a model field (runtime variant, model vfolder or model definition) counts as an existing model deployment that is not migrated yet. Other changes follow the owned deployment change table above |
 | Ports, health check | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker migration task reads it through the storage proxy. Until then the existing routes and replicas stay, and activating that revision (rollback) is allowed |
 | Permission | Permission rows and role presets of `deployment` are copied to `model_deployment` with the same id. The target of an entity share is moved to `model_deployment`, so there is one record to revoke |
 | API names | v2 types named like main's `ModelDeployment` and `ModelRevision` have the new shape and appear in the `apischema compat` report |
@@ -127,7 +127,7 @@ Rejected: model deployments and groups as fields and relations of deployment (on
 ## Impact
 
 - API: the model fields and `runtimeVariantId` of deployment revisions move to the model revision.
-- API: v2 is unreleased, so this is not breaking, and the moved fields stay deprecated until model field removal.
+- API: v2 is unreleased, so this is not breaking. The moved fields are removed from the deployment API.
 - Runtime variant: metric port and path fields are added.
 - Permission: entity types `model_deployment` and `deployment_group` are added (BEP-1102).
 - Glossary: the deployment definition is revised, and model deployment and deployment group are added.
