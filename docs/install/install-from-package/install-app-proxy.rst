@@ -212,18 +212,12 @@ The Manager reads the address and the API token of the coordinator from the
 resource group of a session. Set them for each resource group that uses the
 app proxy. The API token is the ``api_secret`` of the coordinator.
 
-Run the following in ``${HOME}/manager`` for the ``default`` resource group:
+Run the following for the ``default`` resource group:
 
 .. code-block:: console
 
-   $ backend.ai mgr dbshell
-
-.. code-block:: psql
-
-   UPDATE scaling_groups
-   SET wsproxy_addr = 'http://bai-m1:10200',
-       wsproxy_api_token = '<api secret>'
-   WHERE name = 'default';
+   $ docker compose -f "$HOME/halfstack/postgres-cluster-default/docker-compose.yaml" exec -it backendai-half-db psql -U postgres -d backend \
+         -c "UPDATE scaling_groups SET wsproxy_addr = 'http://bai-m1:10200', wsproxy_api_token = '<api secret>' WHERE name = 'default';"
 
 
 Register systemd service
