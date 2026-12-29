@@ -151,6 +151,11 @@ Running the install-dev script
    The script requires ``sudo`` to check and install several system packages
    such as ``build-essential``.
 
+.. note::
+
+   ``git clone`` leaves the Git LFS files as pointer files because ``.lfsconfig`` excludes them from the download.
+   The script downloads them with ``git lfs pull --exclude=""``.
+
 This script will bootstrap `Pants <https://pantsbuild.org>`_ and creates the halfstack
 containers using ``docker compose`` with fixture population.
 At the end of execution, the script will show several command examples about

@@ -31,12 +31,12 @@ async def install_git_lfs(ctx: Context) -> None:
 
 async def pull_git_lfs(ctx: Context) -> None:
     ctx.log_header("Checking out the Git LFS files")
-    exit_code = await ctx.run_shell("git lfs pull")
+    exit_code = await ctx.run_shell('git lfs pull --exclude=""')
     if exit_code != 0:
         raise PrerequisiteError(
             f"Failed to check out the Git LFS files (git lfs pull exit {exit_code}).",
             instruction=(
-                "Run [bold]git lfs pull[/] in the repository and retry. "
+                'Run [bold]git lfs pull --exclude=""[/] in the repository and retry. '
                 "Without it the agent's runner binaries stay as pointer files."
             ),
         )
