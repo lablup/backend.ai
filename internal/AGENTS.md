@@ -20,6 +20,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 | storage proxy client | `worker/storageproxyclient` | the client of the Storage Proxy api for the vfolder Machine (BEP-1100, `doc.go`) | import a store, `reconcile`, a machine or the DB driver | the key source and attempt store interfaces (implemented by `store/worker/storageproxy`) |
 | storage proxy api | `api/storageproxy`, `api/storageproxy/clientfiles` | convert the generated request body to `domain/storageproxy` types; `clientfiles` is the generated server of the client file requests | check the HMAC (it has no key), hold a business rule | none |
 | storage proxy binaries | `storageproxy/app`, `server`, `clientserver`, `executor`, `volume` | the two binaries of BEP-1100 (`storageproxy/app/doc.go`) | open a database connection, import a store, or start a goroutine outside `app` | `volume.Backend` (a CephFS or other backend implements it) |
+| service definition | `servicedef` | the command and environment variables of an app from the service definition of an image (`doc.go`) | run a process or a prepare action; import anything of `internal/` but `domain`, the DB driver or a Kubernetes package | `Runner`, which runs a prepare action |
 
 ### HTTP
 
