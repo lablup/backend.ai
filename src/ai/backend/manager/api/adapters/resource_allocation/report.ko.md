@@ -357,7 +357,7 @@ When
 Then
 
 - 유효 할당 전체가 응답으로 옵니다. 프로젝트 범위는 담기지 않습니다. 자원 그룹 범위가 담깁니다
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -402,7 +402,7 @@ When
 Then
 
 - 유효 할당 전체가 응답으로 옵니다. 프로젝트 범위는 담기지 않습니다. 자원 그룹 범위는 담기지 않습니다
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -444,7 +444,7 @@ When
 Then
 
 - 유효 할당 전체가 응답으로 옵니다. 프로젝트 범위가 담깁니다. 자원 그룹 범위가 담깁니다
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -527,7 +527,7 @@ When
 Then
 
 - 유효 할당 전체가 응답으로 옵니다. 프로젝트 범위는 담기지 않습니다. 자원 그룹 범위가 담깁니다
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]

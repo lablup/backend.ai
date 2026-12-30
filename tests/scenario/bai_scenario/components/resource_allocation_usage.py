@@ -321,6 +321,14 @@ def intrinsic_limit_entries() -> list[ResourceLimitEntryInfo]:
     ]
 
 
+def intrinsic_nothing_assignable_entries() -> list[ResourceLimitEntryInfo]:
+    """Zero for every intrinsic slot type, as no agent in the resource group provides one."""
+    return [
+        ResourceLimitEntryInfo(resource_type=str(name), quantity=ZERO, unlimited=False)
+        for name in INTRINSIC_SLOTS
+    ]
+
+
 def intrinsic_used_entries() -> list[ResourceSlotEntryInfo]:
     """Every intrinsic slot type with nothing used."""
     return [
@@ -374,7 +382,7 @@ def effective_verdicts(
     """Every place of one effective allocation payload."""
     breakdown: EffectiveBreakdownNode = payload.breakdown
     verdicts: list[Verdict] = [
-        Same("assignable", payload.assignable, intrinsic_limit_entries()),
+        Same("assignable", payload.assignable, intrinsic_nothing_assignable_entries()),
         *effective_scope_verdicts("breakdown.keypair.", breakdown.keypair),
         *effective_scope_verdicts("breakdown.domain.", breakdown.domain),
     ]

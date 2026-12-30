@@ -1,4 +1,4 @@
-"""Tests for the resource allocation user usage read against a real database."""
+"""Tests for the resource allocation usage reads against a real database."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from ai.backend.common.data.entity.user import UserID
 from ai.backend.common.data.user.types import UserRole
 from ai.backend.common.types import (
     AccessKey,
+    AgentId,
     ClusterMode,
     DefaultForUnspecified,
     KernelId,
@@ -26,8 +27,11 @@ from ai.backend.common.types import (
     SessionId,
     SessionResult,
     SessionTypes,
+    SlotName,
     SlotQuantity,
+    SlotTypes,
 )
+from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.user.types import UserStatus
@@ -63,6 +67,9 @@ from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.models.virtual_entity.virtual_entity import VirtualEntityRow
 from ai.backend.manager.repositories.ops.v2.resource_allocation.provider import (
     ResourceAllocationOpsProvider,
+)
+from ai.backend.manager.repositories.resource_allocation.db_source.db_source import (
+    ResourceAllocationDBSource,
 )
 from ai.backend.manager.secret.types import SecretValue
 from ai.backend.testutils.db import with_tables
@@ -402,3 +409,56 @@ class TestGetKeypairUsage(_UsageFixtures):
         async with ops_provider.read_ops() as ops:
             with pytest.raises(KeyPairNotFound):
                 await ops.keypair_usage(owner.user_id)
+
+
+class TestGetEffectiveAllocation(_UsageFixtures):
+    @pytest.fixture
+    async def agent_with_only_cpu(self, db: ExtendedAsyncSAEngine, owner: _Owner) -> None:
+        """One alive agent in the resource group that provides cpu 6 and no other slot."""
+        agent = AgentRow(
+            id=AgentId(f"agent-{uuid.uuid4().hex[:8]}"),
+            status=AgentStatus.ALIVE,
+            region="local",
+            scaling_group=owner.resource_group_name,
+            resource_group_id=owner.resource_group_id,
+            addr="127.0.0.1:6001",
+            version="1.0.0",
+            architecture="x86_64",
+        )
+        async with db.begin_session() as db_sess:
+            db_sess.add(agent)
+            await db_sess.flush()
+            db_sess.add(
+                AgentResourceRow(
+                    agent_id=agent.id,
+                    agent_uuid=agent.uuid,
+                    slot_name="cpu",
+                    capacity=Decimal("6"),
+                )
+            )
+
+    async def test_slot_missing_from_resource_group_is_not_assignable(
+        self,
+        db: ExtendedAsyncSAEngine,
+        owner: _Owner,
+        agent_with_only_cpu: None,
+    ) -> None:
+        allocation = await ResourceAllocationDBSource(db).get_effective_allocation(
+            access_key=owner.default_access_key,
+            user_id=owner.user_id,
+            project_id=owner.project_id,
+            resource_policy={
+                "total_resource_slots": ResourceSlot({"cpu": "10", "cuda.device": "4"}),
+                "default_for_unspecified": DefaultForUnspecified.UNLIMITED,
+            },
+            rg_name=owner.resource_group_name,
+            known_slot_types={
+                SlotName("cpu"): SlotTypes.COUNT,
+                SlotName("cuda.device"): SlotTypes.COUNT,
+            },
+            group_resource_visibility=False,
+            hide_agents=False,
+            is_admin=False,
+        )
+
+        assert _as_dict(allocation.assignable) == {"cpu": Decimal("6"), "cuda.device": Decimal("0")}
