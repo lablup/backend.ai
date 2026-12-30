@@ -41,6 +41,10 @@ type Ops interface {
 	StartApp(ctx context.Context, id entity.SessionID, in session.StartAppInput) (session.AppRequest, error)
 	// StopApp records a request to stop an app of a running session.
 	StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error)
+	// ListAppRequests searches the requests of the apps of a session.
+	ListAppRequests(ctx context.Context, id entity.SessionID, in session.AppRequestSearchInput) (query.Result[session.AppRequest], error)
+	// GetAppRequest reads one request of an app.
+	GetAppRequest(ctx context.Context, id session.AppRequestID) (session.AppRequest, error)
 	capability.GlobalAggregator[session.AggregateInput]
 	// ScopedAggregates answers the aggregate for each scope, in request order; a scope that
 	// cannot be answered has its reason in Err.

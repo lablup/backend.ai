@@ -149,6 +149,25 @@ func (q *Queries) DeleteLoginSessions(ctx context.Context, db DBTX, arg DeleteLo
 	return result.RowsAffected(), nil
 }
 
+const deleteSessionAppRequests = `-- name: DeleteSessionAppRequests :execrows
+DELETE FROM session_app_requests
+WHERE id IN (SELECT r.id FROM session_app_requests r WHERE r.status IN ('succeeded', 'failed', 'superseded') AND r.updated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = $1) ORDER BY r.updated_at, r.id LIMIT $2)
+`
+
+type DeleteSessionAppRequestsParams struct {
+	PolicyID entity.RetentionPolicyID
+	Lim      int32
+}
+
+// The statuses are those of session.AppRequestStatus.Finished, which change updated_at last.
+func (q *Queries) DeleteSessionAppRequests(ctx context.Context, db DBTX, arg DeleteSessionAppRequestsParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteSessionAppRequests, arg.PolicyID, arg.Lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSessions = `-- name: DeleteSessions :execrows
 DELETE FROM sessions
 WHERE id = ANY($1::uuid[])

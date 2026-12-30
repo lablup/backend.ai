@@ -27632,6 +27632,10 @@ type Session implements Node {
   """
   apps: [SessionApp!]!
   """
+  Added in 27.01.0. The requests to start and stop the apps of the session, the newest first. Empty without the read permission of the session. With no `limit` the page has 10 requests.
+  """
+  appRequests(filter: SessionAppRequestFilter = null, orderBy: [SessionAppRequestOrderBy!] = null, limit: Int = null, offset: Int = null): SessionAppRequestPage!
+  """
   The kernel groups of the session.
   """
   kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
@@ -27788,6 +27792,16 @@ enum SessionAppOperation {
 }
 
 """
+Added in 27.01.0. Filter for `SessionAppOperation`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionAppOperationEnumFilter {
+  equals: SessionAppOperation = null
+  in: [SessionAppOperation!] = null
+  notEquals: SessionAppOperation = null
+  notIn: [SessionAppOperation!] = null
+}
+
+"""
 Added in 27.01.0. The protocol of an app of a session.
 """
 enum SessionAppProtocol {
@@ -27846,6 +27860,36 @@ type SessionAppRequest {
 }
 
 """
+Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.
+"""
+input SessionAppRequestFilter {
+  status: SessionAppRequestStatusEnumFilter = null
+  appName: StringFilter = null
+  operation: SessionAppOperationEnumFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the requests of an app. Set exactly one field.
+"""
+input SessionAppRequestOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of the requests of apps.
+"""
+type SessionAppRequestPage {
+  """
+  The requests of the page.
+  """
+  items: [SessionAppRequest!]!
+  """
+  Number of requests that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. How far a request of an app is. A later request of the same app supersedes a `PENDING` one; the worker makes a request `RUNNING` before it calls the kernel.
 """
 enum SessionAppRequestStatus {
@@ -27854,6 +27898,16 @@ enum SessionAppRequestStatus {
   SUCCEEDED
   FAILED
   SUPERSEDED
+}
+
+"""
+Added in 27.01.0. Filter for `SessionAppRequestStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionAppRequestStatusEnumFilter {
+  equals: SessionAppRequestStatus = null
+  in: [SessionAppRequestStatus!] = null
+  notEquals: SessionAppRequestStatus = null
+  notIn: [SessionAppRequestStatus!] = null
 }
 
 """
@@ -37769,6 +37823,10 @@ extend type Query {
   Added in 27.01.0. Get a session by its UUID. The caller needs the read permission of the session.
   """
   session(id: UUID!): Session
+  """
+  Added in 27.01.0. Get a request to start or stop an app by its UUID. The caller needs the read permission of its session.
+  """
+  sessionAppRequest(id: UUID!): SessionAppRequest
   """
   Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
   """

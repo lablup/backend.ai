@@ -347,7 +347,7 @@ Creating, getting, searching, updating and deleting an ingress gateway group, li
 | ingress | Workloads | The unit that opens one app of a session or a deployment. It has one backend that receives requests and several frontends, its addresses |
 | egress policy | Organization | Where the sessions of a domain, a project or a user may connect to outside |
 
-The API records the start and stop of a session app as requests, and no worker passes them to the kernel yet.
+The API records the start and stop of a session app as requests and reads them, and no worker passes them to the kernel yet.
 
 - A cluster can have several ingress gateways. An ingress gateway group has at most one ingress gateway in each cluster, so the cluster of the resource group and the ingress gateway group decide the ingress gateway.
 - The name of an implementation (Envoy, Cilium) is not the name of an entity.

@@ -161,6 +161,32 @@ func sessionAppRequestNode(v session.AppRequest) *gen.SessionAppRequest {
 	}
 }
 
+func sessionAppRequestSearchInput(ctx context.Context, filter *gen.SessionAppRequestFilter, orderBy []*gen.SessionAppRequestOrderBy, limit, offset *int) (session.AppRequestSearchInput, error) {
+	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
+	if err != nil {
+		return session.AppRequestSearchInput{}, err
+	}
+	in := session.AppRequestSearchInput{Page: page, Skip: pageSkip(ctx)}
+	if orderBy != nil {
+		in.Order = make([]query.Order[session.AppRequestOrderField], 0, len(orderBy))
+		for _, k := range orderBy {
+			if k.CreatedAt != nil {
+				in.Order = append(in.Order, query.Order[session.AppRequestOrderField]{Field: session.AppRequestOrderCreatedAt, Direction: orderDirection(*k.CreatedAt)})
+			}
+		}
+	}
+	if filter != nil {
+		in.Filter.AppName = stringFilter(filter.AppName)
+		if s := filter.Status; s != nil {
+			in.Filter.Status = enumFilter[gen.SessionAppRequestStatus, session.AppRequestStatus](s.Equals, s.NotEquals, s.In, s.NotIn)
+		}
+		if o := filter.Operation; o != nil {
+			in.Filter.Operation = enumFilter[gen.SessionAppOperation, session.AppOperation](o.Equals, o.NotEquals, o.In, o.NotIn)
+		}
+	}
+	return in, nil
+}
+
 // sessionNodeOf reads the allocation of a session and converts it.
 func (r *Resolver) sessionNodeOf(ctx context.Context, ops sessionapi.Ops, s session.Session) (*gen.Session, error) {
 	out, err := r.sessionNodes(ctx, ops, []session.Session{s})
