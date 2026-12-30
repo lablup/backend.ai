@@ -222,7 +222,7 @@ class SingleRedisConfig(BackendAISchema):
         BackendAIConfigMeta(
             description="Whether to use TLS for Redis connections.",
             added_version="25.13.0",
-            example=ConfigExample(local="false", prod="false"),
+            example=ConfigExample(local="false", prod="true"),
         ),
     ]
     tls_skip_verify: Annotated[
