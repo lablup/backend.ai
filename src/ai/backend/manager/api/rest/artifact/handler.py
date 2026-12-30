@@ -218,7 +218,9 @@ class ArtifactHandler:
             imported_revisions.append(action_result.result)
             tasks.append(
                 ArtifactRevisionImportTask(
-                    task_id=str(action_result.task_id),
+                    task_id=(
+                        str(action_result.task_id) if action_result.task_id is not None else None
+                    ),
                     artifact_revision=ArtifactRevisionResponseData.from_revision_data(
                         action_result.result
                     ),
