@@ -218,6 +218,10 @@ func (c DeploymentGroupComponentInput) validate(op errcode.Operation, project en
 	if c.Create.ProjectID != project {
 		return invalidGroup(op, fmt.Sprintf("the project of the component %q is not the one of the group", c.Name))
 	}
+	// A component is stored with its public setting and route port and takes no list yet.
+	if c.Create.Frontends != nil {
+		return invalidGroup(op, fmt.Sprintf("the component %q takes no ingressFrontends", c.Name))
+	}
 	var err error
 	switch c.Kind {
 	case ComponentDeployment:

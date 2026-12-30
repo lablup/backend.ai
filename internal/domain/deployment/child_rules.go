@@ -57,6 +57,9 @@ func (in CreateInput) Validate() error {
 	if p := in.RoutePort; p != nil && (*p < 1 || *p > maxPortNumber) {
 		return invalid(errcode.Create, fmt.Sprintf("routePort is 1 to %d", maxPortNumber))
 	}
+	if err := validateFrontends(in.Frontends); err != nil {
+		return err
+	}
 	if in.ReplicaCount != nil && *in.ReplicaCount < 0 {
 		return invalid(errcode.Create, "replicaCount is 0 or more")
 	}

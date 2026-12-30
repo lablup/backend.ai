@@ -79,6 +79,14 @@
 //     frontend. An activation makes none while the deployment has a releasing frontend, which
 //     holds its place until the worker removes it, and it does not open the deployment to the
 //     checks of an activation.
+//   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
+//     in the transaction of the create, none for an empty list, and reads neither open_to_public
+//     (the preset included) nor route_port: the row keeps false and no port. Each target port is
+//     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
+//     their group ids, in a group the strict ports before the preferred ones
+//     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
+//     names the place of its item in the list (`ingress_frontends[1].subdomain`). A component of
+//     a deployment group takes no list.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The open_to_public, route port and url a deployment is read with come from its ingress
