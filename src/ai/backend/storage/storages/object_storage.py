@@ -167,10 +167,10 @@ class ObjectStorage(AbstractStorage):
                 key,
                 expiration=presigned_upload_config.expiration,
                 content_length_range=(
-                    presigned_upload_config.min_size,
+                    presigned_upload_config.min_size or 0,
                     presigned_upload_config.max_size,
                 )
-                if presigned_upload_config.min_size and presigned_upload_config.max_size
+                if presigned_upload_config.max_size
                 else None,
             )
 
