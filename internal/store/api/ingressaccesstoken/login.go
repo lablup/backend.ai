@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -66,7 +67,7 @@ func (w accessLoginWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 		StateHash: w.in.StateHash, ReturnPath: w.in.ReturnPath,
 	})
 	if err != nil {
-		return struct{}{}, db.TranslateError(err, ingressfrontend.TokenType(), errcode.Create)
+		return struct{}{}, db.TranslateError(err, ingressfrontendid.AccessLoginKind{}.FieldType(), errcode.Create)
 	}
 	return struct{}{}, nil
 }

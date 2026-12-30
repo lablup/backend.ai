@@ -208,11 +208,16 @@ func appPath(r *http.Request) string {
 	return path
 }
 
+// opensPage reports whether the request of a browser opens a page.
+func opensPage(r *http.Request) bool {
+	return ingressfrontend.OpensPage(r.Method, strings.Join(r.Header.Values("Sec-Fetch-Mode"), ","))
+}
+
 // refuseOrSendToLogin sends a GET that opens a page to the login check, and refuses any other
 // request. It writes nothing to the database. A path that leaves the address is replaced with `/`,
 // as is one that makes the login check address too long to return to.
 func (h *ExtAuthz) refuseOrSendToLogin(r *http.Request, address ingressfrontend.AppAddress, path string) (verdict, error) {
-	if h.deps.LoginCheckURL == "" || r.Method != http.MethodGet || r.Header.Get("Sec-Fetch-Mode") != "navigate" {
+	if h.deps.LoginCheckURL == "" || !opensPage(r) {
 		return denied(), nil
 	}
 	state, err := login.NewSecret(rand.Reader)

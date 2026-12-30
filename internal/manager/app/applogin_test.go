@@ -140,7 +140,7 @@ func TestServerSendsAppBrowsersThroughTheLoginCheck(t *testing.T) {
 		return send(req)
 	}
 	// open opens the login check with the query and the session.
-	open := func(method, query string, s *session) reply {
+	open := func(method, query string, s *session, changes ...func(http.Header)) reply {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), method, base+"/api/v2/auth/app-login?"+query, nil)
 		require.NoError(t, err)
@@ -149,6 +149,9 @@ func TestServerSendsAppBrowsersThroughTheLoginCheck(t *testing.T) {
 		req.Header.Set("Sec-Fetch-Mode", "navigate")
 		if s != nil {
 			req.AddCookie(&http.Cookie{Name: "bai_session", Value: s.secret})
+		}
+		for _, change := range changes {
+			change(req.Header)
 		}
 		return send(req)
 	}
@@ -307,6 +310,31 @@ func TestServerSendsAppBrowsersThroughTheLoginCheck(t *testing.T) {
 		require.Empty(t, got.rawAddress, name)
 		require.Equal(t, 1, logins(), name)
 	}
+
+	// Only a request that opens a page gets a code: another app of the site can send the Lax
+	// cookie with an image or a fetch.
+	for name, tc := range map[string]struct {
+		session *session
+		change  func(http.Header)
+		status  int
+	}{
+		"an image of an app of the site": {&ofMember, func(h http.Header) { h.Set("Sec-Fetch-Mode", "no-cors"); h.Set("Sec-Fetch-Site", "same-site") }, http.StatusBadRequest},
+		"no Sec-Fetch-Mode":              {&ofMember, func(h http.Header) { h.Del("Sec-Fetch-Mode") }, http.StatusBadRequest},
+		"a fetch without a session":      {nil, func(h http.Header) { h.Set("Sec-Fetch-Mode", "cors") }, http.StatusBadRequest},
+		"an Authorization with a cookie": {&ofMember, func(h http.Header) { h.Set("Authorization", "Bearer x") }, http.StatusBadRequest},
+	} {
+		got := open(http.MethodGet, target, tc.session, tc.change)
+		require.Equal(t, tc.status, got.status, "%s: %s", name, got.body)
+		require.Empty(t, got.rawAddress, name)
+		require.Equal(t, 1, logins(), name)
+	}
+	// An inactive user is not logged in.
+	exec(`UPDATE users SET is_active = false WHERE id = $1`, member.UUID())
+	inactive := open(http.MethodGet, target, &ofMember)
+	require.Equal(t, http.StatusFound, inactive.status, inactive.body)
+	require.Equal(t, "webui.example.com", inactive.location.Host)
+	require.Equal(t, 1, logins())
+	exec(`UPDATE users SET is_active = true WHERE id = $1`, member.UUID())
 
 	// The state of another ingress: the code is bound to the frontend of the host, and the callback
 	// there takes it only with that state cookie.

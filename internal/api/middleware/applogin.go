@@ -81,9 +81,10 @@ func appLoginError(kind errcode.Kind, msg string) *errcode.Error {
 
 // location is where the login check sends the browser.
 func (h *AppLogin) location(r *http.Request) (string, error) {
-	// The route of GET takes HEAD too, which opens no page and gets no code.
-	if r.Method != http.MethodGet {
-		return "", appLoginError(errcode.InvalidInput, "open the login check with GET")
+	// Another app of the site can send the session cookie with an image or a fetch, and the route
+	// of GET takes HEAD too: neither opens a page, and neither gets a code.
+	if !opensPage(r) {
+		return "", appLoginError(errcode.InvalidInput, "open the login check as a page")
 	}
 	check, ok := ingressfrontend.ParseLoginCheck(r.URL.Query())
 	stateHash, isSecret := login.HashSecret(check.State)
