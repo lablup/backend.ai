@@ -56,6 +56,33 @@ func (q *Queries) HasFirstPortFrontend(ctx context.Context, db DBTX, arg HasFirs
 	return found, err
 }
 
+const listFrontendIDsOfIngresses = `-- name: ListFrontendIDsOfIngresses :many
+SELECT id
+FROM ingress_frontends
+WHERE ingress_id = ANY($1::uuid[])
+ORDER BY created_at DESC, id DESC
+`
+
+func (q *Queries) ListFrontendIDsOfIngresses(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ingressfrontend.FrontendID, error) {
+	rows, err := db.Query(ctx, listFrontendIDsOfIngresses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressfrontend.FrontendID{}
+	for rows.Next() {
+		var id ingressfrontend.FrontendID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFrontendRevisionModels = `-- name: ListFrontendRevisionModels :many
 SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v
@@ -154,7 +181,7 @@ func (q *Queries) ListIngressFrontendTargetsOfGroup(ctx context.Context, db DBTX
 }
 
 const listIngressFrontendsByID = `-- name: ListIngressFrontendsByID :many
-SELECT f.id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
+SELECT f.id, f.ingress_id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
        b.entity_type, b.entity_id, b.app_name, b.port AS target_port,
        f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at
 FROM ingress_frontends f
@@ -165,6 +192,7 @@ WHERE f.id = ANY($1::uuid[])
 
 type ListIngressFrontendsByIDRow struct {
 	ID                    ingressfrontend.FrontendID
+	IngressID             ingress.IngressID
 	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
 	GroupName             string
 	Purpose               string
@@ -194,6 +222,7 @@ func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []u
 		var i ListIngressFrontendsByIDRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.IngressID,
 			&i.IngressGatewayGroupID,
 			&i.GroupName,
 			&i.Purpose,
@@ -249,6 +278,46 @@ func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBT
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIngressesByID = `-- name: ListIngressesByID :many
+SELECT ingress_id, entity_type, entity_id, app_name, port AS target_port
+FROM ingress_backends
+WHERE ingress_id = ANY($1::uuid[])
+`
+
+type ListIngressesByIDRow struct {
+	IngressID  ingress.IngressID
+	EntityType string
+	EntityID   uuid.UUID
+	AppName    pgtype.Text
+	TargetPort pgtype.Int4
+}
+
+func (q *Queries) ListIngressesByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListIngressesByIDRow, error) {
+	rows, err := db.Query(ctx, listIngressesByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIngressesByIDRow{}
+	for rows.Next() {
+		var i ListIngressesByIDRow
+		if err := rows.Scan(
+			&i.IngressID,
+			&i.EntityType,
+			&i.EntityID,
+			&i.AppName,
+			&i.TargetPort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

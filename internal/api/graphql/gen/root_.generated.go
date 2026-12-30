@@ -1692,6 +1692,15 @@ type ComplexityRoot struct {
 		Successes func(childComplexity int) int
 	}
 
+	Ingress struct {
+		AppName    func(childComplexity int) int
+		EntityID   func(childComplexity int) int
+		EntityType func(childComplexity int) int
+		Frontends  func(childComplexity int) int
+		ID         func(childComplexity int) int
+		TargetPort func(childComplexity int) int
+	}
+
 	IngressAccessToken struct {
 		CreatedAt func(childComplexity int) int
 		ExpiresAt func(childComplexity int) int
@@ -1717,6 +1726,7 @@ type ComplexityRoot struct {
 		IngressGatewayGroupName    func(childComplexity int) int
 		IngressGatewayGroupNetwork func(childComplexity int) int
 		IngressGatewayGroupPurpose func(childComplexity int) int
+		IngressID                  func(childComplexity int) int
 		Port                       func(childComplexity int) int
 		State                      func(childComplexity int) int
 		Subdomain                  func(childComplexity int) int
@@ -3738,6 +3748,7 @@ type ComplexityRoot struct {
 		IdleChecker                              func(childComplexity int, id uuid.UUID) int
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
+		Ingress                                  func(childComplexity int, id uuid.UUID) int
 		IngressAccessToken                       func(childComplexity int, id uuid.UUID) int
 		IngressFrontend                          func(childComplexity int, id uuid.UUID) int
 		IngressGateway                           func(childComplexity int, id uuid.UUID) int
@@ -11913,6 +11924,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IncludeSessionIdleChecksPayload.Successes(childComplexity), true
 
+	case "Ingress.appName":
+		if e.ComplexityRoot.Ingress.AppName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.AppName(childComplexity), true
+	case "Ingress.entityId":
+		if e.ComplexityRoot.Ingress.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.EntityID(childComplexity), true
+	case "Ingress.entityType":
+		if e.ComplexityRoot.Ingress.EntityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.EntityType(childComplexity), true
+	case "Ingress.frontends":
+		if e.ComplexityRoot.Ingress.Frontends == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.Frontends(childComplexity), true
+	case "Ingress.id":
+		if e.ComplexityRoot.Ingress.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.ID(childComplexity), true
+	case "Ingress.targetPort":
+		if e.ComplexityRoot.Ingress.TargetPort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.TargetPort(childComplexity), true
+
 	case "IngressAccessToken.createdAt":
 		if e.ComplexityRoot.IngressAccessToken.CreatedAt == nil {
 			break
@@ -12028,6 +12076,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.IngressGatewayGroupPurpose(childComplexity), true
+	case "IngressFrontend.ingressId":
+		if e.ComplexityRoot.IngressFrontend.IngressID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.IngressID(childComplexity), true
 	case "IngressFrontend.port":
 		if e.ComplexityRoot.IngressFrontend.Port == nil {
 			break
@@ -24123,6 +24177,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Image(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.ingress":
+		if e.ComplexityRoot.Query.Ingress == nil {
+			break
+		}
+
+		args, err := ec.field_Query_ingress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Ingress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.ingressAccessToken":
 		if e.ComplexityRoot.Query.IngressAccessToken == nil {
 			break
@@ -48654,6 +48719,10 @@ type IngressFrontend {
   """
   fieldId: UUID!
   """
+  UUID of the ingress.
+  """
+  ingressId: UUID!
+  """
   Type of the target the requests go to: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
   """
   entityType: String!
@@ -49501,6 +49570,43 @@ extend type Query {
   Added in 27.01.0. Search all ingress gateways (a superadmin, a monitor, or a role with the global read of ingress gateways). With no ` + "`" + `limit` + "`" + ` the page has 10 ingress gateways. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   adminIngressGateways(filter: AdminIngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""
+Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+"""
+type Ingress implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Type of the target the requests go to: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
+  """
+  entityType: String!
+  """
+  UUID of the session or the deployment.
+  """
+  entityId: UUID!
+  """
+  The app of a session. null for a deployment.
+  """
+  appName: String
+  """
+  The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+  """
+  targetPort: Int
+  """
+  The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
+  """
+  frontends: [IngressFrontend!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  """
+  ingress(id: UUID!): Ingress
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
@@ -75162,6 +75268,24 @@ func (ec *executionContext) childFields_IncludeSessionIdleChecksPayload(ctx cont
 	return nil, fmt.Errorf("no field named %q was found under type IncludeSessionIdleChecksPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_Ingress(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Ingress_id(ctx, field)
+	case "entityType":
+		return ec.fieldContext_Ingress_entityType(ctx, field)
+	case "entityId":
+		return ec.fieldContext_Ingress_entityId(ctx, field)
+	case "appName":
+		return ec.fieldContext_Ingress_appName(ctx, field)
+	case "targetPort":
+		return ec.fieldContext_Ingress_targetPort(ctx, field)
+	case "frontends":
+		return ec.fieldContext_Ingress_frontends(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Ingress", field.Name)
+}
+
 func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "fieldId":
@@ -75190,6 +75314,8 @@ func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, fie
 	switch field.Name {
 	case "fieldId":
 		return ec.fieldContext_IngressFrontend_fieldId(ctx, field)
+	case "ingressId":
+		return ec.fieldContext_IngressFrontend_ingressId(ctx, field)
 	case "entityType":
 		return ec.fieldContext_IngressFrontend_entityType(ctx, field)
 	case "entityId":

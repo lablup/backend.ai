@@ -73,7 +73,7 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 		SELECT id FROM f`, backend, r.group, r.subdomain, r.listen, r.state, r.reason).String()
 }
 
-const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose ingressGatewayGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
+const ingressFrontendFields = `fieldId ingressId entityType entityId appName targetPort ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose ingressGatewayGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
 
 // ingressFrontendFixture is a started server with the frontends of two deployments and a session.
 // The user reads the project and its targets, not those of the other one. The project may use web.
@@ -82,6 +82,8 @@ type ingressFrontendFixture struct {
 	pool    *pgxpool.Pool
 	base    string
 	project entity.ProjectID
+	// member is the user of the token `user`.
+	member entity.UserID
 	// mine is a deployment the user reads and theirs one it does not.
 	mine, theirs entity.RuntimeID
 	// session has a frontend and the user reads it; theirSession the user does not.
@@ -149,7 +151,7 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	appName := "jupyter"
 	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
 	return ingressFrontendFixture{
-		t: t, pool: pool, base: base, project: project, mine: mine, theirs: theirs, session: session, theirSession: theirSession, web: web, vpn: vpn, use: use(web),
+		t: t, pool: pool, base: base, project: project, member: member, mine: mine, theirs: theirs, session: session, theirSession: theirSession, web: web, vpn: vpn, use: use(web),
 		pending: pending, failed: failed, hidden: hidden, ofSession: ofSession,
 	}
 }

@@ -5,7 +5,7 @@ JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = @id;
 
 -- name: ListIngressFrontendsByID :many
-SELECT f.id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
+SELECT f.id, f.ingress_id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
        b.entity_type, b.entity_id, b.app_name, b.port AS target_port,
        f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at
 FROM ingress_frontends f
@@ -69,3 +69,14 @@ SELECT EXISTS (
     JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
     WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND b.port IS NULL
       AND f.ingress_gateway_group_id = @ingress_gateway_group_id) AS found;
+
+-- name: ListIngressesByID :many
+SELECT ingress_id, entity_type, entity_id, app_name, port AS target_port
+FROM ingress_backends
+WHERE ingress_id = ANY(@ids::uuid[]);
+
+-- name: ListFrontendIDsOfIngresses :many
+SELECT id
+FROM ingress_frontends
+WHERE ingress_id = ANY(@ids::uuid[])
+ORDER BY created_at DESC, id DESC;

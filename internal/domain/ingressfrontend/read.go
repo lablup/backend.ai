@@ -1,11 +1,14 @@
 package ingressfrontend
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
@@ -36,9 +39,24 @@ type Group struct {
 	Network GroupNetwork
 }
 
-// FrontendInfo is a frontend as the reader of its target gets it. It holds no previous address.
+// Ingress is an ingress as its reader gets it: the app or the port it opens and its addresses.
+type Ingress struct {
+	ID ingress.IngressID
+	// Target is the session or the deployment of the backend.
+	Target entity.RuntimeID
+	// AppName and TargetPort are those of the backend, as in FrontendInfo.
+	AppName    *string
+	TargetPort *int
+	// Frontends are its frontends, releasing ones included, the newest first. It is empty once
+	// every address was released.
+	Frontends []FrontendInfo
+}
+
+// FrontendInfo is a frontend as the reader of its target or of its ingress gets it. It holds no
+// previous address.
 type FrontendInfo struct {
-	ID ingressfrontend.FrontendID
+	ID        ingressfrontend.FrontendID
+	IngressID ingress.IngressID
 	// Target is the session or the deployment of the backend.
 	Target entity.RuntimeID
 	// AppName is the app of a session, and nil for a deployment.
@@ -131,4 +149,25 @@ type SearchInput struct {
 	Page  query.Page
 	// Skip leaves out the parts of the answer the caller does not read. The zero value reads all.
 	Skip query.Skip
+}
+
+// maxBulkIngresses is the most ingresses a bulk get names.
+const maxBulkIngresses = 100
+
+// ValidateBulkIngressIDs refuses as invalid input no id, more than 100 and an id twice.
+func ValidateBulkIngressIDs(op errcode.Operation, ids []ingress.IngressID) error {
+	invalid := func(msg string) error {
+		return errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.InvalidInput).WithMsg(msg)
+	}
+	if len(ids) == 0 || len(ids) > maxBulkIngresses {
+		return invalid(fmt.Sprintf("name 1 to %d ingresses", maxBulkIngresses))
+	}
+	seen := make(map[ingress.IngressID]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			return invalid(fmt.Sprintf("ingress %s is named twice", id))
+		}
+		seen[id] = true
+	}
+	return nil
 }

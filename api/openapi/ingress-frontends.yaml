@@ -69,7 +69,7 @@ components:
       - preferred
       type: string
     IngressFrontend:
-      description: "One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it."
+      description: "One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it."
       properties:
         app_name:
           description: "The app of a session. null for a deployment."
@@ -100,6 +100,10 @@ components:
           type: string
         ingress_gateway_group_id:
           description: "UUID of the ingress gateway group."
+          format: uuid
+          type: string
+        ingress_id:
+          description: "UUID of the ingress."
           format: uuid
           type: string
         ingress_gateway_group_name:
@@ -142,10 +146,39 @@ components:
       - ingress_gateway_group_name
       - ingress_gateway_group_network
       - ingress_gateway_group_purpose
+      - ingress_id
       - port
       - state
       - subdomain
       - updated_at
+      type: object
+    Ingress:
+      description: "One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress."
+      properties:
+        app_name:
+          description: "The app of a session. null for a deployment."
+          nullable: true
+          type: string
+        entity_id:
+          description: "UUID of the session or the deployment."
+          format: uuid
+          type: string
+        entity_type:
+          description: "Type of the target the requests go to: `session` or `deployment`."
+          type: string
+        frontends:
+          description: "The ingress frontends, releasing ones included, the newest first. Empty once every address was released."
+          items:
+            $ref: "#/components/schemas/IngressFrontend"
+          type: array
+        target_port:
+          description: "The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session."
+          nullable: true
+          type: integer
+      required:
+      - entity_id
+      - entity_type
+      - frontends
       type: object
     IngressFrontendFilter:
       description: "Filter on the fields of an ingress frontend. The conditions that are set apply together."
@@ -383,6 +416,38 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: "The caller may not read the deployment, or it does not exist."
       summary: "Search the ingress frontends of a deployment. The caller needs the read permission of the deployment."
+      tags:
+      - ingress-frontends
+  "/v2/ingresses/{ingress_id}":
+    get:
+      operationId: getIngress
+      parameters:
+      - in: path
+        name: ingress_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Ingress"
+          description: "The ingress."
+        "403":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "The caller lacks the read permission on the ingress."
+        "404":
+          content:
+            "application/problem+json":
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "No ingress of this id."
+      summary: "Get an ingress. The caller needs the read permission on the ingress."
       tags:
       - ingress-frontends
   "/v2/ingress-frontends/{ingress_frontend_id}":

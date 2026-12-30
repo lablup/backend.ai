@@ -284,9 +284,10 @@ func (s *Store) byID(ctx context.Context, tx pgx.Tx, owner entity.Type, ids []in
 
 func info(r sqlgen.ListIngressFrontendsByIDRow) ingressfrontend.FrontendInfo {
 	out := ingressfrontend.FrontendInfo{
-		ID:      r.ID,
-		Target:  entity.RuntimeID{Type: entity.Type(r.EntityType), UUID: r.EntityID},
-		AppName: textOf(r.AppName),
+		ID:        r.ID,
+		IngressID: r.IngressID,
+		Target:    entity.RuntimeID{Type: entity.Type(r.EntityType), UUID: r.EntityID},
+		AppName:   textOf(r.AppName),
 		Group: ingressfrontend.Group{
 			ID: r.IngressGatewayGroupID, Name: r.GroupName,
 			Purpose: ingressfrontend.GroupPurpose(r.Purpose), Network: ingressfrontend.GroupNetwork(r.Network),

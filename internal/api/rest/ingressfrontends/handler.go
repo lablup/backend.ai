@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -88,6 +89,22 @@ func (h *Handler) GetIngressFrontend(ctx context.Context, req gen.GetIngressFron
 		return nil, err
 	}
 	return gen.GetIngressFrontend200JSONResponse(response(v)), nil
+}
+
+// GetIngress reads one ingress and its frontends.
+func (h *Handler) GetIngress(ctx context.Context, req gen.GetIngressRequestObject) (gen.GetIngressResponseObject, error) {
+	v, err := h.ops.GetIngress(ctx, entity.NewID[ingress.Kind](req.IngressId))
+	if err != nil {
+		return nil, err
+	}
+	out := gen.Ingress{
+		EntityType: string(v.Target.Type), EntityId: v.Target.UUID,
+		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]gen.IngressFrontend, 0, len(v.Frontends)),
+	}
+	for _, f := range v.Frontends {
+		out.Frontends = append(out.Frontends, response(f))
+	}
+	return gen.GetIngress200JSONResponse(out), nil
 }
 
 // SearchIngressFrontendsOfDeployment reads one page of the ingress frontends of a deployment.
@@ -246,6 +263,7 @@ func page(res query.Result[ingressfrontend.FrontendInfo]) gen.IngressFrontendPag
 func response(v ingressfrontend.FrontendInfo) gen.IngressFrontend {
 	return gen.IngressFrontend{
 		Id:                         v.ID.UUID(),
+		IngressId:                  v.IngressID.UUID(),
 		EntityType:                 string(v.Target.Type),
 		EntityId:                   v.Target.UUID,
 		AppName:                    v.AppName,

@@ -6,11 +6,14 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/vikstrous/dataloadgen"
 
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/ingressfrontendapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -22,6 +25,13 @@ import (
 type ingressFrontendResolvers struct {
 	// Frontends runs the operations of the ingress frontend.
 	Frontends ingressfrontendapi.Ops
+}
+
+// ingressTypeName is the GraphQL type name of an ingress, the type name of its Relay id.
+const ingressTypeName = "Ingress"
+
+func (*ingressFrontendResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option, nodes map[string]*nodeLoader) {
+	nodes[ingressTypeName] = dataloadgen.NewLoader(r.ingressNodes, opts...)
 }
 
 // UseIngressFrontends gives the resolver the Ops of the ingress frontends.
@@ -66,6 +76,7 @@ func ingressFrontendInputError(err error) error {
 func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
 	return &gen.IngressFrontend{
 		FieldID:                    v.ID.UUID(),
+		IngressID:                  v.IngressID.UUID(),
 		EntityType:                 string(v.Target.Type),
 		EntityID:                   v.Target.UUID,
 		AppName:                    v.AppName,
@@ -139,4 +150,44 @@ func ingressFrontendPage(res query.Result[ingressfrontend.FrontendInfo]) *gen.In
 		out.Items = append(out.Items, ingressFrontendNode(v))
 	}
 	return out
+}
+
+func ingressNode(v ingressfrontend.Ingress) *gen.Ingress {
+	out := &gen.Ingress{
+		ID: compat.EncodeID(ingressTypeName, v.ID), EntityType: string(v.Target.Type), EntityID: v.Target.UUID,
+		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]*gen.IngressFrontend, 0, len(v.Frontends)),
+	}
+	for _, f := range v.Frontends {
+		out.Frontends = append(out.Frontends, ingressFrontendNode(f))
+	}
+	return out
+}
+
+// ingressNodes is the batch function of the Ingress loader: it reads the ingresses of keys in one
+// bulk get. A key whose ingress is missing or unreadable answers nil.
+func (r *Resolver) ingressNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
+	out := make([]gen.Node, len(keys))
+	var want []ingress.IngressID
+	for _, k := range keys {
+		if k.isRow() {
+			want = append(want, entity.NewID[ingress.Kind](k.First))
+		}
+	}
+	if len(want) == 0 {
+		return out, nil
+	}
+	res, err := r.Frontends.BulkGetIngresses(ctx, want)
+	if err != nil {
+		return out, []error{err}
+	}
+	found := make(map[uuid.UUID]*gen.Ingress, len(res.Successes))
+	for _, v := range res.Successes {
+		found[v.ID.UUID()] = ingressNode(v)
+	}
+	for i, k := range keys {
+		if n, ok := found[k.First]; ok && k.isRow() {
+			out[i] = n
+		}
+	}
+	return out, nil
 }

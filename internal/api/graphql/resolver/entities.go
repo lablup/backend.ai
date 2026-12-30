@@ -122,6 +122,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.executionEnvironmentResolvers.addNodeLoaders(r, opts, nodes)
 	e.idleCheckerResolvers.addNodeLoaders(r, opts, nodes)
 	e.imageResolvers.addNodeLoaders(r, opts, nodes)
+	e.ingressFrontendResolvers.addNodeLoaders(r, opts, nodes)
 	e.ingressGatewayGroupResolvers.addNodeLoaders(r, opts, nodes)
 	e.ingressGatewayResolvers.addNodeLoaders(r, opts, nodes)
 	e.kernelGroupResolvers.addNodeLoaders(r, opts, nodes)

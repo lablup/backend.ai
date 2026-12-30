@@ -1,0 +1,36 @@
+"""
+Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+"""
+type Ingress implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  Type of the target the requests go to: `session` or `deployment`.
+  """
+  entityType: String!
+  """
+  UUID of the session or the deployment.
+  """
+  entityId: UUID!
+  """
+  The app of a session. null for a deployment.
+  """
+  appName: String
+  """
+  The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+  """
+  targetPort: Int
+  """
+  The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
+  """
+  frontends: [IngressFrontend!]!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  """
+  ingress(id: UUID!): Ingress
+}

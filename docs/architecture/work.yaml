@@ -95,9 +95,9 @@ panels:
         tables: [agent_deployment_relations]
       - id: app_ingress
         type: Ingress
-        state: planned
+        state: exists
         label: {en: "Ingress", ko: "ingress"}
-        note: {en: "Opens one app of a session or a deployment. No API reads it yet", ko: "세션이나 배포의 앱 하나를 엶. 조회하는 API 는 아직 없음"}
+        note: {en: "Opens one app of a session or a deployment", ko: "세션이나 배포의 앱 하나를 엶"}
         tables: [ingresses]
       - id: ingress_frontend
         type: IngressFrontend

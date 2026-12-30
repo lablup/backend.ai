@@ -2,6 +2,7 @@ package ingressfrontend
 
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -69,5 +70,21 @@ func SearchOfProjectOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: rbac.Operation{
 		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
 		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
+	}}
+}
+
+// GetIngressOperation is the get of one ingress by id: the READ of the ingress.
+func GetIngressOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "get_ingress", CodeOperation: errcode.Read,
+	}}
+}
+
+// BulkGetIngressOperation is the bulk get of the `nodes` read.
+func BulkGetIngressOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "bulk_get_ingresses", CodeOperation: errcode.Read,
 	}}
 }

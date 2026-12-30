@@ -21,4 +21,7 @@
 //
 // The name, purpose and network of the ingress gateway group are values of the frontend: a reader of the
 // target gets them without the READ of the group.
+//
+// An ingress is an entity: GetIngress and BulkGetIngresses ask the READ of the ingress and answer
+// its target and every frontend of it, without the READ of the target.
 package ingressfrontendstore
