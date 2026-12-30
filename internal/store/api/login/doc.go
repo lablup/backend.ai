@@ -5,8 +5,8 @@
 // pipeline.Write with the gate decision of the UPDATE of the user and its audit entry.
 //
 //   - A read runs as pipeline.ReadPublic on the primary: the instances (`auth_providers`), the
-//     facts of a user, a challenge that is not used up, the active sessions, and the session of a
-//     cookie for the authenticator.
+//     facts of a user, a challenge that is not used up, the active sessions, the session of a
+//     cookie for the authenticator, and the session of an app cookie by its id for ext_authz.
 //   - A write runs as pipeline.WriteAsWorker: the challenges (`login_challenges`), the history row of
 //     a failed login, the end of a login (the new password, the sessions to end, the limit of
 //     concurrent sessions, the session and its history row, in one transaction with the user row
