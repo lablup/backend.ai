@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/ingressgroupapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -136,4 +137,18 @@ func domainIngressGroup(in gen.DomainIngressGroupPairInput) ingressgroup.DomainR
 
 func projectIngressGroup(in gen.ProjectIngressGroupPairInput) ingressgroup.ProjectRelation {
 	return ingressgroup.ProjectRelation{HolderID: projectID(in.ProjectID), IngressGroupID: ingressGroupID(in.IngressGroupID)}
+}
+
+// allowedIngressGroups reads the ingress groups linked to a domain or a project.
+func (r *Resolver) allowedIngressGroups(ctx context.Context, scope ingressgroup.Scope, filter *gen.IngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, args pageinput.Args) (*gen.IngressGroupPage, error) {
+	in, err := ingressGroupSearch(ctx, orderBy, args)
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressGroupFilter(filter)
+	res, err := r.IngressGroups.SearchAllowed(ctx, scope, in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGroupPage(res), nil
 }

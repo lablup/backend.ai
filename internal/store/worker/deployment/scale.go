@@ -107,6 +107,7 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 		}
 		var c history.Changes
 		var ended []history.StateChange
+		var stopped []uuid.UUID
 		for i, f := range facts {
 			// A replacement that waits for its new replicas to serve has nothing to do yet.
 			if plans[i].IsEmpty() {
@@ -119,6 +120,7 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 			c.States = append(c.States, made.changes...)
 			ended = append(ended, made.ended...)
 			wakes = append(wakes, made.wakes...)
+			stopped = append(stopped, made.stopped...)
 			id := groupIDs([]uuid.UUID{f.ID})[0]
 			if made.rejected != nil {
 				out.Rejected = append(out.Rejected, id)
@@ -126,6 +128,9 @@ func (s *Store) ScaleGroups(ctx context.Context, from deployment.GroupState, ids
 				continue
 			}
 			out.Changed = append(out.Changed, id)
+		}
+		if err := s.pendReplicaFrontends(ctx, tx, stopped); err != nil {
+			return err
 		}
 		if err := s.history.Record(ctx, tx, c); err != nil {
 			return err
@@ -230,6 +235,8 @@ type scaled struct {
 	rejected *rejection
 	changes  []history.StateChange
 	ended    []history.StateChange
+	// stopped are the running replicas the scaling ended.
+	stopped []uuid.UUID
 	// wakes are the entity types the sessions made by the group have work for.
 	wakes []entity.Type
 }
@@ -237,11 +244,11 @@ type scaled struct {
 // scaleGroup creates and ends the replicas of one group.
 func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) (scaled, error) {
 	var out scaled
-	stopped, err := s.stop(ctx, tx, f, plan)
+	stops, err := s.stop(ctx, tx, f, plan)
 	if err != nil {
 		return scaled{}, err
 	}
-	out.changes = append(out.changes, stopped...)
+	out.changes, out.stopped = stops.changes, stops.running
 	for _, side := range []struct {
 		revision uuid.NullUUID
 		n        int32
@@ -263,9 +270,16 @@ func (s *Store) scaleGroup(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFa
 	return out, nil
 }
 
-// stop ends the surplus replicas of the plan and returns their history rows.
-func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) ([]history.StateChange, error) {
-	var changes []history.StateChange
+// stops is what ending the surplus replicas of one group did: their history rows and the ids of
+// the ones that were running.
+type stops struct {
+	changes []history.StateChange
+	running []uuid.UUID
+}
+
+// stop ends the surplus replicas of the plan.
+func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow, plan deployment.ScalePlan) (stops, error) {
+	var out stops
 	// A replacement ends the declared replicas and the undeclared ones apart.
 	var declared, undeclared pgtype.Bool
 	if f.UndeclaredCurrent > 0 && !f.TargetRevisionID.Valid {
@@ -285,7 +299,7 @@ func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow
 		}
 		victims, err := s.q.ScaleVictims(ctx, tx, sqlgen.ScaleVictimsParams{GroupID: f.ID, RevisionID: side.revision, PortsDeclared: side.declared, Lim: side.n})
 		if err != nil {
-			return nil, fmt.Errorf("find the replicas of %s to end: %w", f.ID, err)
+			return stops{}, fmt.Errorf("find the replicas of %s to end: %w", f.ID, err)
 		}
 		ids := make([]uuid.UUID, 0, len(victims))
 		for _, v := range victims {
@@ -293,13 +307,16 @@ func (s *Store) stop(ctx context.Context, tx pgx.Tx, f sqlgen.GroupScaleFactsRow
 		}
 		stopped, err := s.q.StopReplicas(ctx, tx, ids)
 		if err != nil {
-			return nil, fmt.Errorf("end the replicas of %s: %w", f.ID, err)
+			return stops{}, fmt.Errorf("end the replicas of %s: %w", f.ID, err)
 		}
 		for _, r := range stopped {
-			changes = append(changes, stateChange(replicaIDs([]uuid.UUID{r.ID})[0].Runtime(), r.FromState, string(deployment.ReplicaTerminating)))
+			out.changes = append(out.changes, stateChange(replicaIDs([]uuid.UUID{r.ID})[0].Runtime(), r.FromState, string(deployment.ReplicaTerminating)))
+			if r.FromState == string(deployment.ReplicaRunning) {
+				out.running = append(out.running, r.ID)
+			}
 		}
 	}
-	return changes, nil
+	return out, nil
 }
 
 // created is the replica a creation made. When the session creation was refused, rejected

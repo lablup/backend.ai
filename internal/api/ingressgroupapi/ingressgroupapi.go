@@ -24,6 +24,7 @@ type Ops interface {
 	Purge(ctx context.Context, id ingressgroupid.IngressGroupID) (ingressgroup.IngressGroup, error)
 	GlobalSearch(ctx context.Context, in ingressgroup.SearchInput) (query.Result[ingressgroup.IngressGroup], error)
 	SearchUsable(ctx context.Context, id entity.ProjectID, in ingressgroup.SearchInput) (query.Result[ingressgroup.IngressGroup], error)
+	SearchAllowed(ctx context.Context, scope ingressgroup.Scope, in ingressgroup.SearchInput) (query.Result[ingressgroup.IngressGroup], error)
 	LinkDomain(ctx context.Context, item ingressgroup.DomainRelation) (ingressgroup.DomainRelation, error)
 	UnlinkDomain(ctx context.Context, item ingressgroup.DomainRelation) (ingressgroup.DomainRelation, error)
 	LinkProject(ctx context.Context, item ingressgroup.ProjectRelation) (ingressgroup.ProjectRelation, error)

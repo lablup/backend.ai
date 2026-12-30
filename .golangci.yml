@@ -210,6 +210,24 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/storageproxy/app
+        cmd-kernel-entrypoint:
+          list-mode: original
+          files:
+            - ${base-path}/cmd/kernel-entrypoint/**
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/kernelentrypoint/app
+        # The kernel entrypoint is a static binary with the standard library alone.
+        kernel-entrypoint:
+          list-mode: original
+          files:
+            - ${base-path}/internal/kernelentrypoint/**
+            - ${base-path}/internal/domain/kernelentrypoint/**
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/lablup/backend.ai/internal/domain/kernelentrypoint
+            - github.com/lablup/backend.ai/internal/routine
         storage-proxy-packages:
           files:
             - ${base-path}/internal/storageproxy/server/**

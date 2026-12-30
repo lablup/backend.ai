@@ -410,5 +410,10 @@ func (w weightWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 			return deployment.Group{}, err
 		}
 	}
+	if *w.changed {
+		if err := s.claim.Pend(ctx, tx, []uuid.UUID{cur.DeploymentID.UUID()}); err != nil {
+			return deployment.Group{}, err
+		}
+	}
 	return s.readGroup(ctx, tx, w.id, op)
 }

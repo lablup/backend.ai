@@ -411,3 +411,32 @@ END $$`)
 		t.Errorf("update = %v, failed = %d", updated, failed)
 	}
 }
+
+// A weight promoted by hand makes the frontend pending, and the same weight again does not.
+func TestUpdateGroupWeightPendsTheFrontend(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := e.replicaGroup(t, d.ID, e.revision(t, d.ID, 2))
+	e.exec(t, `UPDATE replica_groups SET traffic_weight = 0 WHERE id = $1`, target)
+	e.exec(t, `UPDATE deployments SET strategy = 'blue_green', strategy_settings = '{}', target_replica_group_id = $2 WHERE id = $1`, d.ID.UUID(), target)
+	frontend := e.frontendID(t, d.ID)
+	state := func(want string) {
+		t.Helper()
+		if n := e.count(t, `SELECT count(*) FROM ingress_frontends WHERE id = $1 AND state = $2`, frontend, want); n != 1 {
+			t.Fatalf("the frontend is not %s", want)
+		}
+	}
+	for _, c := range []struct {
+		weight int32
+		want   string
+	}{{0, "applied"}, {40, "pending"}, {40, "applied"}} {
+		e.exec(t, `UPDATE ingress_frontends SET state = 'applied' WHERE id = $1`, frontend)
+		if _, err := e.store.UpdateGroupWeight(e.admin, entity.NewID[deployment.ReplicaGroupKind](target), c.weight); err != nil {
+			t.Fatal(err)
+		}
+		state(c.want)
+	}
+}

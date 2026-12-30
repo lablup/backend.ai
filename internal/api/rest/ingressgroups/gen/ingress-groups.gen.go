@@ -330,6 +330,21 @@ type ProjectIngressGroupPairInput struct {
 	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
 }
 
+// SearchAllowedIngressGroupsInput The filter, the order and the page of the search of the ingress groups linked to a domain or a project. The page arguments are those of PageInput.
+type SearchAllowedIngressGroupsInput struct {
+	// Filter Filter on the fields of an ingress group. The conditions that are set apply together.
+	Filter *IngressGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // SearchUsableIngressGroupsOfProjectInput The filter, the order and the page of the search of the ingress groups the project may use. The page arguments are those of PageInput.
 type SearchUsableIngressGroupsOfProjectInput struct {
 	// Filter Filter on the fields of an ingress group. The conditions that are set apply together.
@@ -442,6 +457,9 @@ type LinkDomainIngressGroupJSONRequestBody = DomainIngressGroupPairInput
 // UnlinkDomainIngressGroupJSONRequestBody defines body for UnlinkDomainIngressGroup for application/json ContentType.
 type UnlinkDomainIngressGroupJSONRequestBody = DomainIngressGroupPairInput
 
+// SearchAllowedIngressGroupsOfDomainJSONRequestBody defines body for SearchAllowedIngressGroupsOfDomain for application/json ContentType.
+type SearchAllowedIngressGroupsOfDomainJSONRequestBody = SearchAllowedIngressGroupsInput
+
 // AdminCreateIngressGroupJSONRequestBody defines body for AdminCreateIngressGroup for application/json ContentType.
 type AdminCreateIngressGroupJSONRequestBody = CreateIngressGroupInput
 
@@ -457,6 +475,9 @@ type LinkProjectIngressGroupJSONRequestBody = ProjectIngressGroupPairInput
 // UnlinkProjectIngressGroupJSONRequestBody defines body for UnlinkProjectIngressGroup for application/json ContentType.
 type UnlinkProjectIngressGroupJSONRequestBody = ProjectIngressGroupPairInput
 
+// SearchAllowedIngressGroupsOfProjectJSONRequestBody defines body for SearchAllowedIngressGroupsOfProject for application/json ContentType.
+type SearchAllowedIngressGroupsOfProjectJSONRequestBody = SearchAllowedIngressGroupsInput
+
 // SearchUsableIngressGroupsOfProjectJSONRequestBody defines body for SearchUsableIngressGroupsOfProject for application/json ContentType.
 type SearchUsableIngressGroupsOfProjectJSONRequestBody = SearchUsableIngressGroupsOfProjectInput
 
@@ -468,6 +489,9 @@ type ServerInterface interface {
 	// UnlinkDomainIngressGroup Stop a domain from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more.
 	// (POST /v2/domain-ingress-groups/unlink)
 	UnlinkDomainIngressGroup(w http.ResponseWriter, r *http.Request)
+	// SearchAllowedIngressGroupsOfDomain Search the ingress groups linked to the domain itself. A project may use a group only when it is linked to both the project and its domain (the usable ingress groups of the project). With no limit the page has 10 ingress groups.
+	// (POST /v2/domains/{domain_id}/allowed-ingress-groups/search)
+	SearchAllowedIngressGroupsOfDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(w http.ResponseWriter, r *http.Request)
@@ -489,7 +513,10 @@ type ServerInterface interface {
 	// UnlinkProjectIngressGroup Stop a project from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more.
 	// (POST /v2/project-ingress-groups/unlink)
 	UnlinkProjectIngressGroup(w http.ResponseWriter, r *http.Request)
-	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
+	// SearchAllowedIngressGroupsOfProject Search the ingress groups linked to the project itself. A project may use a group only when it is linked to both the project and its domain (the usable ingress groups of the project). With no limit the page has 10 ingress groups.
+	// (POST /v2/projects/{project_id}/allowed-ingress-groups/search)
+	SearchAllowedIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
+	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain, unlike the allowed ingress groups, those linked to the project itself. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
 	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
 	SearchUsableIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 }
@@ -522,6 +549,32 @@ func (siw *ServerInterfaceWrapper) UnlinkDomainIngressGroup(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnlinkDomainIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchAllowedIngressGroupsOfDomain operation middleware
+func (siw *ServerInterfaceWrapper) SearchAllowedIngressGroupsOfDomain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "domain_id" -------------
+	var domainId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "domain_id", r.PathValue("domain_id"), &domainId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "domain_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchAllowedIngressGroupsOfDomain(w, r, domainId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -656,6 +709,32 @@ func (siw *ServerInterfaceWrapper) UnlinkProjectIngressGroup(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnlinkProjectIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchAllowedIngressGroupsOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchAllowedIngressGroupsOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchAllowedIngressGroupsOfProject(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -813,6 +892,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-ingress-groups/link", wrapper.LinkDomainIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-ingress-groups/unlink", wrapper.UnlinkDomainIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/allowed-ingress-groups/search", wrapper.SearchAllowedIngressGroupsOfDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups", wrapper.AdminCreateIngressGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.GetIngressGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.UpdateIngressGroup)
@@ -820,6 +900,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/search", wrapper.AdminSearchIngressGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-ingress-groups/link", wrapper.LinkProjectIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-ingress-groups/unlink", wrapper.UnlinkProjectIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/allowed-ingress-groups/search", wrapper.SearchAllowedIngressGroupsOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/usable-ingress-groups/search", wrapper.SearchUsableIngressGroupsOfProject)
 
 	return m
@@ -977,6 +1058,43 @@ func (response UnlinkDomainIngressGroup409ApplicationProblemPlusJSONResponse) Vi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAllowedIngressGroupsOfDomainRequestObject struct {
+	DomainId openapi_types.UUID `json:"domain_id"`
+	Body     *SearchAllowedIngressGroupsOfDomainJSONRequestBody
+}
+
+type SearchAllowedIngressGroupsOfDomainResponseObject interface {
+	VisitSearchAllowedIngressGroupsOfDomainResponse(w http.ResponseWriter) error
+}
+
+type SearchAllowedIngressGroupsOfDomain200JSONResponse IngressGroupPage
+
+func (response SearchAllowedIngressGroupsOfDomain200JSONResponse) VisitSearchAllowedIngressGroupsOfDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAllowedIngressGroupsOfDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchAllowedIngressGroupsOfDomain400ApplicationProblemPlusJSONResponse) VisitSearchAllowedIngressGroupsOfDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1444,6 +1562,43 @@ func (response UnlinkProjectIngressGroup409ApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type SearchAllowedIngressGroupsOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchAllowedIngressGroupsOfProjectJSONRequestBody
+}
+
+type SearchAllowedIngressGroupsOfProjectResponseObject interface {
+	VisitSearchAllowedIngressGroupsOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchAllowedIngressGroupsOfProject200JSONResponse IngressGroupPage
+
+func (response SearchAllowedIngressGroupsOfProject200JSONResponse) VisitSearchAllowedIngressGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAllowedIngressGroupsOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchAllowedIngressGroupsOfProject400ApplicationProblemPlusJSONResponse) VisitSearchAllowedIngressGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchUsableIngressGroupsOfProjectRequestObject struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 	Body      *SearchUsableIngressGroupsOfProjectJSONRequestBody
@@ -1503,6 +1658,9 @@ type StrictServerInterface interface {
 	// UnlinkDomainIngressGroup Stop a domain from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more.
 	// (POST /v2/domain-ingress-groups/unlink)
 	UnlinkDomainIngressGroup(ctx context.Context, request UnlinkDomainIngressGroupRequestObject) (UnlinkDomainIngressGroupResponseObject, error)
+	// SearchAllowedIngressGroupsOfDomain Search the ingress groups linked to the domain itself. A project may use a group only when it is linked to both the project and its domain (the usable ingress groups of the project). With no limit the page has 10 ingress groups.
+	// (POST /v2/domains/{domain_id}/allowed-ingress-groups/search)
+	SearchAllowedIngressGroupsOfDomain(ctx context.Context, request SearchAllowedIngressGroupsOfDomainRequestObject) (SearchAllowedIngressGroupsOfDomainResponseObject, error)
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(ctx context.Context, request AdminCreateIngressGroupRequestObject) (AdminCreateIngressGroupResponseObject, error)
@@ -1524,7 +1682,10 @@ type StrictServerInterface interface {
 	// UnlinkProjectIngressGroup Stop a project from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more.
 	// (POST /v2/project-ingress-groups/unlink)
 	UnlinkProjectIngressGroup(ctx context.Context, request UnlinkProjectIngressGroupRequestObject) (UnlinkProjectIngressGroupResponseObject, error)
-	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
+	// SearchAllowedIngressGroupsOfProject Search the ingress groups linked to the project itself. A project may use a group only when it is linked to both the project and its domain (the usable ingress groups of the project). With no limit the page has 10 ingress groups.
+	// (POST /v2/projects/{project_id}/allowed-ingress-groups/search)
+	SearchAllowedIngressGroupsOfProject(ctx context.Context, request SearchAllowedIngressGroupsOfProjectRequestObject) (SearchAllowedIngressGroupsOfProjectResponseObject, error)
+	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain, unlike the allowed ingress groups, those linked to the project itself. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
 	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
 	SearchUsableIngressGroupsOfProject(ctx context.Context, request SearchUsableIngressGroupsOfProjectRequestObject) (SearchUsableIngressGroupsOfProjectResponseObject, error)
 }
@@ -1626,6 +1787,39 @@ func (sh *strictHandler) UnlinkDomainIngressGroup(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkDomainIngressGroupResponseObject); ok {
 		if err := validResponse.VisitUnlinkDomainIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchAllowedIngressGroupsOfDomain operation middleware
+func (sh *strictHandler) SearchAllowedIngressGroupsOfDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID) {
+	var request SearchAllowedIngressGroupsOfDomainRequestObject
+
+	request.DomainId = domainId
+
+	var body SearchAllowedIngressGroupsOfDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchAllowedIngressGroupsOfDomain(ctx, request.(SearchAllowedIngressGroupsOfDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchAllowedIngressGroupsOfDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchAllowedIngressGroupsOfDomainResponseObject); ok {
+		if err := validResponse.VisitSearchAllowedIngressGroupsOfDomainResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1835,6 +2029,39 @@ func (sh *strictHandler) UnlinkProjectIngressGroup(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkProjectIngressGroupResponseObject); ok {
 		if err := validResponse.VisitUnlinkProjectIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchAllowedIngressGroupsOfProject operation middleware
+func (sh *strictHandler) SearchAllowedIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchAllowedIngressGroupsOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchAllowedIngressGroupsOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchAllowedIngressGroupsOfProject(ctx, request.(SearchAllowedIngressGroupsOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchAllowedIngressGroupsOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchAllowedIngressGroupsOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchAllowedIngressGroupsOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

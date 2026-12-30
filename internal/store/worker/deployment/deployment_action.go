@@ -101,11 +101,19 @@ func (s *Store) PrepareTargets(ctx context.Context, ids []entity.DeploymentID) (
 		if err != nil {
 			return fmt.Errorf("check the deployments to prepare: %w", err)
 		}
+		var regrouped []entity.DeploymentID
 		for _, r := range rows {
 			if err := s.prepare(ctx, tx, r); err != nil {
 				return err
 			}
 			prepared = append(prepared, r.ID)
+			// The in place path keeps the replica groups and their ratio.
+			if !r.InPlace.Bool {
+				regrouped = append(regrouped, r.ID)
+			}
+		}
+		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(regrouped)); err != nil {
+			return err
 		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(prepared), phaseKey{string(deployment.StateDeploying), deployment.PhasePrepareTarget})
 	})
@@ -229,6 +237,9 @@ func (s *Store) ShiftTraffic(ctx context.Context, ids []entity.DeploymentID) (de
 				out.Waiting = append(out.Waiting, r.ID)
 			}
 		}
+		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(out.Moved)); err != nil {
+			return err
+		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(out.Moved), phaseKey{string(deployment.StateDeploying), deployment.PhaseShiftTraffic})
 	})
 	if err != nil {
@@ -312,6 +323,9 @@ func (s *Store) RollbackTraffic(ctx context.Context, ids []entity.DeploymentID) 
 				return err
 			}
 			done = append(done, r.ID)
+		}
+		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(done)); err != nil {
+			return err
 		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(done), phaseKey{string(deployment.StateRollingBack), deployment.PhaseRollbackTraffic})
 	})

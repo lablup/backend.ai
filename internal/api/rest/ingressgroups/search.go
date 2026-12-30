@@ -54,6 +54,40 @@ func (h *Handler) SearchUsableIngressGroupsOfProject(ctx context.Context, req ge
 	return gen.SearchUsableIngressGroupsOfProject200JSONResponse(page(res)), nil
 }
 
+// SearchAllowedIngressGroupsOfDomain reads one page of the ingress groups linked to the domain.
+func (h *Handler) SearchAllowedIngressGroupsOfDomain(ctx context.Context, req gen.SearchAllowedIngressGroupsOfDomainRequestObject) (gen.SearchAllowedIngressGroupsOfDomainResponseObject, error) {
+	res, err := h.searchAllowed(ctx, ingressgroup.DomainScope(entity.NewID[entity.DomainKind](req.DomainId)), req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchAllowedIngressGroupsOfDomain200JSONResponse(page(res)), nil
+}
+
+// SearchAllowedIngressGroupsOfProject reads one page of the ingress groups linked to the project.
+func (h *Handler) SearchAllowedIngressGroupsOfProject(ctx context.Context, req gen.SearchAllowedIngressGroupsOfProjectRequestObject) (gen.SearchAllowedIngressGroupsOfProjectResponseObject, error) {
+	res, err := h.searchAllowed(ctx, ingressgroup.ProjectScope(entity.NewID[entity.ProjectKind](req.ProjectId)), req.Body)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchAllowedIngressGroupsOfProject200JSONResponse(page(res)), nil
+}
+
+func (h *Handler) searchAllowed(ctx context.Context, scope ingressgroup.Scope, b *gen.SearchAllowedIngressGroupsInput) (query.Result[ingressgroup.IngressGroup], error) {
+	var in ingressgroup.SearchInput
+	if b != nil {
+		var err error
+		if in, err = searchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.OrderBy); err != nil {
+			return query.Result[ingressgroup.IngressGroup]{}, err
+		}
+		if b.Filter != nil {
+			if in.Filter, err = filter(*b.Filter); err != nil {
+				return query.Result[ingressgroup.IngressGroup]{}, err
+			}
+		}
+	}
+	return h.ops.SearchAllowed(ctx, scope, in)
+}
+
 // searchInput is the page and the order of a search; the caller sets the filter.
 func searchInput(args pageinput.Args, orderBy *[]gen.IngressGroupOrderBy) (ingressgroup.SearchInput, error) {
 	var in ingressgroup.SearchInput
