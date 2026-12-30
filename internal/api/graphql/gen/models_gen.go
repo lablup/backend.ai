@@ -16251,6 +16251,8 @@ type Session struct {
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
 	// Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
 	Apps []*SessionApp `json:"apps"`
+	// Added in 27.01.0. The requests to start and stop the apps of the session, the newest first. Empty without the read permission of the session. With no `limit` the page has 10 requests.
+	AppRequests *SessionAppRequestPage `json:"appRequests"`
 	// The kernel groups of the session.
 	KernelGroups *KernelGroupPage `json:"kernelGroups"`
 	// The kernels of the session. Without a condition on `state`, only the current kernels are returned.
@@ -16268,8 +16270,10 @@ type Session struct {
 	// Added in 27.01.0. The run configuration of `recipeRevision` the session started from. `null` as `recipe` is.
 	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
 	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
-	RecipeChangedFields []string      `json:"recipeChangedFields"`
-	RecipeSource        recipe.Source `json:"-"`
+	RecipeChangedFields []string `json:"recipeChangedFields"`
+	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	RecipeSource     recipe.Source        `json:"-"`
 }
 
 func (Session) IsNode() {}
@@ -16343,6 +16347,14 @@ type SessionAppEnvironInput struct {
 	Value string `json:"value" validate:"max=4096"`
 }
 
+// Added in 27.01.0. Filter for `SessionAppOperation`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type SessionAppOperationEnumFilter struct {
+	Equals    *SessionAppOperation  `json:"equals,omitempty"`
+	In        []SessionAppOperation `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *SessionAppOperation  `json:"notEquals,omitempty"`
+	NotIn     []SessionAppOperation `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
 // Added in 27.01.0. A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
 type SessionAppRequest struct {
 	// UUID of the request.
@@ -16367,6 +16379,34 @@ type SessionAppRequest struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the status last changed.
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.
+type SessionAppRequestFilter struct {
+	Status    *SessionAppRequestStatusEnumFilter `json:"status,omitempty"`
+	AppName   *StringFilter                      `json:"appName,omitempty"`
+	Operation *SessionAppOperationEnumFilter     `json:"operation,omitempty"`
+}
+
+// Added in 27.01.0. Order of the requests of an app. Set exactly one field.
+type SessionAppRequestOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of the requests of apps.
+type SessionAppRequestPage struct {
+	// The requests of the page.
+	Items []*SessionAppRequest `json:"items"`
+	// Number of requests that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `SessionAppRequestStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type SessionAppRequestStatusEnumFilter struct {
+	Equals    *SessionAppRequestStatus  `json:"equals,omitempty"`
+	In        []SessionAppRequestStatus `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *SessionAppRequestStatus  `json:"notEquals,omitempty"`
+	NotIn     []SessionAppRequestStatus `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.
@@ -18436,6 +18476,16 @@ type UpdateImageInput struct {
 	LabelOverrides []*ImageLabelOverrideInput `json:"labelOverrides,omitempty" validate:"omitnil,max=128,dive"`
 	// The resource limits of the image. The list replaces the old one. At most 32.
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
+}
+
+// Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+type UpdateIngressFrontendInput struct {
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.

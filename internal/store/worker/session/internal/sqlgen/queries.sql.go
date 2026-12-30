@@ -566,25 +566,29 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[], $11, $12)
+    $8, $9, $10::integer[], $11, $12,
+    $13, $14::text[])
 RETURNING id
 `
 
 type CreateKernelGroupParams struct {
-	SessionID       entity.SessionID
-	Role            string
-	ReplicaCount    int32
-	ImageID         *entity.ImageID
-	ImageName       pgtype.Text
-	Architecture    pgtype.Text
-	Shmem           pgtype.Int8
-	StartupCommand  pgtype.Text
-	BootstrapScript pgtype.Text
-	PreopenPorts    []int32
-	CudaDevices     int32
-	DeviceModelID   *devicemodel.DeviceModelID
+	SessionID        entity.SessionID
+	Role             string
+	ReplicaCount     int32
+	ImageID          *entity.ImageID
+	ImageName        pgtype.Text
+	Architecture     pgtype.Text
+	Shmem            pgtype.Int8
+	StartupCommand   pgtype.Text
+	BootstrapScript  pgtype.Text
+	PreopenPorts     []int32
+	CudaDevices      int32
+	DeviceModelID    *devicemodel.DeviceModelID
+	RunsImageCommand bool
+	ImageCommand     []string
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -601,6 +605,8 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.PreopenPorts,
 		arg.CudaDevices,
 		arg.DeviceModelID,
+		arg.RunsImageCommand,
+		arg.ImageCommand,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1005,6 +1011,20 @@ func (q *Queries) EndKernels(ctx context.Context, db DBTX, arg EndKernelsParams)
 		return nil, err
 	}
 	return items, nil
+}
+
+const endUserDirectoryAttempts = `-- name: EndUserDirectoryAttempts :exec
+UPDATE storage_proxy_attempts a
+SET dead = true, unconfirmed = false, updated_at = now()
+FROM runtime_objects o, vfolder_user_directories d
+WHERE d.id = ANY($1::uuid[]) AND a.runtime_object_id = o.id
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text
+`
+
+// The attempt that made a remade user directory is over, so that the next request is a new attempt: the state of the old one is not the result.
+func (q *Queries) EndUserDirectoryAttempts(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, endUserDirectoryAttempts, ids)
+	return err
 }
 
 const endedCandidates = `-- name: EndedCandidates :many
@@ -1471,7 +1491,7 @@ func (q *Queries) GetReplicaDomainAssignment(ctx context.Context, db DBTX, arg G
 }
 
 const getReplicaImage = `-- name: GetReplicaImage :one
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
 FROM images
 WHERE id = $2
@@ -1487,6 +1507,8 @@ type GetReplicaImageRow struct {
 	Name         string
 	Architecture string
 	State        string
+	Entrypoint   []string
+	Cmd          []string
 	ServicePorts string
 }
 
@@ -1499,6 +1521,8 @@ func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, arg GetReplicaIm
 		&i.Name,
 		&i.Architecture,
 		&i.State,
+		&i.Entrypoint,
+		&i.Cmd,
 		&i.ServicePorts,
 	)
 	return i, err
@@ -2151,7 +2175,7 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
     ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_names,
-    g.preopen_ports, g.bootstrap_script, g.startup_command,
+    g.preopen_ports, g.bootstrap_script, g.startup_command, g.runs_image_command, g.image_command,
     ARRAY(SELECT dp.port FROM deployment_revision_ports dp
         WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
         ORDER BY dp.position)::integer[] AS revision_ports,
@@ -2235,6 +2259,8 @@ type KernelSpecsRow struct {
 	PreopenPorts                  []int32
 	BootstrapScript               pgtype.Text
 	StartupCommand                pgtype.Text
+	RunsImageCommand              bool
+	ImageCommand                  []string
 	RevisionPorts                 []int32
 	AppNames                      []string
 	AppProtocols                  []string
@@ -2304,6 +2330,8 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.PreopenPorts,
 			&i.BootstrapScript,
 			&i.StartupCommand,
+			&i.RunsImageCommand,
+			&i.ImageCommand,
 			&i.RevisionPorts,
 			&i.AppNames,
 			&i.AppProtocols,
@@ -3604,6 +3632,57 @@ func (q *Queries) ReleaseCandidates(ctx context.Context, db DBTX, arg ReleaseCan
 	items := []uuid.UUID{}
 	for rows.Next() {
 		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const remakeUserDirectories = `-- name: RemakeUserDirectories :many
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.state = 'ready'
+        AND EXISTS (
+            SELECT 1
+            FROM sessions s
+            JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.state = 'terminated'
+            JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
+                AND o.observed->>'wait_reason' ~ ('^([A-Za-z]+: )?' || $1::text)
+            JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = k.kernel_group_id
+            JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+            JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+            WHERE s.id = ANY($2::uuid[]) AND d.user_id = s.user_id AND d.vfolder_id = v.id)
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'ready'
+RETURNING d.id
+`
+
+type RemakeUserDirectoriesParams struct {
+	Marker     string
+	SessionIds []uuid.UUID
+}
+
+// The ready user directories of the users of the sessions that a current kernel of theirs refused to start with: its wait_reason begins, after an optional reason word, with marker. They are found by the user of the session and the mounts of the kernel, not by the message, and set back to creating, locked in id order.
+func (q *Queries) RemakeUserDirectories(ctx context.Context, db DBTX, arg RemakeUserDirectoriesParams) ([]entity.UserDirectoryID, error) {
+	rows, err := db.Query(ctx, remakeUserDirectories, arg.Marker, arg.SessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.UserDirectoryID{}
+	for rows.Next() {
+		var id entity.UserDirectoryID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

@@ -511,3 +511,8 @@ WHERE kernel_id = @kernel_id AND app_name = @app_name AND status = 'pending';
 INSERT INTO session_app_requests (session_id, kernel_id, app_name, operation, arguments, environ)
 VALUES (@session_id, @kernel_id, @app_name, @operation, @arguments, @environ)
 RETURNING id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at;
+
+-- name: GetSessionAppRequest :one
+SELECT id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at
+FROM session_app_requests
+WHERE id = @id;

@@ -7,8 +7,9 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | Rule | Check |
 |---|---|
 | `store/api` and `store/worker` do not import each other | depguard |
-| `store/common` does not import `store/api` or `store/worker` | depguard |
-| Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline` and `search` do not import `domain/<entity>`. `standard`, `pipeline` and `search` import no `store/api/<entity>`; both rules hold in their test files too | depguard |
+| `store/common` does not import `store/api` or `store/worker`, in test files too | depguard |
+| Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline`, `search`, `rbac`, `audit` and `writepos` do not import `domain/<entity>`, in test files too | depguard |
+| `standard`, `pipeline` and `search`, their tests included, and the tests of `rbac`, `audit` and `writepos` import no `store/api/<entity>` | depguard |
 | `store/api/<entity>` packages do not import each other, nor do `store/worker/<entity>` packages. A test file or a test-support package may import the test-support package of another entity (`<entity>test` or `<entity>storetest`, as `session/sessionstoretest`) | `siblingimport` |
 | Inside `store/common` only `row` imports `graph` | depguard |
 
@@ -80,6 +81,8 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `ingressclaim` locks the ingress group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
 | `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | review |
+| `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`), and deletes the backends last: the session lock orders it with `Create` | tests |
+| A writer of an external object of a frontend registers it in `runtime_objects` with the target `ingress_frontend` and the frontend id, under the row lock of the session | review |
 | A statement that writes several rows of `ingress_frontends` locks them first in the order of their ids | tests |
 | A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress group | review |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
@@ -99,6 +102,7 @@ The criteria are in "Database tests of an entity" of `/test-guide`.
 | The database tests of an entity hold one basic flow, one permission refusal and the rules of the entity. Each read and each operation that does not call `standard` also has its refusal | review |
 | A case of a shared behavior goes in the test of `search`, `pipeline` or `standard`, which holds no case of one entity | depguard (no entity import), review |
 | Test data that several entities need comes from `internal/dbtest/seed`. A test that writes nothing may use `dbtest.ReadOnly` | review |
+| A test of a shared store takes a domain rule or a read of another layer it checks against from `internal/dbtest/ruletest` | review |
 
 ## Package guides
 

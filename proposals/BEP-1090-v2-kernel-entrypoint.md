@@ -50,7 +50,7 @@ The kernel entrypoint is set as the container entrypoint and takes the image ENT
 | All | Runs as a child of the kernel entrypoint inside jail; ended children are reaped (also as PID 1 on Kubernetes) |
 | App | Started after the service-def prestart actions; waits until the port opens |
 | Batch command | When it ends, the kernel entrypoint exits with the same code, and the container exit code is the session result |
-| Model service command | Runs the start command of the model definition |
+| Model service command | Runs the start command of the model definition, or the command of the image without one |
 
 ### Injection
 

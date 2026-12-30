@@ -66,6 +66,17 @@ func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg D
 	return err
 }
 
+const deleteEmptyClaimSessionBackends = `-- name: DeleteEmptyClaimSessionBackends :exec
+DELETE FROM ingress_backends b
+WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+`
+
+func (q *Queries) DeleteEmptyClaimSessionBackends(ctx context.Context, db DBTX, sessionIds []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteEmptyClaimSessionBackends, sessionIds)
+	return err
+}
+
 const deleteUnusedPortClaims = `-- name: DeleteUnusedPortClaims :exec
 DELETE FROM ingress_frontend_ports c
 WHERE c.ingress_frontend_id = $1::uuid
@@ -94,6 +105,21 @@ WHERE c.ingress_frontend_id = $1::uuid
 // The names the frontend holds that are neither its current nor its previous one.
 func (q *Queries) DeleteUnusedSubdomainClaims(ctx context.Context, db DBTX, ingressFrontendID uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteUnusedSubdomainClaims, ingressFrontendID)
+	return err
+}
+
+const deleteUnwrittenClaimFrontends = `-- name: DeleteUnwrittenClaimFrontends :exec
+DELETE FROM ingress_frontends f
+WHERE f.id = ANY($1::uuid[])
+  AND NOT EXISTS (
+      SELECT 1 FROM runtime_objects o
+      WHERE o.target_type = 'ingress_frontend' AND o.target_id = f.id)
+`
+
+// A frontend is written outside once an external object is registered for it in
+// runtime_objects. The names, ports, tokens and logins go with the row.
+func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteUnwrittenClaimFrontends, ids)
 	return err
 }
 
@@ -295,6 +321,34 @@ func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBa
 	return items, nil
 }
 
+const listClaimSessionGroups = `-- name: ListClaimSessionGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[]) AND g.id IS NOT NULL
+`
+
+func (q *Queries) ListClaimSessionGroups(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listClaimSessionGroups, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClaimTargetFrontends = `-- name: ListClaimTargetFrontends :many
 SELECT f.id::uuid AS id, f.ingress_group_id::uuid AS ingress_group_id
 FROM ingress_backends b
@@ -445,30 +499,80 @@ func (q *Queries) LockClaimGroup(ctx context.Context, db DBTX, id uuid.UUID) (Lo
 	return i, err
 }
 
+const lockClaimSession = `-- name: LockClaimSession :one
+SELECT state
+FROM sessions
+WHERE id = $1::uuid
+FOR SHARE
+`
+
+// The share lock makes the move of the session to a finished state wait for the claim to commit,
+// and the claim wait for the move and read the state it wrote.
+func (q *Queries) LockClaimSession(ctx context.Context, db DBTX, id uuid.UUID) (string, error) {
+	row := db.QueryRow(ctx, lockClaimSession, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
+}
+
+const lockClaimSessionFrontends = `-- name: LockClaimSessionFrontends :many
+SELECT f.id::uuid AS id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[]) AND f.state <> 'releasing'
+ORDER BY f.id
+FOR UPDATE OF f
+`
+
+// The frontends of the sessions that are not being released, locked in the order of their ids.
+func (q *Queries) LockClaimSessionFrontends(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockClaimSessionFrontends, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_group_id = $1::uuid,
+    subdomain = $2::text,
+    port = $3::integer,
     previous_ingress_group_id = CASE
         WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_ingress_group_id END,
     previous_subdomain = CASE
         WHEN previous_ingress_group_id IS NULL THEN subdomain
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_subdomain END,
     previous_port = CASE
         WHEN previous_ingress_group_id IS NULL THEN port
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_port END,
     state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE id = $2::uuid
+WHERE id = $4::uuid
 `
 
 type MoveClaimFrontendParams struct {
 	IngressGroupID uuid.UUID
+	Subdomain      string
+	Port           int32
 	ID             uuid.UUID
 }
 
@@ -476,7 +580,12 @@ type MoveClaimFrontendParams struct {
 // cleared by a move back to it. The url stays, open until the worker writes the new one. Every
 // expression reads the row before the update.
 func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) error {
-	_, err := db.Exec(ctx, moveClaimFrontend, arg.IngressGroupID, arg.ID)
+	_, err := db.Exec(ctx, moveClaimFrontend,
+		arg.IngressGroupID,
+		arg.Subdomain,
+		arg.Port,
+		arg.ID,
+	)
 	return err
 }
 
@@ -546,6 +655,34 @@ type PendClaimTargetFrontendsParams struct {
 // their ids, as every write of several frontends locks them.
 func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	return err
+}
+
+const releaseClaimFrontend = `-- name: ReleaseClaimFrontend :exec
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = $1::uuid
+`
+
+func (q *Queries) ReleaseClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, releaseClaimFrontend, id)
+	return err
+}
+
+const releaseClaimFrontends = `-- name: ReleaseClaimFrontends :exec
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ReleaseClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, releaseClaimFrontends, ids)
 	return err
 }
 

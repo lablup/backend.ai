@@ -74,7 +74,8 @@ type Backend interface {
 	// PurgeFolder deletes the vfolder, its user directories and its uploads in progress.
 	PurgeFolder(ctx context.Context, in Purge) error
 	// CreateUserDirectory makes the directory of a user, or checks and fixes the mode of one
-	// that exists. A directory of another owner is a Failure with CodeOwnerMismatch.
+	// that exists. A directory root owns is given to the user; one of another owner is a Failure
+	// with CodeOwnerMismatch.
 	CreateUserDirectory(ctx context.Context, in UserDirectory) error
 	// RefreshUsage computes the usage of each quota scope. It returns the usage with no Storage
 	// Proxy id and no key version: the Storage Proxy worker sets them, signs it and writes the

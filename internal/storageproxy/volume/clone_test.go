@@ -293,6 +293,40 @@ func TestPurgeOfAUserDirectoryWithContentAsRoot(t *testing.T) {
 	}
 }
 
+// kubelet makes a missing subPath as root: the directory is given to the user with its content.
+func TestUserDirectoryOwnedByRootIsGivenToTheUserAsRoot(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("another owner needs root")
+	}
+	v, root := newVFS(t, nil)
+	create(t, v, 2)
+	const user, other = 4242, 4343
+	path := rel(2) + ".users/" + id(5).String()
+	kept := filepath.Join(root, path, "kept")
+	write(t, kept, "x")
+	if err := os.Chmod(filepath.Join(root, path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := volume.UserDirectory{Scope: scope(), VFolder: vf(2), Path: path, UID: user}
+	if err := v.CreateUserDirectory(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(root, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uid, _ := volume.Owner(info); uid != user || info.Mode() != os.ModeDir|0o700 {
+		t.Errorf("uid = %d, mode = %v", uid, info.Mode())
+	}
+	if got, err := os.ReadFile(kept); err != nil || string(got) != "x" {
+		t.Errorf("content = %q, %v", got, err)
+	}
+	in.UID = other
+	if err := v.CreateUserDirectory(context.Background(), in); code(err) != storageproxy.CodeOwnerMismatch {
+		t.Errorf("error = %v, want %s", err, storageproxy.CodeOwnerMismatch)
+	}
+}
+
 func TestUserDirectoryOfAnotherQuotaScopeIsRefused(t *testing.T) {
 	v, _ := newVFS(t, nil)
 	create(t, v, 2)

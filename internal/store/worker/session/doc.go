@@ -31,7 +31,9 @@
 // it mounts. It checks no permission (the deployment was made under the permission of its
 // creator). It checks the resource policies against the pending sessions of the owners; the limits
 // of the running sessions are kept by the scheduler. A request a rule refuses is a refusal, not an
-// error. The API session create changes together with it.
+// error. The API session create changes together with it. A kernel group with no startup command
+// keeps the command of its image (`runs_image_command`, `image_command`), so a later scan of the
+// image changes nothing of the session.
 //
 // RecordObservations records the GPUs of a report in `kernel_devices` in the same transaction: the
 // devices of the agent of the kernel at the reported locations, all of them or none, so a later
@@ -46,4 +48,11 @@
 // The candidates of `create_kernels` leave out a session that mounts a `.local` vfolder of a
 // project while the user directory of its user in it is not ready, and the transition `fail` also
 // takes a session whose user directory is failed (`vfolder_user_directories`, BEP-1100).
+//
+// The transition `kernel_terminated` sets a ready user directory back to creating when a kernel of
+// the session ended with the termination message of a mismatched user directory
+// (`kernelentrypoint.MismatchPrefix`). It takes the kind alone from the message, which the user
+// can write, and finds the directory by the user of the session and the mounts of the kernel. In
+// the same transaction it clears the observation and ends the attempt of the earlier operation,
+// so an old report does not make the row ready.
 package workersession

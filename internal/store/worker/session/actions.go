@@ -185,6 +185,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 			SessionType: session.Kind(r.SessionType), RuntimePath: r.RuntimePath, Apps: kernelApps(r),
 			AgentID: *r.AgentID, Image: r.Image, Architecture: r.Architecture,
 			Resources: slotsOf[r.ID], CudaDevices: r.CudaDevices, CudaDeviceMemory: r.CudaDeviceMemory, Environ: maps.Clone(environOf[r.KernelGroupID]), Mounts: mountsOf[r.KernelGroupID],
+			RunsImageCommand: r.RunsImageCommand, ImageCommand: r.ImageCommand,
 			PreopenPorts: r.PreopenPorts, RevisionPorts: r.RevisionPorts, SupplementaryGID: r.SupplementaryGids,
 			ClusterMode: session.ClusterMode(r.ClusterMode), ClusterSize: r.ClusterSize, ClusterRole: r.Role,
 			ClusterIdx: r.ClusterIdx, LocalRank: r.LocalRank, ClusterHostname: r.ClusterHostname,

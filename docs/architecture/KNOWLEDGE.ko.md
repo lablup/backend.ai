@@ -308,7 +308,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션 앱의 ingress frontend 를 만드는 API 와 ingress 엔티티는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, 수정, 해제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션이 끝나면 worker 가 그 ingress frontend 를 삭제하거나 해제 대기로 변경합니다. 세션 앱의 ingress frontend 를 만드는 API 와 ingress 엔티티는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|
@@ -317,7 +317,7 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 | ingress | 작업 | 세션이나 배포의 앱 하나를 여는 단위. 요청을 받을 backend 하나와 주소인 frontend 여러 개를 가짐 |
 | egress 정책 | 조직 | 도메인, 프로젝트, 사용자의 세션이 접속할 수 있는 외부 범위 |
 
-세션 앱의 시작과 중지는 API 가 요청으로 기록하며, 커널에 전달하는 worker 는 아직 없습니다.
+세션 앱의 시작과 중지는 API 가 요청으로 기록하고 조회하며, 커널에 전달하는 worker 는 아직 없습니다.
 
 - 클러스터 하나에 ingress gateway 가 여럿일 수 있습니다. ingress gateway group 하나는 클러스터마다 ingress gateway 를 하나까지 가지므로, 자원 그룹의 클러스터와 ingress gateway group 이 정해지면 ingress gateway 가 하나로 정해집니다.
 - 구현체의 이름(Envoy, Cilium 등)은 엔티티 이름으로 쓰지 않습니다.

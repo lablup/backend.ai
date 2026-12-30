@@ -90,16 +90,33 @@ type Mount struct {
 	Kind MountKind `json:"kind"`
 }
 
+// TerminationLog is the file whose content is the termination message of the container.
+const TerminationLog = "/dev/termination-log"
+
+// MismatchPrefix begins the termination message of a kernel that did not start because a mounted
+// directory is not as expected. The kind of the mount follows it, so that the kind stays in a
+// message that is cut.
+const MismatchPrefix = "mount-mismatch "
+
+// MismatchMessage is the termination message for the mount and why it was refused. The user can
+// write the termination message, so a reader takes no more than the kind from it.
+func MismatchMessage(m Mount, why string) string {
+	return MismatchPrefix + string(m.Kind) + " " + m.Path + ": " + why
+}
+
 // Result is what a command of the entrypoint prints.
 type Result struct {
 	Success bool   `json:"success"`
 	Reason  string `json:"reason,omitempty"`
+	// Apps is the answer of the list of apps.
+	Apps []RunningApp `json:"apps,omitempty"`
 }
 
 // Config is what the variables of the contract say.
 type Config struct {
 	UID              uint32 // never 0
 	MainGID          uint32 // never 0: the data gid, else the gid
+	DataGID          uint32 // the group of the vfolders, 0 for none
 	SupplementaryGID []uint32
 	UseSudo          bool
 	StartupCommand   string // empty for none
@@ -107,6 +124,7 @@ type Config struct {
 	BootstrapDir     string
 	StopTimeout      time.Duration
 	UserEnvironNames []string
+	PreopenPorts     []uint16 // the ports whose servers the user runs
 	SessionType      SessionType
 	RuntimePath      string
 	Apps             []App
@@ -144,6 +162,7 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 	c.MainGID = gid
 	others := splitList(getenv(EnvAdditionalGIDs))
 	if getenv(EnvDataGID) != "" {
+		c.DataGID = p.id(EnvDataGID, 0)
 		c.MainGID = p.id(EnvDataGID, gid)
 		others = append(others, strconv.FormatUint(uint64(gid), 10))
 	}
@@ -159,6 +178,13 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("%s is not a port: %q", EnvReadinessPort, text)
 		}
 		c.ReadinessPort = uint16(port)
+	}
+	for _, text := range splitList(getenv(EnvPreopenPorts)) {
+		port, err := strconv.ParseUint(text, 10, 16)
+		if err != nil || port == 0 {
+			return Config{}, fmt.Errorf("%s is not a list of ports: %q", EnvPreopenPorts, text)
+		}
+		c.PreopenPorts = append(c.PreopenPorts, uint16(port))
 	}
 	if text := getenv(EnvStopTimeout); text != "" {
 		seconds, err := strconv.ParseUint(text, 10, 16)

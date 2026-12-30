@@ -590,6 +590,10 @@ func (w replicaCreate) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Se
 		if g.BootstrapScript != nil {
 			p.BootstrapScript = pgtype.Text{String: *g.BootstrapScript, Valid: true}
 		}
+		// A group with no startup command runs the command of its image as it is now.
+		if g.StartupCommand == nil || *g.StartupCommand == "" {
+			p.RunsImageCommand, p.ImageCommand = true, session.ImageCommand(img.Entrypoint, img.Cmd)
+		}
 		gid, err := q.CreateKernelGroup(ctx, tx, p)
 		if err != nil {
 			return fmt.Errorf("insert the kernel group %s: %w", g.Role, err)

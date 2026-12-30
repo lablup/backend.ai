@@ -276,6 +276,16 @@ func TestKernelRequestsCarryTheSessionTypeAndTheApps(t *testing.T) {
 	if got[0].SessionType != session.KindInteractive || got[0].RuntimePath != "/usr/bin/python" || !slices.Equal(got[0].Apps, want) {
 		t.Errorf("request = type %q, runtime path %q, apps %+v", got[0].SessionType, got[0].RuntimePath, got[0].Apps)
 	}
+	if got[0].RunsImageCommand || got[0].ImageCommand != nil {
+		t.Errorf("a kernel group made with no choice runs the command of the image: %v", got[0].RunsImageCommand)
+	}
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE kernel_groups SET runs_image_command = true, image_command = '{serve,-v}' WHERE session_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err = newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+	if err != nil || len(got) != 1 || !got[0].RunsImageCommand || !slices.Equal(got[0].ImageCommand, []string{"serve", "-v"}) {
+		t.Errorf("requests of a group that runs the command of the image = %d, %v", len(got), err)
+	}
 
 	for overrides, path := range map[string]string{
 		`{"ai.backend.runtime-path": "/opt/python"}`: "/opt/python",

@@ -87,19 +87,19 @@ func TestImageBootstrap(t *testing.T) {
 
 func TestStopSignalsTheRunningChild(t *testing.T) {
 	sup := running(t)
-	started := fifo(t)
+	ready := fifo(t)
 	// A loop of builtins: a child forked while the signal arrives could miss it.
 	script := `trap 'exit 7' TERM; : > "$0"; while :; do :; done`
-	ended, err := sup.start(command{argv: []string{"/bin/sh", "-c", script, started}})
+	started, err := sup.start(command{argv: []string{"/bin/sh", "-c", script, ready}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The script has set its trap once it opens the pipe.
-	if _, err := os.ReadFile(started); err != nil {
+	if _, err := os.ReadFile(ready); err != nil {
 		t.Fatal(err)
 	}
 	sup.stop(syscall.SIGTERM)
-	if status := <-ended; status.ExitStatus() != 7 {
+	if status := <-started.ended; status.ExitStatus() != 7 {
 		t.Errorf("status = %v, want the exit of the trap", status)
 	}
 	<-sup.drained
@@ -285,7 +285,7 @@ func TestHandoverReapsTheChildrenLeft(t *testing.T) {
 	defer release()
 	sup.timeout = time.Minute
 	// The child waits for a writer that never comes, until the signal ends it.
-	ended, err := sup.start(command{argv: []string{"/bin/cat", fifo(t)}})
+	started, err := sup.start(command{argv: []string{"/bin/cat", fifo(t)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestHandoverReapsTheChildrenLeft(t *testing.T) {
 	default:
 		t.Error("handover left a child")
 	}
-	if status := <-ended; status.Signal() != syscall.SIGTERM {
+	if status := <-started.ended; status.Signal() != syscall.SIGTERM {
 		t.Errorf("status = %v", status)
 	}
 }

@@ -839,7 +839,7 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
     ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_names,
-    g.preopen_ports, g.bootstrap_script, g.startup_command,
+    g.preopen_ports, g.bootstrap_script, g.startup_command, g.runs_image_command, g.image_command,
     ARRAY(SELECT dp.port FROM deployment_revision_ports dp
         WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
         ORDER BY dp.position)::integer[] AS revision_ports,
@@ -1389,6 +1389,39 @@ FROM targets t
 WHERE d.id = t.id AND d.state = 'failed'
 RETURNING d.id;
 
+-- name: RemakeUserDirectories :many
+-- The ready user directories of the users of the sessions that a current kernel of theirs refused to start with: its wait_reason begins, after an optional reason word, with marker. They are found by the user of the session and the mounts of the kernel, not by the message, and set back to creating, locked in id order.
+WITH targets AS (
+    SELECT d.id
+    FROM vfolder_user_directories d
+    WHERE d.state = 'ready'
+        AND EXISTS (
+            SELECT 1
+            FROM sessions s
+            JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.state = 'terminated'
+            JOIN runtime_objects o ON o.target_type = 'kernel' AND o.target_id = k.id
+                AND o.observed->>'wait_reason' ~ ('^([A-Za-z]+: )?' || @marker::text)
+            JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = k.kernel_group_id
+            JOIN vfolders v ON v.id = m.vfolder_id AND v.name = '.local'
+            JOIN projects p ON p.id = v.project_id AND p.type <> 'personal'
+            WHERE s.id = ANY(@session_ids::uuid[]) AND d.user_id = s.user_id AND d.vfolder_id = v.id)
+    ORDER BY d.id
+    FOR UPDATE OF d
+)
+UPDATE vfolder_user_directories d
+SET state = 'creating', updated_at = now()
+FROM targets t
+WHERE d.id = t.id AND d.state = 'ready'
+RETURNING d.id;
+
+-- name: EndUserDirectoryAttempts :exec
+-- The attempt that made a remade user directory is over, so that the next request is a new attempt: the state of the old one is not the result.
+UPDATE storage_proxy_attempts a
+SET dead = true, unconfirmed = false, updated_at = now()
+FROM runtime_objects o, vfolder_user_directories d
+WHERE d.id = ANY(@ids::uuid[]) AND a.runtime_object_id = o.id
+    AND o.external_kind = 'storage_operation' AND o.external_id = 'create_user_directory:' || d.vfolder_id::text || ':' || d.user_id::text;
+
 -- name: ForgetUserDirectoryOperations :exec
 -- The report of the earlier operation of a reset user directory is not the report of the next one: the observation is cleared.
 UPDATE runtime_objects o
@@ -1422,7 +1455,7 @@ ORDER BY rank;
 
 -- name: GetReplicaImage :one
 -- service_ports is the label an administrator set, or else the scanned one.
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
 FROM images
 WHERE id = @id;
@@ -1453,9 +1486,11 @@ VALUES (
 RETURNING id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id))
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id),
+    @runs_image_command, sqlc.narg(image_command)::text[])
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec

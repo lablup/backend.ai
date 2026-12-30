@@ -8,23 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 )
-
-// node counts an agent as an entity store does.
-func node(a devicecount.Agent) gpufit.Node {
-	devices := make([]gpufit.Device, len(a.Devices))
-	for i, d := range a.Devices {
-		devices[i] = gpufit.Device(d)
-	}
-	holds := make([]gpufit.Hold, len(a.Holds))
-	for i, h := range a.Holds {
-		holds[i] = gpufit.Hold(h)
-	}
-	return gpufit.NewNode(a.ID, devices, holds)
-}
 
 // Of 8 devices one is gone. The kernels: 3 whole devices with no record of the devices, a share
 // that got a device, one that got the gone device, a freed one, and on the second agent one with
@@ -93,23 +80,22 @@ func TestNodesCountsTheDevicesAndTheHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodes := make([]gpufit.Node, len(agents))
-	for i, a := range agents {
-		nodes[i] = node(a)
+	if len(agents) != 3 {
+		t.Fatalf("agents = %+v, want the three agents in the order of the ids", agents)
 	}
-	if len(nodes) != 3 || nodes[0].ID != ids[0] || nodes[1].ID != ids[1] || len(nodes[2].Groups) != 0 {
-		t.Fatalf("nodes = %+v, want the three agents in the order of the ids", nodes)
+	first, got, last := ruletest.GPUNode(agents[0]), ruletest.GPUNode(agents[1]), ruletest.GPUNode(agents[2])
+	if first.ID != ids[0] || got.ID != ids[1] || len(last.Groups) != 0 {
+		t.Fatalf("nodes = %+v, %+v, %+v, want the three agents in the order of the ids", first, got, last)
 	}
-	if first := nodes[0]; !first.Unrecorded || len(first.Groups) != 1 || first.Groups[0].Model != nil || first.Groups[0].Total != 1 || first.Groups[0].Free() != 0 {
+	if !first.Unrecorded || len(first.Groups) != 1 || first.Groups[0].Model != nil || first.Groups[0].Total != 1 || first.Groups[0].Free() != 0 {
 		t.Errorf("the old agent = %+v, want an unrecorded hold and 1 unnamed device, not free", first)
 	}
-	got := nodes[1]
 	if got.Unrecorded || len(got.Groups) != 1 {
 		t.Fatalf("node = %+v, want one group and no unrecorded hold", got)
 	}
 	// 7 devices are left, 3 are held whole and the share of half a device takes 1.
 	g := got.Groups[0]
-	if g.Model == nil || *g.Model != *gpufit.ModelID(model) || g.Total != 7 || g.Free() != 3 || g.ShareableFree.Cmp(big.NewRat(7*memory/2, 1)) != 0 {
+	if !ruletest.IsModel(g, model) || g.Total != 7 || g.Free() != 3 || g.ShareableFree.Cmp(big.NewRat(7*memory/2, 1)) != 0 {
 		t.Errorf("group = %+v (free %d), want 7 in all, 3 free and 3.5 devices of shareable memory", g, g.Free())
 	}
 }

@@ -32,7 +32,7 @@ func ownConfig() kernelentrypoint.Config {
 func imageRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"etc", "home/work"} {
+	for _, dir := range []string{"etc", "home/work", "run"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -64,8 +64,69 @@ func TestPrepareAccountSudoers(t *testing.T) {
 	}
 }
 
+func TestPrepareAccountMakesTheSocketDirectory(t *testing.T) {
+	root := imageRoot(t)
+	// An image may hold the directory with another mode.
+	if err := os.MkdirAll(filepath.Join(root, kernelentrypoint.SocketDir), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareAccount(root, ownConfig()); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(root, kernelentrypoint.SocketDir)); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("the socket directory: %v, %v", info, err)
+	}
+}
+
+func TestPrepareAccountRefusesAMountedSocketDirectory(t *testing.T) {
+	const dir = kernelentrypoint.SocketDir
+	for name, tc := range map[string]struct {
+		folders []string // the folders of the contract
+		refused bool
+	}{
+		"no folder, as with a VOLUME /run":    {nil, false},
+		"a folder at the root":                {[]string{"/"}, true},
+		"a folder at /run":                    {[]string{"/run/"}, true},
+		"a folder at the socket directory":    {[]string{dir}, true},
+		"a folder at a path through a link":   {[]string{"/var/run"}, true},
+		"a folder below /run":                 {[]string{"/run/secrets"}, false},
+		"a folder elsewhere":                  {[]string{"/home/work", "/no/such/folder"}, false},
+		"a name that starts as the directory": {[]string{dir + "-data"}, false},
+	} {
+		root := imageRoot(t)
+		// An image links /var/run to /run.
+		for _, made := range []string{"var", "run/secrets", dir + "-data"} {
+			if err := os.MkdirAll(filepath.Join(root, made), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink("../run", filepath.Join(root, "var/run")); err != nil {
+			t.Fatal(err)
+		}
+		// A folder at the socket directory is there.
+		if len(tc.folders) == 1 && tc.folders[0] == dir {
+			if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg := ownConfig()
+		for _, path := range tc.folders {
+			cfg.Mounts = append(cfg.Mounts, kernelentrypoint.Mount{Path: path})
+		}
+		err := prepareAccount(root, cfg)
+		if (err != nil) != tc.refused {
+			t.Errorf("%s: %v", name, err)
+		}
+		// A refused directory keeps its mode.
+		info, statErr := os.Stat(filepath.Join(root, dir))
+		if statErr == nil && tc.refused && info.Mode().Perm() == 0o700 {
+			t.Errorf("%s: the mode changed", name)
+		}
+	}
+}
+
 func TestPrepareAccountRefusesLinks(t *testing.T) {
-	for _, name := range []string{"etc/passwd", "etc/group", "home/work", "etc", "home", "etc/sudoers.d"} {
+	for _, name := range []string{"etc/passwd", "etc/group", "home/work", "etc", "home", "etc/sudoers.d", "run", "run/backend.ai-entrypoint"} {
 		root := imageRoot(t)
 		target := filepath.Join(t.TempDir(), "target")
 		if err := os.WriteFile(target, []byte("secret\n"), 0o600); err != nil {

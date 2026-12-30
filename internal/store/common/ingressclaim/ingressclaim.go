@@ -117,10 +117,13 @@ func (in Input) operation() errcode.Operation {
 // A group the domain and the project of the target do not both allow, a value that breaks
 // Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
 // strict port another frontend holds, a pool with no free port and a second frontend of the
-// backend in the group are a conflict. The conflict of a name or a port given carries its
-// entityext.FieldErrors, `subdomain` or `port`.
+// backend in the group are a conflict. The conflict of a name, a port or a target port given
+// carries its entityext.FieldErrors, `subdomain`, `port` or `target_port`.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
 	if err := w.checkInput(in); err != nil {
+		return uuid.Nil, err
+	}
+	if err := w.lockSession(ctx, tx, in); err != nil {
 		return uuid.Nil, err
 	}
 	pool, err := w.lockGroup(ctx, tx, in)
@@ -145,6 +148,22 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	return frontend, nil
 }
 
+// lockSession locks a session target and refuses one that has ended: the end of a session
+// releases its frontends, so none is made after it.
+func (w *Writer) lockSession(ctx context.Context, tx pgx.Tx, in Input) error {
+	if in.Target.Type != (entity.SessionKind{}).Type() {
+		return nil
+	}
+	state, err := w.q.LockClaimSession(ctx, tx, in.Target.UUID)
+	if err != nil {
+		return db.TranslateError(err, in.Target.Type, errcode.Create)
+	}
+	if state == sessionTerminated || state == sessionCancelled {
+		return refuse(in, errcode.Conflict, "the session has ended")
+	}
+	return nil
+}
+
 // checkInput is what needs no row.
 func (w *Writer) checkInput(in Input) error {
 	owner := in.Target.Type
@@ -157,19 +176,19 @@ func (w *Writer) checkInput(in Input) error {
 		return refuse(in, errcode.InvalidInput, "unknown port enforcement")
 	}
 	if in.AppName != nil {
-		if err := w.rules.CheckAppName(owner, errcode.Create, *in.AppName); err != nil {
+		if err := w.rules.CheckAppName(owner, in.operation(), *in.AppName); err != nil {
 			return err
 		}
 	}
 	if in.TargetPort != nil {
-		if err := w.rules.CheckTargetPort(owner, errcode.Create, *in.TargetPort); err != nil {
+		if err := w.rules.CheckTargetPort(owner, in.operation(), *in.TargetPort); err != nil {
 			return err
 		}
 	}
 	if in.Subdomain == nil {
 		return nil
 	}
-	return w.rules.CheckSubdomain(owner, errcode.Create, *in.Subdomain)
+	return w.rules.CheckSubdomain(owner, in.operation(), *in.Subdomain)
 }
 
 // lockGroup locks the group, checks that the target may use it for the protocol and returns the
@@ -289,7 +308,11 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 	for range w.nameAttempts {
 		row, err := w.q.InsertClaimFrontend(ctx, tx, p)
 		if db.UniqueViolated(err) {
-			return uuid.Nil, refuse(f.in, errcode.Conflict, "the app already has an address in the ingress group")
+			const msg = "the app already has an address in the ingress group"
+			if f.in.TargetPort != nil {
+				return uuid.Nil, inUse(f.in, "target_port", msg)
+			}
+			return uuid.Nil, refuse(f.in, errcode.Conflict, msg)
 		}
 		if err != nil {
 			return uuid.Nil, translate(err, f.in)
@@ -333,30 +356,35 @@ func (w *Writer) claimPort(ctx context.Context, tx pgx.Tx, c portClaim) error {
 			return inUse(c.in, "port", "the port is in use in the ingress group")
 		}
 	}
+	port, err := w.freePort(ctx, tx, c)
+	if err != nil {
+		return err
+	}
+	if err := w.q.SetClaimFrontendPort(ctx, tx, sqlgen.SetClaimFrontendPortParams{ID: c.frontend, Port: port}); err != nil {
+		return translate(err, c.in)
+	}
+	return nil
+}
+
+// freePort holds the lowest free port of the pool for the frontend and returns it.
+func (w *Writer) freePort(ctx context.Context, tx pgx.Tx, c portClaim) (int32, error) {
 	after := int32(0)
 	for {
 		port, found, err := db.Optional(w.q.NextFreePort(ctx, tx, sqlgen.NextFreePortParams{
 			Pool: c.pool, After: after, IngressGroupID: c.in.Group.UUID,
 		}))
 		if err != nil {
-			return translate(err, c.in)
+			return 0, translate(err, c.in)
 		}
 		if !found {
-			return refuse(c.in, errcode.Conflict, "the ingress group has no free port")
+			return 0, refuse(c.in, errcode.Conflict, "the ingress group has no free port")
 		}
 		next := c
 		next.port, after = port, port
 		held, err := w.holdPort(ctx, tx, next)
-		if err != nil {
-			return err
+		if err != nil || held {
+			return port, err
 		}
-		if !held {
-			continue
-		}
-		if err := w.q.SetClaimFrontendPort(ctx, tx, sqlgen.SetClaimFrontendPortParams{ID: c.frontend, Port: port}); err != nil {
-			return translate(err, c.in)
-		}
-		return nil
 	}
 }
 

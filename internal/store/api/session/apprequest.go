@@ -3,6 +3,7 @@ package sessionstore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
@@ -111,10 +112,21 @@ func (w appRequestWrite) insert(ctx context.Context, tx pgx.Tx, kernel entity.Ke
 	if err != nil {
 		return session.AppRequest{}, db.TranslateError(err, session.Type(), errcode.Update)
 	}
+	return toAppRequest(sqlgen.SessionAppRequest(r))
+}
+
+// toAppRequest converts a row. An error holds no value of the row.
+func toAppRequest(r sqlgen.SessionAppRequest) (session.AppRequest, error) {
 	out := session.AppRequest{
 		ID: entity.NewFieldID[session.AppRequestKind](r.ID), SessionID: r.SessionID, KernelID: r.KernelID,
-		AppName: r.AppName, Operation: session.AppOperation(r.Operation), Arguments: arguments, Environ: environ,
+		AppName: r.AppName, Operation: session.AppOperation(r.Operation),
 		Status: session.AppRequestStatus(r.Status), CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+	}
+	if err := json.Unmarshal(r.Arguments, &out.Arguments); err != nil {
+		return session.AppRequest{}, fmt.Errorf("decode the arguments of the app request %s", out.ID)
+	}
+	if err := json.Unmarshal(r.Environ, &out.Environ); err != nil {
+		return session.AppRequest{}, fmt.Errorf("decode the environment variables of the app request %s", out.ID)
 	}
 	if r.ErrorMessage.Valid {
 		out.ErrorMessage = &r.ErrorMessage.String

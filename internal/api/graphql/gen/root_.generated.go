@@ -2498,6 +2498,7 @@ type ComplexityRoot struct {
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
 		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
+		PurgeIngressFrontend                         func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
 		PurgeMetricChart                             func(childComplexity int, id uuid.UUID) int
@@ -2619,6 +2620,7 @@ type ComplexityRoot struct {
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateIngress                                func(childComplexity int, id uuid.UUID, input UpdateIngressInput) int
+		UpdateIngressFrontend                        func(childComplexity int, id uuid.UUID, input UpdateIngressFrontendInput) int
 		UpdateIngressGroup                           func(childComplexity int, id uuid.UUID, input UpdateIngressGroupInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
 		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
@@ -3868,6 +3870,7 @@ type ComplexityRoot struct {
 		ScopedVFolderAutoMounts                  func(childComplexity int, scope VFolderAutoMountScope, filter *ScopedVFolderAutoMountFilter, orderBy []*VFolderAutoMountOrderBy, limit *int, offset *int) int
 		ScopedVFolders                           func(childComplexity int, scope VFolderScope, filter *ScopedVFolderFilter, orderBy []*VFolderOrderBy, limit *int, offset *int) int
 		Session                                  func(childComplexity int, id uuid.UUID) int
+		SessionAppRequest                        func(childComplexity int, id uuid.UUID) int
 		SessionGroup                             func(childComplexity int, id uuid.UUID) int
 		SessionProfile                           func(childComplexity int, id uuid.UUID) int
 		SessionTemplate                          func(childComplexity int, id uuid.UUID) int
@@ -4692,6 +4695,7 @@ type ComplexityRoot struct {
 
 	Session struct {
 		AgentSelectionPolicy func(childComplexity int) int
+		AppRequests          func(childComplexity int, filter *SessionAppRequestFilter, orderBy []*SessionAppRequestOrderBy, limit *int, offset *int) int
 		Apps                 func(childComplexity int) int
 		Batch                func(childComplexity int) int
 		CallbackURL          func(childComplexity int) int
@@ -4708,6 +4712,7 @@ type ComplexityRoot struct {
 		EntityLabels         func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                   func(childComplexity int) int
 		IdleChecks           func(childComplexity int, limit *int, offset *int) int
+		IngressFrontends     func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		Interpolation        func(childComplexity int) int
 		IsPreemptible        func(childComplexity int) int
 		KernelGroups         func(childComplexity int, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) int
@@ -4771,6 +4776,11 @@ type ComplexityRoot struct {
 		SessionID     func(childComplexity int) int
 		Status        func(childComplexity int) int
 		UpdatedAt     func(childComplexity int) int
+	}
+
+	SessionAppRequestPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	SessionBatch struct {
@@ -17514,6 +17524,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeIngressAccessToken(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngressFrontend":
+		if e.ComplexityRoot.Mutation.PurgeIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngressFrontend(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressGroup":
 		if e.ComplexityRoot.Mutation.PurgeIngressGroup == nil {
 			break
@@ -18845,6 +18866,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateIngress(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressInput)), true
+	case "Mutation.updateIngressFrontend":
+		if e.ComplexityRoot.Mutation.UpdateIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIngressFrontend(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressFrontendInput)), true
 	case "Mutation.updateIngressGroup":
 		if e.ComplexityRoot.Mutation.UpdateIngressGroup == nil {
 			break
@@ -25496,6 +25528,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Session(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.sessionAppRequest":
+		if e.ComplexityRoot.Query.SessionAppRequest == nil {
+			break
+		}
+
+		args, err := ec.field_Query_sessionAppRequest_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SessionAppRequest(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.sessionGroup":
 		if e.ComplexityRoot.Query.SessionGroup == nil {
 			break
@@ -28907,6 +28950,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.AgentSelectionPolicy(childComplexity), true
+	case "Session.appRequests":
+		if e.ComplexityRoot.Session.AppRequests == nil {
+			break
+		}
+
+		args, err := ec.field_Session_appRequests_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Session.AppRequests(childComplexity, args["filter"].(*SessionAppRequestFilter), args["orderBy"].([]*SessionAppRequestOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Session.apps":
 		if e.ComplexityRoot.Session.Apps == nil {
 			break
@@ -29013,6 +29067,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.IdleChecks(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
+	case "Session.ingressFrontends":
+		if e.ComplexityRoot.Session.IngressFrontends == nil {
+			break
+		}
+
+		args, err := ec.field_Session_ingressFrontends_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Session.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Session.interpolation":
 		if e.ComplexityRoot.Session.Interpolation == nil {
 			break
@@ -29321,6 +29386,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionAppRequest.UpdatedAt(childComplexity), true
+
+	case "SessionAppRequestPage.items":
+		if e.ComplexityRoot.SessionAppRequestPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionAppRequestPage.Items(childComplexity), true
+	case "SessionAppRequestPage.totalCount":
+		if e.ComplexityRoot.SessionAppRequestPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionAppRequestPage.TotalCount(childComplexity), true
 
 	case "SessionBatch.batchTimeoutSec":
 		if e.ComplexityRoot.SessionBatch.BatchTimeoutSec == nil {
@@ -33452,6 +33530,10 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionAggregateScope", ec.unmarshalInputSessionAggregateScope),
 			graphql.NewInputUnmarshaler("SessionAppArgumentInput", ec.unmarshalInputSessionAppArgumentInput),
 			graphql.NewInputUnmarshaler("SessionAppEnvironInput", ec.unmarshalInputSessionAppEnvironInput),
+			graphql.NewInputUnmarshaler("SessionAppOperationEnumFilter", ec.unmarshalInputSessionAppOperationEnumFilter),
+			graphql.NewInputUnmarshaler("SessionAppRequestFilter", ec.unmarshalInputSessionAppRequestFilter),
+			graphql.NewInputUnmarshaler("SessionAppRequestOrderBy", ec.unmarshalInputSessionAppRequestOrderBy),
+			graphql.NewInputUnmarshaler("SessionAppRequestStatusEnumFilter", ec.unmarshalInputSessionAppRequestStatusEnumFilter),
 			graphql.NewInputUnmarshaler("SessionBatchInput", ec.unmarshalInputSessionBatchInput),
 			graphql.NewInputUnmarshaler("SessionDesiredStateEnumFilter", ec.unmarshalInputSessionDesiredStateEnumFilter),
 			graphql.NewInputUnmarshaler("SessionFilter", ec.unmarshalInputSessionFilter),
@@ -33556,6 +33638,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
+			graphql.NewInputUnmarshaler("UpdateIngressFrontendInput", ec.unmarshalInputUpdateIngressFrontendInput),
 			graphql.NewInputUnmarshaler("UpdateIngressGroupInput", ec.unmarshalInputUpdateIngressGroupInput),
 			graphql.NewInputUnmarshaler("UpdateIngressInput", ec.unmarshalInputUpdateIngressInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
@@ -48683,16 +48766,49 @@ input CreateIngressFrontendInput {
   portEnforcement: IngressPortEnforcement = null
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+"""
+input UpdateIngressFrontendInput {
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out. With ` + "`" + `PREFERRED` + "`" + `, a port in use keeps the current port while the ingress group still has it.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
   """
   createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and a releasing ingress frontend answers a conflict. An ingress group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  """
+  updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Release an ingress frontend of a deployment: it becomes ` + "`" + `RELEASING` + "`" + ` and is removed once its address is closed. The caller needs the update permission of the deployment. A releasing ingress frontend answers a conflict.
+  """
+  purgeIngressFrontend(id: UUID!): IngressFrontend!
 }
 
 extend type Deployment {
   """
   Added in 27.01.0. The ingress frontends of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingress frontends of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -65435,6 +65551,56 @@ type SessionAppRequest {
 }
 
 """
+Added in 27.01.0. Filter for ` + "`" + `SessionAppOperation` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input SessionAppOperationEnumFilter {
+  equals: SessionAppOperation = null
+  in: [SessionAppOperation!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionAppOperation = null
+  notIn: [SessionAppOperation!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `SessionAppRequestStatus` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input SessionAppRequestStatusEnumFilter {
+  equals: SessionAppRequestStatus = null
+  in: [SessionAppRequestStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: SessionAppRequestStatus = null
+  notIn: [SessionAppRequestStatus!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.
+"""
+input SessionAppRequestFilter {
+  status: SessionAppRequestStatusEnumFilter = null
+  appName: StringFilter = null
+  operation: SessionAppOperationEnumFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the requests of an app. Set exactly one field.
+"""
+input SessionAppRequestOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One page of the requests of apps.
+"""
+type SessionAppRequestPage {
+  """
+  The requests of the page.
+  """
+  items: [SessionAppRequest!]!
+  """
+  Number of requests that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. One option of the command of an app.
 """
 input SessionAppArgumentInput {
@@ -65642,6 +65808,10 @@ type Session implements Node {
   Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
   """
   apps: [SessionApp!]!
+  """
+  Added in 27.01.0. The requests to start and stop the apps of the session, the newest first. Empty without the read permission of the session. With no ` + "`" + `limit` + "`" + ` the page has 10 requests.
+  """
+  appRequests(filter: SessionAppRequestFilter = null, orderBy: [SessionAppRequestOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): SessionAppRequestPage!
   """
   The kernel groups of the session.
   """
@@ -66457,6 +66627,10 @@ extend type Query {
   Added in 27.01.0. Get a session by its UUID. The caller needs the read permission of the session.
   """
   session(id: UUID!): Session
+  """
+  Added in 27.01.0. Get a request to start or stop an app by its UUID. The caller needs the read permission of its session.
+  """
+  sessionAppRequest(id: UUID!): SessionAppRequest
   """
   Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on ` + "`" + `state` + "`" + `, every state is returned. With no ` + "`" + `limit` + "`" + ` the page has 10 sessions.
   """
@@ -79391,6 +79565,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_mainKernelGroup(ctx, field)
 	case "apps":
 		return ec.fieldContext_Session_apps(ctx, field)
+	case "appRequests":
+		return ec.fieldContext_Session_appRequests(ctx, field)
 	case "kernelGroups":
 		return ec.fieldContext_Session_kernelGroups(ctx, field)
 	case "kernels":
@@ -79409,6 +79585,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_recipeConfiguration(ctx, field)
 	case "recipeChangedFields":
 		return ec.fieldContext_Session_recipeChangedFields(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_Session_ingressFrontends(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }
@@ -79479,6 +79657,16 @@ func (ec *executionContext) childFields_SessionAppRequest(ctx context.Context, f
 		return ec.fieldContext_SessionAppRequest_updatedAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionAppRequest", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionAppRequestPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_SessionAppRequestPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_SessionAppRequestPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionAppRequestPage", field.Name)
 }
 
 func (ec *executionContext) childFields_SessionBatch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

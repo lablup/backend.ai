@@ -98,7 +98,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
   3. Register the ingress of each group on each cluster (GraphQL `adminCreateIngress`, REST `POST /v2/ingresses`).
 - `0125`: a session created before it has no apps, and no step fills them. Create the session again to have them.
 - `0124`: a new project, a personal project included, may use the default authenticated ingress group. A public deployment with an HTTP port is invalid input there. After the default authenticated mark moves to another group, every new deployment with an HTTP port is invalid input in a project that may not use that group.
-- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend, and `openToPublic: true` is invalid input while the route port is not HTTP: make one for an HTTP port with `createIngressFrontend`.
+- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend, and `openToPublic: true` is invalid input while the first port of its active revision is not HTTP: make one for an HTTP port with `createIngressFrontend`.
 - `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends, not from its columns.
   - A public deployment of `main` with no ingress frontend, one whose route port is not HTTP or one with no current and target revision, reads `openToPublic` false. So does a public one that was terminating or terminated on `main`.
   - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
@@ -283,6 +283,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
 - The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
+  In an execution environment with `EntrypointImage` set, scan such an image again after the upgrade: a replica made before the scan fails with `no_image_command`.
 - A health check with `max_retries` 0 is read as 1.
 - main started the service of every model of a definition. A replica runs the command of the first model only, with the ports of every model.
   `BACKEND_MODEL_PATH` stays the path of the last model.
