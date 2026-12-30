@@ -83,7 +83,8 @@ func (s *supervisor) signal() syscall.Signal {
 	return s.received
 }
 
-// handover gives the end signals up before an exec and returns the one received. Run has
+// handover gives the end signals up before an exec and returns the one received, after which
+// there is no exec: it then waits until no child is left or the timeout passed. Run has
 // returned.
 func (s *supervisor) handover() syscall.Signal {
 	signal.Stop(s.ends)
@@ -92,7 +93,26 @@ func (s *supervisor) handover() syscall.Signal {
 		s.stop(sig)
 	default:
 	}
+	if s.signal() != 0 {
+		s.await()
+	}
 	return s.signal()
+}
+
+// await reaps in place of Run until no child is left or the timeout passed.
+func (s *supervisor) await() {
+	// A child may have ended with its signal already taken by Run.
+	s.reap()
+	for {
+		select {
+		case <-s.drained:
+			return
+		case <-s.expired:
+			return
+		case <-s.children:
+			s.reap()
+		}
+	}
 }
 
 // run starts a child and waits for it to end, after an end signal for no longer than the timeout.

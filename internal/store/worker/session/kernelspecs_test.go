@@ -251,3 +251,50 @@ func TestKernelRequestsCarryTheRevisionPortsOfAReplica(t *testing.T) {
 		}
 	}
 }
+
+// KernelRequests carry the type of the session, the runtime path of the image and, for the main
+// kernel, the apps of the session.
+func TestKernelRequestsCarryTheSessionTypeAndTheApps(t *testing.T) {
+	e := sessiontest.New(t, dbtest.New(t))
+	id, kernel := e.AddSession(e.GroupA, "apps")
+	waiting(t, e, stay{session: id, kernel: kernel, state: "creating", age: time.Second})
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `WITH r AS (INSERT INTO container_registries (registry_name, url, type) VALUES ('apps', 'https://apps.example.com', 'docker') RETURNING id),
+			n AS (INSERT INTO container_registry_namespaces (registry_id, namespace) SELECT id, 'lib' FROM r RETURNING id),
+			i AS (INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
+				SELECT 'apps', 'registry.example.com', 'lib', 'apps', 'latest', n.id, 'x86_64', repeat('a', 72), 1, 'COMPUTE',
+					'{"ai.backend.runtime-path": "/usr/bin/python"}'::json FROM n RETURNING id)
+			UPDATE kernel_groups SET image_id = (SELECT id FROM i) WHERE session_id = @session`, pgx.NamedArgs{"session": id})
+		e.Exec(tx, `INSERT INTO session_apps (session_id, name, protocol, port) VALUES (@session, 'ttyd', 'http', 7681), (@session, 'sshd', 'tcp', 2200)`,
+			pgx.NamedArgs{"session": id})
+	})
+	got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("requests = %+v, %v, want one", got, err)
+	}
+	want := []session.App{{Name: "sshd", Protocol: session.AppTCP, Port: 2200}, {Name: "ttyd", Protocol: session.AppHTTP, Port: 7681}}
+	if got[0].SessionType != session.KindInteractive || got[0].RuntimePath != "/usr/bin/python" || !slices.Equal(got[0].Apps, want) {
+		t.Errorf("request = type %q, runtime path %q, apps %+v", got[0].SessionType, got[0].RuntimePath, got[0].Apps)
+	}
+
+	for overrides, path := range map[string]string{
+		`{"ai.backend.runtime-path": "/opt/python"}`: "/opt/python",
+		`{"ai.backend.runtime-path": null}`:          "",
+	} {
+		if _, err := e.Pool.Exec(t.Context(), `UPDATE images SET label_overrides = $1 WHERE name = 'apps'`, overrides); err != nil {
+			t.Fatal(err)
+		}
+		got, err = newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+		if err != nil || len(got) != 1 || got[0].RuntimePath != path {
+			t.Errorf("requests with the overrides %s = %+v, %v, want the runtime path %q", overrides, got, err, path)
+		}
+	}
+
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE kernel_groups SET role = 'sub' WHERE session_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err = newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+	if err != nil || len(got) != 1 || len(got[0].Apps) != 0 {
+		t.Errorf("requests of a kernel other than the main one = %+v, %v, want no app", got, err)
+	}
+}

@@ -21,7 +21,10 @@ func withNodeValues(values ...string) kernelOpt {
 	}
 }
 
-func batch(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd }
+func batch(r *session.KernelRequest) {
+	cmd := "python main.py"
+	r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+}
 
 // placedSpec returns the Pod spec of the kernel: the one of its Pod, or of the template of its Job.
 func placedSpec(t *testing.T, e *env, req session.KernelRequest) corev1.PodSpec {

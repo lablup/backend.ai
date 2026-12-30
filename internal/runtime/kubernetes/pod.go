@@ -2,17 +2,21 @@ package kubernetes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
@@ -103,9 +107,19 @@ func declareRevisionPorts(spec *corev1.PodSpec, req session.KernelRequest) {
 	}
 }
 
-// isBatch reports whether the kernel runs as a Job: it has a startup command.
-func isBatch(req session.KernelRequest) bool {
+// terminationGrace is how long a kernel Pod has to end: longer than the time the kernel
+// entrypoint gives its children, and the default of Kubernetes.
+const terminationGrace = kernelentrypoint.DefaultStopTimeout + 20*time.Second
+
+// hasStartupCommand reports whether the request has a startup command.
+func hasStartupCommand(req session.KernelRequest) bool {
 	return req.StartupCommand != nil && *req.StartupCommand != ""
+}
+
+// isBatch reports whether the kernel runs as a Job: it has the startup command of a batch
+// session.
+func isBatch(req session.KernelRequest) bool {
+	return req.SessionType == session.KindBatch && hasStartupCommand(req)
 }
 
 // pod returns the Pod of the kernel. hasPull is whether a pull Secret of the registry exists.
@@ -253,6 +267,10 @@ func (r *Runtime) podSpec(req session.KernelRequest, p plan, hasPull bool) corev
 		claim := claimName(req.Kernel.String())
 		spec.ResourceClaims = []corev1.PodResourceClaim{{Name: devicesClaim, ResourceClaimName: &claim}}
 	}
+	if !p.previous {
+		grace := int64(terminationGrace / time.Second)
+		spec.TerminationGracePeriodSeconds = &grace
+	}
 	c := r.container(req, p)
 	spec.Volumes = r.volumes(req, p)
 	if o.EntrypointImage != "" {
@@ -338,7 +356,7 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	root := int64(0)
 	c := corev1.Container{
 		Name: containerName, Image: req.Image, ImagePullPolicy: corev1.PullIfNotPresent,
-		Env:                      r.env(req),
+		Env:                      r.env(req, p),
 		SecurityContext:          &corev1.SecurityContext{RunAsUser: &root},
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
 	}
@@ -371,7 +389,8 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	c.Resources = res
 	if o.EntrypointImage != "" {
 		c.Command = []string{o.EntrypointDir + "/" + entrypointFile}
-		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir})
+		// The user runs as root may not change the binary the next start of it runs.
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir, ReadOnly: !p.previous})
 		ready := &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
 			TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(o.ReadinessPort)},
 		}}
@@ -407,16 +426,17 @@ func probeSeconds(s float64) int32 {
 }
 
 // env returns the environment of the container: the user environ by reference to the environ
-// Secret, then the variables the kernel entrypoint reads.
-func (r *Runtime) env(req session.KernelRequest) []corev1.EnvVar {
+// Secret, then the variables the kernel entrypoint reads. A name of the entrypoint is never taken
+// from the user environ.
+func (r *Runtime) env(req session.KernelRequest, p plan) []corev1.EnvVar {
 	var out []corev1.EnvVar
 	secret := environName(req.Kernel.String())
-	keys := make([]string, 0, len(req.Environ))
-	for k := range req.Environ {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	var userNames []string
+	for _, k := range slices.Sorted(maps.Keys(req.Environ)) {
+		if !p.previous && slices.Contains(kernelentrypoint.EnvNames(), k) {
+			continue
+		}
+		userNames = append(userNames, k)
 		out = append(out, corev1.EnvVar{Name: k, ValueFrom: &corev1.EnvVarSource{
 			SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: k},
 		}})
@@ -433,20 +453,90 @@ func (r *Runtime) env(req session.KernelRequest) []corev1.EnvVar {
 		{"BACKENDAI_CLUSTER_IDX", strconv.Itoa(int(req.ClusterIdx))},
 		{"BACKENDAI_CLUSTER_LOCAL_RANK", strconv.Itoa(int(req.LocalRank))},
 		{"BACKENDAI_CLUSTER_HOST", req.ClusterHostname},
-		{"BACKENDAI_UID", intText(req.UID)},
-		{"BACKENDAI_GID", intText(req.MainGID)},
-		{"BACKENDAI_DATA_GID", dataGIDText},
-		{"BACKENDAI_ADDITIONAL_GIDS", joinInts(req.SupplementaryGID)},
-		{"BACKENDAI_USE_SUDO", strconv.FormatBool(req.UseSudo)},
-		{"BACKENDAI_PREOPEN_PORTS", joinInts(req.PreopenPorts)},
+		{kernelentrypoint.EnvUID, intText(req.UID)},
+		{kernelentrypoint.EnvGID, intText(req.MainGID)},
+		{kernelentrypoint.EnvDataGID, dataGIDText},
+		{kernelentrypoint.EnvAdditionalGIDs, joinInts(req.SupplementaryGID)},
+		{kernelentrypoint.EnvUseSudo, strconv.FormatBool(req.UseSudo)},
+		{kernelentrypoint.EnvPreopenPorts, joinInts(req.PreopenPorts)},
 	}
 	if req.StartupCommand != nil {
-		plain = append(plain, [2]string{"BACKENDAI_STARTUP_COMMAND", *req.StartupCommand})
+		plain = append(plain, [2]string{kernelentrypoint.EnvStartupCommand, *req.StartupCommand})
+	}
+	if !p.previous {
+		plain = append(plain,
+			[2]string{kernelentrypoint.EnvSessionType, string(req.SessionType)},
+			[2]string{kernelentrypoint.EnvRuntimePath, req.RuntimePath},
+			[2]string{kernelentrypoint.EnvApps, appsText(req.Apps)},
+			[2]string{kernelentrypoint.EnvMounts, mountsText(p.mounts)},
+			[2]string{kernelentrypoint.EnvReadinessPort, strconv.Itoa(int(r.opts.ReadinessPort))},
+			[2]string{kernelentrypoint.EnvBootstrapDir, r.opts.BootstrapDir},
+		)
 	}
 	for _, kv := range plain {
-		if kv[1] != "" {
-			out = append(out, corev1.EnvVar{Name: kv[0], Value: kv[1]})
+		if kv[1] == "" {
+			continue
 		}
+		value := kv[1]
+		if !p.previous {
+			value = literal(value)
+		}
+		out = append(out, corev1.EnvVar{Name: kv[0], Value: value})
+	}
+	// The entrypoint refuses to start without the list, so it is set also when it is empty.
+	if !p.previous {
+		out = append(out, corev1.EnvVar{Name: kernelentrypoint.EnvUserEnvironNames, Value: strings.Join(userNames, ",")})
 	}
 	return out
+}
+
+// literal returns the value of a variable that the container gets as text: Kubernetes replaces
+// $(NAME) in a value by the variable NAME, and $$ by $.
+func literal(text string) string {
+	return strings.ReplaceAll(text, "$", "$$")
+}
+
+// runtimePathOf is the runtime path in the environment of the spec, empty for none.
+func runtimePathOf(spec corev1.PodSpec) string {
+	for _, c := range spec.Containers {
+		for _, v := range c.Env {
+			if v.Name == kernelentrypoint.EnvRuntimePath {
+				return strings.ReplaceAll(v.Value, "$$", "$")
+			}
+		}
+	}
+	return ""
+}
+
+// appsText is the JSON of the apps, empty for none.
+func appsText(apps []session.App) string {
+	var out []kernelentrypoint.App
+	for _, a := range apps {
+		out = append(out, kernelentrypoint.App{Name: a.Name, Protocol: string(a.Protocol), Ports: []int{int(a.Port)}})
+	}
+	return jsonText(out)
+}
+
+// mountsText is the JSON of the mounts, empty for none. The kind is the one of the subPath, so
+// that it follows withKindsOf.
+func mountsText(mounts []mount) string {
+	var out []kernelentrypoint.Mount
+	for _, m := range mounts {
+		kind := kernelentrypoint.MountVFolder
+		if m.subPath == m.userDir {
+			kind = kernelentrypoint.MountUserDirectory
+		}
+		out = append(out, kernelentrypoint.Mount{Path: m.dest, Kind: kind})
+	}
+	return jsonText(out)
+}
+
+// jsonText is the JSON of a list of strings and numbers, empty for an empty list. Encoding such
+// a list does not fail.
+func jsonText[T any](list []T) string {
+	if len(list) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
 }

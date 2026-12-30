@@ -210,7 +210,10 @@ func TestARepeatedRequestAddsNoObject(t *testing.T) {
 		r.ClusterSize = 2
 		r.Resources = append(r.Resources, session.Slot{SlotName: "cuda.mem", Quantity: "1073741824.000000"})
 	})
-	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { cmd := "true"; r.StartupCommand = &cmd })
+	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) {
+		cmd := "true"
+		r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+	})
 	count := func() map[string]int {
 		claims, _ := e.client.ResourceV1().ResourceClaims(testNamespace).List(t.Context(), metav1.ListOptions{})
 		jobs, _ := e.client.BatchV1().Jobs(testNamespace).List(t.Context(), metav1.ListOptions{})
@@ -288,7 +291,10 @@ func TestTheSecondKernelOfASessionSharesThePodGroup(t *testing.T) {
 
 func TestABatchKernelIsAJobWithoutRetry(t *testing.T) {
 	e := newEnv(t, nil)
-	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd })
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) {
+		cmd := "python main.py"
+		r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+	})
 	prepareAndCreate(t, e, req)
 	job, err := e.client.BatchV1().Jobs(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
 	if err != nil {
@@ -390,7 +396,10 @@ func TestTerminateDeletesEveryPreparedObject(t *testing.T) {
 func TestTerminateDeletesThePodAndTheJob(t *testing.T) {
 	e := newEnv(t, nil)
 	pod := newKernel(e.dir.add("node-a"))
-	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) { cmd := "true"; r.StartupCommand = &cmd })
+	batch := newKernel(e.dir.add("node-b"), func(r *session.KernelRequest) {
+		cmd := "true"
+		r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+	})
 	prepareAndCreate(t, e, pod)
 	prepareAndCreate(t, e, batch)
 	for _, r := range []session.KernelRequest{pod, batch} {
