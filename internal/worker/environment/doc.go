@@ -9,7 +9,7 @@
 //     from the agent of the kernel. The inner runtimes (`KernelRuntime`, `NetworkRuntime`) stay
 //     name-based.
 //   - An app address (BEP-1092) is written through `Environment.AppAddresses` of the environment
-//     of the deployment. No router dispatches it yet.
+//     of the deployment. `AppAddressRouter` takes that environment with each call.
 //   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`
 //     of the environment of the Gateway. No router dispatches it.
 //   - A network is made in every environment, because a network is a project entity that exists

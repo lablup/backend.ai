@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -443,4 +445,65 @@ func (j *observeJob[T]) Run(ctx context.Context) error {
 func synced(env Environment) bool {
 	w, ok := env.(Watcher)
 	return !ok || w.Synced()
+}
+
+// AppAddressRouter is the app address runtime of the worker: it sends each call to the runtime
+// of the environment of the deployment, the default one for a nil environment. An environment
+// that is not registered is an error to retry. Build it with NewAppAddressRouter.
+type AppAddressRouter struct {
+	reg *Registry
+}
+
+// NewAppAddressRouter returns the router on reg.
+func NewAppAddressRouter(reg *Registry) *AppAddressRouter { return &AppAddressRouter{reg: reg} }
+
+func (a *AppAddressRouter) on(ctx context.Context, env *entity.ExecutionEnvironmentID, call func(AppAddressRuntime) error) error {
+	e, err := a.reg.target(env)
+	if err != nil {
+		return err
+	}
+	return e.do(ctx, func() error { return call(e.env.AppAddresses()) })
+}
+
+// ApplyAppAddress writes the address in the environment env.
+func (a *AppAddressRouter) ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+	var reply appaddress.Reply
+	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+		var callErr error
+		reply, callErr = r.ApplyAppAddress(ctx, address)
+		return callErr
+	})
+	return reply, err
+}
+
+// ObserveAppAddress returns the status of the route of the frontend in the environment env.
+func (a *AppAddressRouter) ObserveAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
+	var status appaddress.Status
+	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+		var callErr error
+		status, callErr = r.ObserveAppAddress(ctx, frontend)
+		return callErr
+	})
+	return status, err
+}
+
+// LabelReplica labels the replica in the environment env.
+func (a *AppAddressRouter) LabelReplica(ctx context.Context, env *entity.ExecutionEnvironmentID, replica appaddress.Replica) (appaddress.Reply, error) {
+	var reply appaddress.Reply
+	err := a.on(ctx, env, func(r AppAddressRuntime) error {
+		var callErr error
+		reply, callErr = r.LabelReplica(ctx, replica)
+		return callErr
+	})
+	return reply, err
+}
+
+// DeleteAppRoute deletes the route of the frontend in the environment env.
+func (a *AppAddressRouter) DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppRoute(ctx, frontend) })
+}
+
+// DeleteAppServices deletes the Services of the replica groups in the environment env.
+func (a *AppAddressRouter) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppServices(ctx, groups) })
 }
