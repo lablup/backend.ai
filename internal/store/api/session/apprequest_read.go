@@ -30,8 +30,7 @@ type appRequestList struct {
 	in session.AppRequestSearchInput
 }
 
-// ReadTarget is the primary: a client reads the result of a request the worker writes.
-func (appRequestList) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+func (appRequestList) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r appRequestList) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted) (query.Result[session.AppRequest], error) {
 	order, err := search.Resolve(r.s.appRequestSpec, r.s.appRequestOrders, r.in.Order)

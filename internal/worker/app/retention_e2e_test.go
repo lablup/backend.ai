@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -233,8 +234,18 @@ func TestFinishedAppRequestsPastTheRetentionAreDeleted(t *testing.T) {
 			SELECT session_id, id, $2, 'start', $3, now() - make_interval(days => $4) FROM kernels WHERE session_id = $1`,
 			running, app, string(status), days)
 	}
-	statuses := []session.AppRequestStatus{
-		session.AppRequestPending, session.AppRequestRunning, session.AppRequestSucceeded, session.AppRequestFailed, session.AppRequestSuperseded,
+	// The statuses the table accepts, so that a new one is checked against Finished too.
+	rows, err := pool.Query(t.Context(), `SELECT m[1] FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') AS m
+		WHERE c.conname = 'ck_session_app_requests_status'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses, err := pgx.CollectRows(rows, pgx.RowTo[session.AppRequestStatus])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statuses) == 0 {
+		t.Fatal("no status read from the constraint")
 	}
 	for _, status := range statuses {
 		add("old-"+string(status), status, 60)
