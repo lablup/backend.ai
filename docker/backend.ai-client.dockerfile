@@ -4,4 +4,9 @@
 #   docker buildx bake backend_ai-client --set '*.platform=linux/amd64' --load
 
 ARG PKGVER
-FROM lablup/backend.ai-base:${PKGVER}
+FROM backend.ai-base:${PKGVER}
+
+# `backend.ai ssh` and `backend.ai scp` run the OpenSSH client, which the slim base lacks.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-client \
+    && rm -rf /var/lib/apt/lists/*

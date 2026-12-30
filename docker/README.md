@@ -16,7 +16,11 @@ All published images are thin layers over a shared, **unpublished** base image
 
 - Every image contains **all** backend.ai packages and the full `backend.ai`
   CLI. The images differ only in their default command, prepared directories
-  and service extras (for example, the agent's Docker CLI and entrypoint).
+  and service extras (for example, the agent's Docker CLI and entrypoint, and
+  the client's `openssh-client` for `backend.ai ssh` and `backend.ai scp`).
+- The runtime stage starts from `python:<version>-slim`. Compilers, `-dev`
+  packages, `git` and `curl` are not in the images, so install plugins as built
+  wheels, not from source.
 - A host running several services downloads the shared base layers once. The
   per-service layers are a few KB.
 - The same-version rule below is structural: one base build feeds all seven
