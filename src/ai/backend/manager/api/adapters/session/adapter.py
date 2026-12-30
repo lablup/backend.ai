@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any, override
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -110,7 +112,9 @@ from ai.backend.manager.repositories.base import (
     combine_conditions_or,
     negate_conditions,
 )
+from ai.backend.manager.repositories.base.updater import Updater
 from ai.backend.manager.repositories.session.types import ProjectSessionSearchScope
+from ai.backend.manager.repositories.session.updaters import SessionUpdaterSpec
 from ai.backend.manager.services.session.actions.enqueue_session import (
     EnqueueSessionAction,
     ResourceSlotEntry,
@@ -123,6 +127,7 @@ from ai.backend.manager.services.session.actions.get_container_logs import (
     GetContainerLogsAction,
 )
 from ai.backend.manager.services.session.actions.get_session import GetSessionAction
+from ai.backend.manager.services.session.actions.modify_session import ModifySessionAction
 from ai.backend.manager.services.session.actions.rename_session import RenameSessionAction
 from ai.backend.manager.services.session.actions.search import SearchSessionsAction
 from ai.backend.manager.services.session.actions.search_in_project import (
@@ -134,6 +139,7 @@ from ai.backend.manager.services.session.actions.start_service import StartServi
 from ai.backend.manager.services.session.actions.terminate_sessions import (
     TerminateSessionsAction,
 )
+from ai.backend.manager.types import TriState
 
 
 def _fold_kernel_status(status: KernelStatus) -> str:
@@ -174,6 +180,19 @@ _KERNEL_PAGINATION_SPEC = PaginationSpec(
     forward_order=KERNEL_DEFAULT_FORWARD_ORDER,
     cursor_column=KernelRow.id,
 )
+
+
+@dataclass
+class _SessionTagUpdaterSpec(SessionUpdaterSpec):
+    """Extends the release session updater spec with a tag replacement."""
+
+    tag: TriState[str] = field(default_factory=TriState[str].nop)
+
+    @override
+    def build_values(self) -> dict[str, Any]:
+        to_update = super().build_values()
+        self.tag.update_dict(to_update, "tag")
+        return to_update
 
 
 class SessionAdapter(BaseAdapter):
@@ -878,18 +897,35 @@ class SessionAdapter(BaseAdapter):
         input: UpdateSessionInput,
         access_key: str,
     ) -> UpdateSessionPayload:
-        """Update session fields (currently supports rename only)."""
+        """Update the name and the tag of a session."""
+        session_data: SessionData | None = None
         if input.name is not None:
-            action = RenameSessionAction(
-                session_name=str(session_id),
-                new_name=input.name,
-                owner_access_key=AccessKey(access_key),
+            rename_result = await self._processors.session.rename_session.wait_for_complete(
+                RenameSessionAction(
+                    session_name=str(session_id),
+                    new_name=input.name,
+                    owner_access_key=AccessKey(access_key),
+                )
             )
-            result = await self._processors.session.rename_session.wait_for_complete(action)
-            return UpdateSessionPayload(session=self._session_data_to_node(result.session_data))
-        # If no fields to update, just return the current session
-        session_node = await self.get(SessionId(session_id))
-        return UpdateSessionPayload(session=session_node)
+            session_data = rename_result.session_data
+        if input.tag is not None:
+            modify_result = await self._processors.session.modify_session.wait_for_complete(
+                ModifySessionAction(
+                    session_id=session_id,
+                    updater=Updater(
+                        spec=_SessionTagUpdaterSpec(
+                            tag=TriState[str].update(input.tag),
+                        ),
+                        pk_value=session_id,
+                    ),
+                )
+            )
+            session_data = modify_result.session_data
+        if session_data is None:
+            # If no fields to update, just return the current session
+            session_node = await self.get(SessionId(session_id))
+            return UpdateSessionPayload(session=session_node)
+        return UpdateSessionPayload(session=self._session_data_to_node(session_data))
 
     # -------------------------------------------------------------------------
     # Data → DTO conversion
