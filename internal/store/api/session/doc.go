@@ -7,7 +7,8 @@
 //   - Get, BulkGet, Update, PartialBulkUpdate and GlobalSearch are one line each that calls
 //     internal/store/api/standard with sessionRows.
 //   - Create writes the session, its kernel groups, kernels, requested allocations,
-//     dependencies and designated agents, the permission graph node (owned and governed by the
+//     dependencies and designated agents, the apps of the main kernel (session.Apps, from the
+//     label of its image as it is at the create), the permission graph node (owned and governed by the
 //     project and the user) and the first state and desired state history rows. A device model a
 //     kernel group asks for must have a device, gone or not, on an agent of the resource group.
 //     No READ of the model is asked: every user reads the device models. A create from a recipe

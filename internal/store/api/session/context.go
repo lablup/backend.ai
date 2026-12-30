@@ -15,6 +15,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
@@ -492,7 +493,7 @@ func (s *Store) settleImages(ctx context.Context, tx pgx.Tx, c *created) error {
 		if _, ok := c.images[g.ImageID]; ok {
 			continue
 		}
-		img, err := s.q.GetCreateImage(ctx, tx, g.ImageID)
+		img, err := s.q.GetCreateImage(ctx, tx, sqlgen.GetCreateImageParams{Label: image.LabelServicePorts, ID: g.ImageID})
 		if err != nil {
 			return db.TranslateError(err, entity.ImageKind{}.Type(), errcode.Create)
 		}

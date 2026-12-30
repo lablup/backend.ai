@@ -29,6 +29,7 @@ type SessionResolver interface {
 	Dependencies(ctx context.Context, obj *Session) ([]*Session, error)
 	DependencyIds(ctx context.Context, obj *Session) ([]uuid.UUID, error)
 	MainKernelGroup(ctx context.Context, obj *Session) (*KernelGroup, error)
+
 	KernelGroups(ctx context.Context, obj *Session, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) (*KernelGroupPage, error)
 	Kernels(ctx context.Context, obj *Session, filter *KernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) (*KernelPage, error)
 	IdleChecks(ctx context.Context, obj *Session, limit *int, offset *int) (*SessionIdleCheckPage, error)
@@ -1702,6 +1703,38 @@ func (ec *executionContext) fieldContext_Session_mainKernelGroup(_ context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Session_apps(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Session_apps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Apps, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*SessionApp) graphql.Marshaler {
+			return ec.marshalNSessionApp2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Session_apps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Session",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionApp(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Session_kernelGroups(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2181,6 +2214,75 @@ func (ec *executionContext) _SessionAggregateValues_count(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_SessionAggregateValues_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionAggregateValues", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SessionApp_name(ctx context.Context, field graphql.CollectedField, obj *SessionApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionApp_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionApp_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionApp", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionApp_protocol(ctx context.Context, field graphql.CollectedField, obj *SessionApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionApp_protocol(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Protocol, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v SessionAppProtocol) graphql.Marshaler {
+			return ec.marshalNSessionAppProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppProtocol(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionApp_protocol(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionApp", field, false, false, "SessionAppProtocol")
+}
+
+func (ec *executionContext) _SessionApp_port(ctx context.Context, field graphql.CollectedField, obj *SessionApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionApp_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionApp_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionApp", field, false, false, "Int")
 }
 
 func (ec *executionContext) _SessionBatch_requestedStartsAt(ctx context.Context, field graphql.CollectedField, obj *SessionBatch) (ret graphql.Marshaler) {
@@ -5436,6 +5538,11 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Session_mainKernelGroup(ctx, field, obj)
 				})
+		case "apps":
+			out.Values[i] = ec._Session_apps(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "kernelGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -5595,6 +5702,49 @@ func (ec *executionContext) _SessionAggregateValues(ctx context.Context, sel ast
 			out.Values[i] = graphql.MarshalString("SessionAggregateValues")
 		case "count":
 			out.Values[i] = ec._SessionAggregateValues_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var sessionAppImplementors = []string{"SessionApp"}
+
+func (ec *executionContext) _SessionApp(ctx context.Context, sel ast.SelectionSet, obj *SessionApp) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sessionAppImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SessionApp")
+		case "name":
+			out.Values[i] = ec._SessionApp_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "protocol":
+			out.Values[i] = ec._SessionApp_protocol(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "port":
+			out.Values[i] = ec._SessionApp_port(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -6174,6 +6324,40 @@ func (ec *executionContext) marshalNSessionAggregateValues2ᚖgithubᚗcomᚋlab
 		return graphql.Null
 	}
 	return ec._SessionAggregateValues(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNSessionApp2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppᚄ(ctx context.Context, sel ast.SelectionSet, v []*SessionApp) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSessionApp2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionApp(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSessionApp2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionApp(ctx context.Context, sel ast.SelectionSet, v *SessionApp) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SessionApp!")
+		return graphql.Null
+	}
+	return ec._SessionApp(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSessionAppProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppProtocol(ctx context.Context, v any) (SessionAppProtocol, error) {
+	var res SessionAppProtocol
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSessionAppProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppProtocol(ctx context.Context, sel ast.SelectionSet, v SessionAppProtocol) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNSessionDesiredState2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionDesiredState(ctx context.Context, v any) (SessionDesiredState, error) {

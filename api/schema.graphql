@@ -27542,6 +27542,10 @@ type Session implements Node {
   """
   mainKernelGroup: KernelGroup
   """
+  Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+  """
+  apps: [SessionApp!]!
+  """
   The kernel groups of the session.
   """
   kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
@@ -27641,6 +27645,32 @@ type SessionAggregateValues {
   Number of sessions. It equals the `totalCount` of the search with the same filter.
   """
   count: Int!
+}
+
+"""
+Added in 27.01.0. An app of the main kernel of a session.
+"""
+type SessionApp {
+  """
+  Name of the app. The name of a preopen port is its number.
+  """
+  name: String!
+  """
+  Protocol of the app.
+  """
+  protocol: SessionAppProtocol!
+  """
+  Port the app listens on.
+  """
+  port: Int!
+}
+
+"""
+Added in 27.01.0. The protocol of an app of a session.
+"""
+enum SessionAppProtocol {
+  HTTP
+  TCP
 }
 
 """

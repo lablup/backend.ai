@@ -103,6 +103,7 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 		DesignatedAgentIds:  idsOf(d.DesignatedAgents),
 		ResourceAllocation:  allocationResponse(d.Allocation),
 		RecipeChangedFields: recipeapi.ChangedFields(d.Recipe),
+		Apps:                appResponses(d.Apps),
 	}
 	if s.UserID != nil {
 		id := s.UserID.UUID()
@@ -137,6 +138,14 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 			b.BatchTimeoutSec = &t
 		}
 		out.Batch = b
+	}
+	return out
+}
+
+func appResponses(apps []session.App) []gen.SessionApp {
+	out := make([]gen.SessionApp, len(apps))
+	for i, a := range apps {
+		out[i] = gen.SessionApp{Name: a.Name, Protocol: gen.SessionAppProtocol(a.Protocol), Port: int(a.Port)}
 	}
 	return out
 }

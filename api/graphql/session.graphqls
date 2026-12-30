@@ -210,6 +210,32 @@ type SessionBatch {
 }
 
 """
+Added in 27.01.0. The protocol of an app of a session.
+"""
+enum SessionAppProtocol {
+  HTTP
+  TCP
+}
+
+"""
+Added in 27.01.0. An app of the main kernel of a session.
+"""
+type SessionApp {
+  """
+  Name of the app. The name of a preopen port is its number.
+  """
+  name: String!
+  """
+  Protocol of the app.
+  """
+  protocol: SessionAppProtocol!
+  """
+  Port the app listens on.
+  """
+  port: Int!
+}
+
+"""
 Added in 27.01.0. A request to run kernels. The api writes the row and `desiredState`; the worker creates and deletes the kernels and changes `state`.
 """
 type Session implements Node {
@@ -357,6 +383,10 @@ type Session implements Node {
   The kernel group with the role `main`.
   """
   mainKernelGroup: KernelGroup
+  """
+  Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+  """
+  apps: [SessionApp!]!
   """
   The kernel groups of the session.
   """
