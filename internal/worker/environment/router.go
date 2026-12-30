@@ -512,7 +512,11 @@ func (a *AppAddressRouter) DeleteAppPreviousRoute(ctx context.Context, env *enti
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppPreviousRoute(ctx, frontend) })
 }
 
-// DeleteAppServices deletes the Services of the replica groups in the environment env.
+// DeleteAppServices deletes the Services of the replica groups in the environment env. A nil env
+// in a worker with no default runtime has none, as with DeleteAppRoute.
 func (a *AppAddressRouter) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+	if env == nil && a.reg.Loaded() && a.reg.def == nil {
+		return nil
+	}
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppServices(ctx, groups) })
 }

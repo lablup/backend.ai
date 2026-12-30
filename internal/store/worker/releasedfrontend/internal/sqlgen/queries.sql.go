@@ -8,6 +8,7 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
@@ -22,6 +23,87 @@ WHERE id = $1 AND state = 'releasing'
 func (q *Queries) DeferReleasedFrontend(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) error {
 	_, err := db.Exec(ctx, deferReleasedFrontend, id)
 	return err
+}
+
+const deleteLostServiceRecords = `-- name: DeleteLostServiceRecords :exec
+DELETE FROM runtime_objects o
+WHERE o.external_kind = $1::text AND o.observed->>'execution_environment_id' IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
+    AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id)
+`
+
+// The records of purged groups whose execution environment is deleted: there is no cluster to ask.
+func (q *Queries) DeleteLostServiceRecords(ctx context.Context, db DBTX, kind string) error {
+	_, err := db.Exec(ctx, deleteLostServiceRecords, kind)
+	return err
+}
+
+const listEndedGroups = `-- name: ListEndedGroups :many
+SELECT e.id, e.execution_environment_id
+FROM (
+    SELECT g.id, rg.execution_environment_id, o.observed_at
+    FROM replica_groups g
+    JOIN deployments d ON d.id = g.deployment_id
+    LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
+    LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = g.id::text
+    WHERE g.state IN ('terminating', 'terminated') AND g.state_changed_at <= now() - $2::interval
+        AND o.observed_state IS DISTINCT FROM $3::text
+        AND NOT EXISTS (
+            SELECT 1
+            FROM ingress_backends b
+            JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id
+                AND (f.state <> 'applied' OR d.desired_state = 'terminated')
+        )
+    UNION ALL
+    SELECT o.target_id, (o.observed->>'execution_environment_id')::uuid, o.observed_at
+    FROM runtime_objects o
+    WHERE o.external_kind = $1::text AND o.observed_state IS DISTINCT FROM $3::text
+        AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id)
+) e
+ORDER BY e.observed_at NULLS FIRST, e.id
+LIMIT $4
+`
+
+type ListEndedGroupsParams struct {
+	Kind    string
+	Grace   pgtype.Interval
+	Deleted string
+	Lim     int32
+}
+
+type ListEndedGroupsRow struct {
+	ID                     uuid.UUID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The replica groups whose Service is not recorded as deleted: the terminating and terminated
+// ones no route sends to, and the purged ones. A route may send to a group while a frontend of
+// its deployment is not applied, or has any frontend once the deployment is to be terminated. The
+// one never tried comes first, then the one tried longest ago.
+func (q *Queries) ListEndedGroups(ctx context.Context, db DBTX, arg ListEndedGroupsParams) ([]ListEndedGroupsRow, error) {
+	rows, err := db.Query(ctx, listEndedGroups,
+		arg.Kind,
+		arg.Grace,
+		arg.Deleted,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEndedGroupsRow{}
+	for rows.Next() {
+		var i ListEndedGroupsRow
+		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listReleasedFrontends = `-- name: ListReleasedFrontends :many
@@ -61,6 +143,35 @@ func (q *Queries) ListReleasedFrontends(ctx context.Context, db DBTX, arg ListRe
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockServiceGroup = `-- name: LockServiceGroup :many
+SELECT g.id
+FROM replica_groups g
+WHERE g.id = $1
+FOR KEY SHARE
+`
+
+// Holds off a purge of the group until the record of its Service is committed. No row is a purged
+// group.
+func (q *Queries) LockServiceGroup(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockServiceGroup, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

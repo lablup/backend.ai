@@ -2,6 +2,7 @@ package workerreleasedfrontend
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -16,6 +17,7 @@ import (
 	ingressrules "github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend/internal/sqlgen"
 )
 
@@ -25,6 +27,8 @@ type Store struct {
 	pool  *pgxpool.Pool
 	q     *sqlgen.Queries
 	claim *ingressclaim.Writer
+	// objects writes runtime_objects.
+	objects *runtimeobject.Writer
 }
 
 // Waker marks the Machine of a type; *wakeup.Notifier implements it.
@@ -41,7 +45,7 @@ func New(pool *pgxpool.Pool, wake Waker) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{wake: wake, pool: pool, q: sqlgen.New(), claim: claim}, nil
+	return &Store{wake: wake, pool: pool, q: sqlgen.New(), claim: claim, objects: runtimeobject.New()}, nil
 }
 
 // Due returns at most limit frontends that are releasing for grace or longer.
@@ -77,6 +81,74 @@ func (s *Store) Remove(ctx context.Context, id ingressfrontend.FrontendID) error
 		s.wake.Notify(entity.DeploymentKind{}.Type())
 	}
 	return nil
+}
+
+// The record of the app Service of a replica group in runtime_objects.
+const (
+	serviceKind   = "app_service"
+	serviceDelete = "deleted"
+	serviceFailed = "delete_failed"
+)
+
+// DueGroups returns at most limit replica groups whose app Service is to be deleted: those
+// terminating or terminated for grace or longer that no route sends to, and the purged ones. It
+// first drops the records of the purged ones whose execution environment is deleted.
+func (s *Store) DueGroups(ctx context.Context, grace time.Duration, limit int) ([]ingressrules.EndedGroup, error) {
+	if err := s.q.DeleteLostServiceRecords(ctx, s.pool, serviceKind); err != nil {
+		return nil, fmt.Errorf("drop the records of the deleted execution environments: %w", err)
+	}
+	rows, err := s.q.ListEndedGroups(ctx, s.pool, sqlgen.ListEndedGroupsParams{
+		Kind: serviceKind, Deleted: serviceDelete,
+		Grace: pgtype.Interval{Microseconds: grace.Microseconds(), Valid: true}, Lim: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the ended replica groups: %w", err)
+	}
+	out := make([]ingressrules.EndedGroup, len(rows))
+	for i, r := range rows {
+		out[i] = ingressrules.EndedGroup{ID: r.ID, EnvironmentID: r.ExecutionEnvironmentID}
+	}
+	return out, nil
+}
+
+// RecordGroup records whether the app Service of the group was deleted. The record of a purged
+// group goes once it is, also of one purged while it was deleted.
+func (s *Store) RecordGroup(ctx context.Context, group ingressrules.EndedGroup, deleted bool) error {
+	key := runtimeobject.ObjectKey{Kind: serviceKind, ID: group.ID.String()}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Locked before the record: a purge takes the group first too.
+		found, err := s.q.LockServiceGroup(ctx, tx, group.ID)
+		if err != nil {
+			return err
+		}
+		if deleted && len(found) == 0 {
+			return s.objects.Delete(ctx, tx, key)
+		}
+		target := entity.RuntimeID{Type: deployment.ReplicaGroupKind{}.Type(), UUID: group.ID}
+		if _, err := s.objects.Register(ctx, tx, key, target); err != nil {
+			return err
+		}
+		// Written each time: a purge reads it from here once the group is gone.
+		observed, err := json.Marshal(serviceRecord{EnvironmentID: group.EnvironmentID})
+		if err != nil {
+			return err
+		}
+		state := serviceFailed
+		if deleted {
+			state = serviceDelete
+		}
+		_, err = s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: state, At: time.Now(), Observed: observed})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("record the app Service of the replica group %s: %w", group.ID, err)
+	}
+	return nil
+}
+
+// serviceRecord is what the record of an app Service keeps of where it is.
+type serviceRecord struct {
+	EnvironmentID *entity.ExecutionEnvironmentID `json:"execution_environment_id"`
 }
 
 // targets judges the end of a session or a deployment by the rules of the domain.

@@ -68,6 +68,12 @@ func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.Deplo
 	if err != nil {
 		return false, db.TranslateError(err, typ, op)
 	}
+	if err := s.q.LockPurgedGroups(ctx, tx, id.UUID()); err != nil {
+		return false, db.TranslateError(err, typ, op)
+	}
+	if err := s.q.KeepGroupServices(ctx, tx, id.UUID()); err != nil {
+		return false, db.TranslateError(err, typ, op)
+	}
 	n, err := s.q.DeleteDeployment(ctx, tx, id)
 	if err != nil || n == 0 {
 		return false, db.TranslateError(err, typ, op)

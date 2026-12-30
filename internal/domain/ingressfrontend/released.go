@@ -1,6 +1,8 @@
 package ingressfrontend
 
 import (
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
@@ -9,5 +11,12 @@ import (
 type Released struct {
 	Frontend ingressid.FrontendID
 	// EnvironmentID is where its routes are, nil for the default one.
+	EnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// EndedGroup is a replica group whose app Service is to be deleted.
+type EndedGroup struct {
+	ID uuid.UUID
+	// EnvironmentID is where its Service is, nil for the default one.
 	EnvironmentID *entity.ExecutionEnvironmentID
 }
