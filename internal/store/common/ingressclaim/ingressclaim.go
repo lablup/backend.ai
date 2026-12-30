@@ -121,6 +121,9 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	if err := w.checkInput(in); err != nil {
 		return uuid.Nil, err
 	}
+	if err := w.lockSession(ctx, tx, in); err != nil {
+		return uuid.Nil, err
+	}
 	pool, err := w.lockGroup(ctx, tx, in)
 	if err != nil {
 		return uuid.Nil, err
@@ -141,6 +144,22 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 		return uuid.Nil, err
 	}
 	return frontend, nil
+}
+
+// lockSession locks a session target and refuses one that has ended: the end of a session
+// releases its frontends, so none is made after it.
+func (w *Writer) lockSession(ctx context.Context, tx pgx.Tx, in Input) error {
+	if in.Target.Type != (entity.SessionKind{}).Type() {
+		return nil
+	}
+	state, err := w.q.LockClaimSession(ctx, tx, in.Target.UUID)
+	if err != nil {
+		return db.TranslateError(err, in.Target.Type, errcode.Create)
+	}
+	if state == sessionTerminated || state == sessionCancelled {
+		return refuse(in, errcode.Conflict, "the session has ended")
+	}
+	return nil
 }
 
 // checkInput is what needs no row.

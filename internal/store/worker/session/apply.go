@@ -206,6 +206,9 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 		if err := a.releaseNetworks(ctx, moved); err != nil {
 			return nil, err
 		}
+		if err := a.s.claim.ReleaseSessionFrontends(ctx, a.tx, moved); err != nil {
+			return nil, fmt.Errorf("release the ingress frontends of the sessions: %w", err)
+		}
 	}
 	return moved, nil
 }

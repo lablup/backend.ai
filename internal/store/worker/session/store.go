@@ -11,12 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -50,6 +52,8 @@ type Store struct {
 	q       *sqlgen.Queries
 	history *history.Writer
 	objects *runtimeobject.Writer
+	// claim releases the ingress frontends of the sessions that end.
+	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
 	// agentPage is Options.AgentPage.
@@ -79,7 +83,11 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage}, nil
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("worker session store: %w", err)
+	}
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.
