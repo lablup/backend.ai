@@ -10,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/writepos/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
@@ -39,15 +38,17 @@ func newUser(t *testing.T, pool *pgxpool.Pool, name string) entity.UserID {
 
 func readPositions(t *testing.T, pool *pgxpool.Pool, user entity.UserID) db.Positions {
 	t.Helper()
-	row, err := sqlgen.New().GetWritePositions(t.Context(), pool, user)
+	var userLSN, permissionLSN string
+	err := pool.QueryRow(t.Context(), `SELECT COALESCE(u.lsn, '0/0'::pg_lsn)::text, p.lsn::text FROM permission_write_position p
+		LEFT JOIN user_write_positions u ON u.user_id = $1 WHERE p.id`, user).Scan(&userLSN, &permissionLSN)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := db.ParseLSN(row.UserLsn)
+	u, err := db.ParseLSN(userLSN)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := db.ParseLSN(row.PermissionLsn)
+	p, err := db.ParseLSN(permissionLSN)
 	if err != nil {
 		t.Fatal(err)
 	}

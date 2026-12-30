@@ -419,8 +419,10 @@ linters:
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
             - ${base-path}/internal/store/api/standard/**
-            # The tests of rbac alone: its code imports its own sqlc package.
+            # The tests of the other shared stores: their code imports their own sqlc packages.
+            - ${base-path}/internal/store/api/audit/**_test.go
             - ${base-path}/internal/store/api/rbac/**_test.go
+            - ${base-path}/internal/store/api/writepos/**_test.go
           allow:
             - github.com/lablup/backend.ai/internal/store/api/audit$
             - github.com/lablup/backend.ai/internal/store/api/pipeline$
@@ -432,7 +434,7 @@ linters:
             - github.com/lablup/backend.ai/internal/store/api/writepos$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/store/api
-              desc: pipeline, search and standard, their tests included, and the tests of rbac import no entity store
+              desc: pipeline, search and standard, their tests included, and the tests of audit, rbac and writepos import no entity store
         store-common-graph:
           files:
             - ${base-path}/internal/store/common/**

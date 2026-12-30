@@ -71,7 +71,11 @@ func (e *env) group(name string) entity.RuntimeID {
 			name, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}).Scan(&id.UUID); err != nil {
 			return err
 		}
-		return graph.New().ProvisionIn(ctx, tx, id, nil)
+		global := entity.RuntimeID{Type: "global"}
+		if err := tx.QueryRow(ctx, `SELECT id FROM global_entities WHERE name = 'global'`).Scan(&global.UUID); err != nil {
+			return err
+		}
+		return graph.New().ProvisionIn(ctx, tx, id, []entity.RuntimeID{global})
 	})
 	if err != nil {
 		e.t.Fatal(err)
