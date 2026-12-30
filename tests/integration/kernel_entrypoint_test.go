@@ -45,19 +45,30 @@ func buildEntrypoint(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// startKernel runs the entrypoint in a container and returns its name.
-func startKernel(t *testing.T, dir string, args ...string) string {
+// startKernel runs the entrypoint in a container and returns its name. image is the directory
+// of the script of the image.
+func startKernel(t *testing.T, dir, image string, args ...string) string {
 	t.Helper()
 	name := "bai-entrypoint-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	t.Cleanup(func() { docker(t, "rm", "-f", name) })
 	run := []string{"run", "-d", "--name", name,
 		"-v", dir + "/entrypoint:/entrypoint:ro",
-		"-v", dir + "/image:/opt/container:ro",
+		"-v", dir + "/" + image + ":/opt/container:ro",
 		"-v", dir + "/user:/etc/backend.ai/bootstrap:ro",
 		"--entrypoint", "/entrypoint",
 	}
 	docker(t, append(append(run, args...), entrypointImage)...)
 	return name
+}
+
+// stopped stops the container and expects the entrypoint to end on the signal, before it is
+// killed.
+func stopped(t *testing.T, name string) {
+	t.Helper()
+	docker(t, "stop", "-t", "20", name)
+	if code := strings.TrimSpace(docker(t, "inspect", "-f", "{{.State.ExitCode}}", name)); code != "143" {
+		t.Errorf("exit code = %s: %s", code, docker(t, "logs", name))
+	}
 }
 
 // waitLog waits until the container printed the text.
@@ -77,18 +88,22 @@ func TestKernelEntrypointInContainer(t *testing.T) {
 		t.Skip("docker is not on the PATH")
 	}
 	dir := buildEntrypoint(t, map[string]string{
-		"image/bootstrap.sh": "export FROM_IMAGE=$LOCAL_USER_ID:$LOCAL_GROUP_ID\n",
-		"user/bootstrap.sh": "echo \"env=$FROM_IMAGE umask=$(umask)\"\n" +
+		"image/bootstrap.sh": "export FROM_IMAGE=$LOCAL_USER_ID:$LOCAL_GROUP_ID MINE=image\n",
+		"user/bootstrap.sh": "echo \"env=$FROM_IMAGE mine=$MINE umask=$(umask)\"\n" +
 			"(sleep 1 &)\n" +
 			"trap 'echo got-term; exit 0' TERM\n" +
 			"sleep 2; echo waiting; sleep 60 & wait\n",
+		"custom/onlyinpath":   "#!/bin/sh\necho from-the-path\n",
+		"path/bootstrap.sh":   "onlyinpath\n",
+		"daemon/bootstrap.sh": "sleep 300 &\n",
+		"deaf/bootstrap.sh":   "trap '' TERM\necho deaf\nsleep 300\n",
 	})
-	name := startKernel(t, dir,
-		"-e", "BACKENDAI_USER_ENVIRON_NAMES=",
+	name := startKernel(t, dir, "image",
+		"-e", "BACKENDAI_USER_ENVIRON_NAMES=MINE", "-e", "MINE=user",
 		"-e", "BACKENDAI_UID=1234", "-e", "BACKENDAI_GID=2345",
 		"-e", "BACKENDAI_DATA_GID=3456", "-e", "BACKENDAI_ADDITIONAL_GIDS=4567")
 	log := waitLog(t, name, "waiting")
-	if !strings.Contains(log, "env=1234:3456 umask=0002") {
+	if !strings.Contains(log, "env=1234:3456 mine=user umask=0002") {
 		t.Errorf("log = %s", log)
 	}
 	status := docker(t, "exec", name, "cat", "/proc/1/status")
@@ -111,8 +126,35 @@ func TestKernelEntrypointInContainer(t *testing.T) {
 		t.Errorf("exit code = %s", code)
 	}
 
+	// A command only the PATH of the image has, and the ids without variables.
+	plain := startKernel(t, dir, "image", "-e", "BACKENDAI_USER_ENVIRON_NAMES=",
+		"-v", dir+"/custom:/custom:ro", "-v", dir+"/path:/etc/custom:ro",
+		"-e", "PATH=/custom:/usr/bin:/bin", "-e", "BACKENDAI_BOOTSTRAP_DIR=/etc/custom")
+	waitLog(t, plain, "the kernel is ready")
+	if log := docker(t, "logs", plain); !strings.Contains(log, "from-the-path") {
+		t.Errorf("the command of PATH did not run: %s", log)
+	}
+	ids := docker(t, "exec", plain, "cat", "/proc/1/status")
+	for _, want := range []string{"Uid:\t1000\t1000\t1000\t1000", "Gid:\t1000\t1000\t1000\t1000"} {
+		if !strings.Contains(ids, want) {
+			t.Errorf("no %q in %s", want, ids)
+		}
+	}
+
+	// A daemon of the script of the image is one of root: the user cannot signal it.
+	daemon := startKernel(t, dir, "daemon", "-e", "BACKENDAI_USER_ENVIRON_NAMES=",
+		"-e", "BACKENDAI_BOOTSTRAP_DIR=/none")
+	waitLog(t, daemon, "the kernel is ready")
+	stopped(t, daemon)
+
+	// A script of the image that ignores the signal.
+	deaf := startKernel(t, dir, "deaf", "-e", "BACKENDAI_USER_ENVIRON_NAMES=",
+		"-e", "BACKENDAI_STOP_TIMEOUT=1")
+	waitLog(t, deaf, "deaf")
+	stopped(t, deaf)
+
 	// Without the right to set the uid it ends rather than going on as root.
-	stuck := startKernel(t, dir, "-e", "BACKENDAI_USER_ENVIRON_NAMES=", "--cap-drop", "SETUID")
+	stuck := startKernel(t, dir, "image", "-e", "BACKENDAI_USER_ENVIRON_NAMES=", "--cap-drop", "SETUID")
 	if code := strings.TrimSpace(docker(t, "wait", stuck)); code != "1" {
 		t.Errorf("exit code without SETUID = %s", code)
 	}

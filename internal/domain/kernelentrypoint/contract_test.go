@@ -3,6 +3,7 @@ package kernelentrypoint_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 )
@@ -32,7 +33,7 @@ func TestParseIDs(t *testing.T) {
 			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_ADDITIONAL_GIDS": "4567",
 		}, 1234, 2345, []uint32{4567}},
 		"data gid": {map[string]string{
-			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_DATA_GID": "3456", "BACKENDAI_ADDITIONAL_GIDS": "3456,4567",
+			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_DATA_GID": "3456", "BACKENDAI_ADDITIONAL_GIDS": "3456,4567,4567,2345",
 		}, 1234, 3456, []uint32{4567, 2345}},
 	} {
 		c, err := kernelentrypoint.Parse(lookup(with(tc.env)))
@@ -47,7 +48,7 @@ func TestParseIDs(t *testing.T) {
 
 func TestParseValues(t *testing.T) {
 	c, err := kernelentrypoint.Parse(lookup(with(map[string]string{})))
-	if err != nil || c.ReadinessPort != 2000 || c.BootstrapDir != "/etc/backend.ai/bootstrap" || c.UseSudo {
+	if err != nil || c.ReadinessPort != 2000 || c.BootstrapDir != "/etc/backend.ai/bootstrap" || c.UseSudo || c.StopTimeout != 10*time.Second {
 		t.Fatalf("defaults: %+v, %v", c, err)
 	}
 	c, err = kernelentrypoint.Parse(lookup(map[string]string{
@@ -67,6 +68,7 @@ func TestParseRefuses(t *testing.T) {
 		"a contract name":       {"BACKENDAI_USER_ENVIRON_NAMES": "A,BACKENDAI_UID"},
 		"a bad uid":             with(map[string]string{"BACKENDAI_UID": "-1"}),
 		"a bad port":            with(map[string]string{"BACKENDAI_READINESS_PORT": "0"}),
+		"a zero stop timeout":   with(map[string]string{"BACKENDAI_STOP_TIMEOUT": "0"}),
 		"bad apps":              with(map[string]string{"BACKENDAI_APPS": "x"}),
 	} {
 		if _, err := kernelentrypoint.Parse(lookup(env)); err == nil {

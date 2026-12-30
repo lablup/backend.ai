@@ -65,18 +65,26 @@ func TestPrepareAccountSudoers(t *testing.T) {
 }
 
 func TestPrepareAccountRefusesLinks(t *testing.T) {
-	for _, name := range []string{"etc/passwd", "etc/group", "home/work"} {
+	for _, name := range []string{"etc/passwd", "etc/group", "home/work", "etc", "home", "etc/sudoers.d"} {
 		root := imageRoot(t)
 		target := filepath.Join(t.TempDir(), "target")
 		if err := os.WriteFile(target, []byte("secret\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		link := filepath.Join(root, name)
-		if name == "home/work" {
-			target = t.TempDir()
-			if err := os.Remove(link); err != nil {
+		if name != "etc/passwd" && name != "etc/group" {
+			// A link that stays inside the image, to a directory.
+			if err := os.RemoveAll(link); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.MkdirAll(filepath.Join(root, "moved/work"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			up, err := filepath.Rel(filepath.Dir(link), filepath.Join(root, "moved"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			target = up
 		}
 		if err := os.Symlink(target, link); err != nil {
 			t.Fatal(err)
@@ -87,5 +95,14 @@ func TestPrepareAccountRefusesLinks(t *testing.T) {
 		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 			t.Errorf("%s was replaced: %v", name, err)
 		}
+	}
+}
+
+func TestGroupLinesKeepsASupplementaryGroupNamedWork(t *testing.T) {
+	cfg := kernelentrypoint.Config{UID: 1234, MainGID: 3456, SupplementaryGID: []uint32{50, 60, 60}}
+	got := groupLines([]string{"users:x:3456:", "work:x:50:alice"}, cfg)
+	want := []string{"users:x:3456:", "group50:x:50:alice,work", "group60:x:60:work"}
+	if !slices.Equal(got, want) {
+		t.Errorf("group = %q", got)
 	}
 }

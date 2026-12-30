@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -63,6 +67,8 @@ func TestImageBootstrap(t *testing.T) {
 	writeFile(t, script, "export ADDED=\"$IMAGE_ENV/$BASH_ENV/$LOCAL_USER_ID/$LOCAL_GROUP_ID\"\nexport PATH=/x\nexit 3\n", 0o755)
 	cfg := kernelentrypoint.Config{UID: 1234, MainGID: 3456, UserEnvironNames: []string{"BASH_ENV"}}
 	env := rootEnviron([]string{"IMAGE_ENV=yes", "BASH_ENV=/user"}, cfg)
+	// The entrypoint reads no directory the user names.
+	t.Setenv("TMPDIR", "/nonexistent")
 	b := imageBootstrap{self: self, script: script, sup: running(t)}
 	added, err := b.run(t.Context(), env)
 	if err == nil {
@@ -129,16 +135,15 @@ func TestReadinessPortOpensAfterTheScript(t *testing.T) {
 	dir, release, addr := t.TempDir(), fifo(t), freeAddr(t)
 	writeFile(t, filepath.Join(dir, "bootstrap.sh"), "read line < "+release+"\nexit 3\n", 0o644)
 	ready := make(chan net.Addr, 1)
-	supervisors := make(chan *supervisor, 1)
+	sup, release2 := newSupervisor()
+	defer release2()
 	code := make(chan int, 1)
 	go func() {
-		code <- supervise(context.Background(), func(ctx context.Context, g *routine.Group, sup *supervisor) int {
-			supervisors <- sup
+		code <- supervise(context.Background(), sup, func(ctx context.Context, g *routine.Group) int {
 			r := resident{cfg: kernelentrypoint.Config{BootstrapDir: dir}, sup: sup, home: dir, addr: addr, ready: ready}
 			return r.run(ctx, g)
 		})
 	}()
-	sup := <-supervisors
 	// Opening the pipe returns once the script reads it.
 	w, err := os.OpenFile(release, os.O_WRONLY, 0)
 	if err != nil {
@@ -171,7 +176,137 @@ func TestPrivilegesThatCannotDrop(t *testing.T) {
 	if err := dropPrivileges(cfg); err == nil {
 		t.Error("no error without the right to change the ids")
 	}
-	if code := setup(t.Context(), cfg, nil, nil); code != kernelentrypoint.ExitFailure {
-		t.Errorf("setup of a non-root process = %d", code)
+	if code := (rootStage{cfg: cfg}).run(t.Context(), nil); code != kernelentrypoint.ExitFailure {
+		t.Errorf("the root stage of a non-root process = %d", code)
+	}
+}
+
+// bootstrapOf runs a script of an image with the environment.
+func bootstrapOf(t *testing.T, sup *supervisor, script string, env []string) ([]string, error) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "bootstrap.sh")
+	writeFile(t, path, script, 0o755)
+	return imageBootstrap{self: self, script: path, sup: sup}.run(t.Context(), env)
+}
+
+func TestImageBootstrapEnvironment(t *testing.T) {
+	// Linux takes 128 KiB for one variable, a pipe holds 64 KiB.
+	big := strings.Repeat("x", 60<<10)
+	// One supervisor: two would reap the children of each other.
+	sup := running(t)
+	for name, tc := range map[string]struct {
+		script string
+		want   []string
+	}{
+		"its own exit trap":      {"trap 'true' EXIT\nexport ADDED=1\n", []string{"ADDED=1"}},
+		"a process left behind":  {"export ADDED=2\nsleep 5 >/dev/null 2>&1 &\n", []string{"ADDED=2"}},
+		"more than a pipe holds": {"export A=$BIG B=$BIG\ntrap 'true' EXIT\n", []string{"A=" + big, "B=" + big}},
+	} {
+		added, err := bootstrapOf(t, sup, tc.script, []string{"BIG=" + big})
+		slices.Sort(added)
+		if err != nil || !slices.Equal(added, tc.want) {
+			t.Errorf("%s: %d entries, %v", name, len(added), err)
+		}
+	}
+}
+
+func TestEnvironmentsOfTheStages(t *testing.T) {
+	cfg := kernelentrypoint.Config{UID: 1234, MainGID: 3456, UserEnvironNames: []string{"MINE", "HOME"}}
+	root := rootEnviron([]string{"HOME=/user", "MINE=user", "IMAGE=1"}, cfg)
+	if !slices.Contains(root, "HOME=/home/work") || slices.Contains(root, "MINE=user") {
+		t.Errorf("root = %q", root)
+	}
+	got := residentEnviron([]string{"MINE=user", "IMAGE=1"}, []string{"MINE=image", "IMAGE=2"}, cfg)
+	if !slices.Contains(got, "MINE=user") || !slices.Contains(got, "IMAGE=2") {
+		t.Errorf("resident = %q", got)
+	}
+}
+
+func TestRunGivesUpOnAChildThatIgnoresTheSignal(t *testing.T) {
+	sup, release := newSupervisor()
+	defer release()
+	sup.timeout = 100 * time.Millisecond
+	g, _ := routine.NewGroup(context.Background())
+	g.Go(sup)
+	started := fifo(t)
+	// The child ends by itself once nothing holds the test binary.
+	script := `trap '' TERM; : > "$0"; i=0; while [ $i -lt 2000000 ]; do i=$((i+1)); done`
+	ran := make(chan error, 1)
+	go func() {
+		_, err := sup.run(t.Context(), command{argv: []string{"/bin/sh", "-c", script, started}})
+		ran <- err
+	}()
+	if _, err := os.ReadFile(started); err != nil {
+		t.Fatal(err)
+	}
+	sup.stop(syscall.SIGTERM)
+	if err := <-ran; err == nil {
+		t.Error("run waited for the child")
+	}
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		t.Error(err)
+	}
+	// The child is left in its group.
+	sup.stop(syscall.SIGKILL)
+}
+
+func TestHandoverTakesASignalNobodyRead(t *testing.T) {
+	sup, release := newSupervisor()
+	defer release()
+	seen := make(chan os.Signal, 1)
+	signal.Notify(seen, syscall.SIGHUP)
+	defer signal.Stop(seen)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	<-seen
+	if got := sup.handover(); got != syscall.SIGHUP {
+		t.Errorf("handover = %v", got)
+	}
+}
+
+// flakyListener fails its first Accept.
+type flakyListener struct {
+	*net.TCPListener
+	failed chan struct{}
+}
+
+func (f flakyListener) Accept() (net.Conn, error) {
+	select {
+	case f.failed <- struct{}{}:
+		return nil, syscall.EMFILE
+	default:
+		return f.TCPListener.Accept()
+	}
+}
+
+func TestReadinessGoesOnAfterAFailedAccept(t *testing.T) {
+	ln, err := listenTCP("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := make(chan struct{}, 1)
+	g, ctx := routine.NewGroup(t.Context())
+	g.Go(readiness{ln: flakyListener{TCPListener: ln, failed: failed}})
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	// The end of the connection shows that it was accepted after the failure.
+	if _, err := conn.Read(make([]byte, 1)); err != io.EOF {
+		t.Errorf("read = %v", err)
+	}
+	if ctx.Err() != nil {
+		t.Error("the failure ended the group")
+	}
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		t.Error(err)
 	}
 }
