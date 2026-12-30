@@ -85,12 +85,12 @@ class VFSDirectoryDownloadServerStreamReader(StreamReader):
         with tempfile.NamedTemporaryFile(delete=False, suffix=".tar") as temp_file:
             self._temp_file = Path(temp_file.name)
 
+        try:
             # Create tar archive in executor to avoid blocking
             await loop.run_in_executor(
                 None, self._create_tar_archive, str(self._directory_path), str(self._temp_file)
             )
 
-        try:
             # Stream the tar file
             async with aiofiles.open(self._temp_file, "rb") as f:
                 bytes_streamed = 0
