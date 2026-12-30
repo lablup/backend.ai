@@ -439,6 +439,17 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 	require.Equal(t, []string{expired, sooner, later, forever}, ascending)
 	require.Equal(t, []string{expired, later, sooner, forever}, both(nil, []any{map[string]any{"createdAt": "ASC"}}))
 
+	require.Empty(t, both(map[string]any{"createdAt": map[string]any{"before": "2000-01-01T00:00:00Z"}}, nil))
+
+	// The second of the four tokens: the limit and the offset are both applied.
+	page := f.rest("reader", http.MethodPost, "ingress-frontends/"+f.deployment+"/access-tokens/search", `{"limit":1,"offset":1}`)
+	require.Equal(t, []string{sooner}, ids(t, page))
+	require.EqualValues(t, 4, page.data["total_count"])
+	page = f.gql("reader", `query($id: UUID!) { ingressFrontend(id: $id) { accessTokens(limit: 1, offset: 1) { totalCount items { fieldId } } } }`, map[string]any{"id": f.deployment})
+	page.data, _ = page.data["accessTokens"].(map[string]any)
+	require.Equal(t, []string{sooner}, ids(t, page))
+	require.EqualValues(t, 4, page.data["totalCount"])
+
 	for name, orderBy := range map[string]any{
 		"empty":    []any{},
 		"two keys": []any{map[string]any{"createdAt": "ASC", "expiresAt": "ASC"}},
