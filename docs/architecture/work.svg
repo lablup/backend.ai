@@ -32,7 +32,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="scaling_rule"><rect class="box exists" x="34" y="582" width="915" height="50" rx="0"/><text class="t" x="44" y="603">Auto scaling rule</text><text class="s" x="44" y="620">By a metric</text></g>
 <g id="access_token"><rect class="box exists" x="34" y="648" width="915" height="33" rx="0"/><text class="t" x="44" y="669">Access token</text></g>
 <g id="designated_agent"><rect class="box exists" x="34" y="697" width="915" height="50" rx="0"/><rect class="ln" x="37" y="700" width="909" height="44"/><text class="t" x="44" y="718">Designated agent</text><text class="s" x="44" y="735">A relation</text></g>
-<g id="app_ingress"><rect class="box planned" x="16" y="763" width="933" height="50" rx="7"/><text class="t" x="26" y="784">Ingress (planned)</text><text class="s" x="26" y="801">Opens one app of a session or a deployment</text></g>
+<g id="app_ingress"><rect class="box planned" x="16" y="763" width="933" height="50" rx="7"/><text class="t" x="26" y="784">Ingress (planned)</text><text class="s" x="26" y="801">Opens one app of a session or a deployment. No API reads it yet</text></g>
 <g id="ingress_frontend"><rect class="box partial" x="34" y="829" width="915" height="50" rx="0"/><text class="t" x="44" y="850">Backend, frontend (partial)</text><text class="s" x="44" y="867">The app or port that takes the requests, and its addresses. No API makes one of a session app yet</text></g>
 <g id="ingress_access_token"><rect class="box exists" x="34" y="895" width="915" height="50" rx="0"/><text class="t" x="44" y="916">Ingress access token</text><text class="s" x="44" y="933">A program sends it to reach the app</text></g>
 <path class="ln" d="M25 351V392H34"/>

@@ -54,7 +54,8 @@ func sessionNode(t *testing.T, pool *pgxpool.Pool) entity.RuntimeID {
 
 func insertBackend(t *testing.T, pool *pgxpool.Pool, target entity.RuntimeID) uuid.UUID {
 	t.Helper()
-	return insertID(t, pool, `INSERT INTO public.ingress_backends (entity_type, entity_id, app_name) VALUES ('session', $1, 'jupyter') RETURNING id`, target.UUID)
+	return insertID(t, pool, `WITH i AS (INSERT INTO public.ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id, entity_type, entity_id)
+		INSERT INTO public.ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'jupyter', id FROM i RETURNING id`, target.UUID)
 }
 
 // frontendRow is a frontend to insert with the claims of its name and port.
@@ -284,6 +285,10 @@ func TestIngressFrontendDeletes(t *testing.T) {
 	wantViolation(t, err, "fk_ingress_frontends_ingress_backend_id_ingress_backends")
 	teardown := func() error {
 		return dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+			// The ingresses of the target go before its node.
+			if _, err := tx.Exec(t.Context(), `DELETE FROM public.ingresses WHERE entity_id = $1`, target); err != nil {
+				return err
+			}
 			return graph.New().TeardownAll(t.Context(), tx, []entity.RuntimeID{{Type: "session", UUID: target}})
 		})
 	}
@@ -316,7 +321,8 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 		wantViolation(t, err, constraint)
 	}
 
-	const backend = `INSERT INTO public.ingress_backends (entity_type, entity_id, app_name, port) VALUES ('session', $1, $2, $3)`
+	const backend = `WITH i AS (INSERT INTO public.ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id, entity_type, entity_id)
+		INSERT INTO public.ingress_backends (entity_type, entity_id, app_name, port, ingress_id) SELECT entity_type, entity_id, $2::text, $3::integer, id FROM i`
 	refused("uq_ingress_backends_entity_app_port", backend, session.UUID, "jupyter", nil)
 	refused("ck_ingress_backends_app_name", backend, session.UUID, nil, nil)
 	refused("ck_ingress_backends_port", backend, session.UUID, "vscode", 80)

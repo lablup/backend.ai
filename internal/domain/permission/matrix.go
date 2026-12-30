@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/recipe"
@@ -30,7 +31,7 @@ func entityKinds() []entity.Kind {
 		entity.ContainerRegistryNamespaceKind{}, entity.CredentialKind{}, entity.DeploymentKind{},
 		deploymentgroup.Kind{},
 		entity.DeploymentPresetKind{}, devicemodel.Kind{}, entity.DomainKind{}, entity.EntityShareKind{},
-		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{},
+		entity.ExecutionEnvironmentKind{}, entity.IdleCheckerKind{}, entity.ImageKind{}, ingress.Kind{},
 		ingressgateway.Kind{}, ingressgatewaygroup.Kind{}, entity.LoginClientTypeKind{},
 		entity.ModelCardKind{}, entity.NetworkKind{}, entity.NotificationChannelKind{},
 		entity.NotificationRuleKind{}, entity.ProjectKind{}, recipe.Kind{}, entity.ResourceGroupKind{},

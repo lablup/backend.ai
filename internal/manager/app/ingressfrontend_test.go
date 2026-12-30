@@ -62,7 +62,8 @@ type ingressFrontendRow struct {
 
 func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 	w.t.Helper()
-	backend := w.scan(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, port) VALUES ($1, $2, $3, $4) RETURNING id`,
+	backend := w.scan(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ($1, $2) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (entity_type, entity_id, app_name, port, ingress_id) SELECT entity_type, entity_id, $3::text, $4::integer, id FROM i RETURNING id`,
 		string(r.target.Type), r.target.UUID, r.app, r.port)
 	return w.scan(`WITH f AS (
 			INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)

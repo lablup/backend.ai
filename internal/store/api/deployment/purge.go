@@ -65,8 +65,11 @@ func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.Deplo
 	if err != nil {
 		return false, db.TranslateError(err, typ, op)
 	}
-	// A backend goes with the node of the deployment, which a frontend of it would hold back.
+	// An ingress holds back the node of the deployment, and a frontend holds back its ingress.
 	if err := s.claim.DeleteFrontends(ctx, tx, id.Runtime()); err != nil {
+		return false, err
+	}
+	if err := s.claim.DeleteIngresses(ctx, tx, id.Runtime().Type, []uuid.UUID{id.UUID()}); err != nil {
 		return false, err
 	}
 	n, err := s.q.DeleteDeployment(ctx, tx, id)

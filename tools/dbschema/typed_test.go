@@ -43,6 +43,7 @@ func typedRoots() typedColumns {
 		"images.id":                        {Import: entityImport, Type: "ImageID"},
 		"ingress_access_logins.id":         {Import: entityImport + "/ingressfrontend", Type: "AccessLoginID"},
 		"ingress_access_tokens.id":         {Import: entityImport + "/ingressfrontend", Type: "AccessTokenID"},
+		"ingresses.id":                     {Import: entityImport + "/ingress", Type: "IngressID"},
 		"ingress_backends.id":              {Import: entityImport + "/ingressfrontend", Type: "BackendID"},
 		"ingress_frontends.id":             {Import: entityImport + "/ingressfrontend", Type: "FrontendID"},
 		"ingress_gateway_groups.id":        {Import: entityImport + "/ingressgatewaygroup", Type: "IngressGatewayGroupID"},

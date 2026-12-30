@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
 const (
@@ -62,11 +63,12 @@ type Options struct {
 	NameAttempts int
 }
 
-// Writer creates ingress frontends. Build it once with New and share it.
+// Writer creates ingress frontends and writes their ingresses. Build it once with New and share it.
 type Writer struct {
 	rules        Rules
 	nameAttempts int
 	q            *sqlgen.Queries
+	graph        row.Graph
 }
 
 // New returns a Writer.
@@ -80,7 +82,7 @@ func New(rules Rules, o Options) (*Writer, error) {
 	if o.NameAttempts == 0 {
 		o.NameAttempts = defaultNameAttempts
 	}
-	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New()}, nil
+	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph()}, nil
 }
 
 // Input is the address to create.
@@ -115,7 +117,8 @@ func (in Input) operation() errcode.Operation {
 }
 
 // Create holds the name and port of the address and writes its frontend, pending and with no URL,
-// and the backend unless it is there. It returns the id of the frontend.
+// and the backend with its ingress unless it is there. The ingress is created in the project and
+// the user of the target. It returns the id of the frontend.
 //
 // A group the domain and the project of the target do not both allow, a value that breaks
 // Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
@@ -279,6 +282,8 @@ func (w *Writer) wantedPort(in Input, pool []int32) (int32, error) {
 	return int32(port), nil
 }
 
+// backend returns the backend of the target, app and target port, locked. One that is not there
+// is made with its ingress.
 func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
 	p := sqlgen.UpsertClaimBackendParams{EntityType: string(in.Target.Type), EntityID: in.Target.UUID}
 	if in.AppName != nil {
@@ -287,11 +292,31 @@ func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, e
 	if in.TargetPort != nil {
 		p.Port = pgtype.Int4{Int32: int32(*in.TargetPort), Valid: true}
 	}
-	id, err := w.q.UpsertClaimBackend(ctx, tx, p)
+	there, found, err := db.Optional(w.q.LockClaimTargetBackend(ctx, tx, sqlgen.LockClaimTargetBackendParams{
+		EntityType: p.EntityType, EntityID: p.EntityID, AppName: p.AppName, Port: p.Port,
+	}))
 	if err != nil {
 		return uuid.Nil, translate(err, in)
 	}
-	return id, nil
+	if found {
+		return there, nil
+	}
+	ingress, err := w.createIngress(ctx, tx, in)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	p.IngressID = ingress
+	got, err := w.q.UpsertClaimBackend(ctx, tx, p)
+	if err != nil {
+		return uuid.Nil, translate(err, in)
+	}
+	// Another create made the backend first: it has an ingress of its own.
+	if got.IngressID != ingress {
+		if err := w.purgeIngresses(ctx, tx, []uuid.UUID{ingress}); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return got.ID, nil
 }
 
 // newFrontend is the frontend to insert. port is 0 until a free one is picked.

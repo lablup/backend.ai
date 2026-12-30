@@ -89,6 +89,10 @@ func TestReleaseSessionFrontends(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM ingress_backends WHERE entity_id = $1 AND app_name = 'jupyter'`, unwritten.Target.UUID); n != 0 {
 		t.Fatalf("backend of the deleted frontend = %d, want none", n)
 	}
+	// The ingress of the deleted backend went with its node, and the other three stay.
+	if ingresses, nodes := e.ingresses(); ingresses != 3 || nodes != 3 {
+		t.Fatalf("ingresses = %d and nodes %d, want 3 of each", ingresses, nodes)
+	}
 	if got := e.address(writtenID).state; got != "releasing" || len(e.held(writtenID)) != 2 {
 		t.Fatalf("written frontend = %s holding %v, want releasing with its address", got, e.held(writtenID))
 	}

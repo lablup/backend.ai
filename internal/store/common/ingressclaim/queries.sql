@@ -1,11 +1,13 @@
 -- name: GetSessionTargetScopes :one
-SELECT p.domain_id::uuid AS domain_id, p.id::uuid AS project_id
+-- The user of a session whose user is purged is the nil id.
+SELECT p.domain_id::uuid AS domain_id, p.id::uuid AS project_id,
+       COALESCE(s.user_id, '00000000-0000-0000-0000-000000000000')::uuid AS user_id
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 WHERE s.id = @id::uuid;
 
 -- name: GetDeploymentTargetScopes :one
-SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id
+SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id, owner_id::uuid AS user_id
 FROM deployments
 WHERE id = @id::uuid;
 
@@ -24,12 +26,37 @@ WHERE ingress_gateway_group_id = @ingress_gateway_group_id::uuid
   AND ((entity_type = 'domain' AND entity_id = @domain_id::uuid)
     OR (entity_type = 'project' AND entity_id = @project_id::uuid));
 
--- name: UpsertClaimBackend :one
--- The update of nothing returns the backend that is there and locks it.
-INSERT INTO ingress_backends (entity_type, entity_id, app_name, port)
-VALUES (@entity_type, @entity_id::uuid, sqlc.narg(app_name), sqlc.narg(port))
-ON CONFLICT (entity_type, entity_id, app_name, port) DO UPDATE SET entity_type = excluded.entity_type
+-- name: LockClaimTargetBackend :one
+SELECT id::uuid AS id
+FROM ingress_backends
+WHERE entity_type = @entity_type AND entity_id = @entity_id::uuid
+  AND app_name IS NOT DISTINCT FROM sqlc.narg(app_name)::text
+  AND port IS NOT DISTINCT FROM sqlc.narg(port)::integer
+FOR NO KEY UPDATE;
+
+-- name: InsertClaimIngress :one
+INSERT INTO ingresses (entity_type, entity_id)
+VALUES (@entity_type, @entity_id::uuid)
 RETURNING id::uuid AS id;
+
+-- name: UpsertClaimBackend :one
+-- The update of nothing returns the backend that is there, with its ingress, and locks it.
+INSERT INTO ingress_backends (entity_type, entity_id, app_name, port, ingress_id)
+VALUES (@entity_type, @entity_id::uuid, sqlc.narg(app_name), sqlc.narg(port), @ingress_id::uuid)
+ON CONFLICT (entity_type, entity_id, app_name, port) DO UPDATE SET entity_type = excluded.entity_type
+RETURNING id::uuid AS id, ingress_id::uuid AS ingress_id;
+
+-- name: ListClaimTargetIngresses :many
+-- The ingresses of the targets, locked in the order of their ids.
+SELECT id::uuid AS id
+FROM ingresses
+WHERE entity_type = @entity_type AND entity_id = ANY(@entity_ids::uuid[])
+ORDER BY id
+FOR UPDATE;
+
+-- name: DeleteClaimIngress :execrows
+DELETE FROM ingresses
+WHERE id = @id::uuid;
 
 -- name: InsertClaimFrontend :one
 -- A frontend with no name takes its id without `-`.
@@ -265,7 +292,10 @@ SET state = 'releasing',
     updated_at = now()
 WHERE id = ANY(@ids::uuid[]);
 
--- name: DeleteEmptyClaimSessionBackends :exec
-DELETE FROM ingress_backends b
+-- name: ListEmptyClaimSessionIngresses :many
+-- The ingresses of the sessions whose backend has no frontend.
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id);
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+ORDER BY b.ingress_id;

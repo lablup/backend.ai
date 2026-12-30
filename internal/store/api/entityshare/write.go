@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
@@ -31,14 +32,24 @@ func (s *Store) notFound(op errcode.Operation) error {
 	return errcode.NewEntity(entityshare.Type(), op, errcode.NotFound)
 }
 
-// lockDeployment keeps a purge of a deployment target from running while an offer of it is
-// written, so the purge sees the share and removes it with its node. Other targets take no lock.
-func (s *Store) lockDeployment(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
-	if target.Type != (entity.DeploymentKind{}).Type() {
-		return nil
+// lockTarget keeps a purge of a deployment or ingress target from running while an offer of it
+// is written, so the purge sees the share and removes it with its node. An ingress that is gone
+// is not found. Other targets take no lock.
+func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
+	switch target.Type {
+	case (entity.DeploymentKind{}).Type():
+		_, err := s.q.LockSharedDeployment(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
+		return db.TranslateError(err, entityshare.Type(), errcode.Create)
+	case (ingress.Kind{}).Type():
+		rows, err := s.q.LockSharedIngress(ctx, tx, entity.NewID[ingress.Kind](target.UUID))
+		if err != nil {
+			return db.TranslateError(err, entityshare.Type(), errcode.Create)
+		}
+		if len(rows) == 0 {
+			return s.notFound(errcode.Create)
+		}
 	}
-	_, err := s.q.LockSharedDeployment(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
-	return db.TranslateError(err, entityshare.Type(), errcode.Create)
+	return nil
 }
 
 // capOrFull is the mask the graph edge of a share takes: every operation of the target type when
@@ -112,7 +123,7 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	if err := s.lockDeployment(ctx, tx, in.Target); err != nil {
+	if err := s.lockTarget(ctx, tx, in.Target); err != nil {
 		return entityshare.EntityShare{}, err
 	}
 	p, err := s.recipientOf(ctx, tx, in.Recipient)

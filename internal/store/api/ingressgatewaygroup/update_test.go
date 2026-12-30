@@ -54,7 +54,8 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, f frontend) (uuid.UUID, erro
 	if _, err := tx.Exec(ctx, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1)`, deployment); err != nil {
 		return id, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ingress_backends (id, entity_type, entity_id) VALUES ($1, 'deployment', $2)`, backend, deployment); err != nil {
+	if _, err := tx.Exec(ctx, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $2) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (id, entity_type, entity_id, ingress_id) SELECT $1::uuid, entity_type, entity_id, id FROM i`, backend, deployment); err != nil {
 		return id, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)

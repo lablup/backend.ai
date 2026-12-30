@@ -62,6 +62,10 @@ SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 -- A purge of the deployment deletes this row, so it waits for the offer and sees its share.
 SELECT id FROM deployments WHERE id = @id FOR SHARE;
 
+-- name: LockSharedIngress :many
+-- A purge of the ingress locks this row, so it waits for the offer and sees its share.
+SELECT id FROM ingresses WHERE id = @id FOR SHARE;
+
 -- name: SelectEntityNode :one
 SELECT id FROM virtual_entities WHERE entity_type = @entity_type AND entity_id = @entity_id;
 

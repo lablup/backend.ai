@@ -188,6 +188,20 @@ WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' OR (d.target_revision_id IS NULL AND NOT EXISTS (
 			SELECT FROM public.replica_groups r WHERE r.id = d.primary_replica_group_id AND r.current_revision_id IS NOT NULL)) THEN ''
 		WHEN d.open_to_public THEN 'public:pending' ELSE 'authenticated:pending' END`)
+	// Each ingress backend has its own ingress of the same target, with a node.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_backends b
+FULL JOIN public.ingresses i ON i.id = b.ingress_id AND i.entity_type = b.entity_type AND i.entity_id = b.entity_id
+LEFT JOIN public.virtual_entities v ON v.entity_type = 'ingress' AND v.entity_id = i.id
+WHERE b.id IS NULL OR i.id IS NULL OR v.id IS NULL`)
+	// The project and the user of the deployment own and govern its ingress.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingresses i
+JOIN public.deployments d ON d.id = i.entity_id
+JOIN public.virtual_entities n ON n.entity_type = 'ingress' AND n.entity_id = i.id
+CROSS JOIN LATERAL (VALUES ('project', d.project_id), ('user', d.owner_id)) AS h (entity_type, entity_id)
+WHERE NOT EXISTS (SELECT FROM public.entity_memberships m JOIN public.virtual_entities v ON v.id = m.virtual_entity_id
+		WHERE m.member_entity_id = n.id AND v.entity_type = h.entity_type AND v.entity_id = h.entity_id)
+	OR NOT EXISTS (SELECT FROM public.scope_bindings s JOIN public.virtual_entities v ON v.id = s.scope_entity_id
+		WHERE s.virtual_entity_id = n.id AND v.entity_type = h.entity_type AND v.entity_id = h.entity_id)`)
 	checkLines(t, describe(t, pool), empty)
 }
 
