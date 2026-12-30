@@ -326,42 +326,6 @@ func (r *mutationResolver) PartialBulkUnlinkDeploymentAgent(ctx context.Context,
 	return out, nil
 }
 
-// CreateDeploymentAccessToken is the resolver for the createDeploymentAccessToken field.
-func (r *mutationResolver) CreateDeploymentAccessToken(ctx context.Context, deploymentID uuid.UUID, input gen.CreateDeploymentAccessTokenInput) (*gen.CreateDeploymentAccessTokenPayload, error) {
-	var in deployment.AccessTokenInput
-	in.ExpiresAt = input.ExpiresAt
-	res, err := r.Deployments.CreateToken(ctx, entity.NewID[entity.DeploymentKind](deploymentID), in)
-	if err != nil {
-		return nil, err
-	}
-	return &gen.CreateDeploymentAccessTokenPayload{AccessToken: accessTokenNode(res.AccessToken), Token: res.Token}, nil
-}
-
-// PurgeDeploymentAccessToken is the resolver for the purgeDeploymentAccessToken field.
-func (r *mutationResolver) PurgeDeploymentAccessToken(ctx context.Context, id uuid.UUID) (*gen.DeploymentAccessToken, error) {
-	t, err := r.Deployments.PurgeToken(ctx, tokenID(id))
-	if err != nil {
-		return nil, err
-	}
-	return accessTokenNode(t), nil
-}
-
-// PartialBulkPurgeDeploymentAccessToken is the resolver for the partialBulkPurgeDeploymentAccessToken field.
-func (r *mutationResolver) PartialBulkPurgeDeploymentAccessToken(ctx context.Context, input gen.PartialBulkPurgeDeploymentAccessTokenInput) (*gen.PartialBulkDeploymentAccessTokenPayload, error) {
-	res, err := r.Deployments.PartialBulkPurgeToken(ctx, tokenIDs(input.Ids))
-	if err != nil {
-		return nil, err
-	}
-	out := &gen.PartialBulkDeploymentAccessTokenPayload{Successes: make([]*gen.DeploymentAccessToken, 0, len(res.Successes)), Failed: make([]*gen.PartialBulkFailure, 0, len(res.Failed))}
-	for _, t := range res.Successes {
-		out.Successes = append(out.Successes, accessTokenNode(t))
-	}
-	for _, f := range res.Failed {
-		out.Failed = append(out.Failed, &gen.PartialBulkFailure{ID: f.ID.UUID(), Message: deploymentapi.FailureMessage(f.Err)})
-	}
-	return out, nil
-}
-
 // CreateDeploymentAutoScalingRule is the resolver for the createDeploymentAutoScalingRule field.
 func (r *mutationResolver) CreateDeploymentAutoScalingRule(ctx context.Context, deploymentID uuid.UUID, input gen.CreateDeploymentAutoScalingRuleInput) (*gen.DeploymentAutoScalingRule, error) {
 	in, err := ruleCreateInput(input)

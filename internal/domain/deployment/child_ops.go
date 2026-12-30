@@ -8,9 +8,9 @@ import (
 )
 
 // The operations of the rows of a deployment the gate decides and the audit record names. A
-// revision, an access token, an auto scaling rule, a replica group and a replica are fields of
-// their deployment: a read of them is a READ of the deployment, a write an UPDATE of it, and
-// the purge of a token or a rule a HARD_DELETE of it.
+// revision, an old access token, an auto scaling rule, a replica group and a replica are fields
+// of their deployment: a read of them is a READ of the deployment, a write an UPDATE of it, and
+// the purge of a rule a HARD_DELETE of it. An old access token is read only.
 
 // CreateOperation is the create of a deployment in a project.
 func CreateOperation() rbac.ScopeOp {
@@ -87,24 +87,9 @@ func AdminSearchReplicasOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_replicas", errcode.Search)}
 }
 
-// CreateTokenOperation is the create of an access token.
-func CreateTokenOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "create_deployment_access_token", errcode.Create)}
-}
-
 // SearchTokensOperation is the search of the access tokens of one deployment.
 func SearchTokensOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_deployment_access_tokens", errcode.Search)}
-}
-
-// PurgeTokenOperation is the purge of access tokens.
-func PurgeTokenOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_deployment_access_token", errcode.Purge)}
-}
-
-// PartialBulkPurgeTokenOperation is the partial bulk purge of access tokens.
-func PartialBulkPurgeTokenOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_deployment_access_tokens", errcode.Purge)}
 }
 
 // CreateRuleOperation is the create of an auto scaling rule.

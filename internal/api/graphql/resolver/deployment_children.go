@@ -460,14 +460,6 @@ func rulePayload(res query.Partial[deployment.AutoScalingRuleID, deployment.Auto
 	return out
 }
 
-func tokenIDs(ids []uuid.UUID) []deployment.AccessTokenID {
-	out := make([]deployment.AccessTokenID, len(ids))
-	for i, id := range ids {
-		out[i] = tokenID(id)
-	}
-	return out
-}
-
 func ruleIDs(ids []uuid.UUID) []deployment.AutoScalingRuleID {
 	out := make([]deployment.AutoScalingRuleID, len(ids))
 	for i, id := range ids {

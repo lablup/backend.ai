@@ -268,9 +268,6 @@ func TestOwnedDeploymentThroughTheDeploymentAPI(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if _, err := e.store.CreateToken(e.admin, m.dep, deployment.AccessTokenInput{}); err != nil {
-		t.Fatalf("access token: %v", err)
-	}
 
 	preset := e.scan(t, `INSERT INTO metric_presets (name, metric_name, query_template, filter_labels, group_labels, target_type)
 		VALUES ($1, 'm', 'avg(m{${{labels}}}) by (${{group_by}})', '{}', '{}', 'session') RETURNING id`, "mp"+suffix())

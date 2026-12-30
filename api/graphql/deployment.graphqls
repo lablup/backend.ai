@@ -238,7 +238,7 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first.
+  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
   """
   accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
   """
@@ -488,7 +488,7 @@ type PartialBulkUnlinkDeploymentAgentPayload {
 }
 
 """
-Added in 27.01.0. An access token of a deployment. The token text is shown once, when the token is created.
+Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
 """
 type DeploymentAccessToken implements Node {
   """
@@ -504,7 +504,7 @@ type DeploymentAccessToken implements Node {
   """
   deploymentId: UUID!
   """
-  Time the token expires. `null` is no expiry.
+  Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
   """
   expiresAt: DateTime
   """
@@ -525,54 +525,6 @@ type DeploymentAccessTokenPage {
   Number of access tokens that match the filter, not only those of the page.
   """
   totalCount: Int!
-}
-
-"""
-Added in 27.01.0. Input for creating an access token.
-"""
-input CreateDeploymentAccessTokenInput {
-  """
-  Time the token expires. Leave it out for no expiry.
-  """
-  expiresAt: DateTime = null
-}
-
-"""
-Added in 27.01.0. The new access token and its token text.
-"""
-type CreateDeploymentAccessTokenPayload {
-  """
-  The access token.
-  """
-  accessToken: DeploymentAccessToken!
-  """
-  The token text. It is shown once.
-  """
-  token: String!
-}
-
-"""
-Added in 27.01.0. Input for purge several access tokens, each answered for separately.
-"""
-input PartialBulkPurgeDeploymentAccessTokenInput {
-  """
-  UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
-  """
-  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
-}
-
-"""
-Added in 27.01.0. Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
-"""
-type PartialBulkDeploymentAccessTokenPayload {
-  """
-  The access tokens this request removed, as they were before the purge.
-  """
-  successes: [DeploymentAccessToken!]!
-  """
-  The items not processed, each with the reason.
-  """
-  failed: [PartialBulkFailure!]!
 }
 
 """
@@ -1339,18 +1291,6 @@ extend type Mutation {
   Added in 27.01.0. Unrelate several deployments and agents. Each pair is answered for separately.
   """
   partialBulkUnlinkDeploymentAgent(input: PartialBulkUnlinkDeploymentAgentInput!): PartialBulkUnlinkDeploymentAgentPayload!
-  """
-  Added in 27.01.0. Create an access token of a deployment. The caller needs the update permission of the deployment. The token text is in the answer once. A deployment whose termination is requested answers a conflict.
-  """
-  createDeploymentAccessToken(deploymentId: UUID!, input: CreateDeploymentAccessTokenInput!): CreateDeploymentAccessTokenPayload!
-  """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the deployment.
-  """
-  purgeDeploymentAccessToken(id: UUID!): DeploymentAccessToken!
-  """
-  Added in 27.01.0. Delete several access tokens at once. Each item is answered for separately.
-  """
-  partialBulkPurgeDeploymentAccessToken(input: PartialBulkPurgeDeploymentAccessTokenInput!): PartialBulkDeploymentAccessTokenPayload!
   """
   Added in 27.01.0. Create an auto scaling rule of a deployment. The caller needs the update permission of the deployment. A metric preset that does not target sessions answers a bad request. A deployment whose termination is requested answers a conflict.
   """

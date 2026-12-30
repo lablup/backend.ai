@@ -373,21 +373,6 @@ FROM deployments d
 LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
 WHERE d.id = @id;
 
--- name: InsertAccessToken :one
-INSERT INTO deployment_access_tokens (id, deployment_id, token_hash, expires_at)
-VALUES (@id, @deployment_id, @token_hash, sqlc.narg(expires_at)::timestamptz)
-RETURNING id, deployment_id, expires_at, created_at;
-
--- name: GetAccessToken :one
-SELECT t.id, t.deployment_id, t.expires_at, t.created_at
-FROM deployment_access_tokens t
-WHERE t.id = @id;
-
--- name: DeleteAccessToken :one
-DELETE FROM deployment_access_tokens
-WHERE id = @id
-RETURNING id, deployment_id, expires_at, created_at;
-
 -- name: AccessTokenOwners :many
 SELECT t.id, t.deployment_id
 FROM deployment_access_tokens t
@@ -751,9 +736,6 @@ SELECT EXISTS (
     JOIN deployment_groups g ON g.id = c.deployment_group_id
     WHERE c.deployment_id = @deployment_id AND g.state <> 'terminated'
 ) AS found;
-
--- name: AccessTokenIssuedByGroup :one
-SELECT EXISTS (SELECT 1 FROM deployment_access_tokens WHERE id = @id AND deployment_group_id IS NOT NULL) AS found;
 
 -- name: LockStartRecipe :one
 -- Holds the recipe a revision starts from, so that no delete or purge of it commits before the
