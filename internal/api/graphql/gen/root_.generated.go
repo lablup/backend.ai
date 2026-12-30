@@ -54,6 +54,7 @@ type ResolverRoot interface {
 	IdleCheckerBinding() IdleCheckerBindingResolver
 	Image() ImageResolver
 	Ingress() IngressResolver
+	IngressFrontend() IngressFrontendResolver
 	IngressGroup() IngressGroupResolver
 	Kernel() KernelResolver
 	KernelDevice() KernelDeviceResolver
@@ -875,6 +876,11 @@ type ComplexityRoot struct {
 		Token       func(childComplexity int) int
 	}
 
+	CreateIngressAccessTokenPayload struct {
+		AccessToken func(childComplexity int) int
+		Token       func(childComplexity int) int
+	}
+
 	Credential struct {
 		CreatedAt    func(childComplexity int) int
 		DesiredState func(childComplexity int) int
@@ -1685,7 +1691,20 @@ type ComplexityRoot struct {
 		UpdatedAt              func(childComplexity int) int
 	}
 
+	IngressAccessToken struct {
+		CreatedAt         func(childComplexity int) int
+		ExpiresAt         func(childComplexity int) int
+		FieldID           func(childComplexity int) int
+		IngressFrontendID func(childComplexity int) int
+	}
+
+	IngressAccessTokenPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	IngressFrontend struct {
+		AccessTokens        func(childComplexity int, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) int
 		AppName             func(childComplexity int) int
 		ChangedAt           func(childComplexity int) int
 		CreatedAt           func(childComplexity int) int
@@ -2192,6 +2211,7 @@ type ComplexityRoot struct {
 		CreateDeploymentAutoScalingRule              func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentAutoScalingRuleInput) int
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
+		CreateIngressAccessToken                     func(childComplexity int, ingressFrontendID uuid.UUID, input CreateIngressAccessTokenInput) int
 		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
@@ -2444,6 +2464,7 @@ type ComplexityRoot struct {
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
+		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
 		PurgeMetricChart                             func(childComplexity int, id uuid.UUID) int
@@ -3661,6 +3682,7 @@ type ComplexityRoot struct {
 		IdleCheckerTypes                         func(childComplexity int) int
 		Image                                    func(childComplexity int, id uuid.UUID) int
 		Ingress                                  func(childComplexity int, id uuid.UUID) int
+		IngressAccessToken                       func(childComplexity int, id uuid.UUID) int
 		IngressFrontend                          func(childComplexity int, id uuid.UUID) int
 		IngressGroup                             func(childComplexity int, id uuid.UUID) int
 		Kernel                                   func(childComplexity int, id uuid.UUID) int
@@ -8433,6 +8455,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CreateDeploymentAccessTokenPayload.Token(childComplexity), true
 
+	case "CreateIngressAccessTokenPayload.accessToken":
+		if e.ComplexityRoot.CreateIngressAccessTokenPayload.AccessToken == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreateIngressAccessTokenPayload.AccessToken(childComplexity), true
+	case "CreateIngressAccessTokenPayload.token":
+		if e.ComplexityRoot.CreateIngressAccessTokenPayload.Token == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreateIngressAccessTokenPayload.Token(childComplexity), true
+
 	case "Credential.createdAt":
 		if e.ComplexityRoot.Credential.CreatedAt == nil {
 			break
@@ -11788,6 +11823,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Ingress.UpdatedAt(childComplexity), true
 
+	case "IngressAccessToken.createdAt":
+		if e.ComplexityRoot.IngressAccessToken.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.CreatedAt(childComplexity), true
+	case "IngressAccessToken.expiresAt":
+		if e.ComplexityRoot.IngressAccessToken.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.ExpiresAt(childComplexity), true
+	case "IngressAccessToken.fieldId":
+		if e.ComplexityRoot.IngressAccessToken.FieldID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.FieldID(childComplexity), true
+	case "IngressAccessToken.ingressFrontendId":
+		if e.ComplexityRoot.IngressAccessToken.IngressFrontendID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.IngressFrontendID(childComplexity), true
+
+	case "IngressAccessTokenPage.items":
+		if e.ComplexityRoot.IngressAccessTokenPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessTokenPage.Items(childComplexity), true
+	case "IngressAccessTokenPage.totalCount":
+		if e.ComplexityRoot.IngressAccessTokenPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessTokenPage.TotalCount(childComplexity), true
+
+	case "IngressFrontend.accessTokens":
+		if e.ComplexityRoot.IngressFrontend.AccessTokens == nil {
+			break
+		}
+
+		args, err := ec.field_IngressFrontend_accessTokens_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.IngressFrontend.AccessTokens(childComplexity, args["filter"].(*IngressAccessTokenFilter), args["orderBy"].([]*IngressAccessTokenOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "IngressFrontend.appName":
 		if e.ComplexityRoot.IngressFrontend.AppName == nil {
 			break
@@ -14388,6 +14472,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateErrorLog(childComplexity, args["input"].(CreateErrorLogInput)), true
+	case "Mutation.createIngressAccessToken":
+		if e.ComplexityRoot.Mutation.CreateIngressAccessToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createIngressAccessToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateIngressAccessToken(childComplexity, args["ingressFrontendId"].(uuid.UUID), args["input"].(CreateIngressAccessTokenInput)), true
 	case "Mutation.createMetricChart":
 		if e.ComplexityRoot.Mutation.CreateMetricChart == nil {
 			break
@@ -17160,6 +17255,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeImage(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngressAccessToken":
+		if e.ComplexityRoot.Mutation.PurgeIngressAccessToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngressAccessToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngressAccessToken(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressGroup":
 		if e.ComplexityRoot.Mutation.PurgeIngressGroup == nil {
 			break
@@ -23592,6 +23698,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Ingress(childComplexity, args["id"].(uuid.UUID)), true
+	case "Query.ingressAccessToken":
+		if e.ComplexityRoot.Query.IngressAccessToken == nil {
+			break
+		}
+
+		args, err := ec.field_Query_ingressAccessToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.IngressAccessToken(childComplexity, args["id"].(uuid.UUID)), true
 	case "Query.ingressFrontend":
 		if e.ComplexityRoot.Query.IngressFrontend == nil {
 			break
@@ -32240,6 +32357,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateErrorLogInput", ec.unmarshalInputCreateErrorLogInput),
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
+			graphql.NewInputUnmarshaler("CreateIngressAccessTokenInput", ec.unmarshalInputCreateIngressAccessTokenInput),
 			graphql.NewInputUnmarshaler("CreateIngressGroupInput", ec.unmarshalInputCreateIngressGroupInput),
 			graphql.NewInputUnmarshaler("CreateIngressInput", ec.unmarshalInputCreateIngressInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
@@ -32385,6 +32503,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ImportArtifactModelInput", ec.unmarshalInputImportArtifactModelInput),
 			graphql.NewInputUnmarshaler("ImportArtifactRevisionInput", ec.unmarshalInputImportArtifactRevisionInput),
 			graphql.NewInputUnmarshaler("IncludeSessionIdleChecksInput", ec.unmarshalInputIncludeSessionIdleChecksInput),
+			graphql.NewInputUnmarshaler("IngressAccessTokenFilter", ec.unmarshalInputIngressAccessTokenFilter),
+			graphql.NewInputUnmarshaler("IngressAccessTokenOrderBy", ec.unmarshalInputIngressAccessTokenOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendFilter", ec.unmarshalInputIngressFrontendFilter),
 			graphql.NewInputUnmarshaler("IngressFrontendOrderBy", ec.unmarshalInputIngressFrontendOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendStateEnumFilter", ec.unmarshalInputIngressFrontendStateEnumFilter),
@@ -47789,6 +47909,111 @@ type ImageAggregate {
   The groups, in the order requested. Empty with no ` + "`" + `groupBy` + "`" + `.
   """
   groups: [ImageAggregateGroup!]!
+}
+`, BuiltIn: false},
+	{Name: "../../../../api/graphql/ingress-access-token.graphqls", Input: `"""
+Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of ` + "`" + `createIngressAccessToken` + "`" + ` only.
+"""
+type IngressAccessToken {
+  """
+  UUID of the access token.
+  """
+  fieldId: UUID!
+  """
+  UUID of the ingress frontend.
+  """
+  ingressFrontendId: UUID!
+  """
+  Time the token expires. An expired token is still answered. ` + "`" + `null` + "`" + ` is no expiry, which only a token a deployment group issued has.
+  """
+  expiresAt: DateTime
+  """
+  Time the token was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of access tokens of an ingress frontend.
+"""
+type IngressAccessTokenPage {
+  """
+  The access tokens of the page.
+  """
+  items: [IngressAccessToken!]!
+  """
+  Number of access tokens that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an access token. The conditions that are set apply together.
+"""
+input IngressAccessTokenFilter {
+  fieldId: UUIDFilter = null
+  """
+  A token with no expiry matches ` + "`" + `notEquals` + "`" + ` only.
+  """
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the access token search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressAccessTokenOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ExpiresAt,excluded_with=ExpiresAt")
+  expiresAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating an access token of an ingress frontend.
+"""
+input CreateIngressAccessTokenInput {
+  """
+  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. The new access token and its token text.
+"""
+type CreateIngressAccessTokenPayload {
+  """
+  The access token.
+  """
+  accessToken: IngressAccessToken!
+  """
+  The token text. It is shown once.
+  """
+  token: String!
+}
+
+extend type IngressFrontend {
+  """
+  Added in 27.01.0. The access tokens of the ingress frontend, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  """
+  ingressAccessToken(id: UUID!): IngressAccessToken
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
+  """
+  createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
+  """
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  """
+  purgeIngressAccessToken(id: UUID!): IngressAccessToken!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress-frontend.graphqls", Input: `"""
@@ -72059,6 +72284,16 @@ func (ec *executionContext) childFields_CreateDeploymentAccessTokenPayload(ctx c
 	return nil, fmt.Errorf("no field named %q was found under type CreateDeploymentAccessTokenPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_CreateIngressAccessTokenPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "accessToken":
+		return ec.fieldContext_CreateIngressAccessTokenPayload_accessToken(ctx, field)
+	case "token":
+		return ec.fieldContext_CreateIngressAccessTokenPayload_token(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CreateIngressAccessTokenPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_Credential(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -73679,6 +73914,30 @@ func (ec *executionContext) childFields_Ingress(ctx context.Context, field graph
 	return nil, fmt.Errorf("no field named %q was found under type Ingress", field.Name)
 }
 
+func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "fieldId":
+		return ec.fieldContext_IngressAccessToken_fieldId(ctx, field)
+	case "ingressFrontendId":
+		return ec.fieldContext_IngressAccessToken_ingressFrontendId(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_IngressAccessToken_expiresAt(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_IngressAccessToken_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressAccessToken", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressAccessTokenPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_IngressAccessTokenPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_IngressAccessTokenPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressAccessTokenPage", field.Name)
+}
+
 func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "fieldId":
@@ -73715,6 +73974,8 @@ func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, fie
 		return ec.fieldContext_IngressFrontend_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_IngressFrontend_updatedAt(ctx, field)
+	case "accessTokens":
+		return ec.fieldContext_IngressFrontend_accessTokens(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontend", field.Name)
 }

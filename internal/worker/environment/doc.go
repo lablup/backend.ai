@@ -10,6 +10,8 @@
 //     name-based.
 //   - An app address (BEP-1092) is written through `Environment.AppAddresses` of the environment
 //     of the deployment. No router dispatches it yet.
+//   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`
+//     of the environment of the Gateway. No router dispatches it.
 //   - A network is made in every environment, because a network is a project entity that exists
 //     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
 //     `PurgeNetwork` go to every environment and to the default runtime when there is one, in

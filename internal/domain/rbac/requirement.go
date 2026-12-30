@@ -68,8 +68,9 @@ type AnyOfRequirement struct {
 // a caller that is not a superadmin, so the answer does not tell whether the row exists.
 type FieldOwnerRequirement struct {
 	Op SingleOp
-	// Read is the read of the owner. A caller that holds it on every refused owner knows the row,
-	// and gets Forbidden. The zero value is not decided.
+	// Read is the read of the owner. It is the exception to the answer above: a caller that holds
+	// it on every refused owner gets Forbidden, which tells that the row exists. Set it only when
+	// that read shows the rows anyway. The zero value is not decided.
 	Read SingleOp
 }
 

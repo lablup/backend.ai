@@ -657,6 +657,13 @@ sql:
         out: internal/store/common/devicecount/internal/sqlgen
 
   - <<: *store
+    queries: internal/store/common/ingressclaim/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/ingressclaim/internal/sqlgen
+
+  - <<: *store
     queries: internal/store/worker/historyimport/queries.sql
     gen:
       go:

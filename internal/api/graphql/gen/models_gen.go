@@ -4435,6 +4435,20 @@ type CreateIdleCheckerInput struct {
 	InitialGracePeriodSeconds int `json:"initialGracePeriodSeconds" validate:"min=0"`
 }
 
+// Added in 27.01.0. Input for creating an access token of an ingress frontend.
+type CreateIngressAccessTokenInput struct {
+	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// Added in 27.01.0. The new access token and its token text.
+type CreateIngressAccessTokenPayload struct {
+	// The access token.
+	AccessToken *IngressAccessToken `json:"accessToken"`
+	// The token text. It is shown once.
+	Token string `json:"token"`
+}
+
 // Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 type CreateIngressGroupInput struct {
 	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -7698,6 +7712,40 @@ func (Ingress) IsNode() {}
 // The Globally Unique ID of this object
 func (this Ingress) GetID() string { return this.ID }
 
+// Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+type IngressAccessToken struct {
+	// UUID of the access token.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the ingress frontend.
+	IngressFrontendID uuid.UUID `json:"ingressFrontendId"`
+	// Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Time the token was created.
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of an access token. The conditions that are set apply together.
+type IngressAccessTokenFilter struct {
+	FieldID *UUIDFilter `json:"fieldId,omitempty"`
+	// A token with no expiry matches `notEquals` only.
+	ExpiresAt *DateTimeFilter `json:"expiresAt,omitempty"`
+	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the access token search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressAccessTokenOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=ExpiresAt,excluded_with=ExpiresAt"`
+	ExpiresAt *OrderDirection `json:"expiresAt,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
+}
+
+// Added in 27.01.0. One page of access tokens of an ingress frontend.
+type IngressAccessTokenPage struct {
+	// The access tokens of the page.
+	Items []*IngressAccessToken `json:"items"`
+	// Number of access tokens that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
@@ -7734,6 +7782,8 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AccessTokens *IngressAccessTokenPage `json:"accessTokens"`
 }
 
 // Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.

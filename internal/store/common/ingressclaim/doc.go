@@ -1,0 +1,8 @@
+// Package ingressclaim creates the ingress backend and the ingress frontend of an app of a session
+// or a deployment, and holds the name and port of the address (BEP-1092). The API server and the
+// worker both call it with the transaction of their operation; it opens none and decides no
+// permission. An error leaves rows behind until the caller rolls the transaction back.
+//
+// It imports no entity package of internal/domain: ids are entity.RuntimeID and uuid.UUID, and the
+// format rules of a name and a port come from the caller as Rules.
+package ingressclaim

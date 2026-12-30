@@ -1,0 +1,104 @@
+"""
+Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+"""
+type IngressAccessToken {
+  """
+  UUID of the access token.
+  """
+  fieldId: UUID!
+  """
+  UUID of the ingress frontend.
+  """
+  ingressFrontendId: UUID!
+  """
+  Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
+  """
+  expiresAt: DateTime
+  """
+  Time the token was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. One page of access tokens of an ingress frontend.
+"""
+type IngressAccessTokenPage {
+  """
+  The access tokens of the page.
+  """
+  items: [IngressAccessToken!]!
+  """
+  Number of access tokens that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an access token. The conditions that are set apply together.
+"""
+input IngressAccessTokenFilter {
+  fieldId: UUIDFilter = null
+  """
+  A token with no expiry matches `notEquals` only.
+  """
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the access token search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressAccessTokenOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=ExpiresAt,excluded_with=ExpiresAt")
+  expiresAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+}
+
+"""
+Added in 27.01.0. Input for creating an access token of an ingress frontend.
+"""
+input CreateIngressAccessTokenInput {
+  """
+  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. The new access token and its token text.
+"""
+type CreateIngressAccessTokenPayload {
+  """
+  The access token.
+  """
+  accessToken: IngressAccessToken!
+  """
+  The token text. It is shown once.
+  """
+  token: String!
+}
+
+extend type IngressFrontend {
+  """
+  Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  """
+  ingressAccessToken(id: UUID!): IngressAccessToken
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
+  """
+  createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
+  """
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  """
+  purgeIngressAccessToken(id: UUID!): IngressAccessToken!
+}
