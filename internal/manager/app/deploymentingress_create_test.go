@@ -108,6 +108,8 @@ func TestServerRefusesASecondIngressOfAPort(t *testing.T) {
 		wantStatus(t, what, r, http.StatusConflict)
 		gql := f.gql("admin", createDeploymentIngressMutation, map[string]any{"id": f.theirs.UUID, "input": newIngressGQL(c.asked, f.web)})
 		require.Equal(t, r.body["error_code"], gqlExtensions(t, gql)["code"], what)
+		require.Equal(t, []string{"target_port"}, fieldsInUse(t, r.body["data"].(map[string]any)["errors"]), what)
+		require.Equal(t, []string{"targetPort"}, fieldsInUse(t, gqlExtensions(t, gql)["errors"]), what)
 		require.Equal(t, before, f.ingressRowsLeft(), what)
 	}
 }
@@ -130,7 +132,9 @@ func TestServerRefusesADeploymentIngressWhole(t *testing.T) {
 
 	// web is made first and vpn is not allowed.
 	refused("a group that is not allowed", newIngress(nil, f.web, f.vpn), newIngressGQL(nil, f.web, f.vpn), http.StatusBadRequest)
-	refused("a port the revision does not have", newIngress(new(7000), f.web), newIngressGQL(new(7000), f.web), http.StatusBadRequest)
+	absent, absentGQL := refused("a port the revision does not have", newIngress(new(7000), f.web), newIngressGQL(new(7000), f.web), http.StatusBadRequest)
+	require.Equal(t, "target_port", absent.body["data"].(map[string]any)["errors"].([]any)[0].(map[string]any)["field"])
+	require.Equal(t, "targetPort", gqlExtensions(t, absentGQL)["errors"].([]any)[0].(map[string]any)["field"])
 	_, gql := refused("a group named twice", newIngress(nil, f.web, f.web), newIngressGQL(nil, f.web, f.web), http.StatusBadRequest)
 	require.Equal(t, "frontends[1].ingressGatewayGroupId", gqlExtensions(t, gql)["errors"].([]any)[0].(map[string]any)["field"])
 	refused("no frontend", newIngress(nil), newIngressGQL(nil), http.StatusBadRequest)

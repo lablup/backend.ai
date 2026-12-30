@@ -41,6 +41,8 @@ type env struct {
 	admin  context.Context
 	userID entity.UserID
 
+	// woken counts the wake-ups of the store.
+	woken   wakeups
 	project entity.ProjectID
 	mine    entity.RuntimeID
 	theirs  entity.RuntimeID
@@ -49,6 +51,11 @@ type env struct {
 
 	pending, failed, other ingressfrontendid.FrontendID
 }
+
+// wakeups is a standard.Waker that keeps the types it was told.
+type wakeups []entity.Type
+
+func (w *wakeups) Notify(t entity.Type) { *w = append(*w, t) }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
@@ -68,7 +75,7 @@ func newEnv(t *testing.T) *env {
 	e.failed = e.frontend(frontendRow{backend: mine, group: e.private, subdomain: "b", port: 8443, state: "failed", reason: new("no ingress gateway in the cluster")})
 	e.other = e.frontend(frontendRow{backend: e.backend(e.theirs, 8000), group: e.public, subdomain: "c", port: 443, state: "pending"})
 	f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionRead)
-	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
+	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New(), Wakeup: &e.woken})
 	if err != nil {
 		t.Fatal(err)
 	}

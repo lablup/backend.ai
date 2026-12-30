@@ -3,6 +3,7 @@ package ingressfrontendstore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -36,7 +38,12 @@ func (s *Store) CreateIngress(ctx context.Context, in ingressfrontend.CreateIngr
 	if err != nil {
 		return ingressfrontend.Ingress{}, err
 	}
-	return pipeline.Write(ctx, s.env, ingressWrite{s: s, in: in, project: project})
+	v, err := pipeline.Write(ctx, s.env, ingressWrite{s: s, in: in, project: project})
+	if err != nil {
+		return ingressfrontend.Ingress{}, err
+	}
+	s.wakeup.Notify(deployment.Type())
+	return v, nil
 }
 
 // deploymentProjectRead reads the project of a deployment before the write, to name the scope the gate
@@ -129,9 +136,11 @@ func (w ingressWrite) lockDeployment(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
+	// A refusal of the port names target_port, the one left out too: it is the first port, and
+	// naming another one answers it.
 	forms, err := otherPortForms(w.in.TargetPort, serving)
 	if err != nil {
-		return err
+		return errors.Join(err, entityext.FieldErrors{{Path: "target_port", Rule: "invalid", Msg: "the revision cannot take the port"}})
 	}
 	var port pgtype.Int4
 	if w.in.TargetPort != nil {
@@ -143,7 +152,9 @@ func (w ingressWrite) lockDeployment(ctx context.Context, tx pgx.Tx) error {
 	}
 	forms = append(forms, port)
 	if slices.ContainsFunc(taken, func(p pgtype.Int4) bool { return slices.Contains(forms, p) }) {
-		return errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.Conflict).WithMsg("the deployment already has an ingress of the port")
+		const msg = "the deployment already has an ingress of the port"
+		return errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.Conflict).WithMsg(msg).
+			Wrap(entityext.FieldErrors{{Path: "target_port", Rule: "in_use", Msg: msg}})
 	}
 	return nil
 }

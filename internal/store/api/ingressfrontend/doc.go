@@ -9,6 +9,10 @@
 // deployment and then each ingress gateway group in the order of their ids. A deployment the
 // caller may not read answers as a missing one.
 //
+// CreateIngress, CreateFrontend and UpdateFrontend leave frontends pending and wake the
+// deployment worker after the commit. PurgeFrontend does not: the releasing frontends are read
+// by the periodic job worker/periodic/releasedfrontend, which takes no wake-up.
+//
 // UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its ingress. They
 // lock the deployment first. They take the frontends of deployments, not of sessions.
 //

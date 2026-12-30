@@ -30,7 +30,15 @@ import (
 // of the first port of an active revision and one of the ingress with no port count as the same
 // port.
 func (s *Store) CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error) {
-	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
+	return s.pend(pipeline.Write(ctx, s.env, createWrite{s: s, in: in}))
+}
+
+// pend wakes the deployment worker after a committed write that left a frontend pending.
+func (s *Store) pend(v ingressfrontend.FrontendInfo, err error) (ingressfrontend.FrontendInfo, error) {
+	if err == nil {
+		s.wakeup.Notify(deployment.Type())
+	}
+	return v, err
 }
 
 type createWrite struct {

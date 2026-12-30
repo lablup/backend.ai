@@ -10,6 +10,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
@@ -22,12 +23,15 @@ type Deps struct {
 	Gate      *rbacstore.Gate
 	Audit     audit.Recorder
 	Positions *writepos.Recorder
+	// Wakeup is told after the commit of a write that leaves a frontend pending.
+	Wakeup standard.Waker
 }
 
 // Store reads and writes the ingress frontends. Build it with New.
 type Store struct {
 	env      pipeline.Env
 	claim    *ingressclaim.Writer
+	wakeup   standard.Waker
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[ingressfrontendid.FrontendID]
@@ -46,6 +50,8 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("ingress frontend store: Audit is required")
 	case d.Positions == nil:
 		return nil, errors.New("ingress frontend store: Positions is required")
+	case d.Wakeup == nil:
+		return nil, errors.New("ingress frontend store: Wakeup is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
 		Table: schema.IngressFrontends, Entity: ingressfrontendid.Kind{}.FieldType(),
@@ -60,6 +66,7 @@ func New(d Deps) (*Store, error) {
 	}
 	return &Store{
 		claim:    claim,
+		wakeup:   d.Wakeup,
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		q:        sqlgen.New(),
 		spec:     spec,

@@ -3,6 +3,7 @@ package ingressfrontendstore
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -197,5 +198,64 @@ func TestWritesAsAnotherUserAreDecidedForThatUser(t *testing.T) {
 	got, err := e.store.CreateIngress(acted(rbac.User), create)
 	if err != nil || got.Target != e.mine || got.TargetPort == nil || *got.TargetPort != 8002 || len(got.Frontends) != 1 {
 		t.Fatalf("CreateIngress acting as a user with the permissions = %+v, %v", got, err)
+	}
+}
+
+// The writes that leave a frontend pending wake the deployment worker, a refused one and a
+// release do not.
+func TestWritesWakeTheDeploymentWorker(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writable()
+	e.exec(`INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+		SELECT id, 2, 8002, 'http' FROM deployment_revisions WHERE deployment_id = @id`, pgx.NamedArgs{"id": e.mine.UUID})
+	woke := func(what string, write func() error, ok bool) {
+		t.Helper()
+		e.woken = nil
+		err := write()
+		if (err == nil) != ok {
+			t.Fatalf("%s = %v", what, err)
+		}
+		want := wakeups{}
+		if ok {
+			want = wakeups{entity.DeploymentKind{}.Type()}
+		}
+		if !slices.Equal(e.woken, want) {
+			t.Errorf("%s woke %v, want %v", what, e.woken, want)
+		}
+	}
+	create := func(port int) func() error {
+		return func() error {
+			_, err := e.store.CreateIngress(e.admin, ingressfrontend.CreateIngressInput{
+				DeploymentID: entity.NewID[entity.DeploymentKind](e.mine.UUID), TargetPort: &port,
+				Frontends: []ingressfrontend.CreateInput{{GroupID: e.public}},
+			})
+			return err
+		}
+	}
+	woke("CreateIngress", create(8002), true)
+	woke("CreateIngress of a port with an ingress", create(8002), false)
+	add := ingressfrontend.CreateInput{IngressID: e.ingressNode(e.backend(e.mine, 9000)), GroupID: e.public}
+	var added ingressfrontendid.FrontendID
+	write := func() error {
+		got, err := e.store.CreateFrontend(e.admin, add)
+		if err == nil {
+			added = got.ID
+		}
+		return err
+	}
+	woke("CreateFrontend", write, true)
+	woke("CreateFrontend of a second address", write, false)
+	rename := func(name string) func() error {
+		return func() error {
+			_, err := e.store.UpdateFrontend(e.admin, ingressfrontend.UpdateInput{ID: added, Subdomain: &name})
+			return err
+		}
+	}
+	woke("UpdateFrontend", rename("renamed"), true)
+	woke("UpdateFrontend of a bad name", rename("Not A Name"), false)
+	e.woken = nil
+	if _, err := e.store.PurgeFrontend(e.admin, added); err != nil || len(e.woken) != 0 {
+		t.Errorf("PurgeFrontend = %v, woke %v; want no wake-up", err, e.woken)
 	}
 }
