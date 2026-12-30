@@ -82,27 +82,28 @@ func (s *Store) IssueToken(ctx context.Context, target gatewayauth.Target, hash 
 	return issued, nil
 }
 
-// SetState saves the state of the Gateway of the ingress of w. It reports whether the record
-// changed: false too when the ingress left the Gateway, when the record has another token than
-// the one read, or when an applied state has no token the api takes.
+// SetState saves the state of the Gateway of the ingress of w. It reports whether the record has
+// that state when the call ends, also when it had it already, which writes nothing. It is false
+// when the ingress left the Gateway, when the record has another token than the one read, or when
+// an applied state has no token the api takes.
 func (s *Store) SetState(ctx context.Context, w gatewayauth.Write) (bool, error) {
-	changed := false
+	held := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		held, err := s.lock(ctx, tx, w)
-		if err != nil || !held {
+		locked, err := s.lock(ctx, tx, w)
+		if err != nil || !locked {
 			return err
 		}
-		changed, err = s.setState(ctx, tx, w)
+		held, err = s.setState(ctx, tx, w)
 		return err
 	})
 	if err != nil {
 		return false, fmt.Errorf("save the gateway auth state of the ingress %s: %w", w.IngressID, err)
 	}
-	return changed, nil
+	return held, nil
 }
 
 func (s *Store) setState(ctx context.Context, tx pgx.Tx, w gatewayauth.Write) (bool, error) {
-	taken, err := s.q.TakeGatewayAuth(ctx, tx, sqlgen.TakeGatewayAuthParams{
+	err := s.q.TakeGatewayAuth(ctx, tx, sqlgen.TakeGatewayAuthParams{
 		ExecutionEnvironmentID: w.Location.Environment,
 		GatewayNamespace:       w.Location.Namespace,
 		GatewayName:            w.Location.Name,
@@ -111,7 +112,7 @@ func (s *Store) setState(ctx context.Context, tx pgx.Tx, w gatewayauth.Write) (b
 	if err != nil {
 		return false, err
 	}
-	n, err := s.q.SetGatewayAuthState(ctx, tx, sqlgen.SetGatewayAuthStateParams{
+	err = s.q.SetGatewayAuthState(ctx, tx, sqlgen.SetGatewayAuthStateParams{
 		State:                  string(w.State),
 		FailureReason:          w.Reason,
 		ExecutionEnvironmentID: w.Location.Environment,
@@ -120,7 +121,18 @@ func (s *Store) setState(ctx context.Context, tx pgx.Tx, w gatewayauth.Write) (b
 		IngressID:              w.IngressID.UUID(),
 		TokenHash:              w.TokenHash,
 	})
-	return taken+n > 0, err
+	if err != nil {
+		return false, err
+	}
+	return s.q.HasGatewayAuthState(ctx, tx, sqlgen.HasGatewayAuthStateParams{
+		State:                  string(w.State),
+		FailureReason:          w.Reason,
+		ExecutionEnvironmentID: w.Location.Environment,
+		GatewayNamespace:       w.Location.Namespace,
+		GatewayName:            w.Location.Name,
+		IngressID:              w.IngressID.UUID(),
+		TokenHash:              w.TokenHash,
+	})
 }
 
 // lock holds the ingress of w on its Gateway until the end of the transaction.
@@ -187,8 +199,9 @@ func (s *Store) Forget(ctx context.Context, at gatewayauth.Location) error {
 	return nil
 }
 
-// DeleteOldTokens deletes, of each ingress whose Gateway has been applied for appliedFor and that
-// has no record of another Gateway, the tokens other than the applied one. It returns how many.
+// DeleteOldTokens deletes the tokens other than the applied one of each ingress whose Gateway has
+// been applied for appliedFor, that has no record of another Gateway and whose execution
+// environment has no other record that is not applied. It returns how many.
 func (s *Store) DeleteOldTokens(ctx context.Context, appliedFor time.Duration) (int, error) {
 	n, err := s.q.DeleteOldComponentTokens(ctx, s.pool, interval(appliedFor))
 	if err != nil {

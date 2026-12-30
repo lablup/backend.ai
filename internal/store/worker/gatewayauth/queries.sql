@@ -37,7 +37,7 @@ ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDAT
 SET ingress_id = EXCLUDED.ingress_id, token_hash = EXCLUDED.token_hash, state = 'pending',
     failure_reason = NULL, unused_since = NULL, changed_at = now(), updated_at = now();
 
--- name: TakeGatewayAuth :execrows
+-- name: TakeGatewayAuth :exec
 -- Makes the record of the Gateway one of the ingress, with no token. A record of the ingress is
 -- left as it is.
 INSERT INTO ingress_gateway_auths AS r (execution_environment_id, gateway_namespace, gateway_name, ingress_id)
@@ -47,7 +47,7 @@ SET ingress_id = EXCLUDED.ingress_id, token_hash = NULL, state = 'pending',
     failure_reason = NULL, unused_since = NULL, changed_at = now(), updated_at = now()
 WHERE r.ingress_id IS DISTINCT FROM EXCLUDED.ingress_id;
 
--- name: SetGatewayAuthState :execrows
+-- name: SetGatewayAuthState :exec
 -- Applied needs a token the api takes. changed_at moves with the state alone, and a row that
 -- says the same already is not written.
 UPDATE ingress_gateway_auths r
@@ -60,6 +60,19 @@ WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_names
         SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash))
     AND (r.state <> @state::text OR r.failure_reason IS DISTINCT FROM NULLIF(@failure_reason::text, '')
         OR r.unused_since IS NOT NULL);
+
+-- name: HasGatewayAuthState :one
+-- Whether the row has the state, under the conditions SetGatewayAuthState writes it.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_gateway_auths r
+    WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_namespace = @gateway_namespace
+        AND r.gateway_name = @gateway_name AND r.ingress_id = @ingress_id::uuid
+        AND r.token_hash IS NOT DISTINCT FROM sqlc.narg(token_hash)::bytea
+        AND r.state = @state::text AND r.failure_reason IS NOT DISTINCT FROM NULLIF(@failure_reason::text, '')
+        AND r.unused_since IS NULL
+        AND (@state::text <> 'applied' OR EXISTS (
+            SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash))
+)::boolean AS held;
 
 -- name: MarkUnusedGatewayAuths :execrows
 -- A record of a Gateway no authenticated ingress uses is not applied from now on.
@@ -93,7 +106,8 @@ WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_names
 
 -- name: DeleteOldComponentTokens :execrows
 -- The tokens of an ingress other than the one its Gateway has had applied for applied_for. None
--- is deleted while the ingress has a record of another Gateway, whose settings may send one.
+-- is deleted while the ingress has a record of another Gateway, or while another Gateway of the
+-- execution environment is not applied: either may still send one.
 DELETE FROM ingress_component_tokens t
 USING ingresses i, ingress_gateway_auths r
 WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environment_id
@@ -104,4 +118,8 @@ WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environme
         SELECT 1 FROM ingress_gateway_auths o
         WHERE o.ingress_id = i.id
             AND (o.execution_environment_id, o.gateway_namespace, o.gateway_name)
-                <> (r.execution_environment_id, r.gateway_namespace, r.gateway_name));
+                <> (r.execution_environment_id, r.gateway_namespace, r.gateway_name))
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_gateway_auths p
+        WHERE p.execution_environment_id = r.execution_environment_id AND p.state <> 'applied'
+            AND (p.gateway_namespace, p.gateway_name) <> (r.gateway_namespace, r.gateway_name));

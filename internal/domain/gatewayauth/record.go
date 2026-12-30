@@ -58,7 +58,9 @@ type Record struct {
 	Reason string
 }
 
-// Target is an authenticated ingress with a Gateway and what is saved of that Gateway.
+// Target is an authenticated ingress with a Gateway and what is saved of that Gateway. The
+// settings of the ingress are applied only when Record, the one of its present Gateway, has its
+// IngressID and StateApplied. A record of a Gateway the ingress left does not count.
 type Target struct {
 	IngressID ingress.IngressID
 	Location  Location

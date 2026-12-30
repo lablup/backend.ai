@@ -4,6 +4,8 @@
 
 -- +goose Up
 
+-- The settings of an ingress are applied only when the row of the Gateway the ingress has now
+-- has that ingress_id and the state applied. A row of a Gateway it left may say the same.
 -- token_hash is the SHA-256 of the component token of ingress_id the Gateway is to have, NULL
 -- while none was issued for it. unused_since is when no authenticated ingress used the Gateway
 -- any more.

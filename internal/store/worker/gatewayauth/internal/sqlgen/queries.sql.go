@@ -41,10 +41,15 @@ WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environme
         WHERE o.ingress_id = i.id
             AND (o.execution_environment_id, o.gateway_namespace, o.gateway_name)
                 <> (r.execution_environment_id, r.gateway_namespace, r.gateway_name))
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_gateway_auths p
+        WHERE p.execution_environment_id = r.execution_environment_id AND p.state <> 'applied'
+            AND (p.gateway_namespace, p.gateway_name) <> (r.gateway_namespace, r.gateway_name))
 `
 
 // The tokens of an ingress other than the one its Gateway has had applied for applied_for. None
-// is deleted while the ingress has a record of another Gateway, whose settings may send one.
+// is deleted while the ingress has a record of another Gateway, or while another Gateway of the
+// execution environment is not applied: either may still send one.
 func (q *Queries) DeleteOldComponentTokens(ctx context.Context, db DBTX, appliedFor pgtype.Interval) (int64, error) {
 	result, err := db.Exec(ctx, deleteOldComponentTokens, appliedFor)
 	if err != nil {
@@ -68,6 +73,45 @@ type DeleteUnusedGatewayAuthParams struct {
 func (q *Queries) DeleteUnusedGatewayAuth(ctx context.Context, db DBTX, arg DeleteUnusedGatewayAuthParams) error {
 	_, err := db.Exec(ctx, deleteUnusedGatewayAuth, arg.ExecutionEnvironmentID, arg.GatewayNamespace, arg.GatewayName)
 	return err
+}
+
+const hasGatewayAuthState = `-- name: HasGatewayAuthState :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_gateway_auths r
+    WHERE r.execution_environment_id = $1 AND r.gateway_namespace = $2
+        AND r.gateway_name = $3 AND r.ingress_id = $4::uuid
+        AND r.token_hash IS NOT DISTINCT FROM $5::bytea
+        AND r.state = $6::text AND r.failure_reason IS NOT DISTINCT FROM NULLIF($7::text, '')
+        AND r.unused_since IS NULL
+        AND ($6::text <> 'applied' OR EXISTS (
+            SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash))
+)::boolean AS held
+`
+
+type HasGatewayAuthStateParams struct {
+	ExecutionEnvironmentID entity.ExecutionEnvironmentID
+	GatewayNamespace       string
+	GatewayName            string
+	IngressID              uuid.UUID
+	TokenHash              []byte
+	State                  string
+	FailureReason          string
+}
+
+// Whether the row has the state, under the conditions SetGatewayAuthState writes it.
+func (q *Queries) HasGatewayAuthState(ctx context.Context, db DBTX, arg HasGatewayAuthStateParams) (bool, error) {
+	row := db.QueryRow(ctx, hasGatewayAuthState,
+		arg.ExecutionEnvironmentID,
+		arg.GatewayNamespace,
+		arg.GatewayName,
+		arg.IngressID,
+		arg.TokenHash,
+		arg.State,
+		arg.FailureReason,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
 }
 
 const listGatewayAuthTargets = `-- name: ListGatewayAuthTargets :many
@@ -232,7 +276,7 @@ func (q *Queries) MarkUnusedGatewayAuths(ctx context.Context, db DBTX) (int64, e
 	return result.RowsAffected(), nil
 }
 
-const setGatewayAuthState = `-- name: SetGatewayAuthState :execrows
+const setGatewayAuthState = `-- name: SetGatewayAuthState :exec
 UPDATE ingress_gateway_auths r
 SET state = $1::text, failure_reason = NULLIF($2::text, ''), unused_since = NULL,
     changed_at = CASE WHEN r.state = $1::text THEN r.changed_at ELSE now() END, updated_at = now()
@@ -257,8 +301,8 @@ type SetGatewayAuthStateParams struct {
 
 // Applied needs a token the api takes. changed_at moves with the state alone, and a row that
 // says the same already is not written.
-func (q *Queries) SetGatewayAuthState(ctx context.Context, db DBTX, arg SetGatewayAuthStateParams) (int64, error) {
-	result, err := db.Exec(ctx, setGatewayAuthState,
+func (q *Queries) SetGatewayAuthState(ctx context.Context, db DBTX, arg SetGatewayAuthStateParams) error {
+	_, err := db.Exec(ctx, setGatewayAuthState,
 		arg.State,
 		arg.FailureReason,
 		arg.ExecutionEnvironmentID,
@@ -267,10 +311,7 @@ func (q *Queries) SetGatewayAuthState(ctx context.Context, db DBTX, arg SetGatew
 		arg.IngressID,
 		arg.TokenHash,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
 
 const setGatewayAuthToken = `-- name: SetGatewayAuthToken :exec
@@ -325,7 +366,7 @@ func (q *Queries) SetUnusedGatewayAuthReason(ctx context.Context, db DBTX, arg S
 	return err
 }
 
-const takeGatewayAuth = `-- name: TakeGatewayAuth :execrows
+const takeGatewayAuth = `-- name: TakeGatewayAuth :exec
 INSERT INTO ingress_gateway_auths AS r (execution_environment_id, gateway_namespace, gateway_name, ingress_id)
 VALUES ($1, $2, $3, $4::uuid)
 ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE
@@ -343,15 +384,12 @@ type TakeGatewayAuthParams struct {
 
 // Makes the record of the Gateway one of the ingress, with no token. A record of the ingress is
 // left as it is.
-func (q *Queries) TakeGatewayAuth(ctx context.Context, db DBTX, arg TakeGatewayAuthParams) (int64, error) {
-	result, err := db.Exec(ctx, takeGatewayAuth,
+func (q *Queries) TakeGatewayAuth(ctx context.Context, db DBTX, arg TakeGatewayAuthParams) error {
+	_, err := db.Exec(ctx, takeGatewayAuth,
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
 		arg.GatewayName,
 		arg.IngressID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
