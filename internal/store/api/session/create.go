@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -208,6 +209,9 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 	if err := sp.insertGroups(ctx, tx, out.ID); err != nil {
 		return session.Session{}, err
 	}
+	if err := sp.insertApps(ctx, tx, out.ID); err != nil {
+		return session.Session{}, err
+	}
 	if err := sp.recordUserDirectories(ctx, tx, out.ID); err != nil {
 		return session.Session{}, err
 	}
@@ -230,6 +234,26 @@ func (sp createSpec) Insert(ctx context.Context, tx pgx.Tx) (session.Session, er
 		}
 	}
 	return out, nil
+}
+
+// insertApps keeps the apps of the image of the main kernel group as it is now: a later change
+// of the label or a purge of the image changes nothing of the session.
+func (sp createSpec) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
+	main := sp.c.plan.MainGroup()
+	var declared []session.App
+	for _, p := range image.ServicePorts(sp.c.images[main.ImageID].ServicePorts) {
+		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
+	}
+	params := sqlgen.CreateSessionAppsParams{SessionID: id}
+	for _, a := range session.Apps(main.PreopenPorts, declared) {
+		params.Names = append(params.Names, a.Name)
+		params.Protocols = append(params.Protocols, string(a.Protocol))
+		params.Ports = append(params.Ports, a.Port)
+	}
+	if err := sp.s.q.CreateSessionApps(ctx, tx, params); err != nil {
+		return db.TranslateError(err, session.Type(), errcode.Create)
+	}
+	return nil
 }
 
 // recordUserDirectories records the directory of the owner of the session in each `.local` vfolder

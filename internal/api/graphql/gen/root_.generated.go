@@ -4659,6 +4659,7 @@ type ComplexityRoot struct {
 
 	Session struct {
 		AgentSelectionPolicy func(childComplexity int) int
+		Apps                 func(childComplexity int) int
 		Batch                func(childComplexity int) int
 		CallbackURL          func(childComplexity int) int
 		ClusterMode          func(childComplexity int) int
@@ -4717,6 +4718,12 @@ type ComplexityRoot struct {
 
 	SessionAggregateValues struct {
 		Count func(childComplexity int) int
+	}
+
+	SessionApp struct {
+		Name     func(childComplexity int) int
+		Port     func(childComplexity int) int
+		Protocol func(childComplexity int) int
 	}
 
 	SessionBatch struct {
@@ -28668,6 +28675,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.AgentSelectionPolicy(childComplexity), true
+	case "Session.apps":
+		if e.ComplexityRoot.Session.Apps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Session.Apps(childComplexity), true
 	case "Session.batch":
 		if e.ComplexityRoot.Session.Batch == nil {
 			break
@@ -28990,6 +29003,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionAggregateValues.Count(childComplexity), true
+
+	case "SessionApp.name":
+		if e.ComplexityRoot.SessionApp.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionApp.Name(childComplexity), true
+	case "SessionApp.port":
+		if e.ComplexityRoot.SessionApp.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionApp.Port(childComplexity), true
+	case "SessionApp.protocol":
+		if e.ComplexityRoot.SessionApp.Protocol == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionApp.Protocol(childComplexity), true
 
 	case "SessionBatch.batchTimeoutSec":
 		if e.ComplexityRoot.SessionBatch.BatchTimeoutSec == nil {
@@ -64813,6 +64845,32 @@ type SessionBatch {
 }
 
 """
+Added in 27.01.0. The protocol of an app of a session.
+"""
+enum SessionAppProtocol {
+  HTTP
+  TCP
+}
+
+"""
+Added in 27.01.0. An app of the main kernel of a session.
+"""
+type SessionApp {
+  """
+  Name of the app. The name of a preopen port is its number.
+  """
+  name: String!
+  """
+  Protocol of the app.
+  """
+  protocol: SessionAppProtocol!
+  """
+  Port the app listens on.
+  """
+  port: Int!
+}
+
+"""
 Added in 27.01.0. A request to run kernels. The api writes the row and ` + "`" + `desiredState` + "`" + `; the worker creates and deletes the kernels and changes ` + "`" + `state` + "`" + `.
 """
 type Session implements Node {
@@ -64960,6 +65018,10 @@ type Session implements Node {
   The kernel group with the role ` + "`" + `main` + "`" + `.
   """
   mainKernelGroup: KernelGroup
+  """
+  Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+  """
+  apps: [SessionApp!]!
   """
   The kernel groups of the session.
   """
@@ -78647,6 +78709,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_dependencyIds(ctx, field)
 	case "mainKernelGroup":
 		return ec.fieldContext_Session_mainKernelGroup(ctx, field)
+	case "apps":
+		return ec.fieldContext_Session_apps(ctx, field)
 	case "kernelGroups":
 		return ec.fieldContext_Session_kernelGroups(ctx, field)
 	case "kernels":
@@ -78695,6 +78759,18 @@ func (ec *executionContext) childFields_SessionAggregateValues(ctx context.Conte
 		return ec.fieldContext_SessionAggregateValues_count(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionAggregateValues", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionApp(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_SessionApp_name(ctx, field)
+	case "protocol":
+		return ec.fieldContext_SessionApp_protocol(ctx, field)
+	case "port":
+		return ec.fieldContext_SessionApp_port(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionApp", field.Name)
 }
 
 func (ec *executionContext) childFields_SessionBatch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

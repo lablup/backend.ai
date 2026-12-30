@@ -16163,6 +16163,8 @@ type Session struct {
 	DependencyIds []uuid.UUID `json:"dependencyIds"`
 	// The kernel group with the role `main`.
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
+	// Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+	Apps []*SessionApp `json:"apps"`
 	// The kernel groups of the session.
 	KernelGroups *KernelGroupPage `json:"kernelGroups"`
 	// The kernels of the session. Without a condition on `state`, only the current kernels are returned.
@@ -16227,6 +16229,16 @@ type SessionAggregateScope struct {
 type SessionAggregateValues struct {
 	// Number of sessions. It equals the `totalCount` of the search with the same filter.
 	Count int `json:"count"`
+}
+
+// Added in 27.01.0. An app of the main kernel of a session.
+type SessionApp struct {
+	// Name of the app. The name of a preopen port is its number.
+	Name string `json:"name"`
+	// Protocol of the app.
+	Protocol SessionAppProtocol `json:"protocol"`
+	// Port the app listens on.
+	Port int `json:"port"`
 }
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.
@@ -24959,6 +24971,62 @@ func (e *RouteHealthStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e RouteHealthStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The protocol of an app of a session.
+type SessionAppProtocol string
+
+const (
+	SessionAppProtocolHTTP SessionAppProtocol = "HTTP"
+	SessionAppProtocolTCP  SessionAppProtocol = "TCP"
+)
+
+var AllSessionAppProtocol = []SessionAppProtocol{
+	SessionAppProtocolHTTP,
+	SessionAppProtocolTCP,
+}
+
+func (e SessionAppProtocol) IsValid() bool {
+	switch e {
+	case SessionAppProtocolHTTP, SessionAppProtocolTCP:
+		return true
+	}
+	return false
+}
+
+func (e SessionAppProtocol) String() string {
+	return string(e)
+}
+
+func (e *SessionAppProtocol) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionAppProtocol(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionAppProtocol", str)
+	}
+	return nil
+}
+
+func (e SessionAppProtocol) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionAppProtocol) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionAppProtocol) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

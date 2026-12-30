@@ -32932,6 +32932,11 @@ components:
       properties:
         agent_selection_policy:
           $ref: '#/components/schemas/AgentSelectionPolicy'
+        apps:
+          description: The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+          items:
+            $ref: '#/components/schemas/SessionApp'
+          type: array
         batch:
           allOf:
             - $ref: '#/components/schemas/SessionBatch'
@@ -33078,6 +33083,7 @@ components:
           type: string
       required:
         - id
+        - apps
         - name
         - session_type
         - tier
@@ -33170,6 +33176,28 @@ components:
       required:
         - count
       type: object
+    SessionApp:
+      description: An app of the main kernel of a session.
+      properties:
+        name:
+          description: Name of the app. The name of a preopen port is its number.
+          type: string
+        port:
+          description: Port the app listens on.
+          type: integer
+        protocol:
+          $ref: '#/components/schemas/SessionAppProtocol'
+      required:
+        - name
+        - protocol
+        - port
+      type: object
+    SessionAppProtocol:
+      description: The protocol of an app of a session.
+      enum:
+        - http
+        - tcp
+      type: string
     SessionBatch:
       description: The batch settings of a `BATCH` session.
       properties:

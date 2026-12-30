@@ -1,0 +1,22 @@
+SessionApp:
+  description: An app of the main kernel of a session.
+  properties:
+    name:
+      description: Name of the app. The name of a preopen port is its number.
+      type: string
+    protocol:
+      $ref: '#/components/schemas/SessionAppProtocol'
+    port:
+      description: Port the app listens on.
+      type: integer
+  required:
+  - name
+  - protocol
+  - port
+  type: object
+SessionAppProtocol:
+  description: The protocol of an app of a session.
+  enum:
+  - http
+  - tcp
+  type: string

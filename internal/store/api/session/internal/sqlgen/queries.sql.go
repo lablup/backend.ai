@@ -479,6 +479,29 @@ func (q *Queries) CreateSessionAgentRelations(ctx context.Context, db DBTX, arg 
 	return err
 }
 
+const createSessionApps = `-- name: CreateSessionApps :exec
+INSERT INTO session_apps (session_id, name, protocol, port)
+SELECT $1, ($2::text[])[i], ($3::text[])[i], ($4::integer[])[i]
+FROM generate_series(1, cardinality($2::text[])) AS i
+`
+
+type CreateSessionAppsParams struct {
+	SessionID entity.SessionID
+	Names     []string
+	Protocols []string
+	Ports     []int32
+}
+
+func (q *Queries) CreateSessionApps(ctx context.Context, db DBTX, arg CreateSessionAppsParams) error {
+	_, err := db.Exec(ctx, createSessionApps,
+		arg.SessionID,
+		arg.Names,
+		arg.Protocols,
+		arg.Ports,
+	)
+	return err
+}
+
 const createSessionDependencies = `-- name: CreateSessionDependencies :exec
 INSERT INTO session_dependencies (session_id, depends_on)
 SELECT $1, d FROM unnest($2::uuid[]) AS x(d)
@@ -527,26 +550,35 @@ func (q *Queries) GetCreateDomain(ctx context.Context, db DBTX, id entity.Domain
 }
 
 const getCreateImage = `-- name: GetCreateImage :one
-SELECT id, name, architecture, state
+SELECT id, name, architecture, state,
+    COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
 FROM images
-WHERE id = $1
+WHERE id = $2
 `
+
+type GetCreateImageParams struct {
+	Label string
+	ID    entity.ImageID
+}
 
 type GetCreateImageRow struct {
 	ID           entity.ImageID
 	Name         string
 	Architecture string
 	State        string
+	ServicePorts string
 }
 
-func (q *Queries) GetCreateImage(ctx context.Context, db DBTX, id entity.ImageID) (GetCreateImageRow, error) {
-	row := db.QueryRow(ctx, getCreateImage, id)
+// service_ports is the label an administrator set, or else the scanned one.
+func (q *Queries) GetCreateImage(ctx context.Context, db DBTX, arg GetCreateImageParams) (GetCreateImageRow, error) {
+	row := db.QueryRow(ctx, getCreateImage, arg.Label, arg.ID)
 	var i GetCreateImageRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Architecture,
 		&i.State,
+		&i.ServicePorts,
 	)
 	return i, err
 }
@@ -1546,6 +1578,45 @@ func (q *Queries) ListSessionAgentRelations(ctx context.Context, db DBTX, sessio
 	for rows.Next() {
 		var i SessionAgentRelation
 		if err := rows.Scan(&i.SessionID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionApps = `-- name: ListSessionApps :many
+SELECT session_id, name, protocol, port
+FROM session_apps
+WHERE session_id = ANY($1::uuid[])
+ORDER BY session_id, port, name
+`
+
+type ListSessionAppsRow struct {
+	SessionID entity.SessionID
+	Name      string
+	Protocol  string
+	Port      int32
+}
+
+func (q *Queries) ListSessionApps(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListSessionAppsRow, error) {
+	rows, err := db.Query(ctx, listSessionApps, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionAppsRow{}
+	for rows.Next() {
+		var i ListSessionAppsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.Name,
+			&i.Protocol,
+			&i.Port,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
