@@ -229,7 +229,8 @@ type frontendActivation struct {
 	next    uuid.UUID
 }
 
-// activateFrontend makes a frontend for a deployment with none that activates a revision. A
+// activateFrontend makes a frontend for a deployment with none that activates a revision, and
+// is a conflict while a releasing one holds the place of the frontend the revision needs. A
 // revision that the frontend of the deployment cannot send to is a conflict while the served
 // revision can take the frontend, and removes the frontend when it cannot: a rollout canceled
 // back to it leaves the deployment with no frontend. The tokens of its ingress stay. With no served revision
@@ -251,8 +252,15 @@ func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, a frontendActiv
 	if len(frontends) == 0 {
 		// A releasing frontend holds its place until the worker removes it.
 		releasing, err := s.claim.HasFrontends(ctx, tx, target)
-		if err != nil || releasing {
+		if err != nil {
 			return err
+		}
+		if releasing {
+			if slices.ContainsFunc(next, func(p deployment.RevisionPorts) bool { return p.Addressable(a.route.port) }) {
+				return deployment.Conflict(errcode.Update,
+					"the ingress frontend of the deployment is waiting to be removed; activate the revision again once its address is closed")
+			}
+			return nil
 		}
 		return s.createFrontend(ctx, tx, a.route, next)
 	}

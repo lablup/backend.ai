@@ -42432,15 +42432,15 @@ extend type Mutation {
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way and a deployment whose termination is requested answer a conflict.
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict.
   """
   activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
   """
-  Added in 27.01.0. Request the termination of a deployment. The request sets ` + "`" + `desiredState` + "`" + ` to ` + "`" + `TERMINATED` + "`" + ` and does not wait for the worker; with ` + "`" + `force` + "`" + ` the worker ends it without waiting for the resources to be released. Sending it again returns the same deployment.
+  Added in 27.01.0. Request the termination of a deployment. The request sets ` + "`" + `desiredState` + "`" + ` to ` + "`" + `TERMINATED` + "`" + ` and does not wait for the worker; with ` + "`" + `force` + "`" + ` the worker ends it without waiting for the resources to be released. The ingress frontends are released with the request. Sending it again returns the same deployment.
   """
   terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
   """
-  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated and a component of a deployment group that is not terminated answer a conflict. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
+  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated, a component of a deployment group that is not terminated and a deployment that still has an ingress answer a conflict: wait until its addresses are closed, or request its termination again when the conflict says so. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
   """
   purgeDeployment(id: UUID!): Deployment!
   """
@@ -49580,7 +49580,7 @@ extend type Query {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""
-Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
 """
 type Ingress implements Node {
   """
@@ -53223,7 +53223,7 @@ extend type Mutation {
   """
   addModelRevision(modelDeploymentId: UUID!, input: AddModelRevisionInput!): ModelRevision!
   """
-  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way and a deployment whose termination is requested answer a conflict. The caller needs the update permission of the deployment of the same UUID.
+  Added in 27.01.0. Activate the deployment revision of a model revision; the worker deploys it. An earlier model revision can be activated again. A model revision of another model deployment is not found. A model revision whose deployment revision was removed, the current one with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict. The caller needs the update permission of the deployment of the same UUID.
   """
   activateModelRevision(modelDeploymentId: UUID!, input: ActivateModelRevisionInput!): ModelDeployment!
   """
@@ -53243,7 +53243,7 @@ extend type Mutation {
   """
   partialBulkTerminateModelDeployment(input: PartialBulkTerminateModelDeploymentInput!): PartialBulkModelDeploymentPayload!
   """
-  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated, else it is a conflict. The caller needs the permission to purge the deployment of the same UUID.
+  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated with no ingress left, else it is a conflict: wait until its addresses are closed, or request its termination again when the conflict says so. The caller needs the permission to purge the deployment of the same UUID.
   """
   purgeModelDeployment(id: UUID!): ModelDeployment!
 }

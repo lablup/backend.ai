@@ -157,7 +157,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// Ingress One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+// Ingress One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
 type Ingress struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`

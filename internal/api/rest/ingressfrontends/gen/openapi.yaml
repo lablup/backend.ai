@@ -93,7 +93,7 @@ components:
         - rule
       type: object
     Ingress:
-      description: One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+      description: One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
       properties:
         app_name:
           description: The app of a session. null for a deployment.

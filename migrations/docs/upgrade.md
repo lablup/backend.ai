@@ -60,6 +60,10 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `main` may already have deleted some or all of the files.
 - When you find one after `migrate up`, do not start the worker. Restore the backup, do steps 4 and 5, run the `UPDATE` and go on from step 6.
 
+## Terminated deployments with an ingress
+
+The purge of a terminated deployment is a conflict while it has an ingress. One that ended before a termination released them, as one of `main`, keeps it until its termination is requested again.
+
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.

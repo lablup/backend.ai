@@ -500,11 +500,12 @@ type Targets interface {
 
 // RemoveReleased removes a releasing frontend whose address is closed, with its names, ports
 // and logins. The ingress of a backend left with no frontend stays with its tokens, unless its
-// deletion is wanted or its session or deployment has ended: then it goes with them. A frontend
-// that is gone or not releasing stays as it is.
+// deletion is wanted or its session or deployment has ended: then it goes with them, and its
+// purge is recorded with the actor of the context. A frontend that is gone or not releasing
+// stays as it is.
 //
-// A deployment that lost a backend with the ingress has its other frontends made pending, as a write of one has to
-// follow (appaddress.Address.Backends), and the call reports true: wake the deployment Machine
+// A deployment that lost a backend with the ingress has its other frontends made pending, as a
+// write of one has to follow (appaddress.Address.Backends), and the call reports true: wake the deployment Machine
 // after the commit.
 func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID, targets Targets) (bool, error) {
 	claim := Input{op: errcode.Purge}
@@ -556,6 +557,9 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 		}
 	}
 	if err := w.purgeIngresses(ctx, tx, gone); err != nil {
+		return false, err
+	}
+	if err := recordPurged(ctx, tx, w.history, gone); err != nil {
 		return false, err
 	}
 	if len(gone) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {

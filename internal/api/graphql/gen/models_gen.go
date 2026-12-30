@@ -7766,7 +7766,7 @@ type IncludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
-// Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress.
+// Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
 type Ingress struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`

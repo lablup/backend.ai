@@ -169,6 +169,7 @@ func TestUpdateTerminateAndPurgeAModelDeployment(t *testing.T) {
 	// The worker gives a session group it makes a node.
 	group := entity.NewID[entity.SessionGroupKind](e.scan(t, `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`, m.dep.UUID()))
 	e.provision(t, group.Runtime())
+	e.closeAddresses(t, m.dep)
 	if _, err := e.store.PurgeModel(e.admin, m.id); err != nil {
 		t.Fatal(err)
 	}

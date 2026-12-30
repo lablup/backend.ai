@@ -36,7 +36,7 @@ func TestPurgeADeployment(t *testing.T) {
 	e.replicaGroup(t, id, e.revision(t, id, 1))
 	group := entity.NewID[entity.SessionGroupKind](e.scan(t, `SELECT session_group_id FROM replica_groups WHERE deployment_id = $1`, id.UUID()))
 	e.provision(t, group.Runtime())
-	// A backend with no frontend keeps its ingress and the node of it until the purge.
+	// A backend with no frontend keeps its ingress and the node of it until the termination.
 	ingress := e.scan(t, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
 		b AS (INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) SELECT entity_type, entity_id, id FROM i)
 		INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'ingress', id FROM i RETURNING entity_id`, id.UUID())
@@ -50,6 +50,9 @@ func TestPurgeADeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := e.store.Terminate(e.admin, id, deployment.TerminateInput{}); err != nil {
+		t.Fatal(err)
+	}
 	e.terminateNow(t, id)
 	got, err := e.store.Purge(e.admin, id)
 	if err != nil || got.ID != id || got.State != deployment.StateTerminated {
@@ -119,7 +122,11 @@ func TestPurgeAModelDeploymentThroughTheDeploymentAPI(t *testing.T) {
 	_, err := e.store.Purge(e.admin, m.dep)
 	wantKind(t, err, errcode.Conflict)
 
+	if _, err := e.store.Terminate(e.admin, m.dep, deployment.TerminateInput{}); err != nil {
+		t.Fatal(err)
+	}
 	e.terminateNow(t, m.dep)
+	e.closeAddresses(t, m.dep)
 	if _, err := e.store.Purge(e.admin, m.dep); err != nil {
 		t.Fatal(err)
 	}

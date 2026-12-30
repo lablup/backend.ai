@@ -1125,6 +1125,34 @@ func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
 	}
 }
 
+// The termination of the group releases the frontend of a component with the request.
+func TestDeploymentGroupTerminationReleasesTheFrontend(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	component := e.PlainComponent(t, "web", []int32{8000})
+	open := true
+	component.Create.OpenToPublic = &open
+	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
+	w.pass(t)
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.pass(t)
+	w.check(t, w.ending(t, id), "web", "ending")
+	const released = `SELECT count(*) FROM ingresses i JOIN ingress_frontends f ON f.ingress_id = i.id
+		WHERE i.desired_state = 'purged' AND f.state = 'releasing'
+			AND i.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`
+	if n := e.count(t, released, id.UUID()); n != 1 {
+		t.Fatalf("released frontends = %d", n)
+	}
+	const recorded = `SELECT count(*) FROM transition_history WHERE target_type = 'ingress' AND category = 'desired_state'
+		AND from_state IS NULL AND to_state = 'purged' AND actor_type = 'worker'`
+	if n := e.count(t, recorded); n != 1 {
+		t.Fatalf("recorded releases = %d", n)
+	}
+}
+
 // A dependent is made once its dependency, of a revision with a health check, has an address and
 // is healthy, and the group is ready.
 func TestDeploymentGroupWaitsForTheHealthOfADependency(t *testing.T) {
