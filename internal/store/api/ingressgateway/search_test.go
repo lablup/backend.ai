@@ -27,7 +27,7 @@ func TestSearch(t *testing.T) {
 	e := newEnv(t)
 	first, second := e.cluster(t, "first", "backend-ai"), e.cluster(t, "second", "backend-ai")
 	public := e.group(t, "public")
-	authed := entity.NewID[ingressgatewaygroupid.Kind](e.id(t,
+	authed := e.node(t, e.id(t,
 		`INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ('authed', 'authenticated', 'external') RETURNING id`))
 
 	create := func(to target, name string) ingressgateway.IngressGateway {
@@ -74,7 +74,7 @@ func TestSearch(t *testing.T) {
 	}}, Order: oldest})
 	check("the filter", res, err, 2, "a", "d")
 
-	res, err = e.store.SearchOfGroup(e.admin, authed, ingressgateway.SearchInput{Order: oldest})
+	res, err = e.store.ListUnderGroup(e.admin, authed, ingressgateway.SearchInput{Order: oldest})
 	check("of a group", res, err, 2, "c", "d")
 	if len(res.Items) == 2 && (res.Items[0].Auth == nil || res.Items[0].Auth.State != ingressgateway.AuthApplied) {
 		t.Errorf("auth of a group search = %+v", res.Items[0].Auth)
@@ -82,16 +82,16 @@ func TestSearch(t *testing.T) {
 	res, err = e.store.SearchOfExecutionEnvironment(e.admin, second, ingressgateway.SearchInput{Order: oldest, Page: query.Page{Limit: new(1)}})
 	check("of an execution environment", res, err, 2, "b")
 	// The filter does not widen the search to another parent.
-	res, err = e.store.SearchOfGroup(e.admin, public, ingressgateway.SearchInput{Filter: ingressgateway.Filter{Or: []ingressgateway.Filter{
+	res, err = e.store.ListUnderGroup(e.admin, public, ingressgateway.SearchInput{Filter: ingressgateway.Filter{Or: []ingressgateway.Filter{
 		{IngressGatewayGroupID: &query.UUIDFilter{Equals: new(authed.UUID())}},
 		{GatewayName: &query.StringFilter{Equals: new("b")}},
 	}}})
 	check("of a group with a filter of another", res, err, 1, "b")
-	res, err = e.store.SearchOfGroup(e.admin, ingressgatewaygroupid.IngressGatewayGroupID{}, ingressgateway.SearchInput{})
+	res, err = e.store.ListUnderGroup(e.admin, ingressgatewaygroupid.IngressGatewayGroupID{}, ingressgateway.SearchInput{})
 	check("of no group", res, err, 0)
 
 	monitor := userCtx(seed.NewUser(t, e.pool, seed.User{Domain: seed.NewDomain(t, e.pool, seed.Domain{})}), rbac.Monitor)
-	res, err = e.store.SearchOfGroup(monitor, public, ingressgateway.SearchInput{Order: oldest})
+	res, err = e.store.ListUnderGroup(monitor, public, ingressgateway.SearchInput{Order: oldest})
 	check("as a monitor", res, err, 2, "a", "b")
 
 	// A role that reads ingress gateway groups and execution environments does not search ingress gateways.
@@ -103,9 +103,8 @@ func TestSearch(t *testing.T) {
 	}})
 	user := userCtx(member, rbac.User)
 	_, err = e.store.GlobalSearch(user, ingressgateway.SearchInput{})
-	_, ofGroup := e.store.SearchOfGroup(user, public, ingressgateway.SearchInput{})
 	_, ofEnvironment := e.store.SearchOfExecutionEnvironment(user, first, ingressgateway.SearchInput{})
-	for step, err := range map[string]error{"all": err, "of a group": ofGroup, "of an environment": ofEnvironment} {
+	for step, err := range map[string]error{"all": err, "of an environment": ofEnvironment} {
 		if !errors.Is(err, errcode.Forbidden) {
 			t.Errorf("search %s as a user = %v, want Forbidden", step, err)
 		}

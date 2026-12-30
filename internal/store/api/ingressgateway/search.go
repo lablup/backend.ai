@@ -25,12 +25,6 @@ func (s *Store) GlobalSearch(ctx context.Context, in ingressgateway.SearchInput)
 	return standard.GlobalSearch(ctx, s.std, s.rows, in)
 }
 
-// SearchOfGroup searches the ingress gateways of an ingress gateway group. It needs the global READ of
-// ingress gateways, not a permission on the group. A group that does not exist has an empty page.
-func (s *Store) SearchOfGroup(ctx context.Context, id ingressgatewaygroupid.IngressGatewayGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error) {
-	return pipeline.Read(ctx, s.std.Pipeline, parentRead{s: s, parent: search.Eq(schema.IngressGatewaysIngressGatewayGroupID, id), in: in})
-}
-
 // SearchOfExecutionEnvironment searches the ingress gateways of an execution environment. It needs the
 // global READ of ingress gateways, not a permission on the environment. An environment that does not
 // exist has an empty page.
@@ -38,22 +32,87 @@ func (s *Store) SearchOfExecutionEnvironment(ctx context.Context, id entity.Exec
 	return pipeline.Read(ctx, s.std.Pipeline, parentRead{s: s, parent: search.Eq(schema.IngressGatewaysExecutionEnvironmentID, id), in: in})
 }
 
-// ListUnderGroup reads the ingress gateways of an ingress gateway group, the list field under it. An acting
-// user without the global READ of ingress gateways has an empty page, not an error.
+// ListUnderGroup reads the ingress gateways of an ingress gateway group. An acting user without the
+// READ of ingress gateways in the group, a group that does not exist included, has an empty page,
+// not an error.
 func (s *Store) ListUnderGroup(ctx context.Context, id ingressgatewaygroupid.IngressGatewayGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error) {
-	return s.listUnder(ctx, parentRead{s: s, parent: search.Eq(schema.IngressGatewaysIngressGatewayGroupID, id), in: in})
+	return s.listUnder(ctx, id.Runtime(), parentRead{s: s, parent: search.Eq(schema.IngressGatewaysIngressGatewayGroupID, id), in: in})
 }
 
-// ListUnderExecutionEnvironment is ListUnderGroup for an execution environment.
+// ListUnderExecutionEnvironment is ListUnderGroup for an execution environment, with the READ of
+// ingress gateways in the global scope: an ingress gateway is in no scope of the environment.
 func (s *Store) ListUnderExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error) {
-	return s.listUnder(ctx, parentRead{s: s, parent: search.Eq(schema.IngressGatewaysExecutionEnvironmentID, id), in: in})
+	return s.listUnder(ctx, s.global, parentRead{s: s, parent: search.Eq(schema.IngressGatewaysExecutionEnvironmentID, id), in: in})
 }
 
-// listUnder asks the READ of ingress gateways in the global scope, not in the parent: an ingress gateway is in
-// no other scope. A project that uses a group reaches the group, and a role of the project with
-// the READ of ingress gateways would else list ingress gateways it cannot get.
-func (s *Store) listUnder(ctx context.Context, r parentRead) (query.Result[ingressgateway.IngressGateway], error) {
-	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: ingressgateway.ListUnderOperation(), Parents: []entity.RuntimeID{s.global}}, r)
+// ListUnderDomain reads the ingress gateways of the groups linked to the domain. The gate is the
+// READ of ingress gateways in the domain; without it the page is empty.
+func (s *Store) ListUnderDomain(ctx context.Context, id entity.DomainID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error) {
+	return s.listUnder(ctx, id.Runtime(), parentRead{s: s, parent: linkedCond(id.Runtime()), in: in})
+}
+
+// ListUnderProject reads the ingress gateways of the groups linked to both the project and its
+// domain. A resource group keeps those in its cluster; one that is not assigned to both, or has no
+// cluster, leaves none. The gate is the READ of ingress gateways in the project; without it the
+// page is empty.
+func (s *Store) ListUnderProject(ctx context.Context, id entity.ProjectID, resourceGroup *entity.ResourceGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error) {
+	cond := usableCond(id)
+	if resourceGroup != nil {
+		cond = search.And(cond, clusterCond(id, *resourceGroup))
+	}
+	return s.listUnder(ctx, id.Runtime(), parentRead{s: s, parent: cond, in: in})
+}
+
+// listUnder asks the READ of ingress gateways in the parent as a scope.
+func (s *Store) listUnder(ctx context.Context, parent entity.RuntimeID, r parentRead) (query.Result[ingressgateway.IngressGateway], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: ingressgateway.ListUnderOperation(), Parents: []entity.RuntimeID{parent}}, r)
+}
+
+// linkedCond is the condition that the group of an ingress gateway is linked to the domain or
+// project.
+func linkedCond(holder entity.RuntimeID) search.Cond {
+	return search.Reach([]search.Link{{
+		Child: schema.EntityIngressGatewayGroupRelationsIngressGatewayGroupID, Parent: schema.IngressGatewaysIngressGatewayGroupID,
+		Where: search.And(
+			search.Eq(schema.EntityIngressGatewayGroupRelationsEntityType, string(holder.Type)),
+			search.Eq(schema.EntityIngressGatewayGroupRelationsEntityID, holder.UUID),
+		),
+	}}, search.Cond{})
+}
+
+// usableCond is the condition that the group of an ingress gateway is linked to the project and to
+// the domain of the project.
+func usableCond(id entity.ProjectID) search.Cond {
+	return search.And(
+		linkedCond(id.Runtime()),
+		search.Reach([]search.Link{
+			{
+				Child: schema.EntityIngressGatewayGroupRelationsIngressGatewayGroupID, Parent: schema.IngressGatewaysIngressGatewayGroupID,
+				Where: search.Eq(schema.EntityIngressGatewayGroupRelationsEntityType, string(entity.DomainKind{}.Type())),
+			},
+			{Child: schema.ProjectsDomainID, Parent: schema.EntityIngressGatewayGroupRelationsEntityID, Where: search.Eq(schema.ProjectsID, id)},
+		}, search.Cond{}),
+	)
+}
+
+// clusterCond is the condition that an ingress gateway is in the cluster of the resource group and
+// the resource group is assigned to the project and to its domain.
+func clusterCond(project entity.ProjectID, resourceGroup entity.ResourceGroupID) search.Cond {
+	cluster := search.Link{
+		Child: schema.ResourceGroupsExecutionEnvironmentID, Parent: schema.IngressGatewaysExecutionEnvironmentID,
+		Where: search.Eq(schema.ResourceGroupsID, resourceGroup),
+	}
+	return search.And(
+		search.Reach([]search.Link{cluster, {
+			Child: schema.ProjectResourceGroupRelationsResourceGroupID, Parent: schema.ResourceGroupsID,
+			Where: search.Eq(schema.ProjectResourceGroupRelationsProjectID, project),
+		}}, search.Cond{}),
+		search.Reach([]search.Link{
+			cluster,
+			{Child: schema.DomainResourceGroupRelationsResourceGroupID, Parent: schema.ResourceGroupsID},
+			{Child: schema.ProjectsDomainID, Parent: schema.DomainResourceGroupRelationsDomainID, Where: search.Eq(schema.ProjectsID, project)},
+		}, search.Cond{}),
+	)
 }
 
 // parentRead is the search of the ingress gateways that hold the condition of one parent.

@@ -63,7 +63,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0134`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -90,6 +90,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `0124`: stop the manager and the worker. An old one creates, changes or activates a deployment without its ingress frontend, and its purge of a deployment with one fails. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 - `0131`: stop the manager and the worker. An old one reads the tables `ingresses` and `ingress_groups` and writes the types `ingress` and `ingress_group`. The GraphQL and REST names change with it, so start the WebUI and other clients of the new names too.
+- `0133`: stop the manager. An old one creates an ingress gateway in the global scope, where a domain or a project that may use its group does not read it.
 - `0134`: stop the manager and the worker. An old one creates an ingress backend with no ingress, which fails, and its purge of a session or a deployment with an ingress fails. Start only the new ones after the run.
 
 ## After the run

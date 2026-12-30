@@ -177,6 +177,11 @@ SET state = 'releasing',
     updated_at = now()
 WHERE id = @id::uuid;
 
+-- name: ClearClaimPrevious :execrows
+UPDATE ingress_frontends
+SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL, updated_at = now()
+WHERE id = @id::uuid AND previous_ingress_gateway_group_id IS NOT NULL;
+
 -- name: DeleteUnusedSubdomainClaims :exec
 -- The names the frontend holds that are neither its current nor its previous one.
 DELETE FROM ingress_frontend_subdomains c

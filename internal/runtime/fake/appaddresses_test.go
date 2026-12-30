@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 )
@@ -178,4 +179,35 @@ func TestAnAppAddressCallFailsOnce(t *testing.T) {
 	}
 	applied(t, apps, address)
 	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+}
+
+// The route of a previous address keeps the settings of its Gateway until it is deleted, as one
+// that is not of a public frontend.
+func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
+	apps, previous := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	auths := fake.NewGatewayAuths(apps)
+	auth := gatewayauth.Auth{Gateway: "apps", Token: "component-token-of-the-test"}
+	if reply, err := auths.ApplyGatewayAuth(t.Context(), auth); err != nil || reply.Rejected {
+		t.Fatalf("apply: %+v, %v", reply, err)
+	}
+	previous.Previous = true
+	applied := func() {
+		t.Helper()
+		if reply, err := apps.ApplyAppAddress(t.Context(), previous); err != nil || reply.Rejected {
+			t.Fatalf("apply: %+v, %v", reply, err)
+		}
+	}
+	applied()
+	deletion := gatewayauth.Deletion{Gateway: "apps", PublicFrontends: []ingressfrontend.FrontendID{previous.Frontend}}
+	removal, err := auths.DeleteGatewayAuth(t.Context(), deletion)
+	name := "app-" + previous.Frontend.String() + "-previous"
+	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {
+		t.Fatalf("removal = %+v, %v, want %s kept", removal, err, name)
+	}
+	if err := apps.DeleteAppPreviousRoute(t.Context(), previous.Frontend); err != nil {
+		t.Fatal(err)
+	}
+	if removal, err = auths.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
+		t.Fatalf("removal after the address is closed = %+v, %v", removal, err)
+	}
 }

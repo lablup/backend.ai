@@ -37,18 +37,30 @@ type addressed struct {
 	// during runs inside the next write of an address.
 	during func()
 	// accept makes the fake cluster serve every address it is written.
-	accept       bool
+	accept bool
+	// reject, when set, has the cluster refuse the writes it reports.
+	reject func(appaddress.Address) bool
+	// failDelete fails the next delete of the route of a previous address.
+	failDelete   error
 	dep, cluster uuid.UUID
 
 	mu sync.Mutex
 	// applies counts the writes of each frontend.
 	applies map[uuid.UUID]int
+	// asked holds every address a write asked for.
+	asked []appaddress.Address
 }
 
 func (a *addressed) count(frontend uuid.UUID) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.applies[frontend]++
+}
+
+func (a *addressed) ask(address appaddress.Address) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asked = append(a.asked, address)
 }
 
 // calls returns how many times the frontend was written.
@@ -60,12 +72,16 @@ func (a *addressed) calls(frontend uuid.UUID) int {
 
 func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
 	a.count(address.Frontend.UUID())
+	a.ask(address)
 	if f := a.during; f != nil {
 		a.during = nil
 		f()
 	}
+	if a.reject != nil && a.reject(address) {
+		return appaddress.Reply{Rejected: true, Code: "invalid"}, nil
+	}
 	reply, err := a.router.ApplyAppAddress(ctx, nil, address)
-	if err == nil && a.accept {
+	if err == nil && a.accept && !address.Previous {
 		err = a.env.AppAddress.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
 	}
 	return reply, err
@@ -73,6 +89,14 @@ func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvi
 
 func (a *addressed) ObserveAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
 	return a.router.ObserveAppAddress(ctx, nil, frontend)
+}
+
+func (a *addressed) DeleteAppPreviousRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+	if err := a.failDelete; err != nil {
+		a.failDelete = nil
+		return err
+	}
+	return a.router.DeleteAppPreviousRoute(ctx, nil, frontend)
 }
 
 // newAddressed makes a ready deployment of two serving replicas whose resource group is of a

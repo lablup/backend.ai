@@ -5,4 +5,7 @@
 // (k8s) that every frontend of the deployment uses: it has one port for each ingress backend. A
 // Service selects the Pods of its replica group that receive requests, so the HTTPRoute holds only
 // the ratio of the groups.
+//
+// A frontend that moves to another name, port or group has a second HTTPRoute for its previous
+// address until the new one is applied.
 package appaddress

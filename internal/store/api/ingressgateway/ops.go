@@ -20,8 +20,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-// Create makes an ingress gateway with its permission graph node in the global scope. The gate is the
-// global CREATE with the READ of the ingress gateway group and the execution environment. The kind must
+// Create makes an ingress gateway with its permission graph node in its ingress gateway group. The
+// gate is the global CREATE with the READ of the ingress gateway group and the execution environment. The kind must
 // be an enabled entity extension. An ingress gateway group or an execution environment that does not
 // exist, and a Gateway outside the namespace of the environment, are invalid inputs. A second
 // ingress gateway of the group on the environment, or of the Gateway, is a conflict.

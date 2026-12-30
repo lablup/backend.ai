@@ -106,7 +106,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 - own 과 govern 은 권한 그래프에 기록합니다([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.ko.md)). 공유는 상한이 있는 own 만 기록합니다. 연결은 한쪽의 govern 과 다른 쪽의 own 을 READ 상한으로 기록합니다.
 - field 는 권한 그래프에 없습니다. field 가 소속된 엔티티를 상위 엔티티(parent entity)라고 하고, own 이나 owner 는 사용하지 않습니다.
 - 외래 키만으로는 created_in 과 참조를 구분할 수 없습니다. 배포에는 도메인의 외래 키가 있지만 배포는 프로젝트와 사용자에 created_in 입니다. 도메인의 역할은 도메인이 govern 하는 프로젝트를 거쳐 배포에 적용됩니다.
-- 여러 프로젝트가 함께 쓰는 자원은 그 자원을 묶는 엔티티에만 created_in 입니다. 프로젝트와 도메인은 묶는 엔티티와의 연결로 자원을 조회합니다. agent 는 자원 그룹에, ingress gateway 는 ingress gateway group 에 created_in 입니다. ingress gateway 는 지금 global 에 created_in 이고 ingress gateway group 으로 변경할 예정입니다.
+- 여러 프로젝트가 함께 쓰는 자원은 그 자원을 묶는 엔티티에만 created_in 입니다. 프로젝트와 도메인은 묶는 엔티티와의 연결로 자원을 조회합니다. agent 는 자원 그룹에, ingress gateway 는 ingress gateway group 에 created_in 입니다.
 - 연결로 받은 권한은 묶는 엔티티와 그 안의 자원까지만 적용됩니다. 자원 위에서 실행되는 사용자의 엔티티를 묶는 엔티티에 created_in 으로 두면 연결된 다른 프로젝트에서 조회되므로, 자원에 created_in 으로 둡니다. ingress 는 ingress gateway 에 created_in 입니다.
 - superadmin 과 monitor 는 created_in 과 관계없이 조회합니다. 관리자의 조회를 위해 global 을 추가하지 않습니다.
 
@@ -162,7 +162,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | ingress gateway | 엔티티 | 클러스터 하나로 들어오는 공용 입구. Kubernetes 의 Gateway | ingress gateway group 에 created_in. 클러스터 하나를 참조 |
 | ingress | 엔티티 | 세션이나 deployment 의 앱 하나를 여는 단위 | 프로젝트, 사용자, ingress gateway 에 created_in. 세션이나 deployment 를 참조 |
 | ingress backend | field | 요청을 받을 앱이나 포트. ingress 마다 하나 | ingress 에 소속 |
-| ingress frontend | field | 주소 하나. Kubernetes 의 HTTPRoute. ingress gateway group 마다 하나까지 | ingress 에 소속. ingress gateway group 을 참조 |
+| ingress frontend | field | 주소 하나. Kubernetes 의 HTTPRoute 이고, 새 주소가 반영될 때까지는 이전 주소의 HTTPRoute 하나 더. ingress gateway group 마다 하나까지 | ingress 에 소속. ingress gateway group 을 참조 |
 | ingress 접근 토큰, 접근 로그인 | field | 프로그램과 브라우저의 접근. 토큰은 ingress 의 모든 주소에 적용 | ingress 에 소속. 본인용 토큰은 사용자를, 접근 로그인은 로그인 세션과 로그인한 주소의 frontend 를 참조 |
 
 | 동작 | 필요한 권한 |

@@ -148,7 +148,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressGateway The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+// IngressGateway The point where one cluster takes the app requests of one ingress gateway group. Reading it needs the read permission on ingress gateways, which a role of a domain or a project linked to its group may hold.
 type IngressGateway struct {
 	// AuthFailureReason Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give.
 	AuthFailureReason *string `json:"auth_failure_reason"`
@@ -279,6 +279,21 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// SearchAllowedIngressGatewaysInput The filter, the order and the page of the search of the ingress gateways allowed to a domain. The page arguments are those of PageInput.
+type SearchAllowedIngressGatewaysInput struct {
+	// Filter Filter on the fields of an ingress gateway. The conditions that are set apply together.
+	Filter *IngressGatewayFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressGatewayOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // SearchIngressGatewaysOfExecutionEnvironmentInput The filter, the order and the page of the search of the ingress gateways of an execution environment. The page arguments are those of PageInput.
 type SearchIngressGatewaysOfExecutionEnvironmentInput struct {
 	// Filter Filter on the fields of an ingress gateway. The conditions that are set apply together.
@@ -307,6 +322,24 @@ type SearchIngressGatewaysOfIngressGatewayGroupInput struct {
 
 	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
 	OrderBy *[]IngressGatewayOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// SearchUsableIngressGatewaysInput The filter, the order and the page of the search of the ingress gateways a project may use. The page arguments are those of PageInput.
+type SearchUsableIngressGatewaysInput struct {
+	// Filter Filter on the fields of an ingress gateway. The conditions that are set apply together.
+	Filter *IngressGatewayFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressGatewayOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+
+	// ResourceGroupId Keep the ingress gateways in the cluster of this resource group. One that is not assigned to both the project and its domain, or has no cluster, leaves none.
+	ResourceGroupId *openapi_types.UUID `json:"resource_group_id,omitempty"`
 }
 
 // StringFilter Comprehensive string field filter supporting multiple match operations.
@@ -405,6 +438,9 @@ type UpdateIngressGatewayInput struct {
 	Settings *json.RawMessage `json:"settings,omitempty"`
 }
 
+// SearchAllowedIngressGatewaysOfDomainJSONRequestBody defines body for SearchAllowedIngressGatewaysOfDomain for application/json ContentType.
+type SearchAllowedIngressGatewaysOfDomainJSONRequestBody = SearchAllowedIngressGatewaysInput
+
 // SearchIngressGatewaysOfExecutionEnvironmentJSONRequestBody defines body for SearchIngressGatewaysOfExecutionEnvironment for application/json ContentType.
 type SearchIngressGatewaysOfExecutionEnvironmentJSONRequestBody = SearchIngressGatewaysOfExecutionEnvironmentInput
 
@@ -420,12 +456,18 @@ type AdminSearchIngressGatewaysJSONRequestBody = AdminSearchIngressGatewaysInput
 // UpdateIngressGatewayJSONRequestBody defines body for UpdateIngressGateway for application/json ContentType.
 type UpdateIngressGatewayJSONRequestBody = UpdateIngressGatewayInput
 
+// SearchUsableIngressGatewaysOfProjectJSONRequestBody defines body for SearchUsableIngressGatewaysOfProject for application/json ContentType.
+type SearchUsableIngressGatewaysOfProjectJSONRequestBody = SearchUsableIngressGatewaysInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// SearchAllowedIngressGatewaysOfDomain Search the ingress gateways of the ingress gateway groups linked to the domain. With no limit the page has 10 ingress gateways.
+	// (POST /v2/domains/{domain_id}/allowed-ingress-gateways/search)
+	SearchAllowedIngressGatewaysOfDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID)
 	// SearchIngressGatewaysOfExecutionEnvironment Search the ingress gateways of an execution environment (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingress gateways.
 	// (POST /v2/execution-environments/{execution_environment_id}/ingress-gateways/search)
 	SearchIngressGatewaysOfExecutionEnvironment(w http.ResponseWriter, r *http.Request, executionEnvironmentId openapi_types.UUID)
-	// SearchIngressGatewaysOfIngressGatewayGroup Search the ingress gateways of an ingress gateway group (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the ingress gateway group; a group that does not exist has an empty page. With no limit the page has 10 ingress gateways.
+	// SearchIngressGatewaysOfIngressGatewayGroup Search the ingress gateways of an ingress gateway group. The page is empty without the read permission on ingress gateways in the group, a group that does not exist included. With no limit the page has 10 ingress gateways.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search)
 	SearchIngressGatewaysOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request, ingressGatewayGroupId openapi_types.UUID)
 	// AdminCreateIngressGateway Create an ingress gateway (a superadmin, or a role with the global create permission).
@@ -443,6 +485,9 @@ type ServerInterface interface {
 	// PurgeIngressGateway Delete an ingress gateway for good.
 	// (POST /v2/ingress-gateways/{ingress_gateway_id}/purge)
 	PurgeIngressGateway(w http.ResponseWriter, r *http.Request, ingressGatewayId openapi_types.UUID)
+	// SearchUsableIngressGatewaysOfProject Search the ingress gateways the project may use. With no limit the page has 10 ingress gateways.
+	// (POST /v2/projects/{project_id}/usable-ingress-gateways/search)
+	SearchUsableIngressGatewaysOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -453,6 +498,32 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// SearchAllowedIngressGatewaysOfDomain operation middleware
+func (siw *ServerInterfaceWrapper) SearchAllowedIngressGatewaysOfDomain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "domain_id" -------------
+	var domainId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "domain_id", r.PathValue("domain_id"), &domainId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "domain_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchAllowedIngressGatewaysOfDomain(w, r, domainId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // SearchIngressGatewaysOfExecutionEnvironment operation middleware
 func (siw *ServerInterfaceWrapper) SearchIngressGatewaysOfExecutionEnvironment(w http.ResponseWriter, r *http.Request) {
@@ -612,6 +683,32 @@ func (siw *ServerInterfaceWrapper) PurgeIngressGateway(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// SearchUsableIngressGatewaysOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchUsableIngressGatewaysOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchUsableIngressGatewaysOfProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -732,6 +829,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domains/{domain_id}/allowed-ingress-gateways/search", wrapper.SearchAllowedIngressGatewaysOfDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/execution-environments/{execution_environment_id}/ingress-gateways/search", wrapper.SearchIngressGatewaysOfExecutionEnvironment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search", wrapper.SearchIngressGatewaysOfIngressGatewayGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateways", wrapper.AdminCreateIngressGateway)
@@ -739,8 +837,46 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-gateways/{ingress_gateway_id}", wrapper.UpdateIngressGateway)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateways/{ingress_gateway_id}/purge", wrapper.PurgeIngressGateway)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateways/search", wrapper.AdminSearchIngressGateways)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/usable-ingress-gateways/search", wrapper.SearchUsableIngressGatewaysOfProject)
 
 	return m
+}
+
+type SearchAllowedIngressGatewaysOfDomainRequestObject struct {
+	DomainId openapi_types.UUID `json:"domain_id"`
+	Body     *SearchAllowedIngressGatewaysOfDomainJSONRequestBody
+}
+
+type SearchAllowedIngressGatewaysOfDomainResponseObject interface {
+	VisitSearchAllowedIngressGatewaysOfDomainResponse(w http.ResponseWriter) error
+}
+
+type SearchAllowedIngressGatewaysOfDomain200JSONResponse IngressGatewayPage
+
+func (response SearchAllowedIngressGatewaysOfDomain200JSONResponse) VisitSearchAllowedIngressGatewaysOfDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAllowedIngressGatewaysOfDomain400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchAllowedIngressGatewaysOfDomain400ApplicationProblemPlusJSONResponse) VisitSearchAllowedIngressGatewaysOfDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SearchIngressGatewaysOfExecutionEnvironmentRequestObject struct {
@@ -827,20 +963,6 @@ func (response SearchIngressGatewaysOfIngressGatewayGroup400ApplicationProblemPl
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchIngressGatewaysOfIngressGatewayGroup403ApplicationProblemPlusJSONResponse Problem
-
-func (response SearchIngressGatewaysOfIngressGatewayGroup403ApplicationProblemPlusJSONResponse) VisitSearchIngressGatewaysOfIngressGatewayGroupResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1152,12 +1274,52 @@ func (response PurgeIngressGateway409ApplicationProblemPlusJSONResponse) VisitPu
 	return err
 }
 
+type SearchUsableIngressGatewaysOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchUsableIngressGatewaysOfProjectJSONRequestBody
+}
+
+type SearchUsableIngressGatewaysOfProjectResponseObject interface {
+	VisitSearchUsableIngressGatewaysOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchUsableIngressGatewaysOfProject200JSONResponse IngressGatewayPage
+
+func (response SearchUsableIngressGatewaysOfProject200JSONResponse) VisitSearchUsableIngressGatewaysOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableIngressGatewaysOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableIngressGatewaysOfProject400ApplicationProblemPlusJSONResponse) VisitSearchUsableIngressGatewaysOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// SearchAllowedIngressGatewaysOfDomain Search the ingress gateways of the ingress gateway groups linked to the domain. With no limit the page has 10 ingress gateways.
+	// (POST /v2/domains/{domain_id}/allowed-ingress-gateways/search)
+	SearchAllowedIngressGatewaysOfDomain(ctx context.Context, request SearchAllowedIngressGatewaysOfDomainRequestObject) (SearchAllowedIngressGatewaysOfDomainResponseObject, error)
 	// SearchIngressGatewaysOfExecutionEnvironment Search the ingress gateways of an execution environment (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingress gateways.
 	// (POST /v2/execution-environments/{execution_environment_id}/ingress-gateways/search)
 	SearchIngressGatewaysOfExecutionEnvironment(ctx context.Context, request SearchIngressGatewaysOfExecutionEnvironmentRequestObject) (SearchIngressGatewaysOfExecutionEnvironmentResponseObject, error)
-	// SearchIngressGatewaysOfIngressGatewayGroup Search the ingress gateways of an ingress gateway group (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the ingress gateway group; a group that does not exist has an empty page. With no limit the page has 10 ingress gateways.
+	// SearchIngressGatewaysOfIngressGatewayGroup Search the ingress gateways of an ingress gateway group. The page is empty without the read permission on ingress gateways in the group, a group that does not exist included. With no limit the page has 10 ingress gateways.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search)
 	SearchIngressGatewaysOfIngressGatewayGroup(ctx context.Context, request SearchIngressGatewaysOfIngressGatewayGroupRequestObject) (SearchIngressGatewaysOfIngressGatewayGroupResponseObject, error)
 	// AdminCreateIngressGateway Create an ingress gateway (a superadmin, or a role with the global create permission).
@@ -1175,6 +1337,9 @@ type StrictServerInterface interface {
 	// PurgeIngressGateway Delete an ingress gateway for good.
 	// (POST /v2/ingress-gateways/{ingress_gateway_id}/purge)
 	PurgeIngressGateway(ctx context.Context, request PurgeIngressGatewayRequestObject) (PurgeIngressGatewayResponseObject, error)
+	// SearchUsableIngressGatewaysOfProject Search the ingress gateways the project may use. With no limit the page has 10 ingress gateways.
+	// (POST /v2/projects/{project_id}/usable-ingress-gateways/search)
+	SearchUsableIngressGatewaysOfProject(ctx context.Context, request SearchUsableIngressGatewaysOfProjectRequestObject) (SearchUsableIngressGatewaysOfProjectResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1217,6 +1382,39 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// SearchAllowedIngressGatewaysOfDomain operation middleware
+func (sh *strictHandler) SearchAllowedIngressGatewaysOfDomain(w http.ResponseWriter, r *http.Request, domainId openapi_types.UUID) {
+	var request SearchAllowedIngressGatewaysOfDomainRequestObject
+
+	request.DomainId = domainId
+
+	var body SearchAllowedIngressGatewaysOfDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchAllowedIngressGatewaysOfDomain(ctx, request.(SearchAllowedIngressGatewaysOfDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchAllowedIngressGatewaysOfDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchAllowedIngressGatewaysOfDomainResponseObject); ok {
+		if err := validResponse.VisitSearchAllowedIngressGatewaysOfDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // SearchIngressGatewaysOfExecutionEnvironment operation middleware
@@ -1425,6 +1623,39 @@ func (sh *strictHandler) PurgeIngressGateway(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PurgeIngressGatewayResponseObject); ok {
 		if err := validResponse.VisitPurgeIngressGatewayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchUsableIngressGatewaysOfProject operation middleware
+func (sh *strictHandler) SearchUsableIngressGatewaysOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchUsableIngressGatewaysOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchUsableIngressGatewaysOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchUsableIngressGatewaysOfProject(ctx, request.(SearchUsableIngressGatewaysOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchUsableIngressGatewaysOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchUsableIngressGatewaysOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchUsableIngressGatewaysOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

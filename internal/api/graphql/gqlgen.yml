@@ -262,6 +262,8 @@ models:
     fields:
       allowedIngressGatewayGroups:
         resolver: true
+      allowedIngressGateways:
+        resolver: true
       containerRegistries:
         resolver: true
       resourcePolicy:
@@ -479,6 +481,8 @@ models:
       allowedIngressGatewayGroups:
         resolver: true
       usableIngressGatewayGroups:
+        resolver: true
+      usableIngressGateways:
         resolver: true
       deployments:
         resolver: true

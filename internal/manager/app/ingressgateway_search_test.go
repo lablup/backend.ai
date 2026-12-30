@@ -30,11 +30,11 @@ func TestServerSearchesIngressGateways(t *testing.T) {
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
 		{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead},
 		{On: ingressgatewaygroupid.Kind{}.Type(), Perm: rbac.PermissionRead},
-		// A role of a project does not list the ingress gateways of a group the project uses.
+		// A role of a project reads the ingress gateways of a group the project uses.
 		{On: ingressgateway.Type(), Perm: rbac.PermissionRead},
 	}})
 	first, second := ingressGatewayCluster(t, pool, "search-first"), ingressGatewayCluster(t, pool, "search-second")
-	// The member reads execution environments, not ingress gateways.
+	// The member reads execution environments, not the ingress gateways of the global scope.
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	require.NoError(t, err)
 	seed.NewRole(t, pool, seed.Role{Scope: singletons.Global, Users: []entity.UserID{member}, Grants: []seed.Grant{
@@ -147,7 +147,12 @@ func TestServerSearchesIngressGateways(t *testing.T) {
 		require.Equal(t, tt.rawStates, names, tt.name)
 		require.Equal(t, len(tt.want), total, tt.name)
 
-		wantStatus(t, tt.name+" as a user", post("user", tt.rest, map[string]any{}), http.StatusForbidden)
+		// The member reads the ingress gateways of the group the project uses.
+		status := http.StatusForbidden
+		if tt.name == "of a group" {
+			status = http.StatusOK
+		}
+		wantStatus(t, tt.name+" as a user", post("user", tt.rest, map[string]any{}), status)
 	}
 
 	r := gqlDo("user", `query { adminIngressGateways { totalCount } }`, "")
@@ -155,9 +160,9 @@ func TestServerSearchesIngressGateways(t *testing.T) {
 
 	// Under a parent the member reads, the list is empty and the parent stays.
 	const empty = `{"items":[],"totalCount":0}`
-	r = gqlDo("user", `query($id: UUID!) { project(id: $id) { usableIngressGatewayGroups { items { name ingressGateways { totalCount items { id } } } totalCount } } }`, project.UUID().String())
+	r = gqlDo("user", `query($id: UUID!) { project(id: $id) { usableIngressGatewayGroups { items { name ingressGateways(orderBy: [{createdAt: ASC}]) { totalCount items { gateway { name } } } } totalCount } } }`, project.UUID().String())
 	require.Nil(t, r.body["errors"], "%v", r.body)
-	require.JSONEq(t, `{"project":{"usableIngressGatewayGroups":{"items":[{"name":"default-public","ingressGateways":`+empty+`}],"totalCount":1}}}`, body(r.body["data"]))
+	require.JSONEq(t, `{"project":{"usableIngressGatewayGroups":{"items":[{"name":"default-public","ingressGateways":{"totalCount":2,"items":[{"gateway":{"name":"a"}},{"gateway":{"name":"b"}}]}}],"totalCount":1}}}`, body(r.body["data"]))
 	r = gqlDo("user", `query($id: UUID!) { executionEnvironment(id: $id) { ingressGateways { totalCount items { id } } } }`, first)
 	require.Nil(t, r.body["errors"], "%v", r.body)
 	require.JSONEq(t, `{"executionEnvironment":{"ingressGateways":`+empty+`}}`, body(r.body["data"]))

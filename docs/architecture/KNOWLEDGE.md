@@ -136,7 +136,7 @@ Whether data stays after its entity is purged does not decide the kind. An audit
 - The permission graph records own and govern ([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.md)). A share records a capped own only. A relation records a govern of one side and an own of the other, both capped at READ.
 - A field is not in the permission graph. The entity it belongs to is its parent entity; own and owner are not used for a field.
 - A foreign key alone does not tell created_in from a reference. A deployment has a foreign key to a domain, but it is created in the project and the user. The roles of the domain reach it through the project the domain governs.
-- A resource that several projects share is created only in the entity that groups it. A project or a domain reads it through the relation to that entity. An agent is created in a resource group, and an ingress gateway in an ingress gateway group. An ingress gateway is created in global now; this is to change to the ingress gateway group.
+- A resource that several projects share is created only in the entity that groups it. A project or a domain reads it through the relation to that entity. An agent is created in a resource group, and an ingress gateway in an ingress gateway group.
 - A permission from a relation reaches only the grouping entity and the resources in it. An entity of a user that runs on a resource is created in the resource, not in the grouping entity, where the other related projects would read it. An ingress is created in an ingress gateway.
 - A superadmin and a monitor read an entity whatever it is created in. Do not add global for the reads of an administrator.
 
@@ -192,7 +192,7 @@ When a user without a permission on the parent entity must get one on a single r
 | Ingress gateway | Entity | The shared entrance of one cluster. A Gateway of Kubernetes | Created in the ingress gateway group. Refers to one cluster |
 | Ingress | Entity | The unit that opens one app of a session or a deployment | Created in the project, the user and the ingress gateway. Refers to the session or the deployment |
 | Ingress backend | Field | The app or port that receives requests. One per ingress | Belongs to the ingress |
-| Ingress frontend | Field | One address. An HTTPRoute of Kubernetes. At most one per ingress gateway group | Belongs to the ingress. Refers to the ingress gateway group |
+| Ingress frontend | Field | One address. An HTTPRoute of Kubernetes, and a second one for the previous address until the new one is applied. At most one per ingress gateway group | Belongs to the ingress. Refers to the ingress gateway group |
 | Ingress access token, ingress access login | Field | The access of a program and of a browser. A token is valid at every address of the ingress | Belongs to the ingress. A personal token refers to its user, and an access login to the login session and the frontend of the address logged in at |
 
 | Operation | Permission it needs |

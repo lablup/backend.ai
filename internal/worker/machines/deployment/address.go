@@ -16,6 +16,7 @@ import (
 type Addresses interface {
 	ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error)
 	ObserveAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error)
+	DeleteAppPreviousRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error
 }
 
 // The reasons of a write of an address. An error of a cluster may hold its address, so its text
@@ -106,9 +107,15 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 }
 
 // write writes one address and returns what the cluster says of it.
+//
+// The previous address goes to its own route first: writing the new one closes it on the route of
+// the frontend, so nothing is written there when that fails. While the new one cannot be written,
+// the route of the frontend takes the previous one too, so that it has the ratio of now. The route
+// of the previous address is deleted once the new one is applied, also one a move back left.
 func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut map[entity.ExecutionEnvironmentID]bool) appaddress.Write {
-	if plan.State != "" {
-		return appaddress.Write{Plan: plan, State: plan.State, Reason: plan.Reason}
+	left := appaddress.Write{Plan: plan, State: plan.State, Reason: plan.Reason}
+	if plan.State != "" && plan.Previous == nil {
+		return left
 	}
 	unreached := appaddress.Write{Plan: plan, State: appaddress.FrontendPending, Reason: appaddress.ReasonUnreached, Unreached: true}
 	var env entity.ExecutionEnvironmentID
@@ -120,29 +127,73 @@ func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut 
 	}
 	call, cancel := context.WithTimeout(ctx, plan.Timeout)
 	defer cancel()
-	address := plan.Address
-	if plan.Authenticated {
-		address.AllowedOrigins = a.origins
+	failed := func(err error) appaddress.Write {
+		timedOut[env] = call.Err() != nil
+		slog.WarnContext(ctx, "write the address of the app failed", "ingress_frontend", plan.Address.Frontend, "error", err)
+		return unreached
 	}
-	reply, err := a.addresses.ApplyAppAddress(call, plan.EnvironmentID, address)
-	var status appaddress.Status
-	if err == nil && !reply.Rejected {
-		status, err = a.addresses.ObserveAppAddress(call, plan.EnvironmentID, address.Frontend)
+	var previous appaddress.Address
+	if plan.Previous != nil {
+		previous = a.withOrigins(*plan.Previous, plan.PreviousAuthenticated)
+		reply, err := a.apply(call, plan.EnvironmentID, previous)
+		switch {
+		case err != nil:
+			return failed(err)
+		case reply.Rejected && plan.State == "":
+			return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + reply.Code}
+		case reply.Rejected:
+			return left
+		}
+		previous.Previous = false
+		if plan.State != "" {
+			if _, err := a.apply(call, plan.EnvironmentID, previous); err != nil {
+				return failed(err)
+			}
+			return left
+		}
 	}
-	frontend := address.Frontend
+	address := a.withOrigins(plan.Address, plan.Authenticated)
+	reply, err := a.apply(call, plan.EnvironmentID, address)
+	if err != nil {
+		return failed(err)
+	}
+	if reply.Rejected {
+		if plan.Previous != nil {
+			if _, err := a.apply(call, plan.EnvironmentID, previous); err != nil {
+				return failed(err)
+			}
+		}
+		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + reply.Code}
+	}
+	status, err := a.addresses.ObserveAppAddress(call, plan.EnvironmentID, address.Frontend)
 	switch {
 	case err != nil:
-		timedOut[env] = call.Err() != nil
-		slog.WarnContext(ctx, "write the address of the app failed", "ingress_frontend", frontend, "error", err)
-		return unreached
-	case reply.Rejected:
-		slog.WarnContext(ctx, "the cluster refused the address of the app", "ingress_frontend", frontend,
-			"code", reply.Code, "message", reply.Message)
-		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + reply.Code}
+		return failed(err)
 	case status.State == appaddress.StateApplied:
+		if err := a.addresses.DeleteAppPreviousRoute(call, plan.EnvironmentID, address.Frontend); err != nil {
+			return failed(err)
+		}
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendApplied}
 	case status.State == appaddress.StateRefused:
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + status.Reason}
 	}
 	return appaddress.Write{Plan: plan, State: appaddress.FrontendPending, Reason: status.Reason}
+}
+
+// withOrigins adds the origins of the WebUI to an address of authenticated use.
+func (a writeAddress) withOrigins(address appaddress.Address, authenticated bool) appaddress.Address {
+	if authenticated {
+		address.AllowedOrigins = a.origins
+	}
+	return address
+}
+
+// apply writes the address and logs a rejection.
+func (a writeAddress) apply(ctx context.Context, env *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+	reply, err := a.addresses.ApplyAppAddress(ctx, env, address)
+	if err == nil && reply.Rejected {
+		slog.WarnContext(ctx, "the cluster refused the address of the app", "ingress_frontend", address.Frontend,
+			"previous", address.Previous, "code", reply.Code, "message", reply.Message)
+	}
+	return reply, err
 }

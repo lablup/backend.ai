@@ -482,6 +482,91 @@ func TestDeleteAppAddress(t *testing.T) {
 	}
 }
 
+// routes returns which of names are HTTPRoutes of the cluster.
+func (e addressEnv) routes(t *testing.T, names ...string) []string {
+	t.Helper()
+	var there []string
+	for _, name := range names {
+		_, err := e.objects.Resource(routeResource()).Namespace(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		there = append(there, name)
+	}
+	return there
+}
+
+func TestThePreviousAddressHasARouteOfItsOwn(t *testing.T) {
+	e := newAddressEnv(t)
+	address, other := testAddress(), testAddress()
+	previous, otherPrevious := address, other
+	previous.Previous, previous.Hostname = true, "before.apps.example.com"
+	otherPrevious.Previous = true
+	for _, a := range []appaddress.Address{previous, address, otherPrevious, other} {
+		e.apply(t, a)
+	}
+	current := "app-" + address.Frontend.String()
+	others := []string{"app-" + other.Frontend.String(), "app-" + other.Frontend.String() + "-previous"}
+	all := append([]string{current, current + "-previous"}, others...)
+	want := func(names ...string) {
+		t.Helper()
+		names = append(names, others...)
+		if got := e.routes(t, all...); !slices.Equal(got, names) {
+			t.Fatalf("routes = %v, want %v", got, names)
+		}
+	}
+	want(current, current+"-previous")
+	if got := e.route(t, address).Spec.Hostnames; string(got[0]) != address.Hostname {
+		t.Fatalf("the route of the frontend = %v", got)
+	}
+	for range 2 {
+		if err := e.rt.DeleteAppPreviousRoute(t.Context(), address.Frontend); err != nil {
+			t.Fatal(err)
+		}
+		want(current)
+	}
+	e.apply(t, previous)
+	for range 2 {
+		if err := e.rt.DeleteAppRoute(t.Context(), address.Frontend); err != nil {
+			t.Fatal(err)
+		}
+		want()
+	}
+}
+
+// A new Service that Envoy Gateway has not seen is read again, not refused.
+func TestARouteWithAServiceNotFoundIsPending(t *testing.T) {
+	missing := routeCondition(gwapiv1.RouteConditionResolvedRefs, metav1.ConditionFalse, 2)
+	missing.Reason = string(gwapiv1.RouteReasonBackendNotFound)
+	for name, tt := range map[string]struct {
+		accepted metav1.ConditionStatus
+		state    appaddress.State
+	}{
+		"accepted":     {metav1.ConditionTrue, appaddress.StatePending},
+		"not accepted": {metav1.ConditionFalse, appaddress.StateRefused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newAddressEnv(t)
+			address := testAddress()
+			e.apply(t, address)
+			route := e.route(t, address)
+			route.Generation = 2
+			route.Status.Parents = []gwapiv1.RouteParentStatus{{
+				ParentRef: route.Spec.ParentRefs[0], ControllerName: "gateway.envoyproxy.io/gatewayclass-controller",
+				Conditions: []metav1.Condition{missing, routeCondition(gwapiv1.RouteConditionAccepted, tt.accepted, 2)},
+			}}
+			e.putRoute(t, route)
+			got, err := e.rt.ObserveAppAddress(t.Context(), address.Frontend)
+			if err != nil || got.State != tt.state || got.Reason == "" {
+				t.Errorf("status = %+v, %v, want %s", got, err, tt.state)
+			}
+		})
+	}
+}
+
 func routeCondition(kind gwapiv1.RouteConditionType, status metav1.ConditionStatus, generation int64) metav1.Condition {
 	return metav1.Condition{Type: string(kind), Status: status, ObservedGeneration: generation, Reason: "Why", Message: "said"}
 }

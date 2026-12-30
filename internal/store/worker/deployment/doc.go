@@ -55,7 +55,8 @@
 //     A forced termination (ForceGroups) does not pend them.
 //   - An address is read right before its write and compared with what is read again under the
 //     locks of its record, the deployment then its frontends: a change, or another writer, leaves
-//     the frontend pending. A record writes the URL of the deployment from its frontends.
+//     the frontend pending. An applied record clears the previous address and gives up its name
+//     and port (ingressclaim.Writer.ClosePrevious). A record writes the URL of the deployment from its frontends.
 //   - A replica gets its traffic_label object (the replica id as its name) at the first record of
 //     the label of its Pod, and the transaction that moves it to terminated deletes it. The record
 //     is what was written, so a replica whose traffic differs from it is labelled again.

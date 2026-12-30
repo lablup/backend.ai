@@ -170,6 +170,12 @@ CROSS JOIN (SELECT 'domain' AS t, id FROM public.domains UNION ALL SELECT 'proje
 LEFT JOIN public.entity_ingress_gateway_group_relations r ON r.ingress_gateway_group_id = g.id AND r.entity_type = e.t AND r.entity_id = e.id
 WHERE r.entity_id IS NULL`)
 	checkQuery(t, pool, "2", "SELECT count(*)::text FROM public.ingress_gateway_groups WHERE is_default")
+	// The built-in preset of v1 and its roles read ingress gateways, as those of a new install.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.role_presets p
+WHERE p.scope_id IS NULL AND p.name IN ('domain_admin', 'project_admin', 'project_member') AND (
+	NOT EXISTS (SELECT FROM public.role_permission_presets x WHERE x.role_preset_id = p.id AND x.entity_type = 'ingress_gateway' AND x.permission = 1)
+	OR EXISTS (SELECT FROM public.roles r WHERE r.role_preset_id = p.id
+		AND NOT EXISTS (SELECT FROM public.permissions x WHERE x.role_id = r.id AND x.entity_type = 'ingress_gateway' AND x.permission = 1)))`)
 	// Each deployment of v1 with a revision that is not terminating has one ingress frontend, in the
 	// default group of its public setting, waiting for the worker.
 	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.open_to_public), ', ' ORDER BY d.id), '')
