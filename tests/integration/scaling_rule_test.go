@@ -22,6 +22,8 @@ type scalingRuleValues struct {
 	MinThreshold    string
 	MaxThreshold    string
 	MinReplicas     int
+	// MinReplicasNull tells a null or left out minimum from 0.
+	MinReplicasNull bool
 	MaxReplicas     int
 }
 
@@ -37,7 +39,7 @@ type scalingRuleREST struct {
 	CooldownSeconds int    `json:"cooldown_seconds"`
 	MinThreshold    string `json:"min_threshold"`
 	MaxThreshold    string `json:"max_threshold"`
-	MinReplicas     int    `json:"min_replicas"`
+	MinReplicas     *int   `json:"min_replicas"`
 	MaxReplicas     int    `json:"max_replicas"`
 }
 
@@ -48,7 +50,7 @@ type scalingRuleGraphQL struct {
 	CooldownSeconds int    `json:"cooldownSeconds"`
 	MinThreshold    string `json:"minThreshold"`
 	MaxThreshold    string `json:"maxThreshold"`
-	MinReplicas     int    `json:"minReplicas"`
+	MinReplicas     *int   `json:"minReplicas"`
 	MaxReplicas     int    `json:"maxReplicas"`
 }
 
@@ -173,10 +175,14 @@ func scalingRuleDecimal(text string) string {
 }
 
 func (r scalingRuleREST) rule() scalingRule {
+	var minReplicas int
+	if r.MinReplicas != nil {
+		minReplicas = *r.MinReplicas
+	}
 	return scalingRule{ID: r.ID, Values: scalingRuleValues{
 		MetricPresetID: r.MetricPresetID, StepSize: r.StepSize, CooldownSeconds: r.CooldownSeconds,
 		MinThreshold: scalingRuleDecimal(r.MinThreshold), MaxThreshold: scalingRuleDecimal(r.MaxThreshold),
-		MinReplicas: r.MinReplicas, MaxReplicas: r.MaxReplicas,
+		MinReplicas: minReplicas, MinReplicasNull: r.MinReplicas == nil, MaxReplicas: r.MaxReplicas,
 	}}
 }
 

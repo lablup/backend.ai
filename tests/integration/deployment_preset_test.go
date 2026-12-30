@@ -18,17 +18,19 @@ import (
 // deploymentPresetValues are the values of a preset the scenarios set and read back. Slots maps a
 // slot name to its quantity.
 type deploymentPresetValues struct {
-	Name                 string
-	Description          string
-	ImageID              string
-	ClusterMode          string
-	ClusterSize          int
-	StartupCommand       string
-	ResourceOpts         map[string]string
-	Environ              map[string]string
-	Slots                map[string]string
-	ReplicaCount         int
-	OpenToPublic         bool
+	Name           string
+	Description    string
+	ImageID        string
+	ClusterMode    string
+	ClusterSize    int
+	StartupCommand string
+	ResourceOpts   map[string]string
+	Environ        map[string]string
+	Slots          map[string]string
+	ReplicaCount   int
+	OpenToPublic   bool
+	// OpenToPublicNull tells a null or left out value from false.
+	OpenToPublicNull     bool
 	RevisionHistoryLimit int
 }
 
@@ -47,9 +49,9 @@ type deploymentPresetREST struct {
 		Quantity string `json:"quantity"`
 	} `json:"resource_slots"`
 	Defaults struct {
-		ReplicaCount         int  `json:"replica_count"`
-		OpenToPublic         bool `json:"open_to_public"`
-		RevisionHistoryLimit int  `json:"revision_history_limit"`
+		ReplicaCount         int   `json:"replica_count"`
+		OpenToPublic         *bool `json:"open_to_public"`
+		RevisionHistoryLimit int   `json:"revision_history_limit"`
 	} `json:"deployment_defaults"`
 }
 
@@ -68,9 +70,9 @@ type deploymentPresetGraphQL struct {
 		Quantity string `json:"quantity"`
 	} `json:"resourceSlots"`
 	Defaults struct {
-		ReplicaCount         int  `json:"replicaCount"`
-		OpenToPublic         bool `json:"openToPublic"`
-		RevisionHistoryLimit int  `json:"revisionHistoryLimit"`
+		ReplicaCount         int   `json:"replicaCount"`
+		OpenToPublic         *bool `json:"openToPublic"`
+		RevisionHistoryLimit int   `json:"revisionHistoryLimit"`
 	} `json:"deploymentDefaults"`
 }
 
@@ -310,11 +312,12 @@ func readDeploymentPreset(t *testing.T, c Caller, protocol Protocol, id string) 
 	for _, slot := range got.ResourceSlots {
 		slots[slot.SlotName] = slot.Quantity
 	}
+	openToPublic := got.Defaults.OpenToPublic
 	return deploymentPresetValues{
 		Name: got.Name, Description: got.Description, ImageID: got.ImageID,
 		ClusterMode: strings.ToUpper(got.ClusterMode), ClusterSize: got.ClusterSize, StartupCommand: got.StartupCommand,
 		ResourceOpts: got.ResourceOpts, Environ: got.Environ, Slots: slots,
-		ReplicaCount: got.Defaults.ReplicaCount, OpenToPublic: got.Defaults.OpenToPublic,
+		ReplicaCount: got.Defaults.ReplicaCount, OpenToPublic: openToPublic != nil && *openToPublic, OpenToPublicNull: openToPublic == nil,
 		RevisionHistoryLimit: got.Defaults.RevisionHistoryLimit,
 	}
 }
