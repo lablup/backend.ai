@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,10 +83,10 @@ func answer(c loginCase) string {
 }
 
 // migrationTimes is the times of the files `manager migrate up` applied to the database of pool.
-// A file ends where the next one begins, and the last one now. With failed, the file after the
-// last applied one is the failed one, and the time of the last applied one includes it. A run that
-// failed before goose made its table has no times.
-func migrationTimes(ctx context.Context, pool *pgxpool.Pool, failed bool) (timing, error) {
+// A file ends where the next one begins, and the last one now. failure is the error of the command:
+// with one, the time of the last applied file includes the failed one, and the times name the
+// failed file also when they cannot be read.
+func migrationTimes(ctx context.Context, pool *pgxpool.Pool, failure error) (timing, error) {
 	files, err := after0001()
 	if err != nil {
 		return timing{}, err
@@ -94,17 +95,9 @@ func migrationTimes(ctx context.Context, pool *pgxpool.Pool, failed bool) (timin
 	if err != nil {
 		return timing{}, err
 	}
-	rows, err := pool.Query(ctx, `SELECT version_id, tstamp, now()::timestamp FROM public.goose_db_version
-WHERE version_id > 1 ORDER BY id`)
-	if err != nil {
-		return timing{}, fmt.Errorf("read the applied migrations: %w", err)
-	}
-	applied, err := pgx.CollectRows(rows, pgx.RowToStructByPos[appliedFile])
-	if err != nil {
-		if failed {
-			return timing{}, nil
-		}
-		return timing{}, fmt.Errorf("read the applied migrations: %w", err)
+	applied, err := appliedFiles(ctx, pool)
+	if err != nil && failure == nil {
+		return timing{}, err
 	}
 	var t timing
 	for i, a := range applied {
@@ -118,11 +111,42 @@ WHERE version_id > 1 ORDER BY id`)
 		}
 		t.files = append(t.files, fileTime{name: name, took: end.Sub(a.Began)})
 	}
-	if failed && len(applied) < len(names) {
-		t.failed = fileTime{name: names[len(applied)]}
+	if failure != nil {
+		t.failed = fileTime{name: failedFile(names, len(applied), failure.Error())}
 	}
 	slices.SortStableFunc(t.files, func(a, b fileTime) int { return cmp.Compare(b.took, a.took) })
 	return t, nil
+}
+
+func appliedFiles(ctx context.Context, pool *pgxpool.Pool) ([]appliedFile, error) {
+	rows, err := pool.Query(ctx, `SELECT version_id, tstamp, now()::timestamp FROM public.goose_db_version
+WHERE version_id > 1 ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("read the applied migrations: %w", err)
+	}
+	applied, err := pgx.CollectRows(rows, pgx.RowToStructByPos[appliedFile])
+	if err != nil {
+		return nil, fmt.Errorf("read the applied migrations: %w", err)
+	}
+	return applied, nil
+}
+
+// unknownFile stands for the failed file when neither the error nor the record tells it.
+const unknownFile = "before a file started or in the first one"
+
+// failedFile is the file that the error of goose names by its version, else the one after the
+// applied ones.
+func failedFile(names []string, applied int, message string) string {
+	if m := regexp.MustCompile(`partial migration error \(type:\w+,version:(\d+)\)`).FindStringSubmatch(message); m != nil {
+		version, err := strconv.ParseInt(m[1], 10, 64)
+		if name, ok := fileOfVersion(names, version); err == nil && ok {
+			return name
+		}
+	}
+	if applied > 0 && applied < len(names) {
+		return names[applied]
+	}
+	return unknownFile
 }
 
 // appliedFile is a row of the record of goose.
@@ -138,24 +162,4 @@ func fileOfVersion(names []string, version int64) (string, bool) {
 		return "", false
 	}
 	return names[i], true
-}
-
-// hideConnection cuts from text what the messages of pgx say about a server and its user. A
-// message ends with its line and the indented lines after it.
-func hideConnection(text string) string {
-	var lines []string
-	var cut bool
-	for line := range strings.SplitSeq(text, "\n") {
-		if cut && strings.HasPrefix(line, "\t") {
-			continue
-		}
-		cut = false
-		for _, begin := range []string{"failed to connect to `", "cannot parse `"} {
-			if before, _, ok := strings.Cut(line, begin); ok {
-				line, cut = before+"the connection to the server failed", true
-			}
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
 }

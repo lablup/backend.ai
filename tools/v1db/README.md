@@ -62,9 +62,11 @@ With `TEST_DATABASE_URL`, a `postgres://` URL, it creates databases of its own o
 
 It removes what it made also on a failure, on SIGINT, SIGTERM or SIGHUP, and when its output is closed. Under `nohup`, SIGHUP stays ignored. SIGKILL and SIGQUIT do not let it: the databases are named `v1db_<id>_<schema>` and the container `v1db-<id>`. `go run` does not pass a signal sent to it on to the command, so signal a built binary.
 
-The result is printed and kept in the file of `-report` (`tmp/v1db-upgrade.txt`): the time of each migration file, the v1 tables without a row, the rows of each table after the migrations, the values that differ and the logins. A password, a hash, a key or the URL of the server is not written. Two runs differ in the times only.
+The result is printed and kept in the file of `-report` (`tmp/v1db-upgrade.txt`): the time of each migration file, the v1 tables without a row, the rows of each table after the migrations, the values that differ and the logins. A password, a hash or a key is not written. In the errors, also of `-migrate`, the host, the addresses, the user, the password and the database of the server are replaced, and the cause stays. Two runs differ in the times only.
 
-The times are read from `goose_db_version`: a file ends where the next one begins. In a failed run the time of the last applied file includes the failed one.
+The file says `result: not finished` while a run goes on, and `result: failed` with the reason when the run ends before the upgrade, such as without Docker. A path of `-report` that cannot be written fails the run at its start.
+
+The times are read from `goose_db_version`: a file ends where the next one begins. In a failed run the time of the last applied file includes the failed one. A run in which no file applied names the failed file only when the error does.
 
 `-bulk`, the flags of the bulk size, `-max-total` and `-max-file` are the ones above.
 
@@ -72,7 +74,7 @@ The times are read from `goose_db_version`: a file ends where the next one begin
 |---|---|
 | 0 | both schemas were upgraded, and every value and login is as wanted |
 | 1 | another error, such as of the database URL, the container, a connection outside `manager migrate up`, the start of the Manager or an interrupt |
-| 2 | every value and login is as wanted and one file or the whole run is over its limit |
+| 2 | one file or the whole run is over its limit, and nothing else failed, also no removal of a database or the container |
 | 3 | `manager migrate up` failed, for any reason, also its connection or its lock wait |
 | 4 | every migration applied and a value or a login is not as wanted |
 

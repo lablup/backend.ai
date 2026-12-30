@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -45,13 +46,25 @@ func runUpgrade(ctx context.Context, args []string, out io.Writer, now time.Time
 	if err != nil {
 		return err
 	}
+	// The result of an earlier run does not stay, and a path that cannot be written fails here.
+	if err := writeReport(o.report, "result: not finished\n"); err != nil {
+		return err
+	}
+	server := os.Getenv(databaseEnv)
+	var upgrading bool
+	// Deferred first, so it sees what the removals below return.
+	defer func() {
+		retErr = hideError(retErr, server)
+		if retErr != nil && !upgrading {
+			retErr = errors.Join(retErr, writeReport(o.report, fmt.Sprintf("failed before the upgrade: %v\nresult: failed\n", retErr)))
+		}
+	}()
 	dir, err := os.MkdirTemp("", "v1db-")
 	if err != nil {
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, os.RemoveAll(dir)) }()
 	id := strings.ToLower(rand.Text())[:runIDLength]
-	server := os.Getenv(databaseEnv)
 	if server == "" {
 		name := "v1db-" + id
 		if _, err := fmt.Fprintf(out, "starting the PostgreSQL container %s\n", name); err != nil {
@@ -74,6 +87,7 @@ func runUpgrade(ctx context.Context, args []string, out io.Writer, now time.Time
 		options: o, server: server, id: id, manager: m, areas: areas(), now: now, out: out,
 		kinds: []schemaKind{freshSchema, upgradedSchema},
 	}
+	upgrading = true
 	return u.run(ctx)
 }
 
@@ -108,7 +122,7 @@ func (u upgrader) run(ctx context.Context) error {
 		}
 		r := schemaReport{kind: kind}
 		err := u.upgrade(ctx, &r)
-		r.write(&report, u.options.limits, err)
+		r.write(&report, u.options.limits, hideError(err, u.server))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", kind, err))
 		}
@@ -122,17 +136,22 @@ func (u upgrader) run(ctx context.Context) error {
 	return errors.Join(err, u.keep(report.String()))
 }
 
-// keep writes the report to its file and prints it, without what names a server or a user.
+// keep prints the report and writes it to its file. One that fails does not stop the other.
 func (u upgrader) keep(report string) error {
-	report = hideConnection(report)
-	if err := os.MkdirAll(filepath.Dir(u.options.report), 0o750); err != nil {
+	_, err := io.WriteString(u.out, report)
+	if err != nil {
+		err = fmt.Errorf("print the report: %w", err)
+	}
+	return errors.Join(err, writeReport(u.options.report, report))
+}
+
+// writeReport writes report to the file of name.
+func writeReport(name, report string) error {
+	if err := os.MkdirAll(filepath.Dir(name), 0o750); err != nil {
 		return fmt.Errorf("make the directory of the report: %w", err)
 	}
-	if err := os.WriteFile(u.options.report, []byte(report), 0o600); err != nil {
+	if err := os.WriteFile(name, []byte(report), 0o600); err != nil {
 		return fmt.Errorf("write the report: %w", err)
-	}
-	if _, err := io.WriteString(u.out, report); err != nil {
-		return fmt.Errorf("print the report: %w", err)
 	}
 	return nil
 }
@@ -234,9 +253,9 @@ func (u upgrader) migrate(ctx context.Context, pool *pgxpool.Pool, url string, r
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	times, readErr := migrationTimes(ctx, pool, err != nil)
+	times, readErr := migrationTimes(ctx, pool, err)
 	r.times = times
-	r.times.total, r.times.err = took, err
+	r.times.total, r.times.err = took, hideError(err, url)
 	// A failed command stays ErrMigrationFailed also when its times cannot be read.
 	if err != nil {
 		return errors.Join(fmt.Errorf("%w: %w", ErrMigrationFailed, err), readErr)
@@ -277,7 +296,12 @@ func checkValues(ctx context.Context, pool *pgxpool.Pool, t target) (int, []stri
 			}
 			n++
 			if err := checkRow(ctx, pool, r, t.now); err != nil {
-				for _, line := range strings.Split(err.Error(), "\n") {
+				text := err.Error()
+				// Other differences hold the values of the data, which stay.
+				if _, ok := errors.AsType[*pgconn.ConnectError](err); ok {
+					text = hideServer(text, pool.Config().ConnString())
+				}
+				for _, line := range strings.Split(text, "\n") {
 					mismatches = append(mismatches, fmt.Sprintf("%s: %s: %s", a.name, r.name, line))
 				}
 			}

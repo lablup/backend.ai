@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,6 +64,10 @@ func TestMigrate(t *testing.T) {
 		t.Parallel()
 		checkUnreachable(t, m)
 	})
+	t.Run("refused user", func(t *testing.T) {
+		t.Parallel()
+		checkRefusedUser(t, dbtest.URL(t, admin))
+	})
 	t.Run("canceled", func(t *testing.T) {
 		t.Parallel()
 		checkCanceled(t, admin, m)
@@ -82,7 +87,27 @@ func checkUnreachable(t *testing.T, m manager) {
 	u := upgrader{manager: m, out: io.Discard}
 	err = u.migrate(t.Context(), pool, server, &schemaReport{kind: freshSchema})
 	if !errors.Is(err, ErrMigrationFailed) {
-		t.Errorf("migrate: %v, want ErrMigrationFailed", hideConnection(fmt.Sprint(err)))
+		t.Errorf("migrate: %v, want ErrMigrationFailed", hideError(err, server))
+	}
+}
+
+// checkRefusedUser checks that the error of a login that PostgreSQL refuses keeps its cause and
+// not the user.
+func checkRefusedUser(t *testing.T, server string) {
+	t.Helper()
+	u, err := url.Parse(server)
+	if err != nil {
+		t.Fatal("the URL of the test database cannot be read")
+	}
+	u.User = url.UserPassword("made-user", "made-up-wrong")
+	conn, err := pgx.Connect(t.Context(), u.String())
+	if err == nil {
+		defer func() { _ = conn.Close(t.Context()) }()
+		t.Fatal("a user that does not exist connected")
+	}
+	got := hideServer(err.Error(), u.String())
+	if strings.Contains(got, "made-u") || !strings.Contains(got, "SQLSTATE 28") {
+		t.Errorf("hideServer = %q, want the SQLSTATE and no user", got)
 	}
 }
 
@@ -247,17 +272,67 @@ func TestTheNamesOfARun(t *testing.T) {
 	}
 }
 
-func TestHideConnection(t *testing.T) {
+func TestExitCode(t *testing.T) {
 	t.Parallel()
-	const server = "postgres://made-user:made-up@127.0.0.1:1/made-db?sslmode=disable"
-	conn, err := pgx.Connect(t.Context(), server)
-	if err == nil {
-		defer func() { _ = conn.Close(t.Context()) }()
-		t.Fatal("connected to a port that nothing listens on")
+	over := fmt.Errorf("upgraded: %w", errors.Join(fmt.Errorf("%w: 0018.sql took 2m", ErrOverLimit)))
+	other := errors.New("drop the database")
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"over the limit in both", errors.Join(over, over), exitOverLimit},
+		{"hidden", hideError(errors.Join(over), ""), exitOverLimit},
+		{"over the limit and another error", errors.Join(over, other), exitFailed},
+		{"over the limit and a failed removal", errors.Join(errors.Join(over, other)), exitFailed},
+		{"over the limit and a mismatch", errors.Join(over, ErrMismatch), exitMismatch},
+		{"over the limit and a failed migration", errors.Join(over, ErrMigrationFailed), exitMigrationFailed},
+	} {
+		if got := exitCode(tt.err); got != tt.want {
+			t.Errorf("%s: exit code = %d, want %d", tt.name, got, tt.want)
+		}
 	}
-	got := hideConnection(fmt.Sprintf("failed: connect: %v\nresult: failed", err))
-	want := "failed: connect: the connection to the server failed\nresult: failed"
-	if got != want {
-		t.Errorf("hideConnection = %q, want %q", got, want)
+}
+
+func TestFailedFile(t *testing.T) {
+	t.Parallel()
+	names := []string{"0002_a.sql", "0003_b.sql", "0004_c.sql"}
+	for _, tt := range []struct {
+		applied       int
+		message, want string
+	}{
+		{0, "migrate: create the migration lock: timeout", unknownFile},
+		{0, "migrate: apply migrations: partial migration error (type:sql,version:2): x", "0002_a.sql"},
+		{1, "migrate: apply migrations: partial migration error (type:sql,version:4): x", "0004_c.sql"},
+		{1, "signal: killed", "0003_b.sql"},
+	} {
+		if got := failedFile(names, tt.applied, tt.message); got != tt.want {
+			t.Errorf("failedFile(%d, %q) = %q, want %q", tt.applied, tt.message, got, tt.want)
+		}
+	}
+}
+
+func TestTheReportOfARunThatDidNotStart(t *testing.T) {
+	t.Parallel()
+	report := filepath.Join(t.TempDir(), "report.txt")
+	if err := os.WriteFile(report, []byte("result: passed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The context is done from the start.
+	ctx, cancel := context.WithDeadline(t.Context(), time.Time{})
+	defer cancel()
+	if err := runUpgrade(ctx, []string{"-report", report}, io.Discard, time.Now()); err == nil {
+		t.Fatal("an interrupted run succeeded")
+	}
+	kept, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(kept); !strings.Contains(got, "result: failed") || strings.Contains(got, "passed") {
+		t.Errorf("report = %q", got)
+	}
+	var out strings.Builder
+	if err := runUpgrade(t.Context(), []string{"-report", t.TempDir()}, &out, time.Now()); err == nil || out.Len() > 0 {
+		t.Errorf("a report that cannot be written: %v, printed %q", err, out.String())
 	}
 }

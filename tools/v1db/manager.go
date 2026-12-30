@@ -66,14 +66,19 @@ func (m manager) migrate(ctx context.Context, url string) error {
 	var stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = io.Discard, &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("manager migrate up: %w: %s", err, lastLine(stderr.String()))
+		return fmt.Errorf("manager migrate up: %w: %s", err, commandError(stderr.String()))
 	}
 	return nil
 }
 
-func lastLine(s string) string {
-	s = strings.TrimSpace(s)
-	return s[strings.LastIndexByte(s, '\n')+1:]
+// commandError is the message `manager migrate up` ended with in its error output, with every
+// line of it: the error of a connection has a line for each attempt.
+func commandError(output string) string {
+	output = strings.TrimSpace(output)
+	if i := strings.LastIndex("\n"+output, "\nmigrate: "); i >= 0 {
+		return output[i:]
+	}
+	return output
 }
 
 // server is a running manager.

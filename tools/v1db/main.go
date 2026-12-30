@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -31,7 +32,7 @@ const (
 
 func main() {
 	if err := dispatch(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "v1db:", hideConnection(err.Error()))
+		fmt.Fprintln(os.Stderr, "v1db:", err)
 		os.Exit(exitCode(err))
 	}
 }
@@ -60,11 +61,23 @@ func exitCode(err error) int {
 		return exitMigrationFailed
 	case errors.Is(err, ErrMismatch):
 		return exitMismatch
-	case errors.Is(err, ErrOverLimit):
+	case onlyOverLimit(err):
 		return exitOverLimit
 	default:
 		return exitFailed
 	}
+}
+
+// onlyOverLimit reports whether every error of the tree of err is ErrOverLimit: a run that also
+// failed otherwise, such as in a removal, did not only take too long.
+func onlyOverLimit(err error) bool {
+	if joined, ok := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err); ok {
+		return !slices.ContainsFunc(joined.Unwrap(), func(e error) bool { return !onlyOverLimit(e) })
+	}
+	return errors.Is(err, ErrOverLimit)
 }
 
 // options are the flags of a run.
@@ -135,11 +148,12 @@ func (o options) checked(flags *flag.FlagSet) (options, error) {
 	return o, o.size.check()
 }
 
-func run(ctx context.Context, args []string, out io.Writer, now time.Time) error {
+func run(ctx context.Context, args []string, out io.Writer, now time.Time) (retErr error) {
 	o, err := parseOptions(args)
 	if err != nil {
 		return err
 	}
+	defer func() { retErr = hideError(retErr, o.url) }()
 	schema, err := parseSchema(o.schema)
 	if err != nil {
 		return err
@@ -204,6 +218,7 @@ func runMigrations(ctx context.Context, conn *pgx.Conn, o options, out io.Writer
 	db := stdlib.OpenDB(*conn.Config())
 	defer func() { _ = db.Close() }()
 	t := timeMigrations(ctx, db, files)
+	t.err = hideError(t.err, o.url)
 	if err := t.write(out, o.report, o.limits); err != nil {
 		return errors.Join(err, t.result(o.limits))
 	}
