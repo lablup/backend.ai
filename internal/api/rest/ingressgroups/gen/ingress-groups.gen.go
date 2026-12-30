@@ -120,7 +120,7 @@ type CreateIngressGroupInput struct {
 	// HttpsPorts The ports of the pool whose listener takes HTTPS. Left out, none.
 	HttpsPorts *[]int `json:"https_ports,omitempty"`
 
-	// IsDefault Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+	// IsDefault Whether the group becomes the default of its purpose. The previous default of the purpose stops being one. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault *bool `json:"is_default,omitempty"`
 
 	// Name Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -198,7 +198,7 @@ type IngressGroup struct {
 	// Id UUID of the ingress group.
 	Id openapi_types.UUID `json:"id"`
 
-	// IsDefault Whether the group is the default of its purpose.
+	// IsDefault Whether the group is the default of its purpose. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault bool `json:"is_default"`
 
 	// Name Name, 1 to 64 characters, unique.
@@ -420,7 +420,7 @@ type UpdateIngressGroupInput struct {
 	// HttpsPorts The ports of the pool whose listener takes HTTPS. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
 	HttpsPorts *[]int `json:"https_ports,omitempty"`
 
-	// IsDefault true makes the group the default of its purpose, and the previous default stops being one. false answers a conflict for the default.
+	// IsDefault true makes the group the default of its purpose, and the previous default stops being one. false answers a conflict for the default. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault *bool `json:"is_default,omitempty"`
 
 	// Name New name, 1 to 64 characters. The name of another group answers a conflict.

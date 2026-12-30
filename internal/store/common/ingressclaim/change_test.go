@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
@@ -316,5 +317,58 @@ func TestRegroupWaitsForTheOldGroup(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The frontends of a target are locked in the order of their ids, so that a writer that locks
+// them in that order does not deadlock with their removal.
+func TestDeleteFrontendsInTheOrderOfTheirIDs(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	// The frontend with the lower id is after the other one in the indexes and in the table.
+	other, a := e.group("other"), e.group("a")
+	in := e.input(a)
+	low, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Group = other
+	high, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.rewrite(low, e.group("third"), a)
+	lock := func(id uuid.UUID) func(pgx.Tx) error {
+		return func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), `SELECT FROM ingress_frontends WHERE id = $1 FOR UPDATE`, id)
+			return err
+		}
+	}
+	err = e.race(race{
+		first: lock(low),
+		second: func() error {
+			return dbtest.InTx(t, e.pool, func(tx pgx.Tx) error { return e.writer.DeleteFrontends(t.Context(), tx, in.Target) })
+		},
+		then: lock(high),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rewrite moves the frontend to another group and back, which puts its row and its index
+// entries after those written before.
+func (e *env) rewrite(id uuid.UUID, through, group entity.RuntimeID) {
+	e.t.Helper()
+	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
+		for _, g := range []entity.RuntimeID{through, group} {
+			if _, err := tx.Exec(e.t.Context(), `UPDATE ingress_frontends SET ingress_group_id = $2 WHERE id = $1`, id, g.UUID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		e.t.Fatal(err)
 	}
 }

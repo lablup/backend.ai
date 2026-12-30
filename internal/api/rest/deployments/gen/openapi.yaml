@@ -398,7 +398,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=256
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         project_id:
           description: UUID of the project.
@@ -555,7 +555,7 @@ components:
           description: Name of the deployment.
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         owner_id:
           description: UUID of the user the sessions run as.
@@ -3027,7 +3027,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=256
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         replica_count:
           description: Number of replicas, 0 or more.

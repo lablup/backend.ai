@@ -40834,7 +40834,7 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether the deployment is open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean!
   """
@@ -41800,7 +41800,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -41846,7 +41846,7 @@ input UpdateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -48472,7 +48472,7 @@ type IngressGroup implements Node {
   """
   allowedClientIps: [String!]!
   """
-  Whether the group is the default of its purpose.
+  Whether the group is the default of its purpose. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
   """
   isDefault: Boolean!
   """
@@ -48518,7 +48518,7 @@ input CreateIngressGroupInput {
   """
   allowedClientIps: [String!] = null
   """
-  Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+  Whether the group becomes the default of its purpose. The previous default of the purpose stops being one. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
   """
   isDefault: Boolean! = false
 }
@@ -48552,7 +48552,7 @@ input UpdateIngressGroupInput {
   """
   allowedClientIps: [String!] = null
   """
-  ` + "`" + `true` + "`" + ` makes the group the default of its purpose, and the previous default stops being one. ` + "`" + `false` + "`" + ` answers a conflict for the default.
+  ` + "`" + `true` + "`" + ` makes the group the default of its purpose, and the previous default stops being one. ` + "`" + `false` + "`" + ` answers a conflict for the default. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
   """
   isDefault: Boolean = null
 }
@@ -48719,7 +48719,7 @@ extend type Mutation {
   """
   linkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
   """
-  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found.
+  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found, and a domain whose purge is requested answers a conflict.
   """
   unlinkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
   """
@@ -48727,7 +48727,7 @@ extend type Mutation {
   """
   linkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
   """
-  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found.
+  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found, and a project whose purge is requested answers a conflict.
   """
   unlinkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
 }
@@ -52009,7 +52009,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """

@@ -285,14 +285,20 @@ func (q *Queries) LockIngressGroup(ctx context.Context, db DBTX, id ingressgroup
 }
 
 const pendIngressGroupFrontends = `-- name: PendIngressGroupFrontends :exec
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.state <> 'releasing'
+      AND ((f.ingress_group_id = $1 AND ($2::boolean OR f.port = ANY($3::integer[])))
+        OR (f.previous_ingress_group_id = $1::uuid AND ($2::boolean OR f.previous_port = ANY($3::integer[]))))
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
 UPDATE ingress_frontends
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE state <> 'releasing'
-  AND ((ingress_group_id = $1 AND ($2::boolean OR port = ANY($3::integer[])))
-    OR (previous_ingress_group_id = $1::uuid AND ($2::boolean OR previous_port = ANY($3::integer[]))))
+WHERE id IN (SELECT id FROM locked)
 `
 
 type PendIngressGroupFrontendsParams struct {
@@ -303,6 +309,7 @@ type PendIngressGroupFrontendsParams struct {
 
 // The frontends with an address in the group, or with one of the ports when every_port is false,
 // wait for the worker again. A releasing one stays.
+// The rows are locked in the order of their ids, as every write of several frontends locks them.
 func (q *Queries) PendIngressGroupFrontends(ctx context.Context, db DBTX, arg PendIngressGroupFrontendsParams) error {
 	_, err := db.Exec(ctx, pendIngressGroupFrontends, arg.IngressGroupID, arg.EveryPort, arg.Ports)
 	return err

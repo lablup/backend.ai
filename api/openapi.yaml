@@ -9134,7 +9134,7 @@ components:
           minLength: 1
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         project_id:
           description: UUID of the project.
@@ -9504,7 +9504,7 @@ components:
           type: array
         is_default:
           default: false
-          description: Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+          description: Whether the group becomes the default of its purpose. The previous default of the purpose stops being one. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
           type: boolean
         name:
           description: Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -9773,7 +9773,7 @@ components:
           minLength: 1
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         project_id:
           description: UUID of the project.
@@ -11571,7 +11571,7 @@ components:
           description: Name of the deployment.
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         owner_id:
           description: UUID of the user the sessions run as.
@@ -15830,7 +15830,7 @@ components:
           format: uuid
           type: string
         is_default:
-          description: Whether the group is the default of its purpose.
+          description: Whether the group is the default of its purpose. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
           type: boolean
         name:
           description: Name, 1 to 64 characters, unique.
@@ -36893,7 +36893,7 @@ components:
           minLength: 1
           type: string
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
           type: boolean
         replica_count:
           description: Number of replicas, 0 or more.
@@ -37204,7 +37204,7 @@ components:
             type: integer
           type: array
         is_default:
-          description: true makes the group the default of its purpose, and the previous default stops being one. false answers a conflict for the default.
+          description: true makes the group the default of its purpose, and the previous default stops being one. false answers a conflict for the default. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
           type: boolean
         name:
           description: New name, 1 to 64 characters. The name of another group answers a conflict.

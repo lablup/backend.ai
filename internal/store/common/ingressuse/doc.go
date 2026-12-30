@@ -1,7 +1,8 @@
 // Package ingressuse writes the relations that let a domain or a project use an ingress group
 // (entity_ingress_group_relations, BEP-1092), in the transaction of the caller: the link of a new
-// one to the default authenticated group, and the link and unlink of the API. It also holds the
-// lock of the default mark of a purpose, which a write that moves the mark takes too.
+// one to the default authenticated group, and the link and unlink of the API. It also reads the
+// default group of a purpose and holds the lock of the default mark, which a write that moves the
+// mark takes too.
 //
 // A create takes the lock shared before it reads the default and holds it until commit. A move
 // of the mark takes it exclusive, so it waits for the creates that read the previous default,

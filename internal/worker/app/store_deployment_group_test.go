@@ -63,6 +63,7 @@ func newStoreDeploymentEnv(t *testing.T) *storeDeploymentEnv {
 	user := seed.NewUser(t, pool, seed.User{Domain: domain})
 	e := &storeDeploymentEnv{World: &deploymentstoretest.World{Pool: pool}, store: deploymentstoretest.New(t, pool)}
 	e.project = seed.NewProject(t, pool, seed.Project{Domain: domain}).UUID()
+	deploymentstoretest.AllowDefaultIngressGroups(t, pool, domain.UUID(), e.project)
 	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
 	e.Project = e.project
 	e.Group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
@@ -222,8 +223,11 @@ func (e *storeDeploymentEnv) worker(t *testing.T) *groupWorker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{
-		Pool: e.Pool, Wake: wake, Secrets: secrets, Deployments: workerdeployment.NewComponentDeployments()})
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{Pool: e.Pool, Wake: wake, Secrets: secrets, Deployments: deployments})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -945,8 +949,12 @@ func (b brokenDeployments) Create(ctx context.Context, tx pgx.Tx, id entity.Depl
 func TestDeploymentGroupCreationErrorIsNotARefusal(t *testing.T) {
 	e := newStoreDeploymentEnv(t)
 	w := e.worker(t)
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{Pool: e.Pool, Wake: w.wake, Secrets: w.secrets,
-		Deployments: brokenDeployments{ComponentDeployments: workerdeployment.NewComponentDeployments(), name: "lost"}})
+		Deployments: brokenDeployments{ComponentDeployments: deployments, name: "lost"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1068,4 +1076,32 @@ func TestWaitingComponentFollowsTheMergeOfItsDeviceModel(t *testing.T) {
 	w.check(t, w.components(t, id), "db:created+ web:created+", "after the merge")
 	w.check(t, w.componentText(t, id, "web", "(SELECT v.device_model_id FROM deployment_revisions v WHERE v.deployment_id = d.id)"),
 		target.UUID().String(), "device model of the revision")
+}
+
+// The deployment of a component has the ingress frontend of its public setting, and a component
+// whose project may no longer use the group is refused.
+func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	component := e.PlainComponent(t, "web", []int32{8000})
+	open := true
+	component.Create.OpenToPublic = &open
+	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
+	w.pass(t)
+	const frontends = `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+		JOIN ingress_groups g ON g.id = f.ingress_group_id
+		WHERE g.purpose = 'public' AND b.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`
+	if n := e.count(t, frontends, id.UUID()); n != 1 {
+		t.Fatalf("frontends of the default public group = %d", n)
+	}
+
+	later := e.createGroup(t, e.GroupOf(t, "later", component), nil).ID
+	e.exec(t, `DELETE FROM entity_ingress_group_relations r USING ingress_groups g
+		WHERE g.id = r.ingress_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
+	w.pass(t)
+	n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2`,
+		later.UUID(), deployment.CodeComponentRejected)
+	if n != 1 || e.count(t, frontends, later.UUID()) != 0 {
+		t.Fatalf("rejections = %d", n)
+	}
 }
