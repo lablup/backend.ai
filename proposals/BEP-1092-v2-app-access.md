@@ -17,7 +17,7 @@ Users reach the apps of sessions and deployments through ingress gateways withou
 |---|---|---|---|
 | Ingress gateway and use permission | Partly. Registration, links and reads exist under the old names (`migrations/0113_ingress_groups.sql`) | Ingress frontends of sessions and deployments are created only on ingress gateway groups they are allowed to use | (issue TBD) |
 | App access | Partly. The worker writes the HTTPRoute (k8s) for deployments, not yet for sessions (`internal/worker/machines/deployment/address.go`) | On Kubernetes and bare-metal, an app request reaches the app port through an ingress gateway (bai) | BAI-3186 |
-| Access by login | Partly. ext_authz is decided, without the code exchange (`internal/api/middleware/extauthz.go`) | A logged-in user opens an app address without a token, and logout and permission revocation apply from the next request | BAI-3185 |
+| Access by login | Partly. ext_authz, the login check and the code exchange are there, without the cleanup of ended access logins (`internal/api/middleware/appcallback.go`) | A logged-in user opens an app address without a token, and logout and permission revocation apply from the next request | BAI-3185 |
 | Access token | Partly. A token belongs to an ingress (`migrations/0138_ingress_access_ingress.sql`) | Ingresses of sessions and deployments have tokens, and existing deployment tokens and the JWTs of main keep working | (issue TBD) |
 | Access information | Partly. The worker records the address, state and failure reason for deployments, not yet for sessions (`internal/store/worker/deployment/address.go`) | A session and a deployment show the address, public access, network, applied state and failure reason | (issue TBD) |
 | Chosen port and CLI tunnel | Not there yet. No TCP listener or HTTP CONNECT tunnel (`internal/`) | An app is reached at an address with a chosen port, and SSH, VNC and RDP connect through the CLI tunnel | BAI-1730 |
@@ -74,8 +74,8 @@ Rejected: a backend per replica (bai). Every scaling and rollout would change th
 | Request (applied from the top) | Decision |
 |---|---|
 | Address of a group for public use, address of a TCP app (any group) | Passes without ext_authz. A token on it is not checked and reaches the app as it is. The permission and tokens of a TCP app are not checked; the IP allow list and the authentication of the app limit it |
-| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | The ingress gateway responds to a preflight from a WebUI origin, and any other preflight passes without authentication |
 | Authenticated group, `/.backendai/callback?code=<code>&state=<state>` | Checks the code and the state cookie, creates the app cookie and redirects to the path first requested. Not forwarded to the app |
+| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | The ingress gateway responds to a preflight from a WebUI origin, and any other preflight passes without authentication |
 | Authenticated group, `Authorization: Bearer <access token>` | Allowed with an unexpired token of the ingress that the frontend of the address belongs to, a previous address not closed yet during a replacement included. A personal token also needs the ingress UPDATE of the user it was issued to. When not allowed, the cookie below decides |
 | Authenticated group, app cookie | Allowed when the bound login session is valid, its user has UPDATE on the ingress and the request is from the same origin. It counts as use of the login session |
 | Authenticated group, `GET` that opens a page (`Sec-Fetch-Mode: navigate`) | Creates the state cookie and redirects to the login check address of the api |

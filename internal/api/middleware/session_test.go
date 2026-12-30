@@ -110,7 +110,11 @@ func TestASessionThatIsExpiredRevokedOrOfAnInactiveUserIsRejected(t *testing.T) 
 			t.Errorf("%s: kind = %q, want unauthorized", name, k)
 		}
 	}
-	for name, value := range map[string]string{"no cookie": "", "not a secret": "abc", "unknown": "00" + store.addSession(t, nil)[2:]} {
+	unsaved, err := login.NewSecret(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]string{"no cookie": "", "not a secret": "abc", "unknown": unsaved.Value} {
 		if k := sessionKind(t, store, value); k != errcode.Unauthorized {
 			t.Errorf("%s: kind = %q, want unauthorized", name, k)
 		}

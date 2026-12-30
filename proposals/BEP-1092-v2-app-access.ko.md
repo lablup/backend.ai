@@ -8,7 +8,7 @@
 |---|---|---|---|
 | ingress gateway 와 사용 허용 | 일부. 옛 이름으로 등록, 연결, 조회가 있음(`migrations/0113_ingress_groups.sql`) | 허용된 ingress gateway group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
 | 앱 접근 | 일부. deployment 는 worker 가 HTTPRoute(k8s) 를 쓰고 세션은 아직 없음(`internal/worker/machines/deployment/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
-| 로그인으로 접근 | 일부. ext_authz 의 판정은 있고 코드의 교환이 없음(`internal/api/middleware/extauthz.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
+| 로그인으로 접근 | 일부. ext_authz 의 판정, 로그인 확인, 코드의 교환이 있고 끝난 접근 로그인의 정리가 없음(`internal/api/middleware/appcallback.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
 | 접근 토큰 | 일부. 토큰이 ingress 에 소속됨(`migrations/0138_ingress_access_ingress.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
 | 접근 정보 조회 | 일부. deployment 는 worker 가 주소, 상태, 실패 이유를 기록하고 세션은 아직 없음(`internal/store/worker/deployment/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
 | 포트 지정과 CLI 터널 | 아직 없음. TCP listener 와 HTTP CONNECT 터널이 없음(`internal/`) | 지정한 포트의 주소로 앱에 접속하고 CLI 터널로 SSH, VNC, RDP 에 접속 | BAI-1730 |
@@ -65,8 +65,8 @@ ingress gateway 와 ingress gateway group 은 관리자가 등록하고, ingress
 | 요청(위에서부터 적용) | 판정 |
 |---|---|
 | 공개 용도 group 의 주소, TCP 앱의 주소(모든 group) | ext_authz 없이 통과. 토큰을 붙여도 확인하지 않고 앱에 그대로 전달. TCP 앱은 권한과 토큰을 확인하지 않고 IP 허용 목록과 앱 자체 인증으로 제한 |
-| 인증 group, CORS preflight(`Origin`, `Access-Control-Request-Method` 가 있는 `OPTIONS`) | WebUI 출처의 preflight 는 ingress gateway 가 응답하고 그 밖의 preflight 는 인증 없이 통과 |
 | 인증 group, `/.backendai/callback?code=<코드>&state=<state>` | 코드와 state 쿠키를 확인하고, 앱 쿠키를 생성하면서 처음 요청한 경로로 redirect. 앱에 전달하지 않음 |
+| 인증 group, CORS preflight(`Origin`, `Access-Control-Request-Method` 가 있는 `OPTIONS`) | WebUI 출처의 preflight 는 ingress gateway 가 응답하고 그 밖의 preflight 는 인증 없이 통과 |
 | 인증 group, `Authorization: Bearer <접근 토큰>` | 주소(교체 중에 닫지 않은 이전 주소 포함)의 frontend 가 소속된 ingress 의 만료되지 않은 토큰이면 허용. 본인용 토큰은 발급한 사용자의 ingress UPDATE 도 확인. 허용되지 않으면 아래의 쿠키로 판정 |
 | 인증 group, 앱 쿠키 | 묶인 로그인 세션이 유효하고, 그 사용자가 ingress 의 UPDATE 를 가지고, 같은 출처의 요청이면 허용. 로그인 세션의 사용으로 기록 |
 | 인증 group, 페이지를 여는 `GET`(`Sec-Fetch-Mode: navigate`) | state 쿠키를 생성하면서 api 의 로그인 확인 주소로 redirect |

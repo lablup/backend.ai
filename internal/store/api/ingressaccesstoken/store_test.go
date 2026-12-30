@@ -545,3 +545,55 @@ func TestIssueMyToken(t *testing.T) {
 		t.Errorf("user of the token: %v, want %v", got, e.userID)
 	}
 }
+
+// The clock of e.now is months behind that of the database, so the expiry is compared with the
+// given time only.
+func TestExchangeAppCodeTakesOneCodeOnce(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionUpdate)
+	var session uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, sha256('s'), now()) RETURNING id`,
+		e.userID.UUID()).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	hash := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	code, state, cookie := hash(1), hash(2), hash(3)
+	expires := e.now.Add(time.Minute)
+	e.exec(`INSERT INTO ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, code_hash, code_expires_at, state_hash, return_path)
+		VALUES (@frontend, @ingress, @session, @code, @expires, @state, '/next')`, pgx.NamedArgs{
+		"frontend": e.frontend.UUID(), "ingress": e.ingress.UUID(), "session": session, "code": code, "expires": expires, "state": state,
+	})
+	valid := ingressfrontend.CodeExchange{
+		Frontend: ingressfrontend.AppFrontend{ID: e.frontend, IngressID: e.ingress}, SessionID: entity.NewFieldID[entity.LoginSessionKind](session),
+		CodeHash: code, StateHash: state, CookieHash: cookie, Now: expires.Add(-time.Second),
+	}
+	for name, change := range map[string]func(*ingressfrontend.CodeExchange){
+		"at the expiry": func(in *ingressfrontend.CodeExchange) { in.Now = expires },
+		"another state": func(in *ingressfrontend.CodeExchange) { in.StateHash = hash(4) },
+		"another code":  func(in *ingressfrontend.CodeExchange) { in.CodeHash = hash(4) },
+		"another frontend": func(in *ingressfrontend.CodeExchange) {
+			in.Frontend.ID = entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
+		},
+		"another session": func(in *ingressfrontend.CodeExchange) {
+			in.SessionID = entity.NewFieldID[entity.LoginSessionKind](uuid.Must(uuid.NewV7()))
+		},
+	} {
+		in := valid
+		change(&in)
+		if _, err := e.store.ExchangeAppCode(e.user, in); !errors.Is(err, errcode.NotFound) {
+			t.Errorf("%s = %v, want not found", name, err)
+		}
+	}
+	got, err := e.store.ExchangeAppCode(e.user, valid)
+	if err != nil || got != "/next" {
+		t.Fatalf("exchange = %q, %v", got, err)
+	}
+	var left int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM ingress_access_logins WHERE code_hash IS NULL AND code_expires_at IS NULL AND cookie_hash = $1`,
+		cookie).Scan(&left); err != nil || left != 1 {
+		t.Errorf("rows with the cookie and no code = %d, %v", left, err)
+	}
+	if _, err := e.store.ExchangeAppCode(e.user, valid); !errors.Is(err, errcode.NotFound) {
+		t.Errorf("a used code = %v, want not found", err)
+	}
+}

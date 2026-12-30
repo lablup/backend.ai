@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -24,12 +25,14 @@ import (
 // removeHeader lists the headers Envoy removes from an allowed request before the app gets it.
 const removeHeader = "x-envoy-auth-headers-to-remove"
 
-// The reasons a refusal is logged with. None tells whether the host has a frontend, except that
-// to_login_check is a page of an app address.
+// The reasons a request that is not forwarded to the app is logged with. None tells whether the host has a frontend, except that
+// to_login_check and logged_in are of an app address.
 const (
 	reasonNoComponentToken = "no_component_token"
 	reasonDenied           = "denied"
 	reasonToLoginCheck     = "to_login_check"
+	reasonCallback         = "callback_refused"
+	reasonLoggedIn         = "logged_in"
 )
 
 // AppAccessStore is what ExtAuthz reads.
@@ -41,6 +44,12 @@ type AppAccessStore interface {
 	LookupAppCredential(ctx context.Context, of ingress.IngressID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error)
 	// LookupAppLogin reads the login session of the app cookie of the frontend by its hash.
 	LookupAppLogin(ctx context.Context, frontend ingressfrontendid.FrontendID, cookieHash []byte) (entity.LoginSessionID, bool, error)
+	// LookupAppCode reads the login session of the one-time code by its hash.
+	LookupAppCode(ctx context.Context, codeHash []byte) (entity.LoginSessionID, bool, error)
+	// ExchangeAppCode takes the code once with the UPDATE of the acting user on the ingress, saves
+	// the app cookie and returns the path to return to. A code it does not take is errcode
+	// NotFound and a missing UPDATE is errcode Forbidden.
+	ExchangeAppCode(ctx context.Context, in ingressfrontend.CodeExchange) (string, error)
 	// CheckOpenApp decides the UPDATE of the acting user on the ingress; a refusal is errcode
 	// Forbidden.
 	CheckOpenApp(ctx context.Context, of ingress.IngressID) error
@@ -64,7 +73,8 @@ type AppLoginSessions interface {
 // browser returns to after the login; the body is not read. 200 allows the request and names the
 // headers to remove (and gives the Cookie header without the cookies of the login when other
 // cookies are left), 302 sends a page GET that nothing allows to the login check with a new state
-// cookie, 401 refuses it, and a 5xx, which Envoy refuses too, is a failure.
+// cookie, 401 refuses it, and a 5xx, which Envoy refuses too, is a failure. It answers the
+// callback itself: 302 with the app cookie, or 401.
 // It is outside the authentication of the users: Envoy proves itself with the component token.
 type ExtAuthz struct {
 	deps ExtAuthzDeps
@@ -90,16 +100,23 @@ func NewExtAuthz(d ExtAuthzDeps) *ExtAuthz { return &ExtAuthz{deps: d} }
 // Cookie header of the request of the app, empty to leave it.
 type verdict struct {
 	refused string
+	// message is what a refusal tells the browser; empty is that the request is not allowed.
+	message string
 	remove  []string
 	cookie  string
-	// login sends a refused browser to the login check.
-	login *toLoginCheck
+	// send sends a browser whose request does not reach the app to another address.
+	send *sendTo
 }
 
-// toLoginCheck is the address of a login check and the state cookie that goes with it.
-type toLoginCheck struct {
+// sendTo is an address and the cookies set on the way to it.
+type sendTo struct {
 	location string
-	state    *http.Cookie
+	cookies  []*http.Cookie
+}
+
+// loginCookie is a cookie of the login to an app. A __Host- cookie has the path `/` and no domain.
+func loginCookie(name, value string) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
 }
 
 // forward allows a request: the app gets it without the headers of remove and without the cookies
@@ -130,11 +147,13 @@ func (h *ExtAuthz) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		refuse(w, r, errcode.NewSystem("auth", "authorize_app", errcode.Internal).Wrap(err))
-	case got.login != nil:
-		http.SetCookie(w, got.login.state)
-		redirect(w, got.login.location)
+	case got.send != nil:
+		for _, c := range got.send.cookies {
+			http.SetCookie(w, c)
+		}
+		redirect(w, got.send.location)
 	case got.refused != "":
-		refuse(w, r, errcode.NewSystem("auth", "authorize_app", errcode.Unauthorized).WithMsg("the request is not allowed"))
+		refuse(w, r, errcode.NewSystem("auth", "authorize_app", errcode.Unauthorized).WithMsg(cmp.Or(got.message, "the request is not allowed")))
 	default:
 		w.Header().Set(removeHeader, strings.Join(got.remove, ","))
 		if got.cookie != "" {
@@ -152,6 +171,9 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	status, body := problem.Of(err)
 	problem.Log(r.Context(), problem.Failure{Status: status, Code: body.ErrorCode, Err: err, Attrs: []slog.Attr{slog.String("method", r.Method)}})
 	w.Header().Set("Content-Type", problem.ContentType)
+	// The refused request may be the callback, whose address holds the code.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
@@ -173,13 +195,13 @@ func (h *ExtAuthz) judge(r *http.Request) (verdict, error) {
 	}
 	path := appPath(r)
 	cookies := ingressfrontend.SplitAppCookies(r.Header.Values("Cookie"))
+	// The callback holds a one-time code, so it does not reach the app.
+	if strings.TrimPrefix(r.URL.Path, gatewayauth.AuthPath) == ingressfrontend.CallbackPath {
+		return h.judgeCallback(r, appCookieRequest{frontend: frontend, address: address, cookies: cookies.State})
+	}
 	// A preflight carries no credential; the app or the Gateway answers it.
 	if r.Method == http.MethodOptions && r.Header.Get("Origin") != "" && r.Header.Get("Access-Control-Request-Method") != "" {
 		return forward(cookies, gatewayauth.TokenHeader), nil
-	}
-	// The callback holds a one-time code, so it does not reach the app.
-	if strings.TrimPrefix(r.URL.Path, gatewayauth.AuthPath) == ingressfrontend.CallbackPath {
-		return denied(), nil
 	}
 	allowed, err := h.judgeAccessToken(r, frontend)
 	if err != nil {
@@ -228,10 +250,9 @@ func (h *ExtAuthz) refuseOrSendToLogin(r *http.Request, address ingressfrontend.
 	if !ingressfrontend.IsReturnPath(check.ReturnPath) || len(check.URL(h.deps.LoginCheckURL)) > ingressfrontend.MaxLoginCheckURL {
 		check.ReturnPath = "/"
 	}
-	return verdict{refused: reasonToLoginCheck, login: &toLoginCheck{
+	return verdict{refused: reasonToLoginCheck, send: &sendTo{
 		location: check.URL(h.deps.LoginCheckURL),
-		// A __Host- cookie has the path `/` and no domain.
-		state: &http.Cookie{Name: ingressfrontend.StateCookieName, Value: state.Value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode},
+		cookies:  []*http.Cookie{loginCookie(ingressfrontend.StateCookieName, state.Value)},
 	}}, nil
 }
 
@@ -255,7 +276,8 @@ func (h *ExtAuthz) judgeAccessToken(r *http.Request, frontend ingressfrontend.Ap
 type appCookieRequest struct {
 	frontend ingressfrontend.AppFrontend
 	address  ingressfrontend.AppAddress
-	// cookies are the values of the app cookie.
+	// cookies are the values of the cookie that is judged: the app cookie, or the state cookie at
+	// the callback.
 	cookies []string
 }
 
@@ -301,14 +323,23 @@ type appUser struct {
 	domain entity.DomainID
 }
 
+// actingAs is ctx with the user as the actor.
+func (h *ExtAuthz) actingAs(ctx context.Context, u appUser) (context.Context, error) {
+	role, err := h.deps.Roles.SystemRole(u.role)
+	if err != nil {
+		return nil, err
+	}
+	user := requestctx.ActorUser{ID: u.id, Role: role, DomainID: u.domain}
+	return requestctx.WithActor(ctx, requestctx.UserActor(user, user)), nil
+}
+
 // mayOpen reports whether the user has the UPDATE of the ingress.
 func (h *ExtAuthz) mayOpen(ctx context.Context, u appUser, of ingress.IngressID) (bool, error) {
-	role, err := h.deps.Roles.SystemRole(u.role)
+	ctx, err := h.actingAs(ctx, u)
 	if err != nil {
 		return false, err
 	}
-	user := requestctx.ActorUser{ID: u.id, Role: role, DomainID: u.domain}
-	err = h.deps.Store.CheckOpenApp(requestctx.WithActor(ctx, requestctx.UserActor(user, user)), of)
+	err = h.deps.Store.CheckOpenApp(ctx, of)
 	if kind, ok := errcode.KindOf(err); ok && kind == errcode.Forbidden {
 		return false, nil
 	}
