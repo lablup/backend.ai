@@ -23,7 +23,7 @@ generated:
   by: claude-code/opus-5.6
   at: 2026-12-27
 updated:
-  by: claude-code/opus-5.6
+  by: claude-code/sonnet-5.6
   at: 2026-12-30
 status: draft
 ---
@@ -256,6 +256,7 @@ The figures have every entity and field of the API. The parts of an entity that 
 `go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON.
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
 An aggregate is a `search`, and enable and disable are an `update`.
+Reading the Go code of the repository takes most of the time of the command, so a new test of its output on the repository is a helper of `TestStructureOfTheRepository` and does not run the command again.
 
 Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit of the type for `superadmin` and READ for `monitor`.
 A model deployment has no permission type: the bits of `deployment` decide it.

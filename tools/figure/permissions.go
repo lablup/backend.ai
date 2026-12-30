@@ -140,6 +140,8 @@ type linker struct {
 	// struct in place of its store.
 	wrappers []types.Type
 	cache    map[string]check
+	// implemented holds the result of implementors for each interface.
+	implemented map[*types.Interface][]types.Type
 	// strict is set while the call of a wrapper is read: a References() that cannot be read
 	// leaves the operation unknown.
 	strict bool
@@ -183,9 +185,10 @@ func newLinker(cfg *packages.Config, patterns []string) (*linker, error) {
 		}
 	}
 	l := &linker{
-		program: newProgram(pkgs),
-		roots:   map[string]map[string][]*types.Func{apiGraphQL: {}, apiREST: {}},
-		cache:   map[string]check{},
+		program:     newProgram(pkgs),
+		roots:       map[string]map[string][]*types.Func{apiGraphQL: {}, apiREST: {}},
+		cache:       map[string]check{},
+		implemented: map[*types.Interface][]types.Type{},
 	}
 	seen := map[string]bool{}
 	addStore := func(t types.Type) {
@@ -343,7 +346,12 @@ func embeds(t, s types.Type) bool {
 		return false
 	}
 	for i := range st.NumFields() {
-		if named := namedOf(st.Field(i).Type()); st.Field(i).Embedded() && named != nil && types.Identical(named, s) {
+		if !st.Field(i).Embedded() {
+			continue
+		}
+		// Two types are identical only when they have one origin, which is cheaper to compare.
+		named, of := namedOf(st.Field(i).Type()), namedOf(s)
+		if named != nil && of != nil && named.Origin() == of.Origin() && types.Identical(named, s) {
 			return true
 		}
 	}
@@ -353,6 +361,9 @@ func embeds(t, s types.Type) bool {
 // implementors are the stores and wrappers that implement iface. A store that one of the
 // wrappers embeds is left out: the wrapper stands in its place.
 func (l *linker) implementors(iface *types.Interface) []types.Type {
+	if found, ok := l.implemented[iface]; ok {
+		return found
+	}
 	var found []types.Type
 	for _, s := range slices.Concat(l.stores, l.wrappers) {
 		if types.Implements(types.NewPointer(s), iface) {
@@ -360,9 +371,11 @@ func (l *linker) implementors(iface *types.Interface) []types.Type {
 		}
 	}
 	all := slices.Clone(found)
-	return slices.DeleteFunc(found, func(s types.Type) bool {
+	found = slices.DeleteFunc(found, func(s types.Type) bool {
 		return slices.ContainsFunc(all, func(w types.Type) bool { return embeds(w, s) })
 	})
+	l.implemented[iface] = found
+	return found
 }
 
 // isOps reports an interface a store may be called through: a capability, or one that a
