@@ -77,6 +77,8 @@ func TestARolloutPendsTheFrontendsWhenItsGroupsOrTheirRatioChange(t *testing.T) 
 	h.round(true)
 	h.wantFrontend(frontend, "applied", "with no change within the interval")
 
+	// The interval passes since the frontend was applied too.
+	h.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE id = $1`, frontend)
 	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, tg)
 	h.round(true)
 	if w := h.weight(tg); w != 25 {

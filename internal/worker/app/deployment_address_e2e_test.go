@@ -39,6 +39,10 @@ type addressed struct {
 	during func()
 	// accept makes the fake cluster serve every address it is written.
 	accept bool
+	// answerAt, when set, makes the cluster serve a route from that read of it on.
+	answerAt int
+	// reads counts the reads of each route.
+	reads map[uuid.UUID]int
 	// reject, when set, has the cluster refuse the writes it reports.
 	reject func(appaddress.Address) bool
 	// failDelete fails the next delete of the route of a previous address.
@@ -71,6 +75,15 @@ func (a *addressed) calls(frontend uuid.UUID) int {
 	return a.applies[frontend]
 }
 
+// read counts a read of the route of the frontend and reports whether the cluster serves it from
+// this read on.
+func (a *addressed) read(frontend uuid.UUID) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reads[frontend]++
+	return a.answerAt > 0 && a.reads[frontend] >= a.answerAt
+}
+
 func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
 	a.count(address.Frontend.UUID())
 	a.ask(address)
@@ -89,6 +102,11 @@ func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvi
 }
 
 func (a *addressed) ObserveAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
+	if a.read(frontend.UUID()) {
+		if err := a.env.AppAddress.SetStatus(frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
+			return appaddress.Status{}, err
+		}
+	}
 	return a.router.ObserveAppAddress(ctx, nil, frontend)
 }
 
@@ -113,8 +131,8 @@ func newAddressed(t *testing.T) *addressed {
 	if err := reg.Sync(h.ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	a := &addressed{harness: h, env: env, router: environment.NewAppAddressRouter(reg), accept: true, cluster: uuid.Must(uuid.NewV7()), applies: map[uuid.UUID]int{}}
-	m, err := deploymentmachine.New(h.store, deploymentmachine.Options{Addresses: a, WebUIOrigins: []string{webUIOrigin}})
+	a := &addressed{harness: h, env: env, router: environment.NewAppAddressRouter(reg), accept: true, cluster: uuid.Must(uuid.NewV7()), applies: map[uuid.UUID]int{}, reads: map[uuid.UUID]int{}}
+	m, err := deploymentmachine.New(h.store, a.options())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +140,12 @@ func newAddressed(t *testing.T) *addressed {
 	h.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, h.rg, a.cluster)
 	a.dep = h.newDeployed(deployment.StrategyRolling, `{}`, 2).id
 	return a
+}
+
+// options reads a route the cluster has not answered for twice more, at once.
+func (a *addressed) options() deploymentmachine.Options {
+	return deploymentmachine.Options{Addresses: a, WebUIOrigins: []string{webUIOrigin},
+		AddressRereadAfter: time.Millisecond, AddressRereadFor: 3 * time.Millisecond}
 }
 
 // publish gives the deployment a frontend in a new ingress gateway group of the purpose and domain.
@@ -358,7 +382,7 @@ func (a *addressed) run(batch int) chan<- worker.Notification {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := deploymentmachine.New(a.store, deploymentmachine.Options{Addresses: a})
+	m, err := deploymentmachine.New(a.store, a.options())
 	if err != nil {
 		t.Fatal(err)
 	}
