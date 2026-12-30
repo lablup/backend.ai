@@ -1,4 +1,4 @@
-package gatewayauthjob_test
+package app_test
 
 import (
 	"bytes"
@@ -28,10 +28,10 @@ import (
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
 )
 
-const holder = "worker-1"
+const gatewayAuthHolder = "worker-1"
 
-// cluster is the environment of the test: the fake one, with the requests counted and failed.
-type cluster struct {
+// gatewayAuthCluster is the environment of the test: the fake one, with the requests counted and failed.
+type gatewayAuthCluster struct {
 	*environment.FakeEnvironment
 	// applied are the settings of each write, in order.
 	applied []gatewayauth.Auth
@@ -43,9 +43,9 @@ type cluster struct {
 	observed, deletions int
 }
 
-func (c *cluster) GatewayAuths() environment.GatewayAuthRuntime { return c }
+func (c *gatewayAuthCluster) GatewayAuths() environment.GatewayAuthRuntime { return c }
 
-func (c *cluster) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error) {
+func (c *gatewayAuthCluster) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error) {
 	c.applied = append(c.applied, auth)
 	if c.failApply {
 		return gatewayauth.Reply{}, errors.New("no answer from " + clusterAddress + " for the value " + string(auth.Token))
@@ -53,7 +53,7 @@ func (c *cluster) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (
 	return c.GatewayAuth.ApplyGatewayAuth(ctx, auth)
 }
 
-func (c *cluster) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error) {
+func (c *gatewayAuthCluster) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error) {
 	c.observed++
 	if c.hang {
 		<-ctx.Done()
@@ -65,20 +65,20 @@ func (c *cluster) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth)
 	return c.GatewayAuth.ObserveGatewayAuth(ctx, want)
 }
 
-func (c *cluster) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
+func (c *gatewayAuthCluster) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
 	c.deletions++
 	return c.GatewayAuth.DeleteGatewayAuth(ctx, deletion)
 }
 
 // accept makes the cluster say that the Gateway enforces its settings.
-func (c *cluster) accept(t *testing.T, gateway string) {
+func (c *gatewayAuthCluster) accept(t *testing.T, gateway string) {
 	t.Helper()
 	if err := c.GatewayAuth.SetStatus(gateway, gatewayauth.Status{Applied: true}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (c *cluster) token(t *testing.T, gateway string) gatewayauth.Token {
+func (c *gatewayAuthCluster) token(t *testing.T, gateway string) gatewayauth.Token {
 	t.Helper()
 	auth, ok := c.GatewayAuth.Settings(gateway)
 	if !ok {
@@ -87,22 +87,22 @@ func (c *cluster) token(t *testing.T, gateway string) gatewayauth.Token {
 	return auth.Token
 }
 
-func (c *cluster) written(gateway string) bool {
+func (c *gatewayAuthCluster) written(gateway string) bool {
 	_, ok := c.GatewayAuth.Settings(gateway)
 	return ok
 }
 
-// runtimes holds the environments of the test.
-type runtimes struct {
-	clusters map[entity.ExecutionEnvironmentID]*cluster
+// gatewayAuthRuntimes holds the environments of the test.
+type gatewayAuthRuntimes struct {
+	clusters map[entity.ExecutionEnvironmentID]*gatewayAuthCluster
 	// notLoaded and namespace are what the registry and the registration say.
 	notLoaded, unavailable bool
 	namespace              *string
 }
 
-func (r *runtimes) Loaded() bool { return !r.notLoaded }
+func (r *gatewayAuthRuntimes) Loaded() bool { return !r.notLoaded }
 
-func (r *runtimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool) {
+func (r *gatewayAuthRuntimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool) {
 	c, ok := r.clusters[id]
 	if !ok || r.unavailable {
 		return environment.Registered{}, false
@@ -110,31 +110,31 @@ func (r *runtimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registe
 	return environment.Registered{Registration: executionenvironment.Registration{Namespace: r.namespace}, Env: c}, true
 }
 
-type env struct {
+type gatewayAuthEnv struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
 	store    *workergatewayauth.Store
-	cluster  *cluster
+	cluster  *gatewayAuthCluster
 	id       uuid.UUID
 	logs     *strings.Builder
-	runtimes *runtimes
+	runtimes *gatewayAuthRuntimes
 	timeout  time.Duration
 	job      *gatewayauthjob.Job
 }
 
-// newEnv builds the job on a test database with one cluster; the test is skipped under -short.
-func newEnv(t *testing.T) *env {
+// newGatewayAuthEnv builds the job on a test database with one cluster; the test is skipped under -short.
+func newGatewayAuthEnv(t *testing.T) *gatewayAuthEnv {
 	t.Helper()
 	pool := dbtest.New(t)
 	store, err := workergatewayauth.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, pool: pool, store: store, logs: &strings.Builder{}}
-	e.cluster = &cluster{FakeEnvironment: environment.NewFakeEnvironment("e1")}
+	e := &gatewayAuthEnv{t: t, pool: pool, store: store, logs: &strings.Builder{}}
+	e.cluster = &gatewayAuthCluster{FakeEnvironment: environment.NewFakeEnvironment("e1")}
 	e.id = e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('e1', 'fake') RETURNING id`)
-	e.runtimes = &runtimes{clusters: map[entity.ExecutionEnvironmentID]*cluster{entity.NewID[entity.ExecutionEnvironmentKind](e.id): e.cluster}}
-	e.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, $2, 1, now() + interval '1 hour')`, gatewayauthjob.Name, holder)
+	e.runtimes = &gatewayAuthRuntimes{clusters: map[entity.ExecutionEnvironmentID]*gatewayAuthCluster{entity.NewID[entity.ExecutionEnvironmentKind](e.id): e.cluster}}
+	e.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, $2, 1, now() + interval '1 hour')`, gatewayauthjob.Name, gatewayAuthHolder)
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(previous) })
@@ -143,19 +143,19 @@ func newEnv(t *testing.T) *env {
 }
 
 // restart replaces the job with one that has no token in memory.
-func (e *env) restart() {
+func (e *gatewayAuthEnv) restart() {
 	e.t.Helper()
 	e.build(gatewayauthjob.API{Service: "manager-api", Port: 8081})
 }
 
-func (e *env) build(api gatewayauthjob.API) {
+func (e *gatewayAuthEnv) build(api gatewayauthjob.API) {
 	e.t.Helper()
 	leases, err := leasestore.New(e.pool)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	job, err := gatewayauthjob.New(gatewayauthjob.Deps{
-		Store: e.store, Runtimes: e.runtimes, Leases: leases, Clock: reconcile.SystemClock{}, API: api, Holder: holder,
+		Store: e.store, Runtimes: e.runtimes, Leases: leases, Clock: reconcile.SystemClock{}, API: api, Holder: gatewayAuthHolder,
 	}, gatewayauthjob.Options{Grace: time.Nanosecond, CallTimeout: e.timeout})
 	if err != nil {
 		e.t.Fatal(err)
@@ -163,14 +163,14 @@ func (e *env) build(api gatewayauthjob.API) {
 	e.job = job
 }
 
-func (e *env) pass() {
+func (e *gatewayAuthEnv) pass() {
 	e.t.Helper()
 	if err := e.job.Once(e.t.Context()); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-func (e *env) insert(query string, args ...any) (id uuid.UUID) {
+func (e *gatewayAuthEnv) insert(query string, args ...any) (id uuid.UUID) {
 	e.t.Helper()
 	if err := e.pool.QueryRow(e.t.Context(), query, args...).Scan(&id); err != nil {
 		e.t.Fatal(err)
@@ -178,21 +178,21 @@ func (e *env) insert(query string, args ...any) (id uuid.UUID) {
 	return id
 }
 
-func (e *env) exec(query string, args ...any) {
+func (e *gatewayAuthEnv) exec(query string, args ...any) {
 	e.t.Helper()
 	if _, err := e.pool.Exec(e.t.Context(), query, args...); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-func (e *env) ingress(purpose, gateway string) ingress.IngressID {
+func (e *gatewayAuthEnv) ingress(purpose, gateway string) ingress.IngressID {
 	e.t.Helper()
 	return entity.NewID[ingress.Kind](e.insert(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ((SELECT id FROM ingress_groups WHERE purpose = $1 AND is_default), $2, 'kubernetes', 'ns', $3) RETURNING id`, purpose, e.id, gateway))
 }
 
 // authenticatedOf adds an authenticated ingress of a new group on the Gateway.
-func (e *env) authenticatedOf(group, gateway string) ingress.IngressID {
+func (e *gatewayAuthEnv) authenticatedOf(group, gateway string) ingress.IngressID {
 	e.t.Helper()
 	id := e.insert(`INSERT INTO ingress_groups (name, purpose, network) VALUES ($1, 'authenticated', 'internal') RETURNING id`, group)
 	return entity.NewID[ingress.Kind](e.insert(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
@@ -200,7 +200,7 @@ func (e *env) authenticatedOf(group, gateway string) ingress.IngressID {
 }
 
 // publicFrontend adds a frontend of the default public group and its route on the Gateway.
-func (e *env) publicFrontend(gateway string) {
+func (e *gatewayAuthEnv) publicFrontend(gateway string) {
 	e.t.Helper()
 	target := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
@@ -223,7 +223,7 @@ func (e *env) publicFrontend(gateway string) {
 }
 
 // record is the saved state and reason of the Gateway, empty with no record.
-func (e *env) record(gateway string) (state, reason string) {
+func (e *gatewayAuthEnv) record(gateway string) (state, reason string) {
 	e.t.Helper()
 	err := e.pool.QueryRow(e.t.Context(), `SELECT COALESCE(max(state), ''), COALESCE(max(failure_reason), '')
 		FROM ingress_gateway_auths WHERE gateway_name = $1`, gateway).Scan(&state, &reason)
@@ -233,7 +233,7 @@ func (e *env) record(gateway string) (state, reason string) {
 	return state, reason
 }
 
-func (e *env) wantState(gateway string, state gatewayauth.State) {
+func (e *gatewayAuthEnv) wantState(gateway string, state gatewayauth.State) {
 	e.t.Helper()
 	if got, reason := e.record(gateway); got != string(state) {
 		e.t.Fatalf("state of %s = %q (%s), want %q", gateway, got, reason, state)
@@ -241,7 +241,7 @@ func (e *env) wantState(gateway string, state gatewayauth.State) {
 }
 
 // hashes are the hashes of the component tokens the api takes, the newest last.
-func (e *env) hashes() (out [][]byte) {
+func (e *gatewayAuthEnv) hashes() (out [][]byte) {
 	e.t.Helper()
 	err := e.pool.QueryRow(e.t.Context(), `SELECT COALESCE(array_agg(token_hash ORDER BY created_at), '{}') FROM ingress_component_tokens`).Scan(&out)
 	if err != nil {
@@ -250,7 +250,7 @@ func (e *env) hashes() (out [][]byte) {
 	return out
 }
 
-func (e *env) wantHashes(tokens ...gatewayauth.Token) {
+func (e *gatewayAuthEnv) wantHashes(tokens ...gatewayauth.Token) {
 	e.t.Helper()
 	got := e.hashes()
 	want := make([][]byte, len(tokens))
@@ -263,7 +263,7 @@ func (e *env) wantHashes(tokens ...gatewayauth.Token) {
 }
 
 // applied registers an authenticated ingress on the Gateway apps and has its settings applied.
-func (e *env) applied() ingress.IngressID {
+func (e *gatewayAuthEnv) applied() ingress.IngressID {
 	e.t.Helper()
 	id := e.ingress("authenticated", "apps")
 	e.pass()
@@ -273,13 +273,13 @@ func (e *env) applied() ingress.IngressID {
 	return id
 }
 
-func (e *env) age() {
+func (e *gatewayAuthEnv) age() {
 	e.t.Helper()
 	e.exec(`UPDATE ingress_component_tokens SET created_at = now() - interval '8 days'`)
 }
 
 func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.ingress("authenticated", "apps")
 	e.pass()
 	e.wantState("apps", gatewayauth.StatePending)
@@ -311,7 +311,7 @@ func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
 }
 
 func TestAPublicIngressGetsNoSettings(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.ingress("public", "apps")
 	e.pass()
 	if e.cluster.written("apps") || len(e.cluster.applied) != 0 || len(e.hashes()) != 0 {
@@ -321,7 +321,7 @@ func TestAPublicIngressGetsNoSettings(t *testing.T) {
 
 // Settings that are written and not accepted are neither written again nor given a new token.
 func TestSettingsNotAcceptedAreLeftAlone(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.applied()
 	token := e.cluster.token(t, "apps")
 	if err := e.cluster.GatewayAuth.SetStatus("apps", gatewayauth.Status{Reason: "Accepted=False"}); err != nil {
@@ -343,7 +343,7 @@ func TestSettingsNotAcceptedAreLeftAlone(t *testing.T) {
 
 // A failed observation keeps the state that was saved, and issues and writes nothing.
 func TestAFailedObservationChangesNothing(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.applied()
 	token := e.cluster.token(t, "apps")
 	e.age()
@@ -362,7 +362,7 @@ func TestAFailedObservationChangesNothing(t *testing.T) {
 // Changed settings are lowered and written back: with the token in memory, or with a new one
 // after a restart. A restart alone keeps the token.
 func TestChangedSettingsAreWrittenBack(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.applied()
 	token := e.cluster.token(t, "apps")
 	e.restart()
@@ -403,7 +403,7 @@ func TestChangedSettingsAreWrittenBack(t *testing.T) {
 const clusterAddress = "https://10.0.0.1:6443"
 
 func TestAFailedWriteIsTriedAgain(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.ingress("authenticated", "apps")
 	e.cluster.failApply = true
 	e.pass()
@@ -431,7 +431,7 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 }
 
 func TestADeletedIngressAndAChangedGatewayLoseTheirSettings(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	e.exec(`UPDATE ingresses SET gateway_name = 'moved' WHERE id = $1`, id)
 	e.pass()
@@ -452,7 +452,7 @@ func TestADeletedIngressAndAChangedGatewayLoseTheirSettings(t *testing.T) {
 }
 
 func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	e.cluster.GatewayAuth.AddRoute("by-hand", fake.Parent{Name: "apps"})
 	e.exec(`UPDATE ingresses SET gateway_name = 'moved' WHERE id = $1`, id)
@@ -469,7 +469,7 @@ func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 // A public ingress that uses the Gateway next keeps its own routes; they do not keep the
 // settings. A server without the lease deletes nothing.
 func TestAGatewayTakenByAPublicIngressLosesItsSettings(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	e.exec(`DELETE FROM ingress_component_tokens`)
 	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
@@ -481,7 +481,7 @@ func TestAGatewayTakenByAPublicIngressLosesItsSettings(t *testing.T) {
 	if !e.cluster.written("apps") {
 		t.Fatal("deleted without the lease")
 	}
-	e.exec(`UPDATE leases SET holder = $1`, holder)
+	e.exec(`UPDATE leases SET holder = $1`, gatewayAuthHolder)
 	e.pass()
 	if e.cluster.written("apps") {
 		t.Fatal("the settings are left")
@@ -489,7 +489,7 @@ func TestAGatewayTakenByAPublicIngressLosesItsSettings(t *testing.T) {
 }
 
 func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.ingress("authenticated", "apps")
 	e.authenticatedOf("other", "second")
 	e.cluster.GatewayAuth.SetForeign("apps", "SecurityPolicy")
@@ -509,7 +509,7 @@ func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
 }
 
 func TestWithoutTheAPINothingIsWritten(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.build(gatewayauthjob.API{})
 	e.ingress("authenticated", "apps")
 	e.pass()
@@ -522,7 +522,7 @@ func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 }
 
 func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.runtimes.notLoaded = true
 	e.ingress("authenticated", "apps")
 	e.pass()
@@ -535,7 +535,7 @@ func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
 // The runtime writes in the namespace of the environment: a Gateway of another one is not
 // observed, written or deleted.
 func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	observed := e.cluster.observed
 	e.runtimes.namespace = new("elsewhere")
@@ -554,7 +554,7 @@ func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
 }
 
 func TestAnUnavailableEnvironmentKeepsTheAppliedState(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.applied()
 	e.runtimes.unavailable = true
 	e.authenticatedOf("other", "second")
@@ -568,13 +568,13 @@ func TestAnUnavailableEnvironmentKeepsTheAppliedState(t *testing.T) {
 // After a request times out, the other Gateways of that environment wait for the next pass, and
 // those of the other environments are kept.
 func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPass(t *testing.T) {
-	e := newEnv(t)
+	e := newGatewayAuthEnv(t)
 	e.timeout = time.Nanosecond
 	e.restart()
 	e.cluster.hang = true
 	e.ingress("authenticated", "apps")
 	e.authenticatedOf("other", "second")
-	healthy := &cluster{FakeEnvironment: environment.NewFakeEnvironment("e2")}
+	healthy := &gatewayAuthCluster{FakeEnvironment: environment.NewFakeEnvironment("e2")}
 	id := e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('e2', 'fake') RETURNING id`)
 	e.runtimes.clusters[entity.NewID[entity.ExecutionEnvironmentKind](id)] = healthy
 	e.exec(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)

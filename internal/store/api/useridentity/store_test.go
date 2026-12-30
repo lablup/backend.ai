@@ -15,11 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -191,28 +189,12 @@ func (e env) provider(t *testing.T, s spec) entity.AuthProviderID {
 	return entity.NewID[entity.AuthProviderKind](id)
 }
 
-// assertion returns what the fake credential plugin verifies for name.
-func assertion(t *testing.T, name string) useridentity.Identity {
-	t.Helper()
-	settings, err := entityext.NewSettings(authplugintest.FakeCredentialSettings(map[string]string{name: "pw"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := authplugintest.FakeCredential{}.Configure(authplugintest.NewEnv().Env, authplugin.Config{Slug: "corp", Settings: settings})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cm, ok := m.(authplugin.CredentialMethod)
-	if !ok {
-		t.Fatal("the fake credential method is not a CredentialMethod")
-	}
-	a, err := cm.Authenticate(t.Context(), authplugin.Credential{Username: name, Password: "pw"})
-	if err != nil {
-		t.Fatal(err)
-	}
+// assertion is what the fake credential plugin verifies for name.
+func assertion(name string) useridentity.Identity {
 	return useridentity.Identity{
-		Issuer: a.Issuer, Subject: a.Subject, Claims: a.Claims, RefreshToken: a.RefreshToken,
-		Profile: useridentity.Profile{Username: a.Profile.Username, Email: a.Profile.Email, EmailVerified: a.Profile.EmailVerified, FullName: a.Profile.FullName},
+		Issuer: authplugintest.FakeIssuer, Subject: "sub-" + name,
+		Claims:  map[string]json.RawMessage{"groups": json.RawMessage(`["fake"]`)},
+		Profile: useridentity.Profile{Username: name, Email: name + "@fake.example", EmailVerified: true},
 	}
 }
 
@@ -252,7 +234,7 @@ func TestTheFirstLoginOfACreatePolicyMakesTheUserOfTheTemplate(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
 	name := "alice" + suffix()
-	res, err := e.resolve(p, assertion(t, name))
+	res, err := e.resolve(p, assertion(name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,11 +266,11 @@ func TestALinkedSubjectIsTheSameUserWhateverTheEmailIs(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
 	name := "bob" + suffix()
-	first, err := e.resolve(p, assertion(t, name))
+	first, err := e.resolve(p, assertion(name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	again := assertion(t, name)
+	again := assertion(name)
 	again.Profile.Email = "moved-" + suffix() + "@elsewhere.example"
 	again.Profile.Username = "renamed" + suffix()
 	second, err := e.resolve(p, again)
@@ -306,7 +288,7 @@ func TestALinkedSubjectIsTheSameUserWhateverTheEmailIs(t *testing.T) {
 func TestTwoConcurrentFirstLoginsMakeOneUser(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	id := assertion(t, "carol"+suffix())
+	id := assertion("carol" + suffix())
 	const callers = 8
 	results := make([]useridentity.Result, callers)
 	errs := make([]error, callers)
@@ -347,11 +329,11 @@ func TestAUsernameOrEmailOfAnotherUserCreatesNothing(t *testing.T) {
 	p := e.provider(t, spec{provisioning: "create"})
 	name := "dave" + suffix()
 	e.existingUser(t, name, "other-"+suffix()+"@example.com", "user")
-	_, err := e.resolve(p, assertion(t, name))
+	_, err := e.resolve(p, assertion(name))
 	wantErr(t, err, useridentity.ErrConflict)
 
 	name2 := "erin" + suffix()
-	id := assertion(t, name2)
+	id := assertion(name2)
 	e.existingUser(t, "someone"+suffix(), id.Profile.Email, "user")
 	before := e.count(t, `SELECT count(*) FROM users`)
 	_, err = e.resolve(p, id)
@@ -368,7 +350,7 @@ func TestADeniedAccountIsRejectedAndNothingIsWritten(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "deny"})
 	before := e.count(t, `SELECT count(*) FROM users`)
-	_, err := e.resolve(p, assertion(t, "frank"+suffix()))
+	_, err := e.resolve(p, assertion("frank"+suffix()))
 	wantErr(t, err, useridentity.ErrDenied)
 	if n := e.count(t, `SELECT count(*) FROM users`); n != before {
 		t.Fatalf("users = %d, want %d", n, before)
@@ -381,14 +363,14 @@ func TestADisabledInstanceRejects(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `UPDATE auth_providers SET enabled = false WHERE id = $1`, p.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.resolve(p, assertion(t, "gina"+suffix()))
+	_, err := e.resolve(p, assertion("gina"+suffix()))
 	wantErr(t, err, useridentity.ErrDenied)
 }
 
 func TestAUserCreatedForApprovalCannotLogInUntilActivated(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create", requireApproval: true})
-	id := assertion(t, "hank"+suffix())
+	id := assertion("hank" + suffix())
 	_, err := e.resolve(p, id)
 	wantErr(t, err, useridentity.ErrApprovalPending)
 	var uid uuid.UUID
@@ -434,7 +416,7 @@ func TestAUserCreatedForApprovalCannotLogInUntilActivated(t *testing.T) {
 func TestTheLosersOfAConcurrentFirstLoginForApprovalAreApprovalPending(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create", requireApproval: true})
-	id := assertion(t, "ivan"+suffix())
+	id := assertion("ivan" + suffix())
 	const callers = 6
 	errs := make([]error, callers)
 	var wg sync.WaitGroup
@@ -459,7 +441,7 @@ func TestTheLosersOfAConcurrentFirstLoginForApprovalAreApprovalPending(t *testin
 func TestConcurrentFirstLoginsOfOneEmailMakeOneUserAndTheOthersConflict(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	base := assertion(t, "jane"+suffix())
+	base := assertion("jane" + suffix())
 	const callers = 6
 	errs := make([]error, callers)
 	results := make([]useridentity.Result, callers)
@@ -496,7 +478,7 @@ func TestConcurrentFirstLoginsOfOneEmailMakeOneUserAndTheOthersConflict(t *testi
 func TestAnEmailThatDiffersOnlyInCaseConflicts(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	id := assertion(t, "kara"+suffix())
+	id := assertion("kara" + suffix())
 	e.existingUser(t, "kara-other"+suffix(), strings.ToUpper(id.Profile.Email), "user")
 	_, err := e.resolve(p, id)
 	wantErr(t, err, useridentity.ErrConflict)
@@ -505,7 +487,7 @@ func TestAnEmailThatDiffersOnlyInCaseConflicts(t *testing.T) {
 func TestATrustedEmailMatchesWithoutRegardToCase(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
-	id := assertion(t, "lena"+suffix())
+	id := assertion("lena" + suffix())
 	owner := e.existingUser(t, "lena-existing"+suffix(), strings.ToUpper(id.Profile.Email), "user")
 	res, err := e.resolve(p, id)
 	if err != nil {
@@ -519,7 +501,7 @@ func TestATrustedEmailMatchesWithoutRegardToCase(t *testing.T) {
 func TestConcurrentTrustedLinksOfOneUserLinkItOnce(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
-	base := assertion(t, "mona"+suffix())
+	base := assertion("mona" + suffix())
 	owner := e.existingUser(t, "mona-existing"+suffix(), base.Profile.Email, "user")
 	const callers = 6
 	errs := make([]error, callers)
@@ -559,14 +541,14 @@ func TestACreationWhoseDomainIsNotReadyIsDenied(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `UPDATE domains SET state = 'deleted', deleted_at = now() WHERE id = $1`, e.domain.UUID()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.resolve(p, assertion(t, "nell"+suffix()))
+	_, err := e.resolve(p, assertion("nell"+suffix()))
 	wantErr(t, err, useridentity.ErrDenied)
 }
 
 func TestAFullNameOverTheColumnIsCut(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	id := assertion(t, "opal"+suffix())
+	id := assertion("opal" + suffix())
 	id.Profile.FullName = strings.Repeat("가", 100)
 	res, err := e.resolve(p, id)
 	if err != nil {
@@ -584,7 +566,7 @@ func TestAFullNameOverTheColumnIsCut(t *testing.T) {
 func TestReauthLinkAsksForTheLoginOfTheExistingAccountThenLinks(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "reauth_link"})
-	id := assertion(t, "ivy"+suffix())
+	id := assertion("ivy" + suffix())
 	owner := e.existingUser(t, "ivy-existing"+suffix(), "ivy-existing-"+suffix()+"@example.com", "user")
 	res, err := e.resolve(p, id)
 	if err != nil {
@@ -616,18 +598,18 @@ func TestALinkExcludesASuperadminAndAUserWithAnIdentityOfTheInstance(t *testing.
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "reauth_link"})
 	root := e.existingUser(t, "root"+suffix(), "root-"+suffix()+"@example.com", "superadmin")
-	_, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion(t, "jon"+suffix()), User: root})
+	_, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion("jon" + suffix()), User: root})
 	wantErr(t, err, useridentity.ErrDenied)
 
 	owner := e.existingUser(t, "kim"+suffix(), "kim-"+suffix()+"@example.com", "user")
-	if _, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion(t, "kim-a"+suffix()), User: owner}); err != nil {
+	if _, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion("kim-a" + suffix()), User: owner}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion(t, "kim-b"+suffix()), User: owner})
+	_, err = e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion("kim-b" + suffix()), User: owner})
 	wantErr(t, err, useridentity.ErrDenied)
 
 	other := e.existingUser(t, "lee"+suffix(), "lee-"+suffix()+"@example.com", "user")
-	taken := assertion(t, "kim-c"+suffix())
+	taken := assertion("kim-c" + suffix())
 	if _, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: taken, User: other}); err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +622,7 @@ func TestLinkNeedsTheReauthLinkPolicy(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
 	owner := e.existingUser(t, "ned"+suffix(), "ned-"+suffix()+"@example.com", "user")
-	_, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion(t, "ned-x"+suffix()), User: owner})
+	_, err := e.store.Link(e.ctx, useridentity.LinkInput{Provider: p, Identity: assertion("ned-x" + suffix()), User: owner})
 	wantErr(t, err, useridentity.ErrDenied)
 }
 
@@ -648,7 +630,7 @@ func TestATrustedEmailLinksTheUserOfThatEmail(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
 	name := "olga" + suffix()
-	id := assertion(t, name)
+	id := assertion(name)
 	owner := e.existingUser(t, "olga-existing"+suffix(), id.Profile.Email, "user")
 	res, err := e.resolve(p, id)
 	if err != nil {
@@ -671,7 +653,7 @@ func TestAnEmailThatIsNotTrustedLinksNothing(t *testing.T) {
 		"trust off":        {e.provider(t, spec{provisioning: "trusted_email_link", emailDomains: []string{"fake.example"}}), func(*useridentity.Identity) {}},
 		"no such user":     {trusted, func(i *useridentity.Identity) { i.Profile.Email = "nobody" + suffix() + "@fake.example" }},
 	} {
-		id := assertion(t, "pat"+suffix())
+		id := assertion("pat" + suffix())
 		e.existingUser(t, "pat-existing"+suffix(), id.Profile.Email, "user")
 		c.edit(&id)
 		_, err := e.resolve(c.p, id)
@@ -687,7 +669,7 @@ func TestAnEmailThatIsNotTrustedLinksNothing(t *testing.T) {
 func TestATrustedEmailDoesNotLinkASuperadmin(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
-	id := assertion(t, "quin"+suffix())
+	id := assertion("quin" + suffix())
 	e.existingUser(t, "quin-root"+suffix(), id.Profile.Email, "superadmin")
 	_, err := e.resolve(p, id)
 	wantErr(t, err, useridentity.ErrDenied)
@@ -696,7 +678,7 @@ func TestATrustedEmailDoesNotLinkASuperadmin(t *testing.T) {
 func TestALoginReplacesTheRefreshTokenEncrypted(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	id := assertion(t, "rae"+suffix())
+	id := assertion("rae" + suffix())
 	id.RefreshToken = "refresh-1"
 	if _, err := e.resolve(p, id); err != nil {
 		t.Fatal(err)
@@ -789,7 +771,7 @@ func TestTheSyncAddsAndRemovesOnlyTheMembershipsOfTheInstance(t *testing.T) {
 	e.mapGroup(t, p, "beta", beta)
 	e.mapGroup(t, p, "keep", keep)
 	e.mapGroup(t, other, "alpha", alpha)
-	id := assertion(t, "sam"+suffix())
+	id := assertion("sam" + suffix())
 
 	res, err := e.resolve(p, withGroups(id, "alpha"))
 	if err != nil {
@@ -857,7 +839,7 @@ func TestTheSyncSkipsProjectsOfAnotherDomainAndAnInstanceWithoutAGroupClaim(t *t
 	e.mapGroup(t, p, "alpha", home)
 	e.mapGroup(t, noClaim, "alpha", home)
 
-	res, err := e.resolve(p, withGroups(assertion(t, "tia"+suffix()), "alpha"))
+	res, err := e.resolve(p, withGroups(assertion("tia"+suffix()), "alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -867,7 +849,7 @@ func TestTheSyncSkipsProjectsOfAnotherDomainAndAnInstanceWithoutAGroupClaim(t *t
 	if _, ok := e.member(t, home, res.UserID); !ok {
 		t.Error("the user is not in the project of its domain")
 	}
-	res, err = e.resolve(noClaim, withGroups(assertion(t, "uma"+suffix()), "alpha"))
+	res, err = e.resolve(noClaim, withGroups(assertion("uma"+suffix()), "alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,7 +883,7 @@ func TestTheSyncGrantsAndTakesBackTheRolesOfTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := assertion(t, "rita"+suffix())
+	id := assertion("rita" + suffix())
 	res, err := e.resolve(p, withGroups(id, "alpha"))
 	if err != nil {
 		t.Fatal(err)
@@ -924,7 +906,7 @@ func TestTheSyncGrantsAndTakesBackTheRolesOfTheProject(t *testing.T) {
 func TestTheCreationIsAuditedAndMovesTheWritePosition(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "create"})
-	res, err := e.resolve(p, assertion(t, "sara"+suffix()))
+	res, err := e.resolve(p, assertion("sara"+suffix()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -964,7 +946,7 @@ func TestAFailureOfTheCreationIsDeniedOnlyWhenTheStoreRejectedTheInput(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = store.Resolve(e.ctx, useridentity.ResolveInput{Provider: p, Identity: assertion(t, "tess"+suffix())})
+			_, err = store.Resolve(e.ctx, useridentity.ResolveInput{Provider: p, Identity: assertion("tess" + suffix())})
 			if tc.internal {
 				if errors.Is(err, useridentity.ErrDenied) || errors.Is(err, useridentity.ErrConflict) || err == nil {
 					t.Fatalf("err = %v, want an internal failure", err)
@@ -979,7 +961,7 @@ func TestAFailureOfTheCreationIsDeniedOnlyWhenTheStoreRejectedTheInput(t *testin
 func TestTwoUsersThatDifferOnlyInCaseOfTheEmailAreNotLinked(t *testing.T) {
 	e := newEnv(t)
 	p := e.provider(t, spec{provisioning: "trusted_email_link", trustEmail: true, emailDomains: []string{"fake.example"}})
-	id := assertion(t, "uma"+suffix())
+	id := assertion("uma" + suffix())
 	e.existingUser(t, "uma-lower"+suffix(), id.Profile.Email, "user")
 	e.existingUser(t, "uma-upper"+suffix(), strings.ToUpper(id.Profile.Email), "user")
 	_, err := e.resolve(p, id)
@@ -995,7 +977,7 @@ func TestALinkAndTheMembershipsTheSyncChangedAreAudited(t *testing.T) {
 	alpha, beta := e.project(t), e.project(t)
 	e.mapGroup(t, p, "alpha", alpha)
 	e.mapGroup(t, p, "beta", beta)
-	id := assertion(t, "vera"+suffix())
+	id := assertion("vera" + suffix())
 	owner := e.existingUser(t, "vera-existing"+suffix(), id.Profile.Email, "user")
 	audits := func() int {
 		return e.count(t, `SELECT count(*) FROM audit_logs WHERE acted_as = $1`, owner.UUID())
