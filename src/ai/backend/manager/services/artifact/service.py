@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from aiohttp.client_exceptions import ClientConnectorError
@@ -386,10 +387,12 @@ class ArtifactService:
             ])
             upserted_artifact = upserted_artifacts[0]
 
-            # Upsert revisions for this artifact
-            upserted_revisions = await self._artifact_repository.upsert_artifact_revisions(
-                artifact_with_revisions.revisions
-            )
+            # Upsert revisions for this artifact.
+            # The scanned ones carry the id the artifact has in the remote registry.
+            upserted_revisions = await self._artifact_repository.upsert_artifact_revisions([
+                replace(revision, artifact_id=upserted_artifact.id)
+                for revision in artifact_with_revisions.revisions
+            ])
 
             # Combine into ArtifactDataWithRevisions
             result_data.append(

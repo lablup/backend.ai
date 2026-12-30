@@ -36,6 +36,7 @@ from ai.backend.manager.models.artifact.updaters import (
     ArtifactUpdater,
 )
 from ai.backend.manager.models.artifact_revision.creators import ArtifactRevisionCreator
+from ai.backend.manager.models.artifact_revision.queriers import ArtifactRevisionQuerier
 from ai.backend.manager.models.artifact_revision.searchable_fields import (
     ArtifactRevisionSearchableFields,
 )
@@ -163,6 +164,11 @@ class ArtifactRepository:
                     w, revision.artifact_id, revision.version
                 )
                 if existing is None:
+                    # Scans used to record it under the id its artifact has in the remote registry.
+                    existing = await w.query_field_data(
+                        ArtifactRevisionQuerier(revision_id=revision.id)
+                    )
+                if existing is None:
                     results.append(
                         await w.create_field(
                             revision.artifact_id,
@@ -185,6 +191,7 @@ class ArtifactRepository:
                 updated = await w.update_data(
                     ArtifactRevisionScanUpdater(
                         revision_id=existing.id,
+                        artifact_id=revision.artifact_id,
                         readme=revision.readme,
                         size=revision.size,
                         created_at=revision.created_at,
@@ -254,6 +261,7 @@ class ArtifactRepository:
                     updated_revision = await w.update_data(
                         ArtifactRevisionScanUpdater(
                             revision_id=revision.id,
+                            artifact_id=artifact.id,
                             readme=model.readme,
                             size=revision.size,
                             created_at=revision.created_at,

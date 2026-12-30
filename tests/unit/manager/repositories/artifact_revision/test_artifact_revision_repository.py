@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
@@ -18,6 +18,7 @@ from ai.backend.common.data.artifact.types import (
     VerificationStepResult,
     VerifierResult,
 )
+from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.data.storage.registries.types import ModelData
 from ai.backend.manager.data.artifact.types import (
@@ -945,6 +946,24 @@ class TestArtifactRevisionRepository:
         assert revision.readme == "# Updated"
         assert revision.digest == "abc123"
         assert revision.verification_result == verification_result
+
+    async def test_rescan_moves_a_revision_recorded_under_the_remote_artifact(
+        self,
+        artifact_repository: ArtifactRepository,
+        revision_ops: OpsRepository[ArtifactRevisionData],
+        sample_revision_id: uuid.UUID,
+    ) -> None:
+        """A scanned revision keeps its remote id, so it is found by that id and moved"""
+        revision_id = ArtifactRevisionID(sample_revision_id)
+        recorded = await revision_ops.get_field(ArtifactRevisionQuerier(revision_id=revision_id))
+        local_artifact_id = ArtifactID(uuid.uuid4())
+
+        await artifact_repository.upsert_artifact_revisions([
+            replace(recorded, artifact_id=local_artifact_id)
+        ])
+
+        moved = await revision_ops.get_field(ArtifactRevisionQuerier(revision_id=revision_id))
+        assert moved.artifact_id == local_artifact_id
 
     async def test_get_artifact_revision_readme(
         self,

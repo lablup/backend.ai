@@ -7,6 +7,7 @@ Only artifact-related tests. Revision tests are in artifact_revision/test_artifa
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -470,6 +471,27 @@ class TestUpsertArtifactsAction:
         assert len(result.result[0].revisions) == 1
         mock_artifact_repository.upsert_artifacts.assert_called_once()
         mock_artifact_repository.upsert_artifact_revisions.assert_called_once()
+
+    async def test_revisions_are_recorded_under_the_local_artifact(
+        self,
+        artifact_service: ArtifactService,
+        mock_artifact_repository: MagicMock,
+    ) -> None:
+        """Scanned revisions name the artifact by the id it has in the remote registry"""
+        scanned = self._make_artifact_with_revisions()
+        local_artifact = replace(scanned, id=ArtifactID(uuid4()))
+        mock_artifact_repository.upsert_artifacts = AsyncMock(return_value=[local_artifact])
+        mock_artifact_repository.upsert_artifact_revisions = AsyncMock(
+            side_effect=lambda revisions: revisions
+        )
+
+        result = await artifact_service.upsert_artifacts_with_revisions(
+            UpsertArtifactsAction(data=[scanned])
+        )
+
+        (revision,) = result.result[0].revisions
+        assert revision.id == scanned.revisions[0].id
+        assert revision.artifact_id == local_artifact.id
 
     async def test_multiple_artifacts_grouped_per_revision(
         self,

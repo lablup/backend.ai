@@ -9,6 +9,7 @@ from typing import Any, override
 
 from sqlalchemy.orm import InstrumentedAttribute
 
+from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.manager.data.artifact.types import ArtifactRemoteStatus, ArtifactRevisionData
 from ai.backend.manager.models.artifact_revision.row import ArtifactRevisionRow
@@ -28,6 +29,7 @@ class ArtifactRevisionScanUpdater(DataUpdater[ArtifactRevisionRow, ArtifactRevis
     """
 
     revision_id: ArtifactRevisionID
+    artifact_id: ArtifactID
     readme: str | None
     size: int | None
     created_at: datetime | None
@@ -57,6 +59,7 @@ class ArtifactRevisionScanUpdater(DataUpdater[ArtifactRevisionRow, ArtifactRevis
     @override
     def build_values(self) -> dict[str, Any]:
         to_update: dict[str, Any] = {
+            "artifact_id": self.artifact_id,
             "readme": self.readme,
             "size": self.size,
             "created_at": self.created_at,
