@@ -33,7 +33,7 @@ func Main(args []string) int {
 		stage, args = args[0], args[1:]
 	}
 	if stage == stageDumpEnv {
-		return dumpEnv(os.Stdout)
+		return dumpEnv(os.NewFile(dumpFD, "environment"))
 	}
 	// The signals are taken first, so that one that arrives around the exec is not lost.
 	sup, release := newSupervisor()

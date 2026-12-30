@@ -203,6 +203,7 @@ func TestImageBootstrapEnvironment(t *testing.T) {
 		want   []string
 	}{
 		"its own exit trap":      {"trap 'true' EXIT\nexport ADDED=1\n", []string{"ADDED=1"}},
+		"its own descriptor 3":   {"exec 3>&1\nexport ADDED=3\n", []string{"ADDED=3"}},
 		"a process left behind":  {"export ADDED=2\nsleep 5 >/dev/null 2>&1 &\n", []string{"ADDED=2"}},
 		"more than a pipe holds": {"export A=$BIG B=$BIG\ntrap 'true' EXIT\n", []string{"A=" + big, "B=" + big}},
 	} {
@@ -211,6 +212,13 @@ func TestImageBootstrapEnvironment(t *testing.T) {
 		if err != nil || !slices.Equal(added, tc.want) {
 			t.Errorf("%s: %d entries, %v", name, len(added), err)
 		}
+	}
+}
+
+func TestImageBootstrapWithoutAnEnvironment(t *testing.T) {
+	added, err := bootstrapOf(t, running(t), "export ADDED=1\nexec true\n", nil)
+	if err == nil || added != nil {
+		t.Errorf("a script that replaced the shell: %q, %v", added, err)
 	}
 }
 

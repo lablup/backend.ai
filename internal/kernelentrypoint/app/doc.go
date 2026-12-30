@@ -11,6 +11,7 @@
 //     A script that fails is logged.
 //
 // The supervisor is the one place that waits for children, orphans included. It passes an end
-// signal to them, and the process exits with 128 plus its number once they ended, once only
-// processes it cannot signal are left, or after the stop timeout.
+// signal to them, and the process exits with 128 plus its number once they ended or after the stop
+// timeout. A daemon of root that the script of the image left gets no signal of the user, so it
+// takes the whole timeout.
 package app

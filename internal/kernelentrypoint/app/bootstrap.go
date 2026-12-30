@@ -19,6 +19,10 @@ const rootPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 // dumpPoll is how often the reader of the environment looks whether the script ended.
 const dumpPoll = 50 * time.Millisecond
 
+// dumpFD is the file descriptor the environment is written to. A script of an image takes the low
+// ones for itself, such as `exec 3>&1`.
+const dumpFD = 99
+
 // dumpEnd ends a whole dump: the NUL of the last entry and one more.
 const dumpEnd = "\x00\x00"
 
@@ -105,24 +109,29 @@ func (b imageBootstrap) run(ctx context.Context, env []string) ([]string, error)
 	if err != nil {
 		return nil, fmt.Errorf("run %s: %w", b.script, err)
 	}
-	// The first whole dump counts. A script that replaced the shell leaves none.
+	// The first whole dump counts.
 	var added []string
-	if dump, _, ok := strings.Cut(read.dump, dumpEnd); ok {
+	dump, _, whole := strings.Cut(read.dump, dumpEnd)
+	if whole {
 		added = addedEnviron(env, strings.Split(dump, "\x00"))
 	}
 	if read.status.ExitStatus() != 0 {
 		return added, fmt.Errorf("%s ended with status %d", b.script, read.status.ExitStatus())
 	}
+	if !whole {
+		// Such as a script that replaced the shell with exec.
+		return nil, fmt.Errorf("%s left no environment", b.script)
+	}
 	return added, nil
 }
 
-// start runs the script with w as its file descriptor 3, and closes w here.
+// start runs the script with w as its file descriptor dumpFD, and closes w here.
 func (b imageBootstrap) start(env []string, w *os.File) (<-chan syscall.WaitStatus, error) {
 	defer func() { _ = w.Close() }()
 	// The dump follows the script, also one that replaced the EXIT trap. The trap covers a
 	// script that exits. The shell passes $0 and $1.
-	const text = `trap '"$0" dump-env >&3' EXIT; . "$1"; __bai_status=$?; "$0" dump-env >&3; exit $__bai_status`
-	return b.sup.start(command{argv: []string{"/bin/sh", "-c", text, b.self, b.script}, env: env, dir: "/", extra: []*os.File{w}})
+	const text = `trap '"$0" dump-env' EXIT; . "$1"; __bai_status=$?; "$0" dump-env; exit $__bai_status`
+	return b.sup.start(command{argv: []string{"/bin/sh", "-c", text, b.self, b.script}, env: env, dir: "/", dump: w})
 }
 
 // scriptRun is what a script wrote to the pipe and how it ended.

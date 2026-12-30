@@ -18,10 +18,10 @@ var ErrStopped = errors.New("the kernel entrypoint is stopping")
 
 // command is one child to start.
 type command struct {
-	argv  []string
-	env   []string
-	dir   string
-	extra []*os.File // from file descriptor 3
+	argv []string
+	env  []string
+	dir  string
+	dump *os.File // file descriptor dumpFD of the child; nil without one
 }
 
 // supervisor starts the children, is the one place that waits for them and passes end signals
@@ -34,7 +34,7 @@ type supervisor struct {
 	ends     chan os.Signal
 	children chan os.Signal
 	stopped  chan struct{} // closed by the first end signal
-	drained  chan struct{} // closed once stopped with no child left that it can signal
+	drained  chan struct{} // closed once stopped with no child left
 	expired  chan struct{} // closed the timeout after the first end signal
 	// timeout is how long the children have to end. Set it before Run.
 	timeout time.Duration
@@ -122,10 +122,15 @@ func (s *supervisor) start(c command) (<-chan syscall.WaitStatus, error) {
 		return nil, fmt.Errorf("open the null device: %w", err)
 	}
 	defer func() { _ = null.Close() }()
+	files := []*os.File{null, os.Stdout, os.Stderr}
+	if c.dump != nil {
+		files = append(files, make([]*os.File, dumpFD-len(files))...)
+		files = append(files, c.dump)
+	}
 	p, err := os.StartProcess(c.argv[0], c.argv, &os.ProcAttr{
 		Dir:   c.dir,
 		Env:   c.env,
-		Files: append([]*os.File{null, os.Stdout, os.Stderr}, c.extra...),
+		Files: files,
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})
 	if err != nil {
@@ -188,11 +193,6 @@ func (s *supervisor) collect() {
 			ended <- status
 			delete(s.waiting, pid)
 		}
-	}
-	// As pid 1 of the user, the processes left may all be ones of root, which no signal of this
-	// process reaches.
-	if os.Getpid() == 1 && syscall.Kill(-1, 0) == syscall.ESRCH {
-		s.drain()
 	}
 }
 
