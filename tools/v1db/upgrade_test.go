@@ -178,7 +178,7 @@ WHERE p.scope_id IS NULL AND p.name IN ('domain_admin', 'project_admin', 'projec
 		AND NOT EXISTS (SELECT FROM public.permissions x WHERE x.role_id = r.id AND x.entity_type = 'ingress_gateway' AND x.permission = 1)))`)
 	// Each deployment of v1 with a revision that is not terminating has one ingress frontend, in the
 	// default group of its public setting, waiting for the worker.
-	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.open_to_public), ', ' ORDER BY d.id), '')
+	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.tags), ', ' ORDER BY d.id), '')
 FROM public.deployments d
 WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	FROM public.ingress_backends b
@@ -187,7 +187,8 @@ WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
 	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' OR (d.target_revision_id IS NULL AND NOT EXISTS (
 			SELECT FROM public.replica_groups r WHERE r.id = d.primary_replica_group_id AND r.current_revision_id IS NOT NULL)) THEN ''
-		WHEN d.open_to_public THEN 'public:pending' ELSE 'authenticated:pending' END`)
+		-- The one public deployment of v1 is the one tagged made-up-tag.
+		WHEN 'made-up-tag' = ANY(d.tags) THEN 'public:pending' ELSE 'authenticated:pending' END`)
 	checkLines(t, describe(t, pool), empty)
 }
 

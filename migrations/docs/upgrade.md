@@ -63,7 +63,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0135`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -91,6 +91,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 - `0131`: stop the manager and the worker. An old one reads the tables `ingresses` and `ingress_groups` and writes the types `ingress` and `ingress_group`. The GraphQL and REST names change with it, so start the WebUI and other clients of the new names too.
 - `0133`: stop the manager. An old one creates an ingress gateway in the global scope, where a domain or a project that may use its group does not read it.
+- `0135`: stop the manager and the worker. An old one writes the columns `open_to_public`, `route_port`, `route_changed_at` or `url` of `deployments`, which `0135` drops. Start only the new ones after the run.
 
 ## After the run
 
@@ -101,7 +102,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `0125`: a session created before it has no apps, and no step fills them. Create the session again to have them.
 - `0124`: a new project, a personal project included, may use the default authenticated ingress gateway group. A public deployment with an HTTP port is invalid input there. After the default authenticated mark moves to another group, every new deployment with an HTTP port is invalid input in a project that may not use that group.
 - `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend, and `openToPublic: true` is invalid input while the first port of its active revision is not HTTP: make one for an HTTP port with `createIngressFrontend`.
-- `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends, not from its columns.
+- `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends; `0135` drops its columns of them.
   - A public deployment of `main` with no ingress frontend, one whose route port is not HTTP or one with no current and target revision, reads `openToPublic` false. So does a public one that was terminating or terminated on `main`.
   - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
   - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept: the next activation may give its first HTTP port an authenticated ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, make an ingress frontend in a public ingress gateway group with `createIngressFrontend`.
@@ -157,6 +158,7 @@ The list is not complete. A migration that stops names what it found.
 | `0114` | A `model_deployment` node with no `deployment` node of the same id (the ids) | Add the `deployment` node, self own and govern rows, and the own and govern rows of its project and owner |
 | `0114` | A recipient with a pending or accepted entity share of both `deployment` and `model_deployment` of one id (the id and the two share ids) | Cancel or revoke one of the two shares and run it again |
 | `0120` | A deployment revision with a model value that its model revision holds otherwise or not at all, or with no model revision (the count and up to 20 ids). The values are the runtime variant, the model folder, the definition path, the preset, the model definition, the preset values and, with a folder or a value that is not the default, the mount destination, subpath and permission | Write the value to its `model_revisions` row or `model_revision_preset_values`, or clear the column (the default for a mount column) or delete the preset value row, and run it again |
+| `0135` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, with `open_to_public` true or a `route_port` and no ingress frontend (the count and up to 20 ids) | Set `open_to_public` to false and `route_port` to NULL of the listed rows, run it again, and make the ingress frontend with `createIngressFrontend` |
 
 For `0079`, do one of these and run it again:
 
@@ -281,6 +283,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0122` | A domain or a project that may use no ingress gateway group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 | `0124` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, gets an ingress frontend in the default group of its public setting, whether or not its domain and project may use the group. One whose route port is not HTTP gets none (`NOTICE` with both numbers) |
 | `0127` | The hash of each JWT of `main` becomes an access token of the ingress frontend the `url` of its deployment is of, and `v1_access_token_hashes` is dropped. One without an expiry gets 365 days from the run. One that has expired or whose deployment has no ingress frontend is left out (`NOTICE` with the numbers): issue a new token for it |
+| `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and the addresses of `main` are not kept (`NOTICE` with the numbers) |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

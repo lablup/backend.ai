@@ -38,8 +38,8 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	exec(`SET session_replication_role = replica`)
 	variant := scan(`INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv-fill', $1) RETURNING id`, definition)
 	dep := uuid.Must(uuid.NewV7())
-	exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
-		VALUES ($1, 'fill', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, dep)
+	exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
+		VALUES ($1, 'fill', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, dep)
 	// revision makes a deployment revision and its model revision; a resolved definition is the
 	// complete one, any other an override.
 	revision := func(number int, definition string, resolved bool) uuid.UUID {
@@ -118,22 +118,8 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	if f := all[1].Folder; f.VolumeName != "" {
 		t.Errorf("folder of a revision with no model = %+v", f)
 	}
-	changed := func() bool {
-		t.Helper()
-		var ok bool
-		if err := conn.QueryRow(ctx, `SELECT route_changed_at IS NOT NULL FROM deployments WHERE id = $1`, dep).Scan(&ok); err != nil {
-			t.Fatal(err)
-		}
-		return ok
-	}
-	if changed() {
-		t.Fatal("the route changed before a fill")
-	}
 	if n := pass(); n != 3 {
 		t.Fatalf("first pass wrote %d, want 3", n)
-	}
-	if !changed() {
-		t.Error("a fill does not mark the route")
 	}
 	if n := pass(); n != 0 {
 		t.Errorf("second pass wrote %d, want 0", n)

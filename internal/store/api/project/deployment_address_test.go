@@ -11,8 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// The list of the deployments of a project shows and filters what their ingress frontends say,
-// not their columns.
+// The list of the deployments of a project shows and filters what their ingress frontends say.
 func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 	e := newRelationEnv(t)
 	d := newDomain(t, e.pool)
@@ -29,11 +28,10 @@ func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 	}
 	profile := scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+suffix())
 	group := scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
-	// The columns of both say public at an address of their own.
 	insert := func(name string) uuid.UUID {
 		return scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at,
-			replica_count, open_to_public, route_port, url, updated_at)
-			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, true, 9000, 'https://column', now()) RETURNING id`, name, d.UUID(), projectID, group, owner)
+			replica_count, updated_at)
+			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, now()) RETURNING id`, name, d.UUID(), projectID, group, owner)
 	}
 	web := insert("web")
 	insert("bare")
@@ -75,12 +73,11 @@ func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 		filter deployment.Filter
 		want   []string
 	}{
-		"all":          {deployment.Filter{}, []string{"bare", "web"}},
-		"public":       {deployment.Filter{OpenToPublic: new(true)}, []string{"web"}},
-		"private":      {deployment.Filter{OpenToPublic: new(false)}, []string{"bare"}},
-		"address":      {deployment.Filter{URL: &query.StringFilter{Equals: new("https://web")}}, []string{"web"}},
-		"not address":  {deployment.Filter{URL: &query.StringFilter{NotEquals: new("https://web")}}, []string{"bare"}},
-		"column value": {deployment.Filter{URL: &query.StringFilter{Equals: new("https://column")}}, []string{}},
+		"all":         {deployment.Filter{}, []string{"bare", "web"}},
+		"public":      {deployment.Filter{OpenToPublic: new(true)}, []string{"web"}},
+		"private":     {deployment.Filter{OpenToPublic: new(false)}, []string{"bare"}},
+		"address":     {deployment.Filter{URL: &query.StringFilter{Equals: new("https://web")}}, []string{"web"}},
+		"not address": {deployment.Filter{URL: &query.StringFilter{NotEquals: new("https://web")}}, []string{"bare"}},
 	} {
 		if got, total := search(c.filter); !slices.Equal(got, c.want) || total != len(c.want) {
 			t.Errorf("%s: deployments = %v (total %d), want %v", name, got, total, c.want)

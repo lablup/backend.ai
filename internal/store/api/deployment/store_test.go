@@ -161,7 +161,6 @@ type fixture struct {
 	desiredCount *int
 	creator      *uuid.UUID
 	owner        *uuid.UUID
-	url          *string
 	terminatedAt *time.Time
 }
 
@@ -181,9 +180,9 @@ func (e *env) insert(t *testing.T, f fixture) entity.DeploymentID {
 	}
 	e.exec(t, `INSERT INTO deployments
 		(id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, desired_state, state, state_changed_at,
-		 replica_count, desired_replica_count, url, terminated_at, open_to_public, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $13, now(), $9, $10, $11, $12, false, now())`,
-		id, f.name, e.domain, e.project, e.group, f.creator, owner, f.desired, f.replicaCount, f.desiredCount, f.url, f.terminatedAt, state)
+		 replica_count, desired_replica_count, terminated_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $12, now(), $9, $10, $11, now())`,
+		id, f.name, e.domain, e.project, e.group, f.creator, owner, f.desired, f.replicaCount, f.desiredCount, f.terminatedAt, state)
 	return entity.NewID[entity.DeploymentKind](id)
 }
 
@@ -281,7 +280,7 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	creator := e.newUser(t)
 	url, ended := "https://a.example", time.Now().Add(-time.Hour)
 	e.insert(t, fixture{name: "none"})
-	e.insert(t, fixture{name: "set", creator: &creator, url: &url, terminatedAt: &ended})
+	e.insert(t, fixture{name: "set", creator: &creator, terminatedAt: &ended})
 	names := func(f deployment.Filter) []string {
 		res, err := e.store.GlobalSearch(e.admin, deployment.SearchInput{Filter: f})
 		if err != nil {
@@ -315,8 +314,8 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 	if got := names(deployment.Filter{Not: []deployment.Filter{{CreatorID: &query.UUIDFilter{Equals: &creator}}}}); len(got) != 0 {
 		t.Fatalf("not creator equals = %v, want none: NOT of a NULL is not true", got)
 	}
-	// The url is the address of an ingress frontend, not the column: a deployment with no
-	// frontend does not have the url, and the NOT matches it.
+	// The url is the address of an ingress frontend: a deployment with no frontend does not have
+	// the url, and the NOT matches it.
 	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 3 {
 		t.Fatalf("not url equals = %v, want the three with no ingress frontend", got)
 	}

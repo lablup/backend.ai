@@ -65,8 +65,8 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, o targets, f frontend) (uuid
 	id, target, backend := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	name, port := strings.ReplaceAll(id.String(), "-", ""), 443
 	kind, app := "deployment", (*string)(nil)
-	insert := `INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, open_to_public, desired_state, state, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, false, 'ready', 'ready', now(), now())`
+	insert := `INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, desired_state, state, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, 'ready', 'ready', now(), now())`
 	if f.session {
 		s := "jupyter"
 		kind, app = "session", &s

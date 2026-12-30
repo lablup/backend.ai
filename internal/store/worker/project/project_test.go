@@ -77,8 +77,8 @@ func TestPurgeWaitsForASessionGroupThatAReplicaGroupNames(t *testing.T) {
 	group := scan(t, pool, `INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement) VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, purging, owner)
 	profile := scan(t, pool, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp"+tail())
 	resourceGroup := scan(t, pool, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+tail(), profile)
-	deployment := scan(t, pool, `INSERT INTO deployments (name, owner_id, project_id, open_to_public, domain_id, resource_group_id, state, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, false, $4, $5, 'ready', now(), now()) RETURNING id`, "d"+tail(), owner, other, domain, resourceGroup)
+	deployment := scan(t, pool, `INSERT INTO deployments (name, owner_id, project_id, domain_id, resource_group_id, state, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'ready', now(), now()) RETURNING id`, "d"+tail(), owner, other, domain, resourceGroup)
 	exec(t, pool, `INSERT INTO replica_groups (deployment_id, session_group_id, state, state_changed_at) VALUES ($1, $2, 'ready', now())`, deployment, group)
 	res, err := s.Purge(ctx, []entity.ProjectID{entity.NewID[entity.ProjectKind](purging)})
 	if err != nil {

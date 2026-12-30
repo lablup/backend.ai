@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -190,9 +191,6 @@ func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
 	a.pass()
 	url := "https://" + name + ".apps.example.com"
 	a.wantAddress(frontend, "applied", url, "")
-	if got := a.text(`SELECT url FROM deployments WHERE id = $1`, a.dep); got != url {
-		t.Fatalf("URL of the deployment = %s, want %s", got, url)
-	}
 	address, _ := a.written(frontend)
 	if len(address.AllowedOrigins) != 0 || address.Gateway.Port != 443 {
 		t.Fatalf("written = %+v", address)
@@ -587,6 +585,24 @@ func TestARecordThatLeavesAFrontendNotTriedWakesTheMachine(t *testing.T) {
 		select {
 		case n := <-notes:
 			return n.Type == deployment.Type()
+		default:
+			return false
+		}
+	})
+}
+
+func TestARecordThatChangesTheURLWakesTheDeploymentGroups(t *testing.T) {
+	a := newAddressed(t)
+	a.accept = true
+	_, group := a.publish("public", "u.example.com")
+	a.ingressGateway(group)
+	notes := make(chan worker.Notification, 8)
+	a.forward(notes)
+	a.pass()
+	waitUntil(t, "the wake-up of the deployment groups", func() bool {
+		select {
+		case n := <-notes:
+			return n.Type == deploymentgroup.Kind{}.Type()
 		default:
 			return false
 		}

@@ -158,13 +158,6 @@ func (u updateSpec) params() sqlgen.UpdateDeploymentParams {
 		}
 		p.Tags = v
 	}
-	if v, ok := in.OpenToPublic.Get(); ok {
-		p.OpenToPublic = pgtype.Bool{Bool: v, Valid: true}
-	}
-	if v, ok := in.RoutePort.Get(); ok {
-		p.RoutePort = int4(v)
-	}
-	p.ClearRoutePort = in.RoutePort.IsNull()
 	if v, ok := in.ReplicaCount.Get(); ok {
 		p.ReplicaCount = pgtype.Int4{Int32: v, Valid: true}
 	}
