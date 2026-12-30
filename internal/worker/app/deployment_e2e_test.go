@@ -89,6 +89,8 @@ type harness struct {
 	ctx   context.Context
 	fix   *pgxpool.Conn
 	store *workerdeployment.Store
+	// wake is the wake-up notifier of store. Nothing runs it unless a test does.
+	wake  *wakeup.Notifier
 	steps []func()
 	// retry lets an Action ask for a retry: the test makes a session creation fail.
 	retry  bool
@@ -120,7 +122,7 @@ func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harn
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployments, err := deploymentmachine.New(store)
+	deployments, err := deploymentmachine.New(store, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harn
 		t.Fatal(err)
 	}
 	t.Cleanup(conn.Release)
-	h := &harness{t: t, pool: pool, ctx: ctx, fix: conn, store: store}
+	h := &harness{t: t, pool: pool, ctx: ctx, fix: conn, store: store, wake: wake}
 	h.steps = []func(){
 		func() { runMachine(h, deployments) },
 		func() { runMachine(h, groups) },

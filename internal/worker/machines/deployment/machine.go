@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 )
@@ -26,6 +28,11 @@ type Store interface {
 	ShiftTraffic(ctx context.Context, ids []entity.DeploymentID) (deployment.Shifted, error)
 	RollbackCandidates(ctx context.Context, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
 	RollbackTraffic(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
+
+	AddressCandidates(ctx context.Context, state deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
+	PendingFrontends(ctx context.Context, id entity.DeploymentID) ([]ingressfrontend.FrontendID, error)
+	AddressTarget(ctx context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error)
+	RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error
 
 	// HasMetrics tells whether the auto scaling Action has the source it calls; the Machine has
 	// the Action only when it does.
@@ -78,8 +85,16 @@ func transitions() []transition {
 	}
 }
 
+// Options are what the Machine calls outside the database. With no Addresses no address is
+// written.
+type Options struct {
+	Addresses Addresses
+	// WebUIOrigins are the origins the addresses of authenticated use allow.
+	WebUIOrigins []string
+}
+
 // New returns the Machine on store.
-func New(store Store) (*Machine, error) {
+func New(store Store, opts Options) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("deployment machine: store is required")
 	}
@@ -91,6 +106,12 @@ func New(store Store) (*Machine, error) {
 		prepare{store: store},
 		shift{store: store},
 		rollback{store: store},
+	}
+	if opts.Addresses != nil {
+		for _, from := range []deployment.State{deployment.StateReady, deployment.StateDeploying, deployment.StateRollingBack} {
+			m.actions = append(m.actions,
+				writeAddress{store: store, addresses: opts.Addresses, origins: opts.WebUIOrigins, from: from})
+		}
 	}
 	if store.HasMetrics() {
 		m.actions = append(m.actions,

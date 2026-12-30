@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	metricpresetservice "github.com/lablup/backend.ai/internal/service/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
+	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 	networkmachine "github.com/lablup/backend.ai/internal/worker/machines/network"
 	replicamachine "github.com/lablup/backend.ai/internal/worker/machines/replica"
 	sessionmachine "github.com/lablup/backend.ai/internal/worker/machines/session"
@@ -62,6 +63,11 @@ type machineDeps struct {
 	// labels writes the traffic labels of the Pods of the replicas. Nil is a worker with no
 	// execution environment.
 	labels replicamachine.Labels
+	// addresses writes the addresses of the apps of the deployments. Nil is a worker with no
+	// execution environment, whose ingress frontends stay pending.
+	addresses deploymentmachine.Addresses
+	// webUIOrigins are the origins the addresses of authenticated use allow.
+	webUIOrigins []string
 	// kernels and networks are the runtimes of the session and network Machines. Nil leaves
 	// the Machine with no Actions.
 	kernels  sessionmachine.Runtime

@@ -1232,3 +1232,116 @@ VALUES (@revision_id, @runtime_variant_preset_id, @preset_target, @value_type, @
 UPDATE deployments
 SET desired_state = 'terminated', updated_at = now()
 WHERE id = @id AND desired_state <> 'terminated';
+
+-- name: AddressCandidates :many
+-- The deployments of the state with a pending ingress frontend to write: one not tried since it
+-- became pending (it has no reason; whatever pends a frontend clears it), one whose cluster could
+-- not be asked (the backoff decides) or one last tried the recheck time ago, by the clock of the
+-- database. One not tried comes first, then the one tried longest ago.
+SELECT d.id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
+        OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
+WHERE d.state = @from_state::text
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'write_address')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+GROUP BY d.id
+ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), d.id
+LIMIT @lim;
+
+-- name: PendingAddressFrontends :many
+-- The pending frontends of the deployment that are due, by the rule of AddressCandidates.
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
+        OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
+ORDER BY f.id;
+
+-- name: AddressTarget :many
+-- What one frontend is written from. has_ingress is false when the cluster of the deployment has
+-- no ingress of the group. ext_authz_applied is whether the Gateway the ingress has now has its
+-- settings applied.
+SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployment_id,
+    (g.purpose = 'authenticated')::boolean AS authenticated, COALESCE(g.wildcard_domain, '')::text AS domain,
+    rg.execution_environment_id, (i.id IS NOT NULL)::boolean AS has_ingress,
+    COALESCE(i.gateway_namespace, '')::text AS gateway_namespace, COALESCE(i.gateway_name, '')::text AS gateway_name,
+    EXISTS (
+        SELECT 1 FROM ingress_gateway_auths a
+        WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
+            AND a.gateway_name = i.gateway_name AND a.ingress_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
+    )::boolean AS ext_authz_applied
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
+JOIN ingress_groups g ON g.id = f.ingress_group_id
+JOIN deployments d ON d.id = b.entity_id
+JOIN resource_groups rg ON rg.id = d.resource_group_id
+LEFT JOIN ingresses i ON i.ingress_group_id = f.ingress_group_id
+    AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
+WHERE f.id = @id AND f.state <> 'releasing';
+
+-- name: AddressBackends :many
+SELECT id, port
+FROM ingress_backends
+WHERE entity_type = 'deployment' AND entity_id = @deployment_id::uuid
+ORDER BY id;
+
+-- name: AddressGroups :many
+-- The replica groups that take a share of the requests, and whether each has a replica to
+-- receive them.
+SELECT g.id, g.traffic_weight,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')::boolean AS receiving
+FROM replica_groups g
+WHERE g.deployment_id = @deployment_id::uuid AND g.state IN ('deploying', 'ready')
+ORDER BY g.id;
+
+-- name: LockAddressDeployment :exec
+SELECT d.id
+FROM deployments d
+WHERE d.id = @id
+FOR NO KEY UPDATE;
+
+-- name: LockAddressFrontends :exec
+SELECT f.id
+FROM ingress_frontends f
+WHERE f.id = ANY(@ids::uuid[])
+ORDER BY f.id
+FOR NO KEY UPDATE;
+
+-- name: SetFrontendAddress :exec
+-- An empty url keeps the one the frontend has. changed_at moves with the state.
+UPDATE ingress_frontends
+SET state = @state::text, failure_reason = NULLIF(@failure_reason::text, ''),
+    url = COALESCE(NULLIF(@url::text, ''), url),
+    changed_at = CASE WHEN state = @state::text THEN changed_at ELSE now() END, updated_at = now()
+WHERE id = @id;
+
+-- name: HasUntriedAddresses :one
+-- Whether a deployment of the state has a frontend not tried since it became pending.
+SELECT EXISTS (
+    SELECT 1
+    FROM deployments d
+    JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
+    WHERE d.state = @from_state::text
+);
+
+-- name: SetDeploymentURL :execrows
+UPDATE deployments
+SET url = sqlc.narg(url)
+WHERE id = @id AND url IS DISTINCT FROM sqlc.narg(url);

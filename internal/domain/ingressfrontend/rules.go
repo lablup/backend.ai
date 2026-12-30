@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	entityfrontend "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
 
@@ -14,7 +15,7 @@ const (
 	// MaxSubdomainLength is the length limit of the name of an address, that of a DNS label.
 	MaxSubdomainLength = 63
 	// DefaultHTTPSPort is the port of an HTTP app that names none. Frontends share it.
-	DefaultHTTPSPort = 443
+	DefaultHTTPSPort = entityfrontend.DefaultHTTPSPort
 	// MaxAppNameLength is the length limit of the app name of a session backend in characters,
 	// the size of the `ingress_backends.app_name` column.
 	MaxAppNameLength = 64

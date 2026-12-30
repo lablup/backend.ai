@@ -1,0 +1,98 @@
+package deploymentmachine_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
+)
+
+// addressStore gives each deployment one frontend, to be written in the environment of envs.
+type addressStore struct {
+	deploymentmachine.Store
+	frontends map[entity.DeploymentID]ingressfrontend.FrontendID
+	envs      map[ingressfrontend.FrontendID]entity.ExecutionEnvironmentID
+	recorded  map[entity.DeploymentID]appaddress.FrontendState
+}
+
+func (*addressStore) HasMetrics() bool { return false }
+
+func (s *addressStore) PendingFrontends(_ context.Context, id entity.DeploymentID) ([]ingressfrontend.FrontendID, error) {
+	return []ingressfrontend.FrontendID{s.frontends[id]}, nil
+}
+
+func (s *addressStore) AddressTarget(_ context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error) {
+	env := s.envs[id]
+	return appaddress.Target{Frontend: id, EnvironmentID: &env, Domain: "example.com", HasIngress: true,
+		Groups: []appaddress.TargetGroup{{Weight: 100}}, Timeout: 10 * time.Millisecond}, true, nil
+}
+
+func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
+	s.recorded[id] = writes[0].State
+	return nil
+}
+
+// stuckAddresses answers no request of the environment stuck and applies every other address.
+type stuckAddresses struct {
+	stuck entity.ExecutionEnvironmentID
+	asked []entity.ExecutionEnvironmentID
+}
+
+func (a *stuckAddresses) ApplyAppAddress(ctx context.Context, env *entity.ExecutionEnvironmentID, _ appaddress.Address) (appaddress.Reply, error) {
+	a.asked = append(a.asked, *env)
+	if *env != a.stuck {
+		return appaddress.Reply{}, nil
+	}
+	<-ctx.Done()
+	return appaddress.Reply{}, ctx.Err()
+}
+
+func (*stuckAddresses) ObserveAppAddress(context.Context, *entity.ExecutionEnvironmentID, ingressfrontend.FrontendID) (appaddress.Status, error) {
+	return appaddress.Status{State: appaddress.StateApplied}, nil
+}
+
+func TestAnEnvironmentThatTimesOutDoesNotDelayTheOthers(t *testing.T) {
+	stuck := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	healthy := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	ids := []entity.DeploymentID{newID(), newID(), newID()}
+	store := &addressStore{
+		frontends: map[entity.DeploymentID]ingressfrontend.FrontendID{},
+		envs:      map[ingressfrontend.FrontendID]entity.ExecutionEnvironmentID{},
+		recorded:  map[entity.DeploymentID]appaddress.FrontendState{},
+	}
+	for i, env := range []entity.ExecutionEnvironmentID{stuck, stuck, healthy} {
+		frontend := entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7()))
+		store.frontends[ids[i]], store.envs[frontend] = frontend, env
+	}
+	addresses := &stuckAddresses{stuck: stuck}
+	m, err := deploymentmachine.New(store, deploymentmachine.Options{Addresses: addresses})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(m.Actions(), func(a reconcile.Action[deployment.State, deployment.DesiredState]) bool {
+		return a.Phase() == deployment.PhaseWriteAddress && a.State() == deployment.StateReady
+	})
+
+	results, err := m.Actions()[i].Apply(t.Context(), rows(deployment.StateReady, deployment.DesiredReady, ids...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []reconcile.ResultKind{reconcile.Retry, reconcile.Retry, reconcile.Wait}; !slices.Equal(kinds(results), want) {
+		t.Fatalf("results = %v, want %v", kinds(results), want)
+	}
+	if want := []entity.ExecutionEnvironmentID{stuck, healthy}; !slices.Equal(addresses.asked, want) {
+		t.Fatalf("asked = %v, want %v", addresses.asked, want)
+	}
+	if got := store.recorded[ids[2]]; got != appaddress.FrontendApplied {
+		t.Fatalf("state of the healthy one = %s, want applied", got)
+	}
+}

@@ -72,7 +72,7 @@ func kinds(rs []reconcile.Result) []reconcile.ResultKind {
 
 func stepOf(t *testing.T, s *fakeStore, phase string, from deployment.State) reconcile.Step[deployment.State, deployment.DesiredState] {
 	t.Helper()
-	m, err := deploymentmachine.New(s)
+	m, err := deploymentmachine.New(s, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -86,13 +86,13 @@ func stepOf(t *testing.T, s *fakeStore, phase string, from deployment.State) rec
 }
 
 func TestNewRejectsANilStore(t *testing.T) {
-	if _, err := deploymentmachine.New(nil); err == nil {
+	if _, err := deploymentmachine.New(nil, deploymentmachine.Options{}); err == nil {
 		t.Fatal("New(nil) = nil error")
 	}
 }
 
 func TestEachDesiredPairListsTheForceFirst(t *testing.T) {
-	m, err := deploymentmachine.New(&fakeStore{})
+	m, err := deploymentmachine.New(&fakeStore{}, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestEachDesiredPairListsTheForceFirst(t *testing.T) {
 
 func TestTheActionOfTheAutoScaleNeedsItsCollaborator(t *testing.T) {
 	phases := func(s *fakeStore) []string {
-		m, err := deploymentmachine.New(s)
+		m, err := deploymentmachine.New(s, deploymentmachine.Options{})
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
@@ -178,7 +178,7 @@ func TestAMoveReturnsTheErrorOfTheStore(t *testing.T) {
 func TestTheTrafficActionWaitsWhenTheStrategyHasNothingToMove(t *testing.T) {
 	moved, waiting, gone := newID(), newID(), newID()
 	s := &fakeStore{shifted: deployment.Shifted{Moved: []entity.DeploymentID{moved}, Waiting: []entity.DeploymentID{waiting}}}
-	m, err := deploymentmachine.New(s)
+	m, err := deploymentmachine.New(s, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestTheTrafficActionWaitsWhenTheStrategyHasNothingToMove(t *testing.T) {
 }
 
 func TestACurrentRowOfAnotherTypeIsRefused(t *testing.T) {
-	m, err := deploymentmachine.New(&fakeStore{})
+	m, err := deploymentmachine.New(&fakeStore{}, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestACurrentRowOfAnotherTypeIsRefused(t *testing.T) {
 func TestTheAutoScaleActionRetriesAFailedMetricAndAppliesAChangedCount(t *testing.T) {
 	changed, failed, same := newID(), newID(), newID()
 	s := &fakeStore{metrics: true, scaled: deployment.AutoScaled{Changed: []entity.DeploymentID{changed}, Failed: []entity.DeploymentID{failed}}}
-	m, err := deploymentmachine.New(s)
+	m, err := deploymentmachine.New(s, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
