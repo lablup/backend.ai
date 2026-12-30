@@ -237,7 +237,7 @@ func TestEnvironmentsOfTheStages(t *testing.T) {
 func TestRunGivesUpOnAChildThatIgnoresTheSignal(t *testing.T) {
 	sup, release := newSupervisor()
 	defer release()
-	sup.timeout = 100 * time.Millisecond
+	sup.timeout = time.Nanosecond
 	g, _ := routine.NewGroup(context.Background())
 	g.Go(sup)
 	started := fifo(t)
@@ -275,6 +275,37 @@ func TestHandoverTakesASignalNobodyRead(t *testing.T) {
 	<-seen
 	if got := sup.handover(); got != syscall.SIGHUP {
 		t.Errorf("handover = %v", got)
+	}
+}
+
+// The script leaves a child when the signal arrives between the supervisor and the exec:
+// handover reaps it and does not wait for the timeout.
+func TestHandoverReapsTheChildrenLeft(t *testing.T) {
+	sup, release := newSupervisor()
+	defer release()
+	sup.timeout = time.Minute
+	// The child waits for a writer that never comes, until the signal ends it.
+	ended, err := sup.start(command{argv: []string{"/bin/cat", fifo(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(chan os.Signal, 1)
+	signal.Notify(seen, syscall.SIGTERM)
+	defer signal.Stop(seen)
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	<-seen
+	if got := sup.handover(); got != syscall.SIGTERM {
+		t.Errorf("handover = %v", got)
+	}
+	select {
+	case <-sup.drained:
+	default:
+		t.Error("handover left a child")
+	}
+	if status := <-ended; status.Signal() != syscall.SIGTERM {
+		t.Errorf("status = %v", status)
 	}
 }
 
