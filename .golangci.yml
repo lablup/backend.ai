@@ -565,6 +565,22 @@ linters:
               desc: contract does not import the SQL packages
             - pkg: net/http
               desc: contract does not import net/http
+        servicedef:
+          list-mode: lax
+          files:
+            - ${base-path}/internal/servicedef/**
+            - "!$test"
+          allow:
+            - github.com/lablup/backend.ai/internal/domain
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal
+              desc: the kernel entrypoint imports servicedef; it imports only domain
+            - pkg: github.com/jackc/pgx
+              desc: servicedef does not import the DB driver
+            - pkg: database/sql
+              desc: servicedef does not import the SQL packages
+            - pkg: k8s.io
+              desc: servicedef does not import the Kubernetes packages
         runtime:
           files:
             - ${base-path}/internal/runtime/**
