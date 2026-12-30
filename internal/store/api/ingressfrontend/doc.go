@@ -24,4 +24,9 @@
 //
 // An ingress is an entity: GetIngress and BulkGetIngresses ask the READ of the ingress and answer
 // its target and every frontend of it, without the READ of the target.
+//
+// SearchIngressesOfProject decides the READ of the project, then holds the READ of each ingress as
+// a condition of the statement. Its ingresses are those the project owns in the permission graph,
+// so one shared with the project is not among them. AdminSearchIngresses reads all of them (a
+// superadmin or a monitor).
 package ingressfrontendstore

@@ -34,6 +34,41 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 	}
 }
 
+func ingressFilterSpec() search.FilterSpec[ingressfrontend.IngressFilter] {
+	return search.FilterSpec[ingressfrontend.IngressFilter]{
+		Fields: []search.Field[ingressfrontend.IngressFilter]{
+			search.StringField(schema.IngressesEntityType, func(f ingressfrontend.IngressFilter) *query.StringFilter { return f.EntityType }),
+			func(f ingressfrontend.IngressFilter) search.Cond { return appNameCond(f.AppName) },
+			func(f ingressfrontend.IngressFilter) search.Cond { return targetPortCond(f.TargetPort) },
+			search.TimeField(schema.IngressesCreatedAt, func(f ingressfrontend.IngressFilter) *query.TimeFilter { return f.CreatedAt }),
+		},
+		Nested: func(f ingressfrontend.IngressFilter) search.Nested[ingressfrontend.IngressFilter] {
+			return search.Nested[ingressfrontend.IngressFilter]{And: f.And, Or: f.Or, Not: f.Not}
+		},
+	}
+}
+
+// appNameCond is the condition of the app name, a column of the backend that may be NULL.
+func appNameCond(f *query.StringFilter) search.Cond {
+	if f == nil {
+		return search.Cond{}
+	}
+	return ofBackend(search.MatchNullable(schema.IngressBackendsAppName, *f))
+}
+
+// targetPortCond is the condition of the target port, a column of the backend that may be NULL.
+func targetPortCond(f *query.IntFilter) search.Cond {
+	if f == nil {
+		return search.Cond{}
+	}
+	return ofBackend(search.IntNullable(schema.IngressBackendsPort, *f))
+}
+
+// ofBackend matches the ingresses whose backend where holds on.
+func ofBackend(where search.Cond) search.Cond {
+	return search.Reach([]search.Link{{Child: schema.IngressBackendsIngressID, Parent: schema.IngressesID}}, where)
+}
+
 // idCond is the condition of the id, a field id that search.UUIDField does not take.
 func idCond(f *query.UUIDFilter) search.Cond {
 	if f == nil {
