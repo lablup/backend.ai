@@ -34,6 +34,9 @@ const (
 	defaultMaxFile  = time.Minute
 )
 
+// timingHeading begins the text of a timing.
+const timingHeading = "migration times, longest first\n"
+
 // after0001 is the migrations without 0001, which makes what a v1 database already has.
 func after0001() (fs.FS, error) {
 	names, err := fs.Glob(migrations.Files, "*.sql")
@@ -95,14 +98,19 @@ func timeOf(r *goose.MigrationResult) fileTime {
 // report is the text of t against l.
 func (t timing) report(l limits) string {
 	var b strings.Builder
-	b.WriteString("migration times, longest first\n")
+	b.WriteString(timingHeading)
 	for _, f := range t.files {
 		fmt.Fprintf(&b, "%s\t%s\n", f.name, f.took.Round(time.Millisecond))
 	}
 	fmt.Fprintf(&b, "total\t%s\n", t.total.Round(time.Millisecond))
 	if t.err != nil {
 		if t.failed.name != "" {
-			fmt.Fprintf(&b, "failed: %s after %s\n", t.failed.name, t.failed.took.Round(time.Millisecond))
+			fmt.Fprintf(&b, "failed: %s", t.failed.name)
+			// The time is not known when the run is another process.
+			if t.failed.took > 0 {
+				fmt.Fprintf(&b, " after %s", t.failed.took.Round(time.Millisecond))
+			}
+			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "error: %v\n", t.err)
 	}

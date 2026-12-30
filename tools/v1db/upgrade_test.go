@@ -7,11 +7,15 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -30,12 +34,13 @@ func TestMigrate(t *testing.T) {
 	for _, kind := range []schemaKind{freshSchema, upgradedSchema} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Parallel()
-			var out bytes.Buffer
-			o, err := parseUpgradeOptions([]string{"-schema-dir", "schema"})
+			report := filepath.Join(t.TempDir(), "report.txt")
+			o, err := parseUpgradeOptions([]string{"-schema-dir", "schema", "-report", report, "-max-file", "10m", "-max-total", "10m"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			now := time.Now()
+			var out bytes.Buffer
 			u := upgrader{
 				options: o, server: dbtest.URL(t, admin), id: admin.Config().ConnConfig.Database[len("test_"):],
 				kinds: []schemaKind{kind}, manager: m, areas: areas(), now: now, out: &out,
@@ -51,14 +56,59 @@ func TestMigrate(t *testing.T) {
 			if err := u.run(t.Context()); err != nil {
 				t.Fatalf("%v\n%s", err, printable(out.String()))
 			}
-			checkReport(t, out.String(), kind)
+			checkReport(t, report, kind)
 			checkQuery(t, admin, "0", fmt.Sprintf("SELECT count(*)::text FROM pg_catalog.pg_database WHERE datname = 'v1db_%s_%s'", u.id, kind))
 		})
 	}
+	t.Run("unreachable", func(t *testing.T) {
+		t.Parallel()
+		checkUnreachable(t, m)
+	})
+	t.Run("refused user", func(t *testing.T) {
+		t.Parallel()
+		checkRefusedUser(t, dbtest.URL(t, admin))
+	})
 	t.Run("canceled", func(t *testing.T) {
 		t.Parallel()
 		checkCanceled(t, admin, m)
 	})
+}
+
+// checkUnreachable checks that a migration command that cannot connect fails as a migration, also
+// when its times cannot be read either.
+func checkUnreachable(t *testing.T, m manager) {
+	t.Helper()
+	const server = "postgres://u:made-up@127.0.0.1:1/made-db?sslmode=disable"
+	pool, err := pgxpool.New(t.Context(), server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	u := upgrader{manager: m, out: io.Discard}
+	err = u.migrate(t.Context(), pool, server, &schemaReport{kind: freshSchema})
+	if !errors.Is(err, ErrMigrationFailed) {
+		t.Errorf("migrate: %v, want ErrMigrationFailed", hideError(err, server))
+	}
+}
+
+// checkRefusedUser checks that the error of a login that PostgreSQL refuses keeps its cause and
+// not the user.
+func checkRefusedUser(t *testing.T, server string) {
+	t.Helper()
+	u, err := url.Parse(server)
+	if err != nil {
+		t.Fatal("the URL of the test database cannot be read")
+	}
+	u.User = url.UserPassword("made-user", "made-up-wrong")
+	conn, err := pgx.Connect(t.Context(), u.String())
+	if err == nil {
+		defer func() { _ = conn.Close(t.Context()) }()
+		t.Fatal("a user that does not exist connected")
+	}
+	got := hideServer(err.Error(), u.String())
+	if strings.Contains(got, "made-u") || !strings.Contains(got, "SQLSTATE 28") {
+		t.Errorf("hideServer = %q, want the SQLSTATE and no user", got)
+	}
 }
 
 // checkCanceled interrupts a run after the logins of the first schema and checks that the run fails
@@ -68,7 +118,7 @@ func checkCanceled(t *testing.T, admin *pgxpool.Pool, m manager) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out bytes.Buffer
-	o, err := parseUpgradeOptions([]string{"-schema-dir", "schema"})
+	o, err := parseUpgradeOptions([]string{"-schema-dir", "schema", "-report", filepath.Join(t.TempDir(), "report.txt")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,17 +173,21 @@ WHERE r.entity_id IS NULL`)
 	checkLines(t, describe(t, pool), empty)
 }
 
-func checkReport(t *testing.T, got string, kind schemaKind) {
+func checkReport(t *testing.T, name string, kind schemaKind) {
 	t.Helper()
+	kept, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
-		"# schema " + string(kind), "0 differences",
+		"# schema " + string(kind), "0018_sessions_kernels.sql\t", "0 differences",
 		"logins: 11, 0 not as wanted", "totp\t200 second_factor_required", "result: passed",
 	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("no %q in the report:\n%s", want, printable(got))
+		if !strings.Contains(string(kept), want) {
+			t.Errorf("no %q in the report:\n%s", want, printable(string(kept)))
 		}
 	}
-	if holdsSecret(got) {
+	if holdsSecret(string(kept)) {
 		t.Error("the report holds a secret")
 	}
 }
@@ -184,7 +238,7 @@ func TestUpgradeFailsOnADifference(t *testing.T) {
 		logins: []loginResult{{want: loginCase{user: "a", status: 200}, got: loginCase{user: "a", status: 401}}},
 	}
 	var b strings.Builder
-	r.write(&b, ErrMismatch)
+	r.write(&b, limits{}, ErrMismatch)
 	for _, want := range []string{"want b", "a\t401\twant 200", "1 differences"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %q in:\n%s", want, b.String())
@@ -195,7 +249,7 @@ func TestUpgradeFailsOnADifference(t *testing.T) {
 	}
 }
 
-func TestTheURLOfADatabaseOfARun(t *testing.T) {
+func TestTheNamesOfARun(t *testing.T) {
 	t.Parallel()
 	d := database{server: "postgres://u:p@127.0.0.1:1/postgres?dbname=other&database=other&sslmode=disable", name: "v1db_abc_fresh"}
 	got, err := d.url()
@@ -205,11 +259,80 @@ func TestTheURLOfADatabaseOfARun(t *testing.T) {
 	for _, server := range []string{
 		"postgres://u:made%zzup@127.0.0.1:1/postgres",
 		"postgres://u:made/up@127.0.0.1:1/postgres",
+		"postgres://u:/made@h/db",
+		"postgres://u:12/made@h/db",
+		"postgres://u:12?made@h/db",
+		"postgres://u:12#made@h/db",
 		"host=127.0.0.1 password=made-up",
 	} {
 		_, err := database{server: server, name: "v1db_abc_fresh"}.url()
 		if !errors.Is(err, ErrDatabaseURL) || strings.Contains(err.Error(), "made") {
 			t.Errorf("url of an unreadable server: %v, want ErrDatabaseURL with no part of it", err)
 		}
+	}
+}
+
+func TestExitCode(t *testing.T) {
+	t.Parallel()
+	over := fmt.Errorf("upgraded: %w", errors.Join(fmt.Errorf("%w: 0018.sql took 2m", ErrOverLimit)))
+	other := errors.New("drop the database")
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"over the limit in both", errors.Join(over, over), exitOverLimit},
+		{"hidden", hideError(errors.Join(over), ""), exitOverLimit},
+		{"over the limit and another error", errors.Join(over, other), exitFailed},
+		{"over the limit and a failed removal", errors.Join(errors.Join(over, other)), exitFailed},
+		{"over the limit and a mismatch", errors.Join(over, ErrMismatch), exitMismatch},
+		{"over the limit and a failed migration", errors.Join(over, ErrMigrationFailed), exitMigrationFailed},
+	} {
+		if got := exitCode(tt.err); got != tt.want {
+			t.Errorf("%s: exit code = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestFailedFile(t *testing.T) {
+	t.Parallel()
+	names := []string{"0002_a.sql", "0003_b.sql", "0004_c.sql"}
+	for _, tt := range []struct {
+		applied       int
+		message, want string
+	}{
+		{0, "migrate: create the migration lock: timeout", unknownFile},
+		{0, "migrate: apply migrations: partial migration error (type:sql,version:2): x", "0002_a.sql"},
+		{1, "migrate: apply migrations: partial migration error (type:sql,version:4): x", "0004_c.sql"},
+		{1, "signal: killed", "0003_b.sql"},
+	} {
+		if got := failedFile(names, tt.applied, tt.message); got != tt.want {
+			t.Errorf("failedFile(%d, %q) = %q, want %q", tt.applied, tt.message, got, tt.want)
+		}
+	}
+}
+
+func TestTheReportOfARunThatDidNotStart(t *testing.T) {
+	t.Parallel()
+	report := filepath.Join(t.TempDir(), "report.txt")
+	if err := os.WriteFile(report, []byte("result: passed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The context is done from the start.
+	ctx, cancel := context.WithDeadline(t.Context(), time.Time{})
+	defer cancel()
+	if err := runUpgrade(ctx, []string{"-report", report}, io.Discard, time.Now()); err == nil {
+		t.Fatal("an interrupted run succeeded")
+	}
+	kept, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(kept); !strings.Contains(got, "result: failed") || strings.Contains(got, "passed") {
+		t.Errorf("report = %q", got)
+	}
+	var out strings.Builder
+	if err := runUpgrade(t.Context(), []string{"-report", t.TempDir()}, &out, time.Now()); err == nil || out.Len() > 0 {
+		t.Errorf("a report that cannot be written: %v, printed %q", err, out.String())
 	}
 }

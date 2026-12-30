@@ -53,19 +53,28 @@ go build -o "$BIN/v1db" ./tools/v1db
 ## Run the whole upgrade
 
 ```bash
-TEST_DATABASE_URL=... go run ./tools/v1db upgrade
+go run ./tools/v1db upgrade
 ```
 
 For the fresh and then the upgraded schema, it makes a v1 database with the data of every area, applies the migrations with a built `manager migrate up`, checks the values, starts the built `manager` and logs in with the v1 password. Run it from the repository root.
 
-It creates databases of its own on the server of `TEST_DATABASE_URL`, a `postgres://` URL, and drops them, also on a failure, on SIGINT, SIGTERM or SIGHUP, and when its output is closed. SIGKILL and SIGQUIT do not let it: the databases are named `v1db_<id>_<schema>`. `go run` does not pass a signal sent to it on to the command, so signal a built binary.
+With `TEST_DATABASE_URL`, a `postgres://` URL, it creates databases of its own on that server and drops them. Without it, it starts a `postgres:16.3-alpine` container of its own with Docker and removes it, with its volume.
 
-It prints the values that differ and the logins. A password, a hash or a key is not written. `-bulk` and the flags of the bulk size are the ones above.
+It removes what it made also on a failure, on SIGINT, SIGTERM or SIGHUP, and when its output is closed. Under `nohup`, SIGHUP stays ignored. SIGKILL and SIGQUIT do not let it: the databases are named `v1db_<id>_<schema>` and the container `v1db-<id>`. `go run` does not pass a signal sent to it on to the command, so signal a built binary.
+
+The result is printed and kept in the file of `-report` (`tmp/v1db-upgrade.txt`): the time of each migration file, the v1 tables without a row, the rows of each table after the migrations, the values that differ and the logins. A password, a hash or a key is not written. In the errors, also of `-migrate`, the host, the addresses, the user, the password and the database of the server are replaced, and the cause stays. Two runs differ in the times only.
+
+The file says `result: not finished` while a run goes on, and `result: failed` with the reason when the run ends before the upgrade, such as without Docker. A path of `-report` that cannot be written fails the run at its start.
+
+The times are read from `goose_db_version`: a file ends where the next one begins. In a failed run the time of the last applied file includes the failed one. A run in which no file applied names the failed file only when the error does.
+
+`-bulk`, the flags of the bulk size, `-max-total` and `-max-file` are the ones above.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | both schemas were upgraded, and every value and login is as wanted |
-| 1 | another error, such as of the database URL, a connection outside `manager migrate up`, the start of the Manager or an interrupt |
+| 1 | another error, such as of the database URL, the container, a connection outside `manager migrate up`, the start of the Manager or an interrupt |
+| 2 | one file or the whole run is over its limit, and nothing else failed, also no removal of a database or the container |
 | 3 | `manager migrate up` failed, for any reason, also its connection or its lock wait |
 | 4 | every migration applied and a value or a login is not as wanted |
 
