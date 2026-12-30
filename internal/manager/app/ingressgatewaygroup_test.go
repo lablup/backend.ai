@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -156,6 +157,7 @@ func TestServerServesIngressGatewayGroups(t *testing.T) {
 	wantStatus(t, "REST get of another group", get("user", gqlID), http.StatusForbidden)
 	wantCode("GraphQL get of another group", gqlGet("user", gqlID), "ingress-gateway-group_read_forbidden")
 	relayID := byGQL["id"].(string)
+	require.Equal(t, compat.EncodeRelayID("IngressGatewayGroup", uuid.MustParse(gqlID)), relayID)
 	node := gqlDo("user", nodeQuery, map[string]any{"id": relayID})
 	require.Nil(t, node.body["data"].(map[string]any)["node"], "%v", node.body)
 	require.Equal(t, "gql", data(gqlDo("admin", nodeQuery, map[string]any{"id": relayID}), "node")["name"])

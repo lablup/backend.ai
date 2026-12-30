@@ -164,7 +164,7 @@ panels:
         state: exists
         label: {en: "Storage group", ko: "스토리지 그룹"}
         note: {en: "Volumes", ko: "볼륨을 묶음"}
-      - id: ingress_gateway_group
+      - id: ingress_group
         type: IngressGatewayGroup
         state: exists
         label: {en: Ingress gateway group, ko: ingress gateway group}
@@ -191,13 +191,13 @@ panels:
         external: true
         label: {en: "Storage volume", ko: "스토리지 볼륨"}
         note: {en: "Its clusters are not recorded", ko: "연결된 클러스터를 기록하지 않음"}
-      - id: ingress_gateway
+      - id: ingress
         type: IngressGateway
         state: exists
         external: true
         label: {en: Ingress gateway, ko: ingress gateway}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
-        refs: [{field: ingressGatewayGroupId, to: ingress_gateway_group, member: true}, {field: executionEnvironmentId, to: cluster, member: true}]
+        refs: [{field: ingressGatewayGroupId, to: ingress_group, member: true}, {field: executionEnvironmentId, to: cluster, member: true}]
       - id: image
         type: Image
         state: exists

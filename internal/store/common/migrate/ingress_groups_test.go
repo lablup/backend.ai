@@ -169,7 +169,7 @@ func TestIngressGatewayConstraints(t *testing.T) {
 		constraint string
 		row        ingressGatewayRow
 	}{
-		{"uq_ingress_gateways_ingress_gateway_group_id_execution_environment_id", ingressGatewayRow{public, env, "kubernetes", "ns", "another"}},
+		{"uq_ingress_gateways_group_id_execution_environment_id", ingressGatewayRow{public, env, "kubernetes", "ns", "another"}},
 		{"uq_ingress_gateways_gateway", ingressGatewayRow{authenticated, env, "kubernetes", "ns", "gw"}},
 		{"ck_ingress_gateways_kubernetes_gateway", ingressGatewayRow{authenticated, env, "kubernetes", nil, "gw2"}},
 		{"ck_ingress_gateways_kubernetes_gateway", ingressGatewayRow{authenticated, env, "kubernetes", "ns", nil}},

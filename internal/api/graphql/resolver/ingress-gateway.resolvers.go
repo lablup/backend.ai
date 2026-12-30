@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
-// Ingress gateways is the resolver for the ingress gateways field.
+// IngressGateways is the resolver for the ingressGateways field.
 func (r *executionEnvironmentResolver) IngressGateways(ctx context.Context, obj *gen.ExecutionEnvironment, filter *gen.IngressGatewayFilter, orderBy []*gen.IngressGatewayOrderBy, limit *int, offset *int) (*gen.IngressGatewayPage, error) {
 	in, err := ingressGatewaySearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
 	if err != nil {
@@ -48,7 +48,7 @@ func (r *ingressGatewayResolver) ExecutionEnvironment(ctx context.Context, obj *
 	return v, nil
 }
 
-// Ingress gateways is the resolver for the ingress gateways field.
+// IngressGateways is the resolver for the ingressGateways field.
 func (r *ingressGatewayGroupResolver) IngressGateways(ctx context.Context, obj *gen.IngressGatewayGroup, filter *gen.IngressGatewayFilter, orderBy []*gen.IngressGatewayOrderBy, limit *int, offset *int) (*gen.IngressGatewayPage, error) {
 	in, err := ingressGatewaySearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
 	if err != nil {
@@ -97,7 +97,7 @@ func (r *mutationResolver) PurgeIngressGateway(ctx context.Context, id uuid.UUID
 	return ingressGatewayNode(v), nil
 }
 
-// Ingress gateway is the resolver for the ingress gateway field.
+// IngressGateway is the resolver for the ingressGateway field.
 func (r *queryResolver) IngressGateway(ctx context.Context, id uuid.UUID) (*gen.IngressGateway, error) {
 	v, err := r.IngressGateways.Get(ctx, ingressGatewayID(id))
 	if err != nil {

@@ -136,13 +136,13 @@ func TestServerServesIngressGatewayUpdatesAndPurges(t *testing.T) {
 
 	for _, token := range []string{"user", "monitor"} {
 		refused("update by a "+token, patch(token, restID, gateway("x")), gqlUpdate(token, gqlID, gateway("x")),
-			http.StatusForbidden, "ingress_gateway_update_forbidden")
-		refused("purge by a "+token, purge(token, restID), gqlPurge(token, gqlID), http.StatusForbidden, "ingress_gateway_purge_forbidden")
+			http.StatusForbidden, "ingress-gateway_update_forbidden")
+		refused("purge by a "+token, purge(token, restID), gqlPurge(token, gqlID), http.StatusForbidden, "ingress-gateway_purge_forbidden")
 	}
 	missing := uuid.Must(uuid.NewV7()).String()
 	refused("update of a missing ingress gateway", patch("admin", missing, gateway("x")), gqlUpdate("admin", missing, gateway("x")),
-		http.StatusNotFound, "ingress_gateway_update_not-found")
-	refused("purge of a missing ingress gateway", purge("admin", missing), gqlPurge("admin", missing), http.StatusNotFound, "ingress_gateway_purge_not-found")
+		http.StatusNotFound, "ingress-gateway_update_not-found")
+	refused("purge of a missing ingress gateway", purge("admin", missing), gqlPurge("admin", missing), http.StatusNotFound, "ingress-gateway_purge_not-found")
 	for rest, gql := range map[string]string{"ingress_gateway_group_id": "ingressGatewayGroupId", "execution_environment_id": "executionEnvironmentId"} {
 		refused("update with "+rest, patch("admin", restID, map[string]any{rest: group}), gqlUpdate("admin", gqlID, map[string]any{gql: group}),
 			http.StatusBadRequest, "request_parse_bad-request")
@@ -152,7 +152,7 @@ func TestServerServesIngressGatewayUpdatesAndPurges(t *testing.T) {
 	for i, cluster := range []string{first, second} {
 		ingressFrontend(t, pool, ingressFrontendOf{group: group, cluster: cluster, domain: domain, user: auth.user, index: i})
 	}
-	refused("purge with a frontend", purge("admin", restID), gqlPurge("admin", gqlID), http.StatusConflict, "ingress_gateway_purge_conflict")
+	refused("purge with a frontend", purge("admin", restID), gqlPurge("admin", gqlID), http.StatusConflict, "ingress-gateway_purge_conflict")
 	_, err := pool.Exec(t.Context(), `DELETE FROM ingress_frontends`)
 	require.NoError(t, err)
 

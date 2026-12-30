@@ -18,7 +18,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=65535
         port_enforcement:
-          $ref: '#/components/schemas/IngressGatewayPortEnforcement'
+          $ref: '#/components/schemas/IngressPortEnforcement'
           description: '`strict` when left out.'
         subdomain:
           description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.'
@@ -298,7 +298,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1
       type: object
-    IngressGatewayPortEnforcement:
+    IngressPortEnforcement:
       description: 'What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.'
       enum:
         - strict
@@ -672,7 +672,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: omitnil,min=1,max=65535
         port_enforcement:
-          $ref: '#/components/schemas/IngressGatewayPortEnforcement'
+          $ref: '#/components/schemas/IngressPortEnforcement'
           description: '`strict` when left out. With `preferred`, a port in use keeps the current port while the ingress gateway group still has it.'
         subdomain:
           description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.'

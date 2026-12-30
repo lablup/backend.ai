@@ -76,14 +76,14 @@ func (e IngressGatewayGroupPurpose) Valid() bool {
 	}
 }
 
-// Defines values for IngressGatewayPortEnforcement.
+// Defines values for IngressPortEnforcement.
 const (
-	Preferred IngressGatewayPortEnforcement = "preferred"
-	Strict    IngressGatewayPortEnforcement = "strict"
+	Preferred IngressPortEnforcement = "preferred"
+	Strict    IngressPortEnforcement = "strict"
 )
 
-// Valid indicates whether the value is a known member of the IngressGatewayPortEnforcement enum.
-func (e IngressGatewayPortEnforcement) Valid() bool {
+// Valid indicates whether the value is a known member of the IngressPortEnforcement enum.
+func (e IngressPortEnforcement) Valid() bool {
 	switch e {
 	case Preferred:
 		return true
@@ -121,7 +121,7 @@ type CreateIngressFrontendInput struct {
 	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
 
 	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
-	PortEnforcement *IngressGatewayPortEnforcement `json:"port_enforcement,omitempty"`
+	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
 
 	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
@@ -313,8 +313,8 @@ type IngressGatewayGroupPurposeEnumFilter struct {
 	NotIn *[]IngressGatewayGroupPurpose `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// IngressGatewayPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
-type IngressGatewayPortEnforcement string
+// IngressPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+type IngressPortEnforcement string
 
 // IntFilter Filter for integer fields supporting equality and comparison operations.
 type IntFilter struct {
@@ -523,7 +523,7 @@ type UpdateIngressFrontendInput struct {
 	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
 
 	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
-	PortEnforcement *IngressGatewayPortEnforcement `json:"port_enforcement,omitempty"`
+	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
 
 	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
 	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`

@@ -18,12 +18,12 @@ import (
 )
 
 // ingressGatewayTypeName is the GraphQL type name of an ingress gateway, the type name of its Relay id.
-const ingressGatewayTypeName = "Ingress gateway"
+const ingressGatewayTypeName = "IngressGateway"
 
-// ingressGatewayResolvers is the part of the Resolver the Ingress gateway resolvers read: its Ops field and,
+// ingressGatewayResolvers is the part of the Resolver the ingress gateway resolvers read: its Ops field and,
 // in addNodeLoaders, its node loader.
 type ingressGatewayResolvers struct {
-	// Ingress gateways runs the operations of the ingress gateway.
+	// IngressGateways runs the operations of the ingress gateway.
 	IngressGateways ingressgatewayapi.Ops
 }
 
@@ -97,7 +97,7 @@ func ingressGatewayUpdateInput(in gen.UpdateIngressGatewayInput) (ingressgateway
 	return out, nil
 }
 
-// ingressGatewayNodes is the batch function of the Ingress gateway loader: it reads the ingress gateways of keys in
+// ingressGatewayNodes is the batch function of the IngressGateway loader: it reads the ingress gateways of keys in
 // one bulk get and answers one node per key, in the order of keys. One that is missing or
 // unreadable, and a key that is not of a row, is a nil node.
 func (r *Resolver) ingressGatewayNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {

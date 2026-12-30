@@ -100,7 +100,7 @@ func TestCreateRefused(t *testing.T) {
 		{"a Gateway of another namespace", func(in *ingressgateway.CreateInput) { in.Gateway.Namespace = "envoy" }, "not the namespace of the execution environment"},
 		{"no Gateway", func(in *ingressgateway.CreateInput) { in.Gateway = nil }, "needs a Gateway"},
 		{"no kind", func(in *ingressgateway.CreateInput) { in.Kind = "" }, "not an entity extension name"},
-		{"an unknown kind", func(in *ingressgateway.CreateInput) { in.Kind = "bare-metal" }, "unknown ingress gateway entity extension"},
+		{"an unknown kind", func(in *ingressgateway.CreateInput) { in.Kind = "bare-metal" }, "unknown ingress_gateway entity extension"},
 		{"an unknown settings key", func(in *ingressgateway.CreateInput) { in.Settings = json.RawMessage(`{"listener":"a"}`) }, "settings"},
 		{"settings that are no object", func(in *ingressgateway.CreateInput) { in.Settings = json.RawMessage(`[]`) }, "settings"},
 		{"a long Gateway namespace", func(in *ingressgateway.CreateInput) { in.Gateway.Namespace = label }, "Gateway namespace"},

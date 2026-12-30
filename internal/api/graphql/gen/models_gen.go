@@ -4489,7 +4489,7 @@ type CreateIngressFrontendInput struct {
 	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
 	// `STRICT` when left out.
-	PortEnforcement *IngressGatewayPortEnforcement `json:"portEnforcement,omitempty"`
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating an ingress gateway group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
@@ -18489,7 +18489,7 @@ type UpdateIngressFrontendInput struct {
 	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
 	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress gateway group still has it.
-	PortEnforcement *IngressGatewayPortEnforcement `json:"portEnforcement,omitempty"`
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an ingress gateway group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
@@ -22900,48 +22900,48 @@ func (e IngressGatewayGroupPurpose) MarshalJSON() ([]byte, error) {
 }
 
 // Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress gateway group.
-type IngressGatewayPortEnforcement string
+type IngressPortEnforcement string
 
 const (
-	IngressGatewayPortEnforcementStrict    IngressGatewayPortEnforcement = "STRICT"
-	IngressGatewayPortEnforcementPreferred IngressGatewayPortEnforcement = "PREFERRED"
+	IngressPortEnforcementStrict    IngressPortEnforcement = "STRICT"
+	IngressPortEnforcementPreferred IngressPortEnforcement = "PREFERRED"
 )
 
-var AllIngressGatewayPortEnforcement = []IngressGatewayPortEnforcement{
-	IngressGatewayPortEnforcementStrict,
-	IngressGatewayPortEnforcementPreferred,
+var AllIngressPortEnforcement = []IngressPortEnforcement{
+	IngressPortEnforcementStrict,
+	IngressPortEnforcementPreferred,
 }
 
-func (e IngressGatewayPortEnforcement) IsValid() bool {
+func (e IngressPortEnforcement) IsValid() bool {
 	switch e {
-	case IngressGatewayPortEnforcementStrict, IngressGatewayPortEnforcementPreferred:
+	case IngressPortEnforcementStrict, IngressPortEnforcementPreferred:
 		return true
 	}
 	return false
 }
 
-func (e IngressGatewayPortEnforcement) String() string {
+func (e IngressPortEnforcement) String() string {
 	return string(e)
 }
 
-func (e *IngressGatewayPortEnforcement) UnmarshalGQL(v any) error {
+func (e *IngressPortEnforcement) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = IngressGatewayPortEnforcement(str)
+	*e = IngressPortEnforcement(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IngressGatewayPortEnforcement", str)
+		return fmt.Errorf("%s is not a valid IngressPortEnforcement", str)
 	}
 	return nil
 }
 
-func (e IngressGatewayPortEnforcement) MarshalGQL(w io.Writer) {
+func (e IngressPortEnforcement) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *IngressGatewayPortEnforcement) UnmarshalJSON(b []byte) error {
+func (e *IngressPortEnforcement) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -22949,7 +22949,7 @@ func (e *IngressGatewayPortEnforcement) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e IngressGatewayPortEnforcement) MarshalJSON() ([]byte, error) {
+func (e IngressPortEnforcement) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

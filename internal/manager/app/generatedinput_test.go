@@ -137,7 +137,7 @@ func restServers() map[string]reflect.Type {
 		"idlecheckers":                    reflect.TypeFor[idlecheckersgen.StrictServerInterface](),
 		"images":                          reflect.TypeFor[imagesgen.StrictServerInterface](),
 		"ingressaccesstokens":             reflect.TypeFor[ingressaccesstokensgen.StrictServerInterface](),
-		"ingressGateways":                 reflect.TypeFor[ingressgatewaysgen.StrictServerInterface](),
+		"ingressgateways":                 reflect.TypeFor[ingressgatewaysgen.StrictServerInterface](),
 		"ingressfrontends":                reflect.TypeFor[ingressfrontendsgen.StrictServerInterface](),
 		"ingressgatewaygroups":            reflect.TypeFor[ingressgatewaygroupsgen.StrictServerInterface](),
 		"kernelgroups":                    reflect.TypeFor[kernelgroupsgen.StrictServerInterface](),

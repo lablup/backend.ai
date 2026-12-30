@@ -12,7 +12,7 @@ import (
 // Type is the entity type of an ingress gateway.
 func Type() entity.Type { return ingressgateway.Kind{}.Type() }
 
-// Ingress gateway is an ingress gateway as the layers exchange it: the place one cluster takes the app requests
+// IngressGateway is an ingress gateway as the layers exchange it: the place one cluster takes the app requests
 // of one group.
 type IngressGateway struct {
 	ID                     ingressgateway.IngressGatewayID

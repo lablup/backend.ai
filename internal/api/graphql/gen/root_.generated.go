@@ -48742,7 +48742,7 @@ input IngressFrontendOrderBy @oneOf {
 """
 Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: ` + "`" + `STRICT` + "`" + ` answers a conflict, and ` + "`" + `PREFERRED` + "`" + ` takes a free port of the pool of the ingress gateway group.
 """
-enum IngressGatewayPortEnforcement {
+enum IngressPortEnforcement {
   STRICT
   PREFERRED
 }
@@ -48770,7 +48770,7 @@ input CreateIngressFrontendInput {
   """
   ` + "`" + `STRICT` + "`" + ` when left out.
   """
-  portEnforcement: IngressGatewayPortEnforcement = null
+  portEnforcement: IngressPortEnforcement = null
 }
 
 """
@@ -48788,7 +48788,7 @@ input UpdateIngressFrontendInput {
   """
   ` + "`" + `STRICT` + "`" + ` when left out. With ` + "`" + `PREFERRED` + "`" + `, a port in use keeps the current port while the ingress gateway group still has it.
   """
-  portEnforcement: IngressGatewayPortEnforcement = null
+  portEnforcement: IngressPortEnforcement = null
 }
 
 extend type Mutation {

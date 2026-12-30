@@ -13,7 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// ingressGatewaySlot is the slot of the Ingress gateway (REST tag ingress gateways).
+// ingressGatewaySlot is the slot of the ingress gateway (REST tag ingress-gateways).
 type ingressGatewaySlot struct {
 	emptySlot
 	store *ingressgatewaystore.Store

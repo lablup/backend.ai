@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -139,7 +140,7 @@ func TestServerServesIngressGateways(t *testing.T) {
 	input["settings"] = map[string]any{}
 	byGQL := data(gqlCreate("admin", input), "adminCreateIngressGateway")
 	gqlID := byGQL["entityId"].(string)
-	require.Equal(t, byGQL, data(gqlGet("admin", gqlID), "ingress_gateway"))
+	require.Equal(t, byGQL, data(gqlGet("admin", gqlID), "ingressGateway"))
 	for field, want := range map[string]any{
 		"ingressGatewayGroupId": internal, "executionEnvironmentId": first, "kind": "kubernetes", "settings": map[string]any{},
 		"gateway": map[string]any{"namespace": "backend-ai", "name": "apps.internal"},
@@ -149,10 +150,11 @@ func TestServerServesIngressGateways(t *testing.T) {
 
 	// The relations and the node of the ingress gateway.
 	related := data(gqlDo("admin", `query($id: UUID!) { ingressGateway(id: $id) { ingressGatewayGroup { name } executionEnvironment { name } } }`,
-		map[string]any{"id": gqlID}), "ingress_gateway")
+		map[string]any{"id": gqlID}), "ingressGateway")
 	require.Equal(t, map[string]any{"name": "ingress-gateway-internal"}, related["ingressGatewayGroup"])
 	require.Equal(t, map[string]any{"name": "ingress-gateway-first"}, related["executionEnvironment"])
-	const nodeQuery = `query($id: ID!) { node(id: $id) { ... on Ingress gateway { entityId } } }`
+	require.Equal(t, compat.EncodeRelayID("IngressGateway", uuid.MustParse(gqlID)), byGQL["id"])
+	const nodeQuery = `query($id: ID!) { node(id: $id) { ... on IngressGateway { entityId } } }`
 	require.Equal(t, gqlID, data(gqlDo("admin", nodeQuery, map[string]any{"id": byGQL["id"]}), "node")["entityId"])
 	hidden := gqlDo("user", nodeQuery, map[string]any{"id": byGQL["id"]})
 	require.Nil(t, hidden.body["data"].(map[string]any)["node"], "%v", hidden.body)
@@ -166,26 +168,26 @@ func TestServerServesIngressGateways(t *testing.T) {
 	wantStatus(t, "REST create twice", post("admin", rest(public, first, "apps")), http.StatusConflict)
 	wantStatus(t, "REST second of the group", post("admin", rest(public, first, "more")), http.StatusConflict)
 	wantStatus(t, "REST Gateway in use", post("admin", rest(other, first, "apps")), http.StatusConflict)
-	wantCode("GraphQL create twice", gqlCreate("admin", gql(internal, first, "apps.internal")), "ingress_gateway_create_conflict")
-	wantCode("GraphQL second of the group", gqlCreate("admin", gql(internal, first, "more")), "ingress_gateway_create_conflict")
-	wantCode("GraphQL Gateway in use", gqlCreate("admin", gql(other, first, "apps")), "ingress_gateway_create_conflict")
+	wantCode("GraphQL create twice", gqlCreate("admin", gql(internal, first, "apps.internal")), "ingress-gateway_create_conflict")
+	wantCode("GraphQL second of the group", gqlCreate("admin", gql(internal, first, "more")), "ingress-gateway_create_conflict")
+	wantCode("GraphQL Gateway in use", gqlCreate("admin", gql(other, first, "apps")), "ingress-gateway_create_conflict")
 
 	// A superadmin writes; a monitor reads; another user does neither.
 	wantStatus(t, "REST create by a user", post("user", rest(other, first, "u")), http.StatusForbidden)
 	wantStatus(t, "REST create by a monitor", post("monitor", rest(other, first, "m")), http.StatusForbidden)
-	wantCode("GraphQL create by a user", gqlCreate("user", gql(other, first, "u")), "ingress_gateway_create_forbidden")
-	wantCode("GraphQL create by a monitor", gqlCreate("monitor", gql(other, first, "m")), "ingress_gateway_create_forbidden")
+	wantCode("GraphQL create by a user", gqlCreate("user", gql(other, first, "u")), "ingress-gateway_create_forbidden")
+	wantCode("GraphQL create by a monitor", gqlCreate("monitor", gql(other, first, "m")), "ingress-gateway_create_forbidden")
 	wantStatus(t, "REST get by a user", get("user", restID), http.StatusForbidden)
-	wantCode("GraphQL get by a user", gqlGet("user", restID), "ingress_gateway_read_forbidden")
+	wantCode("GraphQL get by a user", gqlGet("user", restID), "ingress-gateway_read_forbidden")
 	wantStatus(t, "REST get by a monitor", get("monitor", restID), http.StatusOK)
-	require.Equal(t, gqlID, data(gqlGet("monitor", gqlID), "ingress_gateway")["entityId"])
+	require.Equal(t, gqlID, data(gqlGet("monitor", gqlID), "ingressGateway")["entityId"])
 
 	missing := uuid.Must(uuid.NewV7()).String()
 	wantStatus(t, "REST get of a missing ingress gateway", get("admin", missing), http.StatusNotFound)
-	wantCode("GraphQL get of a missing ingress gateway", gqlGet("admin", missing), "ingress_gateway_read_not-found")
+	wantCode("GraphQL get of a missing ingress gateway", gqlGet("admin", missing), "ingress-gateway_read_not-found")
 
 	// Every refused input is a bad request.
-	const invalid, unvalidated, unparsed = "ingress_gateway_create_bad-request", "request_validate_bad-request", "request_parse_bad-request"
+	const invalid, unvalidated, unparsed = "ingress-gateway_create_bad-request", "request_validate_bad-request", "request_parse_bad-request"
 	// The entity extension registry refuses a kind and its settings with its own domain.
 	const extension = "entityext_create_bad-request"
 	label := strings.Repeat("a", 63)

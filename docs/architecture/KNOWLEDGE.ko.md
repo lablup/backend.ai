@@ -223,7 +223,7 @@ field 와 dangling field 는 권한 타입이 없습니다([BEP-1102](../../prop
 
 API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 마운트처럼 API 에서 따로 식별하지 않는 엔티티의 일부는 그리지 않습니다. 같은 영역의 field 는 상위 엔티티의 아래에 들여서 그리고, 다른 영역이나 그림에 있는 field 는 엔티티 상자 안에 작은 상자로 표시합니다. 모든 엔티티에 있는 field(label, 감사 로그, 상태 변경 기록)는 상자마다 표시하지 않습니다.
 
-`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키, 두 API 의 연산과 함께 JSON 으로 출력합니다.
+`go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키, 두 API 의 연산과 함께 JSON 으로 출력합니다. 전체 구조도와 리소스 그림의 box id `ingress`, `ingress_group` 은 ingress gateway 와 ingress gateway group 입니다. 이름을 변경해도 id 는 유지합니다.
 연산은 이름으로 엔티티와 동작에 잇고, 이름 규칙에 맞지 않는 연산은 `api/operations.yaml` 에 작성합니다. 어느 쪽에도 없는 연산은 `unclassified` 에 나옵니다.
 집계는 `search`, 활성화와 비활성화는 `update` 입니다.
 저장소의 Go 코드를 읽는 일이 이 명령의 시간 대부분을 차지하므로, 저장소의 출력을 확인하는 새 테스트는 `TestStructureOfTheRepository` 의 helper 로 작성하고 명령을 다시 실행하지 않습니다.

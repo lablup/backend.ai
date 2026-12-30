@@ -608,7 +608,7 @@ func (ec *executionContext) unmarshalInputCreateIngressFrontendInput(ctx context
 			it.Port = data
 		case "portEnforcement":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("portEnforcement"))
-			data, err := ec.unmarshalOIngressGatewayPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPortEnforcement(ctx, v)
+			data, err := ec.unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -881,7 +881,7 @@ func (ec *executionContext) unmarshalInputUpdateIngressFrontendInput(ctx context
 			it.Port = data
 		case "portEnforcement":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("portEnforcement"))
-			data, err := ec.unmarshalOIngressGatewayPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPortEnforcement(ctx, v)
+			data, err := ec.unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -1221,16 +1221,16 @@ func (ec *executionContext) unmarshalOIngressFrontendStateEnumFilter2ᚖgithub�
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalOIngressGatewayPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPortEnforcement(ctx context.Context, v any) (*IngressGatewayPortEnforcement, error) {
+func (ec *executionContext) unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx context.Context, v any) (*IngressPortEnforcement, error) {
 	if v == nil {
 		return nil, nil
 	}
-	var res = new(IngressGatewayPortEnforcement)
+	var res = new(IngressPortEnforcement)
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalOIngressGatewayPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPortEnforcement(ctx context.Context, sel ast.SelectionSet, v *IngressGatewayPortEnforcement) graphql.Marshaler {
+func (ec *executionContext) marshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx context.Context, sel ast.SelectionSet, v *IngressPortEnforcement) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

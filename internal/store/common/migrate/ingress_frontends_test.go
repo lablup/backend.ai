@@ -136,7 +136,7 @@ func TestIngressFrontendGroupChangeKeepsThePreviousClaims(t *testing.T) {
 	_, err = insertFrontend(t, pool, frontendRow{old, "b", 8443})
 	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_gateway_group_id_port")
 	_, err = pool.Exec(t.Context(), `DELETE FROM public.ingress_gateway_groups WHERE id = $1`, old)
-	wantViolation(t, err, "fk_ingress_frontends_previous_ingress_gateway_group_id_ingress_gateway_groups")
+	wantViolation(t, err, "fk_ingress_frontends_previous_group_id_ingress_gateway_groups")
 
 	err = dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		for _, query := range []string{
@@ -257,7 +257,7 @@ func TestIngressFrontendDeletes(t *testing.T) {
 		VALUES ($1, $2, $3, '/lab?x=1')`, frontend, login, hash)
 
 	_, err := pool.Exec(t.Context(), `DELETE FROM public.ingress_gateway_groups WHERE id = $1`, group)
-	wantViolation(t, err, "fk_ingress_frontends_ingress_gateway_group_id_ingress_gateway_groups")
+	wantViolation(t, err, "fk_ingress_frontends_group_id_ingress_gateway_groups")
 	// The issuing group and the user go with their tokens, and the user with its logins.
 	poolExec(t, pool, `DELETE FROM public.deployment_groups WHERE id = $1`, issuer)
 	if n := rowCount(t, pool, `SELECT count(*) FROM public.ingress_access_tokens`); n != 2 {
@@ -320,7 +320,7 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 	refused("uq_ingress_backends_entity_app_port", backend, session.UUID, "jupyter", nil)
 	refused("ck_ingress_backends_app_name", backend, session.UUID, nil, nil)
 	refused("ck_ingress_backends_port", backend, session.UUID, "vscode", 80)
-	refused("uq_ingress_frontends_ingress_backend_id_ingress_gateway_group_id", `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
+	refused("uq_ingress_frontends_backend_id_ingress_gateway_group_id", `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 		SELECT ingress_backend_id, ingress_gateway_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
 
 	hash := bytes.Repeat([]byte{1}, 32)

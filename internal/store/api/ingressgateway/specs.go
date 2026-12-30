@@ -18,7 +18,7 @@ import (
 )
 
 // groupForeignKey is the constraint that refuses an ingress gateway group that does not exist.
-const groupForeignKey = "fk_ingress_gateways_ingress_gateway_group_id_ingress_gateway_groups"
+const groupForeignKey = "fk_ingress_gateways_group_id_ingress_gateway_groups"
 
 // createSpec is the row.EntityCreator of an ingress gateway: the row, the node and the global scope
 // that owns and governs it. The input is a validated one.
