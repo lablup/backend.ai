@@ -284,13 +284,11 @@ func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
 	a.wantAddress(frontend, "applied", plan.URL, "")
 }
 
-// An applied deployment is not kept out of the candidates for the poll interval, so a ratio that
-// changes after it is written at the next wake-up.
-func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
-	a := newAddressed(t)
-	frontend, group := a.publish("public", "e.example.com")
-	a.ingress(group)
-
+// run starts a worker with the deployment Machine alone, which scans at once and then, within
+// a test, only at a notification it is sent.
+func (a *addressed) run() chan<- worker.Notification {
+	t := a.t
+	t.Helper()
 	leases, err := leasestore.New(a.pool)
 	if err != nil {
 		t.Fatal(err)
@@ -310,23 +308,31 @@ func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only a wake-up scans within the test.
 	opts := reconcile.Options{Workers: 1, Batch: 10, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute},
 		PollInterval: time.Hour, ScanGap: 10 * time.Millisecond}
 	if err := reconcile.Register(w, m, opts); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	defer cancel()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = w.Run(ctx)
+		// t.Context ends before the cleanup runs.
+		_ = w.Run(t.Context())
 	}()
-	defer func() {
-		cancel()
+	t.Cleanup(func() {
 		<-done
-	}()
+	})
+	return notes
+}
+
+// An applied deployment is not kept out of the candidates for the poll interval, so a ratio that
+// changes after it is written at the next wake-up.
+func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("public", "e.example.com")
+	a.ingress(group)
+
+	notes := a.run()
 	applied := func(weight int32) func() bool {
 		return func() bool {
 			return a.text(`SELECT state FROM ingress_frontends WHERE id = $1`, frontend) == "applied" &&
@@ -339,4 +345,41 @@ func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
 	a.pend(frontend)
 	notes <- worker.Notification{Type: deployment.Type()}
 	waitUntil(t, "the new ratio to be applied", applied(70))
+}
+
+func TestARatioThatChangesWhileTheClusterHasNotAnsweredIsWrittenAtTheNextWakeUp(t *testing.T) {
+	a := newAddressed(t)
+	a.accept = false
+	frontend, group := a.publish("public", "f.example.com")
+	a.ingress(group)
+	written := func(weight int32) func() bool {
+		return func() bool {
+			return a.text(`SELECT coalesce(failure_reason, '') FROM ingress_frontends WHERE id = $1`, frontend) != "" &&
+				slices.Equal(a.weights(frontend), []int32{weight})
+		}
+	}
+	notes := a.run()
+	waitUntil(t, "the address to be written", written(100))
+
+	a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+	a.exec(`UPDATE ingress_frontends SET state = 'pending', failure_reason = NULL WHERE id = $1`, frontend)
+	notes <- worker.Notification{Type: deployment.Type()}
+	waitUntil(t, "the new ratio to be written", written(70))
+}
+
+func TestADeploymentNotTriedSinceItBecamePendingComesFirst(t *testing.T) {
+	a := newAddressed(t)
+	waiting, _ := a.publish("public", "g.example.com")
+	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now() - interval '1 hour' WHERE id = $1`, waiting)
+	first := a.dep
+	a.dep = a.newDeployed(deployment.StrategyRolling, `{}`, 1).id
+	a.publish("public", "h.example.com")
+
+	ids, err := a.store.AddressCandidates(a.ctx, deployment.StateReady, deployment.Scan[entity.DeploymentKind]{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0].UUID() != a.dep {
+		t.Fatalf("candidates = %v, want %s before %s", ids, a.dep, first)
+	}
 }

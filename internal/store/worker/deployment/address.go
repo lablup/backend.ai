@@ -133,12 +133,11 @@ func addressGroups(rows []sqlgen.AddressGroupsRow) []appaddress.Group {
 
 // RecordAddresses records what writing the frontends of a deployment of state gave. A frontend
 // whose plan is no longer the one written is left pending, one another writer had applied too,
-// so that it is written again; stale reports one. A cluster that could not be asked writes the
-// failure row of the deployment. The URL of the deployment follows its frontends.
-func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) (bool, error) {
-	stale, moved := false, false
+// so that it is written again. A cluster that could not be asked writes the failure row of the
+// deployment. The URL of the deployment follows its frontends.
+func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
+	moved := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		stale, moved = false, false
 		// The deployment comes before its frontends, as in every write that pends them.
 		if err := s.q.LockAddressDeployment(ctx, tx, id); err != nil {
 			return fmt.Errorf("lock the deployment: %w", err)
@@ -161,7 +160,6 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			}
 			set := sqlgen.SetFrontendAddressParams{ID: w.Plan.Address.Frontend, State: string(w.State), FailureReason: w.Reason}
 			if !reflect.DeepEqual(now.plan, w.Plan) {
-				stale = true
 				set.State, set.FailureReason = frontendIsPending, ""
 			} else if w.State == appaddress.FrontendApplied {
 				set.Url = w.Plan.URL
@@ -188,12 +186,12 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		return err
 	})
 	if err != nil {
-		return false, err
+		return err
 	}
 	if moved {
 		s.notify(deploymentGroupType())
 	}
-	return stale, nil
+	return nil
 }
 
 // setDeploymentURL sets the URL of the deployment to the one its frontends show, and reports a

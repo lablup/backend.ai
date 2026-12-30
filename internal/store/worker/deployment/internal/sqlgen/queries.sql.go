@@ -68,7 +68,7 @@ WHERE d.state = $1::text
             AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
     )
 GROUP BY d.id
-ORDER BY min(f.updated_at), d.id
+ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), d.id
 LIMIT $6
 `
 
@@ -81,7 +81,9 @@ type AddressCandidatesParams struct {
 	Lim         int32
 }
 
-// The deployments of the state with a pending ingress frontend, the one tried longest ago first.
+// The deployments of the state with a pending ingress frontend. One with a frontend that was not
+// tried since it became pending (it has no reason) comes first, then the one tried longest ago,
+// so that the ones that wait do not hold back a change.
 func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCandidatesParams) ([]entity.DeploymentID, error) {
 	rows, err := db.Query(ctx, addressCandidates,
 		arg.FromState,

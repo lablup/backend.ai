@@ -1234,7 +1234,9 @@ SET desired_state = 'terminated', updated_at = now()
 WHERE id = @id AND desired_state <> 'terminated';
 
 -- name: AddressCandidates :many
--- The deployments of the state with a pending ingress frontend, the one tried longest ago first.
+-- The deployments of the state with a pending ingress frontend. One with a frontend that was not
+-- tried since it became pending (it has no reason) comes first, then the one tried longest ago,
+-- so that the ones that wait do not hold back a change.
 SELECT d.id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
@@ -1255,7 +1257,7 @@ WHERE d.state = @from_state::text
             AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
     )
 GROUP BY d.id
-ORDER BY min(f.updated_at), d.id
+ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), d.id
 LIMIT @lim;
 
 -- name: PendingAddressFrontends :many

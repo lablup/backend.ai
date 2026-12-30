@@ -35,9 +35,9 @@ func (s *addressStore) AddressPlan(_ context.Context, id ingressfrontend.Fronten
 	return appaddress.Plan{EnvironmentID: &env, Address: appaddress.Address{Frontend: id}, Timeout: 10 * time.Millisecond}, true, nil
 }
 
-func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id entity.DeploymentID, writes []appaddress.Write) (bool, error) {
+func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
 	s.recorded[id] = writes[0].State
-	return false, nil
+	return nil
 }
 
 // stuckAddresses answers no request of the environment stuck and applies every other address.

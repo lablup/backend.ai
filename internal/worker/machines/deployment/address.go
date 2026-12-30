@@ -48,11 +48,11 @@ func (a writeAddress) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 }
 
 // Apply returns Retry for a deployment whose cluster could not be asked (its failure row is
-// written), Done for one with an address the cluster has not answered for, Stale for one with no
-// pending frontend and Wait for any other: every frontend is applied, failed or held, or the
-// values changed during the write. Only Done keeps the deployment out of Candidates for the
-// poll interval, so a later change is written at once. An environment whose request timed out
-// is not asked again for the rest of the rows, so it delays the others by one timeout.
+// written), Stale for one with no pending frontend and Wait for any other, one the cluster has
+// not answered for too: Wait does not keep the deployment out of Candidates for the poll
+// interval, so a later change is written at the next wake-up. A write of the same values again
+// only reads the cluster. An environment whose request timed out is not asked again for the
+// rest of the rows, so it delays the others by one timeout.
 func (a writeAddress) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
@@ -78,7 +78,7 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		return "", err
 	}
 	writes := make([]appaddress.Write, 0, len(frontends))
-	unreached, unanswered := false, false
+	unreached := false
 	for _, frontend := range frontends {
 		plan, ok, err := a.store.AddressPlan(ctx, frontend)
 		if err != nil {
@@ -89,21 +89,16 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		}
 		w := a.write(ctx, plan, timedOut)
 		unreached = unreached || w.Unreached
-		// A plan with a State was not sent to the cluster.
-		unanswered = unanswered || plan.State == "" && w.State == appaddress.FrontendPending
 		writes = append(writes, w)
 	}
 	if len(writes) == 0 {
 		return reconcile.Stale, nil
 	}
-	stale, err := a.store.RecordAddresses(ctx, a.from, id, writes)
-	switch {
-	case err != nil:
+	if err := a.store.RecordAddresses(ctx, a.from, id, writes); err != nil {
 		return "", err
-	case unreached:
+	}
+	if unreached {
 		return reconcile.Retry, nil
-	case unanswered && !stale:
-		return reconcile.Done, nil
 	}
 	return reconcile.Wait, nil
 }
