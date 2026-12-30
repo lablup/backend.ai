@@ -43,8 +43,12 @@ func (e appEnv) start(t *testing.T, holder string) (stop func()) {
 func (e appEnv) startPolling(t *testing.T, holder string, interval time.Duration) (stop func()) {
 	t.Helper()
 	c, err := app.Options{
-		Postgres:     db.Options{URL: dbtest.URL(t, e.Pool)},
-		Holder:       holder,
+		Postgres: db.Options{URL: dbtest.URL(t, e.Pool)},
+		Holder:   holder,
+		// The worker takes its leases this far apart, 1s by default, to spread them over
+		// servers. One worker with the default holds its last Machine more than 20s after
+		// its start.
+		AcquireDelay: time.Millisecond,
 		Machine:      reconcile.Options{PollInterval: 100 * time.Millisecond, ScanGap: 20 * time.Millisecond},
 		AppRequests:  sessionappjob.Options{Concurrency: 1, Interval: interval},
 		Environments: &app.EnvironmentsOptions{Default: e.fake},
