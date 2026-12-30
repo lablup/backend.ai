@@ -139,8 +139,32 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	check("the cookies of the app", request(http.MethodGet, map[string]string{
 		"Cookie": `theme="a b"; ` + appCookie + `; id=1; id=2; ` + stateCookie + `; q=x,y`,
 	}), appReply{status: http.StatusOK, remove: componentOnly, cookie: others})
-	check("cookie headers joined with a comma", request(http.MethodGet, map[string]string{"Cookie": "id=1," + appCookie}),
+	// Another app of the group can set these with a cookie of the shared domain: they are taken off
+	// the request and neither authenticate nor count.
+	ofAttacker := ingressfrontend.AppCookieName + "=" + appLogin(a).cookie.Value
+	for _, tc := range []struct {
+		name, value string
+		want        appReply
+	}{
+		{"after a comma", "x=1," + ofAttacker, appReply{status: http.StatusOK, remove: componentOnly, cookie: "x=1"}},
+		{"after a Unicode space", "\u2000" + ofAttacker, appReply{status: http.StatusOK, remove: withCookie}},
+	} {
+		check("an injected cookie "+tc.name, request(http.MethodGet, map[string]string{"Cookie": tc.value + "; " + appCookie}), tc.want)
+		refused("only an injected cookie "+tc.name, request(http.MethodGet, map[string]string{"Cookie": tc.value}))
+	}
+	refused("cookie headers joined with a comma", request(http.MethodGet, map[string]string{"Cookie": "id=1," + appCookie}))
+	check("the name in a quoted value", request(http.MethodGet, map[string]string{
+		"Cookie": `q="x,` + ingressfrontend.AppCookieName + `=v"; ` + appCookie,
+	}), appReply{status: http.StatusOK, remove: componentOnly, cookie: `q="x`})
+
+	// A preflight is not authenticated and still loses the cookies of the login.
+	preflight := func(cookies string) appRequest {
+		return request(http.MethodOptions, map[string]string{"Cookie": cookies, "Origin": "https://else.example.com", "Access-Control-Request-Method": "PUT"})
+	}
+	check("a preflight with cookies", preflight("id=1; "+appCookie+"; "+stateCookie),
 		appReply{status: http.StatusOK, remove: componentOnly, cookie: "id=1"})
+	check("a preflight with the cookies of the login only", preflight(appCookie+"; "+stateCookie),
+		appReply{status: http.StatusOK, remove: withCookie})
 	invalidToken := request(http.MethodGet, nil)
 	invalidToken.authorization = []string{"Bearer " + uuid.Must(uuid.NewV7()).String() + ".unknown"}
 	check("an Authorization of the app", invalidToken, appReply{status: http.StatusOK, remove: withCookie})

@@ -21,30 +21,39 @@ const methodGet = "GET"
 // AppCookies is the Cookie header of an app request split into the cookies of the login and the
 // cookies of the app.
 type AppCookies struct {
-	// App holds the value of every cookie named AppCookieName.
+	// App holds the values that may authenticate: those of the cookies named exactly
+	// AppCookieName at the start of a pair.
 	App []string
 	// Rest is the header without the cookies of the login, empty when no other cookie is left. The
 	// other cookies keep their order and their text.
 	Rest string
-	// Removed reports that the header had a cookie of the login.
+	// Removed reports that a cookie was taken off the header.
 	Removed bool
 }
 
-// SplitAppCookies splits the values of the Cookie header. Envoy joins several Cookie headers of
-// a client with a comma, so a comma starts a cookie name too; a comma inside a value of the app
-// stays as it is.
+// SplitAppCookies splits the values of the Cookie header by two rules.
+//
+// Removal is wide: a cookie of the login is taken off after a `;` or a comma, with any white space
+// around its name, since Envoy joins several Cookie headers of an HTTP/1.1 client with a comma. A
+// cookie of the app whose value holds such a name after a comma is cut there.
+//
+// Authentication is narrow: only the name that starts a `;` pair counts, with no more than spaces
+// and tabs around it. A browser applies the rules of the __Host- prefix to that name only, so
+// another app of the group can put the text anywhere else with a cookie of the shared domain.
+// The HTTP/2 codec of Envoy joins the Cookie fields of a browser with "; "
+// (reconstituteCrumbledCookies of source/common/http/http2/codec_impl.cc).
 func SplitAppCookies(values []string) AppCookies {
 	var out AppCookies
 	var kept []string
 	for _, pair := range strings.Split(strings.Join(values, ","), ";") {
 		var parts []string
-		for _, part := range strings.Split(pair, ",") {
+		for i, part := range strings.Split(pair, ",") {
 			name, value, _ := strings.Cut(part, "=")
+			if i == 0 && strings.Trim(name, " \t") == AppCookieName {
+				out.App = append(out.App, strings.Trim(value, " \t"))
+			}
 			switch strings.TrimSpace(name) {
-			case AppCookieName:
-				out.App = append(out.App, strings.TrimSpace(value))
-				out.Removed = true
-			case StateCookieName:
+			case AppCookieName, StateCookieName:
 				out.Removed = true
 			default:
 				parts = append(parts, part)

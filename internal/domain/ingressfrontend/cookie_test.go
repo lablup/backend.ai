@@ -21,7 +21,11 @@ func TestSplitAppCookies(t *testing.T) {
 		"both and a semicolon": {values: []string{app + "=v; " + state + "=s;"}, app: []string{"v"}, removed: true},
 		"first":                {values: []string{app + "=v; a=1; b=\"q,r\""}, app: []string{"v"}, rest: `a=1; b="q,r"`, removed: true},
 		"twice":                {values: []string{app + "=v; a=1; " + app + "=w"}, app: []string{"v", "w"}, rest: "a=1", removed: true},
-		"joined with a comma":  {values: []string{"a=1," + app + "=v; b=2"}, app: []string{"v"}, rest: "a=1; b=2", removed: true},
+		"joined with a comma":  {values: []string{"a=1," + app + "=v; b=2"}, rest: "a=1; b=2", removed: true},
+		"before a comma":       {values: []string{app + "=v,a=1"}, app: []string{"v"}, rest: "a=1", removed: true},
+		"a Unicode space":      {values: []string{"\u2000" + app + "=w; " + app + "=v"}, app: []string{"v"}, removed: true},
+		"in a quoted value":    {values: []string{`a="x,` + app + `=w"; ` + app + "=v"}, app: []string{"v"}, rest: `a="x`, removed: true},
+		"spaces and tabs":      {values: []string{" \t" + app + " = v "}, app: []string{"v"}, removed: true},
 		"two header values":    {values: []string{"a=1", state + "=s"}, rest: "a=1", removed: true},
 		"a longer name":        {values: []string{app + "x=v"}, rest: app + "x=v"},
 	} {
