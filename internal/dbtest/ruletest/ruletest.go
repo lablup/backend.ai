@@ -62,9 +62,14 @@ func GPUNode(a devicecount.Agent) gpufit.Node {
 	return gpufit.NewNode(a.ID, devices, holds)
 }
 
-// IsModel reports whether a group of a node is of the device model.
+// IsModel reports whether a group of a node is of the device model. The nil id is the model of
+// the groups with no model.
 func IsModel(g gpufit.Group, model uuid.UUID) bool {
-	return g.Model != nil && *g.Model == *gpufit.ModelID(model)
+	want := gpufit.ModelID(model)
+	if g.Model == nil || want == nil {
+		return g.Model == want
+	}
+	return *g.Model == *want
 }
 
 // Owned returns what the permission gate of the API server grants the user on the entities.

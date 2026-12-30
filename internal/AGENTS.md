@@ -1,8 +1,14 @@
 # Go server layers
 
 The manager and the worker are built from the layers below. A request flows from the top layer to the bottom one (api, store, domain), and every layer exchanges `domain` types. The import rules are enforced by golangci-lint `depguard` (`.golangci.yml`).
+The `bai` analyzer `layerimport` also checks the imports against the code structure figures (`docs/architecture/AGENTS.md`).
 
-A test file is outside them, except in the shared stores: `store/common` and `store/api/{pipeline,search,standard,rbac,audit,writepos}` (`store/AGENTS.md`).
+The rules apply to test files too, through `layerimport`. Most `depguard` rules skip test files; the ones that do not still apply. A test file may also import:
+
+- a test tool package (`dbtest`, `api/frametest`, a directory ending in `test`, `example`); a test tool package has no import limit, its test files included
+- for a test of a store of a server, the shared stores of that server (API server: `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`; worker: `lease`, `listen`, `history`)
+- for a test of an assembly package (`manager/app`, `manager/roleseed`, `worker/app`), every layer, the other server's store and `storageproxy/**` included; those of the API server (`manager/app`, `manager/roleseed`) import no runtime
+- for the test of the deprecated `worker/historyimport`, anything: it checks the copy through the API server history store
 
 ## Layers
 
@@ -20,7 +26,7 @@ A test file is outside them, except in the shared stores: `store/common` and `st
 | storage proxy client | `worker/storageproxyclient` | the client of the Storage Proxy api for the vfolder Machine (BEP-1100, `doc.go`) | import a store, `reconcile`, a machine or the DB driver | the key source and attempt store interfaces (implemented by `store/worker/storageproxy`) |
 | storage proxy api | `api/storageproxy`, `api/storageproxy/clientfiles` | convert the generated request body to `domain/storageproxy` types; `clientfiles` is the generated server of the client file requests | check the HMAC (it has no key), hold a business rule | none |
 | storage proxy binaries | `storageproxy/app`, `server`, `clientserver`, `executor`, `volume` | the two binaries of BEP-1100 (`storageproxy/app/doc.go`) | open a database connection, import a store, or start a goroutine outside `app` | `volume.Backend` (a CephFS or other backend implements it) |
-| service definition | `domain/kernelentrypoint/servicedef` | an app's command and variables from a service definition (`doc.go`) | read a file, run a process or a prepare action; import anything of `internal/` but `domain`, the DB driver or a Kubernetes package | `Runner` for a prepare action |
+| service definition | `domain/kernelentrypoint/servicedef` | app command and variables from a service definition (`doc.go`) | read a file, run a process or a prepare action; import more than the standard library and `domain/kernelentrypoint` | `Runner` for a prepare action |
 | kernel entrypoint | `domain/kernelentrypoint` (the contract), `kernelentrypoint/app` | the resident process of a kernel container (`kernelentrypoint/app/doc.go`) | import anything of the module but the contract and `routine` | `Config`, the variables, the result and the exit codes |
 
 ### HTTP
