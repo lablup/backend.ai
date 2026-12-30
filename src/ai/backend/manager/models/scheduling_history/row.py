@@ -19,6 +19,7 @@ from ai.backend.manager.data.deployment.types import (
     RouteHandlerCategory,
 )
 from ai.backend.manager.data.session.types import (
+    KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE,
     SchedulingResult,
     SubStepResult,
 )
@@ -48,6 +49,10 @@ class SessionSchedulingHistoryRow(ReconcileHistoryMixin, Base):
     session_id: Mapped[SessionID] = mapped_column(
         "session_id", GUID(SessionID), nullable=False, index=True
     )
+
+    @override
+    def counts_attempts(self) -> bool:
+        return self.error_code != KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE
 
     def records_an_attempt(self) -> bool:
         """Whether this record describes an attempt rather than a skip."""

@@ -13,7 +13,12 @@ from ai.backend.common.exception import BackendAIError
 from ai.backend.common.types import AccessKey
 from ai.backend.logging.structured import StructuredLogger
 from ai.backend.manager.data.kernel.types import KernelStatus
-from ai.backend.manager.data.session.types import SessionStatus, StatusTransitions, TransitionStatus
+from ai.backend.manager.data.session.types import (
+    KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE,
+    SessionStatus,
+    StatusTransitions,
+    TransitionStatus,
+)
 from ai.backend.manager.defs import LockID
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionSearcher
@@ -80,6 +85,8 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
 
         - success: Session/kernel → CREATING
         - need_retry: None (stays PREPARED)
+        - skipped: a kernel creation is in progress for another attempt (stays PREPARED,
+          not counted as an attempt)
         - expired: Session/kernel → PENDING (re-scheduling after timeout —
           a different agent or a later slot may succeed)
         - give_up: Session/kernel → TERMINATING (retry budget exhausted —
@@ -150,6 +157,7 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
             sessions_data.image_configs,
         )
         started_session_ids = set(start_result.started_session_ids)
+        in_progress_session_ids = set(start_result.in_progress_session_ids)
         start_errors_by_session = {
             failure.session_id: failure.error for failure in start_result.failures
         }
@@ -173,6 +181,14 @@ class StartSessionsLifecycleHandler(SessionLifecycleHandler):
                             if isinstance(start_error, BackendAIError)
                             else None
                         ),
+                    )
+                )
+            elif session_id in in_progress_session_ids:
+                result.skipped.append(
+                    self._to_transition_info(
+                        session,
+                        message="kernel creation already in progress",
+                        error_code=KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE,
                     )
                 )
             else:
