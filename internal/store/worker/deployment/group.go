@@ -109,7 +109,7 @@ func (s *Store) applyGroupMove(ctx context.Context, tx pgx.Tx, step deployment.G
 	case deployment.PhaseBeginDeploying:
 		moved, err = s.q.MoveGroupsToDeploying(ctx, tx, met)
 	case deployment.PhaseFinishDeploying:
-		moved, err = s.q.MoveGroupsToReady(ctx, tx, met)
+		moved, err = s.readyGroups(ctx, tx, met)
 	case deployment.PhaseFinishRollingBack:
 		moved, err = s.q.MoveGroupsToReadyRolledBack(ctx, tx, met)
 	case deployment.PhaseBeginTerminating:
@@ -126,6 +126,15 @@ func (s *Store) applyGroupMove(ctx context.Context, tx pgx.Tx, step deployment.G
 		return nil, fmt.Errorf("move the replica groups of %s: %d of %d moved after the check", step.Phase, len(moved), len(met))
 	}
 	return moved, nil
+}
+
+// readyGroups moves the deploying groups to ready. The target revision of a primary group
+// becomes the current revision of its deployment, which records the time on the revision.
+func (s *Store) readyGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+	if err := s.q.MarkGroupRevisionsCurrent(ctx, tx, ids); err != nil {
+		return nil, fmt.Errorf("record the time the target revisions became current: %w", err)
+	}
+	return s.q.MoveGroupsToReady(ctx, tx, ids)
 }
 
 // pendGroupFrontends makes pending the frontends of the deployments of the replica groups ids,

@@ -356,6 +356,10 @@ type DeploymentRevision implements Node {
   """
   createdAt: DateTime!
   """
+  Added in 27.01.0. Time the revision last became the current revision of its deployment. `null` for a revision that was never the current revision, and for one that became it before this time was recorded.
+  """
+  activatedAt: DateTime
+  """
   The deployment of the revision.
   """
   deployment: Deployment

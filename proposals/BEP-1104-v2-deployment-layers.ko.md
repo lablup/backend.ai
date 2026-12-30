@@ -31,6 +31,7 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 | `healthCheck` | 포트, 경로, 주기, 실패 횟수, 처음 대기, 최대 대기, 기대 status code. 없으면 프로세스 실행 여부로 판단 |
 | `metricsEndpoint` | 지표 포트와 경로. 있으면 지표 수집 대상(BEP-1097) |
 | `mounts` | vfolder, 대상 경로, 권한, subpath |
+| `activatedAt` | revision 이 deployment 의 현재 revision 이 된 마지막 시각. worker 가 현재 revision 을 변경하는 트랜잭션에서 기록하고, 다시 현재 revision 이 되면 다시 기록. 현재 revision 이 된 적 없는 revision 과 이 시각을 기록하기 전에 현재 revision 이 된 revision 은 `null`. model revision 은 자신의 deployment revision 의 값을 표시하고, revision history limit 이 그 deployment revision 을 삭제한 뒤에는 `null` |
 
 | deployment 칸 | owned deployment 의 수정 |
 |---|---|

@@ -1272,6 +1272,9 @@ type DeploymentPortProtocol string
 
 // DeploymentRevision A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
 type DeploymentRevision struct {
+	// ActivatedAt Time the revision last became the current revision of its deployment. `null` for a revision that was never the current revision, and for one that became it before this time was recorded.
+	ActivatedAt *time.Time `json:"activated_at"`
+
 	// BootstrapScript Bootstrap script.
 	BootstrapScript *string `json:"bootstrap_script"`
 

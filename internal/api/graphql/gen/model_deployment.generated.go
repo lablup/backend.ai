@@ -1150,6 +1150,29 @@ func (ec *executionContext) fieldContext_ModelRevision_createdAt(_ context.Conte
 	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _ModelRevision_activatedAt(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelRevision_activatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ActivatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalODateTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModelRevision_activatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelRevision", field, false, false, "DateTime")
+}
+
 func (ec *executionContext) _ModelRevision_deploymentRevision(ctx context.Context, field graphql.CollectedField, obj *ModelRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3730,6 +3753,11 @@ func (ec *executionContext) _ModelRevision(ctx context.Context, sel ast.Selectio
 		case "createdAt":
 			out.Values[i] = ec._ModelRevision_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "activatedAt":
+			out.Values[i] = ec._ModelRevision_activatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deploymentRevision":

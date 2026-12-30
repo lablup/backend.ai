@@ -40,6 +40,7 @@ A deployment is a long-running workload that references no model. Its revision h
 | `healthCheck` | Port, path, interval, failure count, initial delay, maximum wait, expected status code. Without it, the process running is the check |
 | `metricsEndpoint` | Metric port and path. A collection target when set (BEP-1097) |
 | `mounts` | vfolder, target path, permission, subpath |
+| `activatedAt` | Time the revision last became the current revision of its deployment. The worker writes it in the transaction that changes the current revision, again each time. `null` for a revision that was never current, and for one that became current before the time was recorded. A model revision shows the value of its deployment revision, and `null` after the revision history limit removed that deployment revision |
 
 | Deployment field | Change on an owned deployment |
 |---|---|

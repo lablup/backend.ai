@@ -1100,6 +1100,7 @@ type ComplexityRoot struct {
 	}
 
 	DeploymentRevision struct {
+		ActivatedAt            func(childComplexity int) int
 		BootstrapScript        func(childComplexity int) int
 		CallbackURL            func(childComplexity int) int
 		ClusterMode            func(childComplexity int) int
@@ -2140,6 +2141,7 @@ type ComplexityRoot struct {
 	}
 
 	ModelRevision struct {
+		ActivatedAt             func(childComplexity int) int
 		ClusterMode             func(childComplexity int) int
 		ClusterSize             func(childComplexity int) int
 		CreatedAt               func(childComplexity int) int
@@ -9497,6 +9499,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeploymentPage.TotalCount(childComplexity), true
 
+	case "DeploymentRevision.activatedAt":
+		if e.ComplexityRoot.DeploymentRevision.ActivatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeploymentRevision.ActivatedAt(childComplexity), true
 	case "DeploymentRevision.bootstrapScript":
 		if e.ComplexityRoot.DeploymentRevision.BootstrapScript == nil {
 			break
@@ -13803,6 +13811,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ModelMountConfig.VfolderID(childComplexity), true
 
+	case "ModelRevision.activatedAt":
+		if e.ComplexityRoot.ModelRevision.ActivatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelRevision.ActivatedAt(childComplexity), true
 	case "ModelRevision.clusterMode":
 		if e.ComplexityRoot.ModelRevision.ClusterMode == nil {
 			break
@@ -42787,6 +42801,10 @@ type DeploymentRevision implements Node {
   """
   createdAt: DateTime!
   """
+  Added in 27.01.0. Time the revision last became the current revision of its deployment. ` + "`" + `null` + "`" + ` for a revision that was never the current revision, and for one that became it before this time was recorded.
+  """
+  activatedAt: DateTime
+  """
   The deployment of the revision.
   """
   deployment: Deployment
@@ -52416,6 +52434,10 @@ type ModelRevision implements Node {
   Time the model revision was created.
   """
   createdAt: DateTime!
+  """
+  Added in 27.01.0. Time the deployment revision made from it last became the current revision of the deployment. ` + "`" + `null` + "`" + ` for a model revision that was never the current one, for one that became it before this time was recorded, and after the revision history limit removed that deployment revision.
+  """
+  activatedAt: DateTime
   """
   The deployment revision made from it.
   """
@@ -74024,6 +74046,8 @@ func (ec *executionContext) childFields_DeploymentRevision(ctx context.Context, 
 		return ec.fieldContext_DeploymentRevision_metricsEndpoint(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_DeploymentRevision_createdAt(ctx, field)
+	case "activatedAt":
+		return ec.fieldContext_DeploymentRevision_activatedAt(ctx, field)
 	case "deployment":
 		return ec.fieldContext_DeploymentRevision_deployment(ctx, field)
 	case "image":
@@ -76100,6 +76124,8 @@ func (ec *executionContext) childFields_ModelRevision(ctx context.Context, field
 		return ec.fieldContext_ModelRevision_revisionPresetId(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_ModelRevision_createdAt(ctx, field)
+	case "activatedAt":
+		return ec.fieldContext_ModelRevision_activatedAt(ctx, field)
 	case "deploymentRevision":
 		return ec.fieldContext_ModelRevision_deploymentRevision(ctx, field)
 	case "image":

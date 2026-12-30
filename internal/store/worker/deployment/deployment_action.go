@@ -276,6 +276,9 @@ func (s *Store) shift(ctx context.Context, tx pgx.Tx, r sqlgen.TrafficTargetsRow
 		}
 	}
 	if plan.Switch {
+		if err := s.q.MarkTargetGroupRevisionCurrent(ctx, tx, r.ID); err != nil {
+			return false, fmt.Errorf("record the time the revision of %s became current: %w", r.ID, err)
+		}
 		if err := s.q.SwitchPrimaryGroup(ctx, tx, r.ID); err != nil {
 			return false, fmt.Errorf("switch the primary replica group of %s: %w", r.ID, err)
 		}

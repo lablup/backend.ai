@@ -595,6 +595,7 @@ const (
 	DeploymentRevisionResourceSlotsDeploymentRevisionID             Col[uuid.UUID]                                 = "deployment_revision_resource_slots.deployment_revision_id"
 	DeploymentRevisionResourceSlotsQuantity                         Col[pgtype.Numeric]                            = "deployment_revision_resource_slots.quantity"
 	DeploymentRevisionResourceSlotsResourceSlotTypeID               Col[entity.ResourceSlotTypeID]                 = "deployment_revision_resource_slots.resource_slot_type_id"
+	DeploymentRevisionsActivatedAt                                  Col[time.Time]                                 = "deployment_revisions.activated_at"
 	DeploymentRevisionsBootstrapScript                              Col[string]                                    = "deployment_revisions.bootstrap_script"
 	DeploymentRevisionsCallbackURL                                  Col[string]                                    = "deployment_revisions.callback_url"
 	DeploymentRevisionsClusterMode                                  Col[string]                                    = "deployment_revisions.cluster_mode"

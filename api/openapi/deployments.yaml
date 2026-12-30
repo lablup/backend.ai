@@ -1107,6 +1107,11 @@ components:
     DeploymentRevision:
       description: A numbered, unchanging record of the settings of a deployment. Activating it makes it the target revision, and a replica creates its session with the values of its revision.
       properties:
+        activated_at:
+          description: 'Time the revision last became the current revision of its deployment. `null` for a revision that was never the current revision, and for one that became it before this time was recorded.'
+          format: date-time
+          nullable: true
+          type: string
         bootstrap_script:
           description: Bootstrap script.
           nullable: true

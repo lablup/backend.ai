@@ -318,7 +318,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.callback_url, v.termination_grace_period, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
-    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
+    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices, v.activated_at
 FROM deployment_revisions v
 WHERE v.id = @id;
 
@@ -357,6 +357,12 @@ ORDER BY p.deployment_revision_id, p.position;
 SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY(@revision_ids::uuid[]);
+
+-- name: ListRevisionActivations :many
+-- The time each revision became the current revision of its deployment, for its model revision.
+SELECT v.id, v.activated_at
+FROM deployment_revisions v
+WHERE v.id = ANY(@revision_ids::uuid[]) AND v.activated_at IS NOT NULL;
 
 -- name: RevisionOwners :many
 SELECT v.id, v.deployment_id

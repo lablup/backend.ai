@@ -371,6 +371,14 @@ UPDATE replica_groups
 SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
 WHERE id = @id;
 
+-- name: MarkTargetGroupRevisionCurrent :exec
+-- The revision of the target replica group becomes the current revision of the deployment at the switch.
+UPDATE deployment_revisions v
+SET activated_at = now()
+FROM deployments d
+JOIN replica_groups tg ON tg.id = d.target_replica_group_id
+WHERE d.id = @id AND v.id = tg.current_revision_id;
+
 -- name: SwitchPrimaryGroup :exec
 UPDATE deployments
 SET primary_replica_group_id = target_replica_group_id, target_replica_group_id = NULL, updated_at = now()
@@ -597,6 +605,15 @@ SET state = 'deploying', target_revision_id = d.target_revision_id, state_change
 FROM deployments d
 WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'ready' AND d.primary_replica_group_id = g.id
 RETURNING g.id;
+
+-- name: MarkGroupRevisionsCurrent :exec
+-- The target revision of a deploying primary replica group becomes the current revision of its deployment.
+UPDATE deployment_revisions v
+SET activated_at = now()
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.id = ANY(@ids::uuid[]) AND g.state = 'deploying' AND d.primary_replica_group_id = g.id
+    AND v.id = g.target_revision_id;
 
 -- name: MoveGroupsToReady :many
 UPDATE replica_groups g
