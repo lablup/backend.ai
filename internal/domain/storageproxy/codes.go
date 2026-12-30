@@ -14,7 +14,7 @@ const (
 	CodeSourceNotFound = "source_not_found"
 	// CodeVFolderNotFound: the vfolder of a user directory does not exist.
 	CodeVFolderNotFound = "vfolder_not_found"
-	// CodeOwnerMismatch: a user directory that exists has another owner than the requester.
+	// CodeOwnerMismatch: a user directory that exists is owned by neither the requester nor root.
 	CodeOwnerMismatch = "owner_mismatch"
 	// CodePermissionDenied: the volume refused the operation.
 	CodePermissionDenied = "permission_denied"

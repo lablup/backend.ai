@@ -1,6 +1,7 @@
 package workersession_test
 
 import (
+	"cmp"
 	"strings"
 	"testing"
 	"time"
@@ -177,6 +178,55 @@ func TestKernelRequestsMarkTheUserDirectoryMounts(t *testing.T) {
 			got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
 			if err != nil || len(got) != 1 || len(got[0].Mounts) != 1 || got[0].Mounts[0].Kind != tc.want {
 				t.Fatalf("requests = %+v, %v, want one mount of the kind %s", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A kernel that ended because a user directory did not match sets the row of the directory back
+// to creating; one that ended for another mount, or for another reason, leaves it.
+func TestKernelTerminatedRemakesTheUserDirectory(t *testing.T) {
+	for name, tc := range map[string]struct {
+		row    string // the state of the row before, ready when empty
+		reason string
+		want   string
+	}{
+		"being made already":    {row: "creating", reason: "Error: mount-mismatch user-directory /x: mode", want: "creating"},
+		"user directory":        {reason: "Error: mount-mismatch user-directory /home/work/.local: it is owned by uid 0, not 1000", want: "creating"},
+		"with no reason word":   {reason: "mount-mismatch user-directory /x: it is not a directory", want: "creating"},
+		"vfolder":               {reason: "Error: mount-mismatch vfolder /home/work/data: its mode is wrong", want: "ready"},
+		"the words in the text": {reason: "Error: mount-mismatch vfolder /x mount-mismatch user-directory : mode", want: "ready"},
+		"another end":           {reason: "Error: the command failed", want: "ready"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			id, vfolder := creatingWithLocal(t, e, "local")
+			e.AddUserDirectory(vfolder, cmp.Or(tc.row, "ready"), "succeeded", `{}`)
+			e.Tx(func(tx pgx.Tx) {
+				e.Exec(tx, `INSERT INTO storage_proxy_attempts (runtime_object_id, attempt, expires_at, dead, unconfirmed, failures)
+				SELECT id, 1, now() + interval '1 hour', false, false, 0 FROM runtime_objects WHERE external_kind = 'storage_operation'`, pgx.NamedArgs{})
+				e.Exec(tx, `UPDATE kernels SET state = 'terminated', terminated_at = now() WHERE session_id = @p1`, pgx.NamedArgs{"p1": id})
+				e.Exec(tx, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at, observed)
+				SELECT 'kernel', id::text, 'kernel', id, 'terminated', now(), jsonb_build_object('wait_reason', @p2::text)
+				FROM kernels WHERE session_id = @p1`, pgx.NamedArgs{"p1": id, "p2": tc.reason})
+			})
+
+			trans := transitionOf(t, session.PhaseKernelTerminated, session.StateCreating)
+			if _, err := newStore(t, e).Apply(workerCtx(t), trans, []entity.SessionID{sid(id)}, 0); err != nil {
+				t.Fatal(err)
+			}
+
+			var state string
+			var forgotten, dead bool
+			err := e.Pool.QueryRow(t.Context(), `SELECT d.state, o.observed_state IS NULL, a.dead FROM vfolder_user_directories d
+				JOIN runtime_objects o ON o.external_kind = 'storage_operation'
+				JOIN storage_proxy_attempts a ON a.runtime_object_id = o.id`).Scan(&state, &forgotten, &dead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			remade := tc.want == "creating" && tc.row == ""
+			if state != tc.want || forgotten != remade || dead != remade {
+				t.Errorf("state = %s, observation forgotten = %v, attempt dead = %v, want %s and %v", state, forgotten, dead, tc.want, remade)
 			}
 		})
 	}

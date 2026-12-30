@@ -85,6 +85,7 @@ func TestPrepareAccountRefusesAMountedSocketDirectory(t *testing.T) {
 		refused bool
 	}{
 		"no folder, as with a VOLUME /run":    {nil, false},
+		"a folder at the root":                {[]string{"/"}, true},
 		"a folder at /run":                    {[]string{"/run/"}, true},
 		"a folder at the socket directory":    {[]string{dir}, true},
 		"a folder at a path through a link":   {[]string{"/var/run"}, true},

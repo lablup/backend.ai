@@ -640,7 +640,7 @@ func readAndClose(d *os.File) ([]fs.DirEntry, error) {
 // CreateUserDirectory makes `<vfolder path>.users` (owned by the process, 0755) and the user
 // directory in it, owned by the user, 0700. The vfolder path is the one of the quota scope and the
 // vfolder of the request, in either layout, and goes through no link. A user directory that exists with the user as owner is kept and its mode
-// is set again; one with another owner is a failure.
+// is set again; one owned by root is given to the user; one with another owner is a failure.
 func (v *VFS) CreateUserDirectory(ctx context.Context, in UserDirectory) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -679,14 +679,13 @@ func (v *VFS) makeParent(name string) error {
 	return nil
 }
 
+// userDirectoryGID is the group a user directory gets, -1 to leave it.
+func (v *VFS) userDirectoryGID() int { return max(v.gid, -1) }
+
 func (v *VFS) makeUserDirectory(in UserDirectory) error {
 	err := v.root.Mkdir(in.Path, userDirMode)
 	if err == nil {
-		gid := -1
-		if v.gid >= 0 {
-			gid = v.gid
-		}
-		if err := v.root.Lchown(in.Path, int(in.UID), gid); err != nil {
+		if err := v.root.Lchown(in.Path, int(in.UID), v.userDirectoryGID()); err != nil {
 			_ = v.root.Remove(in.Path)
 			return internalFailure("set the owner of "+in.Path, err)
 		}
@@ -706,7 +705,14 @@ func (v *VFS) makeUserDirectory(in UserDirectory) error {
 		return Fail(storageproxy.CodePathConflict, in.Path+" is not a directory", nil)
 	}
 	if uid, _ := Owner(info); uid != in.UID {
-		return Fail(storageproxy.CodeOwnerMismatch, fmt.Sprintf("%s is owned by uid %d, not %d", in.Path, uid, in.UID), nil)
+		// kubelet makes a missing subPath as root: such a directory is given to the user. Its content
+		// stays.
+		if uid != 0 {
+			return Fail(storageproxy.CodeOwnerMismatch, fmt.Sprintf("%s is owned by uid %d, not %d", in.Path, uid, in.UID), nil)
+		}
+		if err := v.root.Lchown(in.Path, int(in.UID), v.userDirectoryGID()); err != nil {
+			return internalFailure("set the owner of "+in.Path, err)
+		}
 	}
 	if info.Mode().Perm() != userDirMode || info.Mode()&(os.ModeSetgid|os.ModeSetuid|os.ModeSticky) != 0 {
 		if err := v.root.Chmod(in.Path, userDirMode); err != nil {

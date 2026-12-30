@@ -26,22 +26,23 @@ func TestParseIDs(t *testing.T) {
 		env      map[string]string
 		uid, gid uint32
 		others   []uint32
+		dataGID  uint32 // the group of the vfolders
 	}{
-		"none": {map[string]string{}, 1000, 1000, nil},
-		"root": {map[string]string{"BACKENDAI_UID": "0", "BACKENDAI_GID": "0", "BACKENDAI_ADDITIONAL_GIDS": "0"}, 1000, 1000, nil},
+		"none": {map[string]string{}, 1000, 1000, nil, 0},
+		"root": {map[string]string{"BACKENDAI_UID": "0", "BACKENDAI_GID": "0", "BACKENDAI_ADDITIONAL_GIDS": "0"}, 1000, 1000, nil, 0},
 		"given": {map[string]string{
 			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_ADDITIONAL_GIDS": "4567",
-		}, 1234, 2345, []uint32{4567}},
+		}, 1234, 2345, []uint32{4567}, 0},
 		"data gid": {map[string]string{
 			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_DATA_GID": "3456", "BACKENDAI_ADDITIONAL_GIDS": "3456,4567,4567,2345",
-		}, 1234, 3456, []uint32{4567, 2345}},
+		}, 1234, 3456, []uint32{4567, 2345}, 3456},
 	} {
 		c, err := kernelentrypoint.Parse(lookup(with(tc.env)))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if c.UID != tc.uid || c.MainGID != tc.gid || !slices.Equal(c.SupplementaryGID, tc.others) {
-			t.Errorf("%s: uid %d, gid %d, groups %v", name, c.UID, c.MainGID, c.SupplementaryGID)
+		if c.UID != tc.uid || c.MainGID != tc.gid || !slices.Equal(c.SupplementaryGID, tc.others) || c.DataGID != tc.dataGID {
+			t.Errorf("%s: uid %d, gid %d, groups %v, data gid %d", name, c.UID, c.MainGID, c.SupplementaryGID, c.DataGID)
 		}
 	}
 }
