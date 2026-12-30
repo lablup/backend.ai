@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -33,6 +34,7 @@ type Store struct {
 	graph  *graph.Writer
 	global entity.RuntimeID
 	q      *sqlgen.Queries
+	uses   *ingressuse.Writer
 
 	spec     *search.Spec
 	searcher *search.Searcher[ingressgroup.IngressGroup]
@@ -66,6 +68,7 @@ func New(d Deps) (*Store, error) {
 		graph:  d.Graph,
 		global: d.Gate.GlobalID(),
 		q:      sqlgen.New(),
+		uses:   ingressuse.New(),
 
 		spec:     spec,
 		searcher: search.New(spec, groupScanner{}),

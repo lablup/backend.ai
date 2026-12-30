@@ -119,8 +119,23 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// UpdateIngressInput Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400.
+type UpdateIngressInput struct {
+	// Gateway The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+
+	// Kind Name of the entity extension that runs the ingress: `kubernetes`.
+	Kind *string `json:"kind,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// Settings The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+	Settings *json.RawMessage `json:"settings,omitempty"`
+}
+
 // AdminCreateIngressJSONRequestBody defines body for AdminCreateIngress for application/json ContentType.
 type AdminCreateIngressJSONRequestBody = CreateIngressInput
+
+// UpdateIngressJSONRequestBody defines body for UpdateIngress for application/json ContentType.
+type UpdateIngressJSONRequestBody = UpdateIngressInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -130,6 +145,12 @@ type ServerInterface interface {
 	// GetIngress Get an ingress.
 	// (GET /v2/ingresses/{ingress_id})
 	GetIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
+	// UpdateIngress Update an ingress. A field left out stays as it is.
+	// (PATCH /v2/ingresses/{ingress_id})
+	UpdateIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
+	// PurgeIngress Delete an ingress for good.
+	// (POST /v2/ingresses/{ingress_id}/purge)
+	PurgeIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -172,6 +193,58 @@ func (siw *ServerInterfaceWrapper) GetIngress(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIngress(w, r, ingressId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIngress operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIngress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIngress(w, r, ingressId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeIngress operation middleware
+func (siw *ServerInterfaceWrapper) PurgeIngress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeIngress(w, r, ingressId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -303,6 +376,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses", wrapper.AdminCreateIngress)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingresses/{ingress_id}", wrapper.GetIngress)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingresses/{ingress_id}", wrapper.UpdateIngress)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/purge", wrapper.PurgeIngress)
 
 	return m
 }
@@ -421,6 +496,149 @@ func (response GetIngress404ApplicationProblemPlusJSONResponse) VisitGetIngressR
 	return err
 }
 
+type UpdateIngressRequestObject struct {
+	IngressId openapi_types.UUID `json:"ingress_id"`
+	Body      *UpdateIngressJSONRequestBody
+}
+
+type UpdateIngressResponseObject interface {
+	VisitUpdateIngressResponse(w http.ResponseWriter) error
+}
+
+type UpdateIngress200JSONResponse Ingress
+
+func (response UpdateIngress200JSONResponse) VisitUpdateIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngress400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngress400ApplicationProblemPlusJSONResponse) VisitUpdateIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngress403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngress403ApplicationProblemPlusJSONResponse) VisitUpdateIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngress404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngress404ApplicationProblemPlusJSONResponse) VisitUpdateIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngress409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngress409ApplicationProblemPlusJSONResponse) VisitUpdateIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngressRequestObject struct {
+	IngressId openapi_types.UUID `json:"ingress_id"`
+}
+
+type PurgeIngressResponseObject interface {
+	VisitPurgeIngressResponse(w http.ResponseWriter) error
+}
+
+type PurgeIngress200JSONResponse Ingress
+
+func (response PurgeIngress200JSONResponse) VisitPurgeIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngress403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngress403ApplicationProblemPlusJSONResponse) VisitPurgeIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngress404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngress404ApplicationProblemPlusJSONResponse) VisitPurgeIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngress409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngress409ApplicationProblemPlusJSONResponse) VisitPurgeIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// AdminCreateIngress Create an ingress (a superadmin, or a role with the global create permission).
@@ -429,6 +647,12 @@ type StrictServerInterface interface {
 	// GetIngress Get an ingress.
 	// (GET /v2/ingresses/{ingress_id})
 	GetIngress(ctx context.Context, request GetIngressRequestObject) (GetIngressResponseObject, error)
+	// UpdateIngress Update an ingress. A field left out stays as it is.
+	// (PATCH /v2/ingresses/{ingress_id})
+	UpdateIngress(ctx context.Context, request UpdateIngressRequestObject) (UpdateIngressResponseObject, error)
+	// PurgeIngress Delete an ingress for good.
+	// (POST /v2/ingresses/{ingress_id}/purge)
+	PurgeIngress(ctx context.Context, request PurgeIngressRequestObject) (PurgeIngressResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -523,6 +747,65 @@ func (sh *strictHandler) GetIngress(w http.ResponseWriter, r *http.Request, ingr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIngressResponseObject); ok {
 		if err := validResponse.VisitGetIngressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIngress operation middleware
+func (sh *strictHandler) UpdateIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
+	var request UpdateIngressRequestObject
+
+	request.IngressId = ingressId
+
+	var body UpdateIngressJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIngress(ctx, request.(UpdateIngressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIngress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIngressResponseObject); ok {
+		if err := validResponse.VisitUpdateIngressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeIngress operation middleware
+func (sh *strictHandler) PurgeIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
+	var request PurgeIngressRequestObject
+
+	request.IngressId = ingressId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeIngress(ctx, request.(PurgeIngressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeIngress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeIngressResponseObject); ok {
+		if err := validResponse.VisitPurgeIngressResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

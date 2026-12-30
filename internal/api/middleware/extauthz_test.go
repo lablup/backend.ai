@@ -32,7 +32,7 @@ func TestExtAuthzPanicIsA500WithoutThePath(t *testing.T) {
 	req.Host = "a.example.com"
 	req.Header.Set(gatewayauth.TokenHeader, "component-token")
 	rec := httptest.NewRecorder()
-	middleware.NewExtAuthz(panickingStore{}, nil, time.Now).ServeHTTP(rec, req)
+	middleware.NewExtAuthz(middleware.ExtAuthzDeps{Store: panickingStore{}, Now: time.Now}).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)

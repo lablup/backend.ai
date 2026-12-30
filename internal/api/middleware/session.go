@@ -18,16 +18,39 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
+// SessionToucher records the use of a login session.
+type SessionToucher interface {
+	// TouchSession records the last access of a session unless it was recorded in the last
+	// minInterval.
+	TouchSession(ctx context.Context, id entity.LoginSessionID, now time.Time, minInterval time.Duration) error
+}
+
+// sessionUse is one use of a valid login session.
+type sessionUse struct {
+	cred      login.SessionCredential
+	now       time.Time
+	idleLimit time.Duration
+}
+
+// recordSessionUse records the access of the session once half of idleLimit has passed. A failure
+// is logged and does not refuse the request.
+func recordSessionUse(ctx context.Context, store SessionToucher, u sessionUse) {
+	if !u.cred.NeedsTouch(u.now, u.idleLimit) {
+		return
+	}
+	if err := store.TouchSession(ctx, u.cred.ID, u.now, login.TouchInterval(u.idleLimit)); err != nil {
+		slog.WarnContext(ctx, "record the last access of a session", "error", err)
+	}
+}
+
 // SessionStore is what the session cookie authenticator reads and writes of the login sessions.
 type SessionStore interface {
+	SessionToucher
 	// LookupSession reads the session of a token hash and its user. The bool is false when no
 	// such session exists.
 	LookupSession(ctx context.Context, tokenHash []byte) (login.SessionCredential, bool, error)
 	// SystemRole maps the role of the user of a session. It fails for a role it does not know.
 	SystemRole(userRole string) (rbac.SystemRole, error)
-	// TouchSession records the last access of a session unless it was recorded in the last
-	// minInterval.
-	TouchSession(ctx context.Context, id entity.LoginSessionID, now time.Time, minInterval time.Duration) error
 }
 
 // SessionAuthenticator identifies the caller by the login session cookie (BEP-1093). The cookie
@@ -72,11 +95,7 @@ func (a *SessionAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUs
 	if !found || !cred.Valid(now, a.idleLimit) {
 		return requestctx.ActorUser{}, invalidSession()
 	}
-	if cred.NeedsTouch(now, a.idleLimit) {
-		if err := a.store.TouchSession(ctx, cred.ID, now, login.TouchInterval(a.idleLimit)); err != nil {
-			slog.WarnContext(ctx, "record the last access of a session", "error", err)
-		}
-	}
+	recordSessionUse(ctx, a.store, sessionUse{cred: cred, now: now, idleLimit: a.idleLimit})
 	role, err := a.store.SystemRole(cred.UserRole)
 	if err != nil {
 		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)

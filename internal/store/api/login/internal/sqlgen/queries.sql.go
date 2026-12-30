@@ -744,6 +744,60 @@ func (q *Queries) LookupAuthProviderBySlug(ctx context.Context, db DBTX, slug st
 	return items, nil
 }
 
+const lookupLoginSessionByID = `-- name: LookupLoginSessionByID :many
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
+       u.role, u.domain_id, u.is_active AS user_active, (u.state = 'ready') AS user_ready, u.email_verified AS user_email_verified
+FROM login_sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.id = $1
+`
+
+type LookupLoginSessionByIDRow struct {
+	ID                uuid.UUID
+	UserID            entity.UserID
+	SessionActive     bool
+	ExpiresAt         pgtype.Timestamptz
+	LastAccessedAt    pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	Role              string
+	DomainID          entity.DomainID
+	UserActive        bool
+	UserReady         bool
+	UserEmailVerified bool
+}
+
+func (q *Queries) LookupLoginSessionByID(ctx context.Context, db DBTX, id uuid.UUID) ([]LookupLoginSessionByIDRow, error) {
+	rows, err := db.Query(ctx, lookupLoginSessionByID, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupLoginSessionByIDRow{}
+	for rows.Next() {
+		var i LookupLoginSessionByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.SessionActive,
+			&i.ExpiresAt,
+			&i.LastAccessedAt,
+			&i.CreatedAt,
+			&i.Role,
+			&i.DomainID,
+			&i.UserActive,
+			&i.UserReady,
+			&i.UserEmailVerified,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupLoginSessionByToken = `-- name: LookupLoginSessionByToken :many
 SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
        u.role, u.domain_id, u.is_active AS user_active, (u.state = 'ready') AS user_ready, u.email_verified AS user_email_verified

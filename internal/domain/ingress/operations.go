@@ -22,6 +22,16 @@ func BulkGetOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "bulk_get_ingresses", errcode.Read)}
 }
 
+// UpdateOperation is the update of one ingress.
+func UpdateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "update_ingress", errcode.Update)}
+}
+
+// PurgeOperation is the purge of one ingress.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_ingress", errcode.Purge)}
+}
+
 // GroupReadOperation is the READ of the ingress group a create names.
 func GroupReadOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{

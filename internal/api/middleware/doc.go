@@ -6,7 +6,7 @@
 // picks the bearer or the session by the Authorization header. OriginCheck rejects a write request of
 // a browser from another origin when it has no Authorization header, and RequireJSON a body that is
 // not application/json. ExtAuthz answers the Envoy ext_authz request of an app request by its
-// access token (BEP-1092); its path is outside /api and this chain. None of them decides an
+// access token or its app cookie (BEP-1092); its path is outside /api and this chain. None of them decides an
 // operation. A failure answers through rest/problem. It imports internal/domain/entity (and
 // entity/ingressfrontend), internal/domain/errcode, internal/domain/gatewayauth,
 // internal/domain/ingressfrontend, internal/domain/login, internal/domain/rbac,

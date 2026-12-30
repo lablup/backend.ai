@@ -21,9 +21,9 @@ import (
 )
 
 // Create makes a general project in a domain with its permission graph node and the preset
-// roles of its entity type. The gate is the CREATE of the project type in the domain. A
-// policy or a profile is set by a superadmin only; a policy left out is the default policy
-// of the kind, or none.
+// roles of its entity type. The project may use the default authenticated ingress group. The
+// gate is the CREATE of the project type in the domain. A policy or a profile is set by a
+// superadmin only; a policy left out is the default policy of the kind, or none.
 func (s *Store) Create(ctx context.Context, in project.CreateInput) (project.Project, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
@@ -76,6 +76,15 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	p, err := row.CreateWithRoles(ctx, w.s.graph, tx, spec)
 	if err != nil {
 		return project.Project{}, err
+	}
+	link, found, err := w.s.uses.DefaultFor(ctx, tx, p.ID.Runtime())
+	if err != nil {
+		return project.Project{}, err
+	}
+	if found {
+		if _, err := row.LinkCreated(ctx, w.s.graph, tx, link); err != nil {
+			return project.Project{}, err
+		}
 	}
 	for _, policy := range policyNodes(p.ResourcePolicyID, p.StoragePolicyID) {
 		if err := w.s.graph.ResetShare(ctx, tx, graph.Link{Scope: p.ID.Runtime(), Entity: policy}, rbac.PermissionRead); err != nil {

@@ -3,6 +3,8 @@
 package ingressapi
 
 import (
+	"context"
+
 	"github.com/lablup/backend.ai/internal/domain/capability"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/ingress"
@@ -13,4 +15,6 @@ import (
 type Ops interface {
 	capability.Creator[ingress.CreateInput, ingress.Ingress]
 	capability.Getter[ingressid.IngressID, ingress.Ingress]
+	Update(ctx context.Context, id ingressid.IngressID, in ingress.UpdateInput) (ingress.Ingress, error)
+	Purge(ctx context.Context, id ingressid.IngressID) (ingress.Ingress, error)
 }

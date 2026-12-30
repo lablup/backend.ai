@@ -67,6 +67,9 @@ type Filter struct {
 	Subdomain      *query.StringFilter
 	Port           *query.IntFilter
 	CreatedAt      *query.TimeFilter
+	// EntityType is the type of the target, `session` or `deployment`.
+	EntityType          *query.StringFilter
+	IngressGroupPurpose *query.EnumFilter[GroupPurpose]
 
 	And []Filter
 	Or  []Filter
