@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
@@ -217,5 +218,43 @@ func TestSessionBatchCountsKernels(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM sessions`); n != 1 {
 		t.Errorf("sessions left = %d, want 1", n)
+	}
+}
+
+// Past the retention period the finished app requests are deleted, of a running session too; a
+// pending or running request and a finished one within the period stay.
+func TestFinishedAppRequestsPastTheRetentionAreDeleted(t *testing.T) {
+	pool := dbtest.New(t)
+	setPolicy(t, pool, policySpec{"sessions", 30, true})
+	running := addSession(t, pool, "running", 0)
+	add := func(app string, status session.AppRequestStatus, days int) {
+		t.Helper()
+		execSQL(t, pool, `INSERT INTO session_app_requests (session_id, kernel_id, app_name, operation, status, updated_at)
+			SELECT session_id, id, $2, 'start', $3, now() - make_interval(days => $4) FROM kernels WHERE session_id = $1`,
+			running, app, string(status), days)
+	}
+	statuses := []session.AppRequestStatus{
+		session.AppRequestPending, session.AppRequestRunning, session.AppRequestSucceeded, session.AppRequestFailed, session.AppRequestSuperseded,
+	}
+	for _, status := range statuses {
+		add("old-"+string(status), status, 60)
+		add("recent-"+string(status), status, 1)
+	}
+
+	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range statuses {
+		for app, want := range map[string]int{"old-" + string(status): 1, "recent-" + string(status): 1} {
+			if app == "old-"+string(status) && status.Finished() {
+				want = 0
+			}
+			if n := count(t, pool, `SELECT count(*) FROM session_app_requests WHERE app_name = $1`, app); n != want {
+				t.Errorf("%s: requests = %d, want %d", app, n, want)
+			}
+		}
+	}
+	if !sessionExists(t, pool, running) {
+		t.Error("the running session is deleted")
 	}
 }
