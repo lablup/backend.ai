@@ -63,8 +63,9 @@ SELECT id FROM projects WHERE creator_id = @user_id AND type = 'personal';
 SELECT id FROM deployments WHERE id = @id FOR SHARE;
 
 -- name: LockSharedIngress :many
--- A purge of the ingress locks this row, so it waits for the offer and sees its share.
-SELECT id FROM ingresses WHERE id = @id FOR SHARE;
+-- A request to delete the ingress and its purge lock this row, so they wait for the offer and
+-- the purge sees its share.
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged FROM ingresses WHERE id = @id FOR SHARE;
 
 -- name: SelectEntityNode :one
 SELECT id FROM virtual_entities WHERE entity_type = @entity_type AND entity_id = @entity_id;
@@ -91,6 +92,16 @@ JOIN virtual_entities member ON member.id = em.member_entity_id
 WHERE scope.entity_type = @scope_type AND scope.entity_id = @scope_id
   AND member.entity_type = @target_type AND member.entity_id = @target_id
 FOR UPDATE OF em;
+
+-- name: SelectIngressTargetNames :many
+-- What names the ingresses of a page of shares: the name of the session or the deployment, and
+-- the app or the port of the backend. An ingress whose deletion is wanted gives no row.
+SELECT i.id::uuid AS id, COALESCE(s.name, d.name)::text AS target_name, b.app_name, b.port
+FROM ingresses i
+JOIN ingress_backends b ON b.ingress_id = i.id
+LEFT JOIN sessions s ON i.entity_type = 'session' AND s.id = i.entity_id
+LEFT JOIN deployments d ON i.entity_type = 'deployment' AND d.id = i.entity_id
+WHERE i.id = ANY(@ids::uuid[]) AND i.desired_state IS NULL AND COALESCE(s.name, d.name) IS NOT NULL;
 
 -- name: SelectTargetNames :many
 -- The names of the targets of a page of shares. A type that no branch names, a soft-deleted or
