@@ -20,13 +20,13 @@ from ai.backend.storage.storages.vfs_storage import VFSStorage
 def object_storage() -> ObjectStorage:
     return ObjectStorage(
         "object",
-        ObjectStorageConfig(
-            endpoint="http://s3",
-            region="region",
-            access_key="access",
-            secret_key="secret",
-            buckets=["bucket"],
-        ),
+        ObjectStorageConfig.model_validate({
+            "endpoint": "http://s3",
+            "region": "region",
+            "access_key": "access",
+            "secret_key": "secret",
+            "buckets": ["bucket"],
+        }),
     )
 
 
@@ -35,7 +35,7 @@ def transfer_manager(tmp_path: Path, object_storage: ObjectStorage) -> StorageTr
     return StorageTransferManager(
         StoragePool({
             "object": object_storage,
-            "dest": VFSStorage("dest", VFSStorageConfig(base_path=tmp_path)),
+            "dest": VFSStorage("dest", VFSStorageConfig.model_validate({"base_path": tmp_path})),
         })
     )
 

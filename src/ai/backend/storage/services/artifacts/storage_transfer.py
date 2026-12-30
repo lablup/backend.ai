@@ -283,7 +283,8 @@ class StorageTransferManager:
         self, storage: ObjectStorage, prefix: str
     ) -> list[str]:
         """List files in Object storage with given prefix."""
-        return await storage.list_objects_with_prefix(prefix)
+        # Without the trailing slash, `v1` also matches `v1.1`.
+        return await storage.list_objects_with_prefix(f"{prefix}/")
 
     async def verify_transfer(
         self,
