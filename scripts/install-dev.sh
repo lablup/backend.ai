@@ -110,10 +110,6 @@ usage() {
   echo "  ${LWHITE}--show-guide${NC}"
   echo "    Show the guide generated after the installation"
   echo ""
-  echo "  ${LWHITE}--python-version VERSION${NC}"
-  echo "    The Python version to install via uv."
-  echo "    (default: the interpreter constraint in pants.toml)"
-  echo ""
   echo "  ${LWHITE}--enable-cuda${NC}"
   echo "    Enable the CUDA accelerator plugin in the agent config."
   echo "    (default: false)"
@@ -425,8 +421,6 @@ while [ $# -gt 0 ]; do
   case $1 in
     -h | --help)           usage; exit 1 ;;
     --show-guide)          SHOW_GUIDE=1 ;;
-    --python-version)      PYTHON_VERSION=$2; shift ;;
-    --python-version=*)    PYTHON_VERSION="${1#*=}" ;;
     --enable-cuda)         ENABLE_CUDA=1 ;;
     --enable-cuda-mock)    ENABLE_CUDA_MOCK=1 ;;
     --enable-cuda-mig-mock) ENABLE_CUDA_MIG_MOCK=1 ;;
