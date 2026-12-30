@@ -476,7 +476,8 @@ components:
           description: Name of the deployment.
           type: string
         open_to_public:
-          description: "Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public."
+          deprecated: true
+          description: "Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`)."
           type: boolean
         owner_id:
           description: UUID of the user the sessions run as.
@@ -502,7 +503,8 @@ components:
           description: Number of revisions to keep.
           type: integer
         route_port:
-          description: "The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use."
+          deprecated: true
+          description: "The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use. Deprecated: use `target_port` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`)."
           nullable: true
           type: integer
         state:
@@ -537,7 +539,8 @@ components:
           format: date-time
           type: string
         url:
-          description: "Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address."
+          deprecated: true
+          description: "Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address. Deprecated: use `url` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`)."
           nullable: true
           type: string
       required:
