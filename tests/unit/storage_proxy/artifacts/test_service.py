@@ -318,7 +318,7 @@ class TestHuggingFaceDownloadStep:
         with pytest.raises(RegistryNotFoundError):
             hf_download_step._make_scanner("nonexistent_registry")
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_success(
         self,
         mock_list_models: MagicMock,
@@ -353,7 +353,7 @@ class TestHuggingFaceDownloadStep:
             expand=["gated"],
         )
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_api_error(
         self, mock_list_models: MagicMock, hf_download_step: HuggingFaceDownloadStep
     ) -> None:
@@ -364,7 +364,7 @@ class TestHuggingFaceDownloadStep:
         with pytest.raises(HuggingFaceAPIError):
             await scanner.scan_models(limit=10, sort=ModelSortKey.DOWNLOADS)
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_success(
         self, mock_model_info: MagicMock, hf_download_step: HuggingFaceDownloadStep
     ) -> None:
@@ -391,7 +391,7 @@ class TestHuggingFaceDownloadStep:
             "microsoft/DialoGPT-medium", revision="main", token="test_token"
         )
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_not_found(
         self, mock_model_info: MagicMock, hf_download_step: HuggingFaceDownloadStep
     ) -> None:
@@ -403,7 +403,7 @@ class TestHuggingFaceDownloadStep:
             model_target = ModelTarget(model_id="nonexistent/model")
             await scanner.scan_model(model=model_target)
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_api_error(
         self, mock_model_info: MagicMock, hf_download_step: HuggingFaceDownloadStep
     ) -> None:
@@ -415,7 +415,7 @@ class TestHuggingFaceDownloadStep:
             model_target = ModelTarget(model_id="microsoft/DialoGPT-medium")
             await scanner.scan_model(model=model_target)
 
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_files_success(
         self,
         mock_list_repo_files: MagicMock,
@@ -448,7 +448,7 @@ class TestHuggingFaceDownloadStep:
                 assert files[0].size == 285
                 assert files[0].type == "file"
 
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_files_api_error(
         self, mock_list_repo_files: MagicMock, hf_download_step: HuggingFaceDownloadStep
     ) -> None:

@@ -80,7 +80,7 @@ class TestHuggingFaceClient:
         assert client._endpoint is None
         assert client._api is not None
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_success(
         self,
         mock_list_models: MagicMock,
@@ -105,7 +105,7 @@ class TestHuggingFaceClient:
             expand=["gated"],
         )
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_api_error(
         self, mock_list_models: MagicMock, hf_client: HuggingFaceClient
     ) -> None:
@@ -115,7 +115,7 @@ class TestHuggingFaceClient:
         with pytest.raises(HuggingFaceAPIError):
             await hf_client.scan_models(limit=10, sort=ModelSortKey.DOWNLOADS)
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_success(
         self,
         mock_model_info: MagicMock,
@@ -133,7 +133,7 @@ class TestHuggingFaceClient:
             "microsoft/DialoGPT-medium", revision="main", token="test_token"
         )
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_not_found(
         self, mock_model_info: MagicMock, hf_client: HuggingFaceClient
     ) -> None:
@@ -143,7 +143,7 @@ class TestHuggingFaceClient:
         with pytest.raises(HuggingFaceAPIError):
             await hf_client.scan_model(ModelTarget(model_id="nonexistent/model"))
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_api_error(
         self, mock_model_info: MagicMock, hf_client: HuggingFaceClient
     ) -> None:
@@ -153,7 +153,7 @@ class TestHuggingFaceClient:
         with pytest.raises(HuggingFaceAPIError):
             await hf_client.scan_model(ModelTarget(model_id="microsoft/DialoGPT-medium"))
 
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_filepaths_success(
         self, mock_list_repo_files: MagicMock, hf_client: HuggingFaceClient
     ) -> None:
@@ -172,7 +172,7 @@ class TestHuggingFaceClient:
             "microsoft/DialoGPT-medium", revision="main", token="test_token"
         )
 
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_filepaths_error(
         self, mock_list_repo_files: MagicMock, hf_client: HuggingFaceClient
     ) -> None:
@@ -254,7 +254,7 @@ class TestHuggingFaceScanner:
         scanner = HuggingFaceScanner(hf_client)
         assert scanner._client == hf_client
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_success(
         self,
         mock_list_models: MagicMock,
@@ -283,7 +283,7 @@ class TestHuggingFaceScanner:
             expand=["gated"],
         )
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_with_error_model(
         self, mock_list_models: MagicMock, hf_scanner: HuggingFaceScanner
     ) -> None:
@@ -307,7 +307,7 @@ class TestHuggingFaceScanner:
         assert len(model_infos) == 1
         assert model_infos[0].id == "microsoft/DialoGPT-medium"
 
-    @patch("ai.backend.storage.client.huggingface.list_models")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_api_error(
         self, mock_list_models: MagicMock, hf_scanner: HuggingFaceScanner
     ) -> None:
@@ -317,7 +317,7 @@ class TestHuggingFaceScanner:
         with pytest.raises(HuggingFaceAPIError):
             await hf_scanner.scan_models(limit=10, sort=ModelSortKey.DOWNLOADS)
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_success(
         self,
         mock_model_info: MagicMock,
@@ -338,7 +338,7 @@ class TestHuggingFaceScanner:
             "microsoft/DialoGPT-medium", revision="main", token="test_token"
         )
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_not_found(
         self, mock_model_info: MagicMock, hf_scanner: HuggingFaceScanner
     ) -> None:
@@ -348,7 +348,7 @@ class TestHuggingFaceScanner:
         with pytest.raises(HuggingFaceAPIError):
             await hf_scanner.scan_model(ModelTarget(model_id="nonexistent/model"))
 
-    @patch("ai.backend.storage.client.huggingface.model_info")
+    @patch("ai.backend.storage.client.huggingface.HfApi.model_info")
     async def test_scan_model_api_error(
         self, mock_model_info: MagicMock, hf_scanner: HuggingFaceScanner
     ) -> None:
@@ -381,7 +381,7 @@ class TestHuggingFaceScanner:
         )
 
     @patch("ai.backend.storage.client.huggingface.hf_hub_url")
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_files_info_success(
         self,
         mock_list_repo_files: MagicMock,
@@ -429,7 +429,7 @@ class TestHuggingFaceScanner:
             )
 
     @patch("ai.backend.storage.client.huggingface.hf_hub_url")
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_files_info_with_error_files(
         self,
         mock_list_repo_files: MagicMock,
@@ -462,7 +462,7 @@ class TestHuggingFaceScanner:
             assert len(file_infos) == 1
             assert file_infos[0].path == "config.json"
 
-    @patch("ai.backend.storage.client.huggingface.list_repo_files")
+    @patch("ai.backend.storage.client.huggingface.HfApi.list_repo_files")
     async def test_list_model_files_info_api_error(
         self, mock_list_repo_files: MagicMock, hf_scanner: HuggingFaceScanner
     ) -> None:
