@@ -71,7 +71,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	if u.woke != nil && deployment.WorkerFieldsDiffer(toDeployment(sqlgen.GetDeploymentRow(cur)), after) {
 		*u.woke = true
 	}
-	return row.Updated[deployment.Deployment]{Value: after, Change: row.Changed}, nil
+	shown, err := u.store.published(ctx, tx, errcode.Update, after)
+	if err != nil {
+		return row.Updated[deployment.Deployment]{}, err
+	}
+	return row.Updated[deployment.Deployment]{Value: shown, Change: row.Changed}, nil
 }
 
 // checkRoute refuses a request to open the deployment or to choose a port that an active

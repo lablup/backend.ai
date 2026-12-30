@@ -769,7 +769,7 @@ type Deployment struct {
 	// Name Name of the deployment.
 	Name string `json:"name"`
 
-	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// OpenToPublic Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"open_to_public"`
 
 	// OwnerId UUID of the user the sessions run as.
@@ -790,7 +790,7 @@ type Deployment struct {
 	// RevisionHistoryLimit Number of revisions to keep.
 	RevisionHistoryLimit int `json:"revision_history_limit"`
 
-	// RoutePort The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+	// RoutePort The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
 	RoutePort *int `json:"route_port"`
 
 	// State The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
@@ -817,7 +817,7 @@ type Deployment struct {
 	// UpdatedAt Time the deployment was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 
-	// Url URL of the deployment. It is set after the route is recorded.
+	// Url Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address.
 	Url *string `json:"url"`
 }
 

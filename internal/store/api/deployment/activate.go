@@ -105,7 +105,11 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	if err != nil {
 		return activated{}, db.TranslateError(err, typ, op)
 	}
-	return activated{deployment: toDeployment(got), changed: changed}, nil
+	shown, err := s.published(ctx, tx, op, toDeployment(got))
+	if err != nil {
+		return activated{}, err
+	}
+	return activated{deployment: shown, changed: changed}, nil
 }
 
 // activationOf is the revision an activation makes the target of a deployment, with the route

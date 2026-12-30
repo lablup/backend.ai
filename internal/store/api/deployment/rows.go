@@ -48,7 +48,7 @@ func (r deploymentRows) Read(ctx context.Context, tx pgx.Tx, id entity.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, deployment.Type(), op)
 	}
-	return toDeployment(got), nil
+	return r.s.published(ctx, tx, op, toDeployment(got))
 }
 
 // ReadMany is Read of several rows in one statement, the read of BulkGet.
@@ -61,9 +61,15 @@ func (r deploymentRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []entity.De
 	if err != nil {
 		return nil, db.TranslateError(err, deployment.Type(), op)
 	}
-	out := make(map[entity.DeploymentID]deployment.Deployment, len(got))
-	for _, row := range got {
-		d := toDeployment(sqlgen.GetDeploymentRow(row))
+	items := make([]deployment.Deployment, len(got))
+	for i, row := range got {
+		items[i] = toDeployment(sqlgen.GetDeploymentRow(row))
+	}
+	if err := r.s.publish(ctx, tx, op, items); err != nil {
+		return nil, err
+	}
+	out := make(map[entity.DeploymentID]deployment.Deployment, len(items))
+	for _, d := range items {
 		out[d.ID] = d
 	}
 	return out, nil
@@ -89,9 +95,13 @@ func (r deploymentRows) SearchQuery(in deployment.SearchInput) (search.Query, er
 	return search.Query{Where: filterCond(in.Filter), Order: order, Page: in.Page, Columns: searchColumns(), Skip: in.Skip}, nil
 }
 
-// Fill sets the current revision of each deployment of a page: the current revision of its
-// primary replica group, read in one statement.
+// Fill sets the current revision of each deployment of a page, the current revision of its
+// primary replica group, and what the deployment shows of its ingress frontends, each read in
+// one statement for the page.
 func (r deploymentRows) Fill(ctx context.Context, tx pgx.Tx, items []deployment.Deployment) error {
+	if err := r.s.publish(ctx, tx, errcode.Search, items); err != nil {
+		return err
+	}
 	ids := make([]uuid.UUID, len(items))
 	for i, d := range items {
 		ids[i] = d.ID.UUID()
