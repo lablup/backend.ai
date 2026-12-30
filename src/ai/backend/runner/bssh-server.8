@@ -1,6 +1,6 @@
 .\" Manpage for bssh-server
 .\" Contact the maintainers to correct errors or typos.
-.TH BSSH-SERVER 8 "May 2026" "v2.2.3" "System Administration Commands"
+.TH BSSH-SERVER 8 "December 2026" "v3.4.0" "System Administration Commands"
 
 .SH NAME
 bssh-server \- Backend.AI SSH Server for container environments
@@ -12,8 +12,7 @@ bssh-server \- Backend.AI SSH Server for container environments
 .SH DESCRIPTION
 .B bssh-server
 is a lightweight SSH server designed for container environments. It provides SSH, SFTP, and SCP
-functionality with built-in audit logging, file transfer filtering, and comprehensive security
-controls.
+functionality with comprehensive security controls.
 
 The server supports multiple authentication methods including public key and password authentication,
 with fine-grained access control through IP allowlists/blocklists and per-user session limits.
@@ -30,10 +29,14 @@ Generate a configuration file template. Use \fB-o\fR to write to a file instead 
 .TP
 .B hash-password
 Interactively hash a password using Argon2id algorithm for use in configuration files.
+The password is asked for twice on the terminal, or with the SSH_ASKPASS program as described in \fBbssh\fR(1), never on standard input, without echo or time limit. Signals such as Ctrl+C restore the terminal, and after Ctrl+Z and \fBfg\fR the question is repeated.
 
 .TP
 .B check-config
-Validate the configuration file and display all settings.
+Check the configuration as the start does, including the options and environment
+variables, and display all settings. Errors, which would keep the server from
+starting, and warnings about settings without an effect go to standard error. With
+errors, the exit status is 1.
 
 .TP
 .B gen-host-key
@@ -58,10 +61,14 @@ Path to configuration file. If not specified, searches default locations in orde
 .IP 3. 3
 \fI$XDG_CONFIG_HOME/bssh/server.yaml\fR or \fI~/.config/bssh/server.yaml\fR (user-specific)
 .RE
+.IP
+The server does not start if the first of them has an error. The default settings
+are used only if none exists.
 
 .TP
 .BR \-b ", " \-\-bind-address " " \fIADDR\fR
-Address to bind the server to. Overrides configuration file setting.
+IP address to bind the server to, or a host name whose first address is used.
+Overrides configuration file setting.
 Default: 0.0.0.0
 
 .TP
@@ -88,11 +95,14 @@ Trace level logging
 
 .TP
 .BR \-D ", " \-\-foreground
-Run in foreground (do not daemonize). Useful for debugging and container deployments.
+Has no effect. The server always stays in the foreground, so a service manager or
+a container starts it.
 
 .TP
 .BR \-\-pid-file " " \fIFILE\fR
 Write process ID to specified file. Used for init systems and process management.
+The server locks the file while it runs and removes it at the end. A second server
+with the same file does not start. A file that was left by a crash does not matter.
 
 .SS gen-config Options
 .TP
@@ -103,12 +113,32 @@ File is created with secure permissions (0600).
 .SS gen-host-key Options
 .TP
 .BR \-t ", " \-\-type " " \fITYPE\fR
-Key type to generate: \fBed25519\fR (recommended) or \fBrsa\fR.
+Key type to generate: \fBed25519\fR (recommended), \fBrsa\fR, or one of the post-quantum ML-DSA composite types \fBmldsa44-ed25519\fR (OpenSSH 10.6 and later clients) and \fBmldsa87-p384\fR.
 Default: ed25519
 
 .TP
 .BR \-o ", " \-\-output " " \fIFILE\fR
-Output file path for the generated key. Required.
+Output file path for the generated key. Required. The key is written to a
+new file with permissions 0600 and renamed over the output, so an existing
+file is replaced without keeping its permissions. A symlink or other
+non-regular file at the output path is refused. On Linux the temporary file is
+created unnamed (\fBO_TMPFILE\fR) where the filesystem supports it, and is
+briefly named \fI.bssh-keygen-<hex>\fR in the output directory before the
+rename that replaces the output; elsewhere it is named from the start. The
+named file is removed if the command receives SIGINT, SIGTERM, SIGHUP, or
+SIGQUIT. SIGKILL, a crash, or a power loss can leave that file (mode 0600,
+holding the private key) behind.
+
+.TP
+.BR \-y ", " \-\-yes
+Replace an existing host key without prompting. Also accepted as \fB\-\-force\fR.
+Without it, an existing key at the output path is not replaced: on a terminal
+the command asks for confirmation (any answer other than \fBy\fR or \fBY\fR
+leaves the key unchanged and exits non-zero), and without a terminal it
+refuses and exits non-zero without prompting. Replacing a host key changes the
+server identity, so clients that have the old key in \fIknown_hosts\fR report a
+host key mismatch. A symlink or other non-regular file at the output path is
+refused even with \fB\-y\fR.
 
 .TP
 .BR \-\-bits " " \fIBITS\fR
@@ -141,10 +171,21 @@ Bind address (default: 0.0.0.0)
 Comma-separated list of host key paths
 .TP
 .B BSSH_MAX_CONNECTIONS
-Maximum concurrent connections (default: 100)
+Maximum connections with a login (default: 0, no limit)
 .TP
 .B BSSH_KEEPALIVE_INTERVAL
-Keepalive interval in seconds (default: 60)
+Seconds after which a silent client is asked for an answer (default: 60, 0: never)
+.TP
+.B BSSH_COMPRESSION
+Advertise SSH transport compression, "true" or "false" (default: false).
+See the \fBserver\fR configuration section for the caveat about enabling it.
+.TP
+.B BSSH_MAX_PACKET_SIZE
+Maximum SSH channel packet size in bytes (default: 65535; clamped to
+4096-65535)
+.TP
+.B BSSH_WINDOW_SIZE
+SSH channel flow-control window size in bytes (default: 8388608)
 .TP
 .B BSSH_AUTH_METHODS
 Comma-separated authentication methods (publickey,password)
@@ -156,41 +197,193 @@ Directory containing per-user authorized_keys files
 Pattern for authorized_keys file paths ({user} placeholder)
 .TP
 .B BSSH_SHELL
-Default shell path (default: /bin/sh)
+Shell of users without one of their own (default: /bin/sh)
 .TP
 .B BSSH_COMMAND_TIMEOUT
-Command timeout in seconds (default: 3600)
+Longest time for a command in seconds (default: 0, no limit)
+.TP
+.B BSSH_MAX_SESSIONS_PER_USER
+Maximum connections with a login of one user (default: 0, no limit)
+.TP
+.B BSSH_MAX_PENDING_LOGINS
+Maximum connections without a login (default: 100)
+.TP
+.B BSSH_MAX_PENDING_LOGINS_PER_ADDRESS
+Maximum connections without a login from one address (default: 50)
+.TP
+.B BSSH_REQUIRED_RSA_SIZE
+Fewest bits of an RSA key of a user or of the server (default: 1024)
+.TP
+.B BSSH_IDLE_TIMEOUT
+Idle timeout in seconds (default: 0, no limit)
+.TP
+.B BSSH_SESSION_TIMEOUT
+Session timeout in seconds (default: 0, no limit)
 
 .SS Configuration Sections
+Unknown settings in the configuration file and in \fBusers_file\fR are errors. The
+messages have the position and the key, but not the text of the file. A host key or
+\fBusers_file\fR that other users have access to is a warning.
 .TP
 .B server
-Network and connection settings (bind_address, port, host_keys, max_connections, timeout, keepalive_interval)
+Network and connection settings (bind_address, port, host_keys,
+max_connections, timeout, keepalive_interval, compression,
+maximum_packet_size, window_size).
+\fBtimeout\fR (default 120) is the time in seconds that a client has to log in, 0 for
+no limit. After the login, a client that is silent for \fBkeepalive_interval\fR
+seconds (default 60, 0: never) is asked for an answer. The connection ends when it
+leaves three of these requests in a row unanswered, one interval after the other.
+\fBmaximum_packet_size\fR (default 65535) and \fBwindow_size\fR (default
+8388608) size the SSH channel: larger packets amortize the per-packet
+cipher and copy overhead of the transport, so bulk SFTP/SCP transfers are
+markedly faster than with the library defaults (32768 / 2097152).
+\fBmaximum_packet_size\fR is clamped to 4096-65535 and \fBwindow_size\fR is
+raised to at least one packet.
+\fBcompression\fR controls whether the server advertises SSH transport
+compression (\fBzlib\fR, \fBzlib@openssh.com\fR). It defaults to \fBfalse\fR,
+advertising only \fBnone\fR so clients use the uncompressed transport,
+because the bundled russh library's delayed-zlib (\fBzlib@openssh.com\fR)
+transport currently desyncs a few packets after compression activates,
+dropping clients that negotiate it (Cyberduck, \fBsftp -C\fR) mid-session.
+Enable it only after verifying compression interoperability with every
+deployed client.
 .TP
 .B auth
-Authentication methods and settings (methods, publickey, password)
+Authentication methods and settings (methods, publickey, password). Only one of
+\fBauthorized_keys_dir\fR and \fBauthorized_keys_pattern\fR may be set. The users in
+\fBpassword\fR have a \fBname\fR, a \fBpassword_hash\fR, and optionally \fBshell\fR,
+\fBhome\fR and \fBenv\fR, which also hold for logins with a key. The server does not
+start without a valid \fBusers_file\fR, if one is set. An \fBauthorized_keys\fR file
+has to be a regular file of at most 4 MiB.
 .TP
 .B shell
-Shell execution settings (default, command_timeout, env)
+Shell execution settings (default, command_timeout, env). Commands and shells run
+with the shell of the user, or else with \fBdefault\fR, which must exist. A user whose
+own shell does not exist or is not an executable file cannot log in, as with
+.BR sshd (8).
+Commands and shells get the
+variables of \fBenv\fR, and then those of the \fBenv\fR of the user. \fBHOME\fR,
+\fBUSER\fR, \fBLOGNAME\fR and \fBSHELL\fR always describe the user. Variables that make
+programs load or run other code, such as \fBLD_PRELOAD\fR and \fBBASH_ENV\fR, are errors.
+.IP
+Programs start in the \fBhome\fR of the user in the configuration, or else in the home
+directory of the system. If nobody can enter it, they start in \fB/\fR, with the message
+\fBCould not chdir to home directory\fR on standard error. A command reads the input of
+the client, and gets a terminal if the client asks for one (\fBssh \-t\fR). If a signal
+ends a program, the client gets the name of the signal instead of a status, and
+.BR ssh (1)
+and
+.BR bssh (1)
+end with 255.
+.IP
+As with
+.BR sshd (8),
+commands are not filtered or checked. The shell gets the exact bytes of the client,
+and what a command may do is up to the permissions of the system.
+\fBcommand_timeout\fR is the longest time for a command in seconds. The default is 0,
+which means no limit. Set it on a server that several people share.
 .TP
 .B sftp
 SFTP subsystem settings (\fBenabled\fR, \fBroot\fR). \fBroot\fR sets a chroot
-directory that confines SFTP transfers. When unset (default), absolute client
-paths are honored verbatim and relative paths resolve from the user's home
-directory, matching OpenSSH \fBsftp-server\fR behavior.
+directory that confines SFTP transfers. When set, the client's \fB/\fR is the
+chroot root: absolute and relative client paths are both re-anchored under it
+(OpenSSH \fBChrootDirectory\fR semantics), so a host-looking \fB/etc/passwd\fR
+is confined to \fB<root>/etc/passwd\fR and \fB..\fR cannot escape. When unset
+(default), absolute client paths are honored verbatim and relative paths
+resolve from the user's home directory, matching OpenSSH \fBsftp-server\fR
+behavior. The directory must exist. If \fBenabled\fR is false, clients get a failure
+for the subsystem. A new file or directory has the mode that the client asks for,
+less what the umask of the server takes away.
 .TP
 .B scp
 SCP protocol settings (\fBenabled\fR, \fBroot\fR). \fBroot\fR has the same
 semantics as \fBsftp.root\fR. When \fBscp.root\fR is unset, it falls back to
-\fBsftp.root\fR so a single setting governs both subsystems.
+\fBsftp.root\fR so a single setting governs both subsystems. If \fBenabled\fR is
+false, an \fBscp\fR command fails with a message. The \fBscp\fR of the system is not
+started instead, also not for commands other than \fBscp -t\fR and \fBscp -f\fR.
+Only a command whose first word is \fBscp\fR counts. \fB/usr/bin/scp\fR, \fBenv scp\fR
+or \fBsh -c 'scp ...'\fR are ordinary commands, so the settings of SFTP and SCP are no
+boundary for users who may run commands. Give users a shell such as \fBnologin\fR if
+they should only transfer files.
 .TP
 .B filter
-File transfer filtering (enabled, rules)
+File transfer filtering (\fBenabled\fR, \fBdefault_action\fR, \fBrules\fR). Each rule has
+an \fBaction\fR (\fBallow\fR, \fBdeny\fR or \fBlog\fR) and conditions, which must all
+match: \fBpattern\fR, \fBpath_prefix\fR, \fBextensions\fR, \fBdirectory\fR,
+\fBcomposite\fR, \fBmin_size\fR, \fBmax_size\fR, \fBoperations\fR and \fBusers\fR.
+The first rule that matches decides, and otherwise \fBdefault_action\fR (default
+\fBallow\fR). The operations are \fBupload\fR, \fBdownload\fR, \fBdelete\fR,
+\fBrename\fR, \fBcreatedir\fR, \fBlistdir\fR, \fBstat\fR, \fBsetstat\fR,
+\fBsymlink\fR and \fBreadlink\fR. Paths are those on the host, after links and
+\fBroot\fR. A client gets "Permission denied" for what is refused, and the log of the
+server names the rule. With a filter, \fB/dev/fd\fR and the directory of the server in
+\fB/proc\fR are refused. The server does not start with a rule that is wrong or could
+never match.
+.IP
+The filter covers the built-in SFTP subsystem and the built-in SCP. The server cannot
+look into programs that it starts: \fBscp\fR called by its path or inside a longer
+command, \fBsftp-server\fR started as a command, \fBrsync\fR, \fBcat\fR, and
+everything in a shell. Those have the rights of the account that runs the server. For
+rules that must hold for commands and shells too, use the file permissions of the
+operating system.
 .TP
 .B audit
-Audit logging settings (enabled, exporters)
+Audit logging settings. With \fBenabled\fR, logins, sessions, commands, shells, file
+operations of SFTP and SCP, refusals of the filter and bans are written to all
+\fBexporters\fR: \fBfile\fR (\fBpath\fR, lines of JSON), \fBotel\fR (\fBendpoint\fR,
+OTLP over gRPC at \fBhttp://\fR or \fBhttps://\fR) and \fBlogstash\fR (\fBhost\fR,
+\fBport\fR, and \fBtls\fR, default false). Certificates are checked with the root
+certificates of the system, or those in the file that the environment variable
+\fBSSL_CERT_FILE\fR names.
+.IP
+Commands are recorded as the client gave them, and can contain passwords. The
+file is created with mode 0600 and must not be a symbolic link. The start warns if
+other users have access to it or can write to its directory. When it is moved, the
+server creates a new one, so a program such as \fBlogrotate\fR(8) needs no signal.
+.IP
+The server does not start if it cannot open the file. If events cannot be written
+later, sessions go on, and the events wait in a queue. When that is full, further ones
+are lost, and the log of the server and an event \fBevents_lost\fR have their number.
+A user can cause this with very many requests, so use a file in addition to a collector,
+and watch for lost events. On SIGTERM, the server writes the waiting events for up to 5
+seconds.
 .TP
 .B security
-Security and access control (max_auth_attempts, ban_time, allowed_ips, blocked_ips, etc.)
+Security and access control (max_auth_attempts, ban_time, allowed_ips, blocked_ips,
+whitelist_ips, etc.). Connections from addresses that are not allowed or are banned
+are closed before authentication. \fBwhitelist_ips\fR takes addresses and networks
+that are never banned.
+.IP
+\fBidle_timeout\fR (default 0) ends a connection after this many seconds without a
+request, input or output. Packets that only keep the connection open do not count.
+A command or shell without a terminal, an SFTP session and an SCP transfer keep the
+connection while they run, even if they are silent. A silent shell or command on a
+terminal does not, and neither does a connection without channels.
+\fBsession_timeout\fR (default 0) ends it this many seconds after the login, with its
+programs: they get SIGHUP, and SIGKILL 5 seconds later. 0 means no limit for both.
+.IP
+At most \fBmax_pending_logins\fR (default 100) connections without a login exist at
+a time, and at most \fBmax_pending_logins_per_address\fR (default 50) of them from one
+address, for example of a jump host. More are closed at once with a line that says so.
+.IP
+\fBrequired_rsa_size\fR (default 1024) is the fewest bits of an RSA key, as
+\fBRequiredRSASize\fR of \fBsshd\fR. A user cannot log in with a smaller one, and the
+server does not start with a smaller host key, while \fBsshd\fR leaves out such a host
+key and starts with the others. A value below 1024 has no effect. A user cannot log in
+with an RSA key of more than 8192 bits either, because the server cannot verify it. The
+log has the size of a key that is refused.
+.IP
+After the login, there is no limit by default, as with OpenSSH. If several people share
+a server, set \fBmax_connections\fR of the \fBserver\fR section, the most connections
+with a login, \fBmax_sessions_per_user\fR, those of one user, and \fBidle_timeout\fR.
+A client that is refused gets a message, such as \fBToo many sessions for user NAME
+(limit N)\fR, after its login was verified. One connection can have at most 10 shells,
+commands and subsystems at a time.
+.IP
+The server raises its limit of open files to the hard limit of the system. Programs get
+the limit that the server was started with. When the system has no files or processes
+left, the server refuses new connections, and the others go on. On Linux, the server
+keeps its memory from other programs of its account and leaves no core dump.
 
 .SH EXAMPLES
 .SS Generate Configuration Template
@@ -209,6 +402,12 @@ bssh-server gen-host-key -t ed25519 -o /etc/bssh/ssh_host_ed25519_key
 
 # Generate RSA key
 bssh-server gen-host-key -t rsa -o /etc/bssh/ssh_host_rsa_key --bits 4096
+
+# Generate a post-quantum ML-DSA-44/Ed25519 composite key
+bssh-server gen-host-key -t mldsa44-ed25519 -o /etc/bssh/ssh_host_mldsa44_ed25519_key
+
+# Replace an existing key without prompting (clients will see a host key mismatch)
+bssh-server gen-host-key -t ed25519 -o /etc/bssh/ssh_host_ed25519_key -y
 .fi
 
 .SS Hash Password for Configuration
@@ -230,8 +429,8 @@ bssh-server
 # Start with specific config file
 bssh-server -c /etc/bssh/server.yaml
 
-# Start in foreground with verbose logging
-bssh-server -c /etc/bssh/server.yaml -D -vvv
+# Start with verbose logging
+bssh-server -c /etc/bssh/server.yaml -vvv
 
 # Start with CLI overrides
 bssh-server -c /etc/bssh/server.yaml -p 2222 -b 0.0.0.0
@@ -263,11 +462,39 @@ User-specific configuration file.
 .I ./bssh-server.yaml
 Local configuration file (checked first).
 
+.SH LIMITATIONS
+The server does not forward TCP connections or Unix sockets, so \fB\-L\fR, \fB\-R\fR,
+\fB\-D\fR, \fB\-W\fR and \fB\-J\fR through it do not work.
+.BR ssh (1)
+says \fBadministratively prohibited\fR, or for \fB\-R\fR \fBremote port forwarding failed
+for listen port\fR, and \fBbssh \-J\fR says \fBFailed to open direct\-tcpip channel\fR. With
+\fB\-L\fR and \fB\-D\fR, the listener opens, and each connection through it fails.
+.PP
+\fBscp \-O\fR expands no patterns such as \fB*.log\fR on the server. The default protocol of
+.BR scp (1),
+SFTP, does not have this limit.
+.PP
+Requests of a client to send a signal to its program are ignored.
+.BR ssh (1)
+and \fBbssh\fR do not send them.
+.PP
+When the reader of its output ends, as in \fBssh host yes | head\fR,
+.BR ssh (1)
+tells this only to a server of OpenSSH. With this server, the command goes on until it
+ends by itself or \fBssh\fR is stopped. \fBbssh\fR ends at once with both.
+
 .SH SECURITY CONSIDERATIONS
 .IP \(bu 2
 Host key files should have permissions 0600 (owner read/write only)
 .IP \(bu 2
 Configuration files may contain password hashes; protect with permissions 0600
+.IP \(bu 2
+The Diffie-Hellman groups 15 to 18 are not offered, because a client can make
+the server compute with them before it logs in. Clients need an elliptic-curve
+(Curve25519, or \fBecdh\-sha2\-nistp256\fR, \fB\-nistp384\fR or \fB\-nistp521\fR) or
+post-quantum method, the group exchange, or group 14
+.IP \(bu 2
+One connection can have at most 1024 open channels; the server refuses more
 .IP \(bu 2
 Use Ed25519 keys instead of RSA for better security and performance
 .IP \(bu 2
@@ -275,12 +502,21 @@ Enable IP allowlists in production to restrict access to trusted networks
 .IP \(bu 2
 Configure rate limiting to prevent brute-force attacks
 .IP \(bu 2
-Enable audit logging for security monitoring and compliance
-.IP \(bu 2
-When \fBsftp.root\fR or \fBscp.root\fR is set, the chroot resolver
-canonicalizes the closest existing ancestor of the requested path and verifies
-it stays inside the configured root. This blocks attacks that route writes
-outside the chroot through intermediate-directory symlinks inside it.
+When \fBsftp.root\fR or \fBscp.root\fR is set, symlinks are followed before a
+file is opened, also when they lead to a place that does not exist yet, and the
+result must be inside the root. This is not a \fBchroot\fR(2): users who may run
+commands are not confined.
+
+.SH SIGNALS
+.TP
+.BR SIGTERM ", " SIGINT
+The server tells its clients that it is stopping and ends all programs that it has
+started: they get SIGHUP, and SIGKILL 5 seconds later. It ends after less than 10
+seconds, also if a disk does not answer.
+.TP
+.B SIGHUP
+Has no effect but a warning in the log. The server reads its configuration only when
+it starts.
 
 .SH EXIT STATUS
 .TP
