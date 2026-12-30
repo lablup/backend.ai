@@ -156,3 +156,28 @@ func TestAStartTimeoutNamesTheUserDirectoryTheSessionWaitsFor(t *testing.T) {
 		t.Errorf("failure = %s %q, want start_timeout naming the user directory", code, message)
 	}
 }
+
+// The mount of the `.local` vfolder of a project that is not personal is a user directory mount,
+// and every other mount is one of the root.
+func TestKernelRequestsMarkTheUserDirectoryMounts(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change string
+		want   session.MountKind
+	}{
+		"local of a project":          {want: session.MountUserDirectory},
+		"local of a personal project": {change: `UPDATE projects SET type = 'personal'`, want: session.MountVFolder},
+		"another vfolder":             {change: `UPDATE vfolders SET name = 'data'`, want: session.MountVFolder},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := sessiontest.New(t, dbtest.New(t))
+			id, _ := creatingWithLocal(t, e, "kind")
+			if tc.change != "" {
+				e.Tx(func(tx pgx.Tx) { e.Exec(tx, tc.change, pgx.NamedArgs{}) })
+			}
+			got, err := newStore(t, e).KernelRequests(t.Context(), []entity.SessionID{sid(id)})
+			if err != nil || len(got) != 1 || len(got[0].Mounts) != 1 || got[0].Mounts[0].Kind != tc.want {
+				t.Fatalf("requests = %+v, %v, want one mount of the kind %s", got, err, tc.want)
+			}
+		})
+	}
+}

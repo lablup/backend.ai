@@ -69,7 +69,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 
 | Rule | Check |
 |---|---|
-| `row`, `graph`, `history`, `groupcluster` and `ingressuse` run in the transaction of the caller and do not open one | review |
+| `row`, `graph`, `history`, `groupcluster`, `ingressuse` and `ingressaddress` run in the transaction of the caller and do not open one | review |
 | Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Lock`, `Set`) | review, tests |
 | A create of a domain or a project links the default authenticated ingress group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
 | A write that moves the default mark of an ingress group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |
@@ -79,7 +79,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `ingressclaim` writes `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
 | `ingressclaim` locks the ingress group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
-| `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | tests |
+| `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | review |
 | A statement that writes several rows of `ingress_frontends` locks them first in the order of their ids | tests |
 | A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress group | review |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |

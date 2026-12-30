@@ -379,12 +379,22 @@ WHERE d.id = r.id AND d.state = 'creating'
 RETURNING d.id, (CASE WHEN r.observed_state = 'failed' THEN r.observed ELSE jsonb_build_object('code', @vfolder_failed::text, 'message', 'the vfolder is not available for the directory') END)::jsonb AS observed;
 
 -- name: LoadUserDirectories :many
--- The folder of the vfolder of each user directory of ids and the container uid of its user (0 when it has none).
-SELECT d.id, d.user_id, d.vfolder_id, v.quota_scope_id, sv.name AS volume_name, v.relative_path, COALESCE(u.container_uid, 0)::bigint AS uid
+-- The folder of the vfolder of each user directory of ids and the uid of the kernels that mount it: the uid of a current kernel of the user's newest session that mounts the vfolder, an unfinished session first. With no such kernel it is the container uid of the user. -1 is no uid.
+SELECT d.id, d.user_id, d.vfolder_id, v.quota_scope_id, sv.name AS volume_name, v.relative_path,
+    COALESCE(CASE WHEN k.id IS NULL THEN u.container_uid ELSE k.uid END, -1)::integer AS uid
 FROM vfolder_user_directories d
 JOIN vfolders v ON v.id = d.vfolder_id
 JOIN users u ON u.id = d.user_id
 LEFT JOIN storage_volumes sv ON sv.id = v.storage_volume_id
+LEFT JOIN LATERAL (
+    SELECT k.id, k.uid
+    FROM sessions s
+    JOIN kernels k ON k.session_id = s.id AND k.is_current
+    JOIN kernel_group_vfolder_mounts m ON m.kernel_group_id = k.kernel_group_id AND m.vfolder_id = d.vfolder_id
+    WHERE s.user_id = d.user_id
+    ORDER BY (s.state IN ('terminated', 'cancelled')), s.created_at DESC, s.id DESC, k.id
+    LIMIT 1
+) k ON true
 WHERE d.id = ANY(@ids::uuid[]);
 
 -- name: ShareCreatingUserDirectories :many

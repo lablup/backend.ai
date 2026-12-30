@@ -28,7 +28,7 @@ func (r deploymentRows) Lock(ctx context.Context, tx pgx.Tx, id entity.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, deployment.Type(), op)
 	}
-	return toDeployment(sqlgen.GetDeploymentRow(got)), nil
+	return r.s.published(ctx, tx, op, toDeployment(sqlgen.GetDeploymentRow(got)))
 }
 
 func (r deploymentRows) PurgeRow(id entity.DeploymentID) row.Purger {

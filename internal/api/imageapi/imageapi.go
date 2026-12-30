@@ -46,6 +46,15 @@ type Ops interface {
 	RemoveAlias(ctx context.Context, id entity.ImageAliasID) (image.Alias, error)
 }
 
+// OptionalList is a list of the REST answer that may not be known: nil, a null in the answer,
+// for a nil list and the list, empty or not, otherwise.
+func OptionalList(list []string) *[]string {
+	if list == nil {
+		return nil
+	}
+	return &list
+}
+
 // ScanOps is what asks for the scan of a container registry namespace.
 type ScanOps interface {
 	Request(ctx context.Context, id entity.ContainerRegistryNamespaceID, in registrynamespace.ScanInput) (registrynamespace.Scan, error)

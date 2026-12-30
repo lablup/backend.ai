@@ -65,7 +65,7 @@ func (q *Queries) ExistingNamespaceIDs(ctx context.Context, db DBTX, ids []uuid.
 const getImage = `-- name: GetImage :one
 SELECT id, name, registry, project, image, tag, architecture, config_digest, size_bytes,
        is_local, type::text AS type, accelerators, labels, label_overrides, customized,
-       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at
+       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at, entrypoint, cmd
 FROM images
 WHERE id = $1
 `
@@ -93,6 +93,8 @@ type GetImageRow struct {
 	LastUsedAt     pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Entrypoint     []string
+	Cmd            []string
 }
 
 func (q *Queries) GetImage(ctx context.Context, db DBTX, id entity.ImageID) (GetImageRow, error) {
@@ -121,6 +123,8 @@ func (q *Queries) GetImage(ctx context.Context, db DBTX, id entity.ImageID) (Get
 		&i.LastUsedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Entrypoint,
+		&i.Cmd,
 	)
 	return i, err
 }
@@ -285,7 +289,7 @@ func (q *Queries) ListImageLimits(ctx context.Context, db DBTX, imageIds []uuid.
 const listImagesByID = `-- name: ListImagesByID :many
 SELECT id, name, registry, project, image, tag, architecture, config_digest, size_bytes,
        is_local, type::text AS type, accelerators, labels, label_overrides, customized,
-       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at
+       creator_id, namespace_id, desired_state, state, last_used_at, created_at, updated_at, entrypoint, cmd
 FROM images
 WHERE id = ANY($1::uuid[])
 `
@@ -313,6 +317,8 @@ type ListImagesByIDRow struct {
 	LastUsedAt     pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Entrypoint     []string
+	Cmd            []string
 }
 
 func (q *Queries) ListImagesByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListImagesByIDRow, error) {
@@ -347,6 +353,8 @@ func (q *Queries) ListImagesByID(ctx context.Context, db DBTX, ids []uuid.UUID) 
 			&i.LastUsedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Entrypoint,
+			&i.Cmd,
 		); err != nil {
 			return nil, err
 		}

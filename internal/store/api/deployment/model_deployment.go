@@ -88,6 +88,10 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 		return none, err
 	}
 	m, err := modelSpec{s: s, in: in, id: d.ID, owned: owned}.Insert(ctx, tx)
+	if err != nil {
+		return none, err
+	}
+	d, err = s.published(ctx, tx, errcode.Create, d)
 	return createdModel{deployment: d, model: m}, err
 }
 

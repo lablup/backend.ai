@@ -49,7 +49,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 			return row.Updated[deployment.Deployment]{}, err
 		}
 	}
-	if err := u.checkRoute(ctx, tx, cur); err != nil {
+	change, err := u.routeChange(ctx, tx)
+	if err != nil {
+		return row.Updated[deployment.Deployment]{}, err
+	}
+	if err := u.checkRoute(ctx, tx, cur, change.after); err != nil {
 		return row.Updated[deployment.Deployment]{}, err
 	}
 	p := u.params()
@@ -65,18 +69,44 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 		return row.Updated[deployment.Deployment]{}, db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
 	after := toDeployment(got)
-	if err := u.followRoute(ctx, tx, cur, after); err != nil {
+	if err := u.followRoute(ctx, tx, cur, change); err != nil {
 		return row.Updated[deployment.Deployment]{}, err
 	}
 	if u.woke != nil && deployment.WorkerFieldsDiffer(toDeployment(sqlgen.GetDeploymentRow(cur)), after) {
 		*u.woke = true
 	}
-	return row.Updated[deployment.Deployment]{Value: after, Change: row.Changed}, nil
+	shown, err := u.store.published(ctx, tx, errcode.Update, after)
+	if err != nil {
+		return row.Updated[deployment.Deployment]{}, err
+	}
+	return row.Updated[deployment.Deployment]{Value: shown, Change: row.Changed}, nil
+}
+
+// routeChange is the route of the deployment as it is read and as the update asks it to be. It
+// is empty for an update that asks neither the public setting nor the port.
+func (u updateSpec) routeChange(ctx context.Context, tx pgx.Tx) (routeChange, error) {
+	if u.in.OpenToPublic.IsOmitted() && u.in.RoutePort.IsOmitted() {
+		return routeChange{}, nil
+	}
+	before, err := u.store.publishedRoute(ctx, tx, errcode.Update, u.id)
+	if err != nil {
+		return routeChange{}, err
+	}
+	after := before
+	if v, ok := u.in.OpenToPublic.Get(); ok {
+		after.open = v
+	}
+	if v, ok := u.in.RoutePort.Get(); ok {
+		after.port = &v
+	} else if u.in.RoutePort.IsNull() {
+		after.port = nil
+	}
+	return routeChange{before: before, after: after}, nil
 }
 
 // checkRoute refuses a request to open the deployment or to choose a port that an active
-// revision cannot take.
-func (u updateSpec) checkRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow) error {
+// revision cannot take. next is the route the update asks for.
+func (u updateSpec) checkRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow, next routeOf) error {
 	var asked deployment.RouteSettings
 	asked.OpenToPublic, _ = u.in.OpenToPublic.Get()
 	if v, ok := u.in.RoutePort.Get(); ok {
@@ -92,23 +122,12 @@ func (u updateSpec) checkRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDe
 	if err := deployment.CheckRouteRequest(errcode.Update, asked, serving); err != nil {
 		return err
 	}
-	next := deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)}
-	if v, ok := u.in.OpenToPublic.Get(); ok {
-		next.OpenToPublic = v
-	}
-	if !u.in.RoutePort.IsOmitted() {
-		next.Port = asked.Port
-	}
-	return deployment.CheckRouteProtocol(errcode.Update, next, serving)
+	return deployment.CheckRouteProtocol(errcode.Update, deployment.RouteSettings{OpenToPublic: next.open, Port: next.port}, serving)
 }
 
 // followRoute makes the ingress frontend follow the public setting and the port the update
-// changed.
-func (u updateSpec) followRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow, after deployment.Deployment) error {
-	c := routeChange{
-		before: routeOf{dep: u.id, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)},
-		after:  routeOf{dep: u.id, open: after.OpenToPublic, port: after.RoutePort},
-	}
+// changes.
+func (u updateSpec) followRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow, c routeChange) error {
 	if c.before.open == c.after.open && equalPorts(c.before.port, c.after.port) {
 		return nil
 	}

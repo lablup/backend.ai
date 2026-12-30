@@ -462,8 +462,12 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		}
 	}
 	if w.in.Activate {
+		route, err := s.publishedRoute(ctx, tx, op, cur.ID)
+		if err != nil {
+			return out, err
+		}
 		if err := s.checkActivation(ctx, tx, activationOf{
-			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
+			route:    deployment.RouteSettings{OpenToPublic: route.open, Port: route.port},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID},
 			revision: out.revision, group: cur.ResourceGroupID,
 		}); err != nil {
@@ -472,7 +476,6 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		if err := s.setTarget(ctx, tx, cur.ID, out.revision); err != nil {
 			return out, err
 		}
-		route := routeOf{dep: cur.ID, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}
 		activation := frontendActivation{route: route, current: cur.CurrentRevisionID, next: out.revision}
 		if err := s.activateFrontend(ctx, tx, activation); err != nil {
 			return out, err

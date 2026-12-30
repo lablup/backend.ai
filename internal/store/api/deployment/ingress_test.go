@@ -315,8 +315,9 @@ func TestACanceledRolloutRemovesTheFrontendItMade(t *testing.T) {
 			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
 				t.Fatal(err)
 			}
-			if got := e.frontends(t, d.ID); got == "" {
-				t.Fatal("the rollout made no frontend")
+			// With no frontend left the deployment is private, a once public one too.
+			if got := e.frontends(t, d.ID); got != "authenticated:first" {
+				t.Fatalf("frontends of the rollout = %q", got)
 			}
 			e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
 				SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1`, d.ID.UUID())

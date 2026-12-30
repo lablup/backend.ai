@@ -84,8 +84,12 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	}
 	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != in.RevisionID.UUID()
 	if changed {
+		route, err := s.publishedRoute(ctx, tx, op, in.DeploymentID)
+		if err != nil {
+			return activated{}, err
+		}
 		if err := s.checkActivation(ctx, tx, activationOf{
-			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
+			route:    deployment.RouteSettings{OpenToPublic: route.open, Port: route.port},
 			serving:  []uuid.NullUUID{cur.CurrentRevisionID},
 			current:  active.CurrentRevisionID,
 			revision: in.RevisionID.UUID(), group: cur.ResourceGroupID,
@@ -95,7 +99,6 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 		if err := s.setTarget(ctx, tx, in.DeploymentID, in.RevisionID.UUID()); err != nil {
 			return activated{}, err
 		}
-		route := routeOf{dep: in.DeploymentID, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}
 		activation := frontendActivation{route: route, current: cur.CurrentRevisionID, next: in.RevisionID.UUID()}
 		if err := s.activateFrontend(ctx, tx, activation); err != nil {
 			return activated{}, err
@@ -105,7 +108,11 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	if err != nil {
 		return activated{}, db.TranslateError(err, typ, op)
 	}
-	return activated{deployment: toDeployment(got), changed: changed}, nil
+	shown, err := s.published(ctx, tx, op, toDeployment(got))
+	if err != nil {
+		return activated{}, err
+	}
+	return activated{deployment: shown, changed: changed}, nil
 }
 
 // activationOf is the revision an activation makes the target of a deployment, with the route

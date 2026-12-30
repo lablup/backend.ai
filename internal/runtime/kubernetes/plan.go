@@ -7,11 +7,14 @@ import (
 	"strconv"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/api/validate/content"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 )
 
 const (
@@ -28,9 +31,13 @@ type device struct {
 	memory *resource.Quantity
 }
 
-// mount is a vfolder mount of a kernel: a subPath of the PVC of its volume.
+// mount is a vfolder mount of a kernel: a subPath of the PVC of its volume. root is the subPath of
+// the root of the vfolder, and userDir the one of the directory of the session owner in it, empty
+// for a session with no owner.
 type mount struct {
 	pvc      string
+	root     string
+	userDir  string
 	subPath  string
 	dest     string
 	readOnly bool
@@ -56,6 +63,27 @@ func (p plan) pvcs() []string {
 	return out
 }
 
+// withKindsOf returns the plan with the kind of each mount as cur has it, and whether that changes
+// a mount. The kind of cur is read from the subPath of the mount of the same destination, when that
+// is the root of the vfolder or the user directory of the plan.
+func (p plan) withKindsOf(cur corev1.PodSpec) (plan, bool) {
+	had := map[string]string{}
+	for _, c := range cur.Containers {
+		for _, m := range c.VolumeMounts {
+			had[m.MountPath] = m.SubPath
+		}
+	}
+	changed := false
+	p.mounts = slices.Clone(p.mounts)
+	for i := range p.mounts {
+		m := &p.mounts[i]
+		if sub := had[m.dest]; sub != m.subPath && sub != "" && (sub == m.root || sub == m.userDir) {
+			m.subPath, changed = sub, true
+		}
+	}
+	return p, changed
+}
+
 // resolve checks the request and returns its plan, or the rejection.
 func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 	var p plan
@@ -76,7 +104,7 @@ func (r *Runtime) resolve(req session.KernelRequest) (plan, error) {
 		}
 	}
 	for _, m := range req.Mounts {
-		mt, err := r.resolveMount(m)
+		mt, err := r.resolveMount(m, req.OwnerID)
 		if err != nil {
 			return plan{}, err
 		}
@@ -123,7 +151,7 @@ func (r *Runtime) addSlot(p *plan, s session.Slot, devices int32) error {
 	return nil
 }
 
-func (r *Runtime) resolveMount(m session.KernelMount) (mount, error) {
+func (r *Runtime) resolveMount(m session.KernelMount, owner *entity.UserID) (mount, error) {
 	bad := func(msg string) error {
 		return rejected(CodeBadMount, "the mount of vfolder "+m.VFolderID.String()+": "+msg)
 	}
@@ -132,6 +160,8 @@ func (r *Runtime) resolveMount(m session.KernelMount) (mount, error) {
 		return mount{}, bad("the vfolder is on no managed volume")
 	case m.Subpath != "":
 		return mount{}, bad("a subpath set by the user is not supported")
+	case m.Kind == session.MountUserDirectory && owner == nil:
+		return mount{}, bad("the session has no owner for the user directory")
 	case m.VolumePath == "":
 		return mount{}, bad("the path of the vfolder in the volume is not recorded")
 	case !strings.HasPrefix(m.Destination, "/"):
@@ -145,7 +175,14 @@ func (r *Runtime) resolveMount(m session.KernelMount) (mount, error) {
 	if perm == "" {
 		perm = session.DefaultMountPermission
 	}
-	return mount{pvc: r.opts.VolumePVCPrefix + m.VolumeID.String(), subPath: clean, dest: m.Destination, readOnly: perm == "ro"}, nil
+	out := mount{pvc: r.opts.VolumePVCPrefix + m.VolumeID.String(), root: clean, subPath: clean, dest: m.Destination, readOnly: perm == "ro"}
+	if owner != nil {
+		out.userDir = storageproxy.UserDirectoryPath(clean, owner.UUID())
+	}
+	if m.Kind == session.MountUserDirectory {
+		out.subPath = out.userDir
+	}
+	return out, nil
 }
 
 // labelValue returns v when it is a valid label value.

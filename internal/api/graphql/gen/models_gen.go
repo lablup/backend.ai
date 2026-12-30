@@ -5544,13 +5544,13 @@ type Deployment struct {
 	ReplicaCount int `json:"replicaCount"`
 	// Number of replicas auto scaling wants. `null` is `replicaCount`.
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"openToPublic"`
-	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+	// The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
 	RoutePort *int `json:"routePort,omitempty"`
 	// The entity that owns the deployment. `null` for a deployment nothing owns. Read only.
 	ManagedBy *DeploymentManager `json:"managedBy,omitempty"`
-	// URL of the deployment. It is set after the route is recorded.
+	// Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `openToPublic` can be `false` while `url` is still the previous public address.
 	URL *string `json:"url,omitempty"`
 	// Deployment strategy: `rolling`, `blue_green` or `canary`.
 	Strategy string `json:"strategy"`
@@ -7433,6 +7433,10 @@ type Image struct {
 	ResourceLimits []*ImageResourceLimit `json:"resourceLimits"`
 	// Whether a session commit made the image.
 	Customized bool `json:"customized"`
+	// Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
+	Entrypoint []string `json:"entrypoint,omitempty"`
+	// Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
+	Cmd []string `json:"cmd,omitempty"`
 	// UUID of the user a customized image was committed for. `null` where the image is not customized or the user is gone.
 	CreatorID *uuid.UUID `json:"creatorId,omitempty"`
 	// UUID of the container registry namespace that holds the image.
