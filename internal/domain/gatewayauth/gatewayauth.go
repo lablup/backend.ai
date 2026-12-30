@@ -51,6 +51,9 @@ type Status struct {
 	Applied bool
 	// Reason says why they are not applied.
 	Reason string
+	// Written is true when both policies of the settings are those of Backend.AI with the wanted
+	// settings, whatever the Gateway says of them. The token is not compared; see TokenHash.
+	Written bool
 	// TokenHash is the SHA-256 of the text of the component token the cluster sets, nil when it
 	// sets none. A caller compares it with the hash of the token it issued.
 	TokenHash []byte

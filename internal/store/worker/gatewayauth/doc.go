@@ -10,6 +10,8 @@
 //     state afterwards. A record of another ingress is taken over with no token.
 //   - MarkUnused, Unused, SetUnusedReason and Forget handle the records of the Gateways no
 //     authenticated ingress uses.
+//   - PublicFrontends and Deletable are read right before the settings of an unused Gateway are
+//     deleted.
 //   - DeleteOldTokens deletes the tokens no Gateway sends any more. A Gateway that is not applied
 //     may still send the token of the ingress that left it, so while one of the execution
 //     environment keeps failing, the deletion of the old tokens of that environment waits.

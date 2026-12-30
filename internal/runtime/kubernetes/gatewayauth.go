@@ -283,6 +283,7 @@ func (r *Runtime) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth)
 	case trafficReason != "":
 		status.Reason = kindClientTrafficPolicy + ": " + trafficReason
 	default:
+		status.Written = true
 		status.Reason, err = r.refused(security, traffic, want.Gateway)
 	}
 	if err != nil {

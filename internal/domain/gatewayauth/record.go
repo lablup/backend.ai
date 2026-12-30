@@ -72,6 +72,12 @@ type Target struct {
 	RotationDue bool
 }
 
+// Holder names a lease and the server that is to hold it.
+type Holder struct {
+	Lease  string
+	Holder string
+}
+
 // Write is the state of the Gateway of an ingress to save.
 type Write struct {
 	IngressID ingress.IngressID

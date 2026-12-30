@@ -31,6 +31,7 @@ import (
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentdevicepurge"
@@ -150,6 +151,13 @@ type Options struct {
 	// DataSourceRetry is the gap between two attempts to create the data source of
 	// MetricStoreURL after one failed. Zero is 30s.
 	DataSourceRetry time.Duration
+	// GatewayAuth tunes the job that keeps the settings of the authenticated Gateways (the time
+	// between two passes, the age a token is rotated at, the grace before a deletion); a zero field
+	// takes the default of gatewayauthjob. It runs only with Environments.
+	GatewayAuth gatewayauthjob.Options
+	// GatewayAuthConfig is what the settings of the authenticated Gateways name. With none an
+	// authenticated ingress is left not applied, with the reason.
+	GatewayAuthConfig GatewayAuthConfig
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -182,6 +190,8 @@ type Completed struct {
 	storageProxy    storageproxyclient.Options
 	proxyKeys       *secret.Pool
 	environments    *environments
+	gatewayAuth     gatewayauthjob.Options
+	gatewayConfig   GatewayAuthConfig
 }
 
 // Complete fills the defaults and validates the options.
@@ -280,12 +290,21 @@ func (o Options) Complete() (Completed, error) {
 		}
 		metricBootstrap = &b
 	}
+	gatewayAuth, err := o.GatewayAuth.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
+	if err := o.GatewayAuthConfig.validate(); err != nil {
+		return Completed{}, err
+	}
 	envs, err := o.Environments.complete()
 	if err != nil {
 		return Completed{}, err
 	}
 	c := Completed{
 		environments:    envs,
+		gatewayAuth:     gatewayAuth,
+		gatewayConfig:   o.GatewayAuthConfig,
 		metricBootstrap: metricBootstrap,
 		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
@@ -432,6 +451,10 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
+		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := registerMachines(rec, deps); err != nil {
 		return nil, err

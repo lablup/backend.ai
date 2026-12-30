@@ -128,6 +128,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	allowFake := fs.Bool("environments-allow-fake", envFake, "with -environments, build the environments of the fake kind and give the kernels of no environment a fake one, which keep their kernels in memory (env BACKEND_AI_ENVIRONMENTS_ALLOW_FAKE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies the vfolder Machine asks (env BACKEND_AI_STORAGE_PROXIES_FILE)")
+	gatewayFile := fs.String("gateway-auth-file", getenv("BACKEND_AI_GATEWAY_AUTH_FILE"), "with -environments, JSON file of the Manager api and the WebUI origins the settings of the authenticated Gateways name (env BACKEND_AI_GATEWAY_AUTH_FILE)")
 	proxyKeyFile := fs.String("storage-proxy-key-encryption-file", getenv("BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE"), "JSON file of the key encryption keys of the worker keys, in the format of the secret-encryption section (env BACKEND_AI_STORAGE_PROXY_KEY_ENCRYPTION_FILE)")
 	fs.DurationVar(&o.StorageProxyClient.Timeout, "storage-proxy-timeout", 0, "time limit of a call to a Storage Proxy (default 10s)")
 	fs.DurationVar(&o.StorageProxyClient.RequestTTL, "storage-proxy-request-ttl", 0, "how long a request to a Storage Proxy lives (default 30m)")
@@ -145,6 +146,13 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 			return Options{}, err
 		}
 		o.StorageProxies = c
+	}
+	if *gatewayFile != "" {
+		c, err := ReadGatewayAuthConfig(*gatewayFile)
+		if err != nil {
+			return Options{}, err
+		}
+		o.GatewayAuthConfig = c
 	}
 	if *proxyKeyFile != "" {
 		c, err := secretcol.ReadConfig(*proxyKeyFile)

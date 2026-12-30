@@ -13,6 +13,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 )
 
+// KernelNamespace is the kernel namespace of the fake cluster.
+const KernelNamespace = "backend-ai"
+
 // codeSpecConflict is the code of the Kubernetes runtime for an object it did not make.
 const codeSpecConflict = "spec_conflict"
 
@@ -98,7 +101,8 @@ func (g *GatewayAuths) ObserveGatewayAuth(_ context.Context, want gatewayauth.Au
 	if ok {
 		status = cur.status
 		want.Token = cur.auth.Token
-		if cur.auth != want {
+		status.Written = cur.auth == want
+		if !status.Written {
 			status = gatewayauth.Status{Reason: "the settings were changed"}
 		}
 	}
@@ -160,7 +164,11 @@ func (p Parent) maySendThrough(gateway string) bool {
 	if p.Kind == "ListenerSet" {
 		return true
 	}
-	return (p.Kind == "" || p.Kind == "Gateway") && p.Name == gateway && p.Namespace == ""
+	return (p.Kind == "" || p.Kind == "Gateway") && p.Name == gateway && inKernelNamespace(p.Namespace)
+}
+
+func inKernelNamespace(namespace string) bool {
+	return namespace == "" || namespace == KernelNamespace
 }
 
 // frontendsOf returns the frontends whose routes are of the Gateway of the kernel namespace.
@@ -169,7 +177,7 @@ func (a *AppAddresses) frontendsOf(gateway string) []ingressfrontend.FrontendID 
 	defer a.mu.Unlock()
 	var out []ingressfrontend.FrontendID
 	for id, route := range a.routes {
-		if route.address.Gateway.Name == gateway && route.address.Gateway.Namespace == "" {
+		if route.address.Gateway.Name == gateway && inKernelNamespace(route.address.Gateway.Namespace) {
 			out = append(out, id)
 		}
 	}
