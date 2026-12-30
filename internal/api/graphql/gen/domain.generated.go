@@ -23,6 +23,7 @@ type DomainResolver interface {
 	IdleCheckers(ctx context.Context, obj *Domain, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) (*IdleCheckerBindingPage, error)
 	EntityLabels(ctx context.Context, obj *Domain, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 	AllowedIngressGatewayGroups(ctx context.Context, obj *Domain, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
+	AllowedIngressGateways(ctx context.Context, obj *Domain, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) (*IngressGatewayPage, error)
 }
 type MutationResolver interface {
 	AdminCreateDomain(ctx context.Context, input CreateDomainInput) (*Domain, error)
@@ -536,6 +537,44 @@ func (ec *executionContext) field_Domain_allowedIngressGatewayGroups_args(ctx co
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
 		func(ctx context.Context, v any) ([]*IngressGatewayGroupOrderBy, error) {
 			return ec.unmarshalOIngressGatewayGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Domain_allowedIngressGateways_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IngressGatewayFilter, error) {
+			return ec.unmarshalOIngressGatewayFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IngressGatewayOrderBy, error) {
+			return ec.unmarshalOIngressGatewayOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -8960,6 +8999,50 @@ func (ec *executionContext) fieldContext_Domain_allowedIngressGatewayGroups(ctx 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Domain_allowedIngressGatewayGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Domain_allowedIngressGateways(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Domain_allowedIngressGateways(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Domain().AllowedIngressGateways(ctx, obj, fc.Args["filter"].(*IngressGatewayFilter), fc.Args["orderBy"].([]*IngressGatewayOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Domain_allowedIngressGateways(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Domain",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressGatewayPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Domain_allowedIngressGateways_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -32803,6 +32886,12 @@ func (ec *executionContext) _Domain(ctx context.Context, sel ast.SelectionSet, o
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Domain_allowedIngressGatewayGroups(ctx, field, obj)
+				})
+		case "allowedIngressGateways":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Domain_allowedIngressGateways(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

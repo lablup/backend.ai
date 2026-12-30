@@ -25,7 +25,7 @@ items:
       entity_share:                     [read, update, create, soft_delete, hard_delete]
       idle_checker:                     [read, update, create, soft_delete, hard_delete]
       image:                            [read, update, create, soft_delete, hard_delete]
-      ingress_gateway:                          []
+      ingress_gateway:                          [read]
       ingress_gateway_group:                    [read]
       login_client_type:                []
       model_card:                       [read, update, create, soft_delete, hard_delete]

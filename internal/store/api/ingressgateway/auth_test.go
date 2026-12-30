@@ -8,7 +8,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgatewayid "github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
-	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressgateway"
 )
 
@@ -38,7 +37,7 @@ func (e *env) wantAuth(t *testing.T, step string, id ingressgatewayid.IngressGat
 
 func TestAuthOfAnAuthenticatedIngressGateway(t *testing.T) {
 	e := newEnv(t)
-	group := entity.NewID[ingressgatewaygroupid.Kind](e.id(t, `INSERT INTO ingress_gateway_groups (name, purpose, network)
+	group := e.node(t, e.id(t, `INSERT INTO ingress_gateway_groups (name, purpose, network)
 		VALUES ('authenticated', 'authenticated', 'external') RETURNING id`))
 	to := target{group: group, cluster: e.cluster(t, "one", "backend-ai")}
 	pending := &ingressgateway.AuthStatus{State: ingressgateway.AuthPending}

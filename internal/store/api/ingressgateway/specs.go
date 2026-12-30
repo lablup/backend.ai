@@ -20,8 +20,8 @@ import (
 // groupForeignKey is the constraint that refuses an ingress gateway group that does not exist.
 const groupForeignKey = "fk_ingress_gateways_group_id_ingress_gateway_groups"
 
-// createSpec is the row.EntityCreator of an ingress gateway: the row, the node and the global scope
-// that owns and governs it. The input is a validated one.
+// createSpec is the row.EntityCreator of an ingress gateway: the row, the node and the ingress
+// gateway group that owns and governs it. The input is a validated one.
 type createSpec struct {
 	s        *Store
 	in       ingressgateway.CreateInput
@@ -50,8 +50,8 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (ingressgateway.Ingre
 
 func (createSpec) Target(v ingressgateway.IngressGateway) entity.RuntimeID { return v.ID.Runtime() }
 
-func (c createSpec) CreatedIn(ingressgateway.IngressGateway) []entity.RuntimeID {
-	return []entity.RuntimeID{c.s.global}
+func (createSpec) CreatedIn(v ingressgateway.IngressGateway) []entity.RuntimeID {
+	return []entity.RuntimeID{v.IngressGatewayGroupID.Runtime()}
 }
 
 func (createSpec) Preconditions() []row.Precondition { return nil }

@@ -106,7 +106,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 - own 과 govern 은 권한 그래프에 기록합니다([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.ko.md)). 공유는 상한이 있는 own 만 기록합니다. 연결은 한쪽의 govern 과 다른 쪽의 own 을 READ 상한으로 기록합니다.
 - field 는 권한 그래프에 없습니다. field 가 소속된 엔티티를 상위 엔티티(parent entity)라고 하고, own 이나 owner 는 사용하지 않습니다.
 - 외래 키만으로는 created_in 과 참조를 구분할 수 없습니다. 배포에는 도메인의 외래 키가 있지만 배포는 프로젝트와 사용자에 created_in 입니다. 도메인의 역할은 도메인이 govern 하는 프로젝트를 거쳐 배포에 적용됩니다.
-- 여러 프로젝트가 함께 쓰는 자원은 그 자원을 묶는 엔티티에만 created_in 입니다. 프로젝트와 도메인은 묶는 엔티티와의 연결로 자원을 조회합니다. agent 는 자원 그룹에, ingress gateway 는 ingress gateway group 에 created_in 입니다. ingress gateway 는 지금 global 에 created_in 이고 ingress gateway group 으로 변경할 예정입니다.
+- 여러 프로젝트가 함께 쓰는 자원은 그 자원을 묶는 엔티티에만 created_in 입니다. 프로젝트와 도메인은 묶는 엔티티와의 연결로 자원을 조회합니다. agent 는 자원 그룹에, ingress gateway 는 ingress gateway group 에 created_in 입니다.
 - 연결로 받은 권한은 묶는 엔티티와 그 안의 자원까지만 적용됩니다. 자원 위에서 실행되는 사용자의 엔티티를 묶는 엔티티에 created_in 으로 두면 연결된 다른 프로젝트에서 조회되므로, 자원에 created_in 으로 둡니다. ingress 는 ingress gateway 에 created_in 입니다.
 - superadmin 과 monitor 는 created_in 과 관계없이 조회합니다. 관리자의 조회를 위해 global 을 추가하지 않습니다.
 
