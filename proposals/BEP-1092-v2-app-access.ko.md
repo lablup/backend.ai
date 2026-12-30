@@ -8,7 +8,7 @@
 |---|---|---|---|
 | ingress gateway 와 사용 허용 | 일부. 옛 이름으로 등록, 연결, 조회가 있음(`migrations/0113_ingress_groups.sql`) | 허용된 ingress gateway group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
 | 앱 접근 | 일부. deployment 는 worker 가 HTTPRoute(k8s) 를 쓰고 세션은 아직 없음(`internal/worker/machines/deployment/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
-| 로그인으로 접근 | 일부. ext_authz 의 판정, 로그인 확인, 코드의 교환이 있고 끝난 접근 로그인의 정리가 없음(`internal/api/middleware/appcallback.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
+| 로그인으로 접근 | 일부. ext_authz 의 판정, 로그인 확인, 코드의 교환, 끝난 접근 로그인의 삭제가 있고 앱 주소에서 온 로그인 뒤 로그인 확인으로 돌아가는 것은 없음(`internal/api/middleware/appcallback.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
 | 접근 토큰 | 일부. 토큰이 ingress 에 소속됨(`migrations/0138_ingress_access_ingress.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
 | 접근 정보 조회 | 일부. deployment 는 worker 가 주소, 상태, 실패 이유를 기록하고 세션은 아직 없음(`internal/store/worker/deployment/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
 | 포트 지정과 CLI 터널 | 아직 없음. TCP listener 와 HTTP CONNECT 터널이 없음(`internal/`) | 지정한 포트의 주소로 앱에 접속하고 CLI 터널로 SSH, VNC, RDP 에 접속 | BAI-1730 |

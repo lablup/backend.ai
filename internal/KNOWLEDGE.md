@@ -41,6 +41,8 @@ sources:
   - internal/worker/app/main.go
   - internal/worker/app/storageproxies.go
   - internal/worker/volumeusage/job.go
+  - internal/worker/periodic/accesslogin
+  - internal/store/worker/accesslogin
   - internal/store/worker/volumeusage/store.go
   - internal/store/api/resourcegroup
   - internal/api/rest/resourcegroups
@@ -331,6 +333,16 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Limit: the Services of a deployment purged before this record existed stay. When the execution environment of the resource group changes after a group ended and before its Service is deleted, the Service stays in the previous cluster | `internal/store/worker/releasedfrontend` |
 | Limit of a late write: an address write read before the group ended that reaches the cluster after the Service is deleted makes the Service again, and it stays | `internal/worker/machines/deployment/address.go` |
 | The record of a purged group whose execution environment is deleted is dropped without asking a cluster, so the Services of that cluster stay. A registered environment that cannot be reached is tried again | `internal/store/worker/releasedfrontend` |
+
+## A periodic job of the worker deletes the ended access logins
+
+| Decision | Where it is fixed |
+|---|---|
+| Every minute the job of the lease `ingress_access_login` deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions. It runs with or without execution environments. One statement takes at most 1000 rows, and it goes on until none is left | `internal/worker/periodic/accesslogin/job.go` |
+| A login session has ended when it was revoked or invalidated, when it expired, or when it went unused for the idle limit (7 days). Deactivating the user and revoking UPDATE can be undone, so they delete nothing | `internal/store/worker/accesslogin/queries.sql` |
+| A row another transaction holds is skipped and read by a later pass. The job does not wait for a code exchange, and an exchanged row has no code expiry, so it is not deleted | `internal/store/worker/accesslogin/queries.sql` |
+| The expiry is compared with the process clock, which also issued the code | `internal/worker/periodic/accesslogin/job.go` |
+| Limit: the number of login checks has no cap. The row of an unused code stays for the minute of the code and until the next pass, and a row that became an app cookie stays until the login session ends | `internal/api/middleware/applogin.go` |
 
 ## A periodic job of the worker keeps the ext_authz settings of the Gateways
 
