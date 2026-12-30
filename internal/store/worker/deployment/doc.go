@@ -56,9 +56,9 @@
 //   - While an ingress frontend of a deployment is pending, its ratio does not move on and the
 //     replica group a rollout dropped, after a switch or a rollback, does not begin to
 //     terminate. A failed or releasing frontend is not waited for, nor is a terminating
-//     deployment. The first record of an address that leaves no frontend pending after the write
-//     of the ratio sets traffic_applied_at, the time of the write when the deployment had no
-//     frontend then; the step interval of canary counts from it. Rolling moves no ratio and waits
+//     deployment. The first record of an address or release of a frontend that leaves none pending
+//     after the write of the ratio sets traffic_applied_at, the time of the write when the
+//     deployment had no frontend then; the step interval of canary counts from it. Rolling moves no ratio and waits
 //     for the traffic labels alone. deploying_timeout_seconds does not roll back a deployment
 //     whose target group became the primary one, and a rollback waits for the frontends too.
 //   - An address is read right before its write and compared with what is read again under the

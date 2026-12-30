@@ -307,12 +307,14 @@ ORDER BY b.ingress_id;
 -- name: RecordTrafficApplied :exec
 -- Records once for the present ratio of the deployment, when no ingress frontend of it waits to
 -- apply, when that began: the last change of the state of a frontend, a release included, or the
--- write of the ratio when that is later or no frontend existed then. The caller holds the lock of the deployment, which every writer of a ratio takes.
+-- write of the ratio when that is later or no frontend existed then, one releasing by then not
+-- counted. The caller holds the lock of the deployment, which every writer of a ratio takes.
 UPDATE deployments d
 SET traffic_applied_at = CASE
     WHEN EXISTS (
         SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at)
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at
+            AND NOT (f.state = 'releasing' AND f.changed_at <= w.at))
     THEN GREATEST(w.at, (
         SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
