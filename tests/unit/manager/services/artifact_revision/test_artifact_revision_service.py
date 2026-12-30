@@ -981,6 +981,67 @@ class TestImportArtifactRevisionAction:
 
         situation.storage_proxy_client.import_reservoir_models.assert_not_called()
 
+    async def test_reservoir_import_request_failure_sets_status_to_failed(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_storage_manager: MagicMock,
+        mock_config_provider: MagicMock,
+        mock_background_task_manager: MagicMock,
+        sample_revision: ArtifactRevisionData,
+        sample_artifact: ArtifactData,
+    ) -> None:
+        """The revision does not stay PULLING when the storage-proxy refuses the import"""
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=replace(sample_revision, status=ArtifactStatus.SCANNED)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock(
+            return_value=replace(
+                sample_artifact,
+                registry_type=ArtifactRegistryType.RESERVOIR,
+                source_registry_type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        mock_artifact_repository.mark_artifact_revision_pulling = AsyncMock()
+        mock_artifact_repository.update_artifact_revision_status = AsyncMock()
+        mock_artifact_repository.associate_artifact_with_storage = AsyncMock(
+            return_value=AssociationArtifactsStoragesData(
+                id=uuid.uuid4(),
+                artifact_revision_id=sample_revision.id,
+                storage_namespace_id=uuid.uuid4(),
+            )
+        )
+        self._setup_reservoir_config(mock_config_provider)
+        mock_config_provider.config.reservoir.use_delegation = False
+        mock_config_provider.config.reservoir.resolve_storage_step_selection.return_value = {}
+        storage_proxy_client, _ = self._setup_storage_mocks(
+            mock_object_storage_repository, mock_storage_namespace_repository, mock_storage_manager
+        )
+        storage_proxy_client.import_reservoir_models = AsyncMock(side_effect=ConnectionError)
+        registry = MagicMock()
+        registry.name = "remote"
+        mock_reservoir_repository.get_registry_data_by_artifact_id = AsyncMock(
+            return_value=registry
+        )
+        mock_background_task_manager.start = AsyncMock(return_value=uuid.uuid4())
+
+        await service.import_revision(
+            ImportArtifactRevisionAction(artifact_revision_id=sample_revision.id)
+        )
+        background_import_task = mock_background_task_manager.start.call_args.args[0]
+        with pytest.raises(ConnectionError):
+            await background_import_task(MagicMock())
+
+        storage_proxy_client.import_reservoir_models.assert_awaited_once()
+        mock_artifact_repository.mark_artifact_revision_pulling.assert_awaited_once()
+        mock_artifact_repository.update_artifact_revision_status.assert_awaited_once_with(
+            sample_revision.id, ArtifactStatus.FAILED
+        )
+
     async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
         self,
         service: ArtifactRevisionService,
