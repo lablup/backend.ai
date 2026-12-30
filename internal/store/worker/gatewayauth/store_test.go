@@ -358,6 +358,27 @@ func TestTheOldTokenStaysWhileTheTakenOverGatewayIsNotApplied(t *testing.T) {
 	}
 }
 
+// The wait of the old tokens starts again for a Gateway that was taken over and applied.
+func TestTheOldTokenStaysForAWhileAfterAnotherGatewayIsApplied(t *testing.T) {
+	e := newEnv(t)
+	first := e.ingress("authenticated", "apps")
+	old := e.issueFor(e.targetOf(first))
+	e.setFor(e.targetOf(first), gatewayauth.Write{TokenHash: old, State: gatewayauth.StateApplied})
+	next := e.issueFor(e.targetOf(first))
+	e.setFor(e.targetOf(first), gatewayauth.Write{TokenHash: next, State: gatewayauth.StateApplied})
+	second := e.otherIngress("second")
+	hash := e.issueFor(e.targetOf(second))
+	e.setFor(e.targetOf(second), gatewayauth.Write{TokenHash: hash, State: gatewayauth.StateApplied})
+	e.exec(`UPDATE ingress_gateway_auths SET changed_at = now() - interval '2 hours' WHERE gateway_name = 'apps'`)
+	if n := e.deleteOld(time.Hour); n != 0 {
+		t.Fatalf("deleted %d tokens while the other Gateway was applied just now", n)
+	}
+	e.exec(`UPDATE ingress_gateway_auths SET changed_at = now() - interval '2 hours'`)
+	if n := e.deleteOld(time.Hour); n != 1 {
+		t.Fatalf("deleted %d tokens, want one", n)
+	}
+}
+
 func TestARecordOfAGatewayOfAPublicIngressIsUnused(t *testing.T) {
 	e := newEnv(t)
 	id := e.ingress("authenticated", "gw")

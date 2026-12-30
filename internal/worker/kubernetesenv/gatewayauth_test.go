@@ -43,6 +43,8 @@ func authSettings() gatewayauth.Auth {
 // cluster behind it.
 type authCluster struct {
 	auths environment.GatewayAuthRuntime
+	// namespace is the kernel namespace.
+	namespace string
 	// appRoute adds a route of an ingress frontend to the Gateway.
 	appRoute func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID
 	// otherRoute adds a route of the parent that Backend.AI did not make.
@@ -64,7 +66,7 @@ func fakeAuthCluster(*testing.T) authCluster {
 	e := environment.NewFakeEnvironment("cluster-a")
 	apps, auths := e.AppAddress, e.GatewayAuth
 	return authCluster{
-		auths: e.GatewayAuths(),
+		auths: e.GatewayAuths(), namespace: fake.KernelNamespace,
 		appRoute: func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID {
 			t.Helper()
 			backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
@@ -105,7 +107,7 @@ func kubernetesAuthCluster(t *testing.T) authCluster {
 		t.Fatalf("New: %v", err)
 	}
 	return authCluster{
-		auths: newEnv(rt).GatewayAuths(),
+		auths: newEnv(rt).GatewayAuths(), namespace: "bai",
 		appRoute: func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID {
 			t.Helper()
 			frontend := newFrontend()
@@ -165,8 +167,8 @@ func egResource(resource string) schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: "gateway.envoyproxy.io", Version: "v1alpha1", Resource: resource}
 }
 
-// routeObject is an HTTPRoute of the kernel namespace with the parent. A namespace of the parent
-// is another one than the kernel namespace, and a Service is of the core group.
+// routeObject is an HTTPRoute of the kernel namespace with the parent. A Service is of the core
+// group.
 func routeObject(name string, parent fake.Parent, labels map[string]any) *unstructured.Unstructured {
 	ref := map[string]any{"name": parent.Name}
 	if parent.Kind != "" {
@@ -265,7 +267,7 @@ func testAuthWritten(t *testing.T, c authCluster) {
 	if reply := c.apply(t, authSettings()); reply.Rejected {
 		t.Fatalf("reply = %+v", reply)
 	}
-	if got := c.observe(t, authSettings()); got.Applied || got.Reason == "" {
+	if got := c.observe(t, authSettings()); got.Applied || got.Reason == "" || !got.Written {
 		t.Errorf("status before acceptance = %+v", got)
 	}
 	c.wantHash(t, authToken)
@@ -283,7 +285,7 @@ func testAuthDiffers(t *testing.T, c authCluster) {
 	c.apply(t, authSettings())
 	want := authSettings()
 	want.Path = "/another"
-	if got := c.observe(t, want); got.Applied || !strings.Contains(got.Reason, "changed") {
+	if got := c.observe(t, want); got.Applied || got.Written || !strings.Contains(got.Reason, "changed") {
 		t.Errorf("status = %+v, want a changed spec", got)
 	}
 }
@@ -330,13 +332,16 @@ func testAuthForeign(t *testing.T, c authCluster, kind string) {
 	if reply := c.apply(t, authSettings()); !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
 		t.Errorf("reply = %+v, want a spec conflict", reply)
 	}
+	if kind == "ClientTrafficPolicy" && c.secured(t) {
+		t.Error("the SecurityPolicy was written beside a ClientTrafficPolicy of another maker")
+	}
 	// Nothing of Backend.AI was written, so nothing is deleted.
 	for range 2 {
 		if removal := c.delete(t); !removal.Deleted() || !slices.Equal(removal.Foreign, []string{kind}) {
 			t.Errorf("removal = %+v, want the %s left", removal, kind)
 		}
 	}
-	if got := c.observe(t, authSettings()); got.Applied || got.TokenHash != nil {
+	if got := c.observe(t, authSettings()); got.Applied || got.Written || got.TokenHash != nil {
 		t.Errorf("status = %+v", got)
 	}
 }
@@ -378,6 +383,15 @@ func testAuthParents(t *testing.T, c authCluster) {
 		t.Fatalf("removal = %+v, want the route of the ListenerSet", removal)
 	}
 	c.wantHash(t, authToken)
+	c.otherRoute(t, "named", fake.Parent{Name: "apps", Namespace: c.namespace})
+	public := c.appRoute(t, appaddress.Gateway{Name: "apps", Namespace: c.namespace})
+	removal = c.delete(t)
+	if len(removal.Kept) != 3 {
+		t.Fatalf("removal = %+v, want the routes that name the kernel namespace too", removal)
+	}
+	if removal = c.delete(t, public); len(removal.Kept) != 2 || removal.Kept[1].Name != "named" {
+		t.Fatalf("removal = %+v, want the route made by hand", removal)
+	}
 }
 
 // The routes of the public frontends that are confirmed do not stop the deletion.
