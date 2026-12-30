@@ -49,6 +49,8 @@ from strawberry import UNSET
 from strawberry.relay import Node
 from strawberry.types.base import StrawberryObjectDefinition
 
+from ai.backend.manager.errors.api import InvalidAPIParameters
+
 
 def _from_pydantic_kwargs(
     cls: type,
@@ -354,7 +356,10 @@ def _convert_input_value(value: Any, dto_hint: Any) -> Any:
     # strawberry.ID is NewType("ID", str) — at runtime it is just a str.
     # Convert str → UUID when the DTO field expects UUID.
     if isinstance(value, str) and dto_field_type is UUID:
-        return UUID(value)
+        try:
+            return UUID(value)
+        except ValueError as e:
+            raise InvalidAPIParameters(f"Invalid id: {value}") from e
 
     # GQL enum → DTO enum via .value coercion
     if isinstance(value, Enum):
