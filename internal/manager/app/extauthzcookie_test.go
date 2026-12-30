@@ -65,6 +65,12 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 		subdomain: "b", listen: 443, state: "applied"})
 	ported := rows.add(ingressFrontendRow{target: deployment, port: &third, group: web, subdomain: "p", listen: 8443, state: "releasing"})
 
+	// Another address of the ingress of a.
+	lan := rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain) VALUES ('lan', 'authenticated', 'internal', 'lan.example.com') RETURNING id`)
+	lanGateway := rows.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, lan, environment)
+	exec(`INSERT INTO ingress_component_tokens (ingress_gateway_id, token_hash) VALUES ($1, $2)`, lanGateway, componentHash[:])
+	rows.address(a, lan, "a2")
+
 	var secrets []string
 	secret := func() login.Secret {
 		s, err := login.NewSecret(rand.Reader)
@@ -79,8 +85,8 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	// appLogin adds the login of a frontend and returns its secrets.
 	appLogin := func(frontend string) secretsOfLogin {
 		code, state, cookie := secret(), secret(), secret()
-		exec(`INSERT INTO ingress_access_logins (ingress_frontend_id, login_session_id, code_hash, code_expires_at, state_hash, cookie_hash, return_path)
-			VALUES ($1, $2, $3, now() + interval '1 minute', $4, $5, '/')`, frontend, sessionID, code.Hash, state.Hash, cookie.Hash)
+		exec(`INSERT INTO ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, code_hash, code_expires_at, state_hash, cookie_hash, return_path)
+			VALUES ($1, (SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, $3, now() + interval '1 minute', $4, $5, '/')`, frontend, sessionID, code.Hash, state.Hash, cookie.Hash)
 		return secretsOfLogin{code: code, state: state, cookie: cookie}
 	}
 	onA := appLogin(a)
@@ -171,7 +177,7 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 
 	token := secret()
 	tokenHash := sha256.Sum256([]byte(token.Value))
-	exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, a, tokenHash[:])
+	exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, now() + interval '1 hour')`, a, tokenHash[:])
 	var tokenID string
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id::text FROM ingress_access_tokens`).Scan(&tokenID))
 	byToken := request(http.MethodPost, map[string]string{"Cookie": "id=1; " + appCookie + "; " + stateCookie, "Sec-Fetch-Site": ""})
@@ -180,6 +186,16 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	check("an access token with the cookies", byToken,
 		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
 	require.Equal(t, before, lastUsed(), "an access token is no use of the login session")
+
+	// On another address of the ingress the token is taken and the cookie of a login on a is not.
+	onA2 := func(in appRequest) appRequest {
+		in = withHost("a2.lan.example.com", in)
+		in.headers["Sec-Fetch-Site"] = "same-origin"
+		return in
+	}
+	check("an access token on another address", onA2(byToken),
+		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
+	refused("the app cookie on another address of the ingress", onA2(request(http.MethodGet, nil)))
 
 	for name, headers := range map[string]map[string]string{
 		"typed address":                 {"Sec-Fetch-Site": "none"},
@@ -255,6 +271,9 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	allowed("a superadmin", request(http.MethodGet, nil))
 	exec(`DELETE FROM ingress_frontends WHERE id = $1`, a)
 	refused("a deleted frontend", request(http.MethodGet, nil))
+	// The logins of the frontend went with it and the token stays with the ingress.
+	check("the token after the frontend went", onA2(byToken),
+		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
 
 	// A failure of the database is a 5xx, which Envoy refuses.
 	exec(`ALTER TABLE ingress_access_logins RENAME TO ingress_access_logins_gone`)

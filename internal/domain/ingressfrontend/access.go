@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -99,8 +100,8 @@ func ParseAuthorization(values []string) (PresentedToken, bool) {
 
 // AccessCredential is what a token row holds to judge a request.
 type AccessCredential struct {
-	FrontendID ingressfrontend.FrontendID
-	Hash       TokenHash
+	IngressID ingress.IngressID
+	Hash      TokenHash
 	// ExpiresAt is nil for a token of a deployment group only.
 	ExpiresAt *time.Time
 	// User is the user of a personal token.
@@ -116,19 +117,20 @@ type TokenUser struct {
 	Active bool
 }
 
-// Allows reports whether the token p is this unexpired token of the frontend, and its user, if it
+// Allows reports whether the token p is this unexpired token of the ingress, and its user, if it
 // has one, is active. The USE of the user is not checked here.
-func (c AccessCredential) Allows(frontend ingressfrontend.FrontendID, p PresentedToken, now time.Time) bool {
+func (c AccessCredential) Allows(of ingress.IngressID, p PresentedToken, now time.Time) bool {
 	hashOK := subtle.ConstantTimeCompare(p.Hash, c.Hash) == 1
-	return hashOK && c.FrontendID == frontend &&
+	return hashOK && c.IngressID == of &&
 		(c.ExpiresAt == nil || now.Before(*c.ExpiresAt)) &&
 		(c.User == nil || c.User.Active)
 }
 
 // AppFrontend is the frontend of an address and the session or deployment of its backend.
 type AppFrontend struct {
-	ID     ingressfrontend.FrontendID
-	Target entity.RuntimeID
+	ID        ingressfrontend.FrontendID
+	IngressID ingress.IngressID
+	Target    entity.RuntimeID
 }
 
 // UseOperation is the use of the apps of a session or a deployment of the type target.

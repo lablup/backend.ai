@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 )
 
 func TestParseAppHost(t *testing.T) {
@@ -74,8 +74,8 @@ func TestParseAuthorization(t *testing.T) {
 }
 
 func TestAccessCredentialAllows(t *testing.T) {
-	frontend := entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7()))
-	other := entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7()))
+	of := ingress.IngressID(entity.NewID[ingress.Kind](uuid.Must(uuid.NewV7())))
+	other := ingress.IngressID(entity.NewID[ingress.Kind](uuid.Must(uuid.NewV7())))
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	hash := TokenHash("hash")
 	after, at := now.Add(time.Microsecond), now
@@ -84,15 +84,15 @@ func TestAccessCredentialAllows(t *testing.T) {
 		c    AccessCredential
 		want bool
 	}{
-		{"no expiry", AccessCredential{FrontendID: frontend, Hash: hash}, true},
-		{"just before the expiry", AccessCredential{FrontendID: frontend, Hash: hash, ExpiresAt: &after}, true},
-		{"at the expiry", AccessCredential{FrontendID: frontend, Hash: hash, ExpiresAt: &at}, false},
-		{"other frontend", AccessCredential{FrontendID: other, Hash: hash}, false},
-		{"other hash", AccessCredential{FrontendID: frontend, Hash: TokenHash("hasi")}, false},
-		{"active user", AccessCredential{FrontendID: frontend, Hash: hash, User: &TokenUser{Active: true}}, true},
-		{"inactive user", AccessCredential{FrontendID: frontend, Hash: hash, User: &TokenUser{}}, false},
+		{"no expiry", AccessCredential{IngressID: of, Hash: hash}, true},
+		{"just before the expiry", AccessCredential{IngressID: of, Hash: hash, ExpiresAt: &after}, true},
+		{"at the expiry", AccessCredential{IngressID: of, Hash: hash, ExpiresAt: &at}, false},
+		{"other ingress", AccessCredential{IngressID: other, Hash: hash}, false},
+		{"other hash", AccessCredential{IngressID: of, Hash: TokenHash("hasi")}, false},
+		{"active user", AccessCredential{IngressID: of, Hash: hash, User: &TokenUser{Active: true}}, true},
+		{"inactive user", AccessCredential{IngressID: of, Hash: hash, User: &TokenUser{}}, false},
 	} {
-		if got := tc.c.Allows(frontend, PresentedToken{Hash: hash}, now); got != tc.want {
+		if got := tc.c.Allows(of, PresentedToken{Hash: hash}, now); got != tc.want {
 			t.Errorf("%s = %v", tc.name, got)
 		}
 	}

@@ -112,7 +112,7 @@ func (s *Store) PrepareTargets(ctx context.Context, ids []entity.DeploymentID) (
 				regrouped = append(regrouped, r.ID)
 			}
 		}
-		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(regrouped)); err != nil {
+		if err := s.claim.PendRatio(ctx, tx, deploymentUUIDs(regrouped)); err != nil {
 			return err
 		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(prepared), phaseKey{string(deployment.StateDeploying), deployment.PhasePrepareTarget})
@@ -237,7 +237,7 @@ func (s *Store) ShiftTraffic(ctx context.Context, ids []entity.DeploymentID) (de
 				out.Waiting = append(out.Waiting, r.ID)
 			}
 		}
-		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(out.Moved)); err != nil {
+		if err := s.claim.PendRatio(ctx, tx, deploymentUUIDs(out.Moved)); err != nil {
 			return err
 		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(out.Moved), phaseKey{string(deployment.StateDeploying), deployment.PhaseShiftTraffic})
@@ -324,7 +324,7 @@ func (s *Store) RollbackTraffic(ctx context.Context, ids []entity.DeploymentID) 
 			}
 			done = append(done, r.ID)
 		}
-		if err := s.claim.Pend(ctx, tx, deploymentUUIDs(done)); err != nil {
+		if err := s.claim.PendRatio(ctx, tx, deploymentUUIDs(done)); err != nil {
 			return err
 		}
 		return s.recordCompletions(ctx, tx, deploymentRuntimes(done), phaseKey{string(deployment.StateRollingBack), deployment.PhaseRollbackTraffic})

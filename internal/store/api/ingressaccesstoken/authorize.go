@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -35,7 +36,7 @@ func (s *Store) LookupAppFrontend(ctx context.Context, component ingressfrontend
 		return ingressfrontend.AppFrontend{}, false, err
 	}
 	row := rows[0]
-	return ingressfrontend.AppFrontend{ID: row.ID, Target: entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, true, nil
+	return ingressfrontend.AppFrontend{ID: row.ID, IngressID: row.IngressID, Target: entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, true, nil
 }
 
 type appFrontendRead struct {
@@ -53,10 +54,10 @@ func (r appFrontendRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public)
 }
 
 // LookupAppCredential returns the token row of the presented token: the row of its id, or the row
-// of the frontend with its hash. The bool is false when there is no such row. The caller compares
-// the frontend and the hash (ingressfrontend.AccessCredential.Allows).
-func (s *Store) LookupAppCredential(ctx context.Context, frontend ingressfrontendid.FrontendID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error) {
-	got, err := pipeline.ReadPublic(ctx, s.env, appCredentialRead{q: s.q, frontend: frontend, presented: presented})
+// of the ingress with its hash. The bool is false when there is no such row. The caller compares
+// the ingress and the hash (ingressfrontend.AccessCredential.Allows).
+func (s *Store) LookupAppCredential(ctx context.Context, of ingress.IngressID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error) {
+	got, err := pipeline.ReadPublic(ctx, s.env, appCredentialRead{q: s.q, ingress: of, presented: presented})
 	if err != nil || got == nil {
 		return ingressfrontend.AccessCredential{}, false, err
 	}
@@ -66,7 +67,7 @@ func (s *Store) LookupAppCredential(ctx context.Context, frontend ingressfronten
 type appCredentialRead struct {
 	appRead
 	q         *sqlgen.Queries
-	frontend  ingressfrontendid.FrontendID
+	ingress   ingress.IngressID
 	presented ingressfrontend.PresentedToken
 }
 
@@ -76,7 +77,7 @@ func (r appCredentialRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Publi
 		return nil, err
 	}
 	row := rows[0]
-	out := &ingressfrontend.AccessCredential{FrontendID: row.IngressFrontendID, Hash: row.TokenHash}
+	out := &ingressfrontend.AccessCredential{IngressID: row.IngressID, Hash: row.TokenHash}
 	if row.ExpiresAt.Valid {
 		out.ExpiresAt = &row.ExpiresAt.Time
 	}
@@ -96,7 +97,7 @@ func (r appCredentialRead) rows(ctx context.Context, tx pgx.Tx) ([]sqlgen.GetApp
 	if r.presented.ID != nil {
 		return r.q.GetAppAccessToken(ctx, tx, *r.presented.ID)
 	}
-	found, err := r.q.LookupAppAccessToken(ctx, tx, sqlgen.LookupAppAccessTokenParams{IngressFrontendID: r.frontend, TokenHash: r.presented.Hash})
+	found, err := r.q.LookupAppAccessToken(ctx, tx, sqlgen.LookupAppAccessTokenParams{IngressID: r.ingress, TokenHash: r.presented.Hash})
 	if err != nil {
 		return nil, err
 	}

@@ -139,5 +139,5 @@ func orders(keys []gen.IngressAccessTokenOrderBy) ([]query.Order[ingressfrontend
 }
 
 func response(t ingressfrontend.AccessToken) gen.IngressAccessToken {
-	return gen.IngressAccessToken{Id: t.ID.UUID(), IngressFrontendId: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+	return gen.IngressAccessToken{Id: t.ID.UUID(), IngressId: t.IngressID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
 }

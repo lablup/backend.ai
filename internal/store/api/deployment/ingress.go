@@ -232,8 +232,8 @@ type frontendActivation struct {
 // activateFrontend makes a frontend for a deployment with none that activates a revision, and
 // is a conflict while a releasing one holds the place of the frontend the revision needs. A
 // revision that the frontend of the deployment cannot send to is a conflict while the served
-// revision can take the frontend, and removes the frontend and its tokens when it cannot: a
-// rollout canceled back to it leaves the deployment with no frontend. With no served revision
+// revision can take the frontend, and removes the frontend when it cannot: a rollout canceled
+// back to it leaves the deployment with no frontend. The tokens of its ingress stay. With no served revision
 // yet, it is a conflict while the deployment is open to the public or a replica that takes
 // requests can take the frontend.
 //

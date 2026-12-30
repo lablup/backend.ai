@@ -1693,10 +1693,10 @@ type ComplexityRoot struct {
 	}
 
 	IngressAccessToken struct {
-		CreatedAt         func(childComplexity int) int
-		ExpiresAt         func(childComplexity int) int
-		FieldID           func(childComplexity int) int
-		IngressFrontendID func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		ExpiresAt func(childComplexity int) int
+		FieldID   func(childComplexity int) int
+		IngressID func(childComplexity int) int
 	}
 
 	IngressAccessTokenPage struct {
@@ -11931,12 +11931,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressAccessToken.FieldID(childComplexity), true
-	case "IngressAccessToken.ingressFrontendId":
-		if e.ComplexityRoot.IngressAccessToken.IngressFrontendID == nil {
+	case "IngressAccessToken.ingressId":
+		if e.ComplexityRoot.IngressAccessToken.IngressID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.IngressAccessToken.IngressFrontendID(childComplexity), true
+		return e.ComplexityRoot.IngressAccessToken.IngressID(childComplexity), true
 
 	case "IngressAccessTokenPage.items":
 		if e.ComplexityRoot.IngressAccessTokenPage.Items == nil {
@@ -48515,7 +48515,7 @@ type ImageAggregate {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress-access-token.graphqls", Input: `"""
-Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of ` + "`" + `createIngressAccessToken` + "`" + ` only.
+Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of ` + "`" + `createIngressAccessToken` + "`" + ` only.
 """
 type IngressAccessToken {
   """
@@ -48523,9 +48523,9 @@ type IngressAccessToken {
   """
   fieldId: UUID!
   """
-  UUID of the ingress frontend.
+  UUID of the ingress. The token is valid on each of its addresses.
   """
-  ingressFrontendId: UUID!
+  ingressId: UUID!
   """
   Time the token expires. An expired token is still answered. ` + "`" + `null` + "`" + ` is no expiry, which only a token a deployment group issued has.
   """
@@ -48537,7 +48537,7 @@ type IngressAccessToken {
 }
 
 """
-Added in 27.01.0. One page of access tokens of an ingress frontend.
+Added in 27.01.0. One page of access tokens of an ingress.
 """
 type IngressAccessTokenPage {
   """
@@ -48571,7 +48571,7 @@ input IngressAccessTokenOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. Input for creating an access token of an ingress frontend.
+Added in 27.01.0. Input for creating an access token of the ingress of an ingress frontend.
 """
 input CreateIngressAccessTokenInput {
   """
@@ -48596,25 +48596,25 @@ type CreateIngressAccessTokenPayload {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress frontend, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Query {
   """
-  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  Added in 27.01.0. Get an access token of an ingress by its UUID. The caller needs the read permission of the session or the deployment of the ingress.
   """
   ingressAccessToken(id: UUID!): IngressAccessToken
 }
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
+  Added in 27.01.0. Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
   """
   createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress. A token a deployment group issued answers a conflict.
   """
   purgeIngressAccessToken(id: UUID!): IngressAccessToken!
 }
@@ -75166,8 +75166,8 @@ func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, 
 	switch field.Name {
 	case "fieldId":
 		return ec.fieldContext_IngressAccessToken_fieldId(ctx, field)
-	case "ingressFrontendId":
-		return ec.fieldContext_IngressAccessToken_ingressFrontendId(ctx, field)
+	case "ingressId":
+		return ec.fieldContext_IngressAccessToken_ingressId(ctx, field)
 	case "expiresAt":
 		return ec.fieldContext_IngressAccessToken_expiresAt(ctx, field)
 	case "createdAt":

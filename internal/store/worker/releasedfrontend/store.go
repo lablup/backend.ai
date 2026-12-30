@@ -10,9 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	ingressrules "github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend/internal/sqlgen"
 )
@@ -65,7 +67,7 @@ func (s *Store) Remove(ctx context.Context, id ingressfrontend.FrontendID) error
 	pended := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		pended, err = s.claim.RemoveReleased(ctx, tx, id.UUID())
+		pended, err = s.claim.RemoveReleased(ctx, tx, id.UUID(), targets{})
 		return err
 	})
 	if err != nil {
@@ -75,6 +77,19 @@ func (s *Store) Remove(ctx context.Context, id ingressfrontend.FrontendID) error
 		s.wake.Notify(entity.DeploymentKind{}.Type())
 	}
 	return nil
+}
+
+// targets judges the end of a session or a deployment by the rules of the domain.
+type targets struct{}
+
+func (targets) Ended(target entity.Type, state string) bool {
+	switch target {
+	case entity.SessionKind{}.Type():
+		return session.State(state).Finished()
+	case entity.DeploymentKind{}.Type():
+		return deployment.State(state) == deployment.StateTerminated
+	}
+	return false
 }
 
 // Defer puts the releasing frontend behind the others.

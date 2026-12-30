@@ -178,9 +178,9 @@ func TestAnUnlinkKeepsFrontendsAndRefusesNewOnes(t *testing.T) {
 			if _, err := e.claim(kept); err != nil {
 				t.Fatal(err)
 			}
-			const tokens = `SELECT count(*) FROM ingress_access_tokens t JOIN ingress_frontends f ON f.id = t.ingress_frontend_id WHERE f.ingress_gateway_group_id = $1`
-			e.exec(t, `INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-				SELECT id, decode(repeat('00', 32), 'hex'), now() + interval '1 day' FROM ingress_frontends WHERE ingress_gateway_group_id = $1`, group.UUID)
+			const tokens = `SELECT count(*) FROM ingress_access_tokens t JOIN ingress_frontends f ON f.ingress_id = t.ingress_id WHERE f.ingress_gateway_group_id = $1`
+			e.exec(t, `INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+				SELECT ingress_id, decode(repeat('00', 32), 'hex'), now() + interval '1 day' FROM ingress_frontends WHERE ingress_gateway_group_id = $1`, group.UUID)
 			movedIn := e.app(other, "lab")
 			moved, err := e.claim(movedIn)
 			if err != nil {

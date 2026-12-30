@@ -28,6 +28,11 @@ func (e *env) ingressHistory(t *testing.T) string {
 	return out
 }
 
+// deploymentStates judges a deployment as ended once it is terminated.
+type deploymentStates struct{}
+
+func (deploymentStates) Ended(_ entity.Type, state string) bool { return state == "terminated" }
+
 // closeAddresses removes the releasing frontends as the worker does once their routes are gone.
 func (e *env) closeAddresses(t *testing.T, id entity.DeploymentID) {
 	t.Helper()
@@ -47,7 +52,7 @@ func (e *env) closeAddresses(t *testing.T, id entity.DeploymentID) {
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	for _, f := range frontends {
 		err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
-			_, err := claim.RemoveReleased(ctx, tx, f)
+			_, err := claim.RemoveReleased(ctx, tx, f, deploymentStates{})
 			return err
 		})
 		if err != nil {
@@ -164,5 +169,41 @@ func TestARepeatedTerminationReleasesAnAppliedFrontend(t *testing.T) {
 	}
 	if got := e.ingressStates(t, d.ID); got != "releasing:purged" {
 		t.Fatalf("addresses = %q", got)
+	}
+}
+
+// The last address may be closed before the deployment is terminated: the ingress and its tokens
+// go all the same, as the termination asked for it. So does one whose address was already being
+// removed, which alone would leave the ingress and the tokens.
+func TestTheIngressGoesWithItsLastAddressBeforeTheDeploymentEnded(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		releasing bool
+	}{{name: "released by the termination"}, {name: "releasing before the termination", releasing: true}} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.exec(t, `INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+				SELECT id, sha256('t'), now() FROM ingresses WHERE entity_id = $1`, d.ID.UUID())
+			if c.releasing {
+				e.exec(t, `UPDATE ingress_frontends SET state = 'releasing'`)
+			}
+			if _, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{}); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND state <> 'terminated'`, d.ID.UUID()); n != 1 {
+				t.Fatal("the deployment has ended")
+			}
+			e.closeAddresses(t, d.ID)
+			if n := e.count(t, `SELECT (SELECT count(*) FROM ingresses) + (SELECT count(*) FROM ingress_access_tokens)`); n != 0 {
+				t.Fatalf("%d rows of the ingress and its tokens", n)
+			}
+			if got := e.ingressHistory(t); got != "desired_state:>purged:user state:purging>purged:worker" {
+				t.Fatalf("history = %q", got)
+			}
+		})
 	}
 }

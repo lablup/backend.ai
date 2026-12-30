@@ -5,7 +5,8 @@
 // the port of a backend of a deployment, makes the frontends of deployments pending, closes the previous address
 // of a frontend, removes the frontends of a target, releases those of the sessions that ended and removes a releasing
 // one whose address is closed. It releases every frontend of a target that ends and marks its
-// ingresses purged.
+// ingresses purged, and records since when no frontend of a deployment waits to apply its
+// traffic ratio.
 // It deletes the ingresses of a target before the node of the target goes. The API server and the
 // worker both call it
 // with the transaction of their operation; it opens none and decides no permission. An error leaves

@@ -3029,7 +3029,7 @@ func (q *Queries) SetDeploymentGroupAndRevision(ctx context.Context, db DBTX, ar
 
 const setGroupWeight = `-- name: SetGroupWeight :execrows
 UPDATE replica_groups
-SET traffic_weight = $1::int, traffic_weight_changed_at = now(), updated_at = now()
+SET traffic_weight = $1::int, traffic_weight_changed_at = clock_timestamp(), updated_at = now()
 WHERE id = $2 AND traffic_weight <> $1::int
 `
 
@@ -3038,7 +3038,9 @@ type SetGroupWeightParams struct {
 	ID     uuid.UUID
 }
 
-// A group that has the weight already is not written.
+// A group that has the weight already is not written. The time is that of this statement, after
+// the lock of the deployment: the start of the transaction is older than a time the ratio before
+// was recorded applied while this one waited.
 func (q *Queries) SetGroupWeight(ctx context.Context, db DBTX, arg SetGroupWeightParams) (int64, error) {
 	result, err := db.Exec(ctx, setGroupWeight, arg.Weight, arg.ID)
 	if err != nil {

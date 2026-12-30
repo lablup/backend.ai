@@ -26,7 +26,7 @@ func (f ingressFrontendFixture) keepsPreviousAddressAndToken() {
 			`INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT ingress_gateway_group_id, 'gone', id FROM ingress_frontends WHERE id = $1`,
 			`INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT ingress_gateway_group_id, 8081, id FROM ingress_frontends WHERE id = $1`,
 			`UPDATE ingress_frontends SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = 'gone', previous_port = 8081 WHERE id = $1`,
-			`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, sha256('secret'), now() + interval '1 day')`,
+			`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('secret'), now() + interval '1 day')`,
 		} {
 			if _, err := tx.Exec(f.t.Context(), sql, f.pending); err != nil {
 				return err

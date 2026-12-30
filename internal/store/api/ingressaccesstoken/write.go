@@ -16,7 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// IssueToken makes a token of a frontend with the UPDATE of its target. The text of the token
+// IssueToken makes a token of the ingress of a frontend with the UPDATE of its target. The text of the token
 // is in this answer and nowhere else. A releasing frontend is a conflict.
 func (s *Store) IssueToken(ctx context.Context, in ingressfrontend.IssueTokenInput) (ingressfrontend.IssuedToken, error) {
 	return pipeline.Write(ctx, s.env, issueWrite{s: s, in: in})
@@ -42,11 +42,11 @@ func (w issueWrite) AuditDetail() string {
 func (w issueWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.IssuedToken, error) {
 	typ, op := ingressfrontend.TokenType(), errcode.Create
 	// The lock waits for a release in progress and holds off a later one.
-	state, err := w.s.q.LockIngressFrontendState(ctx, tx, w.in.FrontendID)
+	frontend, err := w.s.q.LockIngressFrontendState(ctx, tx, w.in.FrontendID)
 	if err != nil {
 		return ingressfrontend.IssuedToken{}, db.TranslateError(err, typ, op)
 	}
-	if ingressfrontend.State(state) == ingressfrontend.StateReleasing {
+	if ingressfrontend.State(frontend.State) == ingressfrontend.StateReleasing {
 		return ingressfrontend.IssuedToken{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("the ingress frontend is being released")
 	}
 	expiry, err := w.s.lifetime.Expiry(w.s.now(), w.in.ExpiresAt)
@@ -58,7 +58,7 @@ func (w issueWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (i
 		return ingressfrontend.IssuedToken{}, errcode.NewEntity(typ, op, errcode.Internal).WithMsg("no random bytes")
 	}
 	row, err := w.s.q.CreateIngressAccessToken(ctx, tx, sqlgen.CreateIngressAccessTokenParams{
-		IngressFrontendID: w.in.FrontendID, TokenHash: secret.Hash, ExpiresAt: pgtype.Timestamptz{Time: expiry, Valid: true},
+		IngressID: frontend.IngressID, TokenHash: secret.Hash, ExpiresAt: pgtype.Timestamptz{Time: expiry, Valid: true},
 	})
 	if err != nil {
 		return ingressfrontend.IssuedToken{}, db.TranslateError(err, typ, op)
@@ -66,7 +66,7 @@ func (w issueWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (i
 	return ingressfrontend.IssuedToken{AccessToken: tokenOf(row), Token: ingressfrontend.NewToken(row.ID, secret)}, nil
 }
 
-// PurgeToken removes a token with the HARD_DELETE of the target of its frontend and returns it
+// PurgeToken removes a token with the HARD_DELETE of the target of its ingress and returns it
 // as it was. A token of a deployment group is a conflict.
 func (s *Store) PurgeToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error) {
 	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
