@@ -85,6 +85,14 @@ panels:
         kind: field
         owner: deployment
         label: {en: "Access token", ko: "접근 토큰"}
+      - id: ingress_frontend
+        type: IngressFrontend
+        state: partial
+        kind: field
+        of: [Deployment, Session]
+        label: {en: "Ingress frontend, backend", ko: "ingress frontend, backend"}
+        note: {en: "An address and the port or app that takes its requests. Read only: no API makes one yet", ko: "주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음"}
+        tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: designated_agent
         type: DeploymentAgent
         state: exists

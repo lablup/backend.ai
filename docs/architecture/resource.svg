@@ -26,7 +26,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="8" y="255" width="370" height="689" rx="8"/>
 <text class="t" x="18" y="274">Compute</text>
 <text class="s" x="18" y="291">Where it runs</text>
-<text class="s" x="18" y="308">Depends on: Storage, Credentials</text>
+<text class="s" x="18" y="308">Depends on: Network, Storage, Credentials</text>
 <path class="zone" d="M8 672h370v264a8 8 0 0 1 -8 8h-354a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="18" y="689">External</text>
 <g id="resource_group"><rect class="box exists" x="16" y="318" width="342" height="57" rx="7"/><text class="t" x="26" y="339">Resource group</text><rect class="exists" x="26" y="346" width="80" height="20" rx="0"/><text x="34" y="360">Fair share</text><rect class="exists" x="112" y="346" width="98" height="20" rx="0"/><rect class="bar" x="112" y="346" width="4" height="20"/><text x="120" y="360">Usage bucket</text></g>
@@ -45,13 +45,14 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M25 755V796H34"/>
 <path class="ln" d="M25 755V862H34"/>
 <path class="ln" d="M358 631H369V862H364"/><path class="ah" d="M358 862l6 -4v8z"/>
+<path class="ln" d="M378 599H396"/><path class="ah" d="M402 599l-6 -4v8z"/>
 <rect class="band" x="402" y="255" width="173" height="689" rx="8"/>
 <text class="t" x="412" y="274">Network</text>
 <text class="s" x="412" y="291">What it connects to</text>
 <path class="zone" d="M402 672h173v264a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="412" y="689">External</text>
 <g id="ingress_group"><rect class="box exists" x="410" y="301" width="145" height="84" rx="7"/><text class="t" x="420" y="322">Ingress group</text><text class="s" x="420" y="339">Ingresses of one</text><text class="s" x="420" y="356">purpose, at most</text><text class="s" x="420" y="373">one per cluster</text></g>
-<g id="ingress"><rect class="box planned" x="410" y="698" width="145" height="118" rx="7"/><text class="t" x="420" y="719">Ingress (planned)</text><text class="s" x="420" y="736">Where the app</text><text class="s" x="420" y="753">requests from</text><text class="s" x="420" y="770">outside enter a</text><text class="s" x="420" y="787">cluster. Replaces</text><text class="s" x="420" y="804">the App Proxy</text></g>
+<g id="ingress"><rect class="box exists" x="410" y="698" width="145" height="118" rx="7"/><text class="t" x="420" y="719">Ingress</text><text class="s" x="420" y="736">Where the app</text><text class="s" x="420" y="753">requests from</text><text class="s" x="420" y="770">outside enter a</text><text class="s" x="420" y="787">cluster. Replaces</text><text class="s" x="420" y="804">the App Proxy</text></g>
 <path class="ln" d="M482 385V692"/><path class="ah" d="M482 698l-4 -6h8z"/>
 <rect class="zone" x="599" y="255" width="173" height="689" rx="8"/>
 <text class="t" x="609" y="274">Image</text>

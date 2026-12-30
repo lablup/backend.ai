@@ -14,6 +14,9 @@ const (
 	templatedDomainID = "0192a1b2-0000-7000-8001-000000000003"
 )
 
+// testPassword is the made-up password the hashes below are of.
+const testPassword = "v1-test-password"
+
 // Made-up hashes of the password of the login test, one for each algorithm of v1, with the salt
 // bytes 0..31.
 const (

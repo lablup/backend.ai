@@ -1,0 +1,181 @@
+package ingressfrontendsrest
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/api/ingressfrontendapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/rest/ingressfrontends/gen"
+	"github.com/lablup/backend.ai/internal/api/rest/problem"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
+	"github.com/lablup/backend.ai/internal/api/validate"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// Handler implements the generated strict server interface of the tag.
+type Handler struct {
+	ops ingressfrontendapi.Ops
+}
+
+// Mount registers the routes of the tag on mux below baseURL. The strict server checks the
+// request body with v before a handler runs.
+func Mount(mux *http.ServeMux, baseURL string, ops ingressfrontendapi.Ops, v *validate.Validator) {
+	strict := gen.NewStrictHandlerWithOptions(&Handler{ops: ops}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  problem.RequestError,
+		ResponseErrorHandlerFunc: problem.ResponseError,
+	})
+	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		BaseURL:          baseURL,
+		ErrorHandlerFunc: problem.RequestError,
+	})
+}
+
+// GetIngressFrontend reads one ingress frontend.
+func (h *Handler) GetIngressFrontend(ctx context.Context, req gen.GetIngressFrontendRequestObject) (gen.GetIngressFrontendResponseObject, error) {
+	v, err := h.ops.GetFrontend(ctx, entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetIngressFrontend200JSONResponse(response(v)), nil
+}
+
+// SearchIngressFrontendsOfDeployment reads one page of the ingress frontends of a deployment.
+func (h *Handler) SearchIngressFrontendsOfDeployment(ctx context.Context, req gen.SearchIngressFrontendsOfDeploymentRequestObject) (gen.SearchIngressFrontendsOfDeploymentResponseObject, error) {
+	var body searchBody
+	if req.Body != nil {
+		body = searchBody(*req.Body)
+	}
+	in, err := searchInput(body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchOfTarget(ctx, deploymentTarget(req.DeploymentId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressFrontendsOfDeployment200JSONResponse(page(res)), nil
+}
+
+// SearchIngressFrontendsOfIngressGroup reads one page of the ingress frontends of an ingress
+// group.
+func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req gen.SearchIngressFrontendsOfIngressGroupRequestObject) (gen.SearchIngressFrontendsOfIngressGroupResponseObject, error) {
+	var body searchBody
+	if req.Body != nil {
+		body = searchBody(*req.Body)
+	}
+	in, err := searchInput(body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchOfGroup(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressFrontendsOfIngressGroup200JSONResponse(page(res)), nil
+}
+
+func deploymentTarget(id uuid.UUID) entity.RuntimeID {
+	return entity.NewID[entity.DeploymentKind](id).Runtime()
+}
+
+// searchBody is the body of both searches.
+type searchBody struct {
+	Filter  *gen.IngressFrontendFilter    `json:"filter,omitempty"`
+	Limit   *int                          `json:"limit,omitempty"`
+	Offset  *int                          `json:"offset,omitempty"`
+	OrderBy *[]gen.IngressFrontendOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+func searchInput(b searchBody) (ingressfrontend.SearchInput, error) {
+	var in ingressfrontend.SearchInput
+	p, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page = p
+	if b.OrderBy != nil {
+		if in.Order, err = orders(*b.OrderBy); err != nil {
+			return in, err
+		}
+	}
+	if b.Filter != nil {
+		in.Filter, err = filter(*b.Filter)
+	}
+	return in, err
+}
+
+func filter(f gen.IngressFrontendFilter) (ingressfrontend.Filter, error) {
+	out := ingressfrontend.Filter{
+		ID:             restfilter.UUID((*restfilter.UUIDInput)(f.Id)),
+		IngressGroupID: restfilter.UUID((*restfilter.UUIDInput)(f.IngressGroupId)),
+		Subdomain:      restfilter.String((*restfilter.StringInput)(f.Subdomain)),
+		Port:           restfilter.Int((*restfilter.IntInput)(f.Port)),
+		CreatedAt:      restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+	}
+	var err error
+	if f.State != nil {
+		out.State, err = restfilter.EnumFilter[gen.IngressFrontendState, ingressfrontend.State](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressFrontendState])(f.State))
+	}
+	return out, err
+}
+
+func orders(keys []gen.IngressFrontendOrderBy) ([]query.Order[ingressfrontend.OrderField], error) {
+	out := make([]query.Order[ingressfrontend.OrderField], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			field ingressfrontend.OrderField
+			dir   *gen.OrderDirection
+		}{
+			{ingressfrontend.OrderCreatedAt, k.CreatedAt}, {ingressfrontend.OrderSubdomain, k.Subdomain},
+			{ingressfrontend.OrderPort, k.Port}, {ingressfrontend.OrderState, k.State},
+		} {
+			if e.dir == nil {
+				continue
+			}
+			d, err := restfilter.Direction(ingressfrontendapi.InvalidFilter, *e.dir)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, query.Order[ingressfrontend.OrderField]{Field: e.field, Direction: d})
+		}
+	}
+	return out, nil
+}
+
+func page(res query.Result[ingressfrontend.FrontendInfo]) gen.IngressFrontendPage {
+	out := gen.IngressFrontendPage{Items: make([]gen.IngressFrontend, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, response(v))
+	}
+	return out
+}
+
+func response(v ingressfrontend.FrontendInfo) gen.IngressFrontend {
+	return gen.IngressFrontend{
+		Id:                  v.ID.UUID(),
+		EntityType:          string(v.Target.Type),
+		EntityId:            v.Target.UUID,
+		AppName:             v.AppName,
+		TargetPort:          v.TargetPort,
+		IngressGroupId:      v.Group.ID.UUID(),
+		IngressGroupName:    v.Group.Name,
+		IngressGroupPurpose: gen.IngressGroupPurpose(v.Group.Purpose),
+		IngressGroupNetwork: gen.IngressGroupNetwork(v.Group.Network),
+		Subdomain:           v.Subdomain,
+		Port:                v.Port,
+		Url:                 v.URL,
+		State:               gen.IngressFrontendState(v.State),
+		FailureReason:       v.FailureReason,
+		ChangedAt:           v.ChangedAt,
+		CreatedAt:           v.CreatedAt,
+		UpdatedAt:           v.UpdatedAt,
+	}
+}

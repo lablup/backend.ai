@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1463" width="980" height="1463" role="img" aria-label="엔티티의 묶음"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1487" width="980" height="1487" role="img" aria-label="엔티티의 묶음"><style>
 text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
 .bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
 .exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
 .ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
 @media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
 </style>
-<rect class="bg" width="980" height="1463"/>
-<rect class="frame" x="2" y="80" width="973" height="453" rx="11"/>
+<rect class="bg" width="980" height="1487"/>
+<rect class="frame" x="2" y="80" width="973" height="477" rx="11"/>
 <rect class="band" x="8" y="8" width="964" height="34" rx="17"/><text class="t" x="490" y="30" text-anchor="middle">사용자</text>
 <path class="ln go" d="M193 42V80"/><path class="ah" d="M193 86l-4 -6h8z"/><text x="203" y="65">레시피로 시작</text>
 <path class="ln go" d="M685 42V80"/><path class="ah" d="M685 86l-4 -6h8z"/><text x="695" y="65">직접 시작</text>
-<path class="ln" d="M193 533V547"/><path class="ah" d="M193 553l-4 -6h8z"/>
-<path class="ln" d="M784 533V547"/><path class="ah" d="M784 553l-4 -6h8z"/>
-<path class="ln" d="M784 847V867"/><path class="ah" d="M784 873l-4 -6h8z"/>
-<rect class="band" x="8" y="86" width="370" height="441" rx="8"/>
+<path class="ln" d="M193 557V571"/><path class="ah" d="M193 577l-4 -6h8z"/>
+<path class="ln" d="M784 557V571"/><path class="ah" d="M784 577l-4 -6h8z"/>
+<path class="ln" d="M784 871V891"/><path class="ah" d="M784 897l-4 -6h8z"/>
+<rect class="band" x="8" y="86" width="370" height="465" rx="8"/>
 <text class="t" x="18" y="105">카탈로그</text>
 <text class="s" x="18" y="122">작업을 쉽게 만들도록 필요한 값을 채움</text>
 <text class="s" x="18" y="139">의존: 조직, 자원</text>
@@ -21,74 +21,74 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="session_template"><rect class="box exists" x="16" y="215" width="342" height="57" rx="7"/><text class="t" x="26" y="236">세션 템플릿</text><rect class="exists" x="26" y="243" width="109" height="20" rx="0"/><text x="34" y="257">템플릿의 커널 그룹</text></g>
 <g id="parts"><rect class="box exists" x="16" y="288" width="342" height="50" rx="7"/><text class="t" x="26" y="309">자원 프리셋, 실행 엔진</text><text class="s" x="26" y="326">설정의 일부</text></g>
 <g id="defaults"><rect class="box exists" x="16" y="354" width="342" height="50" rx="7"/><text class="t" x="26" y="375">기본값</text><text class="s" x="26" y="392">요청에서 생략한 값. 프로젝트, 사용자, 자원 그룹에 지정</text></g>
-<rect class="band" x="402" y="86" width="567" height="441" rx="8"/>
+<rect class="band" x="402" y="86" width="567" height="465" rx="8"/>
 <text class="t" x="412" y="105">작업</text>
 <text class="s" x="412" y="122">프로젝트에 속하고 자원을 차지</text>
 <text class="s" x="412" y="139">의존: 카탈로그, 조직, 자원, 외부</text>
 <g id="deployment_group"><rect class="box planned" x="410" y="149" width="265" height="74" rx="7"/><text class="t" x="420" y="170">배포 그룹 (예정)</text><text class="s" x="420" y="187">여러 배포를 순서대로 실행. worker 구현만 있음</text></g>
 <g id="model_deployment"><rect class="box exists" x="683" y="149" width="265" height="74" rx="7"/><text class="t" x="693" y="170">모델 배포</text><text class="s" x="693" y="187">모델을 서빙. 같은 id 의 배포 하나를 소유</text><rect class="exists" x="693" y="194" width="73" height="20" rx="0"/><text x="701" y="208">모델 리비전</text></g>
-<g id="deployment"><rect class="box partial" x="410" y="239" width="265" height="173" rx="7"/><text class="t" x="420" y="260">배포 (일부)</text><text class="s" x="420" y="277">세션을 띄우는 장기 실행 서비스. 접속 경로는 예정</text><text class="s" x="420" y="294">참조: 프로젝트, 자원 그룹</text><rect class="exists" x="420" y="301" width="73" height="20" rx="0"/><text x="428" y="315">배포 리비전</text><rect class="exists" x="499" y="301" width="73" height="20" rx="0"/><text x="507" y="315">복제본 그룹</text><rect class="exists" x="578" y="301" width="48" height="20" rx="0"/><text x="586" y="315">복제본</text><rect class="exists" x="420" y="325" width="88" height="20" rx="0"/><text x="428" y="339">자동 확장 규칙</text><rect class="exists" x="514" y="325" width="62" height="20" rx="0"/><text x="522" y="339">접근 토큰</text></g>
-<g id="session"><rect class="box exists" x="683" y="239" width="265" height="173" rx="7"/><text class="t" x="693" y="260">세션</text><text class="s" x="693" y="277">실행 단위. 볼륨과 ingress 는 자원 그룹의</text><text class="s" x="693" y="294">클러스터에 연결돼 있어야 함</text><text class="s" x="693" y="311">외부에 생성: Pod, Job</text><text class="s" x="693" y="328">참조: 프로젝트, 자원 그룹</text><rect class="exists" x="693" y="335" width="62" height="20" rx="0"/><text x="701" y="349">커널 그룹</text><rect class="exists" x="761" y="335" width="37" height="20" rx="0"/><text x="769" y="349">커널</text><rect class="exists" x="804" y="335" width="98" height="20" rx="0"/><text x="812" y="349">커널이 받은 장치</text><rect class="exists" x="693" y="359" width="62" height="20" rx="0"/><text x="701" y="373">자원 할당</text><rect class="partial" x="761" y="359" width="102" height="20" rx="0"/><rect class="bar" x="761" y="359" width="4" height="20"/><text x="769" y="373">세션 지표 (일부)</text><rect class="planned" x="693" y="383" width="102" height="20" rx="0"/><rect class="bar" x="693" y="383" width="4" height="20"/><text x="701" y="397">세션 로그 (예정)</text></g>
-<g id="vfolder"><rect class="box exists" x="410" y="428" width="265" height="91" rx="7"/><text class="t" x="420" y="449">vfolder</text><text class="s" x="420" y="466">외부에 생성: 볼륨의 디렉터리</text><text class="s" x="420" y="483">참조: 프로젝트, 스토리지 볼륨</text><rect class="exists" x="420" y="490" width="73" height="20" rx="0"/><text x="428" y="504">마운트 정책</text></g>
-<g id="network"><rect class="box exists" x="683" y="428" width="265" height="91" rx="7"/><text class="t" x="693" y="449">네트워크</text><text class="s" x="693" y="466">세션 사이 통신</text><text class="s" x="693" y="483">외부에 생성: Service, NetworkPolicy</text><text class="s" x="693" y="500">참조: 프로젝트</text></g>
-<path class="ln" d="M402 306H384"/><path class="ah" d="M378 306l6 -4v8z"/>
-<rect class="band" x="8" y="553" width="370" height="620" rx="8"/>
-<text class="t" x="18" y="572">조직</text>
-<text class="s" x="18" y="589">누가 얼마나 쓸 수 있는가</text>
-<g id="role"><rect class="box exists" x="16" y="599" width="342" height="74" rx="7"/><text class="t" x="26" y="620">역할</text><text class="s" x="26" y="637">도메인, 프로젝트, 사용자 하나 안에서 할 수 있는 동작</text><rect class="exists" x="26" y="644" width="73" height="20" rx="0"/><text x="34" y="658">역할의 권한</text></g>
-<g id="domain"><rect class="box exists" x="16" y="689" width="342" height="305" rx="7"/><text class="t" x="26" y="710">도메인</text><text class="s" x="26" y="727">여러 프로젝트와 여러 사용자를 포함</text><rect class="exists" x="26" y="734" width="37" height="20" rx="10"/><text x="34" y="748">역할</text></g>
-<g id="project"><rect class="box exists" x="24" y="779" width="314" height="74" rx="7"/><text class="t" x="34" y="800">프로젝트</text><text class="s" x="34" y="817">작업을 소유</text><rect class="exists" x="34" y="824" width="37" height="20" rx="10"/><text x="42" y="838">역할</text></g>
-<g id="user"><rect class="box exists" x="24" y="881" width="314" height="105" rx="7"/><text class="t" x="34" y="902">사용자</text><rect class="exists" x="34" y="909" width="37" height="20" rx="10"/><text x="42" y="923">역할</text><rect class="partial" x="77" y="909" width="124" height="20" rx="0"/><text x="85" y="923">시작 스크립트 (일부)</text><rect class="exists" x="207" y="909" width="52" height="20" rx="0"/><text x="215" y="923">SSH 키</text><rect class="exists" x="34" y="933" width="73" height="20" rx="0"/><text x="42" y="947">사용자 토큰</text><rect class="exists" x="113" y="933" width="73" height="20" rx="0"/><text x="121" y="947">로그인 세션</text><rect class="exists" x="192" y="933" width="73" height="20" rx="0"/><text x="200" y="947">로그인 기록</text><rect class="exists" x="34" y="957" width="62" height="20" rx="0"/><text x="42" y="971">지표 차트</text><rect class="exists" x="102" y="957" width="62" height="20" rx="0"/><text x="110" y="971">에러 기록</text></g>
-<g id="resource_policy"><rect class="box exists" x="16" y="1010" width="342" height="33" rx="7"/><text class="t" x="26" y="1031">자원 정책, 스토리지 정책</text></g>
-<g id="egress_policy"><rect class="box planned" x="16" y="1059" width="342" height="50" rx="7"/><text class="t" x="26" y="1080">egress 정책 (예정)</text><text class="s" x="26" y="1097">세션의 외부 접속 범위. 클러스터가 지원하는 수준까지</text></g>
-<path class="ln" d="M338 816H369V1026H364"/><path class="ah" d="M358 1026l6 -4v8z"/>
-<path class="ln" d="M181 853V875"/><path class="ah" d="M181 881l-4 -6h8z"/>
-<text x="189" y="871">멤버, 다대다</text>
-<rect class="band" x="402" y="553" width="173" height="294" rx="8"/>
-<text class="t" x="412" y="572">연결</text>
-<text class="s" x="412" y="589">자원을 조직에 제공</text>
-<text class="s" x="412" y="606">의존: 조직, 자원</text>
-<g id="access"><rect class="box exists" x="410" y="616" width="145" height="101" rx="0"/><rect class="ln" x="413" y="619" width="139" height="95"/><text class="t" x="420" y="637">허용</text><text class="s" x="420" y="654">도메인과 프로젝트가 쓸</text><text class="s" x="420" y="671">수 있는 자원 그룹,</text><text class="s" x="420" y="688">이미지, ingress</text><text class="s" x="420" y="705">group</text></g>
-<path class="ln" d="M402 700H384"/><path class="ah" d="M378 700l6 -4v8z"/>
-<path class="ln" d="M575 700H593"/><path class="ah" d="M599 700l-6 -4v8z"/>
-<rect class="band" x="599" y="553" width="370" height="294" rx="8"/>
-<text class="t" x="609" y="572">자원</text>
-<text class="s" x="609" y="589">관리자가 등록하고 나눠서 작업에 제공</text>
-<text class="s" x="609" y="606">의존: 외부</text>
-<g id="resource_group"><rect class="box exists" x="607" y="616" width="342" height="91" rx="7"/><text class="t" x="617" y="637">자원 그룹</text><text class="s" x="617" y="654">클러스터 하나의 노드를 묶음</text><text class="s" x="617" y="671">참조: 클러스터, agent</text><rect class="exists" x="617" y="678" width="80" height="20" rx="0"/><text x="625" y="692">fair share</text><rect class="exists" x="703" y="678" width="84" height="20" rx="0"/><rect class="bar" x="703" y="678" width="4" height="20"/><text x="711" y="692">기간별 사용량</text></g>
-<g id="storage_group"><rect class="box exists" x="607" y="723" width="342" height="50" rx="7"/><text class="t" x="617" y="744">스토리지 그룹</text><text class="s" x="617" y="761">볼륨을 묶음</text></g>
-<g id="ingress_group"><rect class="box exists" x="607" y="789" width="342" height="50" rx="7"/><text class="t" x="617" y="810">ingress group</text><text class="s" x="617" y="827">같은 용도의 ingress 를 묶음. 클러스터마다 하나까지</text></g>
-<rect class="zone" x="599" y="873" width="370" height="300" rx="8"/>
-<text class="t" x="609" y="892">외부</text>
-<text class="s" x="609" y="909">외부에 있고 등록해서 사용</text>
-<text class="s" x="609" y="926">의존: 외부 접속 정보</text>
-<g id="cluster"><rect class="box exists" x="607" y="936" width="167" height="129" rx="7"/><text class="t" x="617" y="957">클러스터, agent</text><rect class="exists" x="617" y="964" width="91" height="20" rx="0"/><text x="625" y="978">agent 의 자원</text><rect class="exists" x="617" y="988" width="73" height="20" rx="0"/><text x="625" y="1002">노드의 장치</text><rect class="partial" x="617" y="1012" width="102" height="20" rx="0"/><rect class="bar" x="617" y="1012" width="4" height="20"/><text x="625" y="1026">노드 지표 (일부)</text><rect class="planned" x="617" y="1036" width="102" height="20" rx="0"/><rect class="bar" x="617" y="1036" width="4" height="20"/><text x="625" y="1050">노드 로그 (예정)</text></g>
-<g id="storage_volume"><rect class="box partial" x="782" y="936" width="167" height="129" rx="7"/><text class="t" x="792" y="957">스토리지 볼륨 (일부)</text><text class="s" x="792" y="974">연결된 클러스터를 기록하지</text><text class="s" x="792" y="991">않음</text></g>
-<g id="ingress"><rect class="box planned" x="607" y="1081" width="167" height="84" rx="7"/><text class="t" x="617" y="1102">ingress (예정)</text><text class="s" x="617" y="1119">외부의 앱 요청이 클러스터로</text><text class="s" x="617" y="1136">들어오는 지점. App Proxy</text><text class="s" x="617" y="1153">를 대체</text></g>
-<g id="image"><rect class="box exists" x="782" y="1081" width="167" height="84" rx="7"/><text class="t" x="792" y="1102">이미지, 레지스트리</text><rect class="exists" x="792" y="1109" width="73" height="20" rx="0"/><text x="800" y="1123">이미지 별칭</text><rect class="exists" x="792" y="1133" width="95" height="20" rx="0"/><text x="800" y="1147">레지스트리 스캔</text></g>
-<path class="ln" d="M599 1023H581"/><path class="ah" d="M575 1023l6 -4v8z"/>
-<rect class="band" x="402" y="873" width="173" height="300" rx="8"/>
-<text class="t" x="412" y="892">외부 접속 정보</text>
-<text class="s" x="412" y="909">서비스가 외부 시스템에 접속할</text>
-<text class="s" x="412" y="926">때 사용</text>
-<g id="credential"><rect class="box exists" x="410" y="936" width="145" height="84" rx="7"/><text class="t" x="420" y="957">credential</text><text class="s" x="420" y="974">클러스터, 컨테이너</text><text class="s" x="420" y="991">레지스트리, artifact</text><text class="s" x="420" y="1008">저장소 등이 사용</text></g>
-<rect class="band" x="8" y="1199" width="961" height="204" rx="8"/>
-<text class="t" x="18" y="1218">dangling field</text>
-<text class="s" x="18" y="1235">엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회</text>
-<g id="audit_log"><rect class="box exists" x="16" y="1245" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1245" width="4" height="67"/><text class="t" x="26" y="1266">감사 로그</text><text class="s" x="26" y="1283">모든 엔티티. 누가 무엇을 했는가</text></g>
-<g id="session_metric"><rect class="box partial" x="251" y="1245" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1245" width="4" height="67"/><text class="t" x="261" y="1266">세션 지표 (일부)</text><text class="s" x="261" y="1283">세션. 지표 저장소에 있음. Kubernetes</text><text class="s" x="261" y="1300">에서는 아직 수집하지 않음</text></g>
-<g id="session_log"><rect class="box planned" x="486" y="1245" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1245" width="4" height="67"/><text class="t" x="496" y="1266">세션 로그 (예정)</text><text class="s" x="496" y="1283">세션. 로그 저장소에 있음. 컨테이너의</text><text class="s" x="496" y="1300">출력</text></g>
-<g id="usage_bucket"><rect class="box exists" x="721" y="1245" width="227" height="67" rx="0"/><rect class="bar" x="721" y="1245" width="4" height="67"/><text class="t" x="731" y="1266">기간별 사용량</text><text class="s" x="731" y="1283">자원 그룹. 도메인, 프로젝트, 사용자별</text></g>
-<g id="transition_history"><rect class="box exists" x="16" y="1328" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1328" width="4" height="67"/><text class="t" x="26" y="1349">상태 변경 기록</text><text class="s" x="26" y="1366">상태가 있는 모든 엔티티. 언제 왜</text><text class="s" x="26" y="1383">바뀌었는가</text></g>
-<g id="agent_metric"><rect class="box partial" x="251" y="1328" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1328" width="4" height="67"/><text class="t" x="261" y="1349">노드 지표 (일부)</text><text class="s" x="261" y="1366">agent. 지표 저장소에 있음.</text><text class="s" x="261" y="1383">Kubernetes 에서는 아직 수집하지 않음</text></g>
-<g id="agent_log"><rect class="box planned" x="486" y="1328" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1328" width="4" height="67"/><text class="t" x="496" y="1349">노드 로그 (예정)</text><text class="s" x="496" y="1366">agent. 로그 저장소에 있음.</text><text class="s" x="496" y="1383">superadmin 과 monitor 만 조회</text></g>
-<rect class="box exists" x="112" y="1415" width="22" height="14" rx="3"/><text x="142" y="1426">있음</text>
-<rect class="box partial" x="212" y="1415" width="22" height="14" rx="3"/><text x="242" y="1426">일부</text>
-<rect class="box planned" x="312" y="1415" width="22" height="14" rx="3"/><text x="342" y="1426">예정</text>
-<path class="ln" d="M418 1415v8"/><path class="ah" d="M418 1429l-4 -6h8z"/><text x="432" y="1426">의존함</text>
-<path class="ln go" d="M532 1422h20"/><path class="ah" d="M558 1422l-6 -4v8z"/><text x="566" y="1426">사용자가 시작하는 곳</text>
-<rect class="exists" x="112" y="1439" width="22" height="14" rx="7"/><text x="142" y="1450">엔티티</text>
-<rect class="exists" x="212" y="1439" width="22" height="14" rx="0"/><text x="242" y="1450">field</text>
-<rect class="exists" x="312" y="1439" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1439" width="4" height="14"/><text x="342" y="1450">dangling field. 엔티티가 삭제돼도 남음</text>
-<rect class="exists" x="567" y="1439" width="22" height="14" rx="0"/><rect class="ln" x="570" y="1442" width="16" height="8"/><text x="597" y="1450">연결</text>
+<g id="deployment"><rect class="box partial" x="410" y="239" width="265" height="197" rx="7"/><text class="t" x="420" y="260">배포 (일부)</text><text class="s" x="420" y="277">세션을 띄우는 장기 실행 서비스. 접속 경로는 예정</text><text class="s" x="420" y="294">참조: 프로젝트, 자원 그룹</text><rect class="exists" x="420" y="301" width="73" height="20" rx="0"/><text x="428" y="315">배포 리비전</text><rect class="exists" x="499" y="301" width="73" height="20" rx="0"/><text x="507" y="315">복제본 그룹</text><rect class="exists" x="578" y="301" width="48" height="20" rx="0"/><text x="586" y="315">복제본</text><rect class="exists" x="420" y="325" width="88" height="20" rx="0"/><text x="428" y="339">자동 확장 규칙</text><rect class="exists" x="514" y="325" width="62" height="20" rx="0"/><text x="522" y="339">접근 토큰</text><rect class="partial" x="420" y="349" width="221" height="20" rx="0"/><text x="428" y="363">ingress frontend, backend (일부)</text></g>
+<g id="session"><rect class="box exists" x="683" y="239" width="265" height="197" rx="7"/><text class="t" x="693" y="260">세션</text><text class="s" x="693" y="277">실행 단위. 볼륨과 ingress 는 자원 그룹의</text><text class="s" x="693" y="294">클러스터에 연결돼 있어야 함</text><text class="s" x="693" y="311">외부에 생성: Pod, Job</text><text class="s" x="693" y="328">참조: 프로젝트, 자원 그룹</text><rect class="partial" x="693" y="335" width="221" height="20" rx="0"/><text x="701" y="349">ingress frontend, backend (일부)</text><rect class="exists" x="693" y="359" width="62" height="20" rx="0"/><text x="701" y="373">커널 그룹</text><rect class="exists" x="761" y="359" width="37" height="20" rx="0"/><text x="769" y="373">커널</text><rect class="exists" x="804" y="359" width="98" height="20" rx="0"/><text x="812" y="373">커널이 받은 장치</text><rect class="exists" x="693" y="383" width="62" height="20" rx="0"/><text x="701" y="397">자원 할당</text><rect class="partial" x="761" y="383" width="102" height="20" rx="0"/><rect class="bar" x="761" y="383" width="4" height="20"/><text x="769" y="397">세션 지표 (일부)</text><rect class="planned" x="693" y="407" width="102" height="20" rx="0"/><rect class="bar" x="693" y="407" width="4" height="20"/><text x="701" y="421">세션 로그 (예정)</text></g>
+<g id="vfolder"><rect class="box exists" x="410" y="452" width="265" height="91" rx="7"/><text class="t" x="420" y="473">vfolder</text><text class="s" x="420" y="490">외부에 생성: 볼륨의 디렉터리</text><text class="s" x="420" y="507">참조: 프로젝트, 스토리지 볼륨</text><rect class="exists" x="420" y="514" width="73" height="20" rx="0"/><text x="428" y="528">마운트 정책</text></g>
+<g id="network"><rect class="box exists" x="683" y="452" width="265" height="91" rx="7"/><text class="t" x="693" y="473">네트워크</text><text class="s" x="693" y="490">세션 사이 통신</text><text class="s" x="693" y="507">외부에 생성: Service, NetworkPolicy</text><text class="s" x="693" y="524">참조: 프로젝트</text></g>
+<path class="ln" d="M402 318H384"/><path class="ah" d="M378 318l6 -4v8z"/>
+<rect class="band" x="8" y="577" width="370" height="620" rx="8"/>
+<text class="t" x="18" y="596">조직</text>
+<text class="s" x="18" y="613">누가 얼마나 쓸 수 있는가</text>
+<g id="role"><rect class="box exists" x="16" y="623" width="342" height="74" rx="7"/><text class="t" x="26" y="644">역할</text><text class="s" x="26" y="661">도메인, 프로젝트, 사용자 하나 안에서 할 수 있는 동작</text><rect class="exists" x="26" y="668" width="73" height="20" rx="0"/><text x="34" y="682">역할의 권한</text></g>
+<g id="domain"><rect class="box exists" x="16" y="713" width="342" height="305" rx="7"/><text class="t" x="26" y="734">도메인</text><text class="s" x="26" y="751">여러 프로젝트와 여러 사용자를 포함</text><rect class="exists" x="26" y="758" width="37" height="20" rx="10"/><text x="34" y="772">역할</text></g>
+<g id="project"><rect class="box exists" x="24" y="803" width="314" height="74" rx="7"/><text class="t" x="34" y="824">프로젝트</text><text class="s" x="34" y="841">작업을 소유</text><rect class="exists" x="34" y="848" width="37" height="20" rx="10"/><text x="42" y="862">역할</text></g>
+<g id="user"><rect class="box exists" x="24" y="905" width="314" height="105" rx="7"/><text class="t" x="34" y="926">사용자</text><rect class="exists" x="34" y="933" width="37" height="20" rx="10"/><text x="42" y="947">역할</text><rect class="partial" x="77" y="933" width="124" height="20" rx="0"/><text x="85" y="947">시작 스크립트 (일부)</text><rect class="exists" x="207" y="933" width="52" height="20" rx="0"/><text x="215" y="947">SSH 키</text><rect class="exists" x="34" y="957" width="73" height="20" rx="0"/><text x="42" y="971">사용자 토큰</text><rect class="exists" x="113" y="957" width="73" height="20" rx="0"/><text x="121" y="971">로그인 세션</text><rect class="exists" x="192" y="957" width="73" height="20" rx="0"/><text x="200" y="971">로그인 기록</text><rect class="exists" x="34" y="981" width="62" height="20" rx="0"/><text x="42" y="995">지표 차트</text><rect class="exists" x="102" y="981" width="62" height="20" rx="0"/><text x="110" y="995">에러 기록</text></g>
+<g id="resource_policy"><rect class="box exists" x="16" y="1034" width="342" height="33" rx="7"/><text class="t" x="26" y="1055">자원 정책, 스토리지 정책</text></g>
+<g id="egress_policy"><rect class="box planned" x="16" y="1083" width="342" height="50" rx="7"/><text class="t" x="26" y="1104">egress 정책 (예정)</text><text class="s" x="26" y="1121">세션의 외부 접속 범위. 클러스터가 지원하는 수준까지</text></g>
+<path class="ln" d="M338 840H369V1050H364"/><path class="ah" d="M358 1050l6 -4v8z"/>
+<path class="ln" d="M181 877V899"/><path class="ah" d="M181 905l-4 -6h8z"/>
+<text x="189" y="895">멤버, 다대다</text>
+<rect class="band" x="402" y="577" width="173" height="294" rx="8"/>
+<text class="t" x="412" y="596">연결</text>
+<text class="s" x="412" y="613">자원을 조직에 제공</text>
+<text class="s" x="412" y="630">의존: 조직, 자원</text>
+<g id="access"><rect class="box exists" x="410" y="640" width="145" height="101" rx="0"/><rect class="ln" x="413" y="643" width="139" height="95"/><text class="t" x="420" y="661">허용</text><text class="s" x="420" y="678">도메인과 프로젝트가 쓸</text><text class="s" x="420" y="695">수 있는 자원 그룹,</text><text class="s" x="420" y="712">이미지, ingress</text><text class="s" x="420" y="729">group</text></g>
+<path class="ln" d="M402 724H384"/><path class="ah" d="M378 724l6 -4v8z"/>
+<path class="ln" d="M575 724H593"/><path class="ah" d="M599 724l-6 -4v8z"/>
+<rect class="band" x="599" y="577" width="370" height="294" rx="8"/>
+<text class="t" x="609" y="596">자원</text>
+<text class="s" x="609" y="613">관리자가 등록하고 나눠서 작업에 제공</text>
+<text class="s" x="609" y="630">의존: 외부</text>
+<g id="resource_group"><rect class="box exists" x="607" y="640" width="342" height="91" rx="7"/><text class="t" x="617" y="661">자원 그룹</text><text class="s" x="617" y="678">클러스터 하나의 노드를 묶음</text><text class="s" x="617" y="695">참조: 클러스터, agent</text><rect class="exists" x="617" y="702" width="80" height="20" rx="0"/><text x="625" y="716">fair share</text><rect class="exists" x="703" y="702" width="84" height="20" rx="0"/><rect class="bar" x="703" y="702" width="4" height="20"/><text x="711" y="716">기간별 사용량</text></g>
+<g id="storage_group"><rect class="box exists" x="607" y="747" width="342" height="50" rx="7"/><text class="t" x="617" y="768">스토리지 그룹</text><text class="s" x="617" y="785">볼륨을 묶음</text></g>
+<g id="ingress_group"><rect class="box exists" x="607" y="813" width="342" height="50" rx="7"/><text class="t" x="617" y="834">ingress group</text><text class="s" x="617" y="851">같은 용도의 ingress 를 묶음. 클러스터마다 하나까지</text></g>
+<rect class="zone" x="599" y="897" width="370" height="300" rx="8"/>
+<text class="t" x="609" y="916">외부</text>
+<text class="s" x="609" y="933">외부에 있고 등록해서 사용</text>
+<text class="s" x="609" y="950">의존: 외부 접속 정보</text>
+<g id="cluster"><rect class="box exists" x="607" y="960" width="167" height="129" rx="7"/><text class="t" x="617" y="981">클러스터, agent</text><rect class="exists" x="617" y="988" width="91" height="20" rx="0"/><text x="625" y="1002">agent 의 자원</text><rect class="exists" x="617" y="1012" width="73" height="20" rx="0"/><text x="625" y="1026">노드의 장치</text><rect class="partial" x="617" y="1036" width="102" height="20" rx="0"/><rect class="bar" x="617" y="1036" width="4" height="20"/><text x="625" y="1050">노드 지표 (일부)</text><rect class="planned" x="617" y="1060" width="102" height="20" rx="0"/><rect class="bar" x="617" y="1060" width="4" height="20"/><text x="625" y="1074">노드 로그 (예정)</text></g>
+<g id="storage_volume"><rect class="box partial" x="782" y="960" width="167" height="129" rx="7"/><text class="t" x="792" y="981">스토리지 볼륨 (일부)</text><text class="s" x="792" y="998">연결된 클러스터를 기록하지</text><text class="s" x="792" y="1015">않음</text></g>
+<g id="ingress"><rect class="box exists" x="607" y="1105" width="167" height="84" rx="7"/><text class="t" x="617" y="1126">ingress</text><text class="s" x="617" y="1143">외부의 앱 요청이 클러스터로</text><text class="s" x="617" y="1160">들어오는 지점. App Proxy</text><text class="s" x="617" y="1177">를 대체</text></g>
+<g id="image"><rect class="box exists" x="782" y="1105" width="167" height="84" rx="7"/><text class="t" x="792" y="1126">이미지, 레지스트리</text><rect class="exists" x="792" y="1133" width="73" height="20" rx="0"/><text x="800" y="1147">이미지 별칭</text><rect class="exists" x="792" y="1157" width="95" height="20" rx="0"/><text x="800" y="1171">레지스트리 스캔</text></g>
+<path class="ln" d="M599 1047H581"/><path class="ah" d="M575 1047l6 -4v8z"/>
+<rect class="band" x="402" y="897" width="173" height="300" rx="8"/>
+<text class="t" x="412" y="916">외부 접속 정보</text>
+<text class="s" x="412" y="933">서비스가 외부 시스템에 접속할</text>
+<text class="s" x="412" y="950">때 사용</text>
+<g id="credential"><rect class="box exists" x="410" y="960" width="145" height="84" rx="7"/><text class="t" x="420" y="981">credential</text><text class="s" x="420" y="998">클러스터, 컨테이너</text><text class="s" x="420" y="1015">레지스트리, artifact</text><text class="s" x="420" y="1032">저장소 등이 사용</text></g>
+<rect class="band" x="8" y="1223" width="961" height="204" rx="8"/>
+<text class="t" x="18" y="1242">dangling field</text>
+<text class="s" x="18" y="1259">엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회</text>
+<g id="audit_log"><rect class="box exists" x="16" y="1269" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1269" width="4" height="67"/><text class="t" x="26" y="1290">감사 로그</text><text class="s" x="26" y="1307">모든 엔티티. 누가 무엇을 했는가</text></g>
+<g id="session_metric"><rect class="box partial" x="251" y="1269" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1269" width="4" height="67"/><text class="t" x="261" y="1290">세션 지표 (일부)</text><text class="s" x="261" y="1307">세션. 지표 저장소에 있음. Kubernetes</text><text class="s" x="261" y="1324">에서는 아직 수집하지 않음</text></g>
+<g id="session_log"><rect class="box planned" x="486" y="1269" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1269" width="4" height="67"/><text class="t" x="496" y="1290">세션 로그 (예정)</text><text class="s" x="496" y="1307">세션. 로그 저장소에 있음. 컨테이너의</text><text class="s" x="496" y="1324">출력</text></g>
+<g id="usage_bucket"><rect class="box exists" x="721" y="1269" width="227" height="67" rx="0"/><rect class="bar" x="721" y="1269" width="4" height="67"/><text class="t" x="731" y="1290">기간별 사용량</text><text class="s" x="731" y="1307">자원 그룹. 도메인, 프로젝트, 사용자별</text></g>
+<g id="transition_history"><rect class="box exists" x="16" y="1352" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1352" width="4" height="67"/><text class="t" x="26" y="1373">상태 변경 기록</text><text class="s" x="26" y="1390">상태가 있는 모든 엔티티. 언제 왜</text><text class="s" x="26" y="1407">바뀌었는가</text></g>
+<g id="agent_metric"><rect class="box partial" x="251" y="1352" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1352" width="4" height="67"/><text class="t" x="261" y="1373">노드 지표 (일부)</text><text class="s" x="261" y="1390">agent. 지표 저장소에 있음.</text><text class="s" x="261" y="1407">Kubernetes 에서는 아직 수집하지 않음</text></g>
+<g id="agent_log"><rect class="box planned" x="486" y="1352" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1352" width="4" height="67"/><text class="t" x="496" y="1373">노드 로그 (예정)</text><text class="s" x="496" y="1390">agent. 로그 저장소에 있음.</text><text class="s" x="496" y="1407">superadmin 과 monitor 만 조회</text></g>
+<rect class="box exists" x="112" y="1439" width="22" height="14" rx="3"/><text x="142" y="1450">있음</text>
+<rect class="box partial" x="212" y="1439" width="22" height="14" rx="3"/><text x="242" y="1450">일부</text>
+<rect class="box planned" x="312" y="1439" width="22" height="14" rx="3"/><text x="342" y="1450">예정</text>
+<path class="ln" d="M418 1439v8"/><path class="ah" d="M418 1453l-4 -6h8z"/><text x="432" y="1450">의존함</text>
+<path class="ln go" d="M532 1446h20"/><path class="ah" d="M558 1446l-6 -4v8z"/><text x="566" y="1450">사용자가 시작하는 곳</text>
+<rect class="exists" x="112" y="1463" width="22" height="14" rx="7"/><text x="142" y="1474">엔티티</text>
+<rect class="exists" x="212" y="1463" width="22" height="14" rx="0"/><text x="242" y="1474">field</text>
+<rect class="exists" x="312" y="1463" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1463" width="4" height="14"/><text x="342" y="1474">dangling field. 엔티티가 삭제돼도 남음</text>
+<rect class="exists" x="567" y="1463" width="22" height="14" rx="0"/><rect class="ln" x="570" y="1466" width="16" height="8"/><text x="597" y="1474">연결</text>
 </svg>

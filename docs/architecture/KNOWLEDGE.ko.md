@@ -97,12 +97,13 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 연산은 이름으로 엔티티와 동작에 잇고, 이름 규칙에 맞지 않는 연산은 `api/operations.yaml` 에 작성합니다. 어느 쪽에도 없는 연산은 `unclassified` 에 나옵니다.
 집계는 `search`, 활성화와 비활성화는 `update` 입니다.
 
-`roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 모든 비트, `monitor` 는 READ 를 넣는다.
+`roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 그 타입의 모든 비트, `monitor` 는 READ 를 넣는다.
 비트가 없는 쌍은 내지 않는다. 권한 타입이 아닌 seed 의 타입은 `unclassified` 에 낸다.
 model deployment 는 권한 타입이 없고 `deployment` 의 비트로 판단한다.
+앱의 사용인 USE 비트는 `session` 과 `deployment` 에만 있다. `domain_admin` 과 `project_admin` 은 `session` 의 USE 를 갖지 않는다.
 `domain_admin` 과 `project_admin` 은 `scope_admin` 의 UPDATE 를 가지며, 이것이 그 scope 의 관리자임을 나타낸다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)).
 
-`operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete` 다.
+`operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete`, `use` 다.
 resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` 를 코드에서 읽는다. 입력에 따라 달라지는 `References()` 는 넣지 않는다.
 gate 를 거치는 호출도 있는 store 메서드의 `ReadPublic` 은 그 호출에 필요한 값을 읽는 것이라 빼고, gate 호출이 없는 메서드는 "권한 비트가 필요 없음" 으로 남긴다.
 store 를 embed 한 타입과 service 를 거치는 호출은 그 안에서 호출하는 store 메서드까지 따라가며, 그 검사가 서로 다르거나 `References()` 를 읽지 못하면 `unknown` 이다.
@@ -144,7 +145,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ![자원과 허용](resource.ko.svg)
 
-볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 세션이 사용할 수 있습니다. 이 연결을 기록하는 위치는 BEP 에서 정합니다.
+볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 세션이 사용할 수 있습니다. agent 가 자원 그룹에 속하는 것처럼 ingress 는 클러스터 하나(`executionEnvironmentId`)와 ingress group 하나(`ingressGroupId`)에 속합니다. 볼륨의 연결을 기록하는 위치는 BEP 에서 정합니다.
 
 ### 기록과 설정
 
@@ -168,7 +169,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress group 의 생성, 조회, 수정, 삭제는 API 에 있고, 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress group 의 생성, 조회, 수정, 삭제와 ingress 의 생성, 조회, ingress frontend 의 조회는 API 에 있습니다. ingress frontend 를 만드는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|

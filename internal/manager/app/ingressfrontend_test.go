@@ -75,7 +75,22 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 
 const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGroupId ingressGroupName ingressGroupPurpose ingressGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
 
-func TestServerServesIngressFrontends(t *testing.T) {
+// ingressFrontendFixture is a started server with the frontends of two deployments and a session.
+// The user reads the targets of the project, not those of the other one. The project may use web.
+type ingressFrontendFixture struct {
+	t    *testing.T
+	pool *pgxpool.Pool
+	base string
+	// mine is a deployment the user reads and theirs one it does not.
+	mine, theirs entity.RuntimeID
+	web, vpn     uuid.UUID
+	use          ingressGroupUse
+	// The ids of the frontends: pending and failed of mine, hidden of theirs.
+	pending, failed, hidden, ofSession string
+}
+
+func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
+	t.Helper()
 	pool := dbtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
@@ -122,6 +137,16 @@ func TestServerServesIngressFrontends(t *testing.T) {
 	hidden := rows.add(ingressFrontendRow{target: theirs, port: &port, group: web, subdomain: "c", listen: 443, state: "pending"})
 	appName := "jupyter"
 	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
+	return ingressFrontendFixture{
+		t: t, pool: pool, base: base, mine: mine, theirs: theirs, web: web, vpn: vpn, use: use(web),
+		pending: pending, failed: failed, hidden: hidden, ofSession: ofSession,
+	}
+}
+
+func TestServerServesIngressFrontends(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	pool, base, mine, theirs, web := f.pool, f.base, f.mine, f.theirs, f.web
+	pending, failed, hidden, ofSession := f.pending, f.failed, f.hidden, f.ofSession
 
 	text := func(v any) string {
 		b, err := json.Marshal(v)
@@ -210,7 +235,7 @@ func TestServerServesIngressFrontends(t *testing.T) {
 
 	// After the allowed use of the project stops, a superadmin still finds its frontends.
 	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		_, err := row.PurgeRelation(t.Context(), graph.New(), tx, use(web))
+		_, err := row.PurgeRelation(t.Context(), graph.New(), tx, f.use)
 		return err
 	}))
 	require.Equal(t, "ingress-group_read_forbidden", code(gqlDo("user", ofGroup, map[string]any{"id": web})))

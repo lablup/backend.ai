@@ -1,6 +1,7 @@
 // Command v1db makes a v1 database of a test: the manager schema of 26.10.3, the rows of the areas
 // and, with -bulk, many generated rows, in an empty database. With -migrate it applies the
-// migrations and times them. README.md says how the schema files are made.
+// migrations and times them. `v1db upgrade` runs the whole upgrade on databases of its own, with
+// `manager migrate up` and a login on the Manager. README.md says how the schema files are made.
 package main
 
 import (
@@ -11,7 +12,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,19 +26,36 @@ const (
 	exitFailed          = 1
 	exitOverLimit       = 2
 	exitMigrationFailed = 3
+	exitMismatch        = 4
 )
 
 func main() {
-	if err := run(context.Background(), os.Args[1:], os.Stdout, time.Now()); err != nil {
+	if err := dispatch(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "v1db:", err)
 		os.Exit(exitCode(err))
 	}
+}
+
+// dispatch runs the command of args. The upgrade command ends on SIGINT, SIGTERM and SIGHUP and
+// removes what it made.
+func dispatch(args []string) error {
+	if len(args) > 0 && args[0] == upgradeCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		// A write to a closed output is then an error that ends the run, not a signal that ends
+		// the process before it removed anything.
+		signal.Ignore(syscall.SIGPIPE)
+		return runUpgrade(ctx, args[1:], os.Stdout, time.Now())
+	}
+	return run(context.Background(), args, os.Stdout, time.Now())
 }
 
 func exitCode(err error) int {
 	switch {
 	case errors.Is(err, ErrMigrationFailed):
 		return exitMigrationFailed
+	case errors.Is(err, ErrMismatch):
+		return exitMismatch
 	case errors.Is(err, ErrOverLimit):
 		return exitOverLimit
 	default:
@@ -57,13 +77,7 @@ func parseOptions(args []string) (options, error) {
 	flags.StringVar(&o.schema, "schema", "", "schema to make: fresh (new install) or upgraded (from 26.4)")
 	flags.StringVar(&o.url, "database-url", "", "URL of an empty database")
 	flags.StringVar(&o.dir, "schema-dir", "tools/v1db/schema", "directory of the schema files")
-	flags.BoolVar(&o.bulk, "bulk", false, "add the generated rows of the bulk size")
-	flags.IntVar(&o.size.users, "bulk-users", o.size.users, "bulk users, with -bulk")
-	flags.IntVar(&o.size.sessions, "bulk-sessions", o.size.sessions, "bulk sessions, with -bulk")
-	flags.IntVar(&o.size.kernels, "bulk-kernels", o.size.kernels, "bulk kernels, with -bulk")
-	flags.IntVar(&o.size.histories, "bulk-session-histories", o.size.histories, "bulk session histories, with -bulk")
-	flags.IntVar(&o.size.auditLogs, "bulk-audit-logs", o.size.auditLogs, "bulk audit logs, with -bulk")
-	flags.IntVar(&o.size.vfolders, "bulk-vfolders", o.size.vfolders, "bulk vfolders, with -bulk")
+	bulkFlags(flags, &o)
 	flags.BoolVar(&o.migrate, "migrate", false, "apply the migrations and time each file")
 	flags.DurationVar(&o.limits.total, "max-total", defaultMaxTotal, "longest the migrations may take, with -migrate")
 	flags.DurationVar(&o.limits.file, "max-file", defaultMaxFile, "longest one migration file may take, with -migrate")
@@ -76,11 +90,33 @@ func parseOptions(args []string) (options, error) {
 	}
 	var unused string
 	flags.Visit(func(f *flag.Flag) {
-		switch {
-		case strings.HasPrefix(f.Name, "bulk-") && !o.bulk:
-			unused = f.Name + " needs -bulk"
-		case (strings.HasPrefix(f.Name, "max-") || f.Name == "report") && !o.migrate:
+		if (strings.HasPrefix(f.Name, "max-") || f.Name == "report") && !o.migrate {
 			unused = f.Name + " needs -migrate"
+		}
+	})
+	if unused != "" {
+		return options{}, fmt.Errorf("-%s", unused)
+	}
+	return o.checked(flags)
+}
+
+// bulkFlags adds the flags of the bulk rows.
+func bulkFlags(flags *flag.FlagSet, o *options) {
+	flags.BoolVar(&o.bulk, "bulk", false, "add the generated rows of the bulk size")
+	flags.IntVar(&o.size.users, "bulk-users", o.size.users, "bulk users, with -bulk")
+	flags.IntVar(&o.size.sessions, "bulk-sessions", o.size.sessions, "bulk sessions, with -bulk")
+	flags.IntVar(&o.size.kernels, "bulk-kernels", o.size.kernels, "bulk kernels, with -bulk")
+	flags.IntVar(&o.size.histories, "bulk-session-histories", o.size.histories, "bulk session histories, with -bulk")
+	flags.IntVar(&o.size.auditLogs, "bulk-audit-logs", o.size.auditLogs, "bulk audit logs, with -bulk")
+	flags.IntVar(&o.size.vfolders, "bulk-vfolders", o.size.vfolders, "bulk vfolders, with -bulk")
+}
+
+// checked is the parsed options of flags with the values of the bulk and limit flags checked.
+func (o options) checked(flags *flag.FlagSet) (options, error) {
+	var unused string
+	flags.Visit(func(f *flag.Flag) {
+		if strings.HasPrefix(f.Name, "bulk-") && !o.bulk {
+			unused = f.Name + " needs -bulk"
 		}
 	})
 	if unused != "" {
@@ -113,19 +149,35 @@ func run(ctx context.Context, args []string, out io.Writer, now time.Time) error
 		return fmt.Errorf("connect: %w", err)
 	}
 	defer func() { _ = conn.Close(ctx) }()
+	if err := addData(ctx, conn, o.target(schema, ddl, now), out); err != nil {
+		return err
+	}
+	if !o.migrate {
+		return nil
+	}
+	return runMigrations(ctx, conn, o, out)
+}
+
+// target is the database of schema with the rows of the areas and the bulk rows of o.
+func (o options) target(schema schemaKind, ddl string, now time.Time) target {
 	t := target{schema: schema, ddl: ddl, areas: areas(), now: now}
 	if o.bulk {
 		t.bulk = &o.size
 	}
+	return t
+}
+
+// addData loads t into the database of conn and prints what it added.
+func addData(ctx context.Context, conn *pgx.Conn, t target, out io.Writer) error {
 	n, err := load(ctx, conn, t)
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(out, "made the %s schema and added %d rows\n", schema, n); err != nil {
+	if _, err := fmt.Fprintf(out, "made the %s schema and added %d rows\n", t.schema, n); err != nil {
 		return err
 	}
-	if o.bulk {
-		s := o.size
+	if t.bulk != nil {
+		s := t.bulk
 		_, err := fmt.Fprintf(out, "added the bulk rows: %d users, %d sessions, %d kernels, %d session histories, %d audit logs, %d vfolders\n",
 			s.users, s.sessions, s.kernels, s.histories, s.auditLogs, s.vfolders)
 		if err != nil {
@@ -136,10 +188,7 @@ func run(ctx context.Context, args []string, out io.Writer, now time.Time) error
 			return fmt.Errorf("analyze: %w", err)
 		}
 	}
-	if !o.migrate {
-		return nil
-	}
-	return runMigrations(ctx, conn, o, out)
+	return nil
 }
 
 // runMigrations applies the migrations to the database of conn, keeps the times and checks them.

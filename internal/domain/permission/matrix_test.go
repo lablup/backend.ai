@@ -24,9 +24,16 @@ func TestEveryOperationOfAnEntityTypeIsAllowed(t *testing.T) {
 	if len(types) == 0 || !slices.IsSorted(types) {
 		t.Fatalf("entity types = %v", types)
 	}
-	for _, b := range permission.Bits() {
-		if !permission.Allowed(types[0], b) {
-			t.Errorf("Allowed(%s, %d) = false", types[0], b)
+	for _, typ := range types {
+		uses := typ == "session" || typ == "deployment"
+		for _, b := range permission.Bits() {
+			if want := b != rbac.PermissionUse || uses; permission.Allowed(typ, b) != want {
+				t.Errorf("Allowed(%s, %d) = %t", typ, b, !want)
+			}
+		}
+		err := permission.ValidateItem(errcode.Create, permission.Item{EntityType: typ, Bit: rbac.PermissionUse})
+		if k, _ := errcode.KindOf(err); (err == nil) != uses || (!uses && k != errcode.InvalidInput) {
+			t.Errorf("ValidateItem(%s, USE) = %v", typ, err)
 		}
 	}
 	if permission.Allowed("no-such-type", rbac.PermissionRead) || permission.Known("no-such-type") {
