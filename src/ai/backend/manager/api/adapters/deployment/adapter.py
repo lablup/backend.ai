@@ -1716,6 +1716,8 @@ class DeploymentAdapter(BaseAdapter):
                     equals_factory=RevisionConditions.by_created_at_equals,
                 )
             )
+        if f.deployment_id is not None:
+            conditions.append(RevisionConditions.by_deployment_id(f.deployment_id))
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_revision_filter(sub))
@@ -1743,10 +1745,7 @@ class DeploymentAdapter(BaseAdapter):
         if scope is not None:
             conditions.append(RevisionConditions.by_deployment_id(scope.deployment_id))
         if input.filter:
-            f = input.filter
-            if scope is None and f.deployment_id is not None:
-                conditions.append(RevisionConditions.by_deployment_id(f.deployment_id))
-            conditions.extend(self._convert_revision_filter(f))
+            conditions.extend(self._convert_revision_filter(input.filter))
         orders: list[QueryOrder] = self._convert_revision_orders(input.order) if input.order else []
         return self._build_querier(
             conditions=conditions,
@@ -1762,6 +1761,8 @@ class DeploymentAdapter(BaseAdapter):
 
     def _convert_route_filter(self, f: RouteFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
+        if f.deployment_id is not None:
+            conditions.append(RouteConditions.by_endpoint_id(f.deployment_id))
         if f.status is not None:
             conditions.append(
                 RouteConditions.by_statuses([ManagerRouteStatus(s.value) for s in f.status])
@@ -1805,10 +1806,7 @@ class DeploymentAdapter(BaseAdapter):
         if scope is not None:
             conditions.append(RouteConditions.by_endpoint_id(scope.deployment_id))
         if input.filter:
-            f = input.filter
-            if scope is None and f.deployment_id is not None:
-                conditions.append(RouteConditions.by_endpoint_id(f.deployment_id))
-            conditions.extend(self._convert_route_filter(f))
+            conditions.extend(self._convert_route_filter(input.filter))
         orders: list[QueryOrder] = self._convert_route_orders(input.order) if input.order else []
         return self._build_querier(
             conditions=conditions,
@@ -1851,6 +1849,8 @@ class DeploymentAdapter(BaseAdapter):
                     equals_factory=AccessTokenConditions.by_created_at_equals,
                 )
             )
+        if f.deployment_id is not None:
+            conditions.append(AccessTokenConditions.by_endpoint_id(f.deployment_id))
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_access_token_filter(sub))
@@ -1877,8 +1877,6 @@ class DeploymentAdapter(BaseAdapter):
         conditions: list[QueryCondition] = []
         if scope is not None:
             conditions.append(AccessTokenConditions.by_endpoint_id(scope.deployment_id))
-        elif input.filter and input.filter.deployment_id is not None:
-            conditions.append(AccessTokenConditions.by_endpoint_id(input.filter.deployment_id))
         if input.filter:
             conditions.extend(self._convert_access_token_filter(input.filter))
         orders: list[QueryOrder] = (
@@ -1921,6 +1919,8 @@ class DeploymentAdapter(BaseAdapter):
                     is_not_null_factory=AutoScalingRuleConditions.by_last_triggered_at_is_not_null,
                 )
             )
+        if f.deployment_id is not None:
+            conditions.append(AutoScalingRuleConditions.by_deployment_id(f.deployment_id))
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_auto_scaling_rule_filter(sub))
@@ -1947,10 +1947,6 @@ class DeploymentAdapter(BaseAdapter):
         conditions: list[QueryCondition] = []
         if scope is not None:
             conditions.append(AutoScalingRuleConditions.by_deployment_id(scope.deployment_id))
-        elif input.filter and input.filter.deployment_id is not None:
-            conditions.append(
-                AutoScalingRuleConditions.by_deployment_id(input.filter.deployment_id)
-            )
         if input.filter:
             conditions.extend(self._convert_auto_scaling_rule_filter(input.filter))
         orders: list[QueryOrder] = (
@@ -2035,6 +2031,8 @@ class DeploymentAdapter(BaseAdapter):
                         ManagerRouteTrafficStatus(s.value) for s in ts.not_in
                     ])
                 )
+        if f.deployment_id is not None:
+            conditions.append(RouteConditions.by_endpoint_id(f.deployment_id))
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_replica_filter(sub))
@@ -2062,10 +2060,7 @@ class DeploymentAdapter(BaseAdapter):
         if scope is not None:
             conditions.append(RouteConditions.by_endpoint_id(scope.deployment_id))
         if input.filter:
-            f = input.filter
-            if scope is None and f.deployment_id is not None:
-                conditions.append(RouteConditions.by_endpoint_id(f.deployment_id))
-            conditions.extend(self._convert_replica_filter(f))
+            conditions.extend(self._convert_replica_filter(input.filter))
         orders: list[QueryOrder] = self._convert_replica_orders(input.order) if input.order else []
         return self._build_querier(
             conditions=conditions,
