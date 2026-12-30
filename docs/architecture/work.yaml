@@ -85,14 +85,6 @@ panels:
         kind: field
         owner: deployment
         label: {en: "Access token", ko: "접근 토큰"}
-      - id: ingress_frontend
-        type: IngressFrontend
-        state: partial
-        kind: field
-        of: [Deployment, Session]
-        label: {en: "Ingress frontend, backend", ko: "ingress frontend, backend"}
-        note: {en: "An address and the port or app that takes its requests. Read only: no API makes one yet", ko: "주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음"}
-        tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: designated_agent
         type: DeploymentAgent
         state: exists
@@ -101,6 +93,22 @@ panels:
         label: {en: "Designated agent", ko: "지정한 agent"}
         note: {en: "A relation", ko: "연결"}
         tables: [agent_deployment_relations]
+      - id: ingress_frontend
+        type: IngressFrontend
+        state: partial
+        kind: field
+        of: [Deployment, Session]
+        label: {en: "Ingress frontend, backend", ko: "ingress frontend, backend"}
+        note: {en: "An address and the port or app that takes its requests. Read only: no API makes one yet", ko: "주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음"}
+        tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
+      - id: ingress_access_token
+        type: IngressAccessToken
+        state: exists
+        kind: field
+        owner: ingress_frontend
+        label: {en: "Ingress access token", ko: "ingress 접근 토큰"}
+        note: {en: "A program sends it to reach the app", ko: "프로그램이 앱에 접근할 때 보냄"}
+        tables: [ingress_access_tokens]
   - id: sessions
     group: work
     label: {en: "Session", ko: "세션"}

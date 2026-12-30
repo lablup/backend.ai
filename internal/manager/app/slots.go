@@ -155,6 +155,7 @@ func newSlots() []slot {
 		&extAuthzSlot{},
 		&idleCheckerSlot{},
 		&imageSlot{},
+		&ingressAccessTokenSlot{},
 		&ingressFrontendSlot{},
 		&ingressGroupSlot{},
 		&ingressSlot{},

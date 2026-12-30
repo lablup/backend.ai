@@ -137,6 +137,7 @@ type QueryResolver interface {
 	AdminImageAggregate(ctx context.Context, filter *AdminImageFilter, groupBy *ImageGroupBy, orderBy []*ImageAggregateOrderBy, limit *int) (*ImageAggregate, error)
 	ScopedImages(ctx context.Context, scope ImageScope, filter *ScopedImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) (*ImagePage, error)
 	PublicImages(ctx context.Context, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) (*ImagePage, error)
+	IngressAccessToken(ctx context.Context, id uuid.UUID) (*IngressAccessToken, error)
 	IngressFrontend(ctx context.Context, id uuid.UUID) (*IngressFrontend, error)
 	IngressGroup(ctx context.Context, id uuid.UUID) (*IngressGroup, error)
 	Ingress(ctx context.Context, id uuid.UUID) (*Ingress, error)
@@ -5086,6 +5087,20 @@ func (ec *executionContext) field_Query_idleChecker_args(ctx context.Context, ra
 }
 
 func (ec *executionContext) field_Query_image_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (uuid.UUID, error) {
+			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_ingressAccessToken_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -14915,6 +14930,50 @@ func (ec *executionContext) fieldContext_Query_publicImages(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_publicImages_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_ingressAccessToken(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_ingressAccessToken(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().IngressAccessToken(ctx, fc.Args["id"].(uuid.UUID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressAccessToken) graphql.Marshaler {
+			return ec.marshalOIngressAccessToken2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAccessToken(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_ingressAccessToken(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressAccessToken(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_ingressAccessToken_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -26122,6 +26181,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_publicImages(ctx, field)
+				})
+		case "ingressAccessToken":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_ingressAccessToken(ctx, field)
 				})
 		case "ingressFrontend":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

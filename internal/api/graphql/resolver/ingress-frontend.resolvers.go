@@ -47,3 +47,8 @@ func (r *queryResolver) IngressFrontend(ctx context.Context, id uuid.UUID) (*gen
 	}
 	return ingressFrontendNode(v), nil
 }
+
+// IngressFrontend returns gen.IngressFrontendResolver implementation.
+func (r *Resolver) IngressFrontend() gen.IngressFrontendResolver { return &ingressFrontendResolver{r} }
+
+type ingressFrontendResolver struct{ *Resolver }
