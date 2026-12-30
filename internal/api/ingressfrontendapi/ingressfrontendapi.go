@@ -16,6 +16,7 @@ import (
 // Ops are the operations of the ingress frontends. The store methods document the permission and
 // the failures of each.
 type Ops interface {
+	CreateIngress(ctx context.Context, in ingressfrontend.CreateIngressInput) (ingressfrontend.Ingress, error)
 	CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error)
 	UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error)
 	PurgeFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)

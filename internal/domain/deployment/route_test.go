@@ -1,6 +1,7 @@
 package deployment_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -83,5 +84,16 @@ func TestActivationCheck(t *testing.T) {
 		if kind, ok := errcode.KindOf(err); tt.refused != (err != nil) || (err != nil && (!ok || kind != errcode.Conflict)) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestCheckFirstPort(t *testing.T) {
+	err := deployment.CheckFirstPort(errcode.Create, []deployment.RevisionPorts{ports()})
+	if err == nil || !strings.Contains(err.Error(), "no port for the ingress") {
+		t.Errorf("a revision with no port: %v", err)
+	}
+	pending := deployment.RevisionPorts{NamesModel: true}
+	if err := deployment.CheckFirstPort(errcode.Create, []deployment.RevisionPorts{ports(80), pending}); err != nil {
+		t.Errorf("revisions with a port or a pending one: %v", err)
 	}
 }

@@ -24,7 +24,7 @@ func newUnconnected(t *testing.T) *Store {
 	t.Helper()
 	s, err := New(Deps{
 		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Positions: writepos.New(),
+		Audit: noAudit{}, Positions: writepos.New(), Wakeup: &wakeups{},
 	})
 	if err != nil {
 		t.Fatal(err)

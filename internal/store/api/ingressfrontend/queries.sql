@@ -62,6 +62,15 @@ FROM deployment_revision_ports p
 WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY p.deployment_revision_id, p.position;
 
+-- name: GetProjectOfDeployment :one
+SELECT project_id FROM deployments WHERE id = @id;
+
+-- name: ListBackendPortsOfDeployment :many
+-- The ports of the deployment that have an ingress, null for the first port.
+SELECT port
+FROM ingress_backends
+WHERE entity_type = 'deployment' AND entity_id = @deployment_id::uuid;
+
 -- name: HasFrontendOfPort :one
 -- Whether the backend of the port of the deployment, null for the first port, has a frontend in
 -- the group.

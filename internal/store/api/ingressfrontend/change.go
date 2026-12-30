@@ -22,7 +22,7 @@ import (
 // invalid input. A terminating deployment, a releasing frontend and a name or a strict port in use
 // are a conflict.
 func (s *Store) UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error) {
-	return pipeline.Write(ctx, s.env, updateWrite{s: s, in: in})
+	return s.pend(pipeline.Write(ctx, s.env, updateWrite{s: s, in: in}))
 }
 
 // PurgeFrontend makes a frontend of a deployment releasing with the UPDATE of its ingress.

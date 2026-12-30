@@ -41,9 +41,26 @@ func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
 	return entity.NewFieldID[ingressfrontendid.Kind](id)
 }
 
+func deploymentIngressCreate(of uuid.UUID, in gen.CreateDeploymentIngressInput) ingressfrontend.CreateIngressInput {
+	out := ingressfrontend.CreateIngressInput{
+		DeploymentID: deploymentID(of), TargetPort: in.TargetPort,
+		Frontends: make([]ingressfrontend.CreateInput, 0, len(in.Frontends)),
+	}
+	for _, f := range in.Frontends {
+		out.Frontends = append(out.Frontends, ingressFrontendInput(*f))
+	}
+	return out
+}
+
 func ingressFrontendCreate(of uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
+	out := ingressFrontendInput(in)
+	out.IngressID = entity.NewID[ingress.Kind](of)
+	return out
+}
+
+func ingressFrontendInput(in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	out := ingressfrontend.CreateInput{
-		IngressID: entity.NewID[ingress.Kind](of), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID),
+		GroupID:   ingressGatewayGroupID(in.IngressGatewayGroupID),
 		Subdomain: in.Subdomain, Port: in.Port,
 	}
 	if in.PortEnforcement != nil {
@@ -65,8 +82,10 @@ func ingressFrontendInputError(err error) error {
 	var fields entityext.FieldErrors
 	if errors.As(err, &fields) {
 		for i := range fields {
-			if fields[i].Path == "ingress_gateway_group_id" {
-				fields[i].Path = "ingressGatewayGroupId"
+			for _, names := range [][2]string{{"ingress_gateway_group_id", "ingressGatewayGroupId"}, {"target_port", "targetPort"}} {
+				if head, ok := strings.CutSuffix(fields[i].Path, names[0]); ok {
+					fields[i].Path = head + names[1]
+				}
 			}
 		}
 	}
