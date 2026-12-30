@@ -2,8 +2,8 @@
 -- ingress backend gets one, created in the project and the user of its target, and refers to it.
 -- The ids, addresses, names, ports, tokens and logins stay as they are.
 --
--- It stops on a graph row, permission, share or label of the type `ingress` that an old manager
--- wrote after `0131` renamed the type, and on a backend whose target row or project or user node
+-- It stops on a row of the type `ingress` that an old manager wrote after `0131` renamed the
+-- type, in any table that keeps an entity type or the kind of an entity extension, and on a backend whose target row or project or user node
 -- is missing.
 --
 -- Stop the manager and the worker: an old one creates a backend with no ingress and its purge of
@@ -25,20 +25,39 @@ DECLARE
     named text;
     broken text;
 BEGIN
-    SELECT pg_catalog.string_agg(t.name || ' (' || t.n || ')', ', ' ORDER BY t.name) INTO named
+    SELECT pg_catalog.string_agg(t.name, ', ') INTO named
     FROM (
-        SELECT 'virtual_entities' AS name, pg_catalog.count(*) AS n FROM public.virtual_entities WHERE entity_type = 'ingress'
-        UNION ALL SELECT 'permissions', pg_catalog.count(*) FROM public.permissions WHERE entity_type = 'ingress'
-        UNION ALL SELECT 'role_permission_presets', pg_catalog.count(*) FROM public.role_permission_presets WHERE entity_type = 'ingress'
-        UNION ALL SELECT 'roles', pg_catalog.count(*) FROM public.roles WHERE scope_type = 'ingress'
-        UNION ALL SELECT 'role_presets', pg_catalog.count(*) FROM public.role_presets WHERE scope_type = 'ingress'
-        UNION ALL SELECT 'entity_shares', pg_catalog.count(*) FROM public.entity_shares
-            WHERE target_entity_type = 'ingress' OR recipient_entity_type = 'ingress'
-        UNION ALL SELECT 'entity_labels', pg_catalog.count(*) FROM public.entity_labels WHERE entity_type = 'ingress'
-        UNION ALL SELECT 'entity_fields', pg_catalog.count(*) FROM public.entity_fields WHERE entity_type = 'ingress'
-        UNION ALL SELECT 'entity_extensions', pg_catalog.count(*) FROM public.entity_extensions WHERE kind = 'ingress'
-    ) t
-    WHERE t.n > 0;
+        SELECT 'virtual_entities' AS name
+            WHERE EXISTS (SELECT 1 FROM public.virtual_entities WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'permissions'
+            WHERE EXISTS (SELECT 1 FROM public.permissions WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'role_permission_presets'
+            WHERE EXISTS (SELECT 1 FROM public.role_permission_presets WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'roles'
+            WHERE EXISTS (SELECT 1 FROM public.roles WHERE scope_type = 'ingress')
+        UNION ALL SELECT 'role_presets'
+            WHERE EXISTS (SELECT 1 FROM public.role_presets WHERE scope_type = 'ingress')
+        UNION ALL SELECT 'entity_shares'
+            WHERE EXISTS (SELECT 1 FROM public.entity_shares WHERE target_entity_type = 'ingress' OR recipient_entity_type = 'ingress')
+        UNION ALL SELECT 'entity_labels'
+            WHERE EXISTS (SELECT 1 FROM public.entity_labels WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'entity_fields'
+            WHERE EXISTS (SELECT 1 FROM public.entity_fields WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'entity_extensions'
+            WHERE EXISTS (SELECT 1 FROM public.entity_extensions WHERE kind = 'ingress')
+        UNION ALL SELECT 'audit_logs'
+            WHERE EXISTS (SELECT 1 FROM public.audit_logs WHERE entity_type = 'ingress')
+        UNION ALL SELECT 'audit_log_scopes'
+            WHERE EXISTS (SELECT 1 FROM public.audit_log_scopes WHERE scope_type = 'ingress')
+        UNION ALL SELECT 'transition_history'
+            WHERE EXISTS (SELECT 1 FROM public.transition_history WHERE target_type = 'ingress')
+        UNION ALL SELECT 'runtime_objects'
+            WHERE EXISTS (SELECT 1 FROM public.runtime_objects WHERE target_type = 'ingress')
+        UNION ALL SELECT 'runtime_observations'
+            WHERE EXISTS (SELECT 1 FROM public.runtime_observations WHERE target_type = 'ingress')
+        UNION ALL SELECT 'notification_deliveries'
+            WHERE EXISTS (SELECT 1 FROM public.notification_deliveries WHERE target_type = 'ingress')
+    ) t;
     IF named IS NOT NULL THEN
         RAISE EXCEPTION 'rows of the old type ingress are left, move them to ingress_gateway: %', named;
     END IF;

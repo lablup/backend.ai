@@ -67,7 +67,42 @@ func TestIngressesMigrationStops(t *testing.T) {
 		"a row of the old type": {
 			`INSERT INTO public.entity_labels (entity_type, entity_id, key, value) VALUES ('ingress', gen_random_uuid(), 'k', 'v')`,
 			`DELETE FROM public.entity_labels WHERE entity_type = 'ingress'`,
-			"entity_labels (1)",
+			"ingress_gateway: entity_labels (SQLSTATE",
+		},
+		"an audit record of the old type": {
+			`INSERT INTO public.audit_logs (entity_type, operation, action_name, action_id, description, status)
+				VALUES ('ingress', 'create', 'create_ingress', gen_random_uuid(), 'd', 'success')`,
+			`UPDATE public.audit_logs SET entity_type = 'ingress_gateway', action_name = 'create_ingress_gateway' WHERE entity_type = 'ingress'`,
+			"ingress_gateway: audit_logs (SQLSTATE",
+		},
+		"an audit scope of the old type": {
+			`SET session_replication_role = replica;
+				INSERT INTO public.audit_log_scopes (audit_log_id, scope_type, scope_id) VALUES (gen_random_uuid(), 'ingress', gen_random_uuid());
+				SET session_replication_role = origin`,
+			`UPDATE public.audit_log_scopes SET scope_type = 'ingress_gateway' WHERE scope_type = 'ingress'`,
+			"ingress_gateway: audit_log_scopes (SQLSTATE",
+		},
+		"a history row of the old type": {
+			`INSERT INTO public.transition_history (target_type, target_id, category, to_state, actor_type, result)
+				VALUES ('ingress', gen_random_uuid(), 'state', 'ready', 'worker', 'success')`,
+			`UPDATE public.transition_history SET target_type = 'ingress_gateway' WHERE target_type = 'ingress'`,
+			"ingress_gateway: transition_history (SQLSTATE",
+		},
+		"a runtime object and observation of the old type": {
+			`WITH o AS (INSERT INTO public.runtime_objects (external_kind, external_id, target_type, target_id)
+					VALUES ('k', 'x', 'ingress', gen_random_uuid()) RETURNING id, target_type, target_id)
+				INSERT INTO public.runtime_observations (runtime_object_id, target_type, target_id, observed_state, observed_at)
+				SELECT id, target_type, target_id, 'ready', now() FROM o`,
+			`UPDATE public.runtime_objects SET target_type = 'ingress_gateway' WHERE target_type = 'ingress'`,
+			"ingress_gateway: runtime_objects, runtime_observations (SQLSTATE",
+		},
+		"a notification delivery of the old type": {
+			`SET session_replication_role = replica;
+				INSERT INTO public.notification_deliveries (rule_id, history_id, history_created_at, target_type, target_id)
+					VALUES (gen_random_uuid(), gen_random_uuid(), now(), 'ingress', gen_random_uuid());
+				SET session_replication_role = origin`,
+			`UPDATE public.notification_deliveries SET target_type = 'ingress_gateway' WHERE target_type = 'ingress'`,
+			"ingress_gateway: notification_deliveries (SQLSTATE",
 		},
 		"a user with no node": {
 			`DELETE FROM public.virtual_entities WHERE entity_type = 'user'`,

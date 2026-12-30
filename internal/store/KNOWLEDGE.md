@@ -261,7 +261,7 @@ type Writer[T any] interface {
 
 - A model deployment has no graph node and no permission type of its own (BEP-1092). The node, the permission type and the share cap are those of the `deployment` of the same id, so every path that decides a deployment or a field of it needs no rule for the owner.
 - A model operation names the `deployment` type and the id of the deployment. Its audit records, labels and shares are those of the deployment. Its id type is `entity.DeploymentID` and its errors are of the `deployment` type.
-- An offer of a `deployment` locks the deployment `FOR SHARE`. A purge of the deployment waits for the offer to commit and removes the share with its node.
+- An offer of a `deployment` or an `ingress` locks its row `FOR SHARE`. A purge of it waits for the offer to commit and removes the share with its node. An offer of an ingress that is already purged is not found.
 - A model revision stores the device count (`cuda_devices`) in its own column too, so the value stays when the history limit removes the deployment revision.
 - `0114_model_deployments_as_deployments.sql` moved the nodes, shares, labels, fields, audit records and permission bits of the type `model_deployment` to `deployment`. It takes the graph edges of the `model_deployment` node, which decided, and removes those only the `deployment` node held. The test is `store/common/migrate/model_deployments_as_deployments_test.go`.
 
