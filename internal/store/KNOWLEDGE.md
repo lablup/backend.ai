@@ -434,6 +434,10 @@ The purge of an entity with no `state` (the resource group) follows the `Immedia
 - `db.TranslateError` gives a CHECK a message by the suffix of its name: `_settings_object` and `_settings_size`, and `_config_object` and `_config_size` of a `config` column (`data_sources.config`).
 - `metric_charts.target_id` has no foreign key: a chart stays when its target is purged. A create locks the `users` row `FOR NO KEY UPDATE` before it counts, so concurrent creates do not pass the limit per user. Every write of a chart locks the `users` row before the chart row (`FOR SHARE` except the create), the order of the purge of a user (`users`, then the cascade).
 
+## The time a migration applied has no zone
+
+- `public.goose_db_version.tstamp` is a `timestamp` in the time zone of the session that applied the migration. A later migration that compares it with a row time reads it as UTC less 14 hours, the largest offset east of UTC, so no row written after that migration is left out (`0143_drop_deployment_access_tokens.sql`).
+
 ## The takeover of a database of main runs before goose
 
 - goose creates its version table outside its session lock (`HasPending`), so `store/common/migrate` takes the same lock and decides before it calls goose. A rejected run creates no goose table.

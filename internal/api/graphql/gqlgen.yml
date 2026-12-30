@@ -231,8 +231,6 @@ models:
         resolver: true
       replicas:
         resolver: true
-      accessTokens:
-        resolver: true
       autoScalingRules:
         resolver: true
       agents:

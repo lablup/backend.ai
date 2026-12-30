@@ -434,6 +434,10 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
 - `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.
 
+## migration 적용 시각에는 TimeZone 이 없다
+
+- `public.goose_db_version.tstamp` 는 migration 을 적용한 session 의 TimeZone 으로 적힌 `timestamp` 다. 뒤의 migration 이 row 의 시각과 비교할 때는 UTC 로 읽고 14시간(UTC 동쪽의 가장 큰 offset)을 뺀다. 그래야 그 migration 뒤에 쓴 row 를 빠뜨리지 않는다(`0143_drop_deployment_access_tokens.sql`).
+
 ## main 의 DB 를 이어받는 판정은 goose 앞에서 실행
 
 - goose 는 version 표를 session 잠금 밖에서 만들므로(`HasPending`), `store/common/migrate` 가 같은 잠금을 잡고 goose 를 호출하기 전에 판정합니다. 거부한 실행은 goose 표를 남기지 않습니다.

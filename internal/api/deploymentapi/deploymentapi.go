@@ -29,7 +29,6 @@ type Ops interface {
 	Scoped
 	Agents
 	Revisions
-	Tokens
 	Rules
 	Groups
 	Models
@@ -92,12 +91,6 @@ type Revisions interface {
 	SearchRevisions(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error)
 	AdminSearchRevisions(ctx context.Context, in deployment.Search[deployment.RevisionFilter, deployment.RevisionOrder]) (query.Result[deployment.Revision], error)
 	BulkGetRevision(ctx context.Context, ids []deployment.RevisionID) (query.Partial[deployment.RevisionID, deployment.Revision], error)
-}
-
-// Tokens is the access tokens of a deployment.
-type Tokens interface {
-	SearchTokens(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]) (query.Result[deployment.AccessToken], error)
-	BulkGetToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error)
 }
 
 // Rules is the auto scaling rules of a deployment.
