@@ -1,7 +1,9 @@
 package app_test
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -42,17 +44,17 @@ func newRollout(t *testing.T, strategy, settings string) *rollout {
 	return r
 }
 
+// another gives the backend of the frontend one more in another ingress gateway group.
+func (a *addressed) another(frontend uuid.UUID) uuid.UUID {
+	group := a.group("public", "z"+tail()+".example.com")
+	a.ingressGateway(group)
+	return a.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+		SELECT ingress_id, $2, $3, 443 FROM ingress_frontends WHERE id = $1 RETURNING id`, frontend, group, "z"+tail())
+}
+
 func (a *addressed) wantState(frontend uuid.UUID, state string) {
 	a.t.Helper()
 	a.wantFrontend(frontend, state, "of the rollout")
-}
-
-// another gives the backend of the deployment a frontend in one more ingress gateway group.
-func (r *rollout) another() uuid.UUID {
-	group := r.addressed.group("public", "z"+tail()+".example.com")
-	r.ingressGateway(group)
-	return r.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
-		SELECT ingress_id, $2, $3, 443 FROM ingress_frontends WHERE id = $1 RETURNING id`, r.frontend, group, "z"+tail())
 }
 
 // promote moves all the traffic to the target group, as the API does.
@@ -233,7 +235,7 @@ func TestTheTimeToTheNextStepCountsFromTheAppliedRatio(t *testing.T) {
 
 func TestTheAppliedRatioWaitsForEveryFrontend(t *testing.T) {
 	r := step(t)
-	second := r.another()
+	second := r.another(r.frontend)
 	r.ago("2 hours", "2 hours")
 	r.applied(r.frontend)
 	r.round(true)
@@ -251,7 +253,7 @@ func TestTheAppliedRatioWaitsForEveryFrontend(t *testing.T) {
 
 	// One added after the ratio was applied blocks the step, and leaves the time.
 	r.answer()
-	third := r.another()
+	third := r.another(r.frontend)
 	r.ago("3 hours", "2 hours")
 	recorded := r.appliedAt()
 	r.round(true)
@@ -279,10 +281,69 @@ func TestARatioWrittenWithNoFrontendCountsFromItsWrite(t *testing.T) {
 	a.ingressGateway(group)
 	a.pass()
 	a.wantState(frontend, "applied")
-	got := a.text(`SELECT (d.traffic_applied_at = g.traffic_weight_changed_at)::text FROM deployments d
-		JOIN replica_groups g ON g.id = $2 WHERE d.id = $1`, d.id, target)
+	got := a.text(`SELECT (d.traffic_applied_at = (SELECT max(g.traffic_weight_changed_at) FROM replica_groups g
+		WHERE g.deployment_id = d.id))::text FROM deployments d WHERE d.id = $1`, d.id)
 	if got != "true" {
 		t.Fatalf("applied time is the time of the write = %s, want true", got)
+	}
+}
+
+func TestAnEnvironmentThatDoesNotAnswerIsReadAgainForOneAddressOfAScan(t *testing.T) {
+	a := newAddressed(t)
+	a.accept = false
+	first, group := a.publish("public", "u"+tail()+".example.com")
+	a.ingressGateway(group)
+	second := a.another(first)
+	a.pass()
+	a.wantState(first, "pending")
+	a.wantState(second, "pending")
+	if got := []int{a.reads[first], a.reads[second]}; min(got[0], got[1]) != 1 || max(got[0], got[1]) != 3 {
+		t.Fatalf("reads of the two routes = %v, want 3 of one and 1 of the other", got)
+	}
+}
+
+// A ratio written after a wait for the lock is later than the time the ratio before was recorded
+// applied during that wait.
+func TestAStepIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
+	h := newHarness(t)
+	d, target := h.canary()
+	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours' WHERE id = $1`, target)
+
+	// Holds the lock of the deployment, as the record of the addresses does.
+	record, err := h.pool.Begin(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = record.Rollback(h.ctx) }()
+	if _, err := record.Exec(h.ctx, `SELECT id FROM deployments WHERE id = $1 FOR NO KEY UPDATE`, d.id); err != nil {
+		t.Fatal(err)
+	}
+	shifted := make(chan error, 1)
+	go func() {
+		out, err := h.store.ShiftTraffic(h.ctx, []entity.DeploymentID{entity.NewID[entity.DeploymentKind](d.id)})
+		if err == nil && len(out.Moved) != 1 {
+			err = fmt.Errorf("moved = %v", out.Moved)
+		}
+		shifted <- err
+	}()
+	for start := time.Now(); h.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 0; {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the step did not wait for the lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := record.Exec(h.ctx, `UPDATE deployments SET traffic_applied_at = clock_timestamp() WHERE id = $1`, d.id); err != nil {
+		t.Fatal(err)
+	}
+	if err := record.Commit(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-shifted; err != nil {
+		t.Fatal(err)
+	}
+	if n := h.count(`SELECT count(*) FROM replica_groups g JOIN deployments d ON d.id = g.deployment_id
+		WHERE g.id = $1 AND g.traffic_weight_changed_at > d.traffic_applied_at`, target); n != 1 {
+		t.Fatal("the new ratio reads as applied")
 	}
 }
 

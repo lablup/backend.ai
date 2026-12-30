@@ -791,6 +791,32 @@ func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg Pen
 	return err
 }
 
+const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
+UPDATE deployments d
+SET traffic_applied_at = CASE
+    WHEN EXISTS (
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at)
+    THEN GREATEST(w.at, (
+        SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+    ELSE w.at END
+FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = $1::uuid) w
+WHERE d.id = $1::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+`
+
+// Records once for the present ratio of the deployment, when no ingress frontend of it waits to
+// apply, when that began: the last change of the state of a frontend, a release included, or the
+// write of the ratio when that is later or no frontend existed then. The caller holds the lock of
+// the deployment, which every writer of a ratio takes.
+func (q *Queries) RecordTrafficApplied(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, recordTrafficApplied, id)
+	return err
+}
+
 const releaseClaimFrontend = `-- name: ReleaseClaimFrontend :exec
 UPDATE ingress_frontends
 SET state = 'releasing',

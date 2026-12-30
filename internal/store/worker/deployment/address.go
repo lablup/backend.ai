@@ -159,8 +159,8 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 				unreached = w.Reason
 			}
 		}
-		if err := s.q.RecordTrafficApplied(ctx, tx, id.UUID()); err != nil {
-			return fmt.Errorf("record the time the ratio was applied: %w", err)
+		if err := s.claim.RecordTrafficApplied(ctx, tx, id.UUID()); err != nil {
+			return err
 		}
 		key := phaseKey{string(state), deployment.PhaseWriteAddress}
 		if unreached != "" {

@@ -382,8 +382,10 @@ ORDER BY d.id
 LIMIT @lim;
 
 -- name: SetGroupWeight :exec
+-- The time is that of this statement, after the lock of the deployment: the start of the
+-- transaction is older than a time the ratio before was recorded applied while this one waited.
 UPDATE replica_groups
-SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
+SET traffic_weight = @weight::int, traffic_weight_changed_at = clock_timestamp(), updated_at = now()
 WHERE id = @id;
 
 -- name: SwitchPrimaryGroup :exec
@@ -1395,22 +1397,6 @@ SET state = @state::text, failure_reason = NULLIF(@failure_reason::text, ''),
     url = COALESCE(NULLIF(@url::text, ''), url),
     changed_at = CASE WHEN state = @state::text THEN changed_at ELSE now() END, updated_at = now()
 WHERE id = @id;
-
--- name: RecordTrafficApplied :exec
--- Records once, for the present ratio of the deployment, the first time no ingress frontend
--- waits to apply. With no frontend at the write of the ratio it is the time of that write. The
--- caller holds the lock of the deployment, which every writer of a ratio takes.
-UPDATE deployments d
-SET traffic_applied_at = CASE
-    WHEN EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at)
-    THEN clock_timestamp() ELSE w.at END
-FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = @id::uuid) w
-WHERE d.id = @id::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
-    AND NOT EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id);
 
 -- name: HasPendingFrontends :one
 SELECT EXISTS (

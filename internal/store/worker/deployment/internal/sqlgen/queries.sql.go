@@ -2584,28 +2584,6 @@ func (q *Queries) PrepareTargets(ctx context.Context, db DBTX, arg PrepareTarget
 	return items, nil
 }
 
-const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
-UPDATE deployments d
-SET traffic_applied_at = CASE
-    WHEN EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at)
-    THEN clock_timestamp() ELSE w.at END
-FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = $1::uuid) w
-WHERE d.id = $1::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
-    AND NOT EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
-        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
-`
-
-// Records once, for the present ratio of the deployment, the first time no ingress frontend
-// waits to apply. With no frontend at the write of the ratio it is the time of that write. The
-// caller holds the lock of the deployment, which every writer of a ratio takes.
-func (q *Queries) RecordTrafficApplied(ctx context.Context, db DBTX, id uuid.UUID) error {
-	_, err := db.Exec(ctx, recordTrafficApplied, id)
-	return err
-}
-
 const replicaHealthCandidates = `-- name: ReplicaHealthCandidates :many
 SELECT r.id
 FROM replicas r
@@ -3623,7 +3601,7 @@ func (q *Queries) SetGroupCounts(ctx context.Context, db DBTX, arg SetGroupCount
 
 const setGroupWeight = `-- name: SetGroupWeight :exec
 UPDATE replica_groups
-SET traffic_weight = $1::int, traffic_weight_changed_at = now(), updated_at = now()
+SET traffic_weight = $1::int, traffic_weight_changed_at = clock_timestamp(), updated_at = now()
 WHERE id = $2
 `
 
@@ -3632,6 +3610,8 @@ type SetGroupWeightParams struct {
 	ID     uuid.UUID
 }
 
+// The time is that of this statement, after the lock of the deployment: the start of the
+// transaction is older than a time the ratio before was recorded applied while this one waited.
 func (q *Queries) SetGroupWeight(ctx context.Context, db DBTX, arg SetGroupWeightParams) error {
 	_, err := db.Exec(ctx, setGroupWeight, arg.Weight, arg.ID)
 	return err

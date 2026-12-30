@@ -496,9 +496,11 @@ WHERE g.id = @id
 FOR UPDATE OF g, d;
 
 -- name: SetGroupWeight :execrows
--- A group that has the weight already is not written.
+-- A group that has the weight already is not written. The time is that of this statement, after
+-- the lock of the deployment: the start of the transaction is older than a time the ratio before
+-- was recorded applied while this one waited.
 UPDATE replica_groups
-SET traffic_weight = @weight::int, traffic_weight_changed_at = now(), updated_at = now()
+SET traffic_weight = @weight::int, traffic_weight_changed_at = clock_timestamp(), updated_at = now()
 WHERE id = @id AND traffic_weight <> @weight::int;
 
 -- name: GetReplica :one

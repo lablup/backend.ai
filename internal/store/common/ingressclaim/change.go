@@ -215,6 +215,20 @@ func (w *Writer) ReleaseFrontend(ctx context.Context, tx pgx.Tx, target entity.R
 	if err := w.q.ReleaseClaimFrontend(ctx, tx, frontend); err != nil {
 		return translate(err, claim)
 	}
+	// The release may be of the last frontend of a deployment that waited.
+	if target.Type != (entity.DeploymentKind{}).Type() {
+		return nil
+	}
+	return w.RecordTrafficApplied(ctx, tx, target.UUID)
+}
+
+// RecordTrafficApplied records, once for the present ratio of the deployment, since when no
+// ingress frontend of it waits to apply. It records nothing while one does. The caller holds the
+// lock of the deployment.
+func (w *Writer) RecordTrafficApplied(ctx context.Context, tx pgx.Tx, deployment uuid.UUID) error {
+	if err := w.q.RecordTrafficApplied(ctx, tx, deployment); err != nil {
+		return db.TranslateError(err, (entity.DeploymentKind{}).Type(), errcode.Update)
+	}
 	return nil
 }
 

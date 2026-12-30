@@ -78,7 +78,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
-| `ingressclaim` writes `ingresses`, `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
+| `ingressclaim` writes `ingresses`, `ingress_backends`, `ingress_frontends` and their name and port rows, and `deployments.traffic_applied_at`, in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
 | `ingressclaim` creates an ingress with its backend and writes its graph node through `row` (`row.Graph`). A purge of a session or a deployment calls `DeleteIngresses` before it removes the node of the target | tests |
 | `ingressclaim` locks the ingress gateway group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
