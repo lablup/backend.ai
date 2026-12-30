@@ -34,6 +34,27 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 	return i, err
 }
 
+const hasFirstPortFrontend = `-- name: HasFirstPortFrontend :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND b.port IS NULL
+      AND f.ingress_group_id = $2) AS found
+`
+
+type HasFirstPortFrontendParams struct {
+	DeploymentID   uuid.UUID
+	IngressGroupID ingressgroup.IngressGroupID
+}
+
+// Whether the backend of the first port of the deployment has a frontend in the group.
+func (q *Queries) HasFirstPortFrontend(ctx context.Context, db DBTX, arg HasFirstPortFrontendParams) (bool, error) {
+	row := db.QueryRow(ctx, hasFirstPortFrontend, arg.DeploymentID, arg.IngressGroupID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const listFrontendRevisionModels = `-- name: ListFrontendRevisionModels :many
 SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v

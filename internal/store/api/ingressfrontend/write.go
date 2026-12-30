@@ -2,6 +2,7 @@ package ingressfrontendstore
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -9,9 +10,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/ingressfrontend/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
@@ -20,7 +23,8 @@ import (
 // CreateFrontend makes a frontend of a deployment with the UPDATE of it, pending and with no
 // URL. A group the domain and the project of the deployment do not both allow and a port the
 // active revisions do not have are invalid input. A terminating deployment, a name or a strict
-// port in use and a second frontend of the port in the group are a conflict.
+// port in use and a second frontend of the port in the group are a conflict, the one of the
+// first port of an active revision included.
 func (s *Store) CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error) {
 	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
 }
@@ -74,7 +78,36 @@ func (w createWrite) checkDeployment(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	return deployment.CheckFrontendPort(op, int32(w.in.TargetPort), serving)
+	port := int32(w.in.TargetPort)
+	if err := deployment.CheckFrontendPort(op, port, serving); err != nil {
+		return err
+	}
+	return w.checkFirstPort(ctx, tx, serving)
+}
+
+// checkFirstPort is the conflict of a port that is the first one of an active revision while the
+// group has the frontend of the first port. That frontend is on a backend of its own, which
+// follows the first port of each revision, so the claim does not see it.
+func (w createWrite) checkFirstPort(ctx context.Context, tx pgx.Tx, serving []deployment.RevisionPorts) error {
+	first := func(r deployment.RevisionPorts) bool {
+		return len(r.Ports) > 0 && int(r.Ports[0].Port) == w.in.TargetPort
+	}
+	if !slices.ContainsFunc(serving, first) {
+		return nil
+	}
+	typ, op := deployment.Type(), errcode.Create
+	found, err := w.s.q.HasFirstPortFrontend(ctx, tx, sqlgen.HasFirstPortFrontendParams{
+		DeploymentID: w.in.DeploymentID.UUID(), IngressGroupID: w.in.GroupID,
+	})
+	if err != nil {
+		return db.TranslateError(err, typ, op)
+	}
+	if !found {
+		return nil
+	}
+	const msg = "the port is the first port of the active revision, which already has an address in the ingress group"
+	return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
+		Wrap(entityext.FieldErrors{{Path: "targetPort", Rule: "in_use", Msg: msg}})
 }
 
 // revisionPorts reads the ports of the revisions of ids that are set.

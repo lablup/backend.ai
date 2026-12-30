@@ -3024,7 +3024,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: 'The termination of the deployment is requested, or a model deployment owns it and the name, strategy, strategy settings, revision history limit or deploying timeout is changed: use the model deployment API.'
+          description: 'The termination of the deployment is requested, or a model deployment owns it and the name, strategy, strategy settings, revision history limit or deploying timeout is changed: use the model deployment API. Also a change of `open_to_public` or `route_port` on a deployment that does not have exactly one ingress frontend.'
       summary: Update a deployment. A field left out stays as it is.
       tags:
       - deployments

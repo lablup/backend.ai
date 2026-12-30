@@ -105,6 +105,35 @@ func TestServerCreatesIngressFrontends(t *testing.T) {
 	require.Equal(t, []string{"subdomain"}, fieldsInUse(t, errs[0].(map[string]any)["extensions"].(map[string]any)["errors"]))
 }
 
+// The frontend of the first port of a revision is on a backend of its own, and a create of that
+// port by its number in the same group is refused.
+func TestServerRefusesASecondAddressOfTheFirstPort(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.allowWeb()
+	f.serve(f.theirs.UUID, 9000, 9001)
+	ingressFrontendRows{t: t, pool: f.pool}.add(ingressFrontendRow{target: f.theirs, group: f.web, subdomain: "first", listen: 443, state: "applied"})
+
+	first := f.create("admin", f.theirs.UUID, map[string]any{"ingress_group_id": f.web, "target_port": 9000})
+	wantStatus(t, "the first port", first, http.StatusConflict)
+	require.Equal(t, []string{"targetPort"}, fieldsInUse(t, first.body["data"].(map[string]any)["errors"]))
+	other := f.create("admin", f.theirs.UUID, map[string]any{"ingress_group_id": f.web, "target_port": 9001})
+	wantStatus(t, "another port", other, http.StatusCreated)
+}
+
+func TestServerRefusesAnIngressFrontendTheDeploymentCannotTake(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.allowWeb()
+	f.serve(f.mine.UUID, 9000, 5900)
+	_, err := f.pool.Exec(t.Context(), `UPDATE deployment_revision_ports SET protocol = 'tcp' WHERE port = 5900`)
+	require.NoError(t, err)
+	input := func(port int) map[string]any { return map[string]any{"ingress_group_id": f.web, "target_port": port} }
+
+	wantStatus(t, "a TCP port", f.create("admin", f.mine.UUID, input(5900)), http.StatusBadRequest)
+	_, err = f.pool.Exec(t.Context(), `UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`, f.mine.UUID)
+	require.NoError(t, err)
+	wantStatus(t, "a terminating deployment", f.create("admin", f.mine.UUID, input(9000)), http.StatusConflict)
+}
+
 // serve makes revision rows of the ports the target revision of the deployment.
 func (f ingressFrontendFixture) serve(deployment uuid.UUID, ports ...int) {
 	f.t.Helper()

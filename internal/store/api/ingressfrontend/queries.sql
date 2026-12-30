@@ -61,3 +61,11 @@ SELECT p.deployment_revision_id, p.port, p.protocol
 FROM deployment_revision_ports p
 WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY p.deployment_revision_id, p.position;
+
+-- name: HasFirstPortFrontend :one
+-- Whether the backend of the first port of the deployment has a frontend in the group.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND b.port IS NULL
+      AND f.ingress_group_id = @ingress_group_id) AS found;
