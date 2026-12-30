@@ -8,9 +8,11 @@ import (
 	"net/netip"
 
 	"github.com/lablup/backend.ai/internal/domain/capability"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // Ops are the operations of the ingress group the API calls. The store methods document the
@@ -20,6 +22,8 @@ type Ops interface {
 	capability.Getter[ingressgroupid.IngressGroupID, ingressgroup.IngressGroup]
 	Update(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.UpdateInput) (ingressgroup.IngressGroup, error)
 	Purge(ctx context.Context, id ingressgroupid.IngressGroupID) (ingressgroup.IngressGroup, error)
+	GlobalSearch(ctx context.Context, in ingressgroup.SearchInput) (query.Result[ingressgroup.IngressGroup], error)
+	SearchUsable(ctx context.Context, id entity.ProjectID, in ingressgroup.SearchInput) (query.Result[ingressgroup.IngressGroup], error)
 }
 
 // ClientNetworks parses the allowed client IPs of a create or an update, op: an address is
@@ -39,4 +43,9 @@ func ClientNetworks(op errcode.Operation, ss []string) ([]netip.Prefix, error) {
 		out[i] = p
 	}
 	return out, nil
+}
+
+// InvalidFilter is the invalid input of a filter or an order the searches cannot apply.
+func InvalidFilter(msg string) error {
+	return errcode.NewEntity(ingressgroup.Type(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }

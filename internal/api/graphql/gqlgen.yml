@@ -466,6 +466,8 @@ models:
         resolver: true
       usableResourceGroups:
         resolver: true
+      usableIngressGroups:
+        resolver: true
       deployments:
         resolver: true
       images:

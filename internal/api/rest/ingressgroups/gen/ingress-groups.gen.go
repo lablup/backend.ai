@@ -53,6 +53,65 @@ func (e IngressGroupPurpose) Valid() bool {
 	}
 }
 
+// Defines values for OrderDirection.
+const (
+	Asc  OrderDirection = "asc"
+	Desc OrderDirection = "desc"
+)
+
+// Valid indicates whether the value is a known member of the OrderDirection enum.
+func (e OrderDirection) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
+// AdminIngressGroupFilter Filter for the search of all ingress groups: the fields of IngressGroupFilter and AND, OR, NOT.
+type AdminIngressGroupFilter struct {
+	// AND All of these conditions apply. At least one condition.
+	AND *[]AdminIngressGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
+	NOT *[]AdminIngressGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]AdminIngressGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+	IsDefault *bool           `json:"is_default,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+
+	// Purpose Filter for IngressGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
+	Purpose *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
+}
+
+// AdminSearchIngressGroupsInput The filter, the order and the page of the search of all ingress groups. The page arguments are those of PageInput.
+type AdminSearchIngressGroupsInput struct {
+	// Filter Filter for the search of all ingress groups: the fields of IngressGroupFilter and AND, OR, NOT.
+	Filter *AdminIngressGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // CreateIngressGroupInput Input for creating an ingress group. `https_ports` and `tcp_ports` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 type CreateIngressGroupInput struct {
 	// AllowedClientIps The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. Left out, every address is admitted. The list is only saved here: it applies in port mode.
@@ -78,6 +137,21 @@ type CreateIngressGroupInput struct {
 
 	// WildcardDomain The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.
 	WildcardDomain *string `json:"wildcard_domain,omitempty" validate:"omitnil,max=189"`
+}
+
+// DateTimeFilter Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	// After After this datetime (exclusive)
+	After *time.Time `json:"after,omitempty"`
+
+	// Before Before this datetime (exclusive)
+	Before *time.Time `json:"before,omitempty"`
+
+	// Equals Exact datetime match
+	Equals *time.Time `json:"equals,omitempty"`
+
+	// NotEquals Not equal to this datetime
+	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
 
 // FieldError An input field that broke a rule.
@@ -128,11 +202,73 @@ type IngressGroup struct {
 	WildcardDomain *string `json:"wildcard_domain"`
 }
 
+// IngressGroupFilter Filter on the fields of an ingress group. The conditions that are set apply together.
+type IngressGroupFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+	IsDefault *bool           `json:"is_default,omitempty"`
+
+	// Name Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	Name *StringFilter `json:"name,omitempty"`
+
+	// Purpose Filter for IngressGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
+	Purpose *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
+}
+
 // IngressGroupNetwork The network the addresses of an ingress group are reached from.
 type IngressGroupNetwork string
 
+// IngressGroupOrderBy Order of the ingress group search. Set exactly one property. In a list of these, the list order is the priority.
+type IngressGroupOrderBy struct {
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=Name,excluded_with=Name"`
+
+	// Name Order direction for sorting.
+	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
+}
+
+// IngressGroupPage One page of ingress groups.
+type IngressGroupPage struct {
+	// Items The ingress groups of the page.
+	Items []IngressGroup `json:"items"`
+
+	// TotalCount Number of ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // IngressGroupPurpose How the requests of the apps of an ingress group are admitted. It does not change after the create.
 type IngressGroupPurpose string
+
+// IngressGroupPurposeEnumFilter Filter for IngressGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
+type IngressGroupPurposeEnumFilter struct {
+	// Equals How the requests of the apps of an ingress group are admitted. It does not change after the create.
+	Equals *IngressGroupPurpose `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]IngressGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals How the requests of the apps of an ingress group are admitted. It does not change after the create.
+	NotEquals *IngressGroupPurpose `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]IngressGroupPurpose `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
+// OrderDirection Order direction for sorting.
+type OrderDirection string
+
+// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
+type PageInput struct {
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
@@ -156,6 +292,88 @@ type Problem struct {
 type ProblemData struct {
 	// Errors The fields that broke a rule, Present on an input validation error.
 	Errors *[]FieldError `json:"errors,omitempty"`
+}
+
+// SearchUsableIngressGroupsOfProjectInput The filter, the order and the page of the search of the ingress groups the project may use. The page arguments are those of PageInput.
+type SearchUsableIngressGroupsOfProjectInput struct {
+	// Filter Filter on the fields of an ingress group. The conditions that are set apply together.
+	Filter *IngressGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// StringFilter Comprehensive string field filter supporting multiple match operations.
+//
+// Provides flexible string matching with four operation types (equals, contains,
+// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+// and negated variants for complete filtering control.
+type StringFilter struct {
+	// Contains Contains (case-sensitive)
+	Contains *string `json:"contains,omitempty"`
+
+	// EndsWith Ends with (case-sensitive)
+	EndsWith *string `json:"ends_with,omitempty"`
+
+	// Equals Exact match (case-sensitive)
+	Equals *string `json:"equals,omitempty"`
+
+	// IContains Contains (case-insensitive)
+	IContains *string `json:"i_contains,omitempty"`
+
+	// IEndsWith Ends with (case-insensitive)
+	IEndsWith *string `json:"i_ends_with,omitempty"`
+
+	// IEquals Exact match (case-insensitive)
+	IEquals *string `json:"i_equals,omitempty"`
+
+	// IIn Value is in the provided list (case-insensitive)
+	IIn *[]string `json:"i_in,omitempty"`
+
+	// INotContains Not contains (case-insensitive)
+	INotContains *string `json:"i_not_contains,omitempty"`
+
+	// INotEndsWith Not ends with (case-insensitive)
+	INotEndsWith *string `json:"i_not_ends_with,omitempty"`
+
+	// INotEquals Not equals (case-insensitive)
+	INotEquals *string `json:"i_not_equals,omitempty"`
+
+	// INotIn Value is not in the provided list (case-insensitive)
+	INotIn *[]string `json:"i_not_in,omitempty"`
+
+	// INotStartsWith Not starts with (case-insensitive)
+	INotStartsWith *string `json:"i_not_starts_with,omitempty"`
+
+	// IStartsWith Starts with (case-insensitive)
+	IStartsWith *string `json:"i_starts_with,omitempty"`
+
+	// In Value is in the provided list (case-sensitive)
+	In *[]string `json:"in,omitempty"`
+
+	// NotContains Not contains (case-sensitive)
+	NotContains *string `json:"not_contains,omitempty"`
+
+	// NotEndsWith Not ends with (case-sensitive)
+	NotEndsWith *string `json:"not_ends_with,omitempty"`
+
+	// NotEquals Not equals (case-sensitive)
+	NotEquals *string `json:"not_equals,omitempty"`
+
+	// NotIn Value is not in the provided list (case-sensitive)
+	NotIn *[]string `json:"not_in,omitempty"`
+
+	// NotStartsWith Not starts with (case-sensitive)
+	NotStartsWith *string `json:"not_starts_with,omitempty"`
+
+	// StartsWith Starts with (case-sensitive)
+	StartsWith *string `json:"starts_with,omitempty"`
 }
 
 // UpdateIngressGroupInput Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change: a body with `purpose` is rejected with 400.
@@ -185,14 +403,23 @@ type UpdateIngressGroupInput struct {
 // AdminCreateIngressGroupJSONRequestBody defines body for AdminCreateIngressGroup for application/json ContentType.
 type AdminCreateIngressGroupJSONRequestBody = CreateIngressGroupInput
 
+// AdminSearchIngressGroupsJSONRequestBody defines body for AdminSearchIngressGroups for application/json ContentType.
+type AdminSearchIngressGroupsJSONRequestBody = AdminSearchIngressGroupsInput
+
 // UpdateIngressGroupJSONRequestBody defines body for UpdateIngressGroup for application/json ContentType.
 type UpdateIngressGroupJSONRequestBody = UpdateIngressGroupInput
+
+// SearchUsableIngressGroupsOfProjectJSONRequestBody defines body for SearchUsableIngressGroupsOfProject for application/json ContentType.
+type SearchUsableIngressGroupsOfProjectJSONRequestBody = SearchUsableIngressGroupsOfProjectInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(w http.ResponseWriter, r *http.Request)
+	// AdminSearchIngressGroups Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no limit the page has 10 ingress groups.
+	// (POST /v2/ingress-groups/search)
+	AdminSearchIngressGroups(w http.ResponseWriter, r *http.Request)
 	// GetIngressGroup Get an ingress group.
 	// (GET /v2/ingress-groups/{ingress_group_id})
 	GetIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
@@ -202,6 +429,9 @@ type ServerInterface interface {
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
+	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
+	SearchUsableIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -218,6 +448,20 @@ func (siw *ServerInterfaceWrapper) AdminCreateIngressGroup(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminCreateIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSearchIngressGroups operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchIngressGroups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSearchIngressGroups(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -296,6 +540,32 @@ func (siw *ServerInterfaceWrapper) PurgeIngressGroup(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PurgeIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchUsableIngressGroupsOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchUsableIngressGroupsOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchUsableIngressGroupsOfProject(w, r, projectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -429,6 +699,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.GetIngressGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.UpdateIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/purge", wrapper.PurgeIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/search", wrapper.AdminSearchIngressGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/usable-ingress-groups/search", wrapper.SearchUsableIngressGroupsOfProject)
 
 	return m
 }
@@ -493,6 +765,56 @@ func (response AdminCreateIngressGroup409ApplicationProblemPlusJSONResponse) Vis
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngressGroupsRequestObject struct {
+	Body *AdminSearchIngressGroupsJSONRequestBody
+}
+
+type AdminSearchIngressGroupsResponseObject interface {
+	VisitAdminSearchIngressGroupsResponse(w http.ResponseWriter) error
+}
+
+type AdminSearchIngressGroups200JSONResponse IngressGroupPage
+
+func (response AdminSearchIngressGroups200JSONResponse) VisitAdminSearchIngressGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngressGroups400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchIngressGroups400ApplicationProblemPlusJSONResponse) VisitAdminSearchIngressGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngressGroups403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchIngressGroups403ApplicationProblemPlusJSONResponse) VisitAdminSearchIngressGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -690,11 +1012,65 @@ func (response PurgeIngressGroup409ApplicationProblemPlusJSONResponse) VisitPurg
 	return err
 }
 
+type SearchUsableIngressGroupsOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchUsableIngressGroupsOfProjectJSONRequestBody
+}
+
+type SearchUsableIngressGroupsOfProjectResponseObject interface {
+	VisitSearchUsableIngressGroupsOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchUsableIngressGroupsOfProject200JSONResponse IngressGroupPage
+
+func (response SearchUsableIngressGroupsOfProject200JSONResponse) VisitSearchUsableIngressGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableIngressGroupsOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableIngressGroupsOfProject400ApplicationProblemPlusJSONResponse) VisitSearchUsableIngressGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchUsableIngressGroupsOfProject403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchUsableIngressGroupsOfProject403ApplicationProblemPlusJSONResponse) VisitSearchUsableIngressGroupsOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(ctx context.Context, request AdminCreateIngressGroupRequestObject) (AdminCreateIngressGroupResponseObject, error)
+	// AdminSearchIngressGroups Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no limit the page has 10 ingress groups.
+	// (POST /v2/ingress-groups/search)
+	AdminSearchIngressGroups(ctx context.Context, request AdminSearchIngressGroupsRequestObject) (AdminSearchIngressGroupsResponseObject, error)
 	// GetIngressGroup Get an ingress group.
 	// (GET /v2/ingress-groups/{ingress_group_id})
 	GetIngressGroup(ctx context.Context, request GetIngressGroupRequestObject) (GetIngressGroupResponseObject, error)
@@ -704,6 +1080,9 @@ type StrictServerInterface interface {
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(ctx context.Context, request PurgeIngressGroupRequestObject) (PurgeIngressGroupResponseObject, error)
+	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
+	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
+	SearchUsableIngressGroupsOfProject(ctx context.Context, request SearchUsableIngressGroupsOfProjectRequestObject) (SearchUsableIngressGroupsOfProjectResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -772,6 +1151,37 @@ func (sh *strictHandler) AdminCreateIngressGroup(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminCreateIngressGroupResponseObject); ok {
 		if err := validResponse.VisitAdminCreateIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSearchIngressGroups operation middleware
+func (sh *strictHandler) AdminSearchIngressGroups(w http.ResponseWriter, r *http.Request) {
+	var request AdminSearchIngressGroupsRequestObject
+
+	var body AdminSearchIngressGroupsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSearchIngressGroups(ctx, request.(AdminSearchIngressGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSearchIngressGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSearchIngressGroupsResponseObject); ok {
+		if err := validResponse.VisitAdminSearchIngressGroupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -857,6 +1267,39 @@ func (sh *strictHandler) PurgeIngressGroup(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PurgeIngressGroupResponseObject); ok {
 		if err := validResponse.VisitPurgeIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchUsableIngressGroupsOfProject operation middleware
+func (sh *strictHandler) SearchUsableIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchUsableIngressGroupsOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchUsableIngressGroupsOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchUsableIngressGroupsOfProject(ctx, request.(SearchUsableIngressGroupsOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchUsableIngressGroupsOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchUsableIngressGroupsOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchUsableIngressGroupsOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
