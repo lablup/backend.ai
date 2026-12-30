@@ -357,7 +357,7 @@ When
 Then
 
 - the whole effective allocation comes back. the project scope is absent. the resource group scope is included
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -402,7 +402,7 @@ When
 Then
 
 - the whole effective allocation comes back. the project scope is absent. the resource group scope is absent
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -444,7 +444,7 @@ When
 Then
 
 - the whole effective allocation comes back. the project scope is included. the resource group scope is included
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
@@ -527,7 +527,7 @@ When
 Then
 
 - the whole effective allocation comes back. the project scope is absent. the resource group scope is included
-  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
+  - assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=Decimal('0'), unlimited=False), ResourceLimitEntryInfo(resource_type='mem', quantity=Decimal('0'), unlimited=False)]
   - breakdown.keypair.limits = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
   - breakdown.keypair.used = [ResourceSlotEntryInfo(resource_type='cpu', quantity=Decimal('0')), ResourceSlotEntryInfo(resource_type='mem', quantity=Decimal('0'))]
   - breakdown.keypair.assignable = [ResourceLimitEntryInfo(resource_type='cpu', quantity=None, unlimited=True), ResourceLimitEntryInfo(resource_type='mem', quantity=None, unlimited=True)]
