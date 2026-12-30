@@ -66,8 +66,8 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 		INSERT INTO ingress_backends (entity_type, entity_id, app_name, port, ingress_id) SELECT entity_type, entity_id, $3::text, $4::integer, id FROM i RETURNING id`,
 		string(r.target.Type), r.target.UUID, r.app, r.port)
 	return w.scan(`WITH f AS (
-			INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
-			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id),
+			INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
+			VALUES ((SELECT ingress_id FROM ingress_backends WHERE id = $1), $2, $3, $4, $5, $6) RETURNING id),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT $2, $3, id FROM f),
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT $2, $4, id FROM f)
 		SELECT id FROM f`, backend, r.group, r.subdomain, r.listen, r.state, r.reason).String()

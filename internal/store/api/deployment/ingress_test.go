@@ -21,7 +21,7 @@ func (e *env) frontends(t *testing.T, id entity.DeploymentID) string {
 	var out string
 	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(g.purpose || ':' || coalesce(b.port::text, 'first'), ',' ORDER BY f.id), '')
 		FROM ingress_backends b
-		JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+		JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 		WHERE b.entity_type = 'deployment' AND b.entity_id = $1`, id.UUID()).Scan(&out)
 	if err != nil {
@@ -32,7 +32,7 @@ func (e *env) frontends(t *testing.T, id entity.DeploymentID) string {
 
 func (e *env) frontendID(t *testing.T, id entity.DeploymentID) uuid.UUID {
 	t.Helper()
-	return e.scan(t, `SELECT f.id FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+	return e.scan(t, `SELECT f.id FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 		WHERE b.entity_id = $1`, id.UUID())
 }
 
@@ -103,9 +103,9 @@ func TestAnUpdateOfADeploymentWithTwoFrontends(t *testing.T) {
 	// The frontend of the second port shares port 443 with the first one.
 	e.exec(t, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
 		b AS (
-			INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 9000, id FROM i RETURNING id),
-		f AS (INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-			SELECT b.id, g.id, 'second', 443 FROM b, ingress_gateway_groups g WHERE g.is_default AND g.purpose = 'authenticated'
+			INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 9000, id FROM i RETURNING ingress_id),
+		f AS (INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+			SELECT b.ingress_id, g.id, 'second', 443 FROM b, ingress_gateway_groups g WHERE g.is_default AND g.purpose = 'authenticated'
 			RETURNING id, ingress_gateway_group_id, subdomain, port),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
 			SELECT ingress_gateway_group_id, subdomain, id FROM f)

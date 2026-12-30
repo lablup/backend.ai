@@ -128,8 +128,8 @@ type frontendRow struct {
 func (e *env) frontend(r frontendRow) ingressfrontendid.FrontendID {
 	id := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
 	e.exec(`WITH f AS (
-			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
-			VALUES (@id, @backend, @group, @subdomain, @port, @state, @reason) RETURNING id),
+			INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
+			VALUES (@id, (SELECT ingress_id FROM ingress_backends WHERE id = @backend), @group, @subdomain, @port, @state, @reason) RETURNING id),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, @port, id FROM f`,
 		pgx.NamedArgs{"id": id.UUID(), "backend": r.backend.UUID(), "group": r.group.UUID(), "subdomain": r.subdomain, "port": r.port, "state": r.state, "reason": r.reason})

@@ -17,7 +17,7 @@ SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, b.port, p.position,
        (g.purpose = 'public')::boolean AS public, g.is_default,
        (f.state = 'releasing')::boolean AS releasing, f.url
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id

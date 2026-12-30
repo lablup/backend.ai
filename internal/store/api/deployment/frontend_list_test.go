@@ -49,7 +49,7 @@ func (e *env) addresses(t *testing.T, id entity.DeploymentID) string {
 	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(f.ingress_gateway_group_id::text || ':' || f.subdomain || ':' || f.port || ':' || b.port,
 			',' ORDER BY f.ingress_gateway_group_id), '')
 		FROM ingress_backends b
-		JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+		JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 		WHERE b.entity_type = 'deployment' AND b.entity_id = $1`, id.UUID()).Scan(&out)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +309,7 @@ func TestCreateClaimsTheStrictPortsBeforeThePreferredOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ target, port int }{{8000, 8445}, {9000, 8444}} {
-		if n := e.count(t, `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+		if n := e.count(t, `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 				WHERE b.entity_id = $1 AND b.port = $2 AND f.port = $3`, d.ID.UUID(), c.target, c.port); n != 1 {
 			t.Errorf("the frontend of %d is not on %d: %s", c.target, c.port, e.addresses(t, d.ID))
 		}

@@ -51,7 +51,7 @@ const addressCandidates = `-- name: AddressCandidates :many
 SELECT d.id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = $1::text
         OR f.updated_at <= now() - make_interval(secs => $2::float8))
 WHERE d.state = $3::text
@@ -175,7 +175,7 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
             AND a.gateway_name = pi.gateway_name AND a.ingress_gateway_id = pi.id AND a.state = 'applied' AND a.unused_since IS NULL
     )::boolean AS previous_ext_authz_applied
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'deployment'
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -1467,7 +1467,7 @@ SELECT EXISTS (
     SELECT 1
     FROM deployments d
     JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending' AND f.failure_reason IS NULL
     WHERE d.state = $1::text
 )
 `
@@ -2406,7 +2406,7 @@ func (q *Queries) MoveReplicasToTerminating(ctx context.Context, db DBTX, arg Mo
 const pendingAddressFrontends = `-- name: PendingAddressFrontends :many
 SELECT f.id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = $2::text
         OR f.updated_at <= now() - make_interval(secs => $3::float8))

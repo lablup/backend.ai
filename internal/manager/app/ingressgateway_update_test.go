@@ -45,7 +45,7 @@ func ingressFrontend(t *testing.T, pool *pgxpool.Pool, f ingressFrontendOf) {
 			{`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1)`, []any{deployment}},
 			{`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $2) RETURNING id, entity_type, entity_id)
 				INSERT INTO ingress_backends (id, entity_type, entity_id, ingress_id) SELECT $1::uuid, entity_type, entity_id, id FROM i`, []any{backend, deployment}},
-			{`INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port) VALUES ($1, $2, $3, $4, 443)`,
+			{`INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port) VALUES ($1, (SELECT ingress_id FROM ingress_backends WHERE id = $2), $3, $4, 443)`,
 				[]any{id, backend, f.group, name}},
 			{`INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) VALUES ($1, $2, $3)`, []any{f.group, name, id}},
 			{`INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) VALUES ($1, 443, $2)`, []any{f.group, id}},

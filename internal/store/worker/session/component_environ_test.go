@@ -57,8 +57,8 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 		backend := pgx.NamedArgs{"backend": uuid.Must(uuid.NewV7()), "target": target}
 		e.Exec(tx, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', @target) RETURNING id, entity_type, entity_id)
 			INSERT INTO ingress_backends (id, entity_type, entity_id, ingress_id) SELECT @backend::uuid, entity_type, entity_id, id FROM i`, backend)
-		e.Exec(tx, `INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, url)
-			SELECT @backend, g.id, f.subdomain, 443, f.state, 'https://' || f.subdomain
+		e.Exec(tx, `INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port, state, url)
+			SELECT (SELECT ingress_id FROM ingress_backends WHERE id = @backend), g.id, f.subdomain, 443, f.state, 'https://' || f.subdomain
 			FROM (VALUES ('public', true, 'public', 'applied'), ('authenticated', true, 'authenticated', 'applied'),
 				('authenticated', false, 'releasing', 'releasing')) AS f(purpose, is_default, subdomain, state)
 			JOIN ingress_gateway_groups g ON g.purpose = f.purpose AND g.is_default = f.is_default`, backend)
