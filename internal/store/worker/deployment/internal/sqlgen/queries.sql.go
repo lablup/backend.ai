@@ -2354,7 +2354,14 @@ LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = r.
 WHERE r.state IN ('running', 'terminating') AND r.state = $2::text
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
-    AND ($3::uuid[] IS NULL OR NOT r.id = ANY($3::uuid[]))
+    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
+    -- stopped, so the terminating side waits for it.
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects w
+        WHERE r.state = 'terminating' AND w.external_kind = $1::text AND w.external_id = r.id::text
+            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => $3::float8) > now()
+    )
+    AND ($4::uuid[] IS NULL OR NOT r.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -2366,15 +2373,16 @@ WHERE r.state IN ('running', 'terminating') AND r.state = $2::text
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
-            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY r.id
-LIMIT $7
+LIMIT $8
 `
 
 type ReplicaLabelCandidatesParams struct {
 	LabelKind   string
 	FromState   string
+	HoldSeconds float64
 	Skip        []uuid.UUID
 	BaseSeconds float64
 	MaxExponent int32
@@ -2388,6 +2396,7 @@ func (q *Queries) ReplicaLabelCandidates(ctx context.Context, db DBTX, arg Repli
 	rows, err := db.Query(ctx, replicaLabelCandidates,
 		arg.LabelKind,
 		arg.FromState,
+		arg.HoldSeconds,
 		arg.Skip,
 		arg.BaseSeconds,
 		arg.MaxExponent,
@@ -2412,7 +2421,7 @@ func (q *Queries) ReplicaLabelCandidates(ctx context.Context, db DBTX, arg Repli
 	return items, nil
 }
 
-const replicaLabelTargets = `-- name: ReplicaLabelTargets :many
+const replicaLabelTarget = `-- name: ReplicaLabelTarget :many
 SELECT r.id, r.replica_group_id, (r.state = 'running' AND r.traffic = 'active')::boolean AS receiving,
     k.id AS kernel_id, a.execution_environment_id
 FROM replicas r
@@ -2420,15 +2429,24 @@ JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'termi
 LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0 AND k.agent_id IS NOT NULL
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
-WHERE r.id = ANY($1::uuid[]) AND r.state = $2::text
+WHERE r.id = $1 AND r.state = $2::text
+    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
+    -- stopped, so the terminating side waits for it.
+    AND NOT EXISTS (
+        SELECT 1 FROM runtime_objects w
+        WHERE r.state = 'terminating' AND w.external_kind = $3::text AND w.external_id = r.id::text
+            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => $4::float8) > now()
+    )
 `
 
-type ReplicaLabelTargetsParams struct {
-	Ids       []uuid.UUID
-	FromState string
+type ReplicaLabelTargetParams struct {
+	ID          uuid.UUID
+	FromState   string
+	LabelKind   string
+	HoldSeconds float64
 }
 
-type ReplicaLabelTargetsRow struct {
+type ReplicaLabelTargetRow struct {
 	ID                     uuid.UUID
 	ReplicaGroupID         uuid.UUID
 	Receiving              bool
@@ -2436,16 +2454,22 @@ type ReplicaLabelTargetsRow struct {
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
-// The main kernel of the live session of each replica of ids, when it has one on an agent.
-func (q *Queries) ReplicaLabelTargets(ctx context.Context, db DBTX, arg ReplicaLabelTargetsParams) ([]ReplicaLabelTargetsRow, error) {
-	rows, err := db.Query(ctx, replicaLabelTargets, arg.Ids, arg.FromState)
+// The main kernel of the live session of the replica, when it has one on an agent. A terminating
+// replica with an unconfirmed write of receiving has no row.
+func (q *Queries) ReplicaLabelTarget(ctx context.Context, db DBTX, arg ReplicaLabelTargetParams) ([]ReplicaLabelTargetRow, error) {
+	rows, err := db.Query(ctx, replicaLabelTarget,
+		arg.ID,
+		arg.FromState,
+		arg.LabelKind,
+		arg.HoldSeconds,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ReplicaLabelTargetsRow{}
+	items := []ReplicaLabelTargetRow{}
 	for rows.Next() {
-		var i ReplicaLabelTargetsRow
+		var i ReplicaLabelTargetRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ReplicaGroupID,

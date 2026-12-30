@@ -31,63 +31,75 @@ func (a labelTraffic) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 
 // Apply returns Applied for a replica whose label is recorded, Retry for one whose write
 // failed (its failure row is written), Done for a receiving one with no kernel on an agent and
-// Stale for any other. The labels are written outside a transaction.
+// Stale for any other. Each replica is read right before its write and recorded right after
+// it, and the write is outside a transaction. An environment whose write timed out is not
+// asked again for the rest of the rows, so it delays the others by one timeout.
 func (a labelTraffic) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
 		return nil, err
 	}
-	targets, err := a.store.LabelTargets(ctx, a.state, ids)
-	if err != nil {
-		return nil, err
-	}
-	kinds := make(map[entity.RuntimeID]reconcile.ResultKind, len(targets))
-	var written []deployment.TrafficLabel
-	var failed []deployment.TrafficLabelFailure
-	for _, t := range targets {
-		if t.Kernel == "" && t.Receiving {
-			kinds[t.ID.Runtime()] = reconcile.Done
-			continue
-		}
-		if message := a.write(ctx, t); message != "" {
-			failed = append(failed, deployment.TrafficLabelFailure{ID: t.ID, Message: message})
-			kinds[t.ID.Runtime()] = reconcile.Retry
-			continue
-		}
-		written = append(written, t)
-		kinds[t.ID.Runtime()] = reconcile.Applied
-	}
-	recorded, err := a.store.RecordLabels(ctx, a.state, written, failed)
-	if err != nil {
-		return nil, err
-	}
-	saved := make(map[entity.RuntimeID]struct{}, len(recorded))
-	for _, id := range recorded {
-		saved[id.Runtime()] = struct{}{}
-	}
+	timedOut := map[entity.ExecutionEnvironmentID]string{}
 	out := make([]reconcile.Result, 0, len(rows))
-	for _, r := range rows {
-		kind, ok := kinds[r.ID]
-		if _, is := saved[r.ID]; !ok || (!is && kind != reconcile.Done) {
-			kind = reconcile.Stale
+	for _, id := range ids {
+		kind, err := a.label(ctx, id, timedOut)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, reconcile.Result{Kind: kind})
 	}
 	return out, nil
 }
 
-// write labels the Pod and returns why it could not, empty when it did. A target with no
-// kernel has no Pod to label.
-func (a labelTraffic) write(ctx context.Context, t deployment.TrafficLabel) string {
-	if a.labels == nil || t.Kernel == "" {
-		return ""
-	}
-	reply, err := a.labels.LabelReplica(ctx, t.EnvironmentID, appaddress.Replica{Kernel: t.Kernel, Group: t.GroupID, Receiving: t.Receiving})
+// label writes and records the label of one replica. timedOut holds the failure of each
+// environment whose write timed out, the zero id for the default one.
+func (a labelTraffic) label(ctx context.Context, id deployment.ReplicaID, timedOut map[entity.ExecutionEnvironmentID]string) (reconcile.ResultKind, error) {
+	t, ok, err := a.store.BeginLabel(ctx, a.state, id)
 	switch {
 	case err != nil:
-		return err.Error()
-	case reply.Rejected:
-		return reply.Code + ": " + reply.Message
+		return "", err
+	case !ok:
+		return reconcile.Stale, nil
+	case t.Kernel == "" && t.Receiving:
+		return reconcile.Done, nil
 	}
-	return ""
+	var env entity.ExecutionEnvironmentID
+	if t.EnvironmentID != nil {
+		env = *t.EnvironmentID
+	}
+	message, down := timedOut[env]
+	if !down || t.Kernel == "" {
+		message, down = a.write(ctx, t)
+		if down {
+			timedOut[env] = message
+		}
+	}
+	recorded, err := a.store.RecordLabel(ctx, a.state, t, message)
+	switch {
+	case err != nil:
+		return "", err
+	case !recorded:
+		return reconcile.Stale, nil
+	case message != "":
+		return reconcile.Retry, nil
+	}
+	return reconcile.Applied, nil
+}
+
+// write labels the Pod within the timeout of the target. It returns why it could not, empty
+// when it did, and whether the time ran out. A target with no kernel has no Pod to label.
+func (a labelTraffic) write(ctx context.Context, t deployment.TrafficLabel) (string, bool) {
+	if a.labels == nil || t.Kernel == "" {
+		return "", false
+	}
+	call, cancel := context.WithTimeout(ctx, t.Timeout)
+	defer cancel()
+	reply, err := a.labels.LabelReplica(call, t.EnvironmentID, appaddress.Replica{Kernel: t.Kernel, Group: t.GroupID, Receiving: t.Receiving})
+	switch {
+	case err != nil:
+		return err.Error(), call.Err() != nil
+	case reply.Rejected:
+		return reply.Code + ": " + reply.Message, false
+	}
+	return "", false
 }

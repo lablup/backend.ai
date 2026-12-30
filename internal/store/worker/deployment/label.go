@@ -19,7 +19,7 @@ import (
 func (s *Store) LabelCandidates(ctx context.Context, state deployment.ReplicaState, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error) {
 	sc := candidates(nil, replicaUUIDs(in.Skip), in.Backoff, in.Limit)
 	ids, err := s.q.ReplicaLabelCandidates(ctx, s.pool, sqlgen.ReplicaLabelCandidatesParams{
-		LabelKind: deployment.TrafficLabelObjectKind, FromState: string(state),
+		LabelKind: deployment.TrafficLabelObjectKind, FromState: string(state), HoldSeconds: s.labelHold(),
 		Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
 	if err != nil {
 		return nil, fmt.Errorf("find the replicas to label: %w", err)
@@ -27,86 +27,99 @@ func (s *Store) LabelCandidates(ctx context.Context, state deployment.ReplicaSta
 	return replicaIDs(ids), nil
 }
 
-// LabelTargets returns the label of each replica of ids that is in state and has a live
-// session.
-func (s *Store) LabelTargets(ctx context.Context, state deployment.ReplicaState, ids []deployment.ReplicaID) ([]deployment.TrafficLabel, error) {
-	rows, err := s.q.ReplicaLabelTargets(ctx, s.pool, sqlgen.ReplicaLabelTargetsParams{Ids: replicaUUIDs(ids), FromState: string(state)})
-	if err != nil {
-		return nil, fmt.Errorf("read the labels of the replicas: %w", err)
-	}
-	out := make([]deployment.TrafficLabel, 0, len(rows))
-	for _, r := range rows {
-		label := deployment.TrafficLabel{ID: replicaIDs([]uuid.UUID{r.ID})[0], GroupID: r.ReplicaGroupID, Receiving: r.Receiving}
-		if r.KernelID.Valid {
-			label.Kernel, label.EnvironmentID = r.KernelID.UUID.String(), r.ExecutionEnvironmentID
-		}
-		out = append(out, label)
-	}
-	return out, nil
-}
-
-// RecordLabels records the labels written to the Pods and the failures of the others, of
-// replicas read in state. The record is what was written, so a replica whose traffic changed
-// meanwhile is a candidate again. It returns the ids it recorded; a terminated replica is
-// left out.
-func (s *Store) RecordLabels(ctx context.Context, state deployment.ReplicaState, written []deployment.TrafficLabel, failed []deployment.TrafficLabelFailure) ([]deployment.ReplicaID, error) {
-	ids := make([]uuid.UUID, 0, len(written)+len(failed))
-	for _, l := range written {
-		ids = append(ids, l.ID.UUID())
-	}
-	for _, f := range failed {
-		ids = append(ids, f.ID.UUID())
-	}
-	var recorded []uuid.UUID
+// BeginLabel reads the label of the replica as it is now, right before its write. ok is false
+// when the replica left state, its session ended or, for a terminating one, a write of
+// receiving is not confirmed yet. A label of receiving is recorded as writing first, so the
+// terminating side does not record the replica until that write is confirmed or has timed out.
+func (s *Store) BeginLabel(ctx context.Context, state deployment.ReplicaState, id deployment.ReplicaID) (deployment.TrafficLabel, bool, error) {
+	label := deployment.TrafficLabel{ID: id, Timeout: s.labelTimeout}
+	found := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		live, err := s.q.LockUnfinishedReplicas(ctx, tx, ids)
+		locked, err := s.q.LockReplicas(ctx, tx, sqlgen.LockReplicasParams{Ids: []uuid.UUID{id.UUID()}, FromState: string(state)})
 		if err != nil {
-			return fmt.Errorf("lock the replicas: %w", err)
+			return fmt.Errorf("lock the replica: %w", err)
 		}
-		states := make(map[uuid.UUID]string, len(live))
-		for _, r := range live {
-			states[r.ID] = r.State
+		if len(locked) == 0 {
+			return nil
+		}
+		rows, err := s.q.ReplicaLabelTarget(ctx, tx, sqlgen.ReplicaLabelTargetParams{
+			ID: id.UUID(), FromState: string(state), LabelKind: deployment.TrafficLabelObjectKind, HoldSeconds: s.labelHold()})
+		if err != nil {
+			return fmt.Errorf("read the label of the replica: %w", err)
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		found = true
+		r := rows[0]
+		label.GroupID, label.Receiving = r.ReplicaGroupID, r.Receiving
+		if !r.KernelID.Valid {
+			return nil
+		}
+		label.Kernel, label.EnvironmentID = r.KernelID.UUID.String(), r.ExecutionEnvironmentID
+		if !r.Receiving {
+			return nil
 		}
 		at, err := s.q.DatabaseClock(ctx, tx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
 		}
-		var done []entity.RuntimeID
-		for _, l := range written {
-			if _, ok := states[l.ID.UUID()]; !ok {
-				continue
-			}
-			key := runtimeobject.ObjectKey{Kind: deployment.TrafficLabelObjectKind, ID: l.ID.String()}
-			if _, err := s.objects.Register(ctx, tx, key, l.ID.Runtime()); err != nil {
-				return err
-			}
-			value := deployment.TrafficLabelNotReceiving
-			if l.Receiving {
-				value = deployment.TrafficLabelReceiving
-			}
-			if _, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: value, At: at.Time}); err != nil {
-				return err
-			}
-			recorded = append(recorded, l.ID.UUID())
-			done = append(done, l.ID.Runtime())
-		}
-		changes := history.Changes{}
-		changes.States, err = s.completions(ctx, tx, done, phaseKey{string(state), deployment.PhaseLabelTraffic})
-		if err != nil {
-			return err
-		}
-		for _, f := range failed {
-			if states[f.ID.UUID()] != string(state) {
-				continue
-			}
-			changes.Failures = append(changes.Failures, failure(f.ID.Runtime(), phaseKey{string(state), deployment.PhaseLabelTraffic},
-				deployment.CodeTrafficLabelFailed, f.Message))
-			recorded = append(recorded, f.ID.UUID())
-		}
-		return s.history.Record(ctx, tx, changes)
+		return s.saveLabel(ctx, tx, id, runtimeobject.Report{State: deployment.TrafficLabelWriting, At: at.Time})
 	})
 	if err != nil {
-		return nil, err
+		return deployment.TrafficLabel{}, false, err
 	}
-	return replicaIDs(recorded), nil
+	return label, found, nil
 }
+
+// RecordLabel records the label written to the Pod of a replica read in state, or, with a
+// failure, its failure row. The record is what was written, so a replica whose traffic changed
+// meanwhile is a candidate again. It returns false when it wrote nothing: the replica is
+// terminated, or it failed and left state.
+func (s *Store) RecordLabel(ctx context.Context, state deployment.ReplicaState, label deployment.TrafficLabel, failed string) (bool, error) {
+	recorded := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		live, err := s.q.LockUnfinishedReplicas(ctx, tx, []uuid.UUID{label.ID.UUID()})
+		if err != nil {
+			return fmt.Errorf("lock the replica: %w", err)
+		}
+		if len(live) == 0 || failed != "" && live[0].State != string(state) {
+			return nil
+		}
+		recorded = true
+		key := phaseKey{string(state), deployment.PhaseLabelTraffic}
+		if failed != "" {
+			return s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{
+				failure(label.ID.Runtime(), key, deployment.CodeTrafficLabelFailed, failed)}})
+		}
+		at, err := s.q.DatabaseClock(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("read the clock: %w", err)
+		}
+		value := deployment.TrafficLabelNotReceiving
+		if label.Receiving {
+			value = deployment.TrafficLabelReceiving
+		}
+		if err := s.saveLabel(ctx, tx, label.ID, runtimeobject.Report{State: value, At: at.Time}); err != nil {
+			return err
+		}
+		return s.recordCompletions(ctx, tx, []entity.RuntimeID{label.ID.Runtime()}, key)
+	})
+	if err != nil {
+		return false, err
+	}
+	return recorded, nil
+}
+
+// saveLabel records report as the traffic label of the replica.
+func (s *Store) saveLabel(ctx context.Context, tx pgx.Tx, id deployment.ReplicaID, report runtimeobject.Report) error {
+	report.Key = runtimeobject.ObjectKey{Kind: deployment.TrafficLabelObjectKind, ID: id.String()}
+	if _, err := s.objects.Register(ctx, tx, report.Key, id.Runtime()); err != nil {
+		return err
+	}
+	_, err := s.objects.Record(ctx, tx, report)
+	return err
+}
+
+// labelHold is how long, in seconds, an unconfirmed write of receiving holds its replica.
+func (s *Store) labelHold() float64 { return (labelHoldTimeouts * s.labelTimeout).Seconds() }

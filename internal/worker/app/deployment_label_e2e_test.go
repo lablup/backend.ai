@@ -202,3 +202,42 @@ func TestAReplicaWithNoPodOrNoRecordIsLabelled(t *testing.T) {
 	l.pass()
 	l.wantLabel(0, false, "not_receiving")
 }
+
+// The write of a running replica is held while the replica stops and the terminating side
+// runs: the replica does not end while that write may still label its Pod.
+func TestAWriteInFlightHoldsTheTerminationOfItsReplica(t *testing.T) {
+	l := newLabelled(t)
+	l.exec(`UPDATE deployment_revisions SET termination_grace_period = 0 WHERE deployment_id = $1`, l.dep)
+	l.during = func() {
+		l.stop(0)
+		l.stop(1)
+		l.pass()
+		l.pass()
+		if l.ended(0) {
+			t.Error("the replica ended while a write of its label was in flight")
+		}
+	}
+	l.pass()
+	l.pass()
+	l.pass()
+	l.wantLabel(0, false, "not_receiving")
+	if !l.ended(0) || !l.ended(1) {
+		t.Fatalf("ended = %v, %v, want both", l.ended(0), l.ended(1))
+	}
+}
+
+// A worker that stopped between a write and its record leaves writing: it holds a stopped
+// replica until the write has timed out.
+func TestAnUnconfirmedWriteHoldsAStoppedReplicaUntilItTimesOut(t *testing.T) {
+	l := newLabelled(t)
+	l.pass()
+	l.exec(`UPDATE runtime_objects SET observed_state = 'writing', observed_at = now() WHERE external_kind = 'traffic_label'`)
+	l.stop(0)
+	l.pass()
+	l.wantLabel(0, true, "writing")
+	// The running replica is written again.
+	l.wantLabel(1, true, "receiving")
+	l.exec(`UPDATE runtime_objects SET observed_at = now() - interval '1 minute' WHERE external_kind = 'traffic_label' AND observed_state = 'writing'`)
+	l.pass()
+	l.wantLabel(0, false, "not_receiving")
+}

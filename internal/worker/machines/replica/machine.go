@@ -27,8 +27,8 @@ type Store interface {
 	TerminateSessions(ctx context.Context, ids []deployment.ReplicaID) ([]deployment.ReplicaID, error)
 
 	LabelCandidates(ctx context.Context, state deployment.ReplicaState, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
-	LabelTargets(ctx context.Context, state deployment.ReplicaState, ids []deployment.ReplicaID) ([]deployment.TrafficLabel, error)
-	RecordLabels(ctx context.Context, state deployment.ReplicaState, written []deployment.TrafficLabel, failed []deployment.TrafficLabelFailure) ([]deployment.ReplicaID, error)
+	BeginLabel(ctx context.Context, state deployment.ReplicaState, id deployment.ReplicaID) (deployment.TrafficLabel, bool, error)
+	RecordLabel(ctx context.Context, state deployment.ReplicaState, label deployment.TrafficLabel, failed string) (bool, error)
 
 	HealthCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
 	HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (map[deployment.ReplicaID]session.KernelTarget, error)

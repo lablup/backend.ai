@@ -10,6 +10,7 @@
 // reads the health of a running replica with a health check through Health and records it when
 // it changed. A replica with no report keeps the health state it has. label_traffic (running and
 // terminating) labels the Pod of a replica with whether it receives requests through Labels,
-// outside a transaction, and records what was written. In a worker with no execution environment
+// outside a transaction and one replica at a time, each within the timeout the store gives,
+// and records what was written. In a worker with no execution environment
 // it runs for terminating replicas only and records them without a write.
 package replicamachine

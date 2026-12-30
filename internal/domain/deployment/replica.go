@@ -1,6 +1,8 @@
 package deployment
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -67,13 +69,15 @@ const HealthCheckObjectKind = "health_check"
 
 // TrafficLabelObjectKind is the external_kind of the runtime object of the traffic label of a
 // replica's Pod; its name (external_id) is the replica id. Its observed_state is the label the
-// worker last wrote, and there is none before the first write.
+// worker last wrote, writing while a write of receiving is not confirmed, and there is none
+// before the first write.
 const TrafficLabelObjectKind = "traffic_label"
 
 // The values of a traffic label.
 const (
 	TrafficLabelReceiving    = "receiving"
 	TrafficLabelNotReceiving = "not_receiving"
+	TrafficLabelWriting      = "writing"
 )
 
 // TrafficLabel is what the Pod of the main kernel of a replica is to be labelled with.
@@ -86,12 +90,8 @@ type TrafficLabel struct {
 	// there is no Pod to label.
 	Kernel        string
 	EnvironmentID *entity.ExecutionEnvironmentID
-}
-
-// TrafficLabelFailure is a label the execution environment did not take.
-type TrafficLabelFailure struct {
-	ID      ReplicaID
-	Message string
+	// Timeout is the most the write may take.
+	Timeout time.Duration
 }
 
 // Error codes of the transitions the worker records with a failure result.
