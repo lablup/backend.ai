@@ -858,8 +858,8 @@ class ReservoirDownloadStep(ImportStep[None]):
             model_id=context.model.model_id,
             revision=revision,
             progress_reporter=None,
-            # An S3 prefix is a plain string prefix: without the slash `v1` also matches `v1.1`.
-            key_prefix=f"{model_prefix.rstrip('/')}/",
+            # Without the trailing slash, `v1` also matches `v1.1`.
+            key_prefix=f"{model_prefix}/",
         )
 
         return downloaded_files, bytes_copied
