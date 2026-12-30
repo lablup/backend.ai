@@ -1210,6 +1210,37 @@ input AdminImageFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter`, combined with `AND`, `OR` and `NOT`. The conditions that are set apply together.
+"""
+input AdminIngressFilter {
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
 """
 input AdminIngressGatewayFilter {
@@ -13224,6 +13255,25 @@ type IngressAccessTokenPage {
 }
 
 """
+Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
+"""
+input IngressFilter {
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
@@ -13590,6 +13640,24 @@ type IngressGatewayPage {
   items: [IngressGateway!]!
   """
   Number of ingress gateways that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of ingresses.
+"""
+type IngressPage {
+  items: [Ingress!]!
+  """
+  Number of ingresses that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
@@ -36619,6 +36687,13 @@ extend type Project {
   usableIngressGateways(resourceGroupId: UUID = null, filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
+extend type Project {
+  """
+  Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector, and no series of a session or a project is read. An agent needs its read permission, a resource group the read permission of agents in it.
@@ -37208,6 +37283,10 @@ extend type Query {
 }
 
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingresses (a superadmin or a monitor). With no `limit` the page has 10 ingresses. The default order is `createdAt` descending.
+  """
+  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
   """

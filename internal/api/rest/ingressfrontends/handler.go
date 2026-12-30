@@ -97,14 +97,7 @@ func (h *Handler) GetIngress(ctx context.Context, req gen.GetIngressRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out := gen.Ingress{
-		Id: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityId: v.Target.UUID,
-		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]gen.IngressFrontend, 0, len(v.Frontends)),
-	}
-	for _, f := range v.Frontends {
-		out.Frontends = append(out.Frontends, response(f))
-	}
-	return gen.GetIngress200JSONResponse(out), nil
+	return gen.GetIngress200JSONResponse(ingressResponse(v)), nil
 }
 
 // SearchIngressFrontendsOfDeployment reads one page of the ingress frontends of a deployment.
