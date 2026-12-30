@@ -284,6 +284,12 @@ class ResourceAllocationDBSource:
 
         # Always fetch RG data for effective calculation
         rg_usage = await self.get_resource_group_usage(rg_name, known_slot_types)
+        # min_quantities takes a slot missing from one list as the other lists' value,
+        # so a slot no agent in the group provides must be listed as zero.
+        rg_free = add_quantities(
+            [SlotQuantity(str(slot_name), Decimal(0)) for slot_name in known_slot_types],
+            rg_usage.free,
+        )
 
         # Build list of assignable values for min computation
         # Always include all scopes internally for accurate effective calculation
@@ -291,7 +297,7 @@ class ResourceAllocationDBSource:
             keypair_usage.assignable,
             project_usage.assignable,
             domain_usage.assignable,
-            rg_usage.free,
+            rg_free,
         ]
         effective_assignable = min_quantities(*assignable_sources)
 
