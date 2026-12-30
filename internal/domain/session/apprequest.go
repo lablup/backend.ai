@@ -37,6 +37,7 @@ const (
 )
 
 // AppArgument is one option of the command of an app: the name alone, or followed by values.
+// The name holds no =, so that a value written into it is not returned as a name.
 type AppArgument struct {
 	Name   string   `json:"name"`
 	Values []string `json:"values"`
@@ -93,8 +94,8 @@ func (in StartAppInput) Validate(reserved []string) error {
 	size := 0
 	arguments := make(map[string]bool, len(in.Arguments))
 	for i, a := range in.Arguments {
-		if a.Name == "" || strings.ContainsRune(a.Name, 0) || arguments[a.Name] {
-			return invalidAppInput(fmt.Sprintf("arguments[%d] has an empty, repeated or invalid name", i))
+		if a.Name == "" || strings.ContainsAny(a.Name, "=\x00") || arguments[a.Name] {
+			return invalidAppInput(fmt.Sprintf("arguments[%d].name is empty, repeated or holds = or a NUL character", i))
 		}
 		arguments[a.Name] = true
 		size += len(a.Name)

@@ -25,6 +25,7 @@ func TestStartAppInputValidateRefusesWrongNamesWithoutTheValues(t *testing.T) {
 		"a reserved name":     {Environ: env("RESERVED", secret)},
 		"a NUL value":         {Environ: env("A", secret+"\x00")},
 		"a repeated argument": {Arguments: []session.AppArgument{{Name: "--a", Values: []string{secret}}, {Name: "--a"}}},
+		"a value in the name": {Arguments: []session.AppArgument{{Name: "--token=" + secret}}},
 		"an unnamed argument": {Arguments: []session.AppArgument{{Values: []string{secret}}}},
 		"too large":           {Arguments: []session.AppArgument{{Name: "--a", Values: []string{strings.Repeat("x", session.MaxAppRequestSize)}}}},
 	} {

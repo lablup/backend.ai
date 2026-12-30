@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -92,6 +93,24 @@ func TestAStopSupersedesThePendingStartOfTheApp(t *testing.T) {
 	}
 	if got, want := e.requestStatuses(t), []string{"start:running", "start:superseded", "stop:pending"}; !slices.Equal(got, want) {
 		t.Errorf("requests = %v, want %v", got, want)
+	}
+}
+
+// A session that ran again has an earlier main kernel beside the current one.
+func TestAnAppRequestIsForTheCurrentMainKernel(t *testing.T) {
+	e := newEnv(t)
+	id := e.runningSession(t)
+	// The earlier kernel sorts first, so that a read of every kernel takes it.
+	e.Exec(t, `UPDATE kernels SET is_current = false`)
+	var current uuid.UUID
+	e.Scan(t, &current, `INSERT INTO kernels (session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, main_gid, supplementary_gids, state, state_changed_at, updated_at)
+		SELECT session_id, kernel_group_id, cluster_idx, local_rank + 1, cluster_hostname, uid, main_gid, supplementary_gids, 'running', now(), now() FROM kernels RETURNING id`)
+	got, err := e.store.StartApp(e.admin, id, session.StartAppInput{Name: "ttyd"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.KernelID.UUID() != current {
+		t.Errorf("kernel = %s, want the current kernel %s", got.KernelID, current)
 	}
 }
 

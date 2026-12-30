@@ -1875,7 +1875,7 @@ type SessionApp struct {
 
 // SessionAppArgumentInput One option of the command of an app.
 type SessionAppArgumentInput struct {
-	// Name Name of the option. 1 to 256 characters.
+	// Name Name of the option, 1 to 256 characters without `=`. A value goes in `values`.
 	Name string `json:"name" validate:"min=1,max=256"`
 
 	// Values Values that follow the name, at most 64. Left out passes the name alone.

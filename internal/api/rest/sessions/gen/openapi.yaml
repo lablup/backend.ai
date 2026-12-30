@@ -1865,7 +1865,7 @@ components:
       description: One option of the command of an app.
       properties:
         name:
-          description: Name of the option. 1 to 256 characters.
+          description: Name of the option, 1 to 256 characters without `=`. A value goes in `values`.
           maxLength: 256
           minLength: 1
           type: string
