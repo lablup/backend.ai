@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from uuid import uuid4
 
 from ai.backend.common.clients.valkey_client.valkey_schedule import ValkeyScheduleClient
@@ -42,17 +43,21 @@ from ai.backend.manager.data.session.spec import (
     SessionScope,
     SessionSpec,
 )
-from ai.backend.manager.data.session.types import SessionStatus
+from ai.backend.manager.data.session.types import SchedulingResult, SessionStatus
 from ai.backend.manager.data.vfolder.types import verify_mount_destination
+from ai.backend.manager.defs import START_SESSION_TIMEOUT_SEC
 from ai.backend.manager.errors.common import InternalServerError, RejectedByHook
 from ai.backend.manager.errors.image import ImageNotFound
 from ai.backend.manager.metrics.scheduler import (
     SchedulerOperationMetricObserver,
     SchedulerPhaseMetricObserver,
 )
+from ai.backend.manager.models.scheduling_history.creators import SessionSchedulingHistoryCreator
+from ai.backend.manager.models.session.updaters import StalledCreatingSessionBatchUpdater
 from ai.backend.manager.plugin.hook_args import PostEnqueueSessionHookArgs
 from ai.backend.manager.plugin.network import NetworkPluginContext
 from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
+from ai.backend.manager.repositories.scheduler.types.session import SessionHistoryToCreate
 from ai.backend.manager.sokovan.scheduler.hooks.post_transition import (
     PostTransitionHookRegistry,
 )
@@ -146,7 +151,10 @@ from ai.backend.manager.sokovan.scheduling_controller.validators.session_spec_ba
     SessionSpecValidator,
 )
 from ai.backend.manager.views.sokovan.scheduling import ComputeScheduleData
-from ai.backend.manager.views.sokovan.session import MarkTerminatingResult
+from ai.backend.manager.views.sokovan.session import (
+    MarkTerminatingResult,
+    SessionStatusTransition,
+)
 from ai.backend.manager.views.sokovan.session_creation import SessionSpecContext
 from ai.backend.manager.views.sokovan.workload import (
     ResourceRequest,
@@ -649,6 +657,65 @@ class SchedulingController:
             IDs of the sessions actually transitioned.
         """
         transitions = await self._repository.mark_sessions_status(session_ids, to_status, reason)
+        return await self._announce_transitions(transitions, to_status, reason)
+
+    async def reschedule_stalled_creating_sessions(
+        self, session_ids: list[SessionId], phase: str
+    ) -> list[SessionId]:
+        """
+        Move the sessions that have been CREATING longer than the session start
+        timeout, with a kernel still not running, to RESCHEDULING.
+
+        Args:
+            session_ids: Candidate sessions
+            phase: Scheduling history phase to record
+
+        Returns:
+            IDs of the sessions actually transitioned.
+        """
+        if not session_ids:
+            return []
+
+        now = await self._repository.get_db_now()
+        updater = StalledCreatingSessionBatchUpdater(
+            session_ids=session_ids,
+            to_status=SessionStatus.RESCHEDULING,
+            status_changed_at=now,
+            entered_before=now - timedelta(seconds=START_SESSION_TIMEOUT_SEC),
+        )
+        message = (
+            f"kernels not running {START_SESSION_TIMEOUT_SEC:g} seconds "
+            "after the session entered CREATING"
+        )
+        transitions = await self._repository.update_with_history(
+            updater,
+            [
+                SessionHistoryToCreate(
+                    session_id=SessionID(session_id),
+                    creator=SessionSchedulingHistoryCreator(
+                        phase=phase,
+                        result=SchedulingResult.EXPIRED,
+                        message=message,
+                        from_status=SessionStatus.CREATING,
+                        to_status=SessionStatus.RESCHEDULING,
+                    ),
+                )
+                for session_id in session_ids
+            ],
+        )
+        return await self._announce_transitions(
+            transitions,
+            SessionStatus.RESCHEDULING,
+            KernelLifecycleEventReason.HANG_TIMEOUT,
+        )
+
+    async def _announce_transitions(
+        self,
+        transitions: list[SessionStatusTransition],
+        to_status: SessionStatus,
+        reason: KernelLifecycleEventReason,
+    ) -> list[SessionId]:
+        """Run the post-transition hooks and broadcast the sessions that moved."""
         if not transitions:
             return []
         await self._post_transition_hooks.notify(transitions)

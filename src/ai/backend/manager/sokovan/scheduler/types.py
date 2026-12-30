@@ -14,6 +14,7 @@ class ScheduleType(StrEnum):
     CHECK_RESERVED_PROGRESS = (
         "check_reserved_progress"  # Promote RESERVED sessions whose kernels are all admitted
     )
+    CHECK_CREATING_TIMEOUT = "check_creating_timeout"  # Reschedule sessions stuck in CREATING
     SWEEP = "sweep"  # Sweep stale sessions (maintenance operation)
     CHECK_PRECONDITION = "check_precondition"  # Check preconditions for scheduled sessions
     START = "start"  # Start prepared sessions
