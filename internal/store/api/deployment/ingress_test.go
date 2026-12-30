@@ -288,6 +288,48 @@ func TestAnUnservedFrontendThatIsNeededStays(t *testing.T) {
 	}
 }
 
+// A rollout canceled back to a served revision with no HTTP port removes the frontend the
+// rollout made, although a replica of the rollout already takes requests.
+func TestACanceledRolloutRemovesTheFrontendItMade(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		open bool
+	}{{name: "the deployment is private"}, {name: "the deployment is public", open: true}} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			of := portsOf{name: "web"}
+			if c.open {
+				of.open, of.ports = true, []int32{8000}
+			}
+			d, err := e.createOfPorts(t, of)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// As the migration leaves a public deployment whose port is not HTTP.
+			e.exec(t, `DELETE FROM ingress_frontends`)
+			e.exec(t, `UPDATE deployment_revision_ports SET protocol = 'tcp'`)
+			served := e.targetRevision(t, d.ID)
+			e.serve(t, d.ID, served.UUID())
+			in := revisionOfPorts(e.image(t), 8000)
+			in.Activate = true
+			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.frontends(t, d.ID); got == "" {
+				t.Fatal("the rollout made no frontend")
+			}
+			e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+				SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1`, d.ID.UUID())
+			if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: served}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.frontends(t, d.ID); got != "" {
+				t.Fatalf("frontends = %q", got)
+			}
+		})
+	}
+}
+
 // A bulk update that moves frontends both ways takes the locks of both default marks before the
 // lock of any group, so that a move of a default mark does not deadlock with it.
 func TestABulkUpdateAndADefaultMoveDoNotDeadlock(t *testing.T) {

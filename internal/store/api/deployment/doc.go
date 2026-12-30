@@ -69,10 +69,12 @@
 //     project must both allow the group. A route port that is not HTTP makes none and cannot be
 //     open to the public, and an update to it on a deployment with a frontend is InvalidInput.
 //     An activation of a revision with no HTTP port for the frontend is a conflict while the
-//     deployment is open to the public, or the served revision or a replica with traffic has
-//     one, and removes the frontend otherwise. A deployment that has no frontend, a public one
-//     that main left on a port that is not HTTP included, takes such a revision. Purge removes
-//     the frontend.
+//     served revision has one, and removes the frontend and its tokens when it has none, so
+//     that a rollout canceled back to it removes the frontend the rollout made. With no served
+//     revision yet, it is a conflict while the deployment is open to the public or a replica
+//     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
+//     left on a port that is not HTTP included, takes such a revision. Purge removes the
+//     frontend.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

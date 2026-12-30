@@ -157,9 +157,11 @@ type frontendActivation struct {
 }
 
 // activateFrontend makes a frontend for a deployment with none that activates a revision. A
-// revision that the frontend of the deployment cannot send to is a conflict while the
-// deployment is open to the public, or the served revision or a replica that takes requests can
-// take the frontend; otherwise the frontend goes.
+// revision that the frontend of the deployment cannot send to is a conflict while the served
+// revision can take the frontend, and removes the frontend and its tokens when it cannot: a
+// rollout canceled back to it leaves the deployment with no frontend. With no served revision
+// yet, it is a conflict while the deployment is open to the public or a replica that takes
+// requests can take the frontend.
 //
 // The deployment row lock does not hold the replicas: the worker can give a replica traffic
 // after they are read here.
@@ -180,19 +182,36 @@ func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, a frontendActiv
 	if !slices.ContainsFunc(next, func(p deployment.RevisionPorts) bool { return !addressable(p) }) {
 		return nil
 	}
-	// A first rollout has replicas with traffic before it has a current revision.
-	replicas, err := s.q.ListServingReplicaRevisions(ctx, tx, a.route.dep)
-	if err != nil {
-		return db.TranslateError(err, deployment.Type(), errcode.Update)
-	}
-	served, err := s.revisionPorts(ctx, tx, errcode.Update, append(replicas, a.current)...)
+	needed, err := s.frontendNeeded(ctx, tx, a, addressable)
 	if err != nil {
 		return err
 	}
-	if a.route.open || slices.ContainsFunc(served, addressable) {
+	if needed {
 		return deployment.Conflict(errcode.Update, "the deployment has an ingress frontend and the revision has no HTTP port for it")
 	}
 	return s.claim.DeleteFrontends(ctx, tx, target)
+}
+
+// frontendNeeded says whether the frontend has to stay for what the deployment of a serves
+// now, addressable telling the revisions that can take it.
+func (s *Store) frontendNeeded(ctx context.Context, tx pgx.Tx, a frontendActivation, addressable func(deployment.RevisionPorts) bool) (bool, error) {
+	ids := []uuid.NullUUID{a.current}
+	if !a.current.Valid {
+		if a.route.open {
+			return true, nil
+		}
+		// A first rollout has replicas with traffic before it has a current revision.
+		replicas, err := s.q.ListServingReplicaRevisions(ctx, tx, a.route.dep)
+		if err != nil {
+			return false, db.TranslateError(err, deployment.Type(), errcode.Update)
+		}
+		ids = replicas
+	}
+	served, err := s.revisionPorts(ctx, tx, errcode.Update, ids...)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(served, addressable), nil
 }
 
 func equalPorts(a, b *int32) bool {
