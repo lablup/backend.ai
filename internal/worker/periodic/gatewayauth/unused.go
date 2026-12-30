@@ -47,7 +47,8 @@ func (j *Job) remove(ctx context.Context, r gatewayauth.Record) error {
 	}
 	removal, err := runtime.DeleteGatewayAuth(ctx, deletion)
 	if err != nil {
-		return j.keepUnused(ctx, r, "delete the settings: "+err.Error())
+		slog.WarnContext(ctx, "delete the settings of the Gateway failed", "gateway", r.Location.Name, "error", err)
+		return j.keepUnused(ctx, r, "delete the settings: the request to the cluster failed")
 	}
 	if len(removal.Foreign) > 0 {
 		slog.WarnContext(ctx, "policies of the Gateway that Backend.AI did not make are left",

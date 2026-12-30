@@ -36,7 +36,7 @@ type cluster struct {
 	// applied are the settings of each write, in order.
 	applied []gatewayauth.Auth
 	// failApply and failObserve are returned by every such request while they are set. The error
-	// of a write shows its token, as the one of a real cluster may.
+	// of a write shows its token and an address, as the one of a real cluster may.
 	failApply, failObserve bool
 	// hang makes an observation wait until its time runs out.
 	hang                bool
@@ -48,7 +48,7 @@ func (c *cluster) GatewayAuths() environment.GatewayAuthRuntime { return c }
 func (c *cluster) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error) {
 	c.applied = append(c.applied, auth)
 	if c.failApply {
-		return gatewayauth.Reply{}, errors.New("no answer for the value " + string(auth.Token))
+		return gatewayauth.Reply{}, errors.New("no answer from " + clusterAddress + " for the value " + string(auth.Token))
 	}
 	return c.GatewayAuth.ApplyGatewayAuth(ctx, auth)
 }
@@ -399,6 +399,9 @@ func TestChangedSettingsAreWrittenBack(t *testing.T) {
 	e.wantHashes(restored)
 }
 
+// clusterAddress is in the error of a failed write; the saved reason does not show it.
+const clusterAddress = "https://10.0.0.1:6443"
+
 func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e := newEnv(t)
 	e.ingress("authenticated", "apps")
@@ -406,8 +409,11 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e.pass()
 	e.pass()
 	state, reason := e.record("apps")
-	if state != "failed" || !strings.Contains(reason, "[redacted]") {
+	if state != "failed" || reason != "write the settings: the request to the cluster failed" {
 		t.Errorf("record = %s %q", state, reason)
+	}
+	if !strings.Contains(e.logs.String(), clusterAddress) || !strings.Contains(e.logs.String(), "[redacted]") {
+		t.Error("the error of the cluster is not logged")
 	}
 	if len(e.cluster.applied) != 2 || e.cluster.applied[0].Token != e.cluster.applied[1].Token || len(e.hashes()) != 1 {
 		t.Fatal("the write was not tried again with the same token")
