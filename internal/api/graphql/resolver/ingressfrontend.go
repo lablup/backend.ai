@@ -18,7 +18,7 @@ import (
 // ingressFrontendResolvers is the part of the Resolver the IngressFrontend resolvers read: its
 // Ops field.
 type ingressFrontendResolvers struct {
-	// Frontends runs the reads of the ingress frontend.
+	// Frontends runs the operations of the ingress frontend.
 	Frontends ingressfrontendapi.Ops
 }
 
@@ -27,6 +27,17 @@ func (r *Resolver) UseIngressFrontends(ops ingressfrontendapi.Ops) { r.Frontends
 
 func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
 	return entity.NewFieldID[ingressfrontendid.Kind](id)
+}
+
+func ingressFrontendCreate(deployment uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
+	out := ingressfrontend.CreateInput{
+		DeploymentID: deploymentID(deployment), GroupID: ingressGroupID(in.IngressGroupID),
+		TargetPort: in.TargetPort, Subdomain: in.Subdomain, Port: in.Port,
+	}
+	if in.PortEnforcement != nil {
+		out.Enforcement = ingressfrontend.PortEnforcement(strings.ToLower(string(*in.PortEnforcement)))
+	}
+	return out
 }
 
 func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {

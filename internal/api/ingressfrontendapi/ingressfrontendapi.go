@@ -12,9 +12,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// Ops are the reads of the ingress frontends. The store methods document the permission and
+// Ops are the operations of the ingress frontends. The store methods document the permission and
 // the failures of each.
 type Ops interface {
+	CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error)
 	GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)
 	SearchOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
 	SearchOfGroup(ctx context.Context, group ingressgroupid.IngressGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)

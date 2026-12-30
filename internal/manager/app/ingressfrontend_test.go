@@ -29,8 +29,7 @@ func (u ingressGroupUse) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, er
 
 func (ingressGroupUse) Conflicts() []row.Conflict { return nil }
 
-// ingressFrontendRows writes the rows of the frontends. The API that writes them does not exist
-// yet.
+// ingressFrontendRows writes the rows of the frontends in the states a test needs.
 type ingressFrontendRows struct {
 	t    *testing.T
 	pool *pgxpool.Pool

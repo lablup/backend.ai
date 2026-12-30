@@ -38,6 +38,24 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressfrontendapi.Ops, v *va
 	})
 }
 
+// CreateIngressFrontend makes an ingress frontend of a deployment.
+func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngressFrontendRequestObject) (gen.CreateIngressFrontendResponseObject, error) {
+	b := req.Body
+	in := ingressfrontend.CreateInput{
+		DeploymentID: entity.NewID[entity.DeploymentKind](req.DeploymentId),
+		GroupID:      entity.NewID[ingressgroupid.Kind](b.IngressGroupId),
+		TargetPort:   b.TargetPort, Subdomain: b.Subdomain, Port: b.Port,
+	}
+	if b.PortEnforcement != nil {
+		in.Enforcement = ingressfrontend.PortEnforcement(*b.PortEnforcement)
+	}
+	v, err := h.ops.CreateFrontend(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateIngressFrontend201JSONResponse(response(v)), nil
+}
+
 // GetIngressFrontend reads one ingress frontend.
 func (h *Handler) GetIngressFrontend(ctx context.Context, req gen.GetIngressFrontendRequestObject) (gen.GetIngressFrontendResponseObject, error) {
 	v, err := h.ops.GetFrontend(ctx, entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId))
