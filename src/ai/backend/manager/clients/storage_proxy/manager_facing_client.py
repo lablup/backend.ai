@@ -21,6 +21,7 @@ from ai.backend.common.dto.storage.request import (
     PresignedDownloadObjectReq,
     PresignedUploadObjectReq,
     ReservoirImportModelsReq,
+    VFSDeleteFileReq,
     VFSDownloadFileReq,
     VFSListFilesReq,
 )
@@ -953,6 +954,18 @@ class StorageProxyManagerFacingClient:
         await self._client.request(
             "DELETE",
             f"v1/storages/s3/{storage_name}/buckets/{bucket_name}/object",
+            body=req.model_dump(by_alias=True),
+            request_timeout=self._timeout_config.delete_s3_object.to_client_timeout(),
+        )
+
+    @storage_proxy_client_resilience.apply()
+    async def delete_vfs_file(self, storage_name: str, req: VFSDeleteFileReq) -> None:
+        """
+        Delete a file or directory from VFS storage.
+        """
+        await self._request(
+            "DELETE",
+            f"v1/storages/vfs/{storage_name}",
             body=req.model_dump(by_alias=True),
             request_timeout=self._timeout_config.delete_s3_object.to_client_timeout(),
         )
