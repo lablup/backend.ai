@@ -33,9 +33,6 @@ const (
 	// A shell and the container runtime exit with these for a command that cannot be run.
 	exitNotExecutable = 126
 	exitNotFound      = 127
-	// minHiddenValue is the shortest value of a request that a reason of the kernel may not hold:
-	// a shorter one is part of ordinary text.
-	minHiddenValue = 4
 )
 
 // podExec is the connection of the exec subresource of the Pods.
@@ -245,11 +242,11 @@ func badAnswer(reason string) session.AppReply {
 
 // cleanReason removes the control and format characters of a reason and cuts it to
 // Options.AppReasonLimit bytes. A reason that holds a value of the request, as it came or without
-// those characters, is left out.
+// those characters or white space, is left out (session.HoldsAppValue).
 func (r *Runtime) cleanReason(reason string, hidden []string) string {
 	cleaned := printable(reason)
 	for _, v := range hidden {
-		if holds(reason, v) || holds(cleaned, printable(v)) {
+		if session.HoldsAppValue(reason, v) || session.HoldsAppValue(cleaned, printable(v)) {
 			return "the reason of the kernel is left out: it holds a value of the request"
 		}
 	}
@@ -257,10 +254,6 @@ func (r *Runtime) cleanReason(reason string, hidden []string) string {
 		cleaned = strings.ToValidUTF8(cleaned[:r.opts.AppReasonLimit], "")
 	}
 	return cleaned
-}
-
-func holds(text, value string) bool {
-	return len(value) >= minHiddenValue && strings.Contains(text, value)
 }
 
 // printable is text on one line without its control and format characters.

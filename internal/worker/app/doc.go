@@ -21,6 +21,8 @@
 // Gateways (`worker/periodic/gatewayauth`) runs under its own lease. `-gateway-auth-file` names the Service
 // of the Manager api they check with and the origins of the WebUI
 // (`deploy/k8s/worker-gateway-auth.example.json`).
+// With `Options.Environments` the routine that passes the start and stop of the apps of the sessions
+// to their kernels (`worker/periodic/sessionapp`) also runs under its own lease.
 // `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).

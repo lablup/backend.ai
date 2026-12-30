@@ -32,6 +32,7 @@ import (
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
+	sessionappjob "github.com/lablup/backend.ai/internal/worker/periodic/sessionapp"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
 	"github.com/lablup/backend.ai/internal/worker/routines/agentdevicepurge"
@@ -158,6 +159,10 @@ type Options struct {
 	// GatewayAuthConfig is what the settings of the authenticated Gateways name. With none an
 	// authenticated ingress is left not applied, with the reason.
 	GatewayAuthConfig GatewayAuthConfig
+	// AppRequests tunes the routine that passes the app requests of the sessions to their kernels
+	// (the requests at a time, how long one is tried); a zero field takes the default of
+	// sessionappjob. It runs only with Environments.
+	AppRequests sessionappjob.Options
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -192,6 +197,7 @@ type Completed struct {
 	environments    *environments
 	gatewayAuth     gatewayauthjob.Options
 	gatewayConfig   GatewayAuthConfig
+	appRequests     sessionappjob.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -297,6 +303,10 @@ func (o Options) Complete() (Completed, error) {
 	if err := o.GatewayAuthConfig.validate(); err != nil {
 		return Completed{}, err
 	}
+	appRequests, err := o.AppRequests.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	envs, err := o.Environments.complete()
 	if err != nil {
 		return Completed{}, err
@@ -305,6 +315,7 @@ func (o Options) Complete() (Completed, error) {
 		environments:    envs,
 		gatewayAuth:     gatewayAuth,
 		gatewayConfig:   o.GatewayAuthConfig,
+		appRequests:     appRequests,
 		metricBootstrap: metricBootstrap,
 		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
@@ -453,6 +464,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.labels, deps.addresses, deps.webUIOrigins = addresses, addresses, c.gatewayConfig.WebUIOrigins
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
+		if err := registerSessionApps(rec, pool, environment.NewAppRouter(envRegistry), c.appRequests); err != nil {
+			return nil, err
+		}
 		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, leases: leases, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})
 		if err != nil {
 			return nil, err
