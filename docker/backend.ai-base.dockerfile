@@ -27,7 +27,8 @@ RUN pip wheel --wheel-dir=/wheels --no-cache-dir \
     backend.ai-appproxy-coordinator==${PKGVER} \
     backend.ai-appproxy-worker==${PKGVER}
 
-FROM python:${PYTHON_VERSION}
+# The slim image leaves out the compilers and -dev packages; only the builder stage needs them.
+FROM python:${PYTHON_VERSION}-slim
 ENV PYTHONUNBUFFERED=1
 RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
     pip install --no-cache-dir /wheels/*.whl
