@@ -199,7 +199,7 @@ func SearchTokensOperation() rbac.SingleOp {
 func SearchTokensOfProjectOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: rbac.Operation{
 		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
-		ActionName: "search_ingress_access_tokens", CodeOperation: errcode.Search,
+		ActionName: "search_project_ingress_access_tokens", CodeOperation: errcode.Search,
 	}}
 }
 
