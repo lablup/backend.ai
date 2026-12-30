@@ -197,6 +197,7 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
 
         self._download_complete = False
         self._progress_task = None
+        error_message: str | None = None
 
         # Probe head first - if this fails, we can't proceed
         probe_info = await self._probe_head()
@@ -269,19 +270,8 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     accept_ranges = probe_info.accept_ranges
                     continue
         except Exception as e:
-            # Update Redis with error status
-            try:
-                await self._redis_client.update_file_progress(
-                    model_id=self._model_id,
-                    revision=self._revision,
-                    file_path=self._file_path,
-                    current_bytes=offset,
-                    total_bytes=total,
-                    success=False,
-                    error_message=str(e),
-                )
-            except Exception as redis_err:
-                log.warning("download error status update failed", exc_info=redis_err)
+            # Some exceptions, such as TimeoutError, have an empty message.
+            error_message = str(e) or repr(e)
             raise
         finally:
             self._download_complete = True
@@ -302,7 +292,8 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     file_path=self._file_path,
                     current_bytes=offset,
                     total_bytes=total,
-                    success=(offset >= total),
+                    success=error_message is None and offset >= total,
+                    error_message=error_message,
                 )
             except Exception as redis_err:
                 log.warning("download final status update failed", exc_info=redis_err)
