@@ -56,6 +56,15 @@ components:
     Ingress:
       description: The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
       properties:
+        auth_failure_reason:
+          description: Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give.
+          nullable: true
+          type: string
+        auth_state:
+          allOf:
+            - $ref: '#/components/schemas/IngressAuthState'
+          description: Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+          nullable: true
         created_at:
           description: Time the ingress was created.
           format: date-time
@@ -100,6 +109,13 @@ components:
         - settings
         - updated_at
       type: object
+    IngressAuthState:
+      description: 'Whether the Gateway of an authenticated ingress checks every request with ext_authz: `pending` is not applied yet, `applied` is checked, and `failed` could not be written.'
+      enum:
+        - pending
+        - applied
+        - failed
+      type: string
     IngressGateway:
       description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
       properties:

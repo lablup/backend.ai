@@ -13069,6 +13069,14 @@ type Ingress implements Node {
   """
   gateway: IngressGateway
   """
+  Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+  """
+  authState: IngressAuthState
+  """
+  Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+  """
+  authFailureReason: String
+  """
   Time the ingress was created.
   """
   createdAt: DateTime!
@@ -13140,6 +13148,15 @@ type IngressAccessTokenPage {
   Number of access tokens that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+"""
+enum IngressAuthState {
+  PENDING
+  APPLIED
+  FAILED
 }
 
 """
