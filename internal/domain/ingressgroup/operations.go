@@ -1,6 +1,7 @@
 package ingressgroup
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -28,6 +29,20 @@ func UpdateOperation() rbac.SingleOp {
 // PurgeOperation is the purge of one ingress group.
 func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_ingress_group", errcode.Purge)}
+}
+
+// SearchOperation is the search of all ingress groups: the global READ.
+func SearchOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_ingress_groups", errcode.Search)}
+}
+
+// SearchUsableOperation is the search of the ingress groups a project may use: the READ of the
+// project.
+func SearchUsableOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_project_usable_ingress_groups", CodeOperation: errcode.Search,
+	}}
 }
 
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {

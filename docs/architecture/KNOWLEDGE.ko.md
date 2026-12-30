@@ -165,11 +165,12 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
+| Manager worker 의 주기 작업이 인증 용도 ingress 의 ext_authz 설정을 관측해 유지합니다. 컴포넌트 토큰의 hash 를 DB 에 먼저 저장한 뒤 클러스터에 작성하고, 설정을 삭제하기 직전에 lease 를 확인합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/gatewayauth` |
 | 배포 앱의 주소(route 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress group 의 생성, 조회, 수정, 삭제와 ingress 의 생성, 조회, ingress frontend 의 조회, ingress frontend 의 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. ingress frontend 를 만드는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress group 의 생성, 조회, 검색, 수정, 삭제, ingress 의 생성, 조회, 수정, 삭제, ingress frontend 의 조회, ingress frontend 의 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. ingress frontend 를 만드는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|

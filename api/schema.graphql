@@ -1210,6 +1210,28 @@ input AdminImageFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminIngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressGroupFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressGroupFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressGroupFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the top-level search of a kernel: the fields of `KernelFilter`, the relations, and `AND`, `OR`, `NOT`.
 """
 input AdminKernelFilter {
@@ -13075,7 +13097,7 @@ type Ingress implements Node {
 }
 
 """
-Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.
 """
 type IngressAccessToken {
   """
@@ -13218,6 +13240,14 @@ input IngressFrontendFilter {
   subdomain: StringFilter = null
   port: IntFilter = null
   createdAt: DateTimeFilter = null
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  entityType: StringFilter = null
+  """
+  Purpose of the ingress group.
+  """
+  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
 }
 
 """
@@ -13353,6 +13383,16 @@ type IngressGroup implements Node {
 }
 
 """
+Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
+"""
+input IngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. The network the addresses of an ingress group are reached from.
 """
 enum IngressGroupNetwork {
@@ -13361,11 +13401,49 @@ enum IngressGroupNetwork {
 }
 
 """
+Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressGroupOrderBy @oneOf {
+  name: OrderDirection = null
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of ingress groups.
+"""
+type IngressGroupPage {
+  """
+  The ingress groups of the page.
+  """
+  items: [IngressGroup!]!
+  """
+  Number of ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. How the requests of the apps of an ingress group are admitted. It does not change after the create.
 """
 enum IngressGroupPurpose {
   PUBLIC
   AUTHENTICATED
+}
+
+"""
+Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null
 }
 
 """
@@ -31066,6 +31144,24 @@ input UpdateIngressGroupInput {
 }
 
 """
+Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+"""
+input UpdateIngressInput {
+  """
+  Name of the entity extension that runs the ingress: `kubernetes`.
+  """
+  kind: String = null
+  """
+  The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+  """
+  settings: JSON = null
+  """
+  The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+  """
+  gateway: IngressGatewayInput = null
+}
+
+"""
 Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
 """
 input UpdateLoginClientTypeInput {
@@ -34760,6 +34856,14 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
   """
   adminCreateIngress(input: CreateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Update an ingress. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress.
+  """
+  updateIngress(id: UUID!, input: UpdateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Delete an ingress for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress group runs in the execution environment. The caller needs the hard delete permission on the ingress.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }
 
 extend type Mutation {
@@ -35980,6 +36084,20 @@ extend type Mutation {
   partialBulkPurgeVFolderAutoMount(input: PartialBulkPurgeVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
 }
 
+extend type Project {
+  """
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector, and no series of a session or a project is read. An agent needs its read permission, a resource group the read permission of agents in it.
@@ -36548,6 +36666,10 @@ extend type Query {
 }
 
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  adminIngressGroups(filter: AdminIngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
   """
   Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
   """

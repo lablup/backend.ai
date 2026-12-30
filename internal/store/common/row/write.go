@@ -141,6 +141,14 @@ func CreateRelation(ctx context.Context, g *graph.Writer, tx pgx.Tx, spec Relati
 	return inserted, nil
 }
 
+// LinkCreated is CreateRelation for an entity the same transaction creates. It leaves the change
+// mark of ctx as it is: no user holds a permission through the entity yet, and the creation of
+// an entity does not move the permission position (BEP-1094).
+func LinkCreated(ctx context.Context, g *graph.Writer, tx pgx.Tx, spec RelationCreator) (bool, error) {
+	apart, _ := graph.WithChangeMark(ctx)
+	return CreateRelation(apart, g, tx, spec)
+}
+
 // PurgeRelation deletes a relation row: conflicts, the delete, the scope no longer
 // governing the target, READ on the scope taken back from the target, and the share
 // removed when it holds nothing. Nothing is written when no row was deleted.

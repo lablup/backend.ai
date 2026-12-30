@@ -426,11 +426,12 @@ func TestAssignedNameIsAssignedAgain(t *testing.T) {
 	}
 }
 
-// race runs second while the transaction of first is open and waiting on it, commits first and
-// returns the error of second.
+// race runs second while the transaction of first is open and waiting on it, runs then in that
+// transaction when it is set, commits it and returns the error of second.
 type race struct {
 	first  func(pgx.Tx) error
 	second func() error
+	then   func(pgx.Tx) error
 }
 
 func (e *env) race(r race) error {
@@ -453,6 +454,11 @@ func (e *env) race(r race) error {
 		case <-ctx.Done():
 			e.t.Fatal(ctx.Err())
 		default:
+		}
+	}
+	if r.then != nil {
+		if err := r.then(tx); err != nil {
+			e.t.Fatal(err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

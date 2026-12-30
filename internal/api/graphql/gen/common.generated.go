@@ -140,6 +140,7 @@ type QueryResolver interface {
 	IngressAccessToken(ctx context.Context, id uuid.UUID) (*IngressAccessToken, error)
 	MyIngressAccessTokens(ctx context.Context, ingressFrontendID uuid.UUID, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) (*IngressAccessTokenPage, error)
 	IngressFrontend(ctx context.Context, id uuid.UUID) (*IngressFrontend, error)
+	AdminIngressGroups(ctx context.Context, filter *AdminIngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) (*IngressGroupPage, error)
 	IngressGroup(ctx context.Context, id uuid.UUID) (*IngressGroup, error)
 	Ingress(ctx context.Context, id uuid.UUID) (*Ingress, error)
 	Kernel(ctx context.Context, id uuid.UUID) (*Kernel, error)
@@ -1941,6 +1942,44 @@ func (ec *executionContext) field_Query_adminImages_args(ctx context.Context, ra
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
 		func(ctx context.Context, v any) ([]*ImageOrderBy, error) {
 			return ec.unmarshalOImageOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐImageOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_adminIngressGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*AdminIngressGroupFilter, error) {
+			return ec.unmarshalOAdminIngressGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressGroupFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IngressGroupOrderBy, error) {
+			return ec.unmarshalOIngressGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -15115,6 +15154,50 @@ func (ec *executionContext) fieldContext_Query_ingressFrontend(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_adminIngressGroups(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminIngressGroups(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminIngressGroups(ctx, fc.Args["filter"].(*AdminIngressGroupFilter), fc.Args["orderBy"].([]*IngressGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroupPage) graphql.Marshaler {
+			return ec.marshalNIngressGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminIngressGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressGroupPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminIngressGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_ingressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26290,6 +26373,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_ingressFrontend(ctx, field)
+				})
+		case "adminIngressGroups":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminIngressGroups(ctx, field)
 				})
 		case "ingressGroup":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

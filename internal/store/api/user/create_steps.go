@@ -23,7 +23,8 @@ import (
 // afterCreate does the steps of a user create that follow the row, the node and the preset
 // roles, in the transaction of the create:
 //  1. the active auto_assign roles of the scopes user, domain and public
-//  2. the personal project, with the user as its owner
+//  2. the personal project, with the user as its owner, which may use the default
+//     authenticated ingress group
 //  3. the model-store project of the domain and the projects of projectIDs, each a join
 //  4. the share of the resource policy and of the storage policy, capped to READ
 func (s *Store) afterCreate(ctx context.Context, tx pgx.Tx, u user.User, projectIDs []entity.ProjectID) error {
@@ -53,6 +54,15 @@ func (s *Store) createPersonalProject(ctx context.Context, tx pgx.Tx, u user.Use
 	}
 	if err := s.sharePolicy(ctx, tx, id); err != nil {
 		return err
+	}
+	link, found, err := s.uses.DefaultFor(ctx, tx, id.Runtime())
+	if err != nil {
+		return err
+	}
+	if found {
+		if _, err := row.LinkCreated(ctx, s.graph, tx, link); err != nil {
+			return err
+		}
 	}
 	return s.roster.Enroll(ctx, tx, graph.Link{Scope: id.Runtime(), Entity: u.ID.Runtime()}, true)
 }

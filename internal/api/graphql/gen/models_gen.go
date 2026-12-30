@@ -778,6 +778,20 @@ type AdminImageFilter struct {
 	Not []*AdminImageFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
+type AdminIngressGroupFilter struct {
+	Name      *StringFilter                  `json:"name,omitempty"`
+	Purpose   *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
+	IsDefault *bool                          `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter                `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminIngressGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminIngressGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminIngressGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a kernel: the fields of `KernelFilter`, the relations, and `AND`, `OR`, `NOT`.
 type AdminKernelFilter struct {
 	FieldID       *UUIDFilter `json:"fieldId,omitempty"`
@@ -7718,7 +7732,7 @@ func (Ingress) IsNode() {}
 // The Globally Unique ID of this object
 func (this Ingress) GetID() string { return this.ID }
 
-// Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+// Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.
 type IngressAccessToken struct {
 	// UUID of the access token.
 	FieldID uuid.UUID `json:"fieldId"`
@@ -7802,6 +7816,10 @@ type IngressFrontendFilter struct {
 	Subdomain      *StringFilter                   `json:"subdomain,omitempty"`
 	Port           *IntFilter                      `json:"port,omitempty"`
 	CreatedAt      *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// Type of the target: `session` or `deployment`.
+	EntityType *StringFilter `json:"entityType,omitempty"`
+	// Purpose of the ingress group.
+	IngressGroupPurpose *IngressGroupPurposeEnumFilter `json:"ingressGroupPurpose,omitempty"`
 }
 
 // Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
@@ -7880,6 +7898,38 @@ func (IngressGroup) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this IngressGroup) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
+type IngressGroupFilter struct {
+	Name      *StringFilter                  `json:"name,omitempty"`
+	Purpose   *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
+	IsDefault *bool                          `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter                `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressGroupOrderBy struct {
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name,excluded_with=Name"`
+}
+
+// Added in 27.01.0. One page of ingress groups.
+type IngressGroupPage struct {
+	// The ingress groups of the page.
+	Items []*IngressGroup `json:"items"`
+	// Number of ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type IngressGroupPurposeEnumFilter struct {
+	Equals *IngressGroupPurpose `json:"equals,omitempty"`
+	// At least one value.
+	In        []IngressGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *IngressGroupPurpose  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []IngressGroupPurpose `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
 type InitialDeploymentRevisionInput struct {
@@ -11934,6 +11984,10 @@ type Project struct {
 	Vfolders *VFolderPage `json:"vfolders"`
 	// Added in 27.01.0. The labels of the project. `filter` selects labels; with no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	// Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	UsableIngressGroups *IngressGroupPage `json:"usableIngressGroups"`
 }
 
 func (Project) IsNode() {}
@@ -18207,6 +18261,16 @@ type UpdateIngressGroupInput struct {
 	AllowedClientIps []string `json:"allowedClientIps,omitempty"`
 	// `true` makes the group the default of its purpose, and the previous default stops being one. `false` answers a conflict for the default.
 	IsDefault *bool `json:"isDefault,omitempty"`
+}
+
+// Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+type UpdateIngressInput struct {
+	// Name of the entity extension that runs the ingress: `kubernetes`.
+	Kind *string `json:"kind,omitempty" validate:"omitnil,min=1,max=64"`
+	// The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+	Settings any `json:"settings,omitempty"`
+	// The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.

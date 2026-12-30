@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingress"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/ingress/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -65,10 +66,20 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.in.Validate(); err != nil {
 		return ingress.Ingress{}, err
 	}
+	if err := w.s.q.LockIngressGroupOfWrite(ctx, tx, w.in.IngressGroupID); err != nil {
+		return ingress.Ingress{}, db.TranslateError(err, ingress.Type(), errcode.Create)
+	}
 	if err := w.checkCluster(ctx, tx); err != nil {
 		return ingress.Ingress{}, err
 	}
-	return row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, settings: settings})
+	created, err := row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, settings: settings})
+	if err != nil {
+		return ingress.Ingress{}, err
+	}
+	if err := w.s.pendFrontends(ctx, tx, created, errcode.Create); err != nil {
+		return ingress.Ingress{}, err
+	}
+	return created, nil
 }
 
 // checkCluster locks the execution environment until the end of the transaction and checks the
@@ -89,6 +100,32 @@ func (w createWrite) checkCluster(ctx context.Context, tx pgx.Tx) error {
 
 func (createWrite) AuditTargets(v ingress.Ingress) []entity.RuntimeID {
 	return []entity.RuntimeID{v.ID.Runtime()}
+}
+
+// Update changes the fields given of the kind, the settings and the Gateway: a field left out
+// stays. A change makes the ingress frontends of the group that run in the execution environment
+// pending, except the releasing ones. An input that changes nothing reads the ingress and writes
+// nothing. A Gateway another ingress of the cluster has is a conflict.
+func (s *Store) Update(ctx context.Context, id ingressid.IngressID, in ingress.UpdateInput) (ingress.Ingress, error) {
+	return standard.Update(ctx, s.std, s.rows, ingress.UpdateItem{ID: id, Input: in})
+}
+
+// Purge deletes the ingress and its graph node in the request, and returns the ingress as it
+// was. It is a conflict while an ingress frontend of the group runs in the execution
+// environment.
+func (s *Store) Purge(ctx context.Context, id ingressid.IngressID) (ingress.Ingress, error) {
+	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
+// pendFrontends makes the ingress frontends that go through v wait for the worker.
+func (s *Store) pendFrontends(ctx context.Context, tx pgx.Tx, v ingress.Ingress, op errcode.Operation) error {
+	err := s.q.PendIngressFrontends(ctx, tx, sqlgen.PendIngressFrontendsParams{
+		IngressGroupID: v.IngressGroupID, ExecutionEnvironmentID: v.ExecutionEnvironmentID.UUID(),
+	})
+	if err != nil {
+		return db.TranslateError(err, ingress.Type(), op)
+	}
+	return nil
 }
 
 // Get returns an ingress, read from the primary. A read records no audit entry.

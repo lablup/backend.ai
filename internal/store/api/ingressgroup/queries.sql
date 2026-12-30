@@ -13,9 +13,6 @@ SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allo
 FROM ingress_groups
 WHERE id = ANY(@ids::uuid[]);
 
--- name: LockDefaultIngressGroup :exec
-SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || @purpose::text, 0));
-
 -- name: ClearDefaultIngressGroup :many
 UPDATE ingress_groups
 SET is_default = false,
@@ -27,6 +24,15 @@ RETURNING id;
 SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
 FROM ingress_groups
 WHERE id = @id
+FOR UPDATE;
+
+-- name: LockDefaultMoveGroups :exec
+-- The group that takes the default mark and the one that has it, in the order of their ids, as
+-- ingressclaim locks the groups of a frontend.
+SELECT id
+FROM ingress_groups
+WHERE id = @id OR (is_default AND purpose = @purpose)
+ORDER BY id
 FOR UPDATE;
 
 -- name: UpdateIngressGroup :one

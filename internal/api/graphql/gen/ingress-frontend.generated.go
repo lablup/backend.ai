@@ -571,7 +571,7 @@ func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fieldId", "ingressGroupId", "state", "subdomain", "port", "createdAt"}
+	fieldsInOrder := [...]string{"fieldId", "ingressGroupId", "state", "subdomain", "port", "createdAt", "entityType", "ingressGroupPurpose"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -620,6 +620,20 @@ func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Cont
 				return it, err
 			}
 			it.CreatedAt = data
+		case "entityType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("entityType"))
+			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EntityType = data
+		case "ingressGroupPurpose":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupPurpose"))
+			data, err := ec.unmarshalOIngressGroupPurposeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurposeEnumFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupPurpose = data
 		}
 	}
 	return it, nil

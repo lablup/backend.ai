@@ -1,0 +1,7 @@
+{
+  "api": {
+    "service": "bai-manager-api",
+    "port": 8081
+  },
+  "webui_origins": ["https://webui.example.com"]
+}

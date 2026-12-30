@@ -206,12 +206,23 @@ func (q *Queries) IngressGroupPortsInUse(ctx context.Context, db DBTX, arg Ingre
 	return exists, err
 }
 
-const lockDefaultIngressGroup = `-- name: LockDefaultIngressGroup :exec
-SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || $1::text, 0))
+const lockDefaultMoveGroups = `-- name: LockDefaultMoveGroups :exec
+SELECT id
+FROM ingress_groups
+WHERE id = $1 OR (is_default AND purpose = $2)
+ORDER BY id
+FOR UPDATE
 `
 
-func (q *Queries) LockDefaultIngressGroup(ctx context.Context, db DBTX, purpose string) error {
-	_, err := db.Exec(ctx, lockDefaultIngressGroup, purpose)
+type LockDefaultMoveGroupsParams struct {
+	ID      ingressgroup.IngressGroupID
+	Purpose string
+}
+
+// The group that takes the default mark and the one that has it, in the order of their ids, as
+// ingressclaim locks the groups of a frontend.
+func (q *Queries) LockDefaultMoveGroups(ctx context.Context, db DBTX, arg LockDefaultMoveGroupsParams) error {
+	_, err := db.Exec(ctx, lockDefaultMoveGroups, arg.ID, arg.Purpose)
 	return err
 }
 

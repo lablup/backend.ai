@@ -28,3 +28,9 @@ DELETE FROM leases l
 WHERE starts_with(l.name, @prefix::text)
     AND l.expires_at <= now()
     AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = CASE WHEN starts_with(l.name, @prefix::text) THEN substr(l.name, length(@prefix::text) + 1)::uuid END);
+
+-- name: IsLeaseHeld :one
+-- Whether the holder has the lease and it has not expired.
+SELECT EXISTS (
+    SELECT 1 FROM leases WHERE name = @name AND holder = @holder AND expires_at > now()
+)::boolean AS held;

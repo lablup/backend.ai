@@ -10,10 +10,13 @@
 //   - At most one group of each purpose is the default. A create or an update of a default takes
 //     the advisory lock of the purpose before any row lock, clears the mark of the previous
 //     default and writes in one transaction, so of two concurrent writes the later one stays the
-//     default.
+//     default. An update locks the previous and the new default in the order of their ids.
 //   - Update and Purge are one line each that calls internal/store/api/standard. The gate is the
 //     UPDATE and the HARD_DELETE of the group. Both lock the row of the group (FOR UPDATE), so a
 //     frontend or an ingress added meanwhile is seen or waits.
+//   - GlobalSearch is one line that calls internal/store/api/standard. The gate is the global
+//     READ. SearchUsable searches the groups allowed to both a project and its domain, gated by
+//     the READ of the project. A get reaches a group allowed to either, a wider set.
 //   - An update writes the state of the frontends it changes the address of, in the same
 //     transaction.
 package ingressgroupstore

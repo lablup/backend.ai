@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/domain/domainstoretest"
 )
 
 func TestCreateAndGet(t *testing.T) {
@@ -142,6 +143,28 @@ func TestReadByTheUsersAllowedToUseTheGroup(t *testing.T) {
 	res, err := e.store.BulkGet(e.admin, []ingressgroupid.IngressGroupID{group.ID, other.ID})
 	if err != nil || len(res.Successes) != 2 {
 		t.Fatalf("BulkGet by a superadmin = %+v, %v", res, err)
+	}
+}
+
+func TestAUserOfACreatedDomainReadsTheDefaultAuthenticatedGroup(t *testing.T) {
+	e := newEnv(t)
+	d := domainstoretest.New(t, e.pool).Create(t, "team")
+	user := seed.NewUser(t, e.pool, seed.User{Domain: d.ID})
+	seed.NewRole(t, e.pool, seed.Role{Scope: d.ID.Runtime(), Grants: readGroup(), Users: []entity.UserID{user}})
+	ids := map[string]ingressgroupid.IngressGroupID{}
+	for _, name := range []string{"default-authenticated", "default-public"} {
+		var id ingressgroupid.IngressGroupID
+		if err := e.pool.QueryRow(t.Context(), `SELECT id FROM ingress_groups WHERE name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+	}
+	ctx := userCtx(user, rbac.User)
+	if _, err := e.store.Get(ctx, ids["default-authenticated"]); err != nil {
+		t.Errorf("Get of the default authenticated group = %v", err)
+	}
+	if _, err := e.store.Get(ctx, ids["default-public"]); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("Get of the default public group = %v, want Forbidden", err)
 	}
 }
 

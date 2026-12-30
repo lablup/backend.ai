@@ -38,3 +38,12 @@ func SearchOfGroupOperation() rbac.BulkOp {
 		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
 	}}
 }
+
+// SearchOfProjectOperation is the search of the frontends of the sessions and deployments of one
+// project: the READ of the project, then of each target.
+func SearchOfProjectOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
+	}}
+}

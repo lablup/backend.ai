@@ -1751,6 +1751,11 @@ type ComplexityRoot struct {
 		WildcardDomain   func(childComplexity int) int
 	}
 
+	IngressGroupPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	IssueContainerRegistryNamespaceWebhookSecretPayload struct {
 		Namespace   func(childComplexity int) int
 		NamespaceID func(childComplexity int) int
@@ -2466,6 +2471,7 @@ type ComplexityRoot struct {
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
+		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
@@ -2583,6 +2589,7 @@ type ComplexityRoot struct {
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
+		UpdateIngress                                func(childComplexity int, id uuid.UUID, input UpdateIngressInput) int
 		UpdateIngressGroup                           func(childComplexity int, id uuid.UUID, input UpdateIngressGroupInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
 		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
@@ -3311,6 +3318,7 @@ type ComplexityRoot struct {
 		ID                       func(childComplexity int) int
 		IdleCheckers             func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
 		Images                   func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
+		IngressFrontends         func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		IntegrationName          func(childComplexity int) int
 		ModelCards               func(childComplexity int, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		Name                     func(childComplexity int) int
@@ -3330,6 +3338,7 @@ type ComplexityRoot struct {
 		StorageProfileID         func(childComplexity int) int
 		Type                     func(childComplexity int) int
 		UpdatedAt                func(childComplexity int) int
+		UsableIngressGroups      func(childComplexity int, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) int
 		UsableResourceGroups     func(childComplexity int, filter *ResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) int
 		Users                    func(childComplexity int, filter *UserFilter, orderBy []*UserOrderBy, limit *int, offset *int) int
 		VfolderAutoMounts        func(childComplexity int, filter *VFolderAutoMountFilter, orderBy []*VFolderAutoMountOrderBy, limit *int, offset *int) int
@@ -3566,6 +3575,7 @@ type ComplexityRoot struct {
 		AdminIdleCheckers                        func(childComplexity int, filter *AdminIdleCheckerFilter, orderBy []*IdleCheckerOrderBy, limit *int, offset *int) int
 		AdminImageAggregate                      func(childComplexity int, filter *AdminImageFilter, groupBy *ImageGroupBy, orderBy []*ImageAggregateOrderBy, limit *int) int
 		AdminImages                              func(childComplexity int, filter *AdminImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
+		AdminIngressGroups                       func(childComplexity int, filter *AdminIngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) int
 		AdminKernels                             func(childComplexity int, filter *AdminKernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) int
 		AdminLoginClientTypes                    func(childComplexity int, filter *AdminLoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
 		AdminLoginHistories                      func(childComplexity int, filter *AdminLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
@@ -12093,6 +12103,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IngressGroup.WildcardDomain(childComplexity), true
 
+	case "IngressGroupPage.items":
+		if e.ComplexityRoot.IngressGroupPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroupPage.Items(childComplexity), true
+	case "IngressGroupPage.totalCount":
+		if e.ComplexityRoot.IngressGroupPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressGroupPage.TotalCount(childComplexity), true
+
 	case "IssueContainerRegistryNamespaceWebhookSecretPayload.namespace":
 		if e.ComplexityRoot.IssueContainerRegistryNamespaceWebhookSecretPayload.Namespace == nil {
 			break
@@ -17274,6 +17297,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeImage(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngress":
+		if e.ComplexityRoot.Mutation.PurgeIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeIngressAccessToken == nil {
 			break
@@ -18561,6 +18595,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateImage(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateImageInput)), true
+	case "Mutation.updateIngress":
+		if e.ComplexityRoot.Mutation.UpdateIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIngress(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressInput)), true
 	case "Mutation.updateIngressGroup":
 		if e.ComplexityRoot.Mutation.UpdateIngressGroup == nil {
 			break
@@ -21135,6 +21180,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.Images(childComplexity, args["filter"].(*ImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.ingressFrontends":
+		if e.ComplexityRoot.Project.IngressFrontends == nil {
+			break
+		}
+
+		args, err := ec.field_Project_ingressFrontends_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.integrationName":
 		if e.ComplexityRoot.Project.IntegrationName == nil {
 			break
@@ -21269,6 +21325,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.UpdatedAt(childComplexity), true
+	case "Project.usableIngressGroups":
+		if e.ComplexityRoot.Project.UsableIngressGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Project_usableIngressGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.UsableIngressGroups(childComplexity, args["filter"].(*IngressGroupFilter), args["orderBy"].([]*IngressGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.usableResourceGroups":
 		if e.ComplexityRoot.Project.UsableResourceGroups == nil {
 			break
@@ -22459,6 +22526,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminImages(childComplexity, args["filter"].(*AdminImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminIngressGroups":
+		if e.ComplexityRoot.Query.AdminIngressGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminIngressGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminIngressGroups(childComplexity, args["filter"].(*AdminIngressGroupFilter), args["orderBy"].([]*IngressGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminKernels":
 		if e.ComplexityRoot.Query.AdminKernels == nil {
 			break
@@ -32204,6 +32282,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminExecutionEnvironmentFilter", ec.unmarshalInputAdminExecutionEnvironmentFilter),
 			graphql.NewInputUnmarshaler("AdminIdleCheckerFilter", ec.unmarshalInputAdminIdleCheckerFilter),
 			graphql.NewInputUnmarshaler("AdminImageFilter", ec.unmarshalInputAdminImageFilter),
+			graphql.NewInputUnmarshaler("AdminIngressGroupFilter", ec.unmarshalInputAdminIngressGroupFilter),
 			graphql.NewInputUnmarshaler("AdminKernelFilter", ec.unmarshalInputAdminKernelFilter),
 			graphql.NewInputUnmarshaler("AdminLoginClientTypeFilter", ec.unmarshalInputAdminLoginClientTypeFilter),
 			graphql.NewInputUnmarshaler("AdminLoginHistoryFilter", ec.unmarshalInputAdminLoginHistoryFilter),
@@ -32529,6 +32608,9 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IngressFrontendOrderBy", ec.unmarshalInputIngressFrontendOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendStateEnumFilter", ec.unmarshalInputIngressFrontendStateEnumFilter),
 			graphql.NewInputUnmarshaler("IngressGatewayInput", ec.unmarshalInputIngressGatewayInput),
+			graphql.NewInputUnmarshaler("IngressGroupFilter", ec.unmarshalInputIngressGroupFilter),
+			graphql.NewInputUnmarshaler("IngressGroupOrderBy", ec.unmarshalInputIngressGroupOrderBy),
+			graphql.NewInputUnmarshaler("IngressGroupPurposeEnumFilter", ec.unmarshalInputIngressGroupPurposeEnumFilter),
 			graphql.NewInputUnmarshaler("InitialDeploymentRevisionInput", ec.unmarshalInputInitialDeploymentRevisionInput),
 			graphql.NewInputUnmarshaler("InitialModelRevisionInput", ec.unmarshalInputInitialModelRevisionInput),
 			graphql.NewInputUnmarshaler("IntFilter", ec.unmarshalInputIntFilter),
@@ -33096,6 +33178,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateIngressGroupInput", ec.unmarshalInputUpdateIngressGroupInput),
+			graphql.NewInputUnmarshaler("UpdateIngressInput", ec.unmarshalInputUpdateIngressInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("UpdateMetricChartInput", ec.unmarshalInputUpdateMetricChartInput),
 			graphql.NewInputUnmarshaler("UpdateMetricPresetCategoryInput", ec.unmarshalInputUpdateMetricPresetCategoryInput),
@@ -47931,7 +48014,7 @@ type ImageAggregate {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress-access-token.graphqls", Input: `"""
-Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of ` + "`" + `createIngressAccessToken` + "`" + ` only.
+Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.
 """
 type IngressAccessToken {
   """
@@ -48181,6 +48264,14 @@ input IngressFrontendFilter {
   subdomain: StringFilter = null
   port: IntFilter = null
   createdAt: DateTimeFilter = null
+  """
+  Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
+  """
+  entityType: StringFilter = null
+  """
+  Purpose of the ingress group.
+  """
+  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
 }
 
 """
@@ -48203,6 +48294,13 @@ extend type Deployment {
 extend type IngressGroup {
   """
   Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -48356,7 +48454,88 @@ input UpdateIngressGroupInput {
   isDefault: Boolean = null
 }
 
+"""
+Added in 27.01.0. One page of ingress groups.
+"""
+type IngressGroupPage {
+  """
+  The ingress groups of the page.
+  """
+  items: [IngressGroup!]!
+  """
+  Number of ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for ` + "`" + `IngressGroupPurpose` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
+"""
+input IngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all ingress groups: the fields of ` + "`" + `IngressGroupFilter` + "`" + ` and ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + `, ` + "`" + `NOT` + "`" + `.
+"""
+input AdminIngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressGroupOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  adminIngressGroups(filter: AdminIngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
   """
   Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
   """
@@ -48482,6 +48661,24 @@ input CreateIngressInput {
   gateway: IngressGatewayInput = null
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+"""
+input UpdateIngressInput {
+  """
+  Name of the entity extension that runs the ingress: ` + "`" + `kubernetes` + "`" + `.
+  """
+  kind: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The settings of the kind, a JSON object that replaces the settings. ` + "`" + `kubernetes` + "`" + ` has none.
+  """
+  settings: JSON = null
+  """
+  The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+  """
+  gateway: IngressGatewayInput = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
@@ -48494,6 +48691,14 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
   """
   adminCreateIngress(input: CreateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Update an ingress. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress.
+  """
+  updateIngress(id: UUID!, input: UpdateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Delete an ingress for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress group runs in the execution environment. The caller needs the hard delete permission on the ingress.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
@@ -74044,6 +74249,16 @@ func (ec *executionContext) childFields_IngressGroup(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type IngressGroup", field.Name)
 }
 
+func (ec *executionContext) childFields_IngressGroupPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_IngressGroupPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_IngressGroupPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressGroupPage", field.Name)
+}
+
 func (ec *executionContext) childFields_IssueContainerRegistryNamespaceWebhookSecretPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "namespaceId":
@@ -76242,6 +76457,10 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_vfolders(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Project_entityLabels(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_Project_ingressFrontends(ctx, field)
+	case "usableIngressGroups":
+		return ec.fieldContext_Project_usableIngressGroups(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Project", field.Name)
 }

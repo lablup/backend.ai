@@ -28,7 +28,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="reconcile"><rect class="box exists" x="8" y="402" width="380" height="125" rx="7"/><text class="t" x="18" y="423">reconcile</text><text class="s" x="18" y="440">reconcile</text><text class="s" x="18" y="457">Servers: worker</text></g>
 <g id="reconcile-to-0"><rect class="box exists" x="440" y="402" width="532" height="50" rx="7"/><text class="t" x="450" y="423">Imports</text><text class="s" x="450" y="440">Shared domain, routine</text></g>
 <path class="ln" d="M388 427H414V427H434"/><path class="ah" d="M440 427l-6 -4v8z"/>
-<g id="reconcile-to-1"><rect class="box exists" x="440" y="460" width="532" height="67" rx="7"/><text class="t" x="450" y="481">Calls through a port</text><text class="s" x="450" y="498">Shared stores of the worker, Machines, Periodic jobs to move (deprecated),</text><text class="s" x="450" y="515">Runtime implementations to move (deprecated)</text></g>
+<g id="reconcile-to-1"><rect class="box exists" x="440" y="460" width="532" height="67" rx="7"/><text class="t" x="450" y="481">Calls through a port</text><text class="s" x="450" y="498">Shared stores of the worker, Machines, Periodic jobs, Periodic jobs to move</text><text class="s" x="450" y="515">(deprecated), Runtime implementations to move (deprecated)</text></g>
 <path class="ln go" d="M388 493H418V493H434"/><path class="ah" d="M440 493l-6 -4v8z"/>
 <rect class="box exists" x="18" y="543" width="22" height="14" rx="3"/><text x="48" y="554">Exists</text>
 <rect class="box planned" x="138" y="543" width="22" height="14" rx="3"/><text x="168" y="554">Planned</text>

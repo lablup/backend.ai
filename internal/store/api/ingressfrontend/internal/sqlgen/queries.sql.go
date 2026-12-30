@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 )
@@ -31,6 +32,44 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 	var i GetIngressFrontendTargetRow
 	err := row.Scan(&i.EntityType, &i.EntityID)
 	return i, err
+}
+
+const listIngressBackendsOfProject = `-- name: ListIngressBackendsOfProject :many
+SELECT b.id, b.entity_type, b.entity_id
+FROM sessions s
+JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+WHERE s.project_id = $1
+UNION ALL
+SELECT b.id, b.entity_type, b.entity_id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+WHERE d.project_id = $1
+`
+
+type ListIngressBackendsOfProjectRow struct {
+	ID         ingressfrontend.BackendID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) ListIngressBackendsOfProject(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]ListIngressBackendsOfProjectRow, error) {
+	rows, err := db.Query(ctx, listIngressBackendsOfProject, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIngressBackendsOfProjectRow{}
+	for rows.Next() {
+		var i ListIngressBackendsOfProjectRow
+		if err := rows.Scan(&i.ID, &i.EntityType, &i.EntityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listIngressBackendsOfTarget = `-- name: ListIngressBackendsOfTarget :many

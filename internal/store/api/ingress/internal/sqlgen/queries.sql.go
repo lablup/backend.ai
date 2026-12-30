@@ -55,6 +55,19 @@ func (q *Queries) CreateIngress(ctx context.Context, db DBTX, arg CreateIngressP
 	return i, err
 }
 
+const deleteIngress = `-- name: DeleteIngress :execrows
+DELETE FROM ingresses
+WHERE id = $1
+`
+
+func (q *Queries) DeleteIngress(ctx context.Context, db DBTX, id ingress.IngressID) (int64, error) {
+	result, err := db.Exec(ctx, deleteIngress, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getIngress = `-- name: GetIngress :one
 SELECT id, ingress_group_id, execution_environment_id, kind, settings, gateway_namespace, gateway_name, created_at, updated_at
 FROM ingresses
@@ -114,6 +127,60 @@ func (q *Queries) GetIngresses(ctx context.Context, db DBTX, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const ingressHasFrontends = `-- name: IngressHasFrontends :one
+SELECT EXISTS (
+    SELECT 1
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    WHERE (f.ingress_group_id = $1 OR f.previous_ingress_group_id = $1::uuid)
+      AND (EXISTS (
+              SELECT 1 FROM sessions s
+              JOIN resource_groups g ON g.id = s.resource_group_id
+              WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = $2::uuid)
+        OR EXISTS (
+              SELECT 1 FROM deployments d
+              JOIN resource_groups g ON g.id = d.resource_group_id
+              WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = $2::uuid)))
+`
+
+type IngressHasFrontendsParams struct {
+	IngressGroupID         ingressgroup.IngressGroupID
+	ExecutionEnvironmentID uuid.UUID
+}
+
+// Whether a frontend of the group, in any state and by its current or previous address, has a
+// target whose resource group is of the execution environment.
+func (q *Queries) IngressHasFrontends(ctx context.Context, db DBTX, arg IngressHasFrontendsParams) (bool, error) {
+	row := db.QueryRow(ctx, ingressHasFrontends, arg.IngressGroupID, arg.ExecutionEnvironmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const lockIngress = `-- name: LockIngress :one
+SELECT id, ingress_group_id, execution_environment_id, kind, settings, gateway_namespace, gateway_name, created_at, updated_at
+FROM ingresses
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockIngress(ctx context.Context, db DBTX, id ingress.IngressID) (Ingress, error) {
+	row := db.QueryRow(ctx, lockIngress, id)
+	var i Ingress
+	err := row.Scan(
+		&i.ID,
+		&i.IngressGroupID,
+		&i.ExecutionEnvironmentID,
+		&i.Kind,
+		&i.Settings,
+		&i.GatewayNamespace,
+		&i.GatewayName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockIngressCluster = `-- name: LockIngressCluster :one
 SELECT kind, namespace
 FROM execution_environments
@@ -126,10 +193,119 @@ type LockIngressClusterRow struct {
 	Namespace pgtype.Text
 }
 
-// The lock of a create. It blocks an update and a purge of the execution environment.
+// The lock of a create and of an update. It blocks an update and a purge of the execution environment.
 func (q *Queries) LockIngressCluster(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (LockIngressClusterRow, error) {
 	row := db.QueryRow(ctx, lockIngressCluster, id)
 	var i LockIngressClusterRow
 	err := row.Scan(&i.Kind, &i.Namespace)
+	return i, err
+}
+
+const lockIngressGroupOfPurge = `-- name: LockIngressGroupOfPurge :exec
+SELECT id
+FROM ingress_groups
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+// It also blocks a claim of an address in the group, which locks the group FOR SHARE, so no
+// ingress frontend is added between the check and the delete.
+func (q *Queries) LockIngressGroupOfPurge(ctx context.Context, db DBTX, id ingressgroup.IngressGroupID) error {
+	_, err := db.Exec(ctx, lockIngressGroupOfPurge, id)
+	return err
+}
+
+const lockIngressGroupOfWrite = `-- name: LockIngressGroupOfWrite :exec
+
+SELECT id
+FROM ingress_groups
+WHERE id = $1
+FOR SHARE
+`
+
+// The lock order of the ingress writes is the ingress group, then the execution environment, then
+// the ingress, then the ingress frontends.
+// The lock of a create and of an update. It blocks an update and a purge of the ingress group.
+func (q *Queries) LockIngressGroupOfWrite(ctx context.Context, db DBTX, id ingressgroup.IngressGroupID) error {
+	_, err := db.Exec(ctx, lockIngressGroupOfWrite, id)
+	return err
+}
+
+const pendIngressFrontends = `-- name: PendIngressFrontends :exec
+UPDATE ingress_frontends f
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE f.state <> 'releasing'
+  AND (f.ingress_group_id = $1 OR f.previous_ingress_group_id = $1::uuid)
+  AND EXISTS (
+      SELECT 1
+      FROM ingress_backends b
+      WHERE b.id = f.ingress_backend_id
+        AND (EXISTS (
+                SELECT 1 FROM sessions s
+                JOIN resource_groups g ON g.id = s.resource_group_id
+                WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = $2::uuid)
+          OR EXISTS (
+                SELECT 1 FROM deployments d
+                JOIN resource_groups g ON g.id = d.resource_group_id
+                WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = $2::uuid)))
+`
+
+type PendIngressFrontendsParams struct {
+	IngressGroupID         ingressgroup.IngressGroupID
+	ExecutionEnvironmentID uuid.UUID
+}
+
+// The frontends of the group, by their current or previous address, whose target has a resource
+// group of the execution environment wait for the worker again. A releasing one stays.
+func (q *Queries) PendIngressFrontends(ctx context.Context, db DBTX, arg PendIngressFrontendsParams) error {
+	_, err := db.Exec(ctx, pendIngressFrontends, arg.IngressGroupID, arg.ExecutionEnvironmentID)
+	return err
+}
+
+const updateIngress = `-- name: UpdateIngress :one
+UPDATE ingresses
+SET kind = $1,
+    settings = $2,
+    gateway_namespace = $3,
+    gateway_name = $4,
+    updated_at = now()
+WHERE id = $5
+  AND (kind, settings, gateway_namespace, gateway_name)
+      IS DISTINCT FROM ($1, $2, $3, $4)
+RETURNING id, ingress_group_id, execution_environment_id, kind, settings, gateway_namespace, gateway_name, created_at, updated_at
+`
+
+type UpdateIngressParams struct {
+	Kind             string
+	Settings         entityext.Settings
+	GatewayNamespace pgtype.Text
+	GatewayName      pgtype.Text
+	ID               ingress.IngressID
+}
+
+// No row when the ingress holds the values already.
+func (q *Queries) UpdateIngress(ctx context.Context, db DBTX, arg UpdateIngressParams) (Ingress, error) {
+	row := db.QueryRow(ctx, updateIngress,
+		arg.Kind,
+		arg.Settings,
+		arg.GatewayNamespace,
+		arg.GatewayName,
+		arg.ID,
+	)
+	var i Ingress
+	err := row.Scan(
+		&i.ID,
+		&i.IngressGroupID,
+		&i.ExecutionEnvironmentID,
+		&i.Kind,
+		&i.Settings,
+		&i.GatewayNamespace,
+		&i.GatewayName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }

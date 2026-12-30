@@ -121,6 +121,8 @@ rest:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
+  ingress_group:
+    search: [searchUsableIngressGroupsOfProject]
   kernel_device:
     get: [getKernelDevices]
   model_revision:

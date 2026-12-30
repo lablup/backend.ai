@@ -440,6 +440,8 @@ models:
         resolver: true
   Project:
     fields:
+      ingressFrontends:
+        resolver: true
       domain:
         resolver: true
       resourcePolicy:
@@ -463,6 +465,8 @@ models:
       resourceGroups:
         resolver: true
       usableResourceGroups:
+        resolver: true
+      usableIngressGroups:
         resolver: true
       deployments:
         resolver: true

@@ -98,6 +98,16 @@ type Input struct {
 	// Port is the port of the address. Nil is 443 for HTTP and a free port of the pool for TCP.
 	Port        *int
 	Enforcement PortEnforcement
+
+	// op is the operation the errors name. Empty is errcode.Create.
+	op errcode.Operation
+}
+
+func (in Input) operation() errcode.Operation {
+	if in.op == "" {
+		return errcode.Create
+	}
+	return in.op
 }
 
 // Create holds the name and port of the address and writes its frontend, pending and with no URL,
@@ -175,14 +185,13 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 	if !found {
 		return nil, refuse(in, errcode.InvalidInput, notAllowed)
 	}
-	holders, err := w.q.CountClaimGroupHolders(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
+	allowed, err := w.allowed(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
 		IngressGroupID: in.Group.UUID, DomainID: scopes.DomainID, ProjectID: scopes.ProjectID,
 	})
 	if err != nil {
 		return nil, translate(err, in)
 	}
-	const domainAndProject = 2
-	if holders != domainAndProject {
+	if !allowed {
 		return nil, refuse(in, errcode.InvalidInput, notAllowed)
 	}
 	switch in.Protocol {
@@ -195,6 +204,13 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 		return group.TcpPorts, nil
 	}
 	return nil, refuse(in, errcode.InvalidInput, "unknown protocol")
+}
+
+// allowed reports whether the domain and the project both have the group.
+func (w *Writer) allowed(ctx context.Context, tx pgx.Tx, p sqlgen.CountClaimGroupHoldersParams) (bool, error) {
+	holders, err := w.q.CountClaimGroupHolders(ctx, tx, p)
+	const domainAndProject = 2
+	return holders == domainAndProject, err
 }
 
 // targetScopes returns the domain and the project of the target.
@@ -353,9 +369,9 @@ func (w *Writer) holdPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, er
 }
 
 func refuse(in Input, kind errcode.Kind, msg string) error {
-	return errcode.NewField(in.Target.Type, field, errcode.Create, kind).WithMsg(msg)
+	return errcode.NewField(in.Target.Type, field, in.operation(), kind).WithMsg(msg)
 }
 
 func translate(err error, in Input) error {
-	return db.TranslateError(err, in.Target.Type, errcode.Create)
+	return db.TranslateError(err, in.Target.Type, in.operation())
 }
