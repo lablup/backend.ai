@@ -294,18 +294,6 @@ type AccessToken struct {
 	CreatedAt    time.Time
 }
 
-// CreatedAccessToken is the access token a creation made and its token text, which no read
-// answers.
-type CreatedAccessToken struct {
-	AccessToken AccessToken
-	Token       string
-}
-
-// AccessTokenInput is the input of the creation of an access token.
-type AccessTokenInput struct {
-	ExpiresAt *time.Time
-}
-
 // AutoScalingRule is a rule that sets the number of replicas from a metric.
 type AutoScalingRule struct {
 	ID              AutoScalingRuleID

@@ -87,24 +87,9 @@ func AdminSearchReplicasOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_replicas", errcode.Search)}
 }
 
-// CreateTokenOperation is the create of an access token.
-func CreateTokenOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "create_deployment_access_token", errcode.Create)}
-}
-
 // SearchTokensOperation is the search of the access tokens of one deployment.
 func SearchTokensOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_deployment_access_tokens", errcode.Search)}
-}
-
-// PurgeTokenOperation is the purge of access tokens.
-func PurgeTokenOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_deployment_access_token", errcode.Purge)}
-}
-
-// PartialBulkPurgeTokenOperation is the partial bulk purge of access tokens.
-func PartialBulkPurgeTokenOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionHardDelete, "partial_bulk_purge_deployment_access_tokens", errcode.Purge)}
 }
 
 // CreateRuleOperation is the create of an auto scaling rule.

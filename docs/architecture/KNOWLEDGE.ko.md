@@ -128,7 +128,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 ![field 의 권한 판정](field-permission.ko.svg)
 
 - field 의 조회는 상위 엔티티의 READ 입니다. field 의 생성, 수정, 삭제는 상위 엔티티를 수정하는 일이므로 UPDATE 입니다. 지금 다르게 판정하는 동작은 다음과 같습니다.
-  - deployment 접근 토큰과 auto scaling rule 의 삭제: 상위 엔티티의 HARD_DELETE
+  - auto scaling rule 의 삭제: 상위 엔티티의 HARD_DELETE
   - 이미지 별칭의 추가와 삭제: 이미지 타입의 전역 UPDATE
   - 시작 스크립트의 id 조회와 리비전 조회: 사용자의 UPDATE
   - 세션과 deployment 의 앱 사용: ingress 의 UPDATE

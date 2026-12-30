@@ -873,11 +873,6 @@ type ComplexityRoot struct {
 		Webhook                 func(childComplexity int) int
 	}
 
-	CreateDeploymentAccessTokenPayload struct {
-		AccessToken func(childComplexity int) int
-		Token       func(childComplexity int) int
-	}
-
 	CreateIngressAccessTokenPayload struct {
 		AccessToken func(childComplexity int) int
 		Token       func(childComplexity int) int
@@ -2254,7 +2249,6 @@ type ComplexityRoot struct {
 		CreateBootstrapScript                        func(childComplexity int, input CreateBootstrapScriptInput) int
 		CreateCredential                             func(childComplexity int, input CreateCredentialInput) int
 		CreateDeployment                             func(childComplexity int, input CreateDeploymentInput) int
-		CreateDeploymentAccessToken                  func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentAccessTokenInput) int
 		CreateDeploymentAutoScalingRule              func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentAutoScalingRuleInput) int
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
@@ -2379,7 +2373,6 @@ type ComplexityRoot struct {
 		PartialBulkPurgeContainerRegistry            func(childComplexity int, input PartialBulkPurgeContainerRegistryInput) int
 		PartialBulkPurgeContainerRegistryNamespace   func(childComplexity int, input PartialBulkPurgeContainerRegistryNamespaceInput) int
 		PartialBulkPurgeCredential                   func(childComplexity int, input PartialBulkPurgeCredentialInput) int
-		PartialBulkPurgeDeploymentAccessToken        func(childComplexity int, input PartialBulkPurgeDeploymentAccessTokenInput) int
 		PartialBulkPurgeDeploymentAutoScalingRule    func(childComplexity int, input PartialBulkPurgeDeploymentAutoScalingRuleInput) int
 		PartialBulkPurgeDeploymentRevisionPreset     func(childComplexity int, input PartialBulkPurgeDeploymentRevisionPresetInput) int
 		PartialBulkPurgeDeviceModel                  func(childComplexity int, input PartialBulkPurgeDeviceModelInput) int
@@ -2506,7 +2499,6 @@ type ComplexityRoot struct {
 		PurgeCredential                              func(childComplexity int, id uuid.UUID) int
 		PurgeDataSource                              func(childComplexity int, id uuid.UUID) int
 		PurgeDeployment                              func(childComplexity int, id uuid.UUID) int
-		PurgeDeploymentAccessToken                   func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentAutoScalingRule               func(childComplexity int, id uuid.UUID) int
 		PurgeDeploymentRevisionPreset                func(childComplexity int, id uuid.UUID) int
 		PurgeDeviceModel                             func(childComplexity int, id uuid.UUID) int
@@ -2903,11 +2895,6 @@ type ComplexityRoot struct {
 	}
 
 	PartialBulkCredentialPayload struct {
-		Failed    func(childComplexity int) int
-		Successes func(childComplexity int) int
-	}
-
-	PartialBulkDeploymentAccessTokenPayload struct {
 		Failed    func(childComplexity int) int
 		Successes func(childComplexity int) int
 	}
@@ -8546,19 +8533,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ContainerRegistryType.Webhook(childComplexity), true
-
-	case "CreateDeploymentAccessTokenPayload.accessToken":
-		if e.ComplexityRoot.CreateDeploymentAccessTokenPayload.AccessToken == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CreateDeploymentAccessTokenPayload.AccessToken(childComplexity), true
-	case "CreateDeploymentAccessTokenPayload.token":
-		if e.ComplexityRoot.CreateDeploymentAccessTokenPayload.Token == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CreateDeploymentAccessTokenPayload.Token(childComplexity), true
 
 	case "CreateIngressAccessTokenPayload.accessToken":
 		if e.ComplexityRoot.CreateIngressAccessTokenPayload.AccessToken == nil {
@@ -14748,17 +14722,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateDeployment(childComplexity, args["input"].(CreateDeploymentInput)), true
-	case "Mutation.createDeploymentAccessToken":
-		if e.ComplexityRoot.Mutation.CreateDeploymentAccessToken == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_createDeploymentAccessToken_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.CreateDeploymentAccessToken(childComplexity, args["deploymentId"].(uuid.UUID), args["input"].(CreateDeploymentAccessTokenInput)), true
 	case "Mutation.createDeploymentAutoScalingRule":
 		if e.ComplexityRoot.Mutation.CreateDeploymentAutoScalingRule == nil {
 			break
@@ -16123,17 +16086,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PartialBulkPurgeCredential(childComplexity, args["input"].(PartialBulkPurgeCredentialInput)), true
-	case "Mutation.partialBulkPurgeDeploymentAccessToken":
-		if e.ComplexityRoot.Mutation.PartialBulkPurgeDeploymentAccessToken == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_partialBulkPurgeDeploymentAccessToken_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.PartialBulkPurgeDeploymentAccessToken(childComplexity, args["input"].(PartialBulkPurgeDeploymentAccessTokenInput)), true
 	case "Mutation.partialBulkPurgeDeploymentAutoScalingRule":
 		if e.ComplexityRoot.Mutation.PartialBulkPurgeDeploymentAutoScalingRule == nil {
 			break
@@ -17520,17 +17472,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeDeployment(childComplexity, args["id"].(uuid.UUID)), true
-	case "Mutation.purgeDeploymentAccessToken":
-		if e.ComplexityRoot.Mutation.PurgeDeploymentAccessToken == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_purgeDeploymentAccessToken_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.PurgeDeploymentAccessToken(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeDeploymentAutoScalingRule":
 		if e.ComplexityRoot.Mutation.PurgeDeploymentAutoScalingRule == nil {
 			break
@@ -20244,19 +20185,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PartialBulkCredentialPayload.Successes(childComplexity), true
-
-	case "PartialBulkDeploymentAccessTokenPayload.failed":
-		if e.ComplexityRoot.PartialBulkDeploymentAccessTokenPayload.Failed == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PartialBulkDeploymentAccessTokenPayload.Failed(childComplexity), true
-	case "PartialBulkDeploymentAccessTokenPayload.successes":
-		if e.ComplexityRoot.PartialBulkDeploymentAccessTokenPayload.Successes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PartialBulkDeploymentAccessTokenPayload.Successes(childComplexity), true
 
 	case "PartialBulkDeploymentAutoScalingRulePayload.failed":
 		if e.ComplexityRoot.PartialBulkDeploymentAutoScalingRulePayload.Failed == nil {
@@ -33043,7 +32971,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateContainerRegistryNamespaceInput", ec.unmarshalInputCreateContainerRegistryNamespaceInput),
 			graphql.NewInputUnmarshaler("CreateCredentialInput", ec.unmarshalInputCreateCredentialInput),
 			graphql.NewInputUnmarshaler("CreateDataSourceInput", ec.unmarshalInputCreateDataSourceInput),
-			graphql.NewInputUnmarshaler("CreateDeploymentAccessTokenInput", ec.unmarshalInputCreateDeploymentAccessTokenInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentAutoScalingRuleInput", ec.unmarshalInputCreateDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentInput", ec.unmarshalInputCreateDeploymentInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentRevisionPresetInput", ec.unmarshalInputCreateDeploymentRevisionPresetInput),
@@ -33336,7 +33263,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PartialBulkPurgeContainerRegistryInput", ec.unmarshalInputPartialBulkPurgeContainerRegistryInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeContainerRegistryNamespaceInput", ec.unmarshalInputPartialBulkPurgeContainerRegistryNamespaceInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeCredentialInput", ec.unmarshalInputPartialBulkPurgeCredentialInput),
-			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentAccessTokenInput", ec.unmarshalInputPartialBulkPurgeDeploymentAccessTokenInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentAutoScalingRuleInput", ec.unmarshalInputPartialBulkPurgeDeploymentAutoScalingRuleInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeploymentRevisionPresetInput", ec.unmarshalInputPartialBulkPurgeDeploymentRevisionPresetInput),
 			graphql.NewInputUnmarshaler("PartialBulkPurgeDeviceModelInput", ec.unmarshalInputPartialBulkPurgeDeviceModelInput),
@@ -41663,7 +41589,7 @@ type PartialBulkUnlinkDeploymentAgentPayload {
 }
 
 """
-Added in 27.01.0. An access token of a deployment. The token text is shown once, when the token is created.
+Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment.
 """
 type DeploymentAccessToken implements Node {
   """
@@ -41700,54 +41626,6 @@ type DeploymentAccessTokenPage {
   Number of access tokens that match the filter, not only those of the page.
   """
   totalCount: Int!
-}
-
-"""
-Added in 27.01.0. Input for creating an access token.
-"""
-input CreateDeploymentAccessTokenInput {
-  """
-  Time the token expires. Leave it out for no expiry.
-  """
-  expiresAt: DateTime = null
-}
-
-"""
-Added in 27.01.0. The new access token and its token text.
-"""
-type CreateDeploymentAccessTokenPayload {
-  """
-  The access token.
-  """
-  accessToken: DeploymentAccessToken!
-  """
-  The token text. It is shown once.
-  """
-  token: String!
-}
-
-"""
-Added in 27.01.0. Input for purge several access tokens, each answered for separately.
-"""
-input PartialBulkPurgeDeploymentAccessTokenInput {
-  """
-  UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
-  """
-  ids: [UUID!]! @goTag(key: "validate", value: "min=1,max=100,unique")
-}
-
-"""
-Added in 27.01.0. Result of a partial bulk operation on access tokens. An item that could not be processed is in ` + "`" + `failed` + "`" + ` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check ` + "`" + `failed` + "`" + `.
-"""
-type PartialBulkDeploymentAccessTokenPayload {
-  """
-  The access tokens this request removed, as they were before the purge.
-  """
-  successes: [DeploymentAccessToken!]!
-  """
-  The items not processed, each with the reason.
-  """
-  failed: [PartialBulkFailure!]!
 }
 
 """
@@ -42514,18 +42392,6 @@ extend type Mutation {
   Added in 27.01.0. Unrelate several deployments and agents. Each pair is answered for separately.
   """
   partialBulkUnlinkDeploymentAgent(input: PartialBulkUnlinkDeploymentAgentInput!): PartialBulkUnlinkDeploymentAgentPayload!
-  """
-  Added in 27.01.0. Create an access token of a deployment. The caller needs the update permission of the deployment. The token text is in the answer once. A deployment whose termination is requested answers a conflict.
-  """
-  createDeploymentAccessToken(deploymentId: UUID!, input: CreateDeploymentAccessTokenInput!): CreateDeploymentAccessTokenPayload!
-  """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the deployment.
-  """
-  purgeDeploymentAccessToken(id: UUID!): DeploymentAccessToken!
-  """
-  Added in 27.01.0. Delete several access tokens at once. Each item is answered for separately.
-  """
-  partialBulkPurgeDeploymentAccessToken(input: PartialBulkPurgeDeploymentAccessTokenInput!): PartialBulkDeploymentAccessTokenPayload!
   """
   Added in 27.01.0. Create an auto scaling rule of a deployment. The caller needs the update permission of the deployment. A metric preset that does not target sessions answers a bad request. A deployment whose termination is requested answers a conflict.
   """
@@ -73707,16 +73573,6 @@ func (ec *executionContext) childFields_ContainerRegistryType(ctx context.Contex
 	return nil, fmt.Errorf("no field named %q was found under type ContainerRegistryType", field.Name)
 }
 
-func (ec *executionContext) childFields_CreateDeploymentAccessTokenPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "accessToken":
-		return ec.fieldContext_CreateDeploymentAccessTokenPayload_accessToken(ctx, field)
-	case "token":
-		return ec.fieldContext_CreateDeploymentAccessTokenPayload_token(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CreateDeploymentAccessTokenPayload", field.Name)
-}
-
 func (ec *executionContext) childFields_CreateIngressAccessTokenPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "accessToken":
@@ -76783,16 +76639,6 @@ func (ec *executionContext) childFields_PartialBulkCredentialPayload(ctx context
 		return ec.fieldContext_PartialBulkCredentialPayload_failed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PartialBulkCredentialPayload", field.Name)
-}
-
-func (ec *executionContext) childFields_PartialBulkDeploymentAccessTokenPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "successes":
-		return ec.fieldContext_PartialBulkDeploymentAccessTokenPayload_successes(ctx, field)
-	case "failed":
-		return ec.fieldContext_PartialBulkDeploymentAccessTokenPayload_failed(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type PartialBulkDeploymentAccessTokenPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_PartialBulkDeploymentAutoScalingRulePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

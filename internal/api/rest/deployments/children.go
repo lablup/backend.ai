@@ -18,19 +18,6 @@ func tokenResponse(t deployment.AccessToken) gen.DeploymentAccessToken {
 	return gen.DeploymentAccessToken{Id: t.ID.UUID(), DeploymentId: t.DeploymentID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
 }
 
-// CreateDeploymentAccessToken makes an access token. The token text is in this answer only.
-func (h *Handler) CreateDeploymentAccessToken(ctx context.Context, req gen.CreateDeploymentAccessTokenRequestObject) (gen.CreateDeploymentAccessTokenResponseObject, error) {
-	var in deployment.AccessTokenInput
-	if req.Body != nil {
-		in.ExpiresAt = req.Body.ExpiresAt
-	}
-	res, err := h.ops.CreateToken(ctx, deploymentID(req.DeploymentId), in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateDeploymentAccessToken201JSONResponse(gen.CreateDeploymentAccessTokenPayload{AccessToken: tokenResponse(res.AccessToken), Token: res.Token}), nil
-}
-
 // SearchDeploymentAccessTokens reads one page of the access tokens of a deployment.
 func (h *Handler) SearchDeploymentAccessTokens(ctx context.Context, req gen.SearchDeploymentAccessTokensRequestObject) (gen.SearchDeploymentAccessTokensResponseObject, error) {
 	var in deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]
@@ -50,35 +37,6 @@ func (h *Handler) SearchDeploymentAccessTokens(ctx context.Context, req gen.Sear
 		out.Items = append(out.Items, tokenResponse(t))
 	}
 	return gen.SearchDeploymentAccessTokens200JSONResponse(out), nil
-}
-
-// PurgeDeploymentAccessToken removes an access token.
-func (h *Handler) PurgeDeploymentAccessToken(ctx context.Context, req gen.PurgeDeploymentAccessTokenRequestObject) (gen.PurgeDeploymentAccessTokenResponseObject, error) {
-	t, err := h.ops.PurgeToken(ctx, entity.NewFieldID[deployment.AccessTokenKind](req.DeploymentAccessTokenId))
-	if err != nil {
-		return nil, err
-	}
-	return gen.PurgeDeploymentAccessToken200JSONResponse(tokenResponse(t)), nil
-}
-
-// PartialBulkPurgeDeploymentAccessToken removes the access tokens, each answered for on its own.
-func (h *Handler) PartialBulkPurgeDeploymentAccessToken(ctx context.Context, req gen.PartialBulkPurgeDeploymentAccessTokenRequestObject) (gen.PartialBulkPurgeDeploymentAccessTokenResponseObject, error) {
-	ids := make([]deployment.AccessTokenID, len(req.Body.Ids))
-	for i, id := range req.Body.Ids {
-		ids[i] = entity.NewFieldID[deployment.AccessTokenKind](id)
-	}
-	res, err := h.ops.PartialBulkPurgeToken(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := gen.PartialBulkDeploymentAccessTokenPayload{Successes: make([]gen.DeploymentAccessToken, 0, len(res.Successes)), Failed: make([]gen.PartialBulkFailure, 0, len(res.Failed))}
-	for _, t := range res.Successes {
-		out.Successes = append(out.Successes, tokenResponse(t))
-	}
-	for _, f := range res.Failed {
-		out.Failed = append(out.Failed, gen.PartialBulkFailure{Id: f.ID.UUID(), Message: deploymentapi.FailureMessage(f.Err)})
-	}
-	return gen.PartialBulkPurgeDeploymentAccessToken200JSONResponse(out), nil
 }
 
 func ruleResponse(r deployment.AutoScalingRule) gen.DeploymentAutoScalingRule {

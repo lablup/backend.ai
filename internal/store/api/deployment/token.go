@@ -2,28 +2,20 @@ package deploymentstore
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
-
-const tokenBytes = 32
 
 func tokenColumns() []schema.AnyCol {
 	return []schema.AnyCol{
@@ -88,115 +80,6 @@ func (s *Store) SearchTokens(ctx context.Context, id entity.DeploymentID, in dep
 	return pipeline.Read(ctx, s.std.Pipeline, childRead[deployment.AccessToken]{req: rbac.SingleRequirement{Op: deployment.SearchTokensOperation(), ID: id.Runtime()}, run: run})
 }
 
-// CreateToken makes an access token of a deployment, with the UPDATE of it. The token is
-// "<row id>.<secret>"; only the SHA-256 of the secret is stored, and the token is in this answer
-// and nowhere else.
-func (s *Store) CreateToken(ctx context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error) {
-	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
-		return deployment.CreatedAccessToken{}, invalidChild(errcode.Create, "expiresAt is in the future")
-	}
-	secret := make([]byte, tokenBytes)
-	if _, err := rand.Read(secret); err != nil {
-		return deployment.CreatedAccessToken{}, errcode.NewEntity(deployment.Type(), errcode.Create, errcode.Internal).WithMsg("no random bytes")
-	}
-	text := base64.RawURLEncoding.EncodeToString(secret)
-	return pipeline.Write(ctx, s.std.Pipeline, tokenCreate{s: s, id: id, in: in, text: text})
-}
-
-type tokenCreate struct {
-	s    *Store
-	id   entity.DeploymentID
-	in   deployment.AccessTokenInput
-	text string
-}
-
-func (w tokenCreate) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: deployment.CreateTokenOperation(), ID: w.id.Runtime()}
-}
-
-func (w tokenCreate) AuditTargets(deployment.CreatedAccessToken) []entity.RuntimeID {
-	return []entity.RuntimeID{w.id.Runtime()}
-}
-
-func (w tokenCreate) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.CreatedAccessToken, error) {
-	typ, op := deployment.Type(), errcode.Create
-	updatable, found, err := db.Optional(w.s.q.DeploymentIsUpdatable(ctx, tx, w.id))
-	switch {
-	case err != nil:
-		return deployment.CreatedAccessToken{}, db.TranslateError(err, typ, op)
-	case !found:
-		return deployment.CreatedAccessToken{}, deployment.NotFound(op)
-	case !updatable:
-		return deployment.CreatedAccessToken{}, deployment.Conflict(op, "the termination of the deployment is requested")
-	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return deployment.CreatedAccessToken{}, errcode.NewEntity(typ, op, errcode.Internal).WithMsg("no token id")
-	}
-	hash := sha256.Sum256([]byte(w.text)) // the secret; the token is the row id and the secret
-	var exp pgtype.Timestamptz
-	if w.in.ExpiresAt != nil {
-		exp = pgtype.Timestamptz{Time: *w.in.ExpiresAt, Valid: true}
-	}
-	row, err := w.s.q.InsertAccessToken(ctx, tx, sqlgen.InsertAccessTokenParams{ID: id, DeploymentID: w.id, TokenHash: hash[:], ExpiresAt: exp})
-	if err != nil {
-		return deployment.CreatedAccessToken{}, db.TranslateError(err, typ, op)
-	}
-	return deployment.CreatedAccessToken{AccessToken: toToken(row.ID, row.DeploymentID, row.ExpiresAt, row.CreatedAt), Token: id.String() + "." + w.text}, nil
-}
-
-func toToken(id uuid.UUID, dep entity.DeploymentID, exp, created pgtype.Timestamptz) deployment.AccessToken {
-	t := deployment.AccessToken{ID: entity.NewFieldID[deployment.AccessTokenKind](id), DeploymentID: dep, CreatedAt: created.Time}
-	if exp.Valid {
-		t.ExpiresAt = &exp.Time
-	}
-	return t
-}
-
-// PurgeToken removes an access token, with the HARD_DELETE of its deployment.
-func (s *Store) PurgeToken(ctx context.Context, id deployment.AccessTokenID) (deployment.AccessToken, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, tokenPurge{s: s, id: id})
-}
-
-type tokenPurge struct {
-	s  *Store
-	id deployment.AccessTokenID
-}
-
-func (tokenPurge) Requirement() rbac.Requirement {
-	return rbac.FieldOwnerRequirement{Op: deployment.PurgeTokenOperation()}
-}
-
-func (w tokenPurge) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	owners, err := w.s.tokenOwners(ctx, tx, []deployment.AccessTokenID{w.id}, errcode.Purge)
-	if err != nil {
-		return nil, err
-	}
-	if owners[0] == (entity.RuntimeID{}) {
-		return nil, deployment.NotFound(errcode.Purge)
-	}
-	return owners, nil
-}
-
-func (w tokenPurge) AuditTargets(t deployment.AccessToken) []entity.RuntimeID {
-	return []entity.RuntimeID{t.DeploymentID.Runtime()}
-}
-
-func (w tokenPurge) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (deployment.AccessToken, error) {
-	return w.s.deleteToken(ctx, tx, w.id)
-}
-
-func (s *Store) deleteToken(ctx context.Context, tx pgx.Tx, id deployment.AccessTokenID) (deployment.AccessToken, error) {
-	if err := s.checkTokenNotOfDeploymentGroup(ctx, tx, id); err != nil {
-		return deployment.AccessToken{}, err
-	}
-	row, err := s.q.DeleteAccessToken(ctx, tx, id.UUID())
-	if err != nil {
-		return deployment.AccessToken{}, db.TranslateError(err, deployment.Type(), errcode.Purge)
-	}
-	return toToken(row.ID, row.DeploymentID, row.ExpiresAt, row.CreatedAt), nil
-}
-
 // tokenOwners returns the deployment of each token, in item order; a token that does not exist
 // has the zero id.
 func (s *Store) tokenOwners(ctx context.Context, tx pgx.Tx, items []deployment.AccessTokenID, op errcode.Operation) ([]entity.RuntimeID, error) {
@@ -219,34 +102,4 @@ func (s *Store) tokenOwners(ctx context.Context, tx pgx.Tx, items []deployment.A
 		}
 	}
 	return out, nil
-}
-
-// PartialBulkPurgeToken removes the access tokens, each answered for on its own. One whose
-// deployment the caller may not purge from, or that does not exist, is in Failed.
-func (s *Store) PartialBulkPurgeToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error) {
-	if len(ids) > deployment.MaxBulkItems {
-		return query.Partial[deployment.AccessTokenID, deployment.AccessToken]{}, invalidChild(errcode.Purge, "a bulk operation takes at most 100 items")
-	}
-	return pipeline.WriteBulk(ctx, s.std.Pipeline, tokenBulkPurge{s: s, ids: ids})
-}
-
-type tokenBulkPurge struct {
-	s   *Store
-	ids []deployment.AccessTokenID
-}
-
-func (tokenBulkPurge) Requirement() rbac.BulkRequirement {
-	return rbac.BulkRequirement{Op: deployment.PartialBulkPurgeTokenOperation(), Kind: rbac.BulkFieldOwners}
-}
-
-func (w tokenBulkPurge) Items() []deployment.AccessTokenID { return w.ids }
-
-func (tokenBulkPurge) Targets(deployment.AccessTokenID) []entity.RuntimeID { return nil }
-
-func (w tokenBulkPurge) FieldOwners(ctx context.Context, tx pgx.Tx, items []deployment.AccessTokenID) ([]entity.RuntimeID, error) {
-	return w.s.tokenOwners(ctx, tx, items, errcode.Purge)
-}
-
-func (w tokenBulkPurge) Write(ctx context.Context, tx pgx.Tx, id deployment.AccessTokenID) (deployment.AccessToken, error) {
-	return w.s.deleteToken(ctx, tx, id)
 }
