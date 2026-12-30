@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -71,8 +72,23 @@ type AppAddressRuntime interface {
 	LabelReplica(ctx context.Context, replica appaddress.Replica) (appaddress.Reply, error)
 }
 
+// GatewayAuthRuntime is the runtime of the authentication of the Gateways of one execution
+// environment (BEP-1092). Every request is idempotent. It takes the component token in plain text,
+// and no result or error of it shows the token.
+type GatewayAuthRuntime interface {
+	// ApplyGatewayAuth writes the settings of the Gateway, or replaces them when they differ. An
+	// object of their name that Backend.AI did not make is a rejection.
+	ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error)
+	// ObserveGatewayAuth returns whether the Gateway enforces the settings of want, whose Token is
+	// not compared, and the hash of the token the cluster sets.
+	ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error)
+	// DeleteGatewayAuth deletes the settings of the Gateway. While a route other than those of
+	// Deletion.PublicFrontends sends through the Gateway, it deletes nothing and names the routes.
+	DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error)
+}
+
 // Environment is the runtime of one execution environment: the runtimes of its kernels, of its
-// networks and of its app addresses, and the nodes it has.
+// networks, of its app addresses and of its Gateway authentication, and the nodes it has.
 type Environment interface {
 	// Kernels is the runtime of the kernels.
 	Kernels() KernelRuntime
@@ -80,6 +96,8 @@ type Environment interface {
 	Networks() NetworkRuntime
 	// AppAddresses is the runtime of the app addresses.
 	AppAddresses() AppAddressRuntime
+	// GatewayAuths is the runtime of the authentication of its Gateways.
+	GatewayAuths() GatewayAuthRuntime
 	// Nodes returns what the environment knows of its nodes now, a report for each. The name of
 	// a report is `executionenvironment.ClusterAgentName` of the environment and the node. The
 	// reports name no resource group: the row of the resource group decides it.
