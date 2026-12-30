@@ -11,6 +11,11 @@ boxes:
     label: {en: "Shared domain", ko: "공용 domain"}
     packages: ["domain/entity/**", "domain/query/**", "domain/patch/**", "domain/errcode/**", "domain/rbac/**", "domain/lifecycle/**", "domain/worker/**", "domain/requestctx/**", "domain/entityext/**", "domain/resourceopts/**", "domain/metricsendpoint/**", "domain/export/**", "domain/metric/**"]
     servers: [api, worker, storageproxy]
+  - id: servicedef
+    label: {en: "Service definitions of an image", ko: "이미지의 service-def"}
+    packages: [servicedef]
+    servers: []
+    imports: [domain-common]
   - id: routine
     label: {en: "routine", ko: "routine"}
     packages: [routine]

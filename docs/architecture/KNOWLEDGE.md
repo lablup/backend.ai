@@ -197,7 +197,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating, getting, searching, updating and deleting an ingress group, creating, getting, searching, updating and deleting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. No API makes an ingress frontend yet. The rest of this structure is planned. BEPs decide the details.
+Creating, getting, searching, updating and deleting an ingress group, creating, getting, searching, updating and deleting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. Writing a deployment makes and removes its ingress frontend. No API makes one of a session app yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
@@ -226,6 +226,8 @@ Creating, getting, searching, updating and deleting an ingress group, creating, 
 ![Code layers of the worker](code/worker.svg)
 
 The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md). A solid line is an import of the code files; an import only a test file has gets no line. A dotted line shows only a port call of a box in the entry or operation layer, to what the assembly code puts in the port now. Port calls of the implementation layer, and calls to a box that already has a solid line, are not drawn. The packages of a box are listed in `code/<layer>.yaml`. The kernel entrypoint, the static binary of a kernel container, is a box of the assembly layer that no server uses.
+
+`internal/servicedef`, which reads the service definitions of an image for the kernel entrypoint, is in none of the three servers, so its box lists no server.
 
 ## Each part has its documents and checks
 

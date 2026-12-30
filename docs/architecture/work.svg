@@ -32,7 +32,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="scaling_rule"><rect class="box exists" x="34" y="606" width="915" height="50" rx="0"/><text class="t" x="44" y="627">Auto scaling rule</text><text class="s" x="44" y="644">By a metric</text></g>
 <g id="access_token"><rect class="box exists" x="34" y="672" width="915" height="33" rx="0"/><text class="t" x="44" y="693">Access token</text></g>
 <g id="designated_agent"><rect class="box exists" x="34" y="721" width="915" height="50" rx="0"/><rect class="ln" x="37" y="724" width="909" height="44"/><text class="t" x="44" y="742">Designated agent</text><text class="s" x="44" y="759">A relation</text></g>
-<g id="ingress_frontend"><rect class="box partial" x="16" y="787" width="933" height="50" rx="0"/><text class="t" x="26" y="808">Ingress frontend, backend (partial)</text><text class="s" x="26" y="825">An address and the port or app that takes its requests. Read only: no API makes one yet</text></g>
+<g id="ingress_frontend"><rect class="box partial" x="16" y="787" width="933" height="50" rx="0"/><text class="t" x="26" y="808">Ingress frontend, backend (partial)</text><text class="s" x="26" y="825">An address and the port or app that takes its requests. A deployment gets one; no API makes one of a session app yet</text></g>
 <g id="ingress_access_token"><rect class="box exists" x="34" y="853" width="915" height="50" rx="0"/><text class="t" x="44" y="874">Ingress access token</text><text class="s" x="44" y="891">A program sends it to reach the app</text></g>
 <path class="ln" d="M25 375V416H34"/>
 <path class="ln" d="M25 375V482H34"/>

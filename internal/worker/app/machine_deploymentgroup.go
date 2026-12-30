@@ -19,8 +19,12 @@ func (deploymentGroupSlot) entityType() entity.Type { return deploymentgroup.Kin
 func (deploymentGroupSlot) built() bool { return true }
 
 func (deploymentGroupSlot) register(w *reconcile.Worker, d machineDeps) error {
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		return err
+	}
 	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{
-		Pool: d.pool, Wake: d.wake, Secrets: d.secrets, Deployments: workerdeployment.NewComponentDeployments()})
+		Pool: d.pool, Wake: d.wake, Secrets: d.secrets, Deployments: deployments})
 	if err != nil {
 		return err
 	}

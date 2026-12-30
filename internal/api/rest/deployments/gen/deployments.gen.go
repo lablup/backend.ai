@@ -676,7 +676,7 @@ type CreateDeploymentInput struct {
 	// Name Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 
-	// OpenToPublic Whether the deployment is open to the public.
+	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"open_to_public,omitempty"`
 
 	// ProjectId UUID of the project.
@@ -769,7 +769,7 @@ type Deployment struct {
 	// Name Name of the deployment.
 	Name string `json:"name"`
 
-	// OpenToPublic Whether the deployment is open to the public.
+	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"open_to_public"`
 
 	// OwnerId UUID of the user the sessions run as.
@@ -2477,7 +2477,7 @@ type UpdateDeploymentInput struct {
 	// Name New name. 1 to 256 characters, not only spaces.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 
-	// OpenToPublic Whether the deployment is open to the public.
+	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"open_to_public,omitempty"`
 
 	// ReplicaCount Number of replicas, 0 or more.
