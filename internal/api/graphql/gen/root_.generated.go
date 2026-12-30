@@ -40981,11 +40981,11 @@ type Deployment implements Node {
   """
   Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting ` + "`" + `true` + "`" + ` puts the ingress frontend in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment with no ingress frontend is ` + "`" + `false` + "`" + `. A deployment whose route port is not HTTP cannot be open to the public.
   """
-  openToPublic: Boolean!
+  openToPublic: Boolean! @deprecated(reason: "Use ` + "`" + `ingressGroupPurpose` + "`" + ` of ` + "`" + `ingressFrontends` + "`" + `.")
   """
   The port of the ingress backend whose address ` + "`" + `url` + "`" + ` is. ` + "`" + `null` + "`" + ` is the first port of each revision, or a deployment with no ingress frontend left to use.
   """
-  routePort: Int
+  routePort: Int @deprecated(reason: "Use ` + "`" + `targetPort` + "`" + ` of ` + "`" + `ingressFrontends` + "`" + `.")
   """
   The entity that owns the deployment. ` + "`" + `null` + "`" + ` for a deployment nothing owns. Read only.
   """
@@ -40993,7 +40993,7 @@ type Deployment implements Node {
   """
   Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. ` + "`" + `null` + "`" + ` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so ` + "`" + `openToPublic` + "`" + ` can be ` + "`" + `false` + "`" + ` while ` + "`" + `url` + "`" + ` is still the previous public address.
   """
-  url: String
+  url: String @deprecated(reason: "Use ` + "`" + `url` + "`" + ` of ` + "`" + `ingressFrontends` + "`" + `.")
   """
   Deployment strategy: ` + "`" + `rolling` + "`" + `, ` + "`" + `blue_green` + "`" + ` or ` + "`" + `canary` + "`" + `.
   """

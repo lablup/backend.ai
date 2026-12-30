@@ -312,8 +312,13 @@ func TestSearchWithNegativeFiltersMatchesTheNullRows(t *testing.T) {
 		t.Fatalf("desired_replica_count not_equals = %v, want the two without a count", got)
 	}
 	// A top-level NOT negates the whole condition as SQL does: the NULL rows are not in it.
-	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 0 {
-		t.Fatalf("not url equals = %v, want none: NOT of a NULL is not true", got)
+	if got := names(deployment.Filter{Not: []deployment.Filter{{CreatorID: &query.UUIDFilter{Equals: &creator}}}}); len(got) != 0 {
+		t.Fatalf("not creator equals = %v, want none: NOT of a NULL is not true", got)
+	}
+	// The url is the address of an ingress frontend, not the column: a deployment with no
+	// frontend does not have the url, and the NOT matches it.
+	if got := names(deployment.Filter{Not: []deployment.Filter{{URL: &query.StringFilter{Equals: &url}}}}); len(got) != 3 {
+		t.Fatalf("not url equals = %v, want the three with no ingress frontend", got)
 	}
 }
 

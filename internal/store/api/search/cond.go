@@ -123,11 +123,22 @@ func MatchNullable[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 	if f.IsEmpty() {
 		return invalidCond("MatchNullable with an empty filter")
 	}
-	pos := f
+	pos, twins := splitNot(f)
 	var cs []Cond
-	negate := func(twin query.StringFilter) {
+	if !pos.IsEmpty() {
+		cs = append(cs, Match(c, pos))
+	}
+	for _, twin := range twins {
 		cs = append(cs, NotOrNull(c, Match(c, twin)))
 	}
+	return And(cs...)
+}
+
+// splitNot splits f into its positive operators and the positive twin of each not operator set.
+func splitNot(f query.StringFilter) (query.StringFilter, []query.StringFilter) {
+	pos := f
+	var twins []query.StringFilter
+	negate := func(twin query.StringFilter) { twins = append(twins, twin) }
 	if f.NotEquals != nil {
 		negate(query.StringFilter{Equals: f.NotEquals})
 		pos.NotEquals = nil
@@ -168,10 +179,7 @@ func MatchNullable[T ~string](c schema.Col[T], f query.StringFilter) Cond {
 		negate(query.StringFilter{IIn: f.INotIn})
 		pos.INotIn = nil
 	}
-	if !pos.IsEmpty() {
-		cs = append([]Cond{Match(c, pos)}, cs...)
-	}
-	return And(cs...)
+	return pos, twins
 }
 
 // Int matches an integer column with every operator set in f. In and NotIn take a list: an

@@ -212,6 +212,43 @@ func TestSearchFiltersByTheDomainsUsersAndDeploymentsOfTheGroup(t *testing.T) {
 	}
 }
 
+// The openToPublic and url filters of the deployments of a group read their ingress frontends.
+func TestSearchFiltersByTheIngressFrontendsOfTheDeployments(t *testing.T) {
+	e := newEnv(t)
+	web, bare := e.create(t, "web"), e.create(t, "bare")
+	project := e.addProject(t)
+	id := e.deploymentIn(t, "web", web, project)
+	orphan := e.deploymentIn(t, "orphan", bare, project)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE deployments SET open_to_public = true, url = 'https://column' WHERE id = $1`, orphan.UUID())
+	exec(`WITH b AS (INSERT INTO ingress_backends (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id),
+		n AS (SELECT uuid_generate_v7() AS id),
+		g AS (SELECT id FROM ingress_groups WHERE name = 'default-public'),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
+			SELECT g.id, replace(n.id::text, '-', ''), n.id FROM g, n),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT g.id, 443, n.id FROM g, n)
+		INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port, url)
+		SELECT n.id, b.id, g.id, replace(n.id::text, '-', ''), 443, 'https://web' FROM b, n, g`, id.UUID())
+	for name, f := range map[string]resourcegroup.DeploymentFilter{
+		"public":  {OpenToPublic: new(true)},
+		"address": {URL: &query.StringFilter{Equals: new("https://web")}},
+	} {
+		got := e.searchIDs(t, resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Some: &f}})
+		if len(got) != 1 || got[0] != web.ID {
+			t.Errorf("%s some = %v, want only %v", name, got, web.ID)
+		}
+	}
+	column := resourcegroup.DeploymentFilter{URL: &query.StringFilter{Equals: new("https://column")}}
+	if got := e.searchIDs(t, resourcegroup.Filter{Deployments: &query.Relation[resourcegroup.DeploymentFilter]{Some: &column}}); len(got) != 0 {
+		t.Errorf("column some = %v, want none", got)
+	}
+}
+
 // The scoped search counts the sessions and deployments the user may read only: the session of
 // another project does not match `some` or `exists`, and `every` ignores it.
 func TestScopedSearchIgnoresTheSessionsTheUserMayNotRead(t *testing.T) {

@@ -52,6 +52,26 @@ func Reach(links []Link, where Cond) Cond {
 	return out
 }
 
+// MatchReached matches by a string column of the rows the links reach, for a row that may
+// reach several of them. The positive operators of f hold on one reached row that where holds
+// on too. Each not operator matches a row that reaches none its positive twin matches, one that
+// reaches no row or a NULL included, as MatchNullable does for a column. An empty filter is an
+// invalid condition.
+func MatchReached[T ~string](links []Link, where Cond, c schema.Col[T], f query.StringFilter) Cond {
+	if f.IsEmpty() {
+		return invalidCond("MatchReached with an empty filter")
+	}
+	pos, twins := splitNot(f)
+	var cs []Cond
+	if !pos.IsEmpty() {
+		cs = append(cs, Reach(links, And(where, Match(c, pos))))
+	}
+	for _, twin := range twins {
+		cs = append(cs, Not(Reach(links, And(where, Match(c, twin)))))
+	}
+	return And(cs...)
+}
+
 // Relation is a relation of an entity registered with its links and the condition of its filter
 // F on the columns of the last table. An entity registers each relation once, in its store.
 type Relation[F any] struct {
