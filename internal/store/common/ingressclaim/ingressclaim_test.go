@@ -296,6 +296,73 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestTargetPortsHaveTheirOwnBackends(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	in := e.input(e.group("web"))
+	other := e.group("vpn")
+	// The bounds of a target port, then two ports between them in another group.
+	for _, group := range []struct {
+		id    entity.RuntimeID
+		ports []int
+	}{{in.Group, []int{1, 65535}}, {other, []int{8000, 9000}}} {
+		for _, port := range group.ports {
+			in.Group, in.TargetPort = group.id, &port
+			// A backend takes one frontend in a group, so two ports are two backends.
+			if _, err := e.create(in); err != nil {
+				t.Fatalf("target port %d = %v", port, err)
+			}
+		}
+	}
+	if n := e.count(`SELECT count(DISTINCT id) FROM ingress_backends WHERE entity_id = $1`, in.Target.UUID); n != 4 {
+		t.Fatalf("backends = %d, want 4", n)
+	}
+}
+
+func TestHTTPNeedsNoClientList(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	group := e.group("web")
+	e.exec(`UPDATE ingress_groups SET allowed_client_ips = '{}' WHERE id = $1`, group.UUID)
+	if _, err := e.create(e.input(group)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBackendOfTheTarget(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	group := e.group("web")
+	session, deployment := e.target(entity.SessionKind{}.Type()), e.target(entity.DeploymentKind{}.Type())
+	project := e.project.Runtime()
+	app, empty := "jupyter", ""
+	longest, tooLong := strings.Repeat("a", 64), strings.Repeat("a", 65)
+	zero, over, wrapping := 0, 65536, 1<<32+80
+	cases := map[string]ingressclaim.Input{
+		"session with no app name":  {Target: session},
+		"deployment with an app":    {Target: deployment, AppName: &app},
+		"not a session, deployment": {Target: project},
+		"empty app name":            {Target: session, AppName: &empty},
+		"app name of 65":            {Target: session, AppName: &tooLong},
+		"target port 0":             {Target: deployment, TargetPort: &zero},
+		"target port 65536":         {Target: deployment, TargetPort: &over},
+		"target port over 32 bits":  {Target: deployment, TargetPort: &wrapping},
+	}
+	for name, in := range cases {
+		in.Group, in.Protocol = group, ingressclaim.ProtocolHTTP
+		if _, err := e.create(in); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("%s = %v, want invalid input", name, err)
+		}
+	}
+	if n := e.rows(); n != 0 {
+		t.Fatalf("rows = %d after refusals, want 0", n)
+	}
+	in := ingressclaim.Input{Target: session, AppName: &longest, Group: group, Protocol: ingressclaim.ProtocolHTTP}
+	if _, err := e.create(in); err != nil {
+		t.Fatalf("app name of 64 = %v", err)
+	}
+}
+
 // The name and port a frontend keeps until the worker closes its previous address are in use.
 func TestPreviousAddressIsInUse(t *testing.T) {
 	t.Parallel()

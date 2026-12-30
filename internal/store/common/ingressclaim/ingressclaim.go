@@ -43,9 +43,11 @@ const (
 	PortPreferred PortEnforcement = "preferred"
 )
 
-// Rules are the format rules of the name and port of an address. Each returns the invalid input
-// of a value that breaks its rule.
+// Rules are the format rules of the backend and of the name and port of an address. Each
+// returns the invalid input of a value that breaks its rule.
 type Rules interface {
+	CheckAppName(owner entity.Type, op errcode.Operation, name string) error
+	CheckTargetPort(owner entity.Type, op errcode.Operation, port int) error
 	CheckSubdomain(owner entity.Type, op errcode.Operation, name string) error
 	// CheckHTTPSPort takes the HTTPS ports of the pool of the group.
 	CheckHTTPSPort(owner entity.Type, op errcode.Operation, port int, pool []int) error
@@ -101,7 +103,7 @@ type Input struct {
 // Create holds the name and port of the address and writes its frontend, pending and with no URL,
 // and the backend unless it is there. It returns the id of the frontend.
 //
-// A group the domain and the project of the target do not both allow, a name or port that breaks
+// A group the domain and the project of the target do not both allow, a value that breaks
 // Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
 // strict port another frontend holds, a pool with no free port and a second frontend of the
 // backend in the group are a conflict.
@@ -141,6 +143,16 @@ func (w *Writer) checkInput(in Input) error {
 	case "", PortStrict, PortPreferred:
 	default:
 		return refuse(in, errcode.InvalidInput, "unknown port enforcement")
+	}
+	if in.AppName != nil {
+		if err := w.rules.CheckAppName(owner, errcode.Create, *in.AppName); err != nil {
+			return err
+		}
+	}
+	if in.TargetPort != nil {
+		if err := w.rules.CheckTargetPort(owner, errcode.Create, *in.TargetPort); err != nil {
+			return err
+		}
 	}
 	if in.Subdomain == nil {
 		return nil
