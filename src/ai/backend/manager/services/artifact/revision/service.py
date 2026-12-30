@@ -641,7 +641,7 @@ class ArtifactRevisionService:
             ArtifactRevisionQuerier(revision_id=action.artifact_revision_id)
         )
 
-        if revision_data.status in [ArtifactStatus.SCANNED, ArtifactStatus.PULLING]:
+        if revision_data.status in {ArtifactStatus.SCANNED, *ArtifactStatus.import_in_progress()}:
             raise ArtifactRevisionDeletionBadRequestError(
                 "Artifact revision status not ready to be deleted"
             )
