@@ -97,6 +97,42 @@ func TestUpgradedSharesOfADeploymentOpenItsIngress(t *testing.T) {
 	}
 }
 
+// An accepted share of main names the user and the email, and the ingress already has a pending
+// offer to that email: the user keeps the access.
+func TestUpgradedAcceptedShareWithAnEmailKeepsTheAccessBesideAnOfferToTheEmail(t *testing.T) {
+	f := newFixture(t)
+	grant(t, f.pool, f.recipient, role{f.personal, entity.DeploymentKind{}.Type(), rbac.PermissionUpdate})
+	deployment, ingress := f.deploymentWithIngress(t)
+	accepted := f.offerOf(t, deployment, rbac.PermissionRead|rbac.PermissionUpdate)
+	if _, err := f.store.Accept(actorCtx(f.recipient, rbac.User), accepted.ID); err != nil {
+		t.Fatal(err)
+	}
+	const email = "es-recipient@example.com"
+	exec(t, f.pool, `UPDATE entity_shares SET recipient_email = $2 WHERE id = $1`, accepted.ID.UUID(), email)
+	address := email
+	if _, err := f.store.Create(actorCtx(f.sharer, rbac.Superadmin), entityshare.CreateInput{
+		Target: ingress, Recipient: entityshare.Recipient{Email: &address},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.upgrade(t)
+	f.upgrade(t)
+
+	if err := f.held(t, ingress, rbac.PermissionUpdate); err != nil {
+		t.Errorf("UPDATE of the ingress: %v", err)
+	}
+	var got string
+	err := f.pool.QueryRow(t.Context(), `SELECT string_agg(concat_ws(' ', status, recipient_entity_type, recipient_email), ', ' ORDER BY status)
+		FROM entity_shares WHERE target_entity_type = 'ingress'`).Scan(&got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "accepted user, pending " + email; got != want {
+		t.Errorf("shares of the ingress = %q, want %q", got, want)
+	}
+}
+
 func TestUpgradedPendingShareStaysPendingAndCanBeAccepted(t *testing.T) {
 	f := newFixture(t)
 	grant(t, f.pool, f.recipient, role{f.personal, entity.DeploymentKind{}.Type(), rbac.PermissionUpdate})

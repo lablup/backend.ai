@@ -2,15 +2,16 @@
 --
 -- The default role presets (no scope of their own) and the roles made from them: every operation
 -- for `domain_admin`, `project_admin` and `user_owner`, and CREATE for `project_member`. Every
--- other role and role preset: READ and UPDATE with an UPDATE of every field of `session` or
--- `deployment`, and CREATE with a CREATE of one of the two. A role preset and a role that gain a
--- row get a new `updated_at`.
+-- role and role preset, the default ones too: READ and UPDATE with an UPDATE of every field of
+-- `session` or `deployment`, and CREATE with a CREATE of one of the two. A role preset and a role
+-- that gain a row get a new `updated_at`.
 --
 -- Each pending or accepted share of a session or a deployment with no cap or with UPDATE in its
 -- cap gives a share of READ and UPDATE of each ingress of the target, with the recipient, the
 -- expiry and the status of the share; an accepted one also gets its edge and caps on the
--- permission graph. A recipient that already has a pending or accepted share of the ingress gets
--- none. An offer past its expiry and a share of a target with no ingress give none. An ingress
+-- permission graph. A recipient (the user or project, or the email of a share with neither) that
+-- already has a pending or accepted share of the ingress gets none. When a share of the ingress
+-- holds only the email of the recipient, the new share leaves the email out. An offer past its expiry and a share of a target with no ingress give none. An ingress
 -- made after this file takes no share of its target.
 --
 -- Stop the manager and the worker: a share or an ingress that changes while this file runs can
@@ -26,26 +27,26 @@ JOIN (VALUES ('domain_admin', 'domain'), ('project_admin', 'project'), ('user_ow
 CROSS JOIN (VALUES (1), (2), (4), (8), (16)) AS b(bit)
 WHERE rp.scope_id IS NULL AND (d.name <> 'project_member' OR b.bit = 4);
 
--- The shares to make. `id` is the new share.
+-- The shares to make. `id` is the new share. Of one target, at most one live share has a given
+-- recipient and at most one a given email (`uq_entity_shares_live_recipient`, `_email`), so the
+-- new ones cannot collide with each other.
 CREATE TEMPORARY TABLE pg_temp.ingress_shares ON COMMIT DROP AS
-SELECT public.uuid_generate_v7() AS id, x.*
-FROM (
-    SELECT DISTINCT ON (i.id, s.recipient_entity_type, s.recipient_entity_id, CASE WHEN s.recipient_entity_id IS NULL THEN s.recipient_email END)
-        i.id AS ingress_id, s.sharer_user_id, s.recipient_entity_type, s.recipient_entity_id, s.recipient_email,
-        s.expires_at, s.status
-    FROM public.entity_shares AS s
-    JOIN public.ingresses AS i ON i.entity_type = s.target_entity_type AND i.entity_id = s.target_entity_id
-    WHERE s.status IN ('pending', 'accepted') AND (s.expires_at IS NULL OR s.expires_at > now())
-        AND (s.permission_cap IS NULL OR s.permission_cap & 2 <> 0)
-        AND NOT EXISTS (
-            SELECT 1 FROM public.entity_shares AS e
-            WHERE e.target_entity_type = 'ingress' AND e.target_entity_id = i.id AND e.status IN ('pending', 'accepted')
-                AND e.recipient_entity_type IS NOT DISTINCT FROM s.recipient_entity_type
-                AND e.recipient_entity_id IS NOT DISTINCT FROM s.recipient_entity_id
-                AND (s.recipient_entity_id IS NOT NULL OR e.recipient_email = s.recipient_email))
-    ORDER BY i.id, s.recipient_entity_type, s.recipient_entity_id, CASE WHEN s.recipient_entity_id IS NULL THEN s.recipient_email END,
-        s.status, s.expires_at DESC NULLS FIRST
-) AS x;
+SELECT public.uuid_generate_v7() AS id, i.id AS ingress_id, s.sharer_user_id, s.recipient_entity_type, s.recipient_entity_id,
+    CASE WHEN NOT EXISTS (
+        SELECT 1 FROM public.entity_shares AS e
+        WHERE e.target_entity_type = 'ingress' AND e.target_entity_id = i.id AND e.status IN ('pending', 'accepted')
+            AND e.recipient_email = s.recipient_email
+    ) THEN s.recipient_email END AS recipient_email,
+    s.expires_at, s.status
+FROM public.entity_shares AS s
+JOIN public.ingresses AS i ON i.entity_type = s.target_entity_type AND i.entity_id = s.target_entity_id
+WHERE s.status IN ('pending', 'accepted') AND (s.expires_at IS NULL OR s.expires_at > now())
+    AND (s.permission_cap IS NULL OR s.permission_cap & 2 <> 0)
+    AND NOT EXISTS (
+        SELECT 1 FROM public.entity_shares AS e
+        WHERE e.target_entity_type = 'ingress' AND e.target_entity_id = i.id AND e.status IN ('pending', 'accepted')
+            AND ((e.recipient_entity_type = s.recipient_entity_type AND e.recipient_entity_id = s.recipient_entity_id)
+                OR (s.recipient_entity_type IS NULL AND e.recipient_email = s.recipient_email)));
 
 -- +goose StatementBegin
 DO $$
@@ -62,7 +63,6 @@ BEGIN
         FROM public.role_permission_presets AS x
         JOIN (VALUES (2, 1), (2, 2), (4, 4)) AS b(held, bit) ON b.held = x.permission
         WHERE x.entity_type IN ('session', 'deployment')
-            AND x.role_preset_id NOT IN (SELECT id FROM pg_temp.ingress_default_presets)
     ),
     added AS (
         INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission)
@@ -82,10 +82,8 @@ BEGIN
         UNION
         SELECT p.role_id, b.bit::smallint
         FROM public.permissions AS p
-        JOIN public.roles AS r ON r.id = p.role_id
         JOIN (VALUES (2, 1), (2, 2), (4, 4)) AS b(held, bit) ON b.held = p.permission
         WHERE p.entity_type IN ('session', 'deployment') AND p.all_fields
-            AND (r.role_preset_id IS NULL OR r.role_preset_id NOT IN (SELECT id FROM pg_temp.ingress_default_presets))
     ),
     added AS (
         INSERT INTO public.permissions (role_id, entity_type, permission, all_fields)

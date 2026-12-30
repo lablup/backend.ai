@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -127,15 +128,116 @@ func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 		}
 	}
 	want := strings.Join([]string{
-		"preset domain_admin 3", "preset ops 7", "preset project_member 4",
+		"preset domain_admin 3", "preset ops 7", "preset project_member 7",
 		"role both 7", "role deployment-update 3", "role deployment-update-used 3", "role holds-ingress 19",
-		"role member 4", "role of-ops 3", "role session-create 4",
+		"role member 7", "role of-ops 3", "role session-create 4",
 	}, "\n")
 
 	mustUpThrough(t, db, ingressPermissionsStep)
 	wantText(t, db, want, ingressBits)
 	applyAgain(t, db, ingressPermissionsStep)
 	wantText(t, db, want, ingressBits)
+}
+
+// A default member preset that an administrator gave UPDATE on sessions, and its role, keep the
+// use of the apps.
+func TestAMemberPresetWithUpdateGetsIngressReadAndUpdate(t *testing.T) {
+	t.Parallel()
+	db := openBefore(t, ingressPermissionsStep)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1)`, presetID(90))
+	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type) VALUES ($1, 'project_member', 'project')`, presetID(1))
+	mustExec(t, db, `INSERT INTO public.roles (id, name, source, scope_type, scope_id, role_preset_id)
+		VALUES ($1, 'member', 'system', 'project', $2, $3)`, presetID(100), presetID(90), presetID(1))
+	mustExec(t, db, `INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission)
+		SELECT $1, 'session', b.bit FROM (VALUES (2), (4)) AS b(bit)`, presetID(1))
+	mustExec(t, db, `INSERT INTO public.permissions (role_id, entity_type, permission)
+		SELECT $1, 'session', b.bit FROM (VALUES (2), (4)) AS b(bit)`, presetID(100))
+	mustUpThrough(t, db, ingressPermissionsStep)
+	wantText(t, db, "preset project_member 7\nrole member 7", ingressBits)
+}
+
+// guideWidened returns the lines the query of the upgrade guide for this file lists.
+func guideWidened(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	guide, err := os.ReadFile("../../../../migrations/docs/upgrade.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(string(guide), "## Permissions `0139` widens")
+	if !found {
+		t.Fatal("the guide has no part for the file")
+	}
+	_, rest, _ = strings.Cut(rest, "```sql\n")
+	query, _, found := strings.Cut(rest, "```")
+	if !found {
+		t.Fatal("the guide has no query")
+	}
+	tx, err := db.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), `SET LOCAL search_path = public`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.QueryContext(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var kind, id, name, reason string
+		if err := rows.Scan(&kind, &id, &name, &reason); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, kind+" "+name+": "+reason)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestTheGuideListsTheRolesThatIngressPermissionsWiden(t *testing.T) {
+	t.Parallel()
+	db := openBefore(t, ingressPermissionsStep)
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('project', $1)`, presetID(90))
+	mustExec(t, db, `INSERT INTO public.role_presets (id, name, scope_type) VALUES
+		($1, 'project_admin', 'project'), ($2, 'domain_admin', 'domain'), ($3, 'user_owner', 'user'), ($4, 'ops', 'project')`,
+		presetID(1), presetID(2), presetID(3), presetID(4))
+	// project_admin keeps both, domain_admin lost the one of deployment, ops updates one type.
+	mustExec(t, db, `INSERT INTO public.role_permission_presets (role_preset_id, entity_type, permission)
+		VALUES ($1, 'session', 2), ($1, 'deployment', 2), ($2, 'session', 2), ($3, 'session', 2), ($4, 'deployment', 2)`,
+		presetID(1), presetID(2), presetID(3), presetID(4))
+	mustExec(t, db, `INSERT INTO public.roles (id, name, source, scope_type, scope_id, role_preset_id)
+		VALUES ($1, 'admin-of-p', 'system', 'project', $4, $5), ($2, 'both', 'custom', 'project', $4, NULL), ($3, 'one', 'custom', 'project', $4, NULL)`,
+		presetID(101), presetID(102), presetID(103), presetID(90), presetID(1))
+	mustExec(t, db, `INSERT INTO public.permissions (role_id, entity_type, permission)
+		VALUES ($1, 'session', 2), ($1, 'deployment', 2), ($2, 'session', 2), ($2, 'deployment', 2), ($3, 'session', 2)`,
+		presetID(101), presetID(102), presetID(103))
+	const admin, one, lacks = "admin, opens the session apps of others", "UPDATE of one type, opens the apps of the other", "admin without an UPDATE, gets every operation"
+	want := []string{
+		"role admin-of-p: " + admin,
+		"role one: " + one,
+		"role preset domain_admin: " + admin,
+		"role preset domain_admin: " + lacks,
+		"role preset ops: " + one,
+		"role preset project_admin: " + admin,
+	}
+	slices.Sort(want)
+	if got := guideWidened(t, db); !slices.Equal(got, want) {
+		t.Errorf("guide lists %q, want %q", got, want)
+	}
+}
+
+// The query runs before the upgrade of a database of main too.
+func TestTheGuideQueryOfTheWidenedRolesRunsOnTheSchemaOfMain(t *testing.T) {
+	t.Parallel()
+	if got := guideWidened(t, openThrough(t, "initial_schema")); len(got) != 0 {
+		t.Errorf("guide lists %q on an empty database", got)
+	}
 }
 
 // A role that had the permissions of `model_deployment` only gets `ingress` after they become

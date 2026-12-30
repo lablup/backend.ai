@@ -211,6 +211,50 @@ For `0079`, do one of these and run it again:
 - Add the missing `virtual_entities` row of type `domain`.
 - Set `users.role` to `user` for the listed users. They lose the rights of the domain admin.
 
+## Permissions `0139` widens
+
+`0139` gives some roles more than they could do before:
+
+- A project admin and a domain admin open the session apps of other users in their scope. `0119` gave them no USE on a session.
+- A role made by hand with the UPDATE of `session` or of `deployment` only opens the apps of the other type too.
+- A default admin preset and its roles get every operation on `ingress`, also after an UPDATE was removed from them.
+
+To list them before the run, on the database of `main` or of `v2`:
+
+```sql
+WITH subjects AS (
+    SELECT 'role preset' AS kind, id, name, id AS preset_id FROM role_presets
+    UNION ALL
+    SELECT 'role', id, name, role_preset_id FROM roles
+),
+updates AS (
+    SELECT role_preset_id AS id, entity_type FROM role_permission_presets WHERE permission & 2 <> 0
+    UNION
+    SELECT role_id, entity_type FROM permissions WHERE permission & 2 <> 0 AND all_fields
+),
+held AS (
+    SELECT s.kind, s.id, s.name,
+        EXISTS (SELECT 1 FROM role_presets d WHERE d.id = s.preset_id AND d.scope_id IS NULL
+            AND (d.name, d.scope_type) IN (('domain_admin', 'domain'), ('project_admin', 'project'))) AS admin,
+        EXISTS (SELECT 1 FROM role_presets d WHERE d.id = s.preset_id AND d.scope_id IS NULL
+            AND d.name = 'user_owner' AND d.scope_type = 'user') AS owner,
+        EXISTS (SELECT 1 FROM updates u WHERE u.id = s.id AND u.entity_type = 'session') AS has_session,
+        EXISTS (SELECT 1 FROM updates u WHERE u.id = s.id AND u.entity_type IN ('deployment', 'model_deployment')) AS has_deployment
+    FROM subjects s
+)
+SELECT h.kind, h.id, h.name, w.reason
+FROM held h
+CROSS JOIN LATERAL (VALUES
+    (h.admin, 'admin, opens the session apps of others'),
+    (NOT h.admin AND NOT h.owner AND h.has_session <> h.has_deployment, 'UPDATE of one type, opens the apps of the other'),
+    (h.admin AND NOT (h.has_session AND h.has_deployment), 'admin without an UPDATE, gets every operation')
+) AS w(applies, reason)
+WHERE w.applies
+ORDER BY w.reason, h.kind, h.name, h.id;
+```
+
+On a database of `main` some domain admins have no role yet: `0079` makes it from the preset `domain_admin`.
+
 ## Splitting a resource group (`0094`)
 
 List and split the groups before `migrate up`. Each migration commits by itself, so a run that stops at `0094` may have applied earlier ones.
@@ -331,7 +375,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and an address in `url` that no ingress frontend of the deployment has are not kept (`NOTICE` with the numbers) |
 | `0136` | Each ingress frontend refers to the ingress of its backend and `ingress_backend_id` is dropped. The ids, addresses, tokens and logins do not change |
 | `0138` | An access token belongs to the ingress of its frontend and is valid on every address of that ingress. It stays when a frontend is deleted, the last one included, and goes with the ingress. An access login records the ingress and stays of its frontend. Of the tokens of one ingress with one hash, the one that expires last stays (`NOTICE` with the number of the others). The ids, hashes and expiries of the rows kept do not change |
-| `0139` | The default roles, and the roles and role presets with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress`, and the live shares of those targets that allow UPDATE get shares of their ingresses. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
+| `0139` | The default roles, and every role and role preset with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress` (see "Permissions `0139` widens"), and the live shares of those targets that allow UPDATE get shares of their ingresses. Revoking the share of a target does not revoke those: revoke the share of each ingress. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
