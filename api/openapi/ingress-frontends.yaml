@@ -159,26 +159,31 @@ components:
           description: "The app of a session. null for a deployment."
           nullable: true
           type: string
-        entity_id:
-          description: "UUID of the session or the deployment."
-          format: uuid
-          type: string
-        entity_type:
-          description: "Type of the target the requests go to: `session` or `deployment`."
-          type: string
         frontends:
           description: "The ingress frontends, releasing ones included, the newest first. Empty once every address was released."
           items:
             $ref: "#/components/schemas/IngressFrontend"
           type: array
+        id:
+          description: "UUID of the ingress."
+          format: uuid
+          type: string
+        target_entity_id:
+          description: "UUID of the session or the deployment."
+          format: uuid
+          type: string
+        target_entity_type:
+          description: "Type of the target the requests go to: `session` or `deployment`."
+          type: string
         target_port:
           description: "The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session."
           nullable: true
           type: integer
       required:
-      - entity_id
-      - entity_type
       - frontends
+      - id
+      - target_entity_id
+      - target_entity_type
       type: object
     IngressFrontendFilter:
       description: "Filter on the fields of an ingress frontend. The conditions that are set apply together."

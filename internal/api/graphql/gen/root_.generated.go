@@ -1693,12 +1693,13 @@ type ComplexityRoot struct {
 	}
 
 	Ingress struct {
-		AppName    func(childComplexity int) int
-		EntityID   func(childComplexity int) int
-		EntityType func(childComplexity int) int
-		Frontends  func(childComplexity int) int
-		ID         func(childComplexity int) int
-		TargetPort func(childComplexity int) int
+		AppName          func(childComplexity int) int
+		EntityID         func(childComplexity int) int
+		Frontends        func(childComplexity int) int
+		ID               func(childComplexity int) int
+		TargetEntityID   func(childComplexity int) int
+		TargetEntityType func(childComplexity int) int
+		TargetPort       func(childComplexity int) int
 	}
 
 	IngressAccessToken struct {
@@ -11936,12 +11937,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Ingress.EntityID(childComplexity), true
-	case "Ingress.entityType":
-		if e.ComplexityRoot.Ingress.EntityType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Ingress.EntityType(childComplexity), true
 	case "Ingress.frontends":
 		if e.ComplexityRoot.Ingress.Frontends == nil {
 			break
@@ -11954,6 +11949,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Ingress.ID(childComplexity), true
+	case "Ingress.targetEntityId":
+		if e.ComplexityRoot.Ingress.TargetEntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.TargetEntityID(childComplexity), true
+	case "Ingress.targetEntityType":
+		if e.ComplexityRoot.Ingress.TargetEntityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.TargetEntityType(childComplexity), true
 	case "Ingress.targetPort":
 		if e.ComplexityRoot.Ingress.TargetPort == nil {
 			break
@@ -48661,7 +48668,7 @@ type CreateIngressAccessTokenPayload {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
@@ -48711,7 +48718,7 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
   """
@@ -49581,13 +49588,17 @@ type Ingress implements Node {
   """
   id: ID!
   """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
   Type of the target the requests go to: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
   """
-  entityType: String!
+  targetEntityType: String!
   """
   UUID of the session or the deployment.
   """
-  entityId: UUID!
+  targetEntityId: UUID!
   """
   The app of a session. null for a deployment.
   """
@@ -75272,10 +75283,12 @@ func (ec *executionContext) childFields_Ingress(ctx context.Context, field graph
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Ingress_id(ctx, field)
-	case "entityType":
-		return ec.fieldContext_Ingress_entityType(ctx, field)
 	case "entityId":
 		return ec.fieldContext_Ingress_entityId(ctx, field)
+	case "targetEntityType":
+		return ec.fieldContext_Ingress_targetEntityType(ctx, field)
+	case "targetEntityId":
+		return ec.fieldContext_Ingress_targetEntityId(ctx, field)
 	case "appName":
 		return ec.fieldContext_Ingress_appName(ctx, field)
 	case "targetPort":

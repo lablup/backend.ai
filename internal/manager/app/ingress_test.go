@@ -23,7 +23,7 @@ import (
 
 const ingressTypeName = "Ingress"
 
-const ingressFields = `entityType entityId appName targetPort frontends { ` + ingressFrontendFields + ` }`
+const ingressFields = `entityId targetEntityType targetEntityId appName targetPort frontends { ` + ingressFrontendFields + ` }`
 
 // grantIngressRead gives user a role in scope with the READ of ingresses and nothing else.
 func grantIngressRead(t *testing.T, w ingressFrontendRows, scope entity.RuntimeID, user entity.UserID) {
@@ -71,7 +71,7 @@ func (c ingressClient) read(token string, id uuid.UUID) map[string]any {
 	rest := c.rest(token, id)
 	wantStatus(c.t, "get over REST", rest, http.StatusOK)
 	require.Equal(c.t, map[string]any{
-		"entity_type": node["entityType"], "entity_id": node["entityId"], "app_name": node["appName"],
+		"id": node["entityId"], "target_entity_type": node["targetEntityType"], "target_entity_id": node["targetEntityId"], "app_name": node["appName"],
 		"target_port": node["targetPort"], "frontends": frontends,
 	}, rest.body)
 	return node
@@ -132,8 +132,9 @@ func TestServerServesIngresses(t *testing.T) {
 	// addresses included, the newest first.
 	grantIngressRead(t, rows, f.project.Runtime(), f.member)
 	node := c.read("user", mine)
-	require.Equal(t, "deployment", node["entityType"])
-	require.Equal(t, f.mine.UUID.String(), node["entityId"])
+	require.Equal(t, mine.String(), node["entityId"])
+	require.Equal(t, "deployment", node["targetEntityType"])
+	require.Equal(t, f.mine.UUID.String(), node["targetEntityId"])
 	require.Nil(t, node["appName"])
 	require.EqualValues(t, 8000, node["targetPort"])
 	require.Equal(t, []string{second, f.pending}, frontendIDs(node))
@@ -162,11 +163,16 @@ func TestServerServesIngresses(t *testing.T) {
 	relayID := func(id uuid.UUID) string { return compat.EncodeID(ingressTypeName, entity.NewID[ingress.Kind](id)) }
 	require.Equal(t, relayID(mine), c.gql("user", `query($id: UUID!) { ingress(id: $id) { id } }`,
 		map[string]any{"id": mine}).body["data"].(map[string]any)["ingress"].(map[string]any)["id"])
-	nodes := c.gql("user", `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Ingress { entityId } } }`,
+	nodes := c.gql("user", `query($ids: [ID!]!) { nodes(ids: $ids) { ... on Ingress { entityId targetEntityId } } }`,
 		map[string]any{"ids": []string{relayID(mine), relayID(missing), relayID(hidden)}})
 	require.Nil(t, nodes.body["errors"], "%v", nodes.body)
-	require.Equal(t, []any{map[string]any{"entityId": f.mine.UUID.String()}, nil, map[string]any{"entityId": f.theirs.UUID.String()}},
-		nodes.body["data"].(map[string]any)["nodes"])
+	require.Equal(t, []any{
+		map[string]any{"entityId": mine.String(), "targetEntityId": f.mine.UUID.String()}, nil,
+		map[string]any{"entityId": hidden.String(), "targetEntityId": f.theirs.UUID.String()},
+	}, nodes.body["data"].(map[string]any)["nodes"])
+	// The entityId of a node gets the same ingress.
+	fromNode := nodes.body["data"].(map[string]any)["nodes"].([]any)[0].(map[string]any)["entityId"].(string)
+	require.Equal(t, c.read("user", mine), c.read("user", uuid.MustParse(fromNode)))
 
 	// An ingress whose deletion is wanted and one with no address are read like another.
 	sql := func(query string, args ...any) {
@@ -177,7 +183,16 @@ func TestServerServesIngresses(t *testing.T) {
 	sql(`UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, mine)
 	require.Equal(t, []string{second, f.pending}, frontendIDs(c.read("user", mine)))
 	sql(`DELETE FROM ingress_frontends WHERE ingress_id = $1`, ofSession)
-	require.Empty(t, frontendIDs(c.read("user", ofSession)))
+	addressless := c.read("user", ofSession)
+	require.Equal(t, ofSession.String(), addressless["entityId"])
+	require.Empty(t, frontendIDs(addressless))
+	// A deployment with no target port takes the first port of the revision.
+	noPort := ingressOf(f.failed)
+	rows.provision(entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: noPort}, f.project)
+	first := c.read("user", noPort)
+	require.Equal(t, noPort.String(), first["entityId"])
+	require.Nil(t, first["targetPort"])
+	require.Nil(t, first["appName"])
 
 	// A deleted ingress is not found.
 	sql(`DELETE FROM ingresses WHERE id = $1`, ofSession)
@@ -223,7 +238,8 @@ func TestTheOwnerOfADeploymentReadsItsIngress(t *testing.T) {
 	}
 	c := ingressClient{t: t, base: startedServerAs(t, pool, auth) + app.APIPrefix}
 	node := c.read("owner", id)
-	require.Equal(t, d.ID.UUID().String(), node["entityId"])
+	require.Equal(t, id.String(), node["entityId"])
+	require.Equal(t, d.ID.UUID().String(), node["targetEntityId"])
 	require.Len(t, node["frontends"], 1)
 	c.wantRefused("creator", id)
 }

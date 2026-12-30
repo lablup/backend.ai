@@ -219,13 +219,13 @@ Ingresses are read in the scope of a session, a deployment, a project, an ingres
 | Ingress gateway list of a domain, a project or an ingress gateway group | Ingress gateway READ in that scope | Left out of the list of the domain or the project |
 | Gateway and settings of an ingress gateway | Ingress gateway READ | Not read, unless another path gives the READ |
 
-This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too, no API reads it, and the permission of the session or the deployment decides frontends and backends.
+This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too. The read of one ingress decides the READ of the ingress and answers its addresses; the APIs that get, search or change a frontend directly decide the permission of the session or the deployment.
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|
 | Ingress gateway group | `IngressGatewayGroup` | `ingress_gateway_groups` | Same |
 | Ingress gateway | `IngressGateway` | `ingress_gateways` | Same |
-| Ingress | None | `ingresses` | Same |
+| Ingress | `Ingress` | `ingresses` | Same |
 | Ingress backend | None | `ingress_backends` | Same |
 | Ingress frontend | `IngressFrontend` | `ingress_frontends` | Same |
 | Ingress access token | `IngressAccessToken` | `ingress_access_tokens` | Same |
@@ -340,7 +340,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating, getting, searching, updating and deleting an ingress gateway group, linking and unlinking a domain or a project with an ingress gateway group, reading the ingress gateway groups allowed to a domain or a project, searching the domains and projects allowed to an ingress gateway group, creating, getting, searching, updating and deleting an ingress gateway, creating, updating and releasing an ingress frontend of a deployment, reading ingress frontends, and creating, reading and purging ingress access tokens are in the API. Writing a deployment also makes and removes its ingress frontend. When a session ends, the worker deletes its ingress frontends or marks them releasing. No API makes one of a session app yet. Each ingress backend has an ingress entity, which no API reads yet. The rest of this structure is planned. BEPs decide the details.
+Creating, getting, searching, updating and deleting an ingress gateway group, linking and unlinking a domain or a project with an ingress gateway group, reading the ingress gateway groups allowed to a domain or a project, searching the domains and projects allowed to an ingress gateway group, creating, getting, searching, updating and deleting an ingress gateway, creating, updating and releasing an ingress frontend of a deployment, reading ingress frontends, and creating, reading and purging ingress access tokens are in the API. Writing a deployment also makes and removes its ingress frontend. When a session ends, the worker deletes its ingress frontends or marks them releasing. No API makes one of a session app yet. Each ingress backend has an ingress entity, read one at a time by id. There is no search of ingresses yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|

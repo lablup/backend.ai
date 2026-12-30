@@ -265,6 +265,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "No such ingress frontend."
-      summary: "Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment."
+      summary: "Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it."
       tags:
       - ingress-access-tokens

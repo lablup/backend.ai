@@ -162,20 +162,23 @@ type Ingress struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`
 
-	// EntityId UUID of the session or the deployment.
-	EntityId openapi_types.UUID `json:"entity_id"`
-
-	// EntityType Type of the target the requests go to: `session` or `deployment`.
-	EntityType string `json:"entity_type"`
-
 	// Frontends The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
 	Frontends []IngressFrontend `json:"frontends"`
+
+	// Id UUID of the ingress.
+	Id openapi_types.UUID `json:"id"`
+
+	// TargetEntityId UUID of the session or the deployment.
+	TargetEntityId openapi_types.UUID `json:"target_entity_id"`
+
+	// TargetEntityType Type of the target the requests go to: `session` or `deployment`.
+	TargetEntityType string `json:"target_entity_type"`
 
 	// TargetPort The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
 	TargetPort *int `json:"target_port"`
 }
 
-// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 type IngressFrontend struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`

@@ -80,7 +80,7 @@ type CreateIngressAccessTokenPayload {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }

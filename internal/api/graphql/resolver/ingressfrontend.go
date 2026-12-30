@@ -154,7 +154,7 @@ func ingressFrontendPage(res query.Result[ingressfrontend.FrontendInfo]) *gen.In
 
 func ingressNode(v ingressfrontend.Ingress) *gen.Ingress {
 	out := &gen.Ingress{
-		ID: compat.EncodeID(ingressTypeName, v.ID), EntityType: string(v.Target.Type), EntityID: v.Target.UUID,
+		ID: compat.EncodeID(ingressTypeName, v.ID), EntityID: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityID: v.Target.UUID,
 		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]*gen.IngressFrontend, 0, len(v.Frontends)),
 	}
 	for _, f := range v.Frontends {

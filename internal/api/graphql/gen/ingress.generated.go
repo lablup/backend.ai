@@ -46,29 +46,6 @@ func (ec *executionContext) fieldContext_Ingress_id(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Ingress", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Ingress_entityType(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Ingress_entityType(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.EntityType, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Ingress_entityType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Ingress", field, false, false, "String")
-}
-
 func (ec *executionContext) _Ingress_entityId(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -89,6 +66,52 @@ func (ec *executionContext) _Ingress_entityId(ctx context.Context, field graphql
 	)
 }
 func (ec *executionContext) fieldContext_Ingress_entityId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Ingress", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _Ingress_targetEntityType(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Ingress_targetEntityType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TargetEntityType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Ingress_targetEntityType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Ingress", field, false, false, "String")
+}
+
+func (ec *executionContext) _Ingress_targetEntityId(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Ingress_targetEntityId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TargetEntityID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Ingress_targetEntityId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Ingress", field, false, false, "UUID")
 }
 
@@ -198,13 +221,18 @@ func (ec *executionContext) _Ingress(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "entityType":
-			out.Values[i] = ec._Ingress_entityType(ctx, field, obj)
+		case "entityId":
+			out.Values[i] = ec._Ingress_entityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "entityId":
-			out.Values[i] = ec._Ingress_entityId(ctx, field, obj)
+		case "targetEntityType":
+			out.Values[i] = ec._Ingress_targetEntityType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "targetEntityId":
+			out.Values[i] = ec._Ingress_targetEntityId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

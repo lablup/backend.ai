@@ -208,7 +208,7 @@ type ServerInterface interface {
 	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
 	CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
 	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
 }
@@ -723,7 +723,7 @@ type StrictServerInterface interface {
 	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
 	CreateIngressAccessToken(ctx context.Context, request CreateIngressAccessTokenRequestObject) (CreateIngressAccessTokenResponseObject, error)
-	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
 	SearchIngressAccessTokens(ctx context.Context, request SearchIngressAccessTokensRequestObject) (SearchIngressAccessTokensResponseObject, error)
 }

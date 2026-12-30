@@ -13158,13 +13158,17 @@ type Ingress implements Node {
   """
   id: ID!
   """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
   Type of the target the requests go to: `session` or `deployment`.
   """
-  entityType: String!
+  targetEntityType: String!
   """
   UUID of the session or the deployment.
   """
-  entityId: UUID!
+  targetEntityId: UUID!
   """
   The app of a session. null for a deployment.
   """
@@ -13236,7 +13240,7 @@ type IngressAccessTokenPage {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
   """
@@ -34488,7 +34492,7 @@ extend type ExecutionEnvironment {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }

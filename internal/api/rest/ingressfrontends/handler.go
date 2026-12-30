@@ -98,7 +98,7 @@ func (h *Handler) GetIngress(ctx context.Context, req gen.GetIngressRequestObjec
 		return nil, err
 	}
 	out := gen.Ingress{
-		EntityType: string(v.Target.Type), EntityId: v.Target.UUID,
+		Id: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityId: v.Target.UUID,
 		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]gen.IngressFrontend, 0, len(v.Frontends)),
 	}
 	for _, f := range v.Frontends {

@@ -7770,10 +7770,12 @@ type IncludeSessionIdleChecksPayload struct {
 type Ingress struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
-	// Type of the target the requests go to: `session` or `deployment`.
-	EntityType string `json:"entityType"`
-	// UUID of the session or the deployment.
+	// UUID of the ingress.
 	EntityID uuid.UUID `json:"entityId"`
+	// Type of the target the requests go to: `session` or `deployment`.
+	TargetEntityType string `json:"targetEntityType"`
+	// UUID of the session or the deployment.
+	TargetEntityID uuid.UUID `json:"targetEntityId"`
 	// The app of a session. null for a deployment.
 	AppName *string `json:"appName,omitempty"`
 	// The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
@@ -7821,7 +7823,7 @@ type IngressAccessTokenPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
-// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
 	FieldID uuid.UUID `json:"fieldId"`
@@ -7859,7 +7861,7 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
 	AccessTokens *IngressAccessTokenPage `json:"accessTokens"`
 }
 

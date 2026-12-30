@@ -15565,26 +15565,31 @@ components:
           description: The app of a session. null for a deployment.
           nullable: true
           type: string
-        entity_id:
-          description: UUID of the session or the deployment.
-          format: uuid
-          type: string
-        entity_type:
-          description: 'Type of the target the requests go to: `session` or `deployment`.'
-          type: string
         frontends:
           description: The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
           items:
             $ref: '#/components/schemas/IngressFrontend'
           type: array
+        id:
+          description: UUID of the ingress.
+          format: uuid
+          type: string
+        target_entity_id:
+          description: UUID of the session or the deployment.
+          format: uuid
+          type: string
+        target_entity_type:
+          description: 'Type of the target the requests go to: `session` or `deployment`.'
+          type: string
         target_port:
           description: The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
           nullable: true
           type: integer
       required:
-        - entity_id
-        - entity_type
         - frontends
+        - id
+        - target_entity_id
+        - target_entity_type
       type: object
     IngressAccessToken:
       description: 'A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.'
@@ -15648,7 +15653,7 @@ components:
         - total_count
       type: object
     IngressFrontend:
-      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.'
+      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.'
       properties:
         app_name:
           description: The app of a session. null for a deployment.
@@ -53004,7 +53009,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such ingress frontend.
-      summary: Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+      summary: Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it.
       tags:
         - ingress-access-tokens
   /v2/ingress-frontends/{ingress_frontend_id}/purge:

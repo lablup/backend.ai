@@ -7,13 +7,17 @@ type Ingress implements Node {
   """
   id: ID!
   """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
   Type of the target the requests go to: `session` or `deployment`.
   """
-  entityType: String!
+  targetEntityType: String!
   """
   UUID of the session or the deployment.
   """
-  entityId: UUID!
+  targetEntityId: UUID!
   """
   The app of a session. null for a deployment.
   """
