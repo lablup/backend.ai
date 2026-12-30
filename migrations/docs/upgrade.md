@@ -283,6 +283,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
 - The stored `startup_command` is cleared, because main did not run it for a model deployment. A definition with no start command runs the command of the image.
+  In an execution environment with `EntrypointImage` set, scan such an image again after the upgrade: a replica made before the scan fails with `no_image_command`.
 - A health check with `max_retries` 0 is read as 1.
 - main started the service of every model of a definition. A replica runs the command of the first model only, with the ports of every model.
   `BACKEND_MODEL_PATH` stays the path of the last model.

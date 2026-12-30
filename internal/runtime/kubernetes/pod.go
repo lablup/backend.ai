@@ -389,6 +389,9 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 	c.Resources = res
 	if o.EntrypointImage != "" {
 		c.Command = []string{o.EntrypointDir + "/" + entrypointFile}
+		if !p.previous {
+			c.Args = imageArgs(req)
+		}
 		// The user runs as root may not change the binary the next start of it runs.
 		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{Name: entrypointVol, MountPath: o.EntrypointDir, ReadOnly: !p.previous})
 		ready := &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
@@ -407,6 +410,19 @@ func (r *Runtime) container(req session.KernelRequest, p plan) corev1.Container 
 		c.ReadinessProbe = appProbe(*req.HealthCheck)
 	}
 	return c
+}
+
+// imageArgs are the arguments of the entrypoint: the command of the image after `--`, for a
+// kernel that runs it and has no startup command.
+func imageArgs(req session.KernelRequest) []string {
+	if !req.RunsImageCommand || hasStartupCommand(req) || len(req.ImageCommand) == 0 {
+		return nil
+	}
+	args := []string{"--"}
+	for _, a := range req.ImageCommand {
+		args = append(args, literal(a))
+	}
+	return args
 }
 
 // appProbe is the readiness probe of the application of a kernel.
