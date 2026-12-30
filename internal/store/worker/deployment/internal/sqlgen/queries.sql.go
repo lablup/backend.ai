@@ -373,6 +373,32 @@ func (q *Queries) CurrentReplicas(ctx context.Context, db DBTX, ids []uuid.UUID)
 	return items, nil
 }
 
+const deploymentsOfGroups = `-- name: DeploymentsOfGroups :many
+SELECT DISTINCT deployment_id
+FROM replica_groups
+WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeploymentsOfGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, deploymentsOfGroups, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var deployment_id entity.DeploymentID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dropTargetGroup = `-- name: DropTargetGroup :exec
 UPDATE deployments
 SET target_replica_group_id = NULL, updated_at = now()
@@ -2782,6 +2808,34 @@ func (q *Queries) RollbackTargets(ctx context.Context, db DBTX, arg RollbackTarg
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rolloutDeploymentsOfReplicas = `-- name: RolloutDeploymentsOfReplicas :many
+SELECT DISTINCT d.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.id = ANY($1::uuid[]) AND d.target_replica_group_id IS NOT NULL
+`
+
+// The deployments of the replicas of ids that move their traffic to a target replica group.
+func (q *Queries) RolloutDeploymentsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, rolloutDeploymentsOfReplicas, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

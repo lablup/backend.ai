@@ -110,6 +110,12 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 			return err
 		}
 		moved = replicaIDs(done)
+		// The traffic of a replica changes only to and from running.
+		if step.To == deployment.ReplicaRunning || step.From == deployment.ReplicaRunning {
+			if err := s.pendReplicaFrontends(ctx, tx, done); err != nil {
+				return err
+			}
+		}
 		groups, err := s.backoffGroups(ctx, tx, step, met)
 		if err != nil {
 			return err
@@ -124,6 +130,20 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 		s.notify(groupType(), deploymentType(), deploymentGroupType())
 	}
 	return moved, nil
+}
+
+// pendReplicaFrontends makes pending the frontends of the deployments that move their traffic
+// to a target replica group and whose replicas of ids changed their traffic. Outside a rollout
+// the address does not change with the replicas.
+func (s *Store) pendReplicaFrontends(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	deployments, err := s.q.RolloutDeploymentsOfReplicas(ctx, tx, ids)
+	if err != nil {
+		return fmt.Errorf("read the deployments of the replicas: %w", err)
+	}
+	return s.claim.Pend(ctx, tx, deploymentUUIDs(deployments))
 }
 
 // backoffGroups ties the backoff of the scaling of a group to its replicas: a replica that

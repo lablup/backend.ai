@@ -113,7 +113,7 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     tags = COALESCE(sqlc.narg(tags)::varchar[], tags),
     open_to_public = COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public),
     route_port = CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END,
-    -- The time of the write, not of the transaction: a route read before it is older.
+    -- The time of the write, not of the transaction, that changed the port or the public setting.
     route_changed_at = CASE
         WHEN (CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END) IS DISTINCT FROM route_port
             OR COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public) IS DISTINCT FROM open_to_public
@@ -504,7 +504,7 @@ WHERE g.id = ANY(@ids::uuid[]);
 
 -- name: LockReplicaGroupForWeight :one
 -- The target group of the deployment with its strategy: only the target group of a deployment under way is promoted by hand.
-SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state
+SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state, d.id AS deployment_id
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.id = @id
