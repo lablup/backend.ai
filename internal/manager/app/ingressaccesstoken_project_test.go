@@ -23,6 +23,22 @@ func (f *accessTokenFixture) grant(user string, grants ...seed.Grant) {
 	seed.NewRole(f.t, f.rows.pool, seed.Role{Scope: f.project.Runtime(), Users: []entity.UserID{f.users[user]}, Grants: grants})
 }
 
+// shareWithProject shares the ingress with the project, with the READ, and accepts the share.
+func (f *accessTokenFixture) shareWithProject(ingressID string, project entity.ProjectID) {
+	f.t.Helper()
+	r := as(f.t, "admin").do(http.MethodPost, f.base+"/v2/entity-shares",
+		`{"target_entity_type":"ingress","target_entity_id":"`+ingressID+`","permissions":["read"],"recipient":{"project_id":"`+project.String()+`"}}`)
+	wantStatus(f.t, "share", r, http.StatusCreated)
+	r = as(f.t, "admin").do(http.MethodPost, f.base+"/v2/entity-shares/"+r.body["id"].(string)+"/accept", "")
+	wantStatus(f.t, "accept", r, http.StatusOK)
+}
+
+// ingressNodeQuery reads one ingress over GraphQL.
+func (f *accessTokenFixture) ingressNodeQuery(user, ingressID string) answer {
+	f.t.Helper()
+	return f.gql(user, `query($id: UUID!) { ingress(id: $id) { entityId } }`, map[string]any{"id": ingressID})
+}
+
 // searchProject lists the tokens of a project over both APIs. body is the REST body; variables
 // are the GraphQL ones.
 func (f *accessTokenFixture) searchProject(user, project, body string, variables map[string]any) (answer, answer) {
@@ -72,13 +88,29 @@ func TestServerSearchesIngressAccessTokensOfAProject(t *testing.T) {
 	f.grant("outsider", seed.Grant{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead})
 	f.share(f.session, "member")
 
+	// The admins of the project and of its domain.
+	domain := entity.NewID[entity.DomainKind](f.rows.scan(`SELECT domain_id FROM projects WHERE id = $1`, f.project.UUID()))
+	for name, scope := range map[string]entity.RuntimeID{"projectAdmin": f.project.Runtime(), "domainAdmin": domain.Runtime()} {
+		f.newUser(name)
+		seed.NewRole(t, f.rows.pool, seed.Role{Scope: scope, Users: []entity.UserID{f.users[name]}, Grants: []seed.Grant{
+			{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionRead},
+		}})
+	}
+	// The ingress of the other project is shared with this one, whose reader then reads it. It
+	// is still not an ingress of this project.
+	hidden := f.ingressNodeQuery("reader", f.hidden)
+	require.NotEmpty(t, hidden.code)
+	f.shareWithProject(f.hidden, f.project)
+	hidden = f.ingressNodeQuery("reader", f.hidden)
+	require.Empty(t, hidden.code)
+
 	project := f.project.String()
 	ascending := `"order_by":[{"expires_at":"asc"}]`
 	order := func() map[string]any {
 		return map[string]any{"orderBy": []any{map[string]any{"expiresAt": "ASC"}}}
 	}
 	all := []string{expired, sooner, mid, later, forever}
-	for _, user := range []string{"reader", "admin", "monitor"} {
+	for _, user := range []string{"reader", "admin", "monitor", "projectAdmin", "domainAdmin"} {
 		rest, gql := f.searchProject(user, project, `{`+ascending+`}`, order())
 		f.totals(user, [2]answer{rest, gql}, 5, all)
 		for _, item := range gql.data["items"].([]any) {
