@@ -158,15 +158,16 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	}
 	d := toDeployment(got)
 	// The deployment has no frontend yet: Record makes it from the input.
-	d.OpenToPublic, d.RoutePort = st.params.OpenToPublic, in.RoutePort
+	d.OpenToPublic, d.RoutePort = st.open, in.RoutePort
 	return d, nil
 }
 
-// settledCreate is a creation after its checks: the deployment row and the values of its first
-// revision.
+// settledCreate is a creation after its checks: the deployment row, the values of its first
+// revision and whether its ingress frontend is in the public group.
 type settledCreate struct {
 	params sqlgen.CreateDeploymentParams
 	values revisionValues
+	open   bool
 }
 
 // settle runs the checks of a creation and returns what its rows hold. It writes nothing and
@@ -208,10 +209,11 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err != nil {
 		return none, err
 	}
+	open := c.openToPublic(rv)
 	// The frontends of a list are checked where they are made.
 	if c.owned == nil && in.Frontends == nil {
 		first := deployment.RevisionPorts{Ports: in.Revision.Ports}
-		route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
+		route := deployment.RouteSettings{OpenToPublic: open, Port: in.RoutePort}
 		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
 			return none, err
 		}
@@ -219,7 +221,7 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 			return none, err
 		}
 	}
-	return settledCreate{params: p, values: rv}, nil
+	return settledCreate{params: p, values: rv, open: open}, nil
 }
 
 // firstRevision is the first revision of the deployment dep. For the deployment of a model
@@ -238,7 +240,7 @@ func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.Dep
 	if in.Frontends != nil {
 		return first, nil
 	}
-	route := deployment.RouteSettings{OpenToPublic: st.params.OpenToPublic, Port: in.RoutePort}
+	route := deployment.RouteSettings{OpenToPublic: st.open, Port: in.RoutePort}
 	served := []deployment.RevisionPorts{{Ports: first.in.Ports}}
 	if err := deployment.CheckRouteRequest(op, route, served); err != nil {
 		return newRevision{}, err
@@ -259,21 +261,6 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	}
 	if in.ReplicaCount != nil {
 		count = *in.ReplicaCount
-	}
-	open := false
-	if rv.defaults.openToPublic != nil {
-		open = *rv.defaults.openToPublic
-	}
-	if in.OpenToPublic != nil {
-		open = *in.OpenToPublic
-	}
-	routePort := pgtype.Int4{}
-	if in.RoutePort != nil {
-		routePort = int4(*in.RoutePort)
-	}
-	// A list says which addresses there are: the row keeps no public setting and no port.
-	if in.Frontends != nil {
-		open, routePort = false, pgtype.Int4{}
 	}
 	limit := deployment.DefaultRevisionHistoryLimit
 	if rv.defaults.revisionHistoryLimit != nil {
@@ -305,9 +292,23 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	user := c.user
 	return sqlgen.CreateDeploymentParams{
 		Name: in.Name, DomainID: domain, ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, CreatorID: &user,
-		OwnerID: c.user, Tags: tags, ReplicaCount: count, OpenToPublic: open, RoutePort: routePort, Strategy: strategy,
+		OwnerID: c.user, Tags: tags, ReplicaCount: count, Strategy: strategy,
 		StrategySettings: json.RawMessage(settings), RevisionHistoryLimit: limit, ManagedBy: c.managedBy(),
 	}, nil
+}
+
+// openToPublic is the public setting of the request, or of its preset. A list of frontends says
+// which addresses there are, so neither is read then.
+func (c createSpec) openToPublic(rv revisionValues) bool {
+	switch {
+	case c.in.Frontends != nil:
+		return false
+	case c.in.OpenToPublic != nil:
+		return *c.in.OpenToPublic
+	case rv.defaults.openToPublic != nil:
+		return *rv.defaults.openToPublic
+	}
+	return false
 }
 
 // managedBy names the entity that owns the deployment.

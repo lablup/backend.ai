@@ -113,8 +113,8 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	resourceGroup := rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
 	deployment := func(name string, in entity.ProjectID) entity.RuntimeID {
 		id := entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: rows.scan(`INSERT INTO deployments
-			(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, false, now()) RETURNING id`,
+			(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, updated_at)
+			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, now()) RETURNING id`,
 			name, domain.UUID(), in.UUID(), resourceGroup, admin.UUID())}
 		rows.provision(id, in)
 		return id

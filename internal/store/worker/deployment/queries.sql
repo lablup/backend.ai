@@ -1180,10 +1180,10 @@ SELECT
 
 -- name: InsertComponentDeployment :exec
 INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES (@id, @name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
-    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
+    now(), @replica_count, @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
     sqlc.narg(managed_by));
 
 -- name: InsertComponentSessionGroup :one
@@ -1385,8 +1385,3 @@ SELECT EXISTS (
     JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
     WHERE d.state = @from_state::text
 );
-
--- name: SetDeploymentURL :execrows
-UPDATE deployments
-SET url = sqlc.narg(url)
-WHERE id = @id AND url IS DISTINCT FROM sqlc.narg(url);

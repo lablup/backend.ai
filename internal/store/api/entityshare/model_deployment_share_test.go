@@ -28,8 +28,8 @@ func (f *fixture) insertDeployment(t *testing.T, state string) (dep, project ent
 	projectUUID := scan(`SELECT project_id FROM vfolders WHERE id = $1`, f.vfolder.UUID)
 	profile := scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES (gen_random_uuid()::text, 'fifo', '{}') RETURNING id`)
 	group := scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg-'||left(gen_random_uuid()::text, 8), $1) RETURNING id`, profile)
-	id := scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, open_to_public, state, state_changed_at, updated_at, terminated_at)
-		SELECT gen_random_uuid()::text, p.domain_id, p.id, $2, $3, false, $4::text, now(), now(), CASE WHEN $4::text = 'terminated' THEN now() END FROM projects p WHERE p.id = $1
+	id := scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, state, state_changed_at, updated_at, terminated_at)
+		SELECT gen_random_uuid()::text, p.domain_id, p.id, $2, $3, $4::text, now(), now(), CASE WHEN $4::text = 'terminated' THEN now() END FROM projects p WHERE p.id = $1
 		RETURNING id`, projectUUID, group, f.sharer.UUID(), state)
 	project = entity.NewID[entity.ProjectKind](projectUUID).Runtime()
 	dep = entity.NewID[entity.DeploymentKind](id).Runtime()

@@ -245,8 +245,8 @@ func (h *harness) newDeployed(strategy, settings string, n int) deployed {
 	if n == 0 {
 		state = "pending"
 	}
-	h.exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings)
-		VALUES ($1, $2, $3, $4, $5, $6, false, $7, 'ready', now(), now(), $8, $9, $10::jsonb)`, dep, "d"+tail(), h.owner, h.proj, h.domain, h.rg, state, max(n, 3), strategy, settings)
+	h.exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'ready', now(), now(), $8, $9, $10::jsonb)`, dep, "d"+tail(), h.owner, h.proj, h.domain, h.rg, state, max(n, 3), strategy, settings)
 	d := deployed{id: dep}
 	d.current = h.revision(dep, 1)
 	if n == 0 {

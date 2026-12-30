@@ -678,8 +678,8 @@ func TestPurgeOfAFolderADeploymentRunsOnIsAConflict(t *testing.T) {
 			// The rows name no owner, image or resource group.
 			exec(`SET session_replication_role = replica`)
 			defer exec(`RESET session_replication_role`)
-			exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
-				VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, dep, "d-"+suffix())
+			exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
+				VALUES ($1, $2, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, dep, "d-"+suffix())
 			exec(`INSERT INTO deployment_revisions (id, deployment_id, revision_number) VALUES ($1, $2, 1)`, revision, dep)
 			exec(use, revision, id.UUID())
 			if _, err := s.Purge(w.admin, id, vfolder.PurgeOptions{}); !errors.Is(err, errcode.Conflict) {

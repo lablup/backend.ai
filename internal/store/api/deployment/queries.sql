@@ -105,15 +105,6 @@ WHERE d.id = ANY(@ids::uuid[]);
 UPDATE deployments
 SET name = COALESCE(sqlc.narg(name)::varchar, name),
     tags = COALESCE(sqlc.narg(tags)::varchar[], tags),
-    open_to_public = COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public),
-    route_port = CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END,
-    -- The time of the write, not of the transaction, that changed the port or the public setting.
-    route_changed_at = CASE
-        WHEN (CASE WHEN @clear_route_port::boolean THEN NULL ELSE COALESCE(sqlc.narg(route_port)::int, route_port) END) IS DISTINCT FROM route_port
-            OR COALESCE(sqlc.narg(open_to_public)::boolean, open_to_public) IS DISTINCT FROM open_to_public
-            THEN clock_timestamp()
-        ELSE route_changed_at
-    END,
     replica_count = COALESCE(sqlc.narg(replica_count)::int, replica_count),
     desired_replica_count = CASE
         WHEN sqlc.narg(replica_count)::int IS NOT NULL THEN NULL
@@ -150,10 +141,10 @@ WHERE g.id = @id;
 
 -- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES (@name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
-    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
+    now(), @replica_count, @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
     sqlc.narg(managed_by))
 RETURNING id;
 

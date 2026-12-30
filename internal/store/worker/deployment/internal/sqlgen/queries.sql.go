@@ -1498,11 +1498,11 @@ func (q *Queries) InsertComponentAgent(ctx context.Context, db DBTX, arg InsertC
 
 const insertComponentDeployment = `-- name: InsertComponentDeployment :exec
 INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::varchar[], 'ready', 'pending',
-    now(), $9, $10, $11, $12, $13::jsonb, $14, now(),
-    $15)
+    now(), $9, $10, $11::jsonb, $12, now(),
+    $13)
 `
 
 type InsertComponentDeploymentParams struct {
@@ -1515,8 +1515,6 @@ type InsertComponentDeploymentParams struct {
 	OwnerID              entity.UserID
 	Tags                 []string
 	ReplicaCount         int32
-	OpenToPublic         bool
-	RoutePort            pgtype.Int4
 	Strategy             string
 	StrategySettings     []byte
 	RevisionHistoryLimit int32
@@ -1534,8 +1532,6 @@ func (q *Queries) InsertComponentDeployment(ctx context.Context, db DBTX, arg In
 		arg.OwnerID,
 		arg.Tags,
 		arg.ReplicaCount,
-		arg.OpenToPublic,
-		arg.RoutePort,
 		arg.Strategy,
 		arg.StrategySettings,
 		arg.RevisionHistoryLimit,
@@ -3537,25 +3533,6 @@ type SetComponentGroupAndRevisionParams struct {
 func (q *Queries) SetComponentGroupAndRevision(ctx context.Context, db DBTX, arg SetComponentGroupAndRevisionParams) error {
 	_, err := db.Exec(ctx, setComponentGroupAndRevision, arg.PrimaryReplicaGroupID, arg.TargetRevisionID, arg.ID)
 	return err
-}
-
-const setDeploymentURL = `-- name: SetDeploymentURL :execrows
-UPDATE deployments
-SET url = $1
-WHERE id = $2 AND url IS DISTINCT FROM $1
-`
-
-type SetDeploymentURLParams struct {
-	Url pgtype.Text
-	ID  entity.DeploymentID
-}
-
-func (q *Queries) SetDeploymentURL(ctx context.Context, db DBTX, arg SetDeploymentURLParams) (int64, error) {
-	result, err := db.Exec(ctx, setDeploymentURL, arg.Url, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const setFrontendAddress = `-- name: SetFrontendAddress :exec

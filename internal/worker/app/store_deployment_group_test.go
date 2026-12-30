@@ -383,8 +383,7 @@ func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
 	db := w.componentText(t, id, "db", "d.id")
-	// Neither `deployments.url` nor the URL of a releasing frontend is the address.
-	e.exec(t, `UPDATE deployments SET url = 'http://column.example.com' WHERE id = $1`, db)
+	// The URL of a releasing frontend is not the address.
 	e.address(t, db, "http://old.example.com")
 	e.exec(t, `UPDATE ingress_frontends f SET state = 'releasing' FROM ingress_backends b
 		WHERE b.id = f.ingress_backend_id AND b.entity_id = $1`, db)

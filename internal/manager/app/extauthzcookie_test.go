@@ -49,8 +49,8 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	resourceGroup := rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
 	environment := rows.scan(`INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`)
 	deployment := entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: rows.scan(`INSERT INTO deployments
-		(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-		VALUES ('d', $1, $2, $3, $4, 'ready', 'ready', now(), 1, false, now()) RETURNING id`, domain.UUID(), project.UUID(), resourceGroup, owner.UUID())}
+		(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, updated_at)
+		VALUES ('d', $1, $2, $3, $4, 'ready', 'ready', now(), 1, now()) RETURNING id`, domain.UUID(), project.UUID(), resourceGroup, owner.UUID())}
 	rows.provision(deployment, project)
 
 	const component = "component-token-current"

@@ -318,8 +318,8 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 // deploymentRow writes the row of a deployment whose node exists, which names its project.
 func (e *env) deploymentRow(id entity.RuntimeID, project entity.ProjectID, group entity.ResourceGroupID) {
 	e.exec(`INSERT INTO deployments
-		(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-		SELECT @id, 'd-'||gen_random_uuid()::text, p.domain_id, p.id, @group, @owner, 'ready', 'ready', now(), 1, false, now()
+		(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, updated_at)
+		SELECT @id, 'd-'||gen_random_uuid()::text, p.domain_id, p.id, @group, @owner, 'ready', 'ready', now(), 1, now()
 		FROM projects p WHERE p.id = @project`,
 		pgx.NamedArgs{"id": id.UUID, "project": project.UUID(), "group": group.UUID(), "owner": e.userID.UUID()})
 }
