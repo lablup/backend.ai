@@ -126,7 +126,7 @@ class ModelVerifyStep(ImportStep[DownloadStepResult], ABC):
         verification_success = True
 
         for verifier_name, verifier in self._artifact_verifier_ctx._verifiers.items():
-            dst_path = dst_storage.resolve_path(model_prefix)
+            dst_path = dst_storage.resolve_path(self._resolve_storage_prefix(context, model_prefix))
             verifier_start_time = datetime.now(UTC)
             log.debug(
                 "Starting artifact verification using '{}', dst_path: {}", verifier_name, dst_path
