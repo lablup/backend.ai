@@ -329,7 +329,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0134` | Each ingress backend gets an ingress entity in the project and the user of its target (`NOTICE` with the number) |
 | `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and an address in `url` that no ingress frontend of the deployment has are not kept (`NOTICE` with the numbers) |
 | `0136` | Each ingress frontend refers to the ingress of its backend and `ingress_backend_id` is dropped. The ids, addresses, tokens and logins do not change |
-| `0138` | An access token belongs to the ingress of its frontend and is valid on every address of that ingress. It stays when a frontend is deleted and goes with the ingress. An access login records the ingress and stays of its frontend. The ids, hashes and expiries do not change |
+| `0138` | An access token belongs to the ingress of its frontend and is valid on every address of that ingress. It stays when a frontend is deleted while the ingress stays, and goes with the ingress, which the worker deletes with its last released frontend. An access login records the ingress and stays of its frontend. The ids, hashes and expiries do not change |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

@@ -498,8 +498,12 @@ func (a *AppAddressRouter) LabelReplica(ctx context.Context, env *entity.Executi
 	return reply, err
 }
 
-// DeleteAppRoute deletes the route of the frontend in the environment env.
+// DeleteAppRoute deletes the route of the frontend in the environment env. A nil env in a worker
+// with no default runtime has no route, so there is nothing to delete.
 func (a *AppAddressRouter) DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+	if env == nil && a.reg.Loaded() && a.reg.def == nil {
+		return nil
+	}
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppRoute(ctx, frontend) })
 }
 

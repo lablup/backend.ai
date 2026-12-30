@@ -337,3 +337,36 @@ func TestARouteOfAnotherHostThanThePublicOneKeepsTheGatewayAuth(t *testing.T) {
 		}
 	}
 }
+
+// A route with no host name takes every one, and a route with another beside the public one takes
+// that too, so both keep the settings.
+func TestARouteWithNoHostOrSeveralKeepsTheGatewayAuth(t *testing.T) {
+	address := testAddress()
+	address.Gateway = appaddress.Gateway{Name: "apps", Port: 443}
+	for name, hosts := range map[string][]any{"none": nil, "several": {address.Hostname, "app.other.example.com"}} {
+		t.Run(name, func(t *testing.T) {
+			rt, objects := gatewayRuntime(t)
+			applyAuth(t, rt, testAuth())
+			if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+				t.Fatalf("apply: %+v, %v", reply, err)
+			}
+			routes := objects.Resource(routesResource()).Namespace("bai-kernel")
+			list, err := routes.List(t.Context(), metav1.ListOptions{})
+			if err != nil || len(list.Items) != 1 {
+				t.Fatalf("routes = %+v, %v, want one", list, err)
+			}
+			route := &list.Items[0]
+			if err := unstructured.SetNestedSlice(route.Object, hosts, "spec", "hostnames"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := routes.Update(t.Context(), route, metav1.UpdateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			removal, err := rt.DeleteGatewayAuth(t.Context(), gatewayauth.Deletion{Gateway: "apps",
+				PublicHosts: map[ingressfrontend.FrontendID]string{address.Frontend: address.Hostname}})
+			if err != nil || removal.Deleted() || len(removal.Kept) != 1 {
+				t.Fatalf("removal = %+v, %v, want the route kept", removal, err)
+			}
+		})
+	}
+}
