@@ -7,7 +7,7 @@ The rules apply to test files too, through `layerimport`. Most `depguard` rules 
 
 - a test tool package (`dbtest`, `api/frametest`, a directory ending in `test`, `example`); a test tool package has no import limit, its test files included
 - for a test of a store of a server, the shared stores of that server (API server: `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`; worker: `lease`, `listen`, `history`)
-- for a test of an assembly package (`manager/app`, `manager/roleseed`, `worker/app`), every layer, the other server's store and `storageproxy/**` included; `manager/app` imports no runtime
+- for a test of an assembly package (`manager/app`, `manager/roleseed`, `worker/app`), every layer, the other server's store and `storageproxy/**` included; those of the API server (`manager/app`, `manager/roleseed`) import no runtime
 - for the test of the deprecated `worker/historyimport`, anything: it checks the copy through the API server history store
 
 ## Layers

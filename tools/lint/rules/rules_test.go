@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
+
+	"github.com/lablup/backend.ai/tools/internal/codemap"
 )
 
 // want is a diagnostic expected on a line of the source.
@@ -574,6 +576,7 @@ func TestLayerImportOfATestFile(t *testing.T) {
 		"docs/architecture/code/assembly.yaml": data("assembly",
 			assemblyBox("app-api", "manager/app", "api"),
 			assemblyBox("app-worker", "worker/app", "worker"),
+			assemblyBox("roleseed", "manager/roleseed", "api"),
 			assemblyBox("kernel-entrypoint", "kernelentrypoint/**", "")),
 		"docs/architecture/code/entry.yaml":     data("entry", box("rest", "api/rest/**")),
 		"docs/architecture/code/operation.yaml": data("operation", box("historyimport", "worker/historyimport")),
@@ -581,10 +584,12 @@ func TestLayerImportOfATestFile(t *testing.T) {
 			box("store-api", "store/api/**"), box("store-api-shared", "store/api/pipeline/**"),
 			box("store-worker", "store/worker/**"), box("store-worker-shared", "store/worker/lease/**"),
 			box("old-runtime", "runtime/**")),
+		"docs/architecture/code/shared.yaml":        data("shared", box("contracts-runtime", "providers/runtime")),
 		"docs/architecture/code/storage-proxy.yaml": data("storageproxy", box("storageproxy", "storageproxy/**")),
 		"docs/architecture/code/test-tools.yaml":    data("testtool", box("testtool", "**/*test")),
 	}
-	for _, pkg := range []string{"api/rest/x", "store/api/x", "store/api/pipeline", "store/worker/x", "store/worker/lease", "runtime/x", "storageproxy/x"} {
+	stubs["internal/manager/app/p.go"] = "package a\n"
+	for _, pkg := range []string{"providers/runtime", "api/rest/x", "store/api/x", "store/api/pipeline", "store/worker/x", "store/worker/lease", "runtime/x", "storageproxy/x"} {
 		stubs["internal/"+pkg+"/p.go"] = "package a\n"
 	}
 	imports := func(path string) string {
@@ -616,8 +621,33 @@ func TestLayerImportOfATestFile(t *testing.T) {
 		allowed("worker assembly, runtime", "internal/worker/app/a_test.go", "runtime/x"),
 		refused("internal/manager/app/a_test.go", "app-api", "runtime/x", "old-runtime"),
 		refused("internal/manager/app/a.go", "app-api", "store/worker/x", "store-worker"),
+		refused("internal/manager/app/a_test.go", "app-api", "providers/runtime", "contracts-runtime"),
+		refused("internal/manager/roleseed/a_test.go", "roleseed", "runtime/x", "old-runtime"),
+		{name: "external test package", file: "internal/manager/app/a_test.go",
+			src:   "package a_test\n\nimport _ \"" + modulePath + "internal/runtime/x\"\n",
+			stubs: stubs,
+			want: []want{{3, "internal/manager/app (box app-api) imports internal/runtime/x (box old-runtime): " +
+				"no solid line in docs/architecture/code"}}},
+		allowed("worker assembly, runtime contract", "internal/worker/app/a_test.go", "providers/runtime"),
 		refused("internal/kernelentrypoint/a/a_test.go", "kernel-entrypoint", "store/api/x", "store-api"),
 		allowed("history import", "internal/worker/historyimport/a_test.go", "store/api/x"),
 		refused("internal/worker/historyimport/a.go", "historyimport", "store/api/x", "store-api"),
 	})
+}
+
+// The box ids the analyzer names are ids of the code structure data.
+func TestLayerImportBoxIDs(t *testing.T) {
+	data, err := codemap.Load(filepath.Join("..", "..", "..", filepath.FromSlash(codemap.Dir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := append(runtimeBoxes(), historyImportBox)
+	for _, store := range []string{"store-api", "store-worker"} {
+		ids = append(ids, store, sharedStoreBox(store))
+	}
+	for _, id := range ids {
+		if _, ok := data.Box(id); !ok {
+			t.Errorf("no box %q in %s", id, codemap.Dir)
+		}
+	}
 }

@@ -108,8 +108,8 @@ func layerFindings(pass *analysis.Pass, m *codemap.Map, own string, checked []*a
 // to where its code files may not (BEP-1107):
 //   - any test tool package;
 //   - for a test of a store of a server, the shared stores of that server;
-//   - for a test of an assembly package of a server, every box. The API server assembly imports no
-//     runtime, its tests included;
+//   - for a test of an assembly package of a server, every box. A package of the API server
+//     imports no runtime, its tests included;
 //   - for the test of worker/historyimport, every box. The package is deprecated and goes away
 //     with the history migration, and its test checks the copy through the API server history
 //     store, the store of the other server.
@@ -125,12 +125,12 @@ func testFileImports(from, to codemap.Box) bool {
 	case from.Layer != assemblyLayer || len(from.Servers) == 0:
 		return false
 	}
-	return from.ID != apiAssemblyBox || !slices.Contains(runtimeBoxes(), to.ID)
+	return !slices.Contains(from.Servers, apiServer) || !slices.Contains(runtimeBoxes(), to.ID)
 }
 
 const (
 	assemblyLayer    = "assembly"
-	apiAssemblyBox   = "app-api"
+	apiServer        = "api"
 	historyImportBox = "historyimport"
 )
 
@@ -148,5 +148,5 @@ func sharedStoreBox(box string) string {
 
 // runtimeBoxes are the boxes of the runtimes, which only the worker uses.
 func runtimeBoxes() []string {
-	return []string{"clients-kubernetes", "providers-runtime", "old-kubernetes", "old-runtime"}
+	return []string{"clients-kubernetes", "contracts-runtime", "providers-runtime", "old-kubernetes", "old-runtime"}
 }
