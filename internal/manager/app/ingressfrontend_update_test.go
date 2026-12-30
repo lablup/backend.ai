@@ -100,9 +100,12 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	require.Equal(t, []string{"port"}, fieldsInUse(t, strict.body["data"].(map[string]any)["errors"]))
 	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, f.web)
 	require.NoError(t, err)
-	preferred := f.update("admin", id, map[string]any{"port": 8444, "port_enforcement": "preferred"})
-	wantStatus(t, "a preferred port in use", preferred, http.StatusOK)
-	require.EqualValues(t, 8445, preferred.body["port"])
+	// preferred keeps the current port, so the same request again changes nothing.
+	for range 2 {
+		preferred := f.update("admin", id, map[string]any{"port": 8444, "port_enforcement": "preferred"})
+		wantStatus(t, "a preferred port in use", preferred, http.StatusOK)
+		require.EqualValues(t, 8443, preferred.body["port"])
+	}
 
 	gql := f.gql("admin", `mutation($id: UUID!) { updateIngressFrontend(id: $id, input: {port: 443}) { port state } }`, map[string]any{"id": id})
 	require.Nil(t, gql.body["errors"], "%v", gql.body)
@@ -126,6 +129,36 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 
 	gql = f.gql("admin", `mutation($id: UUID!) { purgeIngressFrontend(id: $id) { state } }`, map[string]any{"id": other.body["id"]})
 	require.Nil(t, gql.body["errors"], "%v", gql.body)
+}
+
+func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.allowWeb()
+	f.serve(f.mine.UUID, 9000, 9001, 9002)
+	create := func(port, listen int) string {
+		r := f.create("admin", f.mine.UUID, map[string]any{"ingress_group_id": f.web, "target_port": port, "port": listen})
+		wantStatus(t, "create", r, http.StatusCreated)
+		return r.body["id"].(string)
+	}
+	pool := func(ports string) {
+		_, err := f.pool.Exec(t.Context(), `UPDATE ingress_groups SET https_ports = $2::integer[] WHERE id = $1`, f.web, ports)
+		require.NoError(t, err)
+	}
+	prefer := func(what, id string, ask, want int) {
+		r := f.update("admin", id, map[string]any{"port": ask, "port_enforcement": "preferred"})
+		wantStatus(t, what, r, http.StatusOK)
+		require.EqualValues(t, want, r.body["port"], what)
+	}
+	id, other := create(9000, 8443), create(9001, 8444)
+	prefer("the current port is the one left", id, 8444, 8443)
+	prefer("a current port of 443", create(9002, 443), 8444, 443)
+	// The current port left the pool, so a free one is taken.
+	_, err := f.pool.Exec(t.Context(), `DELETE FROM ingress_frontends WHERE id = $1`, other)
+	require.NoError(t, err)
+	held := create(9001, 8444)
+	pool("{8444,8445}")
+	prefer("the current port left the pool", id, 8444, 8445)
+	require.NotEmpty(t, held)
 }
 
 // An update and a purge wait for a write of the deployment before they lock the group and the

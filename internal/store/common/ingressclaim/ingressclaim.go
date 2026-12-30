@@ -157,19 +157,19 @@ func (w *Writer) checkInput(in Input) error {
 		return refuse(in, errcode.InvalidInput, "unknown port enforcement")
 	}
 	if in.AppName != nil {
-		if err := w.rules.CheckAppName(owner, errcode.Create, *in.AppName); err != nil {
+		if err := w.rules.CheckAppName(owner, in.operation(), *in.AppName); err != nil {
 			return err
 		}
 	}
 	if in.TargetPort != nil {
-		if err := w.rules.CheckTargetPort(owner, errcode.Create, *in.TargetPort); err != nil {
+		if err := w.rules.CheckTargetPort(owner, in.operation(), *in.TargetPort); err != nil {
 			return err
 		}
 	}
 	if in.Subdomain == nil {
 		return nil
 	}
-	return w.rules.CheckSubdomain(owner, errcode.Create, *in.Subdomain)
+	return w.rules.CheckSubdomain(owner, in.operation(), *in.Subdomain)
 }
 
 // lockGroup locks the group, checks that the target may use it for the protocol and returns the

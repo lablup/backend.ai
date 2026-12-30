@@ -77,7 +77,8 @@
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
 //     left on a port that is not HTTP included, takes such a revision. Purge removes the
 //     frontend. An activation makes none while the deployment has a releasing frontend, which
-//     holds its place until the worker removes it.
+//     holds its place until the worker removes it, and it does not open the deployment to the
+//     checks of an activation.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The open_to_public, route port and url a deployment is read with come from its ingress

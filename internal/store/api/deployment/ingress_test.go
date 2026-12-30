@@ -234,6 +234,52 @@ func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	}
 }
 
+// A releasing frontend does not open the deployment to an activation: a public one takes a
+// revision as a private one does, and a served HTTP revision still refuses one with no port.
+func TestAnActivationAfterTheReleaseOfTheFrontend(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		open, served bool
+		ports        []int32
+		want         errcode.Kind
+	}{
+		{name: "public, a port", open: true, ports: []int32{8000}},
+		{name: "public, no port", open: true},
+		{name: "private, a port", ports: []int32{8000}},
+		{name: "private, no port"},
+		{name: "public and served, a port", open: true, served: true, ports: []int32{8000}},
+		{name: "public and served, no port", open: true, served: true, want: errcode.Conflict},
+		{name: "private and served, no port", served: true, want: errcode.Conflict},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			d, err := e.createOfPorts(t, portsOf{name: "web", open: c.open, ports: []int32{8000}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.served {
+				e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
+			}
+			e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
+			rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), c.ports...)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: rev.ID})
+			if c.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if c.want != "" {
+				wantKind(t, err, c.want)
+			}
+			got, err := e.store.Get(e.admin, d.ID)
+			if err != nil || got.OpenToPublic != c.open {
+				t.Fatalf("openToPublic = %v, %v; want the releasing frontend counted", got.OpenToPublic, err)
+			}
+		})
+	}
+}
+
 // serve makes revision the one the primary replica group of the deployment serves.
 func (e *env) serve(t *testing.T, id entity.DeploymentID, revision uuid.UUID) {
 	t.Helper()

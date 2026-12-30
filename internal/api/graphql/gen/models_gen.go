@@ -18354,7 +18354,7 @@ type UpdateIngressFrontendInput struct {
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
 	// Port of the address: 443 or an HTTPS port of the pool of the ingress group.
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
-	// `STRICT` when left out.
+	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
 	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 

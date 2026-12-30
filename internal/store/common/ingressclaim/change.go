@@ -103,7 +103,8 @@ type Readdress struct {
 
 // Readdress changes the name and port of the frontend and makes it pending. The address it had
 // first stays in previous_* as with Regroup. A name and port the frontend has already stay as
-// they are.
+// they are. A preferred port another frontend holds keeps the current one while the pool rule
+// takes it.
 //
 // A frontend of another target is not found. A group the domain and the project of the target no
 // longer both allow, a name that breaks Rules and a port that is not in the pool of the group are
@@ -146,7 +147,7 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 		return inUse(claim, "subdomain", "the name is in use in the ingress group")
 	}
 	if next.Port != cur.Port {
-		next.Port, err = w.holdNewPort(ctx, tx, portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool})
+		next.Port, err = w.holdNewPort(ctx, tx, portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool}, cur.Port)
 		if err != nil {
 			return err
 		}
@@ -154,15 +155,19 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 	return w.move(ctx, tx, claim, next)
 }
 
-// holdNewPort holds the port asked for, or a free one of the pool when another frontend holds it
-// and the enforcement is preferred, and returns the one held.
-func (w *Writer) holdNewPort(ctx context.Context, tx pgx.Tx, c portClaim) (int32, error) {
+// holdNewPort holds the port asked for and returns the one the frontend takes. When another
+// frontend holds it and the enforcement is preferred, that is current while the pool rule takes
+// it, 443 included, and a free port of the pool otherwise.
+func (w *Writer) holdNewPort(ctx context.Context, tx pgx.Tx, c portClaim, current int32) (int32, error) {
 	held, err := w.holdOwnPort(ctx, tx, c)
 	if err != nil || held {
 		return c.port, err
 	}
 	if c.in.Enforcement != PortPreferred {
 		return 0, inUse(c.in, "port", "the port is in use in the ingress group")
+	}
+	if w.checkPort(c.in, int(current), c.pool) == nil {
+		return current, nil
 	}
 	return w.freePort(ctx, tx, c)
 }

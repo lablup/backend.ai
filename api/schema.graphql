@@ -31312,7 +31312,7 @@ input UpdateIngressFrontendInput {
   """
   port: Int = null
   """
-  `STRICT` when left out.
+  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
   """
   portEnforcement: IngressPortEnforcement = null
 }

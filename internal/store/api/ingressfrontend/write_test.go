@@ -2,6 +2,7 @@ package ingressfrontendstore
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -95,6 +96,11 @@ func TestUpdateAndPurgeAskTheUpdateOfTheDeployment(t *testing.T) {
 	got, err := e.store.UpdateFrontend(e.user, change(e.failed))
 	if err != nil || got.ID != e.failed || got.Subdomain != name || got.State != ingressfrontend.StatePending || got.FailureReason != nil {
 		t.Fatalf("UpdateFrontend = %+v, %v; want the renamed pending frontend", got, err)
+	}
+	bad := "Not A Name"
+	_, err = e.store.UpdateFrontend(e.user, ingressfrontend.UpdateInput{ID: e.failed, Subdomain: &bad})
+	if !errors.Is(err, errcode.InvalidInput) || !strings.Contains(err.Error(), "_update_") {
+		t.Fatalf("UpdateFrontend of a bad name = %v, want the invalid input of an update", err)
 	}
 	got, err = e.store.PurgeFrontend(e.user, e.failed)
 	if err != nil || got.State != ingressfrontend.StateReleasing {

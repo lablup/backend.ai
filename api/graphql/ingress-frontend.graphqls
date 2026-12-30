@@ -189,7 +189,7 @@ input UpdateIngressFrontendInput {
   """
   port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
-  `STRICT` when left out.
+  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
   """
   portEnforcement: IngressPortEnforcement = null
 }
