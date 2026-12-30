@@ -6,6 +6,6 @@
 // ParseAppHost reads the address of the request. ParseAuthorization and AccessCredential.Allows
 // judge an access token. A request no token allows is judged by the app cookie: SplitAppCookies
 // reads it and takes the cookies of the login off the request of the app, and
-// AppAddress.AllowsSource refuses a request of another origin. UseOperation is the permission the
-// user of a personal token or of an app cookie needs on the target.
+// AppAddress.AllowsSource refuses a request of another origin. OpenAppOperation is the permission
+// the user of a personal token or of an app cookie needs: the UPDATE of the ingress.
 package ingressfrontend
