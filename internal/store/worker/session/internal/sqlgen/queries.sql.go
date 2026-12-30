@@ -4267,6 +4267,34 @@ func (q *Queries) ScheduleKernels(ctx context.Context, db DBTX, sessionIds []uui
 	return items, nil
 }
 
+const sessionDeployments = `-- name: SessionDeployments :many
+SELECT r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+// The deployments the sessions of ids are replicas of.
+func (q *Queries) SessionDeployments(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, sessionDeployments, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var deployment_id entity.DeploymentID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sessionKernels = `-- name: SessionKernels :many
 SELECT k.id, k.session_id, k.state, k.agent_id
 FROM kernels k

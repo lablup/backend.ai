@@ -1555,6 +1555,13 @@ JOIN deployment_group_components t ON t.id = e.depends_on_component_id
 JOIN ingress_access_tokens a ON a.id = e.access_token_id
 WHERE c.deployment_id = ANY(@deployment_ids::uuid[]) AND e.token IS NOT NULL;
 
+-- name: SessionDeployments :many
+-- The deployments the sessions of ids are replicas of.
+SELECT r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY(@session_ids::uuid[]);
+
 -- name: RecordKernelDevices :many
 -- Records the reported devices of each kernel: all of them or none, so nothing is written while
 -- the agent of the kernel lacks one. A kernel that has a record of a device of that agent keeps

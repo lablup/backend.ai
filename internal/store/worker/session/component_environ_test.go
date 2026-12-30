@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -126,6 +127,30 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 			WHERE ingress_id = (SELECT ingress_id FROM ingress_access_tokens WHERE id = @access)`, pgx.NamedArgs{"access": accessToken})
 	})
 	check("the ingress of the token has no address", "", "")
+
+	// The warning is at the move to creating alone, with ids and no token.
+	var ingress uuid.UUID
+	e.Tx(func(tx pgx.Tx) {
+		e.Exec(tx, `UPDATE sessions SET state = 'preparing', desired_state = 'running' WHERE id = @session`, pgx.NamedArgs{"session": id})
+		e.Exec(tx, `UPDATE kernels SET state = 'prepared' WHERE session_id = @session`, pgx.NamedArgs{"session": id})
+		if err := tx.QueryRow(t.Context(), `SELECT ingress_id FROM ingress_access_tokens WHERE id = $1`, accessToken).Scan(&ingress); err != nil {
+			t.Fatal(err)
+		}
+	})
+	logs.Reset()
+	create := session.Transition{Phase: session.PhaseCreate, From: session.StatePreparing, Desired: session.DesiredRunning, To: session.StateCreating}
+	if got, err := store.Apply(workerCtx(t), create, []entity.SessionID{sid(id)}, 0); err != nil || len(got.Moved) != 1 {
+		t.Fatalf("create = %+v, %v, want one moved", got, err)
+	}
+	check("asked again", "", "")
+	check("asked again", "", "")
+	lines := logs.String()
+	if strings.Count(lines, "level=WARN") != 1 || !strings.Contains(lines, "dependency_id="+dependency.String()+" ingress_id="+ingress.String()) {
+		t.Errorf("log = %q, want one warning with the ids", lines)
+	}
+	if strings.Contains(lines, "plain-access-token") || strings.Contains(lines, stored) {
+		t.Error("the token is in the log")
+	}
 
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `UPDATE ingress_frontends SET url = 'https://' || subdomain`, nil)
