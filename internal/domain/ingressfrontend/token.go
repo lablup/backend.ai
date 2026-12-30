@@ -114,8 +114,9 @@ type AccessToken struct {
 	IngressID ingress.IngressID
 	// ExpiresAt is nil for a token of a deployment group only.
 	ExpiresAt *time.Time
-	// UserID is the user of a personal token. A token issued with the UPDATE of the ingress, and
-	// one moved from an earlier version, has neither UserID nor DeploymentGroupID.
+	// UserID is the user of a personal token, the one who issued it. Another token issued with the
+	// UPDATE of the ingress, and one moved from an earlier version, has neither UserID nor
+	// DeploymentGroupID.
 	UserID            *entity.UserID
 	DeploymentGroupID *deploymentgroup.DeploymentGroupID
 	CreatedAt         time.Time
@@ -173,6 +174,12 @@ func TokenType() entity.Type { return ingressfrontend.AccessTokenKind{}.FieldTyp
 // IssueTokenOperation is the issue of a token: the UPDATE of the ingress.
 func IssueTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionUpdate, "create_ingress_access_token", errcode.Create)
+}
+
+// IssueMyTokenOperation is the issue of a token that records its issuer: the UPDATE of the
+// ingress.
+func IssueMyTokenOperation() rbac.SingleOp {
+	return tokenOperation(rbac.PermissionUpdate, "create_my_ingress_access_token", errcode.Create)
 }
 
 // GetTokenOperation is the get of one token: the READ of the ingress.

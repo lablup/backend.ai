@@ -7,6 +7,8 @@
 //     one whose target is terminated or has a termination request are a conflict: the target and
 //     the ingress rows are locked against a concurrent request. An ingress with no address takes
 //     a token.
+//   - IssueMyToken is IssueToken for a token that records the acting user. A request that runs as
+//     another user than its requester is refused.
 //   - GetToken and SearchTokens need the READ of the ingress. Expired tokens are answered too.
 //     They do not read the token hash.
 //   - PurgeToken needs the UPDATE of the ingress. A token of a deployment group is a conflict.

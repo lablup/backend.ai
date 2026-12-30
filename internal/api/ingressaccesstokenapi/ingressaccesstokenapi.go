@@ -16,6 +16,7 @@ import (
 // the failures of each.
 type Ops interface {
 	IssueToken(ctx context.Context, in ingressfrontend.IssueTokenInput) (ingressfrontend.IssuedToken, error)
+	IssueMyToken(ctx context.Context, in ingressfrontend.IssueTokenInput) (ingressfrontend.IssuedToken, error)
 	GetToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error)
 	SearchTokens(ctx context.Context, of ingress.IngressID, in ingressfrontend.TokenSearchInput) (query.Result[ingressfrontend.AccessToken], error)
 	PurgeToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error)

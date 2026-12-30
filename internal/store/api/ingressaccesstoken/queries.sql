@@ -29,8 +29,8 @@ WHERE id = @id
 FOR SHARE;
 
 -- name: CreateIngressAccessToken :one
-INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
-VALUES (@ingress_id, @token_hash, @expires_at)
+INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
+VALUES (@ingress_id, @token_hash, @expires_at, sqlc.narg(user_id))
 RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at;
 
 -- name: GetIngressAccessToken :one

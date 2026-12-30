@@ -17,8 +17,8 @@ import (
 )
 
 const createIngressAccessToken = `-- name: CreateIngressAccessToken :one
-INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
-VALUES ($1, $2, $3)
+INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
+VALUES ($1, $2, $3, $4)
 RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at
 `
 
@@ -26,6 +26,7 @@ type CreateIngressAccessTokenParams struct {
 	IngressID ingress.IngressID
 	TokenHash []byte
 	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
 }
 
 type CreateIngressAccessTokenRow struct {
@@ -38,7 +39,12 @@ type CreateIngressAccessTokenRow struct {
 }
 
 func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg CreateIngressAccessTokenParams) (CreateIngressAccessTokenRow, error) {
-	row := db.QueryRow(ctx, createIngressAccessToken, arg.IngressID, arg.TokenHash, arg.ExpiresAt)
+	row := db.QueryRow(ctx, createIngressAccessToken,
+		arg.IngressID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.UserID,
+	)
 	var i CreateIngressAccessTokenRow
 	err := row.Scan(
 		&i.ID,

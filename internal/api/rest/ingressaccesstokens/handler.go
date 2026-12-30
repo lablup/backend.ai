@@ -51,6 +51,20 @@ func (h *Handler) CreateIngressAccessToken(ctx context.Context, req gen.CreateIn
 	return gen.CreateIngressAccessToken201JSONResponse(gen.CreateIngressAccessTokenPayload{AccessToken: response(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}), nil
 }
 
+// CreateMyIngressAccessToken makes an access token that records the caller. The token text is in
+// this answer only.
+func (h *Handler) CreateMyIngressAccessToken(ctx context.Context, req gen.CreateMyIngressAccessTokenRequestObject) (gen.CreateMyIngressAccessTokenResponseObject, error) {
+	in := ingressfrontend.IssueTokenInput{IngressID: ingressID(req.IngressId)}
+	if req.Body != nil {
+		in.ExpiresAt = req.Body.ExpiresAt
+	}
+	res, err := h.ops.IssueMyToken(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateMyIngressAccessToken201JSONResponse(gen.CreateIngressAccessTokenPayload{AccessToken: response(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}), nil
+}
+
 // GetIngressAccessToken reads one access token.
 func (h *Handler) GetIngressAccessToken(ctx context.Context, req gen.GetIngressAccessTokenRequestObject) (gen.GetIngressAccessTokenResponseObject, error) {
 	t, err := h.ops.GetToken(ctx, tokenID(req.IngressAccessTokenId))
@@ -138,5 +152,10 @@ func orders(keys []gen.IngressAccessTokenOrderBy) ([]query.Order[ingressfrontend
 }
 
 func response(t ingressfrontend.AccessToken) gen.IngressAccessToken {
-	return gen.IngressAccessToken{Id: t.ID.UUID(), IngressId: t.IngressID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+	out := gen.IngressAccessToken{Id: t.ID.UUID(), IngressId: t.IngressID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+	if t.UserID != nil {
+		id := t.UserID.UUID()
+		out.UserId = &id
+	}
+	return out
 }
