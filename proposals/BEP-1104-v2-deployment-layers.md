@@ -17,7 +17,7 @@ A model deployment and a deployment group sit on top of a deployment that refere
 |---|---|---|---|
 | Generic deployment | Does not exist yet. A revision requires a runtime variant and model fields (`migrations/0051_deployments.sql`) | `createDeployment` with image, command, ports and health check and no model fields | (no issue yet) |
 | Model deployment | Does not exist yet. The deployment plays both roles (`api/graphql/deployment_revision.graphqls`) | `createModelDeployment` creates a deployment with the same id and its revision | (no issue yet) |
-| Deployment group | Does not exist yet (`api/graphql/`) | The group's web component calls the llm component with the address and deployment token in its environ, and terminating the group terminates every component | (no issue yet) |
+| Deployment group | Does not exist yet (`api/graphql/`) | The group's web component calls the llm component with the address and access token in its environ, and terminating the group terminates every component | (no issue yet) |
 
 ## Non-goals
 
@@ -36,7 +36,7 @@ A deployment is a long-running workload that references no model. Its revision h
 
 | Revision field | Meaning |
 |---|---|
-| `ports` | Ports and protocols the container accepts. For each replica a route uses the ports of that replica's revision, the first entry when the route selects no port, and activating a revision without the port a route selected is 409 |
+| `ports` | Ports and protocols the container accepts. For each replica an ingress backend uses the ports of that replica's revision, the first entry when `port` is left empty |
 | `healthCheck` | Port, path, interval, failure count, initial delay, maximum wait, expected status code. Without it, the process running is the check |
 | `metricsEndpoint` | Metric port and path. A collection target when set (BEP-1097) |
 | `mounts` | vfolder, target path, permission, subpath |
@@ -44,8 +44,9 @@ A deployment is a long-running workload that references no model. Its revision h
 | Deployment field | Change on an owned deployment |
 |---|---|
 | Revision, deployment strategy and settings, `deployingTimeoutSeconds`, `revisionHistoryLimit`, name | Model deployment API. The deployment API returns 409 (except for revision activation, see the write rule under permission and migration) |
-| Replica count, auto scaling rules, deployment tokens, `openToPublic`, tags, designated agents | Deployment API as before. Purging a group-issued token is 409 (the deployment token rule of the deployment group) |
-| Route | Selects one port to expose, or no route. A model deployment selects no port by default, so it follows the ports of a new model revision. A route selecting a port the active revision lacks is 400. A deployment whose revision has empty `ports` gets no route, and selecting a port or requesting exposure is 400. On a deployment with a route, activating a revision with empty `ports` is 409. An existing revision whose ports the worker has not filled yet is exempt, and the route keeps its port |
+| Replica count, auto scaling rules, tags, designated agents | Deployment API as before. `openToPublic` and `url` are read only and deprecated (BEP-1092) |
+| Ingress, ingress frontends, access tokens | The ingress API and the permission on the ingress (BEP-1092). Purging a group-issued token is 409 |
+| Ports to open | The input of an address is a list of ingress gateway groups with an optional name and port, and per port one ingress with a frontend per group is created, or none (BEP-1092). A model deployment leaves `port` of the backend empty by default, so it follows the first port of a new model revision. A port the active revision lacks is 400. A deployment whose revision has empty `ports` gets no ingress, and requesting an address is 400. Activating a revision without the port of an ingress frontend is 409, as is activating a revision with empty `ports` on a deployment with an ingress. An existing revision whose ports the worker has not filled yet is exempt, and the backend keeps its port |
 
 Rejected: keep the model fields nullable on deployment revisions after model field removal. Generic deployment revisions keep empty fields, and runtime variant and preset value checks stay in the deployment.
 
@@ -66,7 +67,7 @@ A model deployment owns one deployment with the same id and creates one deployme
 
 | Item | Rule |
 |---|---|
-| Model revision | Image, resources, cluster, environ, extra mounts, model vfolder and its mount, runtime variant, preset values, model definition path and override, deployment preset. The preset's replica count, `openToPublic`, `revisionHistoryLimit` and strategy apply to the deployment at creation |
+| Model revision | Image, resources, cluster, environ, extra mounts, model vfolder and its mount, runtime variant, preset values, model definition path and override, deployment preset. The preset's replica count, ingress gateway group, `revisionHistoryLimit` and strategy apply to the deployment at creation |
 | Model definition file | Manager reads it through the storage proxy when it creates a deployment revision. 400 if the file named by `definitionPath` is missing, the file is malformed or the definition merged without a file has no port, 503 on storage proxy failure |
 | Revision cleanup | When `revisionHistoryLimit` deletes a deployment revision, the model revision's reference becomes null |
 | Termination | Terminating a model deployment terminates the deployment it owns |
@@ -81,16 +82,16 @@ Rejected: accept direct changes to an owned deployment and override them at the 
 
 ![Components and addresses of a group](BEP-1104/group.svg)
 
-A deployment group holds the relations and order of the components (model deployments, deployments) that make up one service, and permission is decided per component. A component receives the route address and deployment token of another component in its environ and calls it, so it works the same on bare-metal and Kubernetes. Creating a group creates the components in dependency order, and terminating it terminates them in reverse order.
+A deployment group holds the relations and order of the components (model deployments, deployments) that make up one service, and permission is decided per component. A component receives the ingress frontend address and access token of another component in its environ and calls it, so it works the same on bare-metal and Kubernetes. Creating a group creates the components in dependency order, and terminating it terminates them in reverse order.
 
 | Item | Rule |
 |---|---|
 | Group | Name (unique in the project), desired state, state (`creating`, `ready`, `failed`, `terminating`, `terminated`), dependency wait time |
 | Component | Name (lowercase letters, digits, `-`, unique in the group), kind, its create input, names of the components it depends on |
-| Address passing | `BACKENDAI_COMPONENT_<name>_URL` and `_TOKEN` per dependency. The name is upper-cased and `-` becomes `_`. The dependency must have a route |
-| Deployment token | Issued by the group per dependency, with no expiry. The dependency row refers to the token it issued, and purging a token referred to is 409. Kept in an encrypted column of the group and added to environ when a session is created. Removing a component purges the tokens the group issued to it and the tokens issued with it as the target. To replace a token, remove the depending component from the group and add it again, which issues a new one. Tokens a user created are purged through the deployment API as before |
-| Order | Created after the dependency's replicas pass the health check. Past the wait time during group creation (`creating`) the group is `failed`. The components already created stay, a `failed` group can only be terminated (component add and removal are 409), and terminating it terminates them in reverse order. A component added to a `ready` group that passes the wait time leaves the group `ready`, is alone marked failed and can be removed. A group becomes `ready` even when a component that passed once stops passing. A dependency cycle is 400 |
-| External exposure | Only selected components are `openToPublic`. Others need a deployment token to be called |
+| Address passing | `BACKENDAI_COMPONENT_<name>_URL` and `_TOKEN` per dependency. The name is upper-cased and `-` becomes `_`. The values are the address of the first port of the dependency and an access token of that ingress, the authenticated group first (BEP-1092). The dependency must have an ingress frontend |
+| Access token | Issued by the group on the ingress of the dependency, per dependency, with no expiry. The dependency row refers to the token it issued, and purging a token referred to is 409. Kept in an encrypted column of the group and added to environ when a session is created. Removing a component purges the tokens the group issued to it and the tokens issued with it as the target. To replace a token, remove the depending component from the group and add it again, which issues a new one. Tokens a user created are purged with UPDATE on the ingress |
+| Order | Created after the dependency's replicas pass the health check and its address exists. Past the wait time during group creation (`creating`) the group is `failed`. The components already created stay, a `failed` group can only be terminated (component add and removal are 409), and terminating it terminates them in reverse order. A component added to a `ready` group that passes the wait time leaves the group `ready`, is alone marked failed and can be removed. A group becomes `ready` even when a component that passed once stops passing. A dependency cycle is 400 |
+| External exposure | The input of a component takes only the ingress gateway groups of its addresses. For an HTTP app, only a component with an address on a group of purpose `public` is called without a token; an address on an authenticated group needs an access token or a login. The address of a TCP app is not checked for a token on any group (BEP-1092) |
 | Component changes | Through each component's API. The group only adds and removes components. A component removed from the group is terminated. Terminating or purging a group's component through the component's API is 409, and only removal from the group or group termination terminates it. Purge through the component's API is allowed once the group is `terminated`. Removing a component that another depends on is 409. A component belongs to one group, and a deployment created outside the group is not added |
 
 Rejected: the group also holds templates and variables. Template syntax, variable checks and versioning come into scope, and the template shape would be fixed before the group contract.
@@ -118,7 +119,7 @@ Rejected: call by a name that resolves only inside the group (`<component>.<grou
 | Model fields | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id` and `deployment_revision_runtime_variant_preset_values` values are moved to the model revision by the SQL migration `0111_migrate_model_values.sql` of the upgrade. `0112_model_folder_mounts.sql` adds the model vfolder to the mounts of the deployment revision. `0120_drop_revision_model_columns.sql` drops the old table columns and the preset value table |
 | Reads | The revision reads and filters of the deployment API have no model field. The model values are read through the model deployment API. |
 | Writes | A create and a revision add of the deployment API take no model field, and a revision add is 409 for a deployment a model deployment owns. Revision activation on an owned deployment is also accepted by the deployment API and handled as a model deployment activation. Termination and purge of an owned deployment requested through the deployment API are handled as termination and purge of the model deployment (with SOFT_DELETE, HARD_DELETE on `model_deployment`). `0111` moves every existing model deployment (a deployment with a revision that has a model field) to a model deployment, so the deployment API migrates none. Other changes follow the owned deployment table above |
-| Ports, health check, command | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker task that fills the ports reads it through the storage proxy. The same task fills the start command of the model definition, the bootstrap script, the environ (preset values included) and the metrics address with the computation of a new model revision, so the revision runs as it ran on main. The stored startup command is cleared, because main did not run it for a model deployment, and a definition with no command runs the command of the image. `BACKEND_MODEL_PATH` is the `model_path` of the last model of the definition and `max_retries` 0 is 1. The stored mount destination of the model vfolder stays. A model definition this computation rejects gets the ports and the health check only, with no start command. Until then the existing routes and replicas stay and no new replica of that revision is made (and while it is the target, the replicas of the current revision are not stopped down to less than the replica count), and activating that revision (rollback) is allowed |
+| Ports, health check, command | Filled from the override and the runtime variant defaults. For revisions with only a file, a worker task that fills the ports reads it through the storage proxy. The same task fills the start command of the model definition, the bootstrap script, the environ (preset values included) and the metrics address with the computation of a new model revision, so the revision runs as it ran on main. The stored startup command is cleared, because main did not run it for a model deployment, and a definition with no command runs the command of the image. `BACKEND_MODEL_PATH` is the `model_path` of the last model of the definition and `max_retries` 0 is 1. The stored mount destination of the model vfolder stays. A model definition this computation rejects gets the ports and the health check only, with no start command. Until then the existing ingress frontends and replicas stay and no new replica of that revision is made (and while it is the target, the replicas of the current revision are not stopped down to less than the replica count), and activating that revision (rollback) is allowed |
 | Permission | Permission rows and role presets of `deployment` are copied to `model_deployment` with the same id. The target of an entity share is moved to `model_deployment`, so there is one record to revoke |
 | API names | v2 types named like main's `ModelDeployment` and `ModelRevision` have the new shape and appear in the `apischema compat` report |
 
@@ -132,7 +133,7 @@ Rejected: model deployments and groups as fields and relations of deployment (on
 - Permission: entity types `model_deployment` and `deployment_group` are added (BEP-1102).
 - Glossary: the deployment definition is revised, and model deployment and deployment group are added.
 - WebUI: v2 deployment views use the model deployment API.
-- Operators: after migration, the URLs, deployment tokens and auto scaling rules of existing deployments stay the same.
+- Operators: deployment tokens stay as access tokens and auto scaling rules stay; app addresses change.
 
 ## Implementation Order
 
@@ -147,5 +148,6 @@ Rejected: model deployments and groups as fields and relations of deployment (on
 - [BEP-1006](BEP-1006-service-deployment-strategy.md): deployment strategies
 - [BEP-1049](BEP-1049-deployment-strategy-handler.md): deployment strategy handler
 - [BEP-1053](BEP-1053-router-frontend-mode.md): model publishing and model API keys
+- [BEP-1092](BEP-1092-v2-app-access.md): ingress, addresses, access tokens
 - [BEP-1097](BEP-1097-v2-metrics.md): metric endpoint and collection
 - [BEP-1102](BEP-1102-v2-permission-model.md): entity types and fields with an owner

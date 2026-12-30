@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 일반 deployment | 아직 없음. revision 이 runtime variant 와 모델 칸을 요구(`migrations/0051_deployments.sql`) | 모델 칸 없이 image, 명령, 포트, health check 로 `createDeployment` | (이슈 미정) |
 | model deployment | 아직 없음. deployment 가 겸함(`api/graphql/deployment_revision.graphqls`) | `createModelDeployment` 로 생성하면 같은 id 의 deployment 와 revision 이 생성됨 | (이슈 미정) |
-| deployment group | 아직 없음(`api/graphql/`) | group 의 web component 가 environ 의 주소와 배포 토큰으로 llm component 를 호출하고, group 을 종료하면 component 가 모두 종료 | (이슈 미정) |
+| deployment group | 아직 없음(`api/graphql/`) | group 의 web component 가 environ 의 주소와 접근 토큰으로 llm component 를 호출하고, group 을 종료하면 component 가 모두 종료 | (이슈 미정) |
 
 ## 목표가 아닌 것
 
@@ -27,7 +27,7 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 
 | revision 칸 | 의미 |
 |---|---|
-| `ports` | 컨테이너가 받는 포트와 protocol 의 목록. route 는 replica 마다 그 replica 의 revision 의 포트를 사용하고, 포트를 고르지 않은 경우 그 revision 의 첫 항목. route 가 고른 포트가 없는 revision 의 활성화는 409 |
+| `ports` | 컨테이너가 받는 포트와 protocol 의 목록. ingress backend 는 replica 마다 그 replica 의 revision 의 포트를 사용하고, `port` 를 비운 경우 그 revision 의 첫 항목 |
 | `healthCheck` | 포트, 경로, 주기, 실패 횟수, 처음 대기, 최대 대기, 기대 status code. 없으면 프로세스 실행 여부로 판단 |
 | `metricsEndpoint` | 지표 포트와 경로. 있으면 지표 수집 대상(BEP-1097) |
 | `mounts` | vfolder, 대상 경로, 권한, subpath |
@@ -35,8 +35,9 @@ deployment 는 모델을 참조하지 않는 장기 실행 workload 입니다. r
 | deployment 칸 | owned deployment 의 수정 |
 |---|---|
 | revision, 배포 전략과 설정, `deployingTimeoutSeconds`, `revisionHistoryLimit`, 이름 | model deployment API. deployment API 는 409(revision 활성화는 예외, 권한과 이관의 쓰기 규칙) |
-| replica 수, 오토스케일링 규칙, 배포 토큰, `openToPublic`, tag, 배포 에이전트 지정 | deployment API 그대로. group 이 발급한 토큰의 purge 는 409(deployment group 의 배포 토큰 규칙) |
-| route | 공개할 포트 하나를 선택하거나 route 를 두지 않음. model deployment 는 포트를 고르지 않는 것이 기본이라 새 model revision 의 포트를 따름. 활성 revision 에 없는 포트를 route 가 고르면 400. `ports` 가 빈 revision 의 deployment 에는 route 를 만들지 않으며, 포트를 고르거나 공개를 요청하면 400. route 가 있는 deployment 에서 `ports` 가 빈 revision 의 활성화는 409. worker 가 포트를 아직 채우지 않은 기존 revision 은 예외이며 route 의 기존 포트를 유지 |
+| replica 수, 오토스케일링 규칙, tag, 배포 에이전트 지정 | deployment API 그대로. `openToPublic` 과 `url` 은 조회 전용이고 사용 중단(BEP-1092) |
+| ingress, ingress frontend, 접근 토큰 | ingress API 와 ingress 의 권한(BEP-1092). group 이 발급한 토큰의 purge 는 409 |
+| 공개할 포트 | 주소의 입력은 ingress gateway group 과 선택 값인 이름, 포트의 목록이고, 포트마다 ingress 하나와 group 별 ingress frontend 를 생성하거나 두지 않음(BEP-1092). model deployment 는 backend 의 `port` 를 비우는 것이 기본이라 새 model revision 의 첫 포트를 따름. 활성 revision 에 없는 포트는 400. `ports` 가 빈 revision 의 deployment 에는 ingress 를 만들지 않으며, 주소를 요청하면 400. ingress frontend 의 포트가 없는 revision 의 활성화와, ingress 가 있는 deployment 에서 `ports` 가 빈 revision 의 활성화는 409. worker 가 포트를 아직 채우지 않은 기존 revision 은 예외이며 backend 의 기존 포트를 유지 |
 
 기각한 대안: 모델 칸 삭제 후에도 deployment revision 에 모델 칸을 nullable 로 남김. 일반 deployment 의 revision 에 빈 칸이 남고, runtime variant 와 preset 값의 검증이 deployment 에 남습니다.
 
@@ -57,7 +58,7 @@ model deployment 는 같은 id 의 deployment 하나를 소유하고, model revi
 
 | 항목 | 규칙 |
 |---|---|
-| model revision | image, 자원, cluster, environ, 추가 mount, 모델 vfolder 와 mount, runtime variant, preset 값, model definition 경로와 override, 배포 프리셋. 배포 프리셋의 replica 수, `openToPublic`, `revisionHistoryLimit`, 전략은 생성할 때 deployment 에 적용 |
+| model revision | image, 자원, cluster, environ, 추가 mount, 모델 vfolder 와 mount, runtime variant, preset 값, model definition 경로와 override, 배포 프리셋. 배포 프리셋의 replica 수, ingress gateway group, `revisionHistoryLimit`, 전략은 생성할 때 deployment 에 적용 |
 | model definition 파일 | deployment revision 을 생성할 때 Manager 가 storage proxy 로 읽음. `definitionPath` 로 지정한 파일이 없거나, 파일 형식이 틀리거나, 파일 없이 합친 정의에 포트가 없으면 400, storage proxy 장애는 503 |
 | revision 정리 | `revisionHistoryLimit` 이 deployment revision 을 삭제하면 model revision 의 참조는 null |
 | 종료 | model deployment 를 종료하면 소유한 deployment 를 종료 |
@@ -72,16 +73,16 @@ model deployment 는 같은 id 의 deployment 하나를 소유하고, model revi
 
 ![group 의 component 와 주소](BEP-1104/group.ko.svg)
 
-deployment group 은 서비스 하나를 이루는 component(model deployment, deployment)의 relation 과 순서를 가지고, 권한은 component 마다 따로 판단합니다. component 는 다른 component 의 route 주소와 배포 토큰을 environ 으로 받아 호출하므로 bare-metal 과 Kubernetes 에서 같게 동작합니다. group 을 생성하면 의존 순서대로 component 를 생성하고, 종료하면 역순으로 종료합니다.
+deployment group 은 서비스 하나를 이루는 component(model deployment, deployment)의 relation 과 순서를 가지고, 권한은 component 마다 따로 판단합니다. component 는 다른 component 의 ingress frontend 주소와 접근 토큰을 environ 으로 받아 호출하므로 bare-metal 과 Kubernetes 에서 같게 동작합니다. group 을 생성하면 의존 순서대로 component 를 생성하고, 종료하면 역순으로 종료합니다.
 
 | 항목 | 규칙 |
 |---|---|
 | group | 이름(project 안에서 고유), desired state, state(`creating`, `ready`, `failed`, `terminating`, `terminated`), 의존 대기 시간 |
 | component | 이름(소문자, 숫자, `-`, group 안에서 고유), 종류, 그 생성 입력, 의존하는 component 이름 |
-| 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 의존 대상은 route 가 있어야 함 |
-| 배포 토큰 | group 이 의존마다 발급하고 만료 없음. 의존 관계 row 가 발급한 토큰을 참조하고, 참조된 토큰의 purge 는 409. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가. component 를 삭제하면 group 이 그 component 에 발급한 토큰과 그 component 를 대상으로 발급한 토큰을 purge. 교체는 의존하는 component 를 group 에서 삭제하고 다시 추가(새 토큰 발급). 사용자가 만든 토큰은 지금처럼 deployment API 로 purge |
-| 순서 | 의존하는 component 의 replica 가 health check 를 통과한 후 생성. group 생성 중(`creating`)에 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능(component 추가와 삭제는 409)하며 만들어진 component 를 역순으로 종료. `ready` 인 group 에 추가한 component 가 대기 시간을 넘으면 group 은 `ready` 를 유지하고, 그 component 만 실패로 표시하며 삭제 가능. 한 번 통과한 component 가 다시 통과하지 못해도 group 은 `ready` 로 전환됨. 순환 의존은 400 |
-| 외부 공개 | 선택한 component 만 `openToPublic`. 나머지는 배포 토큰이 있어야 호출 |
+| 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 값은 의존 대상의 첫 포트의 주소와 그 ingress 의 접근 토큰이고 인증 group 이 먼저(BEP-1092). 의존 대상은 ingress frontend 가 있어야 함 |
+| 접근 토큰 | group 이 의존마다 의존 대상의 ingress 에 발급하고 만료 없음. 의존 관계 row 가 발급한 토큰을 참조하고, 참조된 토큰의 purge 는 409. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가. component 를 삭제하면 group 이 그 component 에 발급한 토큰과 그 component 를 대상으로 발급한 토큰을 purge. 교체는 의존하는 component 를 group 에서 삭제하고 다시 추가(새 토큰 발급). 사용자가 만든 토큰은 ingress 의 UPDATE 로 purge |
+| 순서 | 의존하는 component 의 replica 가 health check 를 통과하고 주소가 생긴 후 생성. group 생성 중(`creating`)에 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능(component 추가와 삭제는 409)하며 만들어진 component 를 역순으로 종료. `ready` 인 group 에 추가한 component 가 대기 시간을 넘으면 group 은 `ready` 를 유지하고, 그 component 만 실패로 표시하며 삭제 가능. 한 번 통과한 component 가 다시 통과하지 못해도 group 은 `ready` 로 전환됨. 순환 의존은 400 |
+| 외부 공개 | component 의 입력은 주소의 ingress gateway group 만 지정. HTTP 앱은 `public` 용도 group 의 주소를 가진 component 만 토큰 없이 호출하고, 인증 group 의 주소는 접근 토큰이나 로그인이 필요. TCP 앱의 주소는 모든 group 에서 토큰을 확인하지 않음(BEP-1092) |
 | component 수정 | 각 component 의 API. group 은 component 의 추가와 삭제만. group 에서 삭제한 component 는 종료. group 에 속한 component 를 그 component 의 API 로 종료, purge 하면 409 이고, group 에서의 삭제나 group 종료로만 종료. purge 는 group 이 `terminated` 가 된 후 component 의 API 로 허용. 다른 component 가 의존하는 component 의 삭제는 409. component 는 group 하나에만 속하고, group 밖에서 만든 배포는 추가하지 않음 |
 
 기각한 대안: group 이 template 과 변수까지 가짐. template 문법, 변수 검증, 버전 관리가 범위에 들어오고, 묶음의 계약이 정해지기 전에 template 의 모양을 정하게 됩니다.
@@ -109,7 +110,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 | 모델 칸 | `model_vfolder_id`, `model_mount_*`, `model_definition_path`, `model_definition`, `model_definition_override`, `runtime_variant_id`, `revision_preset_id`, `deployment_revision_runtime_variant_preset_values` 의 값을 업그레이드의 SQL migration `0111_migrate_model_values.sql` 이 model revision 으로 옮김. 모델 vfolder 는 `0112_model_folder_mounts.sql` 이 deployment revision 의 mount 로 추가. table 의 옛 칼럼과 preset 값 table 은 `0120_drop_revision_model_columns.sql` 이 삭제 |
 | 조회 | deployment API 의 revision 조회와 필터에는 모델 칸이 없음. 모델 값은 model deployment API 로 조회. |
 | 쓰기 | deployment API 의 생성과 revision 추가는 모델 칸을 받지 않으며, model deployment 가 소유한 deployment 의 revision 추가는 409. owned deployment 의 revision 활성화는 deployment API 로도 받아 model deployment 의 활성화로 처리. deployment API 로 요청한 owned deployment 의 종료와 purge 는 model deployment 의 종료와 purge 로 처리(권한은 `model_deployment` 의 SOFT_DELETE, HARD_DELETE). 기존 모델 deployment(모델 칸이 있는 revision 을 가진 deployment)는 `0111` 이 모두 model deployment 로 이관하므로 deployment API 는 이관하지 않음. 나머지 수정은 위의 owned deployment 수정 표를 따름 |
-| 포트, health check, 명령 | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 포트 채우기 작업이 storage proxy 로 읽어 채움. 같은 작업이 새 model revision 과 같은 계산으로 model definition 의 시작 명령, bootstrap script, environ(preset 값 포함), 지표 주소를 함께 채워 main 에서 실행되던 그대로 실행. 저장된 startup command 는 main 이 model deployment 에서 실행하지 않았으므로 비우고, 정의에 명령이 없으면 image 의 명령을 실행. `BACKEND_MODEL_PATH` 는 정의의 마지막 model 의 `model_path`, `max_retries` 0 은 1. 모델 vfolder 의 mount 대상 경로는 저장된 값 유지. 이 계산이 거절하는 model definition 은 시작 명령 없이 포트와 health check 만 채움. 채우기 전에는 기존 route 와 replica 를 유지하고 그 revision 의 새 replica 를 생성하지 않으며(target 이 그런 revision 이면 current revision 의 replica 를 replica 수보다 적게 줄이지 않음), 그 revision 의 활성화(rollback)를 허용 |
+| 포트, health check, 명령 | override 와 runtime variant 의 기본값으로 채움. 파일만 있는 revision 은 worker 의 포트 채우기 작업이 storage proxy 로 읽어 채움. 같은 작업이 새 model revision 과 같은 계산으로 model definition 의 시작 명령, bootstrap script, environ(preset 값 포함), 지표 주소를 함께 채워 main 에서 실행되던 그대로 실행. 저장된 startup command 는 main 이 model deployment 에서 실행하지 않았으므로 비우고, 정의에 명령이 없으면 image 의 명령을 실행. `BACKEND_MODEL_PATH` 는 정의의 마지막 model 의 `model_path`, `max_retries` 0 은 1. 모델 vfolder 의 mount 대상 경로는 저장된 값 유지. 이 계산이 거절하는 model definition 은 시작 명령 없이 포트와 health check 만 채움. 채우기 전에는 기존 ingress frontend 와 replica 를 유지하고 그 revision 의 새 replica 를 생성하지 않으며(target 이 그런 revision 이면 current revision 의 replica 를 replica 수보다 적게 줄이지 않음), 그 revision 의 활성화(rollback)를 허용 |
 | 권한 | `deployment` 의 권한 row 와 역할 프리셋을 같은 id 의 `model_deployment` 로 복사. entity share 는 회수할 record 가 하나가 되도록 대상을 `model_deployment` 로 옮김 |
 | API 이름 | main 의 `ModelDeployment`, `ModelRevision` 과 같은 이름의 v2 타입은 새 모양. `apischema compat` 의 보고에 나옴 |
 
@@ -123,7 +124,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 - 권한: entity 종류 `model_deployment`, `deployment_group` 이 추가됩니다(BEP-1102).
 - 용어집: deployment 의 정의를 수정하고 model deployment, deployment group 을 추가합니다.
 - WebUI: v2 배포 화면이 model deployment API 를 사용합니다.
-- 운영자: 이관 후 기존 배포의 URL, 배포 토큰, 오토스케일링 규칙은 그대로입니다.
+- 운영자: 배포 토큰은 접근 토큰으로, 오토스케일링 규칙은 그대로 유지하고 앱 주소는 바뀝니다.
 
 ## 구현 순서
 
@@ -138,5 +139,6 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 - [BEP-1006](BEP-1006-service-deployment-strategy.ko.md): 배포 전략
 - [BEP-1049](BEP-1049-deployment-strategy-handler.ko.md): 배포 전략 handler
 - [BEP-1053](BEP-1053-router-frontend-mode.ko.md): 모델 게시와 모델 API 키
+- [BEP-1092](BEP-1092-v2-app-access.ko.md): ingress, 주소, 접근 토큰
 - [BEP-1097](BEP-1097-v2-metrics.ko.md): 지표 주소와 수집
 - [BEP-1102](BEP-1102-v2-permission-model.ko.md): entity 종류와 owner 있는 field

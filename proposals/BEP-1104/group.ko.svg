@@ -16,7 +16,7 @@
 <rect class="box" x="320" y="90" width="200" height="90" rx="10"/>
 <text class="t" x="420.0" y="121.5" text-anchor="middle">web</text>
 <text class="s" x="420.0" y="139.5" text-anchor="middle">deployment, 의존: llm, vectordb</text>
-<text class="s" x="420.0" y="157.5" text-anchor="middle">environ 의 URL, 배포 토큰</text>
+<text class="s" x="420.0" y="157.5" text-anchor="middle">environ 의 URL, 접근 토큰</text>
 <rect class="ext" x="590" y="105" width="110" height="60" rx="10"/>
 <text class="t" x="645.0" y="130.5" text-anchor="middle">외부</text>
 <text class="s" x="645.0" y="148.5" text-anchor="middle">web 만 공개</text>

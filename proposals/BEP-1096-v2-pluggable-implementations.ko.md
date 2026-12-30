@@ -80,7 +80,7 @@
 |---|---|
 | container registry | docker, harbor, gitlab, github, ecr 등 |
 | artifact registry | huggingface, reservoir |
-| storage | object storage, vfs, storage proxy volume |
+| storage, ingress gateway | object storage, vfs, storage proxy volume. ingress gateway 의 종류(BEP-1092) |
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | 배포 전략 | rolling, blue green |
 | 인증 provider | 로컬 비밀번호, OIDC, SAML, LDAP, webhook |

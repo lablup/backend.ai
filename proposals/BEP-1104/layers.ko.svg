@@ -19,7 +19,7 @@
 <text class="s" x="190.0" y="249.5" text-anchor="middle">image, 명령, environ, mount</text>
 <text class="s" x="190.0" y="267.5" text-anchor="middle">포트, health check, 지표 주소</text>
 <rect class="box" x="390" y="200" width="280" height="90" rx="10"/>
-<text class="t" x="530.0" y="231.5" text-anchor="middle">replica, route, 배포 토큰</text>
+<text class="t" x="530.0" y="231.5" text-anchor="middle">replica, ingress</text>
 <text class="s" x="530.0" y="249.5" text-anchor="middle">오토스케일링 규칙</text>
 <text class="s" x="530.0" y="267.5" text-anchor="middle">배포 에이전트 지정</text>
 <path class="ac" d="M190 140 L190 200"/>

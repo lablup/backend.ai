@@ -19,7 +19,7 @@
 <text class="s" x="190.0" y="249.5" text-anchor="middle">image, command, environ, mount</text>
 <text class="s" x="190.0" y="267.5" text-anchor="middle">ports, health check, metric endpoint</text>
 <rect class="box" x="390" y="200" width="280" height="90" rx="10"/>
-<text class="t" x="530.0" y="231.5" text-anchor="middle">replica, route, deployment token</text>
+<text class="t" x="530.0" y="231.5" text-anchor="middle">replica, ingress</text>
 <text class="s" x="530.0" y="249.5" text-anchor="middle">auto scaling rules</text>
 <text class="s" x="530.0" y="267.5" text-anchor="middle">designated agents</text>
 <path class="ac" d="M190 140 L190 200"/>
