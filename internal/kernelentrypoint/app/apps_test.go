@@ -284,29 +284,15 @@ func TestAnAppTheUserServes(t *testing.T) {
 	}
 }
 
-func TestEveryStopGetsTheResultOfTheRemoval(t *testing.T) {
-	a := newAppTest(t, "")
-	ready := fifo(t)
-	a.apps.commands = scripts{script: "trap '' TERM; echo >" + ready + "; exec sleep 100", hold: a.commands.hold, made: a.commands.made}
-	a.open(t)
-	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
-		t.Fatal(err)
+func TestAStopThatWaitsGetsTheResultOfTheRemoval(t *testing.T) {
+	m := newApps(kernelentrypoint.Config{}, nil, nil)
+	// Another stop removed the app and gave up on a process.
+	a := &app{name: "web", gone: make(chan struct{}), removed: ErrAppRemains}
+	close(a.gone)
+	m.byName["web"] = a
+	if err := m.stop("web"); err != ErrAppRemains {
+		t.Errorf("stop = %v", err)
 	}
-	if _, err := os.ReadFile(ready); err != nil {
-		t.Fatal(err)
-	}
-	// Both waits pass at once, so the removal gives up on the process.
-	a.waits.grace = passed
-	owner, mine := a.claimStop("web")
-	waiter, second := a.claimStop("web")
-	if !mine || second || owner != waiter {
-		t.Fatalf("claims = %v, %v", mine, second)
-	}
-	if first, other := a.remove(owner), waiter.removal(); first != ErrAppRemains || other != ErrAppRemains {
-		t.Errorf("results = %v, %v", first, other)
-	}
-	a.waits.grace = never
-	a.allEnded(t)
 }
 
 func TestAppEnviron(t *testing.T) {

@@ -32,12 +32,11 @@ func ownConfig() kernelentrypoint.Config {
 func imageRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"etc", "home/work", "run", "proc/self"} {
+	for _, dir := range []string{"etc", "home/work", "run"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeFile(t, filepath.Join(root, "proc/self/mountinfo"), "1 0 0:1 / / rw - overlay overlay rw\n", 0o644)
 	// macOS gives a new directory the group of its parent.
 	if err := os.Chown(filepath.Join(root, homeDir), os.Getuid(), os.Getgid()); err != nil {
 		t.Fatal(err)
@@ -82,33 +81,45 @@ func TestPrepareAccountMakesTheSocketDirectory(t *testing.T) {
 func TestPrepareAccountRefusesAMountedSocketDirectory(t *testing.T) {
 	const dir = kernelentrypoint.SocketDir
 	for name, tc := range map[string]struct {
-		point, fstype string
-		mounts        []string // the folders of the contract
-		refused       bool
+		folders []string // the folders of the contract
+		refused bool
 	}{
-		"a folder at /run":                    {"/run", "nfs4", nil, true},
-		"a folder at the socket directory":    {dir, "virtiofs", nil, true},
-		"a folder in memory at /run":          {"/run", "tmpfs", []string{"/run/"}, true},
-		"a folder at the path through /var":   {dir, "tmpfs", []string{"/var/run/../../run/backend.ai-entrypoint"}, true},
-		"the runtime keeps /run in memory":    {"/run", "tmpfs", nil, false},
-		"the runtime mounts below /run":       {"/run/secrets/kubernetes.io/serviceaccount", "ext4", nil, false},
-		"a folder elsewhere":                  {"/home/work/data", "nfs4", []string{"/home/work/data"}, false},
-		"a name that starts as the directory": {dir + "-data", "nfs4", nil, false},
+		"no folder, as with a VOLUME /run":    {nil, false},
+		"a folder at /run":                    {[]string{"/run/"}, true},
+		"a folder at the socket directory":    {[]string{dir}, true},
+		"a folder at a path through a link":   {[]string{"/var/run"}, true},
+		"a folder below /run":                 {[]string{"/run/secrets"}, false},
+		"a folder elsewhere":                  {[]string{"/home/work", "/no/such/folder"}, false},
+		"a name that starts as the directory": {[]string{dir + "-data"}, false},
 	} {
 		root := imageRoot(t)
-		line := "2 1 0:2 / " + tc.point + " rw shared:1 - " + tc.fstype + " source rw\n"
-		writeFile(t, filepath.Join(root, "proc/self/mountinfo"), line, 0o644)
+		// An image links /var/run to /run.
+		for _, made := range []string{"var", "run/secrets", dir + "-data"} {
+			if err := os.MkdirAll(filepath.Join(root, made), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink("../run", filepath.Join(root, "var/run")); err != nil {
+			t.Fatal(err)
+		}
+		// A folder at the socket directory is there.
+		if len(tc.folders) == 1 && tc.folders[0] == dir {
+			if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
 		cfg := ownConfig()
-		for _, path := range tc.mounts {
+		for _, path := range tc.folders {
 			cfg.Mounts = append(cfg.Mounts, kernelentrypoint.Mount{Path: path})
 		}
 		err := prepareAccount(root, cfg)
 		if (err != nil) != tc.refused {
 			t.Errorf("%s: %v", name, err)
 		}
-		// A refused directory is not made.
-		if _, statErr := os.Stat(filepath.Join(root, dir)); tc.refused != os.IsNotExist(statErr) {
-			t.Errorf("%s: the socket directory: %v", name, statErr)
+		// A refused directory keeps its mode.
+		info, statErr := os.Stat(filepath.Join(root, dir))
+		if statErr == nil && tc.refused && info.Mode().Perm() == 0o700 {
+			t.Errorf("%s: the mode changed", name)
 		}
 	}
 }

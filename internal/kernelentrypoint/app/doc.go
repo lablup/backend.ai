@@ -17,8 +17,10 @@
 // the command, 128 plus the number for one a signal ended, 126 or 127 for one that cannot be run
 // or is not found, and 1 without a command. Other sessions stay running after it.
 //
-// The root stage fails when /run or the socket directory below it is a mounted folder, so that it
-// changes the owner and the mode of no shared directory.
+// The root stage fails when a folder of BACKENDAI_MOUNTS is at /run or at the socket directory
+// below it, so that it changes the owner and the mode of no shared directory. It keeps a mount
+// there that the list does not hold, such as a VOLUME /run of the image; a shared directory the
+// cluster mounts there on its own is not told apart.
 //
 // Before the readiness port the user stage opens the app socket, in a directory the root stage
 // gave to the user. `app list`, `app start <name>` and `app stop <name>` drop to the user before
