@@ -1,0 +1,126 @@
+package ingressaccesstokenstore
+
+// The reads that judge an app request (BEP-1092). They read the primary, so a purge of a token
+// and a revoke of a permission apply to the next request.
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// appRead is what the reads before the gate share: they are reads of the server by the keys they
+// are given.
+type appRead struct{}
+
+func (appRead) Operation() rbac.Operation { return ingressfrontend.GetTokenOperation().Operation }
+
+func (appRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+// LookupAppFrontend returns the frontend of the address in the authenticated group of the ingress
+// of the component token. The bool is false when the token is of no ingress or its ingress has
+// no such address.
+func (s *Store) LookupAppFrontend(ctx context.Context, component ingressfrontend.TokenHash, address ingressfrontend.AppAddress) (ingressfrontend.AppFrontend, bool, error) {
+	rows, err := pipeline.ReadPublic(ctx, s.env, appFrontendRead{q: s.q, component: component, address: address})
+	if err != nil || len(rows) == 0 {
+		return ingressfrontend.AppFrontend{}, false, err
+	}
+	row := rows[0]
+	return ingressfrontend.AppFrontend{ID: row.ID, Target: entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, true, nil
+}
+
+type appFrontendRead struct {
+	appRead
+	q         *sqlgen.Queries
+	component ingressfrontend.TokenHash
+	address   ingressfrontend.AppAddress
+}
+
+func (r appFrontendRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]sqlgen.LookupAppFrontendRow, error) {
+	return r.q.LookupAppFrontend(ctx, tx, sqlgen.LookupAppFrontendParams{
+		Domain: r.address.Domain, ComponentTokenHash: r.component,
+		Subdomain: r.address.Subdomain, Port: int32(r.address.Port),
+	})
+}
+
+// LookupAppCredential returns the token row of the presented token: the row of its id, or the row
+// of the frontend with its hash. The bool is false when there is no such row. The caller compares
+// the frontend and the hash (ingressfrontend.AccessCredential.Allows).
+func (s *Store) LookupAppCredential(ctx context.Context, frontend ingressfrontendid.FrontendID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error) {
+	got, err := pipeline.ReadPublic(ctx, s.env, appCredentialRead{q: s.q, frontend: frontend, presented: presented})
+	if err != nil || got == nil {
+		return ingressfrontend.AccessCredential{}, false, err
+	}
+	return *got, true, nil
+}
+
+type appCredentialRead struct {
+	appRead
+	q         *sqlgen.Queries
+	frontend  ingressfrontendid.FrontendID
+	presented ingressfrontend.PresentedToken
+}
+
+func (r appCredentialRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (*ingressfrontend.AccessCredential, error) {
+	rows, err := r.rows(ctx, tx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	row := rows[0]
+	out := &ingressfrontend.AccessCredential{FrontendID: row.IngressFrontendID, Hash: row.TokenHash}
+	if row.ExpiresAt.Valid {
+		out.ExpiresAt = &row.ExpiresAt.Time
+	}
+	if row.UserID == nil {
+		return out, nil
+	}
+	users, err := r.q.GetAppTokenUser(ctx, tx, *row.UserID)
+	if err != nil || len(users) == 0 {
+		return nil, err
+	}
+	u := users[0]
+	out.User = &ingressfrontend.TokenUser{ID: u.ID, DomainID: u.DomainID, Role: u.Role, Active: u.Active}
+	return out, nil
+}
+
+func (r appCredentialRead) rows(ctx context.Context, tx pgx.Tx) ([]sqlgen.GetAppAccessTokenRow, error) {
+	if r.presented.ID != nil {
+		return r.q.GetAppAccessToken(ctx, tx, *r.presented.ID)
+	}
+	found, err := r.q.LookupAppAccessToken(ctx, tx, sqlgen.LookupAppAccessTokenParams{IngressFrontendID: r.frontend, TokenHash: r.presented.Hash})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlgen.GetAppAccessTokenRow, len(found))
+	for i, row := range found {
+		out[i] = sqlgen.GetAppAccessTokenRow(row)
+	}
+	return out, nil
+}
+
+// CheckUse decides the USE of the acting user on the session or the deployment target. A refusal
+// is errcode Forbidden.
+func (s *Store) CheckUse(ctx context.Context, target entity.RuntimeID) error {
+	_, err := pipeline.Read(ctx, s.env, useCheck{target: target})
+	return err
+}
+
+type useCheck struct{ target entity.RuntimeID }
+
+func (c useCheck) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: ingressfrontend.UseOperation(c.target.Type), ID: c.target}
+}
+
+func (useCheck) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (useCheck) Read(context.Context, pgx.Tx, pipeline.Granted) (struct{}, error) {
+	return struct{}{}, nil
+}

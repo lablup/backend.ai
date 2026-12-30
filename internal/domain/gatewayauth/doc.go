@@ -9,5 +9,5 @@
 // settings do not apply to or on a route that is not written by Backend.AI.
 //
 // The api compares the value of TokenHeader with the token: a Gateway whose token setting is not
-// applied sends the value of the client.
+// applied sends the value of the client. The api answers on AuthPath (api/middleware.ExtAuthz).
 package gatewayauth

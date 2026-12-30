@@ -5,6 +5,10 @@ import "log/slog"
 // TokenHeader is the header of the ext_authz request that carries the component token.
 const TokenHeader = "x-backendai-component-token"
 
+// AuthPath is the path of the Manager api that answers the ext_authz request: Auth.Path. The
+// path of the request of the app follows it.
+const AuthPath = "/ext-authz"
+
 // redacted is what a Token prints as.
 const redacted = "[redacted]"
 
