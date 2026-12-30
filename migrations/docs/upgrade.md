@@ -63,7 +63,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -93,6 +93,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `0133`: stop the manager. An old one creates an ingress gateway in the global scope, where a domain or a project that may use its group does not read it.
 - `0134`: stop the manager and the worker. An old one creates an ingress backend with no ingress, which fails, and its purge of a session or a deployment with an ingress fails. Start only the new ones after the run.
 - `0135`: stop the manager and the worker. An old one writes the columns `open_to_public`, `route_port`, `route_changed_at` or `url` of `deployments`, which `0135` drops. Start only the new ones after the run.
+- `0136`: stop the manager and the worker. An old one reads and writes `ingress_frontends.ingress_backend_id`, which `0136` drops. Start only the new ones after the run.
 
 ## After the run
 
@@ -159,9 +160,10 @@ The list is not complete. A migration that stops names what it found.
 | `0114` | A `model_deployment` node with no `deployment` node of the same id (the ids) | Add the `deployment` node, self own and govern rows, and the own and govern rows of its project and owner |
 | `0114` | A recipient with a pending or accepted entity share of both `deployment` and `model_deployment` of one id (the id and the two share ids) | Cancel or revoke one of the two shares and run it again |
 | `0120` | A deployment revision with a model value that its model revision holds otherwise or not at all, or with no model revision (the count and up to 20 ids). The values are the runtime variant, the model folder, the definition path, the preset, the model definition, the preset values and, with a folder or a value that is not the default, the mount destination, subpath and permission | Write the value to its `model_revisions` row or `model_revision_preset_values`, or clear the column (the default for a mount column) or delete the preset value row, and run it again |
-| `0134` | A row of the old type `ingress` (the table names), written by an old manager after `0131`: a graph node, permission, role, preset, share, label, entity field, entity extension, audit record or scope, history row, runtime object or observation, or notification delivery | Change the type or kind to `ingress_gateway`, and the `action_name` of those audit records to the name `0131` gives, and run it again |
+| `0134` | A row of the old type `ingress` (the table names), written by an old manager after `0131`: a graph node, permission, role, preset, share, label, entity field, entity extension, audit record or scope, history row, runtime object or observation, or notification delivery. A new manager that runs on a database migrated only up to `0131` also leaves audit records (`audit_log_scopes`) when it rejects an offer of a share of the type `ingress`. A database upgraded from `main` in one run has none | Change the type or kind to `ingress_gateway`, and the `action_name` of those audit records to the name `0131` gives, and run it again |
 | `0134` | An ingress backend whose target has no row, or whose project or user has no graph node (the target ids) | Add the node with its self own and govern rows, or delete the backend and its frontends, and run it again |
 | `0135` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, with `open_to_public` true or a `route_port` and no ingress frontend (the count and up to 20 ids) | See below |
+| `0136` | An ingress frontend whose ingress backend has no row (the frontend ids), which only a write around the foreign key leaves | Delete the frontend and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -324,6 +326,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0127` | The hash of each JWT of `main` becomes an access token of the ingress frontend the `url` of its deployment is of, and `v1_access_token_hashes` is dropped. One without an expiry gets 365 days from the run. One that has expired or whose deployment has no ingress frontend is left out (`NOTICE` with the numbers): issue a new token for it |
 | `0134` | Each ingress backend gets an ingress entity in the project and the user of its target (`NOTICE` with the number) |
 | `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and an address in `url` that no ingress frontend of the deployment has are not kept (`NOTICE` with the numbers) |
+| `0136` | Each ingress frontend refers to the ingress of its backend and `ingress_backend_id` is dropped. The ids, addresses, tokens and logins do not change |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

@@ -335,7 +335,7 @@ func (w *groupWorker) serve(t *testing.T, id deploymentgroup.DeploymentGroupID, 
 func (e *storeDeploymentEnv) address(t *testing.T, dep, url string) {
 	t.Helper()
 	e.exec(t, `UPDATE ingress_frontends f SET url = $2, state = 'applied' FROM ingress_backends b
-		WHERE b.id = f.ingress_backend_id AND b.entity_id = $1`, dep, url)
+		WHERE b.ingress_id = f.ingress_id AND b.entity_id = $1`, dep, url)
 }
 
 // end stands for the deployment Machine: the deployment whose termination is requested ends.
@@ -386,7 +386,7 @@ func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *
 	// The URL of a releasing frontend is not the address.
 	e.address(t, db, "http://old.example.com")
 	e.exec(t, `UPDATE ingress_frontends f SET state = 'releasing' FROM ingress_backends b
-		WHERE b.id = f.ingress_backend_id AND b.entity_id = $1`, db)
+		WHERE b.ingress_id = f.ingress_id AND b.entity_id = $1`, db)
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
 	e.address(t, db, "http://db.example.com")
@@ -1107,7 +1107,7 @@ func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
 	component.Create.OpenToPublic = &open
 	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
 	w.pass(t)
-	const frontends = `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+	const frontends = `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 		WHERE g.purpose = 'public' AND b.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`
 	if n := e.count(t, frontends, id.UUID()); n != 1 {

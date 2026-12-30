@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
@@ -18,7 +19,7 @@ import (
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
 SELECT b.entity_type, b.entity_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = $1
 `
 
@@ -37,7 +38,7 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 const hasFirstPortFrontend = `-- name: HasFirstPortFrontend :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
-    JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
     WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND b.port IS NULL
       AND f.ingress_gateway_group_id = $2) AS found
 `
@@ -120,77 +121,10 @@ func (q *Queries) ListFrontendRevisionPorts(ctx context.Context, db DBTX, revisi
 	return items, nil
 }
 
-const listIngressBackendsOfProject = `-- name: ListIngressBackendsOfProject :many
-SELECT b.id, b.entity_type, b.entity_id
-FROM sessions s
-JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
-WHERE s.project_id = $1
-UNION ALL
-SELECT b.id, b.entity_type, b.entity_id
-FROM deployments d
-JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-WHERE d.project_id = $1
-`
-
-type ListIngressBackendsOfProjectRow struct {
-	ID         ingressfrontend.BackendID
-	EntityType string
-	EntityID   uuid.UUID
-}
-
-func (q *Queries) ListIngressBackendsOfProject(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]ListIngressBackendsOfProjectRow, error) {
-	rows, err := db.Query(ctx, listIngressBackendsOfProject, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListIngressBackendsOfProjectRow{}
-	for rows.Next() {
-		var i ListIngressBackendsOfProjectRow
-		if err := rows.Scan(&i.ID, &i.EntityType, &i.EntityID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listIngressBackendsOfTarget = `-- name: ListIngressBackendsOfTarget :many
-SELECT id FROM ingress_backends WHERE entity_type = $1 AND entity_id = $2
-`
-
-type ListIngressBackendsOfTargetParams struct {
-	EntityType string
-	EntityID   uuid.UUID
-}
-
-func (q *Queries) ListIngressBackendsOfTarget(ctx context.Context, db DBTX, arg ListIngressBackendsOfTargetParams) ([]ingressfrontend.BackendID, error) {
-	rows, err := db.Query(ctx, listIngressBackendsOfTarget, arg.EntityType, arg.EntityID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ingressfrontend.BackendID{}
-	for rows.Next() {
-		var id ingressfrontend.BackendID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listIngressFrontendTargetsOfGroup = `-- name: ListIngressFrontendTargetsOfGroup :many
 SELECT DISTINCT b.entity_type, b.entity_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.ingress_gateway_group_id = $1
 `
 
@@ -224,7 +158,7 @@ SELECT f.id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.netw
        b.entity_type, b.entity_id, b.app_name, b.port AS target_port,
        f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 WHERE f.id = ANY($1::uuid[])
 `
@@ -290,7 +224,7 @@ func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []u
 const listIngressFrontendsOfGroupTargets = `-- name: ListIngressFrontendsOfGroupTargets :many
 SELECT f.id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 JOIN unnest($1::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
 JOIN unnest($2::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
 WHERE f.ingress_gateway_group_id = $3
@@ -315,6 +249,73 @@ func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBT
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIngressesOfProject = `-- name: ListIngressesOfProject :many
+SELECT b.ingress_id, b.entity_type, b.entity_id
+FROM sessions s
+JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+WHERE s.project_id = $1
+UNION ALL
+SELECT b.ingress_id, b.entity_type, b.entity_id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+WHERE d.project_id = $1
+`
+
+type ListIngressesOfProjectRow struct {
+	IngressID  ingress.IngressID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) ListIngressesOfProject(ctx context.Context, db DBTX, projectID entity.ProjectID) ([]ListIngressesOfProjectRow, error) {
+	rows, err := db.Query(ctx, listIngressesOfProject, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIngressesOfProjectRow{}
+	for rows.Next() {
+		var i ListIngressesOfProjectRow
+		if err := rows.Scan(&i.IngressID, &i.EntityType, &i.EntityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIngressesOfTarget = `-- name: ListIngressesOfTarget :many
+SELECT ingress_id FROM ingress_backends WHERE entity_type = $1 AND entity_id = $2
+`
+
+type ListIngressesOfTargetParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) ListIngressesOfTarget(ctx context.Context, db DBTX, arg ListIngressesOfTargetParams) ([]ingress.IngressID, error) {
+	rows, err := db.Query(ctx, listIngressesOfTarget, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingress.IngressID{}
+	for rows.Next() {
+		var ingress_id ingress.IngressID
+		if err := rows.Scan(&ingress_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ingress_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

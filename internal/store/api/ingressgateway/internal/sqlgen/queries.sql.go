@@ -168,7 +168,7 @@ const ingressGatewayHasFrontends = `-- name: IngressGatewayHasFrontends :one
 SELECT EXISTS (
     SELECT 1
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE (f.ingress_gateway_group_id = $1 OR f.previous_ingress_gateway_group_id = $1::uuid)
       AND (EXISTS (
               SELECT 1 FROM sessions s
@@ -277,7 +277,7 @@ WITH locked AS MATERIALIZED (
       AND EXISTS (
           SELECT 1
           FROM ingress_backends b
-          WHERE b.id = f.ingress_backend_id
+          WHERE b.ingress_id = f.ingress_id
             AND (EXISTS (
                     SELECT 1 FROM sessions s
                     JOIN resource_groups g ON g.id = s.resource_group_id

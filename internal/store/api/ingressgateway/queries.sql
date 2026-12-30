@@ -83,7 +83,7 @@ WITH locked AS MATERIALIZED (
       AND EXISTS (
           SELECT 1
           FROM ingress_backends b
-          WHERE b.id = f.ingress_backend_id
+          WHERE b.ingress_id = f.ingress_id
             AND (EXISTS (
                     SELECT 1 FROM sessions s
                     JOIN resource_groups g ON g.id = s.resource_group_id
@@ -107,7 +107,7 @@ WHERE id IN (SELECT id FROM locked);
 SELECT EXISTS (
     SELECT 1
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE (f.ingress_gateway_group_id = @ingress_gateway_group_id OR f.previous_ingress_gateway_group_id = @ingress_gateway_group_id::uuid)
       AND (EXISTS (
               SELECT 1 FROM sessions s

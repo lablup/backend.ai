@@ -209,8 +209,8 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) uuid.UUID {
 		INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'app', id FROM i RETURNING id`, target)
 	frontend := uuid.Must(uuid.NewV7())
 	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'public' AND is_default),
-		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-			SELECT $1, $2, id, 'app', 443 FROM g),
+		f AS (INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+			SELECT $1, (SELECT ingress_id FROM ingress_backends WHERE id = $2), id, 'app', 443 FROM g),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, 'app', $1 FROM g)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 443, $1 FROM g`, frontend, backend)
 	e.exec(`UPDATE ingress_gateway_groups SET wildcard_domain = 'example.com' WHERE purpose = 'public' AND is_default`)
