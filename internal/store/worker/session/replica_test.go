@@ -2,6 +2,7 @@ package workersession_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -441,5 +442,39 @@ func TestReplicaSessionAsksForTheDeviceModelOfTheRevision(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM kernel_groups WHERE session_id = $1 AND device_model_id = $2`, res.SessionID.UUID(), id); n != 1 {
 		t.Errorf("kernel groups of the device model = %d, want 1", n)
+	}
+}
+
+// A replica with no startup command keeps the command of its image: NULL while a scan has not
+// saved it, and empty for an image that has none.
+func TestReplicaSessionKeepsTheCommandOfItsImage(t *testing.T) {
+	w := newReplicaWorld(t)
+	for name, tc := range map[string]struct {
+		set, startup string
+		runs         bool
+		want         []string
+	}{
+		"saved":              {set: `entrypoint = '{/entry}', cmd = '{serve,--port}'`, runs: true, want: []string{"/entry", "serve", "--port"}},
+		"an image with none": {set: `entrypoint = '{}', cmd = '{}'`, runs: true, want: []string{}},
+		"not saved":          {set: `entrypoint = NULL, cmd = NULL`, runs: true},
+		"a startup command":  {set: `entrypoint = '{/entry}', cmd = '{}'`, startup: "serve"},
+	} {
+		if _, err := w.e.Pool.Exec(t.Context(), `UPDATE images SET `+tc.set+` WHERE id = $1`, w.image); err != nil {
+			t.Fatal(err)
+		}
+		in := w.replica()
+		if tc.startup != "" {
+			in.StartupCommand = &tc.startup
+		}
+		res := w.create(t, in)
+		var runs bool
+		var command []string
+		if err := w.e.Pool.QueryRow(t.Context(), `SELECT runs_image_command, image_command FROM kernel_groups WHERE session_id = $1`,
+			res.SessionID.UUID()).Scan(&runs, &command); err != nil {
+			t.Fatal(err)
+		}
+		if runs != tc.runs || !slices.Equal(command, tc.want) || (command == nil) != (tc.want == nil) {
+			t.Errorf("%s: runs %v with %#v, want %v with %#v", name, runs, command, tc.runs, tc.want)
+		}
 	}
 }
