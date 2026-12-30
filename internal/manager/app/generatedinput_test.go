@@ -44,6 +44,7 @@ import (
 	executionenvironmentsgen "github.com/lablup/backend.ai/internal/api/rest/executionenvironments/gen"
 	idlecheckersgen "github.com/lablup/backend.ai/internal/api/rest/idlecheckers/gen"
 	imagesgen "github.com/lablup/backend.ai/internal/api/rest/images/gen"
+	ingressaccesstokensgen "github.com/lablup/backend.ai/internal/api/rest/ingressaccesstokens/gen"
 	ingressgroupsgen "github.com/lablup/backend.ai/internal/api/rest/ingressgroups/gen"
 	kernelgroupsgen "github.com/lablup/backend.ai/internal/api/rest/kernelgroups/gen"
 	kernelsgen "github.com/lablup/backend.ai/internal/api/rest/kernels/gen"
@@ -133,6 +134,7 @@ func restServers() map[string]reflect.Type {
 		"executionenvironments":           reflect.TypeFor[executionenvironmentsgen.StrictServerInterface](),
 		"idlecheckers":                    reflect.TypeFor[idlecheckersgen.StrictServerInterface](),
 		"images":                          reflect.TypeFor[imagesgen.StrictServerInterface](),
+		"ingressaccesstokens":             reflect.TypeFor[ingressaccesstokensgen.StrictServerInterface](),
 		"ingressgroups":                   reflect.TypeFor[ingressgroupsgen.StrictServerInterface](),
 		"kernelgroups":                    reflect.TypeFor[kernelgroupsgen.StrictServerInterface](),
 		"kernels":                         reflect.TypeFor[kernelsgen.StrictServerInterface](),

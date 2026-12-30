@@ -154,6 +154,7 @@ func newSlots() []slot {
 		&executionEnvironmentSlot{},
 		&idleCheckerSlot{},
 		&imageSlot{},
+		&ingressAccessTokenSlot{},
 		&ingressFrontendSlot{},
 		&ingressGroupSlot{},
 		&kernelGroupSlot{},

@@ -7347,6 +7347,30 @@ input CreateIdleCheckerInput {
 }
 
 """
+Added in 27.01.0. Input for creating an access token of an ingress frontend.
+"""
+input CreateIngressAccessTokenInput {
+  """
+  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
+Added in 27.01.0. The new access token and its token text.
+"""
+type CreateIngressAccessTokenPayload {
+  """
+  The access token.
+  """
+  accessToken: IngressAccessToken!
+  """
+  The token text. It is shown once.
+  """
+  token: String!
+}
+
+"""
 Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 """
 input CreateIngressGroupInput {
@@ -12962,6 +12986,62 @@ type IncludeSessionIdleChecksPayload {
   The pairs not processed, each with the reason.
   """
   failed: [SessionIdleCheckTargetFailure!]!
+}
+
+"""
+Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+"""
+type IngressAccessToken {
+  """
+  UUID of the access token.
+  """
+  fieldId: UUID!
+  """
+  UUID of the ingress frontend.
+  """
+  ingressFrontendId: UUID!
+  """
+  Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
+  """
+  expiresAt: DateTime
+  """
+  Time the token was created.
+  """
+  createdAt: DateTime!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an access token. The conditions that are set apply together.
+"""
+input IngressAccessTokenFilter {
+  fieldId: UUIDFilter = null
+  """
+  A token with no expiry matches `notEquals` only.
+  """
+  expiresAt: DateTimeFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the access token search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressAccessTokenOrderBy @oneOf {
+  createdAt: OrderDirection = null
+  expiresAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of access tokens of an ingress frontend.
+"""
+type IngressAccessTokenPage {
+  """
+  The access tokens of the page.
+  """
+  items: [IngressAccessToken!]!
+  """
+  Number of access tokens that match the filter, not only those of the page.
+  """
+  totalCount: Int!
 }
 
 """
@@ -33660,6 +33740,13 @@ extend type Deployment {
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
+extend type IngressFrontend {
+  """
+  Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
+}
+
 extend type IngressGroup {
   """
   Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
@@ -34480,6 +34567,17 @@ extend type Mutation {
   Added in 27.01.0. Delete images from the disk of an agent (superadmin only). The images in the database stay as they are. The request is sent to the runtime of the agent and does not wait for it.
   """
   purgeAgentImages(id: UUID!, input: PurgeAgentImagesInput!): Agent!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
+  """
+  createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
+  """
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  """
+  purgeIngressAccessToken(id: UUID!): IngressAccessToken!
 }
 
 extend type Mutation {
@@ -36254,6 +36352,13 @@ extend type Query {
   Added in 27.01.0. Search the images of the public container registry namespaces (`isGlobal`). Every authenticated account may call it. The page and order are those of `adminImages`, and the filter has the fields of an image only.
   """
   publicImages(filter: ImageFilter = null, orderBy: [ImageOrderBy!] = null, limit: Int = null, offset: Int = null): ImagePage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  """
+  ingressAccessToken(id: UUID!): IngressAccessToken
 }
 
 extend type Query {

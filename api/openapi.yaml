@@ -9391,6 +9391,28 @@ components:
         - target_session_types
         - initial_grace_period_seconds
       type: object
+    CreateIngressAccessTokenInput:
+      description: Input for creating an access token of an ingress frontend.
+      properties:
+        expires_at:
+          description: 'Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.'
+          format: date-time
+          nullable: true
+          type: string
+      type: object
+    CreateIngressAccessTokenPayload:
+      description: The new access token and its token text.
+      properties:
+        access_token:
+          $ref: '#/components/schemas/IngressAccessToken'
+          description: The access token.
+        token:
+          description: The token text. It is shown once.
+          type: string
+      required:
+        - access_token
+        - token
+      type: object
     CreateIngressGroupInput:
       description: 'Input for creating an ingress group. `https_ports` and `tcp_ports` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.'
       properties:
@@ -15329,6 +15351,67 @@ components:
       required:
         - successes
         - failed
+      type: object
+    IngressAccessToken:
+      description: 'A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.'
+      properties:
+        created_at:
+          description: Time the token was created.
+          format: date-time
+          type: string
+        expires_at:
+          description: Time the token expires. An expired token is still answered. null is no expiry, which only a token a deployment group issued has.
+          format: date-time
+          nullable: true
+          type: string
+        id:
+          description: UUID of the access token.
+          format: uuid
+          type: string
+        ingress_frontend_id:
+          description: UUID of the ingress frontend.
+          format: uuid
+          type: string
+      required:
+        - created_at
+        - id
+        - ingress_frontend_id
+      type: object
+    IngressAccessTokenFilter:
+      description: Filter on the fields of an access token. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        expires_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+          description: A token with no expiry matches not_equals only.
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    IngressAccessTokenOrderBy:
+      description: Order of the access token search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        expires_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    IngressAccessTokenPage:
+      description: One page of access tokens of an ingress frontend.
+      properties:
+        items:
+          description: The access tokens of the page.
+          items:
+            $ref: '#/components/schemas/IngressAccessToken'
+          type: array
+        total_count:
+          description: Number of access tokens that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
       type: object
     IngressGroup:
       description: The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
@@ -32040,6 +32123,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the images a project may use. The page arguments are those of PageInput.
+    SearchIngressAccessTokensInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/IngressAccessTokenFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+              items:
+                $ref: '#/components/schemas/IngressAccessTokenOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the access tokens of the ingress frontend. The page arguments are those of PageInput.
     SearchKernelGroupEnvironsOfKernelGroupInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -51267,6 +51364,170 @@ paths:
       summary: Search images (a superadmin or a monitor). With no limit the page has 10 images.
       tags:
         - images
+  /v2/ingress-access-tokens/{ingress_access_token_id}:
+    get:
+      operationId: getIngressAccessToken
+      parameters:
+        - in: path
+          name: ingress_access_token_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressAccessToken'
+          description: The access token, without the token text.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No access token of this id, or the caller may not read the session or the deployment of its ingress frontend. The answer does not tell the two apart.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such access token.
+      summary: Get an access token of an ingress frontend. The caller needs the read permission of the session or the deployment of the ingress frontend.
+      tags:
+        - ingress-access-tokens
+  /v2/ingress-access-tokens/{ingress_access_token_id}/purge:
+    post:
+      operationId: purgeIngressAccessToken
+      parameters:
+        - in: path
+          name: ingress_access_token_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressAccessToken'
+          description: The access token as it was before the purge.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No access token of this id, or the caller may not read the session or the deployment of its ingress frontend. The answer does not tell the two apart.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may read the token but may not purge it.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such access token.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A token a deployment group issued is purged with the group.
+      summary: Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend.
+      tags:
+        - ingress-access-tokens
+  /v2/ingress-frontends/{ingress_frontend_id}/access-tokens:
+    post:
+      operationId: createIngressAccessToken
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIngressAccessTokenInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateIngressAccessTokenPayload'
+          description: The new access token and its token text.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The expiry is not after now or is more than 365 days from now, or no ingress frontend of this id, or the caller may not read its session or deployment. The answer does not tell the two apart.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may read the ingress frontend but may not update its target.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such ingress frontend.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The ingress frontend is being released.
+      summary: Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once.
+      tags:
+        - ingress-access-tokens
+  /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search:
+    post:
+      operationId: searchIngressAccessTokens
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIngressAccessTokensInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressAccessTokenPage'
+          description: A page of the access tokens of the ingress frontend.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, or no ingress frontend of this id, or the caller may not read its session or deployment. The answer does not tell the two apart.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such ingress frontend.
+      summary: Search the access tokens of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+      tags:
+        - ingress-access-tokens
   /v2/ingress-groups:
     post:
       operationId: adminCreateIngressGroup

@@ -175,6 +175,10 @@ models:
         resolver: true
       entityLabels:
         resolver: true
+  IngressFrontend:
+    fields:
+      accessTokens:
+        resolver: true
   IngressGroup:
     fields:
       ingressFrontends:
