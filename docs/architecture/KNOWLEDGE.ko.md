@@ -226,6 +226,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 `go run ./tools/figure structure` 는 이 상자를 table, 그 사이의 외래 키, 두 API 의 연산과 함께 JSON 으로 출력합니다.
 연산은 이름으로 엔티티와 동작에 잇고, 이름 규칙에 맞지 않는 연산은 `api/operations.yaml` 에 작성합니다. 어느 쪽에도 없는 연산은 `unclassified` 에 나옵니다.
 집계는 `search`, 활성화와 비활성화는 `update` 입니다.
+저장소의 Go 코드를 읽는 일이 이 명령의 시간 대부분을 차지하므로, 저장소의 출력을 확인하는 새 테스트는 `TestStructureOfTheRepository` 의 helper 로 작성하고 명령을 다시 실행하지 않습니다.
 
 `roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 그 타입의 모든 비트, `monitor` 는 READ 를 넣는다.
 비트가 없는 쌍은 내지 않는다. 권한 타입이 아닌 seed 의 타입은 `unclassified` 에 낸다.
