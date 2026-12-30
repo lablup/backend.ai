@@ -13,11 +13,13 @@ from ai.backend.common.data.entity.agent import AgentUUID
 from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.kernel import KernelID
+from ai.backend.common.data.entity.object_storage import ObjectStorageID
 from ai.backend.common.data.entity.session_group import SessionGroupID
 from ai.backend.common.dto.manager.v2.kernel.response import (
     KernelLiveStatInfo,
     KernelLiveStatMetricInfo,
 )
+from ai.backend.common.dto.manager.v2.object_storage.response import ObjectStorageNode
 from ai.backend.common.dto.manager.v2.session_group.response import SessionGroupNode
 from ai.backend.common.dto.manager.v2.session_group.types import (
     SessionGroupPlacementDirectionEnum,
@@ -190,6 +192,33 @@ class TestArtifactLoader:
         assert not isinstance(results[0], Exception)
         assert isinstance(results[1], ArtifactRegistryNotFoundError)
         assert not isinstance(results[2], Exception)
+
+
+class TestObjectStorageLoader:
+    @pytest.mark.parametrize(("region", "expected"), [("us-east-1", "us-east-1"), (None, "")])
+    async def test_region(self, region: str | None, expected: str) -> None:
+        """``ObjectStorage.region`` is non-null in the schema but nullable in the DB"""
+        storage_id = ObjectStorageID(uuid.uuid4())
+        adapters = MagicMock()
+        adapters.object_storage.batch_load_by_ids = AsyncMock(
+            return_value=[
+                ObjectStorageNode(
+                    id=storage_id,
+                    entity_id=storage_id,
+                    name="minio",
+                    host="local",
+                    access_key="access",
+                    secret_key="secret",
+                    endpoint="http://127.0.0.1:9000",
+                    region=region,
+                )
+            ]
+        )
+
+        storage = await DataLoaders(adapters).object_storage_loader.load(storage_id)
+
+        assert storage is not None
+        assert storage.region == expected
 
 
 class TestEntityNodeLoader:
