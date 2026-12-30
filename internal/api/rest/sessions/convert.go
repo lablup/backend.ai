@@ -208,7 +208,7 @@ func allocationResponse(totals []session.SlotTotal) gen.SessionResourceAllocatio
 func kernelGroupResponse(g session.KernelGroup) gen.KernelGroup {
 	out := gen.KernelGroup{
 		Id: g.ID.UUID(), SessionId: g.SessionID.UUID(), Role: g.Role, ReplicaCount: int(g.ReplicaCount),
-		ImageName: g.ImageName, Architecture: g.Architecture, StartupCommand: g.StartupCommand,
+		ImageName: g.ImageName, Architecture: g.Architecture, StartupCommand: g.StartupCommand, RunsImageCommand: g.RunsImageCommand,
 		BootstrapScript: g.BootstrapScript, PreopenPorts: make([]int, len(g.PreopenPorts)), CudaDevices: int(g.CudaDevices), CreatedAt: g.CreatedAt,
 	}
 	for i, p := range g.PreopenPorts {
@@ -287,7 +287,8 @@ func createInput(b gen.CreateSessionInput) (session.CreateInput, error) {
 	out := session.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId), UserID: idPtr[entity.UserKind](b.UserId), Name: b.Name, Tag: b.Tag,
 		CallbackURL: b.CallbackUrl, IsPreemptible: b.IsPreemptible, SessionTemplateID: b.SessionTemplateId,
-		ClusterSize: int32Ptr(b.ClusterSize), Tier: int32Ptr(b.Tier), Priority: int32Ptr(b.Priority),
+		RunsImageCommand: b.RunsImageCommand,
+		ClusterSize:      int32Ptr(b.ClusterSize), Tier: int32Ptr(b.Tier), Priority: int32Ptr(b.Priority),
 		ResourceGroupID: idPtr[entity.ResourceGroupKind](b.ResourceGroupId), NetworkID: idPtr[entity.NetworkKind](b.NetworkId),
 		SessionGroupID: idPtr[entity.SessionGroupKind](b.SessionGroupId),
 		AgentIDs:       uuids[entity.AgentKind](b.AgentIds), Dependencies: uuids[entity.SessionKind](b.Dependencies),

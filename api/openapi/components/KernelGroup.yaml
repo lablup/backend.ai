@@ -58,6 +58,9 @@ KernelGroup:
       description: Command the kernel runs.
       nullable: true
       type: string
+    runs_image_command:
+      description: Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+      type: boolean
   required:
   - id
   - session_id
@@ -65,5 +68,6 @@ KernelGroup:
   - replica_count
   - preopen_ports
   - cuda_devices
+  - runs_image_command
   - created_at
   type: object

@@ -104,6 +104,10 @@ type CreateInput struct {
 	Tag                  *string
 	CallbackURL          *string
 	Batch                *BatchInput
+	// RunsImageCommand chooses that the kernels of every group run the command of their image
+	// (ImageCommand); nil is false. It is for an interactive session, and a startup command is
+	// run instead of it.
+	RunsImageCommand *bool
 	// SessionTemplateID is the template the API fills the input with (sessiontemplateapi.Apply)
 	// before the store runs; the store never sees it.
 	SessionTemplateID *uuid.UUID
@@ -173,6 +177,9 @@ func (in CreateInput) validate(refusal func(name string) string) error {
 	if in.Batch != nil && in.Batch.TimeoutSec != nil && *in.Batch.TimeoutSec < 1 {
 		return invalid(op, "the batch timeout is at least 1 second")
 	}
+	if in.ChoosesImageCommand() && in.Kind != nil && *in.Kind != KindInteractive {
+		return invalid(op, "only an interactive session runs the command of its image")
+	}
 	if len(in.Dependencies) > MaxBulkItems || len(in.AgentIDs) > MaxBulkItems {
 		return invalid(op, "too many dependencies or agents")
 	}
@@ -186,6 +193,11 @@ func (in CreateInput) validate(refusal func(name string) string) error {
 		}
 	}
 	return nil
+}
+
+// ChoosesImageCommand reports whether the request chooses the command of the image.
+func (in CreateInput) ChoosesImageCommand() bool {
+	return in.RunsImageCommand != nil && *in.RunsImageCommand
 }
 
 // Groups returns the kernel groups of the request: KernelGroups, or the groups the top level

@@ -323,6 +323,14 @@ func (sp createSpec) insertGroups(ctx context.Context, tx pgx.Tx, id entity.Sess
 		if g.BootstrapScript != nil {
 			p.BootstrapScript = pgtype.Text{String: *g.BootstrapScript, Valid: true}
 		}
+		if sp.in.ChoosesImageCommand() {
+			// The command is kept as the image has it now: a later scan changes nothing.
+			p.RunsImageCommand, p.ImageCommand = true, session.ImageCommand(img.Entrypoint, img.Cmd)
+			if p.ImageCommand == nil {
+				return errcode.NewEntity(session.Type(), op, errcode.Conflict).
+					WithMsg("the ENTRYPOINT and CMD of the image of kernel group " + g.Role + " are not saved: scan the image again")
+			}
+		}
 		gid, err := q.CreateKernelGroup(ctx, tx, p)
 		if err != nil {
 			return wrap(err)

@@ -25,6 +25,7 @@ func sessionCreateInput(in gen.CreateSessionInput, written writtenValue) (sessio
 		Tag:               in.Tag,
 		CallbackURL:       in.CallbackURL,
 		IsPreemptible:     in.IsPreemptible,
+		RunsImageCommand:  in.RunsImageCommand,
 		SessionTemplateID: in.SessionTemplateID,
 		ClusterSize:       int32Ptr(in.ClusterSize),
 		Tier:              int32Ptr(in.Tier),
