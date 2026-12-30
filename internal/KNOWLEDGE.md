@@ -326,5 +326,9 @@ The limits are these.
 - The settings are not `applied` while a token is rotated or the settings are written again.
 - When the namespace of an execution environment is changed, the settings of the previous namespace are not deleted and the record stays.
 - While a Gateway that could not be deleted, because it is of a previous namespace or a route remains, is not `applied`, no previous hash of the whole execution environment is deleted and the previous tokens stay valid.
-  - For a record of a previous namespace, delete the SecurityPolicy and the ClientTrafficPolicy `bai-auth-<Gateway>` of that namespace, then delete the row from `ingress_gateway_auths`.
+  - Clear a record of a previous namespace in this order. Another order can leave apps open without authentication.
+    1. First move the authenticated ingress that uses the Gateway to another Gateway, or delete it.
+    2. Check that the previous namespace has no HTTPRoute of the Gateway. If it has one, delete nothing.
+    3. Delete the ClientTrafficPolicy `bai-auth-<Gateway>` of that namespace, then the SecurityPolicy `bai-auth-<Gateway>`.
+    4. Delete the row from `ingress_gateway_auths`.
   - For a Gateway with a remaining route, delete that HTTPRoute; the job then deletes the settings and the row.
