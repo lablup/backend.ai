@@ -16251,6 +16251,8 @@ type Session struct {
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
 	// Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
 	Apps []*SessionApp `json:"apps"`
+	// Added in 27.01.0. The requests to start and stop the apps of the session, the newest first. Empty without the read permission of the session. With no `limit` the page has 10 requests.
+	AppRequests *SessionAppRequestPage `json:"appRequests"`
 	// The kernel groups of the session.
 	KernelGroups *KernelGroupPage `json:"kernelGroups"`
 	// The kernels of the session. Without a condition on `state`, only the current kernels are returned.
@@ -16343,6 +16345,14 @@ type SessionAppEnvironInput struct {
 	Value string `json:"value" validate:"max=4096"`
 }
 
+// Added in 27.01.0. Filter for `SessionAppOperation`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type SessionAppOperationEnumFilter struct {
+	Equals    *SessionAppOperation  `json:"equals,omitempty"`
+	In        []SessionAppOperation `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *SessionAppOperation  `json:"notEquals,omitempty"`
+	NotIn     []SessionAppOperation `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
 // Added in 27.01.0. A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
 type SessionAppRequest struct {
 	// UUID of the request.
@@ -16367,6 +16377,34 @@ type SessionAppRequest struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the status last changed.
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.
+type SessionAppRequestFilter struct {
+	Status    *SessionAppRequestStatusEnumFilter `json:"status,omitempty"`
+	AppName   *StringFilter                      `json:"appName,omitempty"`
+	Operation *SessionAppOperationEnumFilter     `json:"operation,omitempty"`
+}
+
+// Added in 27.01.0. Order of the requests of an app. Set exactly one field.
+type SessionAppRequestOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of the requests of apps.
+type SessionAppRequestPage struct {
+	// The requests of the page.
+	Items []*SessionAppRequest `json:"items"`
+	// Number of requests that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Filter for `SessionAppRequestStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type SessionAppRequestStatusEnumFilter struct {
+	Equals    *SessionAppRequestStatus  `json:"equals,omitempty"`
+	In        []SessionAppRequestStatus `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *SessionAppRequestStatus  `json:"notEquals,omitempty"`
+	NotIn     []SessionAppRequestStatus `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.

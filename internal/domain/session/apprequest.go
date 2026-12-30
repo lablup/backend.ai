@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // MaxAppRequestSize is the total size in bytes of the names and values of the arguments and the
@@ -35,6 +36,38 @@ const (
 	AppRequestFailed     AppRequestStatus = "failed"
 	AppRequestSuperseded AppRequestStatus = "superseded"
 )
+
+// Finished reports whether the request is ended. A finished request does not change again and is
+// deleted after the retention period.
+func (s AppRequestStatus) Finished() bool {
+	return s == AppRequestSucceeded || s == AppRequestFailed || s == AppRequestSuperseded
+}
+
+// AppRequestFilter is the filter of a search of requests. The conditions that are set apply
+// together.
+type AppRequestFilter struct {
+	Status    *query.EnumFilter[AppRequestStatus]
+	AppName   *query.StringFilter
+	Operation *query.EnumFilter[AppOperation]
+}
+
+// AppRequestOrderField is a field a search of requests sorts by.
+type AppRequestOrderField int
+
+// The order fields of a request.
+const (
+	AppRequestOrderCreatedAt AppRequestOrderField = iota + 1
+)
+
+// AppRequestSearchInput is the input of a search of the requests of a session.
+type AppRequestSearchInput struct {
+	Filter AppRequestFilter
+	// Order is the list of order keys, the first key first. Nil is created_at descending.
+	Order []query.Order[AppRequestOrderField]
+	Page  query.Page
+	// Skip leaves out the parts of the answer the caller does not read.
+	Skip query.Skip
+}
 
 // AppArgument is one option of the command of an app: the name alone, or followed by values.
 // The name holds no =, so that a value written into it is not returned as a name.
