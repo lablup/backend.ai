@@ -20,8 +20,8 @@
 // The user directory, a field of the vfolder per user of the project `.local`, has its own Machine
 // (NewUserDirectory) like the kernel of a session. Its Action create_user_directory registers the
 // operation of each row still creating, under a share lock of the row, and asks the Storage Proxy
-// for `CreateUserDirectory` for the rows it registered (a user with no container uid is a failed
-// status with the code vfolder.CodeUIDMissing and no request). poll_user_directory reads a running
+// for `CreateUserDirectory` for the rows it registered. The owner is the uid of the kernels that
+// mount the directory (session.KernelUID). poll_user_directory reads a running
 // operation again. The Steps finish and fail move a creating row to ready or failed on the report.
 // The fail also moves a row to failed with vfolder.CodeVFolderFailed when its vfolder failed or is
 // being purged and the operation is not registered; it locks the row for update first, so it and
