@@ -12,6 +12,9 @@
 //     of the deployment. `AppAddressRouter` takes that environment with each call.
 //   - The authentication of a Gateway (BEP-1092) is written through `Environment.GatewayAuths`
 //     of the environment of the Gateway. No router dispatches it.
+//   - The start and stop of an app go through `AppRouter` to `KernelRuntime.StartApp` and `StopApp`
+//     of the environment the call names. They take no slot of Options.Concurrency: the runtime
+//     limits them, so that apps that do not answer do not keep kernels from being created.
 //   - A network is made in every environment, because a network is a project entity that exists
 //     before any session or kernel (a session attaches only a ready network). `CreateNetwork` and
 //     `PurgeNetwork` go to every environment and to the default runtime when there is one, in

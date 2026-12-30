@@ -82,6 +82,20 @@
 //   - TerminateKernel: deletes the Job, the Pod, the ResourceClaim, the PodGroup of the session
 //     and the environ Secret last. An absent object is success.
 //
+// App commands (BEP-1090, BEP-1099): StartApp and StopApp run `app start <name>` and `app stop
+// <name>` of the kernel entrypoint in the kernel container through `pods/exec` over a WebSocket
+// (GET; an API server also checks `create` from 1.35). A start writes the arguments and the
+// environment variables to the standard input as a StartAppRequest, never on the command line.
+// The Pod has the labels of the kernel and its session, runs and was started with the entrypoint.
+// The API takes an exec by name, so a Pod replaced between the list and the exec is not detected.
+// They take a slot of Options.ExecConcurrency, apart from Options.ConcurrencyLimit, and end at
+// Options.ExecTimeout. The user of a kernel can make any answer: each output is read up to
+// Options.ExecOutputLimit, the Result and the exit code have to agree, and a reason loses its
+// control characters, is cut to Options.AppReasonLimit and is left out when it holds a value of
+// the request. An AppReply is Rejected for a kernel that ended (also no Pod), a kernel without the
+// entrypoint (also exit code 126 or 127) and a bad answer. A connection that fails, a time limit
+// and a kernel that is not running yet are errors to retry.
+//
 // Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
 // `bai-kernel-deny` (no ingress to the kernel Pods) and `bai-kernel-gateway` (ingress from
 // Options.GatewayNamespace), and each network has `np-<network id>`, which allows the kernel Pods
