@@ -43,55 +43,56 @@ def _artifact(
     )
 
 
-@pytest.fixture
-def context() -> MagicMock:
-    registries = {
-        HUGGINGFACE_ID: SimpleNamespace(url=HUGGINGFACE["url"]),
-        RESERVOIR_ID: SimpleNamespace(endpoint=RESERVOIR["url"]),
-    }
-    context = MagicMock()
-    context.config_provider.config.api.max_gql_query_depth = None
-    context.data_loaders.huggingface_registry_loader.load = AsyncMock(side_effect=registries.get)
-    context.data_loaders.reservoir_registry_loader.load = AsyncMock(side_effect=registries.get)
-    return context
-
-
-async def test_list_returns_every_artifact(context: MagicMock) -> None:
-    items = [
-        _artifact("local", HUGGINGFACE_ID, ArtifactRegistryType.HUGGINGFACE, HUGGINGFACE_ID),
-        _artifact("scanned", RESERVOIR_ID, ArtifactRegistryType.RESERVOIR, MISSING_ID),
-        _artifact("deleted", MISSING_ID, ArtifactRegistryType.RESERVOIR, HUGGINGFACE_ID),
-    ]
-    context.adapters.artifact.admin_search_gql = AsyncMock(
-        return_value=SimpleNamespace(
-            items=items, total_count=len(items), has_next_page=False, has_previous_page=False
+class TestArtifactWithMissingRegistry:
+    @pytest.fixture
+    def context(self) -> MagicMock:
+        registries = {
+            HUGGINGFACE_ID: SimpleNamespace(url=HUGGINGFACE["url"]),
+            RESERVOIR_ID: SimpleNamespace(endpoint=RESERVOIR["url"]),
+        }
+        context = MagicMock()
+        context.config_provider.config.api.max_gql_query_depth = None
+        context.data_loaders.huggingface_registry_loader.load = AsyncMock(
+            side_effect=registries.get
         )
-    )
+        context.data_loaders.reservoir_registry_loader.load = AsyncMock(side_effect=registries.get)
+        return context
 
-    result = await schema.execute(
-        "{ artifacts { edges { node { name registry { name url } source { name url } } } } }",
-        context_value=context,
-    )
+    async def test_list_returns_every_artifact(self, context: MagicMock) -> None:
+        items = [
+            _artifact("local", HUGGINGFACE_ID, ArtifactRegistryType.HUGGINGFACE, HUGGINGFACE_ID),
+            _artifact("scanned", RESERVOIR_ID, ArtifactRegistryType.RESERVOIR, MISSING_ID),
+            _artifact("deleted", MISSING_ID, ArtifactRegistryType.RESERVOIR, HUGGINGFACE_ID),
+        ]
+        context.adapters.artifact.admin_search_gql = AsyncMock(
+            return_value=SimpleNamespace(
+                items=items, total_count=len(items), has_next_page=False, has_previous_page=False
+            )
+        )
 
-    assert result.errors is None
-    assert result.data is not None
-    assert [edge["node"] for edge in result.data["artifacts"]["edges"]] == [
-        {"name": "local", "registry": HUGGINGFACE, "source": HUGGINGFACE},
-        {"name": "scanned", "registry": RESERVOIR, "source": HUGGINGFACE | {"url": None}},
-        {"name": "deleted", "registry": RESERVOIR | {"url": None}, "source": HUGGINGFACE},
-    ]
+        result = await schema.execute(
+            "{ artifacts { edges { node { name registry { name url } source { name url } } } } }",
+            context_value=context,
+        )
 
+        assert result.errors is None
+        assert result.data is not None
+        assert [edge["node"] for edge in result.data["artifacts"]["edges"]] == [
+            {"name": "local", "registry": HUGGINGFACE, "source": HUGGINGFACE},
+            {"name": "scanned", "registry": RESERVOIR, "source": HUGGINGFACE | {"url": None}},
+            {"name": "deleted", "registry": RESERVOIR | {"url": None}, "source": HUGGINGFACE},
+        ]
 
-async def test_single_artifact(context: MagicMock) -> None:
-    artifact = _artifact("scanned", RESERVOIR_ID, ArtifactRegistryType.RESERVOIR, MISSING_ID)
-    context.adapters.artifact.get = AsyncMock(return_value=artifact)
+    async def test_single_artifact(self, context: MagicMock) -> None:
+        artifact = _artifact("scanned", RESERVOIR_ID, ArtifactRegistryType.RESERVOIR, MISSING_ID)
+        context.adapters.artifact.get = AsyncMock(return_value=artifact)
 
-    result = await schema.execute(
-        f'{{ artifact(id: "{artifact.id}") {{ name source {{ name url }} }} }}',
-        context_value=context,
-    )
+        result = await schema.execute(
+            f'{{ artifact(id: "{artifact.id}") {{ name source {{ name url }} }} }}',
+            context_value=context,
+        )
 
-    assert result.errors is None
-    assert result.data == {
-        "artifact": {"name": "scanned", "source": HUGGINGFACE | {"url": None}},
-    }
+        assert result.errors is None
+        assert result.data == {
+            "artifact": {"name": "scanned", "source": HUGGINGFACE | {"url": None}},
+        }
