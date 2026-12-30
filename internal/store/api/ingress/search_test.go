@@ -1,0 +1,112 @@
+package ingressstore_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingress"
+	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+func gatewayNames(res query.Result[ingress.Ingress]) []string {
+	out := make([]string, len(res.Items))
+	for i, v := range res.Items {
+		out[i] = v.Gateway.Name
+	}
+	return out
+}
+
+func TestSearch(t *testing.T) {
+	e := newEnv(t)
+	first, second := e.cluster(t, "first", "backend-ai"), e.cluster(t, "second", "backend-ai")
+	public := e.group(t, "public")
+	authed := entity.NewID[ingressgroupid.Kind](e.id(t,
+		`INSERT INTO ingress_groups (name, purpose, network) VALUES ('authed', 'authenticated', 'external') RETURNING id`))
+
+	create := func(to target, name string) ingress.Ingress {
+		v, err := e.store.Create(e.admin, input(to, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	create(target{public, first}, "a")
+	create(target{public, second}, "b")
+	applied := create(target{authed, first}, "c")
+	create(target{authed, second}, "d")
+	e.saveAuth(t, applied, "c", ingress.AuthStatus{State: ingress.AuthApplied})
+
+	oldest := []query.Order[ingress.OrderField]{{Field: ingress.OrderCreatedAt, Direction: query.Asc}}
+	check := func(step string, res query.Result[ingress.Ingress], err error, total int, want ...string) {
+		t.Helper()
+		if err != nil || !slices.Equal(gatewayNames(res), want) || res.Total != total {
+			t.Errorf("%s = %v, %d, %v; want %v of %d", step, gatewayNames(res), res.Total, err, want, total)
+		}
+	}
+
+	res, err := e.store.GlobalSearch(e.admin, ingress.SearchInput{})
+	check("the default order", res, err, 4, "d", "c", "b", "a")
+	for _, v := range res.Items {
+		var want *ingress.AuthState
+		switch v.Gateway.Name {
+		case "c":
+			want = new(ingress.AuthApplied)
+		case "d":
+			want = new(ingress.AuthPending)
+		}
+		if (v.Auth == nil) != (want == nil) || (want != nil && v.Auth.State != *want) {
+			t.Errorf("auth of %s = %+v", v.Gateway.Name, v.Auth)
+		}
+	}
+
+	res, err = e.store.GlobalSearch(e.admin, ingress.SearchInput{Order: oldest, Page: query.Page{Limit: new(2), Offset: new(1)}})
+	check("a page", res, err, 4, "b", "c")
+	res, err = e.store.GlobalSearch(e.admin, ingress.SearchInput{Filter: ingress.Filter{Or: []ingress.Filter{
+		{GatewayName: &query.StringFilter{Equals: new("a")}},
+		{IngressGroupID: &query.UUIDFilter{Equals: new(authed.UUID())}, ExecutionEnvironmentID: &query.UUIDFilter{Equals: new(second.UUID())}},
+	}}, Order: oldest})
+	check("the filter", res, err, 2, "a", "d")
+
+	res, err = e.store.SearchOfGroup(e.admin, authed, ingress.SearchInput{Order: oldest})
+	check("of a group", res, err, 2, "c", "d")
+	if len(res.Items) == 2 && (res.Items[0].Auth == nil || res.Items[0].Auth.State != ingress.AuthApplied) {
+		t.Errorf("auth of a group search = %+v", res.Items[0].Auth)
+	}
+	res, err = e.store.SearchOfExecutionEnvironment(e.admin, second, ingress.SearchInput{Order: oldest, Page: query.Page{Limit: new(1)}})
+	check("of an execution environment", res, err, 2, "b")
+	// The filter does not widen the search to another parent.
+	res, err = e.store.SearchOfGroup(e.admin, public, ingress.SearchInput{Filter: ingress.Filter{Or: []ingress.Filter{
+		{IngressGroupID: &query.UUIDFilter{Equals: new(authed.UUID())}},
+		{GatewayName: &query.StringFilter{Equals: new("b")}},
+	}}})
+	check("of a group with a filter of another", res, err, 1, "b")
+	res, err = e.store.SearchOfGroup(e.admin, ingressgroupid.IngressGroupID{}, ingress.SearchInput{})
+	check("of no group", res, err, 0)
+
+	monitor := userCtx(seed.NewUser(t, e.pool, seed.User{Domain: seed.NewDomain(t, e.pool, seed.Domain{})}), rbac.Monitor)
+	res, err = e.store.SearchOfGroup(monitor, public, ingress.SearchInput{Order: oldest})
+	check("as a monitor", res, err, 2, "a", "b")
+
+	// A role that reads ingress groups and execution environments does not search ingresses.
+	domain := seed.NewDomain(t, e.pool, seed.Domain{})
+	member := seed.NewUser(t, e.pool, seed.User{Domain: domain})
+	seed.NewRole(t, e.pool, seed.Role{Scope: domain.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: entity.ExecutionEnvironmentKind{}.Type(), Perm: rbac.PermissionRead},
+		{On: ingressgroupid.Kind{}.Type(), Perm: rbac.PermissionRead},
+	}})
+	user := userCtx(member, rbac.User)
+	_, err = e.store.GlobalSearch(user, ingress.SearchInput{})
+	_, ofGroup := e.store.SearchOfGroup(user, public, ingress.SearchInput{})
+	_, ofEnvironment := e.store.SearchOfExecutionEnvironment(user, first, ingress.SearchInput{})
+	for step, err := range map[string]error{"all": err, "of a group": ofGroup, "of an environment": ofEnvironment} {
+		if !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("search %s as a user = %v, want Forbidden", step, err)
+		}
+	}
+}
