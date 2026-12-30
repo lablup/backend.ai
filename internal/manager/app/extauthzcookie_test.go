@@ -1,0 +1,248 @@
+package app_test
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"log/slog"
+	"maps"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/seed"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/login"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+)
+
+func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
+	logs := newLogBuffer()
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.Level(-8)})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	pool := dbtest.New(t)
+	domain := seed.NewDomain(t, pool, seed.Domain{})
+	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
+	owner := seed.NewUser(t, pool, seed.User{Domain: domain})
+	member := seed.NewUser(t, pool, seed.User{Domain: domain})
+	role := seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUse},
+	}})
+	base := startedServerAs(t, pool, bearerAuth{})
+	rows := ingressFrontendRows{t: t, pool: pool}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, err := pool.Exec(t.Context(), sql, args...)
+		require.NoError(t, err, sql)
+	}
+	exec(`UPDATE users SET is_active = true, state = 'ready', email_verified = true WHERE id = $1`, member.UUID())
+
+	profile := rows.scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
+	resourceGroup := rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
+	environment := rows.scan(`INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`)
+	deployment := entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: rows.scan(`INSERT INTO deployments
+		(name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
+		VALUES ('d', $1, $2, $3, $4, 'ready', 'ready', now(), 1, false, now()) RETURNING id`, domain.UUID(), project.UUID(), resourceGroup, owner.UUID())}
+	rows.provision(deployment, project)
+
+	const component = "component-token-current"
+	web := rows.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain) VALUES ('web', 'authenticated', 'external', 'web.example.com') RETURNING id`)
+	ingress := rows.scan(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, web, environment)
+	componentHash := sha256.Sum256([]byte(component))
+	exec(`INSERT INTO ingress_component_tokens (ingress_id, token_hash) VALUES ($1, $2)`, ingress, componentHash[:])
+	first, second, third := 8000, 8001, 8002
+	a := rows.add(ingressFrontendRow{target: deployment, port: &first, group: web, subdomain: "a", listen: 443, state: "applied"})
+	b := rows.add(ingressFrontendRow{target: deployment, port: &second, group: rows.scan(`INSERT INTO ingress_groups
+		(name, purpose, network, wildcard_domain) VALUES ('vpn', 'authenticated', 'internal', 'vpn.example.com') RETURNING id`),
+		subdomain: "b", listen: 443, state: "applied"})
+	ported := rows.add(ingressFrontendRow{target: deployment, port: &third, group: web, subdomain: "p", listen: 8443, state: "releasing"})
+
+	var secrets []string
+	secret := func() login.Secret {
+		s, err := login.NewSecret(rand.Reader)
+		require.NoError(t, err)
+		secrets = append(secrets, s.Value)
+		return s
+	}
+	session := secret()
+	sessionID := rows.scan(`INSERT INTO login_sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 days') RETURNING id`,
+		member.UUID(), session.Hash)
+	type secretsOfLogin struct{ code, state, cookie login.Secret }
+	// appLogin adds the login of a frontend and returns its secrets.
+	appLogin := func(frontend string) secretsOfLogin {
+		code, state, cookie := secret(), secret(), secret()
+		exec(`INSERT INTO ingress_access_logins (ingress_frontend_id, login_session_id, code_hash, code_expires_at, state_hash, cookie_hash, return_path)
+			VALUES ($1, $2, $3, now() + interval '1 minute', $4, $5, '/')`, frontend, sessionID, code.Hash, state.Hash, cookie.Hash)
+		return secretsOfLogin{code: code, state: state, cookie: cookie}
+	}
+	onA := appLogin(a)
+	code, state, cookie := onA.code, onA.state, onA.cookie
+	ofB, ofPorted := appLogin(b).cookie, appLogin(ported).cookie
+
+	const host, origin = "a.web.example.com", "https://a.web.example.com"
+	appCookie := ingressfrontend.AppCookieName + "=" + cookie.Value
+	stateCookie := ingressfrontend.StateCookieName + "=" + state.Value
+	componentOnly, withCookie := gatewayauth.TokenHeader, gatewayauth.TokenHeader+",cookie"
+	// request is a same-origin request with the app cookie; headers replace the defaults and an
+	// empty value removes one.
+	request := func(method string, headers map[string]string) appRequest {
+		h := map[string]string{"Cookie": appCookie, "Sec-Fetch-Site": "same-origin"}
+		maps.Copy(h, headers)
+		maps.DeleteFunc(h, func(_, v string) bool { return v == "" })
+		return appRequest{method: method, host: host, path: "/", component: component, headers: h}
+	}
+	withHost := func(name string, in appRequest) appRequest { in.host = name; return in }
+	var bodies []string
+	check := func(name string, in appRequest, want appReply) {
+		t.Helper()
+		got := sendAppRequest(t, base, in)
+		require.Equal(t, want.status, got.status, "%s: %s", name, got.body)
+		require.Equal(t, want.remove, got.remove, name)
+		require.Equal(t, want.cookie, got.cookie, name)
+		bodies = append(bodies, got.body)
+	}
+	allowed := func(name string, in appRequest) { check(name, in, appReply{status: http.StatusOK, remove: withCookie}) }
+	refused := func(name string, in appRequest) { check(name, in, appReply{status: http.StatusUnauthorized}) }
+	lastUsed := func() time.Time {
+		var at *time.Time
+		require.NoError(t, pool.QueryRow(t.Context(), `SELECT last_accessed_at FROM login_sessions WHERE id = $1`, sessionID).Scan(&at))
+		if at == nil {
+			return time.Time{}
+		}
+		return *at
+	}
+	setLastUsed := func(ago time.Duration) time.Time {
+		exec(`UPDATE login_sessions SET last_accessed_at = $2 WHERE id = $1`, sessionID, time.Now().Add(-ago))
+		return lastUsed()
+	}
+
+	// A refused request records no use.
+	stale := setLastUsed(6 * 24 * time.Hour)
+	post := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Origin": "https://else.example.com"}
+	refused("a navigating POST of another origin", request(http.MethodPost, post))
+	require.Equal(t, stale, lastUsed())
+	allowed("the app cookie", request(http.MethodGet, nil))
+	require.WithinDuration(t, time.Now(), lastUsed(), time.Minute, "an allowed request records the use")
+	recent := setLastUsed(time.Hour)
+	allowed("the app cookie again", request(http.MethodPost, nil))
+	require.Equal(t, recent, lastUsed(), "a use is not recorded before half of the idle limit")
+
+	others := `theme="a b"; id=1; id=2; q=x,y`
+	check("the cookies of the app", request(http.MethodGet, map[string]string{
+		"Cookie": `theme="a b"; ` + appCookie + `; id=1; id=2; ` + stateCookie + `; q=x,y`,
+	}), appReply{status: http.StatusOK, remove: componentOnly, cookie: others})
+	check("cookie headers joined with a comma", request(http.MethodGet, map[string]string{"Cookie": "id=1," + appCookie}),
+		appReply{status: http.StatusOK, remove: componentOnly, cookie: "id=1"})
+	invalidToken := request(http.MethodGet, nil)
+	invalidToken.authorization = []string{"Bearer " + uuid.Must(uuid.NewV7()).String() + ".unknown"}
+	check("an Authorization of the app", invalidToken, appReply{status: http.StatusOK, remove: withCookie})
+
+	token := secret()
+	tokenHash := sha256.Sum256([]byte(token.Value))
+	exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, a, tokenHash[:])
+	var tokenID string
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id::text FROM ingress_access_tokens`).Scan(&tokenID))
+	byToken := request(http.MethodPost, map[string]string{"Cookie": "id=1; " + appCookie + "; " + stateCookie, "Sec-Fetch-Site": ""})
+	byToken.authorization = []string{"Bearer " + tokenID + "." + token.Value}
+	before := setLastUsed(6 * 24 * time.Hour)
+	check("an access token with the cookies", byToken,
+		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
+	require.Equal(t, before, lastUsed(), "an access token is no use of the login session")
+
+	for name, headers := range map[string]map[string]string{
+		"typed address":                 {"Sec-Fetch-Site": "none"},
+		"Origin only":                   {"Sec-Fetch-Site": "", "Origin": origin},
+		"a link of another origin":      {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"},
+		"a link of an app of the group": {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"},
+		"a same-origin WebSocket":       {"Sec-Fetch-Site": "", "Origin": origin, "Upgrade": "websocket", "Connection": "Upgrade"},
+	} {
+		allowed(name, request(http.MethodGet, headers))
+	}
+	allowed("Origin of a same-origin POST", request(http.MethodPost, map[string]string{"Origin": origin}))
+	check("an address with a port", withHost("p.web.example.com:8443", request(http.MethodGet, map[string]string{
+		"Cookie": ingressfrontend.AppCookieName + "=" + ofPorted.Value, "Sec-Fetch-Site": "", "Origin": "https://p.web.example.com:8443",
+	})), appReply{status: http.StatusOK, remove: withCookie})
+
+	setLastUsed(6 * 24 * time.Hour)
+	unused := lastUsed()
+	for name, in := range map[string]appRequest{
+		"a same-site fetch":            request(http.MethodGet, map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors"}),
+		"a cross-site POST":            request(http.MethodPost, map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"}),
+		"a WebSocket of another site":  request(http.MethodGet, map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "websocket", "Origin": "https://else.example.com", "Upgrade": "websocket", "Connection": "Upgrade"}),
+		"a WebSocket with Origin only": request(http.MethodGet, map[string]string{"Sec-Fetch-Site": "", "Origin": "https://b.web.example.com", "Upgrade": "websocket", "Connection": "Upgrade"}),
+		"a foreign Origin":             request(http.MethodPost, map[string]string{"Origin": "https://b.web.example.com"}),
+		"an Origin of another port":    request(http.MethodPost, map[string]string{"Sec-Fetch-Site": "", "Origin": origin + ":8443"}),
+		"an Origin over http":          request(http.MethodPost, map[string]string{"Sec-Fetch-Site": "", "Origin": "http://" + host}),
+		"no source":                    request(http.MethodGet, map[string]string{"Sec-Fetch-Site": ""}),
+		"an unknown Sec-Fetch-Site":    request(http.MethodGet, map[string]string{"Sec-Fetch-Site": "other"}),
+		"the code as the cookie":       request(http.MethodGet, map[string]string{"Cookie": ingressfrontend.AppCookieName + "=" + code.Value}),
+		"the state as the cookie":      request(http.MethodGet, map[string]string{"Cookie": ingressfrontend.AppCookieName + "=" + state.Value}),
+		"the cookie of another frontend": request(http.MethodGet, map[string]string{
+			"Cookie": ingressfrontend.AppCookieName + "=" + ofB.Value,
+		}),
+		"two app cookies":           request(http.MethodGet, map[string]string{"Cookie": appCookie + "; " + appCookie}),
+		"the state cookie alone":    request(http.MethodGet, map[string]string{"Cookie": stateCookie}),
+		"no cookie":                 request(http.MethodGet, map[string]string{"Cookie": ""}),
+		"the session token":         request(http.MethodGet, map[string]string{"Cookie": ingressfrontend.AppCookieName + "=" + session.Value}),
+		"a value that is no secret": request(http.MethodGet, map[string]string{"Cookie": ingressfrontend.AppCookieName + "=x"}),
+	} {
+		refused(name, in)
+	}
+	require.Equal(t, unused, lastUsed(), "a refused request records no use")
+
+	// refusedWhile refuses the request after the change and allows it again after the undo.
+	refusedWhile := func(name, change, undo string, id any) {
+		t.Helper()
+		allowed("before "+name, request(http.MethodGet, nil))
+		exec(change, id)
+		at := lastUsed()
+		refused(name, request(http.MethodGet, nil))
+		require.Equal(t, at, lastUsed(), name)
+		exec(undo, id)
+		allowed("after "+name, request(http.MethodGet, nil))
+	}
+	refusedWhile("a logout", `UPDATE login_sessions SET status = 'revoked', invalidated_at = now() WHERE id = $1`, `UPDATE login_sessions SET status = 'active', invalidated_at = NULL WHERE id = $1`, sessionID)
+	refusedWhile("an expired session", `UPDATE login_sessions SET expires_at = expires_at - interval '60 days' WHERE id = $1`,
+		`UPDATE login_sessions SET expires_at = expires_at + interval '60 days' WHERE id = $1`, sessionID)
+	refusedWhile("an inactive user", `UPDATE users SET is_active = false WHERE id = $1`, `UPDATE users SET is_active = true WHERE id = $1`, member.UUID())
+	refusedWhile("an unverified user", `UPDATE users SET email_verified = false WHERE id = $1`, `UPDATE users SET email_verified = true WHERE id = $1`, member.UUID())
+
+	unusedFor := setLastUsed(7*24*time.Hour + time.Minute)
+	refused("a session unused for the idle limit", request(http.MethodGet, nil))
+	require.Equal(t, unusedFor, lastUsed())
+	setLastUsed(time.Hour)
+
+	allowed("before USE is lost", request(http.MethodGet, nil))
+	exec(`DELETE FROM role_user_relations WHERE role_id = $1`, role.UUID())
+	lost := setLastUsed(6 * 24 * time.Hour)
+	refused("a user that lost USE", request(http.MethodGet, nil))
+	require.Equal(t, lost, lastUsed())
+
+	// The target is deleted: its frontend goes before it, with the logins of the frontend.
+	exec(`UPDATE users SET role = 'superadmin' WHERE id = $1`, member.UUID())
+	allowed("a superadmin", request(http.MethodGet, nil))
+	exec(`DELETE FROM ingress_frontends WHERE id = $1`, a)
+	refused("a deleted frontend", request(http.MethodGet, nil))
+
+	// A failure of the database is a 5xx, which Envoy refuses.
+	exec(`ALTER TABLE ingress_access_logins RENAME TO ingress_access_logins_gone`)
+	onPorted := withHost("p.web.example.com:8443", request(http.MethodGet, map[string]string{"Cookie": ingressfrontend.AppCookieName + "=" + ofPorted.Value}))
+	failed := sendAppRequest(t, base, onPorted)
+	require.Equal(t, http.StatusInternalServerError, failed.status)
+	require.Empty(t, failed.remove)
+	bodies = append(bodies, failed.body)
+
+	require.Contains(t, logs.String(), "ext_authz")
+	for _, value := range secrets {
+		require.False(t, strings.Contains(logs.String(), value), "the log has a secret")
+		require.False(t, strings.Contains(strings.Join(bodies, ""), value), "a response has a secret")
+	}
+}
