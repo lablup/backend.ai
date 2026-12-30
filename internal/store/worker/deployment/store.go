@@ -66,6 +66,10 @@ const defaultLabelTimeout = 10 * time.Second
 // writes of the objects of one address.
 const defaultAddressTimeout = 10 * time.Second
 
+// defaultAddressRecheck is the default of Options.AddressRecheck. It is under the default poll
+// interval, so that the poll after a write finds the frontend due and not one poll later.
+const defaultAddressRecheck = 45 * time.Second
+
 // labelHoldTimeouts is how many label timeouts an unconfirmed write of receiving keeps the
 // terminating side away from the replica: the call ends within one, and the other is margin.
 const labelHoldTimeouts = 2
@@ -80,6 +84,9 @@ type Options struct {
 	// AddressTimeout is the most the requests of one write of an address may take. Zero means
 	// 10s.
 	AddressTimeout time.Duration
+	// AddressRecheck is how long a written address the cluster has not answered for, or one that
+	// is held, is not read again unless it is pended. Zero means the default.
+	AddressRecheck time.Duration
 }
 
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
@@ -99,6 +106,8 @@ type Store struct {
 	labelTimeout time.Duration
 	// addressTimeout is Options.AddressTimeout.
 	addressTimeout time.Duration
+	// addressRecheck is Options.AddressRecheck.
+	addressRecheck time.Duration
 	// addresses reads the frontends the URL of a deployment is picked from.
 	addresses *ingressaddress.Reader
 }
@@ -118,6 +127,11 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 		return nil, errors.New("worker deployment store: the label timeout is negative")
 	case opts.AddressTimeout < 0:
 		return nil, errors.New("worker deployment store: the address timeout is negative")
+	case opts.AddressRecheck < 0:
+		return nil, errors.New("worker deployment store: the address recheck time is negative")
+	}
+	if opts.AddressRecheck == 0 {
+		opts.AddressRecheck = defaultAddressRecheck
 	}
 	if opts.LabelGiveUp == 0 {
 		opts.LabelGiveUp = defaultLabelGiveUp
@@ -135,7 +149,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts O
 	return &Store{
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
 		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp, labelTimeout: opts.LabelTimeout,
-		addressTimeout: opts.AddressTimeout, addresses: ingressaddress.New(),
+		addressTimeout: opts.AddressTimeout, addressRecheck: opts.AddressRecheck, addresses: ingressaddress.New(),
 	}, nil
 }
 

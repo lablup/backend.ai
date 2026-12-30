@@ -41,3 +41,7 @@ type Write struct {
 	// backoff.
 	Unreached bool
 }
+
+// ReasonUnreached is the reason of a frontend whose cluster could not be asked. The backoff of
+// its deployment decides when it is written again, not the recheck time.
+const ReasonUnreached = "the request to the cluster failed"

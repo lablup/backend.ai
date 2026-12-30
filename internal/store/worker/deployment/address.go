@@ -30,11 +30,14 @@ const (
 	frontendIsPending = "pending"
 )
 
-// AddressCandidates returns at most limit deployments of state with a pending ingress frontend.
+// AddressCandidates returns at most limit deployments of state with a pending ingress frontend to
+// write: not tried since it was pended, one whose cluster could not be asked (its backoff
+// decides) or one tried Options.AddressRecheck ago.
 func (s *Store) AddressCandidates(ctx context.Context, state deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error) {
 	sc := candidates(nil, deploymentUUIDs(in.Skip), in.Backoff, in.Limit)
 	ids, err := s.q.AddressCandidates(ctx, s.pool, sqlgen.AddressCandidatesParams{
-		FromState: string(state), Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		FromState: string(state), Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim,
+		RecheckSecs: s.addressRecheck.Seconds(), UnreachedReason: appaddress.ReasonUnreached})
 	if err != nil {
 		return nil, fmt.Errorf("find the addresses to write: %w", err)
 	}
@@ -134,9 +137,11 @@ func addressGroups(rows []sqlgen.AddressGroupsRow) []appaddress.Group {
 // RecordAddresses records what writing the frontends of a deployment of state gave. A frontend
 // whose plan is no longer the one written is left pending, one another writer had applied too,
 // so that it is written again. A cluster that could not be asked writes the failure row of the
-// deployment. The URL of the deployment follows its frontends.
+// deployment. The URL of the deployment follows its frontends. While another deployment of the
+// state has a frontend not tried yet, it wakes the deployment Machine, so that the ones past the
+// limit of a scan do not wait for the poll.
 func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
-	moved := false
+	moved, more := false, false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The deployment comes before its frontends, as in every write that pends them.
 		if err := s.q.LockAddressDeployment(ctx, tx, id); err != nil {
@@ -182,14 +187,23 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			return err
 		}
 		var err error
-		moved, err = s.setDeploymentURL(ctx, tx, id)
-		return err
+		if moved, err = s.setDeploymentURL(ctx, tx, id); err != nil {
+			return err
+		}
+		more, err = s.q.HasUntriedAddresses(ctx, tx, sqlgen.HasUntriedAddressesParams{FromState: string(state), ID: id.UUID()})
+		if err != nil {
+			return fmt.Errorf("find the addresses not tried: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
 	}
 	if moved {
 		s.notify(deploymentGroupType())
+	}
+	if more {
+		s.notify(deploymentType())
 	}
 	return nil
 }

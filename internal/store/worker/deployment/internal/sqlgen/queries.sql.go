@@ -52,8 +52,10 @@ SELECT d.id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
-WHERE d.state = $1::text
-    AND ($2::uuid[] IS NULL OR NOT d.id = ANY($2::uuid[]))
+    AND (f.failure_reason IS NULL OR f.failure_reason = $1::text
+        OR f.updated_at <= now() - make_interval(secs => $2::float8))
+WHERE d.state = $3::text
+    AND ($4::uuid[] IS NULL OR NOT d.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -65,27 +67,32 @@ WHERE d.state = $1::text
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 GROUP BY d.id
 ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), d.id
-LIMIT $6
+LIMIT $8
 `
 
 type AddressCandidatesParams struct {
-	FromState   string
-	Skip        []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	UnreachedReason string
+	RecheckSecs     float64
+	FromState       string
+	Skip            []uuid.UUID
+	BaseSeconds     float64
+	MaxExponent     int32
+	MaxSeconds      float64
+	Lim             int32
 }
 
-// The deployments of the state with a pending ingress frontend. One with a frontend that was not
-// tried since it became pending (it has no reason) comes first, then the one tried longest ago,
-// so that the ones that wait do not hold back a change.
+// The deployments of the state with a pending ingress frontend to write: one not tried since it
+// became pending (it has no reason; whatever pends a frontend clears it), one whose cluster could
+// not be asked (the backoff decides) or one last tried the recheck time ago, by the clock of the
+// database. One not tried comes first, then the one tried longest ago.
 func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCandidatesParams) ([]entity.DeploymentID, error) {
 	rows, err := db.Query(ctx, addressCandidates,
+		arg.UnreachedReason,
+		arg.RecheckSecs,
 		arg.FromState,
 		arg.Skip,
 		arg.BaseSeconds,
@@ -1422,6 +1429,29 @@ func (q *Queries) GroupsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployments d
+    JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
+    WHERE d.state = $1::text AND d.id <> $2::uuid
+)
+`
+
+type HasUntriedAddressesParams struct {
+	FromState string
+	ID        uuid.UUID
+}
+
+// Whether another deployment of the state has a frontend not tried since it became pending.
+func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, arg HasUntriedAddressesParams) (bool, error) {
+	row := db.QueryRow(ctx, hasUntriedAddresses, arg.FromState, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertComponentAgent = `-- name: InsertComponentAgent :exec

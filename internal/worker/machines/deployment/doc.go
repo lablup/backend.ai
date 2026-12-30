@@ -22,6 +22,7 @@
 //     failed; one of authenticated use is not written until the ext_authz settings of its
 //     ingress are applied. An address whose values changed during the write is written again. A
 //     request that fails is tried again after the backoff, a failed frontend when it is pending
-//     again. It runs only when Options has Addresses.
+//     again, and one that is held or not answered for when it is pended or after the recheck time
+//     of the store. It runs only when Options has Addresses.
 //   - auto_scale runs only when the store has a metric source.
 package deploymentmachine

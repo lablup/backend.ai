@@ -21,8 +21,7 @@ type Addresses interface {
 // The reasons of a write of an address. An error of a cluster may hold its address, so its text
 // goes to the log alone.
 const (
-	reasonUnreached = "the request to the cluster failed"
-	reasonRefused   = "the cluster refused the address: "
+	reasonRefused = "the cluster refused the address: "
 )
 
 // writeAddress writes the pending ingress frontends of the deployments of one state.
@@ -108,7 +107,7 @@ func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut 
 	if plan.State != "" {
 		return appaddress.Write{Plan: plan, State: plan.State, Reason: plan.Reason}
 	}
-	unreached := appaddress.Write{Plan: plan, State: appaddress.FrontendPending, Reason: reasonUnreached, Unreached: true}
+	unreached := appaddress.Write{Plan: plan, State: appaddress.FrontendPending, Reason: appaddress.ReasonUnreached, Unreached: true}
 	var env entity.ExecutionEnvironmentID
 	if plan.EnvironmentID != nil {
 		env = *plan.EnvironmentID
