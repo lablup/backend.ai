@@ -778,6 +778,21 @@ type AdminImageFilter struct {
 	Not []*AdminImageFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter` and `AND`, `OR`, `NOT`.
+type AdminIngressFilter struct {
+	IngressGroupID         *UUIDFilter `json:"ingressGroupId,omitempty"`
+	ExecutionEnvironmentID *UUIDFilter `json:"executionEnvironmentId,omitempty"`
+	// Name of the Gateway. An ingress without a Gateway has no name.
+	GatewayName *StringFilter   `json:"gatewayName,omitempty"`
+	CreatedAt   *DateTimeFilter `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminIngressFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminIngressFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminIngressFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
 type AdminIngressGroupFilter struct {
 	Name      *StringFilter                  `json:"name,omitempty"`
@@ -7161,6 +7176,8 @@ type ExecutionEnvironment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
 	Credential *Credential `json:"credential,omitempty"`
+	// Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (ExecutionEnvironment) IsNode() {}
@@ -7764,6 +7781,15 @@ type IngressAccessTokenPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
+// Added in 27.01.0. Filter on the fields of an ingress. The conditions that are set apply together.
+type IngressFilter struct {
+	IngressGroupID         *UUIDFilter `json:"ingressGroupId,omitempty"`
+	ExecutionEnvironmentID *UUIDFilter `json:"executionEnvironmentId,omitempty"`
+	// Name of the Gateway. An ingress without a Gateway has no name.
+	GatewayName *StringFilter   `json:"gatewayName,omitempty"`
+	CreatedAt   *DateTimeFilter `json:"createdAt,omitempty"`
+}
+
 // Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
@@ -7888,6 +7914,8 @@ type IngressGroup struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	// Added in 27.01.0. The ingresses of the ingress group. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (IngressGroup) IsNode() {}
@@ -7925,6 +7953,19 @@ type IngressGroupPurposeEnumFilter struct {
 	NotEquals *IngressGroupPurpose  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []IngressGroupPurpose `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of ingresses.
+type IngressPage struct {
+	// The ingresses of the page.
+	Items []*Ingress `json:"items"`
+	// Number of ingresses that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.

@@ -38,6 +38,71 @@ func (e IngressAuthState) Valid() bool {
 	}
 }
 
+// Defines values for OrderDirection.
+const (
+	Asc  OrderDirection = "asc"
+	Desc OrderDirection = "desc"
+)
+
+// Valid indicates whether the value is a known member of the OrderDirection enum.
+func (e OrderDirection) Valid() bool {
+	switch e {
+	case Asc:
+		return true
+	case Desc:
+		return true
+	default:
+		return false
+	}
+}
+
+// AdminIngressFilter Filter for the search of all ingresses: the fields of IngressFilter and AND, OR, NOT.
+type AdminIngressFilter struct {
+	// AND All of these conditions apply. At least one condition.
+	AND *[]AdminIngressFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+
+	// NOT None of these conditions applies. At least one condition.
+	NOT *[]AdminIngressFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+
+	// OR At least one of these conditions applies. At least one condition.
+	OR *[]AdminIngressFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// ExecutionEnvironmentId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ExecutionEnvironmentId *UUIDFilter `json:"execution_environment_id,omitempty"`
+
+	// GatewayName Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	GatewayName *StringFilter `json:"gateway_name,omitempty"`
+
+	// IngressGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
+}
+
+// AdminSearchIngressesInput The filter, the order and the page of the search of all ingresses. The page arguments are those of PageInput.
+type AdminSearchIngressesInput struct {
+	// Filter Filter for the search of all ingresses: the fields of IngressFilter and AND, OR, NOT.
+	Filter *AdminIngressFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // CreateIngressInput Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
 type CreateIngressInput struct {
 	// ExecutionEnvironmentId UUID of the execution environment, the cluster of the ingress.
@@ -54,6 +119,21 @@ type CreateIngressInput struct {
 
 	// Settings The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
 	Settings *json.RawMessage `json:"settings,omitempty"`
+}
+
+// DateTimeFilter Filter for datetime fields supporting range and equality operations.
+type DateTimeFilter struct {
+	// After After this datetime (exclusive)
+	After *time.Time `json:"after,omitempty"`
+
+	// Before Before this datetime (exclusive)
+	Before *time.Time `json:"before,omitempty"`
+
+	// Equals Exact datetime match
+	Equals *time.Time `json:"equals,omitempty"`
+
+	// NotEquals Not equal to this datetime
+	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
 
 // FieldError An input field that broke a rule.
@@ -104,6 +184,29 @@ type Ingress struct {
 // IngressAuthState Whether the Gateway of an authenticated ingress checks every request with ext_authz: `pending` is not applied yet, `applied` is checked, and `failed` could not be written.
 type IngressAuthState string
 
+// IngressFilter Filter on the fields of an ingress. The conditions that are set apply together.
+type IngressFilter struct {
+	// CreatedAt Filter for datetime fields supporting range and equality operations.
+	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
+
+	// ExecutionEnvironmentId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ExecutionEnvironmentId *UUIDFilter `json:"execution_environment_id,omitempty"`
+
+	// GatewayName Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	GatewayName *StringFilter `json:"gateway_name,omitempty"`
+
+	// IngressGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
+}
+
 // IngressGateway The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
 type IngressGateway struct {
 	// Name Name of the Gateway.
@@ -122,8 +225,35 @@ type IngressGatewayInput struct {
 	Namespace string `json:"namespace" validate:"min=1,max=63"`
 }
 
+// IngressOrderBy Order of the ingress search. Set exactly one property. In a list of these, the list order is the priority.
+type IngressOrderBy struct {
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required"`
+}
+
+// IngressPage One page of ingresses.
+type IngressPage struct {
+	// Items The ingresses of the page.
+	Items []Ingress `json:"items"`
+
+	// TotalCount Number of ingresses that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // JSON Any JSON value.
 type JSON = any
+
+// OrderDirection Order direction for sorting.
+type OrderDirection string
+
+// PageInput The page arguments of a search. With no argument the page is limit 10, offset 0.
+type PageInput struct {
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
 
 // Problem The body of an error response (application/problem+json).
 type Problem struct {
@@ -149,6 +279,120 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// SearchIngressesOfExecutionEnvironmentInput The filter, the order and the page of the search of the ingresses of an execution environment. The page arguments are those of PageInput.
+type SearchIngressesOfExecutionEnvironmentInput struct {
+	// Filter Filter on the fields of an ingress. The conditions that are set apply together.
+	Filter *IngressFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// SearchIngressesOfIngressGroupInput The filter, the order and the page of the search of the ingresses of an ingress group. The page arguments are those of PageInput.
+type SearchIngressesOfIngressGroupInput struct {
+	// Filter Filter on the fields of an ingress. The conditions that are set apply together.
+	Filter *IngressFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// StringFilter Comprehensive string field filter supporting multiple match operations.
+//
+// Provides flexible string matching with four operation types (equals, contains,
+// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+// and negated variants for complete filtering control.
+type StringFilter struct {
+	// Contains Contains (case-sensitive)
+	Contains *string `json:"contains,omitempty"`
+
+	// EndsWith Ends with (case-sensitive)
+	EndsWith *string `json:"ends_with,omitempty"`
+
+	// Equals Exact match (case-sensitive)
+	Equals *string `json:"equals,omitempty"`
+
+	// IContains Contains (case-insensitive)
+	IContains *string `json:"i_contains,omitempty"`
+
+	// IEndsWith Ends with (case-insensitive)
+	IEndsWith *string `json:"i_ends_with,omitempty"`
+
+	// IEquals Exact match (case-insensitive)
+	IEquals *string `json:"i_equals,omitempty"`
+
+	// IIn Value is in the provided list (case-insensitive)
+	IIn *[]string `json:"i_in,omitempty"`
+
+	// INotContains Not contains (case-insensitive)
+	INotContains *string `json:"i_not_contains,omitempty"`
+
+	// INotEndsWith Not ends with (case-insensitive)
+	INotEndsWith *string `json:"i_not_ends_with,omitempty"`
+
+	// INotEquals Not equals (case-insensitive)
+	INotEquals *string `json:"i_not_equals,omitempty"`
+
+	// INotIn Value is not in the provided list (case-insensitive)
+	INotIn *[]string `json:"i_not_in,omitempty"`
+
+	// INotStartsWith Not starts with (case-insensitive)
+	INotStartsWith *string `json:"i_not_starts_with,omitempty"`
+
+	// IStartsWith Starts with (case-insensitive)
+	IStartsWith *string `json:"i_starts_with,omitempty"`
+
+	// In Value is in the provided list (case-sensitive)
+	In *[]string `json:"in,omitempty"`
+
+	// NotContains Not contains (case-sensitive)
+	NotContains *string `json:"not_contains,omitempty"`
+
+	// NotEndsWith Not ends with (case-sensitive)
+	NotEndsWith *string `json:"not_ends_with,omitempty"`
+
+	// NotEquals Not equals (case-sensitive)
+	NotEquals *string `json:"not_equals,omitempty"`
+
+	// NotIn Value is not in the provided list (case-sensitive)
+	NotIn *[]string `json:"not_in,omitempty"`
+
+	// NotStartsWith Not starts with (case-sensitive)
+	NotStartsWith *string `json:"not_starts_with,omitempty"`
+
+	// StartsWith Starts with (case-sensitive)
+	StartsWith *string `json:"starts_with,omitempty"`
+}
+
+// UUIDFilter Filter for UUID fields supporting equality and set operations.
+//
+// Provides UUID matching with equals/not_equals and in/not_in operations.
+type UUIDFilter struct {
+	// Equals Exact UUID match
+	Equals *openapi_types.UUID `json:"equals,omitempty"`
+
+	// In UUID is in list
+	In *[]openapi_types.UUID `json:"in,omitempty"`
+
+	// NotEquals Not equals UUID
+	NotEquals *openapi_types.UUID `json:"not_equals,omitempty"`
+
+	// NotIn UUID is not in list
+	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
+}
+
 // UpdateIngressInput Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400.
 type UpdateIngressInput struct {
 	// Gateway The Gateway the installation prepared for an ingress of the kind `kubernetes`.
@@ -161,17 +405,35 @@ type UpdateIngressInput struct {
 	Settings *json.RawMessage `json:"settings,omitempty"`
 }
 
+// SearchIngressesOfExecutionEnvironmentJSONRequestBody defines body for SearchIngressesOfExecutionEnvironment for application/json ContentType.
+type SearchIngressesOfExecutionEnvironmentJSONRequestBody = SearchIngressesOfExecutionEnvironmentInput
+
+// SearchIngressesOfIngressGroupJSONRequestBody defines body for SearchIngressesOfIngressGroup for application/json ContentType.
+type SearchIngressesOfIngressGroupJSONRequestBody = SearchIngressesOfIngressGroupInput
+
 // AdminCreateIngressJSONRequestBody defines body for AdminCreateIngress for application/json ContentType.
 type AdminCreateIngressJSONRequestBody = CreateIngressInput
+
+// AdminSearchIngressesJSONRequestBody defines body for AdminSearchIngresses for application/json ContentType.
+type AdminSearchIngressesJSONRequestBody = AdminSearchIngressesInput
 
 // UpdateIngressJSONRequestBody defines body for UpdateIngress for application/json ContentType.
 type UpdateIngressJSONRequestBody = UpdateIngressInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// SearchIngressesOfExecutionEnvironment Search the ingresses of an execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingresses.
+	// (POST /v2/execution-environments/{execution_environment_id}/ingresses/search)
+	SearchIngressesOfExecutionEnvironment(w http.ResponseWriter, r *http.Request, executionEnvironmentId openapi_types.UUID)
+	// SearchIngressesOfIngressGroup Search the ingresses of an ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the ingress group; a group that does not exist has an empty page. With no limit the page has 10 ingresses.
+	// (POST /v2/ingress-groups/{ingress_group_id}/ingresses/search)
+	SearchIngressesOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
 	// AdminCreateIngress Create an ingress (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingresses)
 	AdminCreateIngress(w http.ResponseWriter, r *http.Request)
+	// AdminSearchIngresses Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no limit the page has 10 ingresses.
+	// (POST /v2/ingresses/search)
+	AdminSearchIngresses(w http.ResponseWriter, r *http.Request)
 	// GetIngress Get an ingress.
 	// (GET /v2/ingresses/{ingress_id})
 	GetIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
@@ -192,11 +454,77 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// SearchIngressesOfExecutionEnvironment operation middleware
+func (siw *ServerInterfaceWrapper) SearchIngressesOfExecutionEnvironment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "execution_environment_id" -------------
+	var executionEnvironmentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "execution_environment_id", r.PathValue("execution_environment_id"), &executionEnvironmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "execution_environment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchIngressesOfExecutionEnvironment(w, r, executionEnvironmentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchIngressesOfIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) SearchIngressesOfIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_group_id" -------------
+	var ingressGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchIngressesOfIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminCreateIngress operation middleware
 func (siw *ServerInterfaceWrapper) AdminCreateIngress(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminCreateIngress(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSearchIngresses operation middleware
+func (siw *ServerInterfaceWrapper) AdminSearchIngresses(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSearchIngresses(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -404,12 +732,117 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/execution-environments/{execution_environment_id}/ingresses/search", wrapper.SearchIngressesOfExecutionEnvironment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/ingresses/search", wrapper.SearchIngressesOfIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses", wrapper.AdminCreateIngress)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingresses/{ingress_id}", wrapper.GetIngress)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingresses/{ingress_id}", wrapper.UpdateIngress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/purge", wrapper.PurgeIngress)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/search", wrapper.AdminSearchIngresses)
 
 	return m
+}
+
+type SearchIngressesOfExecutionEnvironmentRequestObject struct {
+	ExecutionEnvironmentId openapi_types.UUID `json:"execution_environment_id"`
+	Body                   *SearchIngressesOfExecutionEnvironmentJSONRequestBody
+}
+
+type SearchIngressesOfExecutionEnvironmentResponseObject interface {
+	VisitSearchIngressesOfExecutionEnvironmentResponse(w http.ResponseWriter) error
+}
+
+type SearchIngressesOfExecutionEnvironment200JSONResponse IngressPage
+
+func (response SearchIngressesOfExecutionEnvironment200JSONResponse) VisitSearchIngressesOfExecutionEnvironmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressesOfExecutionEnvironment400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressesOfExecutionEnvironment400ApplicationProblemPlusJSONResponse) VisitSearchIngressesOfExecutionEnvironmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressesOfExecutionEnvironment403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressesOfExecutionEnvironment403ApplicationProblemPlusJSONResponse) VisitSearchIngressesOfExecutionEnvironmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressesOfIngressGroupRequestObject struct {
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+	Body           *SearchIngressesOfIngressGroupJSONRequestBody
+}
+
+type SearchIngressesOfIngressGroupResponseObject interface {
+	VisitSearchIngressesOfIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type SearchIngressesOfIngressGroup200JSONResponse IngressPage
+
+func (response SearchIngressesOfIngressGroup200JSONResponse) VisitSearchIngressesOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressesOfIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressesOfIngressGroup400ApplicationProblemPlusJSONResponse) VisitSearchIngressesOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressesOfIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressesOfIngressGroup403ApplicationProblemPlusJSONResponse) VisitSearchIngressesOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AdminCreateIngressRequestObject struct {
@@ -472,6 +905,56 @@ func (response AdminCreateIngress409ApplicationProblemPlusJSONResponse) VisitAdm
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngressesRequestObject struct {
+	Body *AdminSearchIngressesJSONRequestBody
+}
+
+type AdminSearchIngressesResponseObject interface {
+	VisitAdminSearchIngressesResponse(w http.ResponseWriter) error
+}
+
+type AdminSearchIngresses200JSONResponse IngressPage
+
+func (response AdminSearchIngresses200JSONResponse) VisitAdminSearchIngressesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngresses400ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchIngresses400ApplicationProblemPlusJSONResponse) VisitAdminSearchIngressesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSearchIngresses403ApplicationProblemPlusJSONResponse Problem
+
+func (response AdminSearchIngresses403ApplicationProblemPlusJSONResponse) VisitAdminSearchIngressesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -671,9 +1154,18 @@ func (response PurgeIngress409ApplicationProblemPlusJSONResponse) VisitPurgeIngr
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// SearchIngressesOfExecutionEnvironment Search the ingresses of an execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingresses.
+	// (POST /v2/execution-environments/{execution_environment_id}/ingresses/search)
+	SearchIngressesOfExecutionEnvironment(ctx context.Context, request SearchIngressesOfExecutionEnvironmentRequestObject) (SearchIngressesOfExecutionEnvironmentResponseObject, error)
+	// SearchIngressesOfIngressGroup Search the ingresses of an ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the ingress group; a group that does not exist has an empty page. With no limit the page has 10 ingresses.
+	// (POST /v2/ingress-groups/{ingress_group_id}/ingresses/search)
+	SearchIngressesOfIngressGroup(ctx context.Context, request SearchIngressesOfIngressGroupRequestObject) (SearchIngressesOfIngressGroupResponseObject, error)
 	// AdminCreateIngress Create an ingress (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingresses)
 	AdminCreateIngress(ctx context.Context, request AdminCreateIngressRequestObject) (AdminCreateIngressResponseObject, error)
+	// AdminSearchIngresses Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no limit the page has 10 ingresses.
+	// (POST /v2/ingresses/search)
+	AdminSearchIngresses(ctx context.Context, request AdminSearchIngressesRequestObject) (AdminSearchIngressesResponseObject, error)
 	// GetIngress Get an ingress.
 	// (GET /v2/ingresses/{ingress_id})
 	GetIngress(ctx context.Context, request GetIngressRequestObject) (GetIngressResponseObject, error)
@@ -727,6 +1219,72 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// SearchIngressesOfExecutionEnvironment operation middleware
+func (sh *strictHandler) SearchIngressesOfExecutionEnvironment(w http.ResponseWriter, r *http.Request, executionEnvironmentId openapi_types.UUID) {
+	var request SearchIngressesOfExecutionEnvironmentRequestObject
+
+	request.ExecutionEnvironmentId = executionEnvironmentId
+
+	var body SearchIngressesOfExecutionEnvironmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchIngressesOfExecutionEnvironment(ctx, request.(SearchIngressesOfExecutionEnvironmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchIngressesOfExecutionEnvironment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchIngressesOfExecutionEnvironmentResponseObject); ok {
+		if err := validResponse.VisitSearchIngressesOfExecutionEnvironmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchIngressesOfIngressGroup operation middleware
+func (sh *strictHandler) SearchIngressesOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
+	var request SearchIngressesOfIngressGroupRequestObject
+
+	request.IngressGroupId = ingressGroupId
+
+	var body SearchIngressesOfIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchIngressesOfIngressGroup(ctx, request.(SearchIngressesOfIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchIngressesOfIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchIngressesOfIngressGroupResponseObject); ok {
+		if err := validResponse.VisitSearchIngressesOfIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminCreateIngress operation middleware
 func (sh *strictHandler) AdminCreateIngress(w http.ResponseWriter, r *http.Request) {
 	var request AdminCreateIngressRequestObject
@@ -751,6 +1309,37 @@ func (sh *strictHandler) AdminCreateIngress(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminCreateIngressResponseObject); ok {
 		if err := validResponse.VisitAdminCreateIngressResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSearchIngresses operation middleware
+func (sh *strictHandler) AdminSearchIngresses(w http.ResponseWriter, r *http.Request) {
+	var request AdminSearchIngressesRequestObject
+
+	var body AdminSearchIngressesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSearchIngresses(ctx, request.(AdminSearchIngressesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSearchIngresses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSearchIngressesResponseObject); ok {
+		if err := validResponse.VisitAdminSearchIngressesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

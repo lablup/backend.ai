@@ -127,6 +127,8 @@ models:
     fields:
       credential:
         resolver: true
+      ingresses:
+        resolver: true
   ArtifactStorage:
     fields:
       credential:
@@ -188,6 +190,8 @@ models:
   IngressGroup:
     fields:
       ingressFrontends:
+        resolver: true
+      ingresses:
         resolver: true
   Deployment:
     fields:
