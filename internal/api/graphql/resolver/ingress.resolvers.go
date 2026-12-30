@@ -10,9 +10,36 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 )
+
+// Ingresses is the resolver for the ingresses field.
+func (r *projectResolver) Ingresses(ctx context.Context, obj *gen.Project, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, ingressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Frontends.SearchIngressesOfProject(ctx, projectID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
+}
+
+// AdminIngresses is the resolver for the adminIngresses field.
+func (r *queryResolver) AdminIngresses(ctx context.Context, filter *gen.AdminIngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, adminIngressFilter(filter), orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Frontends.AdminSearchIngresses(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
+}
 
 // Ingress is the resolver for the ingress field.
 func (r *queryResolver) Ingress(ctx context.Context, id uuid.UUID) (*gen.Ingress, error) {

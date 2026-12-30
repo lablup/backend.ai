@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The API has no issue or purge of the old tokens of a deployment: tokens are of ingresses.
-func TestServerHasNoDeploymentTokenWrite(t *testing.T) {
+// The API has nothing of the old tokens of a deployment: tokens are of ingresses.
+func TestServerHasNoDeploymentTokenAPI(t *testing.T) {
 	t.Parallel()
 	f := newAccessTokenFixture(t)
 	id := uuid.Must(uuid.NewV7()).String()
@@ -32,6 +32,7 @@ func TestServerHasNoDeploymentTokenWrite(t *testing.T) {
 	}
 	for _, path := range []string{
 		"/v2/deployments/" + id + "/access-tokens",
+		"/v2/deployments/" + id + "/access-tokens/search",
 		"/v2/deployment-access-tokens/" + id + "/purge",
 		"/v2/deployment-access-tokens/partial-bulk-purge",
 	} {
@@ -44,4 +45,10 @@ func TestServerHasNoDeploymentTokenWrite(t *testing.T) {
 	for _, name := range []string{"createDeploymentAccessToken", "purgeDeploymentAccessToken", "partialBulkPurgeDeploymentAccessToken"} {
 		require.NotContains(t, string(raw), `"`+name+`"`)
 	}
+	status, raw = post("/admin/gql", `{"query":"{ token: __type(name: \"DeploymentAccessToken\") { name } page: __type(name: \"DeploymentAccessTokenPage\") { name } deployment: __type(name: \"Deployment\") { fields { name } } }"}`)
+	require.Equal(t, http.StatusOK, status)
+	require.Contains(t, string(raw), `"token":null`)
+	require.Contains(t, string(raw), `"page":null`)
+	require.Contains(t, string(raw), `"replicas"`)
+	require.NotContains(t, string(raw), `"accessTokens"`)
 }

@@ -778,6 +778,23 @@ type AdminImageFilter struct {
 	Not []*AdminImageFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter`, combined with `AND`, `OR` and `NOT`. The conditions that are set apply together.
+type AdminIngressFilter struct {
+	// Type of the target: `session` or `deployment`.
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
+	// The app of a session. An ingress of a deployment has none.
+	AppName *StringFilter `json:"appName,omitempty"`
+	// The port of a deployment. An ingress of a session, and one of the first port, has none.
+	TargetPort *IntFilter      `json:"targetPort,omitempty"`
+	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminIngressFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminIngressFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminIngressFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
 type AdminIngressGatewayFilter struct {
 	IngressGatewayGroupID  *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
@@ -4280,6 +4297,14 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	MaxReplicas *int `json:"maxReplicas,omitempty" validate:"omitnil,min=0"`
 }
 
+// Added in 27.01.0. Input for creating an ingress of a deployment.
+type CreateDeploymentIngressInput struct {
+	// The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+	Frontends []*CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// UUID of the project.
@@ -5590,8 +5615,6 @@ type Deployment struct {
 	ReplicaGroups *ReplicaGroupPage `json:"replicaGroups"`
 	// The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Replicas *ReplicaPage `json:"replicas"`
-	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
-	AccessTokens *DeploymentAccessTokenPage `json:"accessTokens"`
 	// The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
 	AutoScalingRules *DeploymentAutoScalingRulePage `json:"autoScalingRules"`
 	// The agents linked to the deployment, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the agent id.
@@ -5606,33 +5629,6 @@ func (Deployment) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this Deployment) GetID() string { return this.ID }
-
-// Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
-type DeploymentAccessToken struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
-	// UUID of the access token.
-	FieldID uuid.UUID `json:"fieldId"`
-	// UUID of the deployment.
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	// Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-	// Time the token was created.
-	CreatedAt time.Time `json:"createdAt"`
-}
-
-func (DeploymentAccessToken) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this DeploymentAccessToken) GetID() string { return this.ID }
-
-// Added in 27.01.0. One page of access tokens.
-type DeploymentAccessTokenPage struct {
-	// The access tokens of the page.
-	Items []*DeploymentAccessToken `json:"items"`
-	// Number of access tokens that match the filter, not only those of the page.
-	TotalCount int `json:"totalCount"`
-}
 
 // Added in 27.01.0. A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.
 type DeploymentAgent struct {
@@ -7815,6 +7811,17 @@ type IngressAccessTokenPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
+// Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
+type IngressFilter struct {
+	// Type of the target: `session` or `deployment`.
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
+	// The app of a session. An ingress of a deployment has none.
+	AppName *StringFilter `json:"appName,omitempty"`
+	// The port of a deployment. An ingress of a session, and one of the first port, has none.
+	TargetPort *IntFilter      `json:"targetPort,omitempty"`
+	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
+}
+
 // Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
@@ -8024,6 +8031,18 @@ type IngressGatewayPage struct {
 	// The ingress gateways of the page.
 	Items []*IngressGateway `json:"items"`
 	// Number of ingress gateways that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of ingresses.
+type IngressPage struct {
+	Items []*Ingress `json:"items"`
+	// Number of ingresses that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
@@ -12106,6 +12125,8 @@ type Project struct {
 	UsableIngressGatewayGroups *IngressGatewayGroupPage `json:"usableIngressGatewayGroups"`
 	// Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to both the project and its domain. `resourceGroupId` keeps those in the cluster of the resource group; one that is not assigned to both, or has no cluster, leaves none. A caller without the read permission on ingress gateways in the project gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	UsableIngressGateways *IngressGatewayPage `json:"usableIngressGateways"`
+	// Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (Project) IsNode() {}

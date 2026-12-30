@@ -1210,6 +1210,37 @@ input AdminImageFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter`, combined with `AND`, `OR` and `NOT`. The conditions that are set apply together.
+"""
+input AdminIngressFilter {
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
 """
 input AdminIngressGatewayFilter {
@@ -7044,6 +7075,20 @@ input CreateDeploymentAutoScalingRuleInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of a deployment.
+"""
+input CreateDeploymentIngressInput {
+  """
+  The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+  """
+  targetPort: Int = null
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+  """
+  frontends: [CreateIngressFrontendInput!]!
+}
+
+"""
 Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
@@ -9491,10 +9536,6 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
-  """
-  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
-  """
   The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
   """
   autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
@@ -9506,46 +9547,6 @@ type Deployment implements Node {
   The labels of the deployment. With no `limit` the page has 10 labels.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
-}
-
-"""
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
-"""
-type DeploymentAccessToken implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the access token.
-  """
-  fieldId: UUID!
-  """
-  UUID of the deployment.
-  """
-  deploymentId: UUID!
-  """
-  Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-  """
-  expiresAt: DateTime
-  """
-  Time the token was created.
-  """
-  createdAt: DateTime!
-}
-
-"""
-Added in 27.01.0. One page of access tokens.
-"""
-type DeploymentAccessTokenPage {
-  """
-  The access tokens of the page.
-  """
-  items: [DeploymentAccessToken!]!
-  """
-  Number of access tokens that match the filter, not only those of the page.
-  """
-  totalCount: Int!
 }
 
 """
@@ -13224,6 +13225,25 @@ type IngressAccessTokenPage {
 }
 
 """
+Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
+"""
+input IngressFilter {
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
@@ -13590,6 +13610,24 @@ type IngressGatewayPage {
   items: [IngressGateway!]!
   """
   Number of ingress gateways that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of ingresses.
+"""
+type IngressPage {
+  items: [Ingress!]!
+  """
+  Number of ingresses that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
@@ -35324,6 +35362,10 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving `targetPort` out and naming the first port are the same port. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
+  """
+  createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
+  """
   Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose `extensions.errors` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
   """
   createIngressFrontend(ingressId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
@@ -36645,6 +36687,13 @@ extend type Project {
   usableIngressGateways(resourceGroupId: UUID = null, filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
+extend type Project {
+  """
+  Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Query node metrics with PromQL in one scope. The server adds the labels of the scope to every series selector, and no series of a session or a project is read. An agent needs its read permission, a resource group the read permission of agents in it.
@@ -37234,6 +37283,10 @@ extend type Query {
 }
 
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingresses (a superadmin or a monitor). With no `limit` the page has 10 ingresses. The default order is `createdAt` descending.
+  """
+  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
   """

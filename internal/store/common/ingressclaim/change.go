@@ -185,27 +185,27 @@ type Readdress struct {
 // Readdress changes the name and port of the frontend and makes it pending. The address it had
 // first stays in previous_* as with Regroup. A name and port the frontend has already stay as
 // they are. A preferred port another frontend holds keeps the current one while the pool rule
-// takes it.
+// takes it. It reports whether it changed the frontend.
 //
 // A frontend of another target is not found. A group the domain and the project of the target no
 // longer both allow, a name that breaks Rules and a port that is not in the pool of the group are
 // invalid input. A releasing frontend and a name or a strict port another frontend holds are a
 // conflict, the last two with their entityext.FieldErrors, `subdomain` or `port`. An error leaves
 // rows behind until the caller rolls the transaction back.
-func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
+func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) (bool, error) {
 	claim := Input{Target: in.Target, Protocol: in.Protocol, Subdomain: in.Subdomain, Enforcement: in.Enforcement, op: errcode.Update}
 	if err := w.checkInput(claim); err != nil {
-		return err
+		return false, err
 	}
 	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
 	if err != nil {
-		return err
+		return false, err
 	}
 	cur := locked.frontend
 	claim.Group = entity.RuntimeID{UUID: cur.IngressGatewayGroupID}
 	pool, err := w.lockGroup(ctx, tx, claim)
 	if err != nil {
-		return err
+		return false, err
 	}
 	next := cur
 	if in.Subdomain != nil {
@@ -213,31 +213,32 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 	}
 	if in.Port != nil && *in.Port != int(cur.Port) {
 		if err := w.checkPort(claim, *in.Port, pool); err != nil {
-			return err
+			return false, err
 		}
 		next.Port = int32(*in.Port)
 	}
 	if next.Subdomain == cur.Subdomain && next.Port == cur.Port {
-		return nil
+		return false, nil
 	}
 	held, err := w.holdName(ctx, tx, claim, next)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !held {
-		return inUse(claim, "subdomain", "the name is in use in the ingress gateway group")
+		return false, inUse(claim, "subdomain", "the name is in use in the ingress gateway group")
 	}
 	if next.Port != cur.Port {
 		next.Port, err = w.holdNewPort(ctx, tx, portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool}, cur.Port)
 		if err != nil {
-			return err
+			return false, err
 		}
 		// holdNewPort may keep the current port.
 		if next.Subdomain == cur.Subdomain && next.Port == cur.Port {
-			return nil
+			return false, nil
 		}
 	}
-	return w.move(ctx, tx, claim, next)
+	err = w.move(ctx, tx, claim, next)
+	return err == nil, err
 }
 
 // holdNewPort holds the port asked for and returns the one the frontend takes. When another

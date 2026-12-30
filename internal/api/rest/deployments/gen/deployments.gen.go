@@ -809,30 +809,6 @@ type Deployment struct {
 	Url *string `json:"url"`
 }
 
-// DeploymentAccessToken An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: search `POST /v2/ingresses/{ingress_id}/access-tokens/search`.
-type DeploymentAccessToken struct {
-	// CreatedAt Time the token was created.
-	CreatedAt time.Time `json:"created_at"`
-
-	// DeploymentId UUID of the deployment.
-	DeploymentId openapi_types.UUID `json:"deployment_id"`
-
-	// ExpiresAt Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-	ExpiresAt *time.Time `json:"expires_at"`
-
-	// Id UUID of the access token.
-	Id openapi_types.UUID `json:"id"`
-}
-
-// DeploymentAccessTokenPage One page of access tokens.
-type DeploymentAccessTokenPage struct {
-	// Items The access tokens of the page.
-	Items []DeploymentAccessToken `json:"items"`
-
-	// TotalCount Number of access tokens that match the filter, not only those of the page.
-	TotalCount int `json:"total_count"`
-}
-
 // DeploymentAgent A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.
 type DeploymentAgent struct {
 	// AgentId UUID of the agent.
@@ -2247,9 +2223,6 @@ type ScopedSearchDeploymentsInput struct {
 	Scope *DeploymentScope `json:"scope" validate:"required"`
 }
 
-// SearchDeploymentAccessTokensInput The page of the search of the access tokens of one deployment. The page arguments are those of PageInput.
-type SearchDeploymentAccessTokensInput = PageInput
-
 // SearchDeploymentAgentsInput The filter and the page of the search of the relations of one deployment to agents. The page arguments are those of PageInput.
 type SearchDeploymentAgentsInput struct {
 	// Filter Filter on the fields of a relation between a deployment and an agent. The conditions that are set apply together.
@@ -2526,9 +2499,6 @@ type AdminSearchDeploymentsJSONRequestBody = AdminSearchDeploymentsInput
 // UpdateDeploymentJSONRequestBody defines body for UpdateDeployment for application/json ContentType.
 type UpdateDeploymentJSONRequestBody = UpdateDeploymentInput
 
-// SearchDeploymentAccessTokensJSONRequestBody defines body for SearchDeploymentAccessTokens for application/json ContentType.
-type SearchDeploymentAccessTokensJSONRequestBody = SearchDeploymentAccessTokensInput
-
 // ActivateDeploymentRevisionJSONRequestBody defines body for ActivateDeploymentRevision for application/json ContentType.
 type ActivateDeploymentRevisionJSONRequestBody = ActivateDeploymentRevisionInput
 
@@ -2627,9 +2597,6 @@ type ServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
-	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
-	SearchDeploymentAccessTokens(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.
 	// (POST /v2/deployments/{deployment_id}/activate-revision)
 	ActivateDeploymentRevision(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
@@ -3006,32 +2973,6 @@ func (siw *ServerInterfaceWrapper) UpdateDeployment(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateDeployment(w, r, deploymentId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SearchDeploymentAccessTokens operation middleware
-func (siw *ServerInterfaceWrapper) SearchDeploymentAccessTokens(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "deployment_id" -------------
-	var deploymentId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "deployment_id", r.PathValue("deployment_id"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SearchDeploymentAccessTokens(w, r, deploymentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3574,7 +3515,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments", wrapper.CreateDeployment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/deployments/{deployment_id}", wrapper.GetDeployment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/deployments/{deployment_id}", wrapper.UpdateDeployment)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/access-tokens/search", wrapper.SearchDeploymentAccessTokens)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/activate-revision", wrapper.ActivateDeploymentRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/agents/link", wrapper.LinkDeploymentAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/agents/search", wrapper.SearchDeploymentAgents)
@@ -4510,71 +4450,6 @@ func (response UpdateDeployment409ApplicationProblemPlusJSONResponse) VisitUpdat
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchDeploymentAccessTokensRequestObject struct {
-	DeploymentId openapi_types.UUID `json:"deployment_id"`
-	Body         *SearchDeploymentAccessTokensJSONRequestBody
-}
-
-type SearchDeploymentAccessTokensResponseObject interface {
-	VisitSearchDeploymentAccessTokensResponse(w http.ResponseWriter) error
-}
-
-type SearchDeploymentAccessTokens200JSONResponse DeploymentAccessTokenPage
-
-func (response SearchDeploymentAccessTokens200JSONResponse) VisitSearchDeploymentAccessTokensResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchDeploymentAccessTokens400ApplicationProblemPlusJSONResponse Problem
-
-func (response SearchDeploymentAccessTokens400ApplicationProblemPlusJSONResponse) VisitSearchDeploymentAccessTokensResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchDeploymentAccessTokens403ApplicationProblemPlusJSONResponse Problem
-
-func (response SearchDeploymentAccessTokens403ApplicationProblemPlusJSONResponse) VisitSearchDeploymentAccessTokensResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SearchDeploymentAccessTokens404ApplicationProblemPlusJSONResponse Problem
-
-func (response SearchDeploymentAccessTokens404ApplicationProblemPlusJSONResponse) VisitSearchDeploymentAccessTokensResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5646,9 +5521,6 @@ type StrictServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(ctx context.Context, request UpdateDeploymentRequestObject) (UpdateDeploymentResponseObject, error)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
-	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
-	SearchDeploymentAccessTokens(ctx context.Context, request SearchDeploymentAccessTokensRequestObject) (SearchDeploymentAccessTokensResponseObject, error)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.
 	// (POST /v2/deployments/{deployment_id}/activate-revision)
 	ActivateDeploymentRevision(ctx context.Context, request ActivateDeploymentRevisionRequestObject) (ActivateDeploymentRevisionResponseObject, error)
@@ -6305,39 +6177,6 @@ func (sh *strictHandler) UpdateDeployment(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateDeploymentResponseObject); ok {
 		if err := validResponse.VisitUpdateDeploymentResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SearchDeploymentAccessTokens operation middleware
-func (sh *strictHandler) SearchDeploymentAccessTokens(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID) {
-	var request SearchDeploymentAccessTokensRequestObject
-
-	request.DeploymentId = deploymentId
-
-	var body SearchDeploymentAccessTokensJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.SearchDeploymentAccessTokens(ctx, request.(SearchDeploymentAccessTokensRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SearchDeploymentAccessTokens")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SearchDeploymentAccessTokensResponseObject); ok {
-		if err := validResponse.VisitSearchDeploymentAccessTokensResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

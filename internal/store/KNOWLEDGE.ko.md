@@ -105,7 +105,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - storage volume 의 graph 간선은 migration `0074_storage_graph.sql` 이 기존 행의 storage group 간선(group 이 volume 을 own, govern)을 채운다.
 - ingress gateway group 을 사용할 수 있는 도메인, 프로젝트는 `entity_ingress_gateway_group_relations` 의 row 를 가지고 그 group 을 READ 로 govern 한다(관계의 scope binding). 연결과 해제는 group row 를 `FOR NO KEY UPDATE` 로 잠가 group 을 `FOR SHARE` 로 잡는 frontend 생성, 이동과 순서를 정한다. 해제는 이미 있는 frontend 를 두고 새 생성과 이동을 거부한다. 용도별 기본 group 은 고정 이름이 아니라 `is_default` 인 row 다. `kubernetes` ingress gateway 의 Gateway namespace 와 이름은 `ingress_gateways` 의 column 이고, 실행 환경 안에서 Gateway 하나는 ingress gateway 하나가 쓴다.
 - 도메인, 프로젝트, 개인 프로젝트를 생성하는 쓰기는 `store/common/ingressuse` 로 기본 인증 group 의 사용 허용을 같은 트랜잭션에서 쓴다. 기본 표시의 잠금을 공유 모드로 잡고 기본 group 을 읽으며, 표시를 옮기는 쓰기는 같은 잠금을 배타로 잡아 이전 group 을 읽은 생성의 commit 을 기다린다. 기본 인증 group 이 없으면 연결 없이 생성한다.
-- HTTP route 를 가진 deployment 의 쓰기는 ingress frontend 를 같은 트랜잭션에서 쓴다. 공개 설정에 맞는 기본 group 을 `ingressuse.Default` 로 읽은 뒤 `ingressclaim` 으로 쓴다. API 의 deployment store 가 만들고 옮기고 삭제하며, component deployment 의 worker store 가 만든다. 사용자가 요청한 것은 API 의 ingress frontend store 가 deployment 의 row 잠금을 잡고 생성한다. group 의 교체도 같은 store 가 deployment, ingress 순서로 잠근 뒤 `ingressclaim.Writer.Regroup` 으로 쓴다. frontend 목록을 받은 생성은 기본 group 을 읽지 않고, 목록의 group 을 id 순서로 `ingressclaim` 에 항목의 field 경로와 함께 쓴다.
+- HTTP route 를 가진 deployment 의 쓰기는 ingress frontend 를 같은 트랜잭션에서 쓴다. 공개 설정에 맞는 기본 group 을 `ingressuse.Default` 로 읽은 뒤 `ingressclaim` 으로 쓴다. API 의 deployment store 가 만들고 옮기고 삭제하며, component deployment 의 worker store 가 만든다. 사용자가 요청한 것은 API 의 ingress frontend store 가 deployment 의 row 잠금을 잡고 생성한다. group 의 교체도 같은 store 가 deployment, ingress 순서로 잠근 뒤 `ingressclaim.Writer.Regroup` 으로 쓴다. frontend 목록을 받은 생성은 기본 group 을 읽지 않고, 목록의 group 을 id 순서로 `ingressclaim` 에 항목의 field 경로와 함께 쓴다. deployment 를 생성한 뒤의 ingress 생성(`CreateIngress`)도 같은 방식이고, 같은 포트의 ingress 는 주소가 없는 것을 포함해 그 잠금 아래에서 conflict 다. 첫 포트는 비운 값과 번호를 같은 포트로 본다. ingress frontend store 의 생성, 추가, 수정, 교체는 commit 뒤 deployment worker 를 깨운다. 쓴 것이 없는 수정은 깨우지 않는다. 해제는 주기 작업(`releasedfrontend`)이 읽으므로 깨우지 않는다.
 - deployment 의 replica group, 그 비율, rollout 중 요청을 받는 replica 를 변경하는 트랜잭션은 그 deployment 의 ingress frontend 를 반영 대기로 변경한다(`ingressclaim.Writer.Pend`). frontend 는 deployment 와 replica group 의 잠금 다음에 잠근다. 강제 종료는 반영 대기로 변경하지 않는다.
 - worker 가 세션을 terminated 나 cancelled 로 변경하는 트랜잭션에서 `ingressclaim.ReleaseSessionFrontends` 를 호출한다. `runtime_objects` 에 target `ingress_frontend` 로 등록되지 않은 frontend 는 삭제하고 등록된 것은 `releasing` 으로 변경한다. 중지한 세션의 frontend 는 그대로 둔다. `ingressclaim.Create` 는 세션 row 를 `FOR SHARE` 로 잠그고 끝난 세션을 거부한다.
 - ingress gateway 의 생성은 실행 환경의 row 를 `FOR SHARE` 로 잠그고 Gateway namespace 를 확인하므로, 실행 환경의 수정과 삭제는 생성이 끝날 때까지 기다린다. `ingress_gateways.settings` 는 `sqlc.yaml` 의 override 로 `entityext.Settings` 다.
@@ -240,7 +240,7 @@ type Writer[T any] interface {
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음 |
-| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 추가, 수정, 해제). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
+| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 추가, 수정, 해제, deployment 의 ingress 생성). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
@@ -256,7 +256,7 @@ type Writer[T any] interface {
 ## 읽을 수 있는 session 과 ingress 의 조건
 
 - 목록 statement 가 session 을 요청자의 READ 로 거를 때는 `search.ReadableSession` 조건(`rbacstore.ReadableSQL`)을 씁니다. 모든 session 을 읽는 사용자(`Gate.Unrestricted`)는 조건이 없습니다.
-- ingress 의 field 를 요청자의 READ 로 거를 때는 `search.ReadableEntity` 조건(`pipeline.ReadNestedReadable`)을 씁니다. ingress id 를 먼저 읽지 않습니다.
+- ingress 나 그 field 를 요청자의 READ 로 거를 때는 `search.ReadableEntity` 조건(`pipeline.ReadNestedReadable`)을 씁니다. ingress id 를 먼저 읽지 않습니다. 프로젝트가 소유한 ingress 는 `search.OwnedBy` 로 고르며 공유받은 것은 빠집니다.
 - 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
 
 ## 소유된 deployment 는 `deployment` 의 권한으로 판단한다
@@ -433,6 +433,10 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - `db.TranslateErrorMsgs` 는 not-null 위반에 column 의 message(`Messages.NotNull`, table 과 column 이름이 key)를 붙인다. 없는 기본값 행에서 값을 얻는 생성이 빠진 값을 이름으로 알린다.
 - `db.TranslateError` 는 CHECK 이름의 접미사로 메시지를 붙인다: `_settings_object`, `_settings_size`, 그리고 `config` column(`data_sources.config`)의 `_config_object`, `_config_size`.
 - `metric_charts.target_id` 에는 외래 키가 없다. 대상 entity 를 purge 해도 차트는 남는다. 사용자당 상한은 생성 transaction 이 `users` row 를 `FOR NO KEY UPDATE` 로 잠근 후 세어 동시 생성도 넘지 않는다. 차트의 모든 쓰기는 user purge(`users`, 그다음 cascade)와 같이 `users` row 를 먼저 잠그고(생성 외에는 `FOR SHARE`) 차트 row 를 잠근다.
+
+## migration 적용 시각에는 TimeZone 이 없다
+
+- `public.goose_db_version.tstamp` 는 migration 을 적용한 session 의 TimeZone 으로 적힌 `timestamp` 다. 뒤의 migration 이 row 의 시각과 비교할 때는 UTC 로 읽고 14시간(UTC 동쪽의 가장 큰 offset)을 뺀다. 그래야 그 migration 뒤에 쓴 row 를 빠뜨리지 않는다(`0143_drop_deployment_access_tokens.sql`).
 
 ## main 의 DB 를 이어받는 판정은 goose 앞에서 실행
 

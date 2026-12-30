@@ -17,6 +17,23 @@ func CreateOperation() rbac.SingleOp {
 	}}
 }
 
+// CreateIngressOperation is the create of an ingress of a deployment as the deployment decides
+// it: its UPDATE. CreateIngressInProjectOperation is the other half.
+func CreateIngressOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionUpdate,
+		ActionName: "create_deployment_ingress", CodeOperation: errcode.Create,
+	}}
+}
+
+// CreateIngressInProjectOperation is the CREATE of an ingress in the project of the deployment.
+func CreateIngressInProjectOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: rbac.Operation{
+		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionCreate,
+		ActionName: "create_deployment_ingress", CodeOperation: errcode.Create,
+	}}
+}
+
 // UpdateOperation is the change of the name and port of a frontend: the UPDATE of its ingress.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{

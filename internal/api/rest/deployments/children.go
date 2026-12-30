@@ -14,31 +14,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-func tokenResponse(t deployment.AccessToken) gen.DeploymentAccessToken {
-	return gen.DeploymentAccessToken{Id: t.ID.UUID(), DeploymentId: t.DeploymentID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
-}
-
-// SearchDeploymentAccessTokens reads one page of the access tokens of a deployment.
-func (h *Handler) SearchDeploymentAccessTokens(ctx context.Context, req gen.SearchDeploymentAccessTokensRequestObject) (gen.SearchDeploymentAccessTokensResponseObject, error) {
-	var in deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]
-	if b := req.Body; b != nil {
-		p, err := pageinput.Args{Limit: b.Limit, Offset: b.Offset}.Page()
-		if err != nil {
-			return nil, err
-		}
-		in.Page = p
-	}
-	res, err := h.ops.SearchTokens(ctx, deploymentID(req.DeploymentId), in)
-	if err != nil {
-		return nil, err
-	}
-	out := gen.DeploymentAccessTokenPage{Items: make([]gen.DeploymentAccessToken, 0, len(res.Items)), TotalCount: res.Total}
-	for _, t := range res.Items {
-		out.Items = append(out.Items, tokenResponse(t))
-	}
-	return gen.SearchDeploymentAccessTokens200JSONResponse(out), nil
-}
-
 func ruleResponse(r deployment.AutoScalingRule) gen.DeploymentAutoScalingRule {
 	out := gen.DeploymentAutoScalingRule{
 		Id: r.ID.UUID(), DeploymentId: r.DeploymentID.UUID(), MetricPresetId: r.MetricPresetID.UUID(), StepSize: int(r.StepSize),

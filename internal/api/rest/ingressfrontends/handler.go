@@ -39,22 +39,42 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressfrontendapi.Ops, v *va
 	})
 }
 
+// CreateDeploymentIngress creates an ingress of a deployment with its ingress frontends.
+func (h *Handler) CreateDeploymentIngress(ctx context.Context, req gen.CreateDeploymentIngressRequestObject) (gen.CreateDeploymentIngressResponseObject, error) {
+	in := ingressfrontend.CreateIngressInput{
+		DeploymentID: entity.NewID[entity.DeploymentKind](req.DeploymentId), TargetPort: req.Body.TargetPort,
+		Frontends: make([]ingressfrontend.CreateInput, 0, len(req.Body.Frontends)),
+	}
+	for _, f := range req.Body.Frontends {
+		in.Frontends = append(in.Frontends, createInput(f))
+	}
+	v, err := h.ops.CreateIngress(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateDeploymentIngress201JSONResponse(ingressResponse(v)), nil
+}
+
 // CreateIngressFrontend adds an ingress frontend to an ingress.
 func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngressFrontendRequestObject) (gen.CreateIngressFrontendResponseObject, error) {
-	b := req.Body
+	in := createInput(*req.Body)
+	in.IngressID = entity.NewID[ingress.Kind](req.IngressId)
+	v, err := h.ops.CreateFrontend(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateIngressFrontend201JSONResponse(response(v)), nil
+}
+
+func createInput(b gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	in := ingressfrontend.CreateInput{
-		IngressID: entity.NewID[ingress.Kind](req.IngressId),
 		GroupID:   entity.NewID[ingressgatewaygroupid.Kind](b.IngressGatewayGroupId),
 		Subdomain: b.Subdomain, Port: b.Port,
 	}
 	if b.PortEnforcement != nil {
 		in.Enforcement = ingressfrontend.PortEnforcement(*b.PortEnforcement)
 	}
-	v, err := h.ops.CreateFrontend(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateIngressFrontend201JSONResponse(response(v)), nil
+	return in
 }
 
 // UpdateIngressFrontend changes the name and port of an ingress frontend.
@@ -114,14 +134,7 @@ func (h *Handler) GetIngress(ctx context.Context, req gen.GetIngressRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	out := gen.Ingress{
-		Id: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityId: v.Target.UUID,
-		AppName: v.AppName, TargetPort: v.TargetPort, Frontends: make([]gen.IngressFrontend, 0, len(v.Frontends)),
-	}
-	for _, f := range v.Frontends {
-		out.Frontends = append(out.Frontends, response(f))
-	}
-	return gen.GetIngress200JSONResponse(out), nil
+	return gen.GetIngress200JSONResponse(ingressResponse(v)), nil
 }
 
 // SearchIngressFrontendsOfDeployment reads one page of the ingress frontends of a deployment.

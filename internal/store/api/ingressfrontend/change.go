@@ -21,9 +21,15 @@ import (
 // ingress, and makes it pending with the id, the tokens and the URL it has. A name that breaks
 // the rules, a port outside the pool, a group no longer allowed and a frontend of a session are
 // invalid input. A terminating deployment, a releasing frontend and a name or a strict port in use
-// are a conflict.
+// are a conflict. An update that changes neither the name nor the port writes nothing and does not
+// wake the deployment worker.
 func (s *Store) UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error) {
-	return pipeline.Write(ctx, s.env, updateWrite{s: s, in: in})
+	var woke bool
+	v, err := pipeline.Write(ctx, s.env, updateWrite{s: s, in: in, woke: &woke})
+	if !woke {
+		return v, err
+	}
+	return s.pend(v, err)
 }
 
 // PurgeFrontend makes a frontend of a deployment releasing with the UPDATE of its ingress.
@@ -36,6 +42,8 @@ func (s *Store) PurgeFrontend(ctx context.Context, id ingressfrontendid.Frontend
 type updateWrite struct {
 	s  *Store
 	in ingressfrontend.UpdateInput
+	// woke is set to true when the update changes the frontend.
+	woke *bool
 }
 
 func (updateWrite) Requirement() rbac.Requirement {
@@ -57,13 +65,14 @@ func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return ingressfrontend.FrontendInfo{}, err
 	}
 	// The frontends of deployments are HTTP.
-	err = w.s.claim.Readdress(ctx, tx, ingressclaim.Readdress{
+	changed, err := w.s.claim.Readdress(ctx, tx, ingressclaim.Readdress{
 		Target: locked.target, Frontend: w.in.ID.UUID(), Protocol: ingressclaim.ProtocolHTTP,
 		Subdomain: w.in.Subdomain, Port: w.in.Port, Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
 	})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
 	}
+	*w.woke = changed
 	return w.s.written(ctx, tx, w.in.ID, errcode.Update)
 }
 

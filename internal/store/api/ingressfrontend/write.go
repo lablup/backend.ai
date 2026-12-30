@@ -31,7 +31,15 @@ import (
 // of the first port of an active revision and one of the ingress with no port count as the same
 // port.
 func (s *Store) CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error) {
-	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
+	return s.pend(pipeline.Write(ctx, s.env, createWrite{s: s, in: in}))
+}
+
+// pend wakes the deployment worker after a committed write that left a frontend pending.
+func (s *Store) pend(v ingressfrontend.FrontendInfo, err error) (ingressfrontend.FrontendInfo, error) {
+	if err == nil {
+		s.wakeup.Notify(deployment.Type())
+	}
+	return v, err
 }
 
 type createWrite struct {
@@ -139,45 +147,16 @@ func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngre
 	return backend, w.checkPort(ctx, tx, backend, serving)
 }
 
-// checkPort checks the port of the ingress against the active revisions. The first port of a
-// revision has two forms, the ingress with no port and the one with its number, and each is on a
-// backend of its own, so the claim does not see a frontend of the other one in the group.
+// checkPort checks the port of the ingress against the active revisions. Each form of the first
+// port is on a backend of its own, so the claim does not see a frontend of the other one in the
+// group.
 func (w createWrite) checkPort(ctx context.Context, tx pgx.Tx, backend backendOfIngress, serving []deployment.RevisionPorts) error {
 	op := errcode.Create
-	if backend.port != nil {
-		if err := deployment.CheckFrontendPort(op, int32(*backend.port), serving); err != nil {
-			return err
-		}
-	} else {
-		// The refusals of openToPublic and routePort for the first port.
-		if err := deployment.CheckRouteRequest(op, deployment.RouteSettings{OpenToPublic: true}, serving); err != nil {
-			return err
-		}
-		if err := deployment.CheckAddressedPort(op, nil, serving); err != nil {
-			return err
-		}
+	others, err := otherPortForms(op, backend.port, serving)
+	if err != nil {
+		return err
 	}
-	return w.s.checkOtherForm(ctx, tx, otherForm{op: op, deployment: backend.target.UUID,
-		forms: otherForms(backend.port, serving), group: w.in.GroupID})
-}
-
-// otherForms are the ports in the other form of port: no port for the number of a first port, and
-// the numbers of the first ports for no port.
-func otherForms(port *int, serving []deployment.RevisionPorts) []pgtype.Int4 {
-	if port != nil {
-		first := func(r deployment.RevisionPorts) bool { return len(r.Ports) > 0 && int(r.Ports[0].Port) == *port }
-		if slices.ContainsFunc(serving, first) {
-			return []pgtype.Int4{{}}
-		}
-		return nil
-	}
-	var out []pgtype.Int4
-	for _, r := range serving {
-		if len(r.Ports) > 0 {
-			out = append(out, pgtype.Int4{Int32: r.Ports[0].Port, Valid: true})
-		}
-	}
-	return out
+	return w.s.checkOtherForm(ctx, tx, otherForm{op: op, deployment: backend.target.UUID, forms: others, group: w.in.GroupID})
 }
 
 // otherForm is a look for a frontend of the other form of the first port in a group.
@@ -205,6 +184,34 @@ func (s *Store) checkOtherForm(ctx context.Context, tx pgx.Tx, in otherForm) err
 		}
 	}
 	return nil
+}
+
+// otherPortForms checks the port of an ingress, nil for the first port, against serving, the
+// active revisions. The first port of a revision has two forms, nil and its number, and it
+// returns those that port does not name. op is the operation of a refusal.
+func otherPortForms(op errcode.Operation, port *int, serving []deployment.RevisionPorts) ([]pgtype.Int4, error) {
+	if port != nil {
+		if err := deployment.CheckFrontendPort(op, int32(*port), serving); err != nil {
+			return nil, err
+		}
+		first := func(r deployment.RevisionPorts) bool {
+			return len(r.Ports) > 0 && int(r.Ports[0].Port) == *port
+		}
+		if slices.ContainsFunc(serving, first) {
+			return []pgtype.Int4{{}}, nil
+		}
+		return nil, nil
+	}
+	if err := deployment.CheckFirstPort(op, serving); err != nil {
+		return nil, err
+	}
+	var others []pgtype.Int4
+	for _, r := range serving {
+		if len(r.Ports) > 0 {
+			others = append(others, pgtype.Int4{Int32: r.Ports[0].Port, Valid: true})
+		}
+	}
+	return others, nil
 }
 
 // revisionPorts reads the ports of the revisions of ids that are set.

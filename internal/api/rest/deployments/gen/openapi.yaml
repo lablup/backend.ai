@@ -622,46 +622,6 @@ components:
         - created_at
         - updated_at
       type: object
-    DeploymentAccessToken:
-      description: 'An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: search `POST /v2/ingresses/{ingress_id}/access-tokens/search`.'
-      properties:
-        created_at:
-          description: Time the token was created.
-          format: date-time
-          type: string
-        deployment_id:
-          description: UUID of the deployment.
-          format: uuid
-          type: string
-        expires_at:
-          description: Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-          format: date-time
-          nullable: true
-          type: string
-        id:
-          description: UUID of the access token.
-          format: uuid
-          type: string
-      required:
-        - id
-        - deployment_id
-        - created_at
-      type: object
-    DeploymentAccessTokenPage:
-      description: One page of access tokens.
-      properties:
-        items:
-          description: The access tokens of the page.
-          items:
-            $ref: '#/components/schemas/DeploymentAccessToken'
-          type: array
-        total_count:
-          description: Number of access tokens that match the filter, not only those of the page.
-          type: integer
-      required:
-        - items
-        - total_count
-      type: object
     DeploymentAgent:
       description: A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.
       properties:
@@ -2593,10 +2553,6 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the deployment search. The page arguments are those of PageInput.
-    SearchDeploymentAccessTokensInput:
-      allOf:
-        - $ref: '#/components/schemas/PageInput'
-      description: The page of the search of the access tokens of one deployment. The page arguments are those of PageInput.
     SearchDeploymentAgentsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -3369,50 +3325,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: 'The termination of the deployment is requested, or a model deployment owns it and the name, strategy, strategy settings, revision history limit or deploying timeout is changed: use the model deployment API. Also a change of `open_to_public` or `route_port` on a deployment that does not have exactly one ingress frontend.'
       summary: Update a deployment. A field left out stays as it is.
-      tags:
-        - deployments
-  /v2/deployments/{deployment_id}/access-tokens/search:
-    post:
-      operationId: searchDeploymentAccessTokens
-      parameters:
-        - in: path
-          name: deployment_id
-          required: true
-          schema:
-            format: uuid
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SearchDeploymentAccessTokensInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DeploymentAccessTokenPage'
-          description: A page of tokens.
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule.
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: The caller may not read the deployment.
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-          description: No such deployment.
-      summary: 'Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).'
       tags:
         - deployments
   /v2/deployments/{deployment_id}/activate-revision:

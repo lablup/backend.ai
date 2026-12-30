@@ -951,7 +951,6 @@ type ComplexityRoot struct {
 	}
 
 	Deployment struct {
-		AccessTokens            func(childComplexity int, limit *int, offset *int) int
 		AgentSelectionPolicy    func(childComplexity int) int
 		Agents                  func(childComplexity int, filter *DeploymentAgentFilter, limit *int, offset *int) int
 		AutoScalingRules        func(childComplexity int, limit *int, offset *int) int
@@ -996,19 +995,6 @@ type ComplexityRoot struct {
 		TerminatedAt            func(childComplexity int) int
 		URL                     func(childComplexity int) int
 		UpdatedAt               func(childComplexity int) int
-	}
-
-	DeploymentAccessToken struct {
-		CreatedAt    func(childComplexity int) int
-		DeploymentID func(childComplexity int) int
-		ExpiresAt    func(childComplexity int) int
-		FieldID      func(childComplexity int) int
-		ID           func(childComplexity int) int
-	}
-
-	DeploymentAccessTokenPage struct {
-		Items      func(childComplexity int) int
-		TotalCount func(childComplexity int) int
 	}
 
 	DeploymentAgent struct {
@@ -1786,6 +1772,11 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	IngressPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	IssueContainerRegistryNamespaceWebhookSecretPayload struct {
 		Namespace   func(childComplexity int) int
 		NamespaceID func(childComplexity int) int
@@ -2250,6 +2241,7 @@ type ComplexityRoot struct {
 		CreateCredential                             func(childComplexity int, input CreateCredentialInput) int
 		CreateDeployment                             func(childComplexity int, input CreateDeploymentInput) int
 		CreateDeploymentAutoScalingRule              func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentAutoScalingRuleInput) int
+		CreateDeploymentIngress                      func(childComplexity int, deploymentID uuid.UUID, input CreateDeploymentIngressInput) int
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
 		CreateIngressAccessToken                     func(childComplexity int, ingressID uuid.UUID, input CreateIngressAccessTokenInput) int
@@ -3359,6 +3351,7 @@ type ComplexityRoot struct {
 		Images                      func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		IngressAccessTokens         func(childComplexity int, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) int
 		IngressFrontends            func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
+		Ingresses                   func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		IntegrationName             func(childComplexity int) int
 		ModelCards                  func(childComplexity int, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		Name                        func(childComplexity int) int
@@ -3628,6 +3621,7 @@ type ComplexityRoot struct {
 		AdminImages                              func(childComplexity int, filter *AdminImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
 		AdminIngressGatewayGroups                func(childComplexity int, filter *AdminIngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) int
 		AdminIngressGateways                     func(childComplexity int, filter *AdminIngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) int
+		AdminIngresses                           func(childComplexity int, filter *AdminIngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		AdminKernels                             func(childComplexity int, filter *AdminKernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) int
 		AdminLoginClientTypes                    func(childComplexity int, filter *AdminLoginClientTypeFilter, orderBy []*LoginClientTypeOrderBy, limit *int, offset *int) int
 		AdminLoginHistories                      func(childComplexity int, filter *AdminLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
@@ -8842,17 +8836,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DataSourcePage.TotalCount(childComplexity), true
 
-	case "Deployment.accessTokens":
-		if e.ComplexityRoot.Deployment.AccessTokens == nil {
-			break
-		}
-
-		args, err := ec.field_Deployment_accessTokens_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Deployment.AccessTokens(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
 	case "Deployment.agentSelectionPolicy":
 		if e.ComplexityRoot.Deployment.AgentSelectionPolicy == nil {
 			break
@@ -9157,50 +9140,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.UpdatedAt(childComplexity), true
-
-	case "DeploymentAccessToken.createdAt":
-		if e.ComplexityRoot.DeploymentAccessToken.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.CreatedAt(childComplexity), true
-	case "DeploymentAccessToken.deploymentId":
-		if e.ComplexityRoot.DeploymentAccessToken.DeploymentID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.DeploymentID(childComplexity), true
-	case "DeploymentAccessToken.expiresAt":
-		if e.ComplexityRoot.DeploymentAccessToken.ExpiresAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.ExpiresAt(childComplexity), true
-	case "DeploymentAccessToken.fieldId":
-		if e.ComplexityRoot.DeploymentAccessToken.FieldID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.FieldID(childComplexity), true
-	case "DeploymentAccessToken.id":
-		if e.ComplexityRoot.DeploymentAccessToken.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.ID(childComplexity), true
-
-	case "DeploymentAccessTokenPage.items":
-		if e.ComplexityRoot.DeploymentAccessTokenPage.Items == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessTokenPage.Items(childComplexity), true
-	case "DeploymentAccessTokenPage.totalCount":
-		if e.ComplexityRoot.DeploymentAccessTokenPage.TotalCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessTokenPage.TotalCount(childComplexity), true
 
 	case "DeploymentAgent.agentId":
 		if e.ComplexityRoot.DeploymentAgent.AgentID == nil {
@@ -12361,6 +12300,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IngressGatewayPage.TotalCount(childComplexity), true
 
+	case "IngressPage.items":
+		if e.ComplexityRoot.IngressPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressPage.Items(childComplexity), true
+	case "IngressPage.totalCount":
+		if e.ComplexityRoot.IngressPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressPage.TotalCount(childComplexity), true
+
 	case "IssueContainerRegistryNamespaceWebhookSecretPayload.namespace":
 		if e.ComplexityRoot.IssueContainerRegistryNamespaceWebhookSecretPayload.Namespace == nil {
 			break
@@ -14734,6 +14686,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateDeploymentAutoScalingRule(childComplexity, args["deploymentId"].(uuid.UUID), args["input"].(CreateDeploymentAutoScalingRuleInput)), true
+	case "Mutation.createDeploymentIngress":
+		if e.ComplexityRoot.Mutation.CreateDeploymentIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createDeploymentIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateDeploymentIngress(childComplexity, args["deploymentId"].(uuid.UUID), args["input"].(CreateDeploymentIngressInput)), true
 	case "Mutation.createEntityShare":
 		if e.ComplexityRoot.Mutation.CreateEntityShare == nil {
 			break
@@ -21541,6 +21504,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.ingresses":
+		if e.ComplexityRoot.Project.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_Project_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.integrationName":
 		if e.ComplexityRoot.Project.IntegrationName == nil {
 			break
@@ -22935,6 +22909,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminIngressGateways(childComplexity, args["filter"].(*AdminIngressGatewayFilter), args["orderBy"].([]*IngressGatewayOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Query.adminIngresses":
+		if e.ComplexityRoot.Query.AdminIngresses == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminIngresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminIngresses(childComplexity, args["filter"].(*AdminIngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.adminKernels":
 		if e.ComplexityRoot.Query.AdminKernels == nil {
 			break
@@ -32818,6 +32803,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("AdminExecutionEnvironmentFilter", ec.unmarshalInputAdminExecutionEnvironmentFilter),
 			graphql.NewInputUnmarshaler("AdminIdleCheckerFilter", ec.unmarshalInputAdminIdleCheckerFilter),
 			graphql.NewInputUnmarshaler("AdminImageFilter", ec.unmarshalInputAdminImageFilter),
+			graphql.NewInputUnmarshaler("AdminIngressFilter", ec.unmarshalInputAdminIngressFilter),
 			graphql.NewInputUnmarshaler("AdminIngressGatewayFilter", ec.unmarshalInputAdminIngressGatewayFilter),
 			graphql.NewInputUnmarshaler("AdminIngressGatewayGroupFilter", ec.unmarshalInputAdminIngressGatewayGroupFilter),
 			graphql.NewInputUnmarshaler("AdminKernelFilter", ec.unmarshalInputAdminKernelFilter),
@@ -32984,6 +32970,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateCredentialInput", ec.unmarshalInputCreateCredentialInput),
 			graphql.NewInputUnmarshaler("CreateDataSourceInput", ec.unmarshalInputCreateDataSourceInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentAutoScalingRuleInput", ec.unmarshalInputCreateDeploymentAutoScalingRuleInput),
+			graphql.NewInputUnmarshaler("CreateDeploymentIngressInput", ec.unmarshalInputCreateDeploymentIngressInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentInput", ec.unmarshalInputCreateDeploymentInput),
 			graphql.NewInputUnmarshaler("CreateDeploymentRevisionPresetInput", ec.unmarshalInputCreateDeploymentRevisionPresetInput),
 			graphql.NewInputUnmarshaler("CreateDomainInput", ec.unmarshalInputCreateDomainInput),
@@ -33142,6 +33129,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IncludeSessionIdleChecksInput", ec.unmarshalInputIncludeSessionIdleChecksInput),
 			graphql.NewInputUnmarshaler("IngressAccessTokenFilter", ec.unmarshalInputIngressAccessTokenFilter),
 			graphql.NewInputUnmarshaler("IngressAccessTokenOrderBy", ec.unmarshalInputIngressAccessTokenOrderBy),
+			graphql.NewInputUnmarshaler("IngressFilter", ec.unmarshalInputIngressFilter),
 			graphql.NewInputUnmarshaler("IngressFrontendFilter", ec.unmarshalInputIngressFrontendFilter),
 			graphql.NewInputUnmarshaler("IngressFrontendOrderBy", ec.unmarshalInputIngressFrontendOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendStateEnumFilter", ec.unmarshalInputIngressFrontendStateEnumFilter),
@@ -33150,6 +33138,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IngressGatewayGroupOrderBy", ec.unmarshalInputIngressGatewayGroupOrderBy),
 			graphql.NewInputUnmarshaler("IngressGatewayGroupPurposeEnumFilter", ec.unmarshalInputIngressGatewayGroupPurposeEnumFilter),
 			graphql.NewInputUnmarshaler("IngressGatewayOrderBy", ec.unmarshalInputIngressGatewayOrderBy),
+			graphql.NewInputUnmarshaler("IngressOrderBy", ec.unmarshalInputIngressOrderBy),
 			graphql.NewInputUnmarshaler("InitialDeploymentRevisionInput", ec.unmarshalInputInitialDeploymentRevisionInput),
 			graphql.NewInputUnmarshaler("InitialModelRevisionInput", ec.unmarshalInputInitialModelRevisionInput),
 			graphql.NewInputUnmarshaler("IntFilter", ec.unmarshalInputIntFilter),
@@ -41352,10 +41341,6 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no ` + "`" + `limit` + "`" + ` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (` + "`" + `Ingress.accessTokens` + "`" + `).
-  """
-  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
-  """
   The auto scaling rules of the deployment. With no ` + "`" + `limit` + "`" + ` the page has 10 rules. The order is the creation time, newest first.
   """
   autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
@@ -41599,46 +41584,6 @@ type PartialBulkUnlinkDeploymentAgentPayload {
   The pairs not processed, each with the reason.
   """
   failed: [DeploymentAgentFailure!]!
-}
-
-"""
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read ` + "`" + `Ingress.accessTokens` + "`" + `.
-"""
-type DeploymentAccessToken implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the access token.
-  """
-  fieldId: UUID!
-  """
-  UUID of the deployment.
-  """
-  deploymentId: UUID!
-  """
-  Time the token expires, as it was before the upgrade. ` + "`" + `null` + "`" + ` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-  """
-  expiresAt: DateTime
-  """
-  Time the token was created.
-  """
-  createdAt: DateTime!
-}
-
-"""
-Added in 27.01.0. One page of access tokens.
-"""
-type DeploymentAccessTokenPage {
-  """
-  The access tokens of the page.
-  """
-  items: [DeploymentAccessToken!]!
-  """
-  Number of access tokens that match the filter, not only those of the page.
-  """
-  totalCount: Int!
 }
 
 """
@@ -48823,6 +48768,20 @@ input CreateIngressFrontendInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of a deployment.
+"""
+input CreateDeploymentIngressInput {
+  """
+  The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+  """
+  targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+  """
+  frontends: [CreateIngressFrontendInput!]! @goTag(key: "validate", value: "min=1,max=100,dive")
+}
+
+"""
 Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
 """
 input UpdateIngressFrontendInput {
@@ -48863,6 +48822,10 @@ input MoveIngressFrontendInput {
 }
 
 extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving ` + "`" + `targetPort` + "`" + ` out and naming the first port are the same port. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
+  """
+  createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + `, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
   """
@@ -49588,7 +49551,86 @@ type Ingress implements Node {
   frontends: [IngressFrontend!]!
 }
 
+"""
+Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
+"""
+input IngressFilter {
+  """
+  Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all ingresses: the fields of ` + "`" + `IngressFilter` + "`" + `, combined with ` + "`" + `AND` + "`" + `, ` + "`" + `OR` + "`" + ` and ` + "`" + `NOT` + "`" + `. The conditions that are set apply together.
+"""
+input AdminIngressFilter {
+  """
+  Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
+  """
+  targetEntityType: StringFilter = null
+  """
+  The app of a session. An ingress of a deployment has none.
+  """
+  appName: StringFilter = null
+  """
+  The port of a deployment. An ingress of a session, and one of the first port, has none.
+  """
+  targetPort: IntFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. One page of ingresses.
+"""
+type IngressPage {
+  items: [Ingress!]!
+  """
+  Number of ingresses that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingresses (a superadmin or a monitor). With no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. The default order is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
   """
@@ -73844,8 +73886,6 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_replicaGroups(ctx, field)
 	case "replicas":
 		return ec.fieldContext_Deployment_replicas(ctx, field)
-	case "accessTokens":
-		return ec.fieldContext_Deployment_accessTokens(ctx, field)
 	case "autoScalingRules":
 		return ec.fieldContext_Deployment_autoScalingRules(ctx, field)
 	case "agents":
@@ -73856,32 +73896,6 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_ingressFrontends(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Deployment", field.Name)
-}
-
-func (ec *executionContext) childFields_DeploymentAccessToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_DeploymentAccessToken_id(ctx, field)
-	case "fieldId":
-		return ec.fieldContext_DeploymentAccessToken_fieldId(ctx, field)
-	case "deploymentId":
-		return ec.fieldContext_DeploymentAccessToken_deploymentId(ctx, field)
-	case "expiresAt":
-		return ec.fieldContext_DeploymentAccessToken_expiresAt(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_DeploymentAccessToken_createdAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type DeploymentAccessToken", field.Name)
-}
-
-func (ec *executionContext) childFields_DeploymentAccessTokenPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "items":
-		return ec.fieldContext_DeploymentAccessTokenPage_items(ctx, field)
-	case "totalCount":
-		return ec.fieldContext_DeploymentAccessTokenPage_totalCount(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type DeploymentAccessTokenPage", field.Name)
 }
 
 func (ec *executionContext) childFields_DeploymentAgent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -75432,6 +75446,16 @@ func (ec *executionContext) childFields_IngressGatewayPage(ctx context.Context, 
 		return ec.fieldContext_IngressGatewayPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressGatewayPage", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_IngressPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_IngressPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressPage", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueContainerRegistryNamespaceWebhookSecretPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -77644,6 +77668,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_usableIngressGatewayGroups(ctx, field)
 	case "usableIngressGateways":
 		return ec.fieldContext_Project_usableIngressGateways(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_Project_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Project", field.Name)
 }

@@ -231,8 +231,6 @@ models:
         resolver: true
       replicas:
         resolver: true
-      accessTokens:
-        resolver: true
       autoScalingRules:
         resolver: true
       agents:
@@ -460,6 +458,8 @@ models:
         resolver: true
   Project:
     fields:
+      ingresses:
+        resolver: true
       ingressAccessTokens:
         resolver: true
       ingressFrontends:

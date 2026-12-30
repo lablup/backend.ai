@@ -26,7 +26,6 @@ const (
 	deploymentRevisionTypeName = "DeploymentRevision"
 	replicaGroupTypeName       = "ReplicaGroup"
 	replicaTypeName            = "Replica"
-	accessTokenTypeName        = "DeploymentAccessToken"
 	autoScalingRuleTypeName    = "DeploymentAutoScalingRule"
 )
 
@@ -90,13 +89,6 @@ func jsonValue(raw json.RawMessage) any {
 	return raw
 }
 
-func accessTokenNode(t deployment.AccessToken) *gen.DeploymentAccessToken {
-	return &gen.DeploymentAccessToken{
-		ID: compat.EncodeRelayID(accessTokenTypeName, t.ID.UUID()), FieldID: t.ID.UUID(), DeploymentID: t.DeploymentID.UUID(),
-		ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt,
-	}
-}
-
 func thresholdOf(s *string) *scalar.Decimal {
 	if s == nil {
 		return nil
@@ -149,7 +141,6 @@ func (r *Resolver) addDeploymentChildLoaders(opts []dataloadgen.Option, nodes ma
 	nodes[deploymentRevisionTypeName] = dataloadgen.NewLoader(r.revisionNodes, opts...)
 	nodes[replicaGroupTypeName] = dataloadgen.NewLoader(r.groupNodes, opts...)
 	nodes[replicaTypeName] = dataloadgen.NewLoader(r.replicaNodes, opts...)
-	nodes[accessTokenTypeName] = dataloadgen.NewLoader(r.tokenNodes, opts...)
 	nodes[autoScalingRuleTypeName] = dataloadgen.NewLoader(r.ruleNodes, opts...)
 	nodes[deploymentAgentTypeName] = dataloadgen.NewLoader(r.deploymentAgentNodes, opts...)
 }
@@ -199,11 +190,6 @@ func (r *Resolver) replicaNodes(ctx context.Context, keys []nodeKey) ([]gen.Node
 		func(v deployment.Replica) gen.Node { return replicaNode(v) })
 }
 
-func (r *Resolver) tokenNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
-	return loadRows(ctx, keys, tokenID, r.Deployments.BulkGetToken, func(v deployment.AccessToken) deployment.AccessTokenID { return v.ID },
-		func(v deployment.AccessToken) gen.Node { return accessTokenNode(v) })
-}
-
 func (r *Resolver) ruleNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
 	return loadRows(ctx, keys, ruleID, r.Deployments.BulkGetRule, func(v deployment.AutoScalingRule) deployment.AutoScalingRuleID { return v.ID },
 		func(v deployment.AutoScalingRule) gen.Node { return ruleNode(v) })
@@ -246,9 +232,6 @@ func replicaGroupID(id uuid.UUID) deployment.ReplicaGroupID {
 	return entity.NewID[deployment.ReplicaGroupKind](id)
 }
 func replicaID(id uuid.UUID) deployment.ReplicaID { return entity.NewID[deployment.ReplicaKind](id) }
-func tokenID(id uuid.UUID) deployment.AccessTokenID {
-	return entity.NewFieldID[deployment.AccessTokenKind](id)
-}
 func ruleID(id uuid.UUID) deployment.AutoScalingRuleID {
 	return entity.NewFieldID[deployment.AutoScalingRuleKind](id)
 }

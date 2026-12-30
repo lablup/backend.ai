@@ -122,7 +122,6 @@ func TestDeploymentsDeletedByTheUpgrade(t *testing.T) {
 	if err := migrate.UpFS(t.Context(), sqlDB, mustAfter0001(t)); err != nil {
 		t.Fatal(err)
 	}
-	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.deployment_access_tokens")
 	checkQuery(t, pool, "3", "SELECT count(*)::text FROM public.ingress_access_tokens WHERE expires_at IS NOT NULL")
 	// Every JWT starts with the base64url of {"
 	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.ingress_access_tokens a WHERE to_jsonb(a)::text LIKE '%eyJ%'")

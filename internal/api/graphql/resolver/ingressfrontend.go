@@ -41,9 +41,26 @@ func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
 	return entity.NewFieldID[ingressfrontendid.Kind](id)
 }
 
+func deploymentIngressCreate(of uuid.UUID, in gen.CreateDeploymentIngressInput) ingressfrontend.CreateIngressInput {
+	out := ingressfrontend.CreateIngressInput{
+		DeploymentID: deploymentID(of), TargetPort: in.TargetPort,
+		Frontends: make([]ingressfrontend.CreateInput, 0, len(in.Frontends)),
+	}
+	for _, f := range in.Frontends {
+		out.Frontends = append(out.Frontends, ingressFrontendInput(*f))
+	}
+	return out
+}
+
 func ingressFrontendCreate(of uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
+	out := ingressFrontendInput(in)
+	out.IngressID = entity.NewID[ingress.Kind](of)
+	return out
+}
+
+func ingressFrontendInput(in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	out := ingressfrontend.CreateInput{
-		IngressID: entity.NewID[ingress.Kind](of), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID),
+		GroupID:   ingressGatewayGroupID(in.IngressGatewayGroupID),
 		Subdomain: in.Subdomain, Port: in.Port,
 	}
 	if in.PortEnforcement != nil {
@@ -75,8 +92,10 @@ func ingressFrontendInputError(err error) error {
 	var fields entityext.FieldErrors
 	if errors.As(err, &fields) {
 		for i := range fields {
-			if fields[i].Path == "ingress_gateway_group_id" {
-				fields[i].Path = "ingressGatewayGroupId"
+			for _, names := range [][2]string{{"ingress_gateway_group_id", "ingressGatewayGroupId"}, {"target_port", "targetPort"}} {
+				if head, ok := strings.CutSuffix(fields[i].Path, names[0]); ok {
+					fields[i].Path = head + names[1]
+				}
 			}
 		}
 	}
@@ -169,6 +188,56 @@ func ingressNode(v ingressfrontend.Ingress) *gen.Ingress {
 	}
 	for _, f := range v.Frontends {
 		out.Frontends = append(out.Frontends, ingressFrontendNode(f))
+	}
+	return out
+}
+
+func ingressSearch(ctx context.Context, f ingressfrontend.IngressFilter, orderBy []*gen.IngressOrderBy, args pageinput.Args) (ingressfrontend.IngressSearchInput, error) {
+	var in ingressfrontend.IngressSearchInput
+	p, err := args.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page, in.Skip, in.Filter = p, pageSkip(ctx), f
+	for _, k := range orderBy {
+		if k.CreatedAt != nil {
+			in.Order = append(in.Order, query.Order[ingressfrontend.IngressOrderField]{Field: ingressfrontend.IngressOrderCreatedAt, Direction: orderDirection(*k.CreatedAt)})
+		}
+	}
+	return in, nil
+}
+
+func ingressFilter(f *gen.IngressFilter) ingressfrontend.IngressFilter {
+	if f == nil {
+		return ingressfrontend.IngressFilter{}
+	}
+	return ingressfrontend.IngressFilter{
+		TargetEntityType: stringFilter(f.TargetEntityType), AppName: stringFilter(f.AppName),
+		TargetPort: intFilter(f.TargetPort), CreatedAt: timeFilter(f.CreatedAt),
+	}
+}
+
+func adminIngressFilter(f *gen.AdminIngressFilter) ingressfrontend.IngressFilter {
+	if f == nil {
+		return ingressfrontend.IngressFilter{}
+	}
+	out := ingressFilter(&gen.IngressFilter{TargetEntityType: f.TargetEntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
+	for _, sub := range f.And {
+		out.And = append(out.And, adminIngressFilter(sub))
+	}
+	for _, sub := range f.Or {
+		out.Or = append(out.Or, adminIngressFilter(sub))
+	}
+	for _, sub := range f.Not {
+		out.Not = append(out.Not, adminIngressFilter(sub))
+	}
+	return out
+}
+
+func ingressPage(res query.Result[ingressfrontend.Ingress]) *gen.IngressPage {
+	out := &gen.IngressPage{Items: make([]*gen.Ingress, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, ingressNode(v))
 	}
 	return out
 }

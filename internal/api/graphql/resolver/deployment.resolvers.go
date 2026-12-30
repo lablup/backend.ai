@@ -129,23 +129,6 @@ func (r *deploymentResolver) Replicas(ctx context.Context, obj *gen.Deployment, 
 	return replicaPage(res), nil
 }
 
-// AccessTokens is the resolver for the accessTokens field.
-func (r *deploymentResolver) AccessTokens(ctx context.Context, obj *gen.Deployment, limit *int, offset *int) (*gen.DeploymentAccessTokenPage, error) {
-	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()
-	if err != nil {
-		return nil, err
-	}
-	res, err := r.Deployments.SearchTokens(ctx, deploymentID(obj.EntityID), deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]{Page: page, Skip: pageSkip(ctx)})
-	if err != nil {
-		return nil, err
-	}
-	out := &gen.DeploymentAccessTokenPage{Items: make([]*gen.DeploymentAccessToken, 0, len(res.Items)), TotalCount: res.Total}
-	for _, t := range res.Items {
-		out.Items = append(out.Items, accessTokenNode(t))
-	}
-	return out, nil
-}
-
 // AutoScalingRules is the resolver for the autoScalingRules field.
 func (r *deploymentResolver) AutoScalingRules(ctx context.Context, obj *gen.Deployment, limit *int, offset *int) (*gen.DeploymentAutoScalingRulePage, error) {
 	page, err := pageinput.Args{Limit: limit, Offset: offset}.Page()

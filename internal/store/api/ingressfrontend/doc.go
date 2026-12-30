@@ -4,6 +4,16 @@
 // and writes through ingressclaim. The locks are taken in the order deployment, ingress,
 // resource group, ingress gateway group, backend, frontend.
 //
+// CreateIngress makes an ingress of a deployment with its frontends in one transaction. It asks
+// the UPDATE of the deployment and the CREATE of an ingress in its project, and locks the
+// deployment and then each ingress gateway group in the order of their ids. A deployment the
+// caller may not read answers as a missing one.
+//
+// CreateIngress, CreateFrontend, UpdateFrontend and MoveFrontend leave frontends pending and wake
+// the deployment worker after the commit; an UpdateFrontend that writes nothing does not.
+// PurgeFrontend does not: the releasing frontends are read by the periodic job
+// worker/periodic/releasedfrontend, which takes no wake-up.
+//
 // UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
 // ingress. They lock the deployment first. They take the frontends of deployments, not of sessions.
 //
@@ -31,4 +41,9 @@
 //
 // An ingress is an entity: GetIngress and BulkGetIngresses ask the READ of the ingress and answer
 // its target and every frontend of it, without the READ of the target.
+//
+// SearchIngressesOfProject decides the READ of the project, then holds the READ of each ingress as
+// a condition of the statement. Its ingresses are those the project owns in the permission graph,
+// so one shared with the project is not among them. AdminSearchIngresses reads all of them (a
+// superadmin or a monitor).
 package ingressfrontendstore

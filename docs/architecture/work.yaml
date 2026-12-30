@@ -79,12 +79,6 @@ panels:
         owner: deployment
         label: {en: "Auto scaling rule", ko: "자동 확장 규칙"}
         note: {en: "By a metric", ko: "지표 기준"}
-      - id: access_token
-        type: DeploymentAccessToken
-        state: exists
-        kind: field
-        owner: deployment
-        label: {en: "Access token", ko: "접근 토큰"}
       - id: designated_agent
         type: DeploymentAgent
         state: exists
