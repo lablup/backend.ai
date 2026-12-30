@@ -7,6 +7,7 @@ Only artifact-related tests. Revision tests are in artifact_revision/test_artifa
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,6 +21,13 @@ from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_registry import ArtifactRegistryID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.data.storage.registries.types import ModelSortKey, ModelTarget
+from ai.backend.common.dto.manager.artifact_registry.request import SearchArtifactsRequest
+from ai.backend.common.dto.manager.artifact_registry.response import (
+    ArtifactDTO,
+    DelegateScanArtifactsResponse,
+    SearchArtifactsResponse,
+)
+from ai.backend.common.dto.manager.v2.artifact import types as v2_types
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -1033,6 +1041,123 @@ class TestDelegateScanArtifactsAction:
         with pytest.raises(ArtifactRegistryBadScanRequestError) as exc_info:
             await service.delegate_scan_artifacts(action)
         assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+class TestScanSkipsRemotelyDeletedArtifacts:
+    """An artifact deleted in the remote Reservoir is not registered by a scan"""
+
+    @pytest.fixture
+    def registry_id(self) -> UUID:
+        return uuid4()
+
+    @pytest.fixture
+    def remote_artifacts(self) -> list[ArtifactDTO]:
+        now = datetime.now(UTC)
+        return [
+            ArtifactDTO(
+                id=uuid4(),
+                name=name,
+                type=v2_types.ArtifactType.MODEL,
+                description=None,
+                registry_id=uuid4(),
+                source_registry_id=uuid4(),
+                registry_type=ArtifactRegistryType.HUGGINGFACE,
+                source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+                availability=availability,
+                scanned_at=now,
+                updated_at=now,
+                readonly=True,
+                extra=None,
+                revisions=[],
+            )
+            for name, availability in (
+                ("org/deleted", v2_types.ArtifactAvailability.DELETED),
+                ("org/alive", v2_types.ArtifactAvailability.ALIVE),
+            )
+        ]
+
+    @pytest.fixture
+    def remote_client(self, remote_artifacts: list[ArtifactDTO]) -> Iterator[None]:
+        """A remote Reservoir which returns deleted artifacts unless they are filtered out"""
+
+        async def search_artifacts(req: SearchArtifactsRequest) -> SearchArtifactsResponse:
+            wanted = req.filters.availability if req.filters is not None else None
+            return SearchArtifactsResponse(
+                artifacts=[a for a in remote_artifacts if not wanted or a.availability in wanted]
+            )
+
+        client = MagicMock()
+        client.search_artifacts = search_artifacts
+        client.delegate_scan_artifacts = AsyncMock(
+            return_value=DelegateScanArtifactsResponse(
+                artifacts=remote_artifacts,
+                source_registry_id=ArtifactRegistryID(uuid4()),
+                source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+                readme_data={},
+            )
+        )
+        with patch(
+            "ai.backend.manager.services.artifact.service.ReservoirRegistryClient",
+            return_value=client,
+        ):
+            yield
+
+    @pytest.fixture
+    def service(self, registry_id: UUID, remote_client: None) -> ArtifactService:
+        artifact_repository = MagicMock(spec=ArtifactRepository)
+        artifact_repository.upsert_artifacts = AsyncMock(side_effect=lambda artifacts: artifacts)
+        artifact_repository.upsert_artifact_revisions = AsyncMock(return_value=[])
+        artifact_registry_repository = MagicMock(spec=ArtifactRegistryRepository)
+        artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=ArtifactRegistryID(uuid4()),
+                registry_id=registry_id,
+                name="reservoir",
+                type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        config_provider = MagicMock()
+        config_provider.config.reservoir.use_delegation = True
+        return ArtifactService(
+            artifact_repository=artifact_repository,
+            artifact_registry_repository=artifact_registry_repository,
+            object_storage_repository=MagicMock(spec=ObjectStorageRepository),
+            vfs_storage_repository=MagicMock(spec=VFSStorageRepository),
+            huggingface_registry_repository=MagicMock(spec=HuggingFaceRepository),
+            reservoir_registry_repository=MagicMock(spec=ReservoirRegistryRepository),
+            storage_manager=MagicMock(),
+            config_provider=config_provider,
+        )
+
+    @pytest.mark.parametrize("search", [None, "org/"])
+    async def test_scan(
+        self, service: ArtifactService, registry_id: UUID, search: str | None
+    ) -> None:
+        result = await service.scan(
+            ScanArtifactsAction(
+                artifact_type=ArtifactType.MODEL,
+                registry_id=registry_id,
+                limit=10,
+                order=ModelSortKey.DOWNLOADS,
+                search=search,
+            )
+        )
+
+        assert [artifact.name for artifact in result.result] == ["org/alive"]
+
+    async def test_delegate_scan(self, service: ArtifactService, registry_id: UUID) -> None:
+        result = await service.delegate_scan_artifacts(
+            DelegateScanArtifactsAction(
+                delegator_reservoir_id=registry_id,
+                artifact_type=ArtifactType.MODEL,
+                search=None,
+                order=ModelSortKey.DOWNLOADS,
+                delegatee_target=None,
+                limit=10,
+            )
+        )
+
+        assert [artifact.name for artifact in result.result] == ["org/alive"]
 
 
 class TestRetrieveModelAction:
