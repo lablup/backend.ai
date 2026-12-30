@@ -19,7 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/manager/app"
@@ -209,7 +209,7 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 		auth[name] = requestctx.ActorUser{ID: users[name], Role: role}
 	}
 	grants := func(user string, perms []rbac.Permission) {
-		g := []seed.Grant{{On: ingressgroup.Type(), Perm: rbac.PermissionRead}}
+		g := []seed.Grant{{On: ingressgatewaygroup.Type(), Perm: rbac.PermissionRead}}
 		for _, perm := range perms {
 			g = append(g, seed.Grant{On: entity.DeploymentKind{}.Type(), Perm: perm}, seed.Grant{On: entity.SessionKind{}.Type(), Perm: perm})
 		}
@@ -234,11 +234,11 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 	session := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
 	f.rows.provision(session, project)
 
-	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/ingress-groups", `{"name":"web","purpose":"public","network":"external","wildcard_domain":"web.example.com"}`)
+	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/ingress-gateway-groups", `{"name":"web","purpose":"public","network":"external","wildcard_domain":"web.example.com"}`)
 	wantStatus(t, "group", r, http.StatusCreated)
 	group := uuid.MustParse(r.body["id"].(string))
 	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		_, err := row.CreateRelation(t.Context(), graph.New(), tx, ingressGroupUse{group: group, project: project})
+		_, err := row.CreateRelation(t.Context(), graph.New(), tx, ingressGatewayGroupUse{group: group, project: project})
 		return err
 	}))
 	port, appName := 8000, "jupyter"

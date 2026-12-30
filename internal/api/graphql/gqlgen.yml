@@ -95,9 +95,9 @@ models:
         resolver: true
       allowListItems:
         resolver: true
-  Ingress:
+  IngressGateway:
     fields:
-      ingressGroup:
+      ingressGatewayGroup:
         resolver: true
       executionEnvironment:
         resolver: true
@@ -127,7 +127,7 @@ models:
     fields:
       credential:
         resolver: true
-      ingresses:
+      ingressGateways:
         resolver: true
   ArtifactStorage:
     fields:
@@ -187,11 +187,11 @@ models:
     fields:
       accessTokens:
         resolver: true
-  IngressGroup:
+  IngressGatewayGroup:
     fields:
       ingressFrontends:
         resolver: true
-      ingresses:
+      ingressGateways:
         resolver: true
       domains:
         resolver: true
@@ -260,7 +260,7 @@ models:
         resolver: true
   Domain:
     fields:
-      allowedIngressGroups:
+      allowedIngressGatewayGroups:
         resolver: true
       containerRegistries:
         resolver: true
@@ -476,9 +476,9 @@ models:
         resolver: true
       usableResourceGroups:
         resolver: true
-      allowedIngressGroups:
+      allowedIngressGatewayGroups:
         resolver: true
-      usableIngressGroups:
+      usableIngressGatewayGroups:
         resolver: true
       deployments:
         resolver: true

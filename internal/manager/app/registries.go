@@ -7,7 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/artifactregistry"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
-	"github.com/lablup/backend.ai/internal/domain/ingress"
+	"github.com/lablup/backend.ai/internal/domain/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/notificationchannel"
 	"github.com/lablup/backend.ai/internal/domain/schedulingprofile"
 )
@@ -21,7 +21,7 @@ type registries struct {
 	idleChecker         *entityext.Registry[idlechecker.Spec]
 	artifactRegistry    *artifactregistry.Extensions
 	notificationChannel *notificationchannel.Registry
-	ingress             *ingress.Registry
+	ingressGateway      *ingressgateway.Registry
 	// authProvider holds the kinds of login method, for the instance API and the login. A kind
 	// registers itself here when its plugin is built in; the auth slot registers the kind password.
 	authProvider *authplugin.Registry
@@ -43,8 +43,8 @@ func newRegistries() (registries, error) {
 	if r.notificationChannel, err = notificationchannel.NewRegistry(); err != nil {
 		return r, fmt.Errorf("notification channel registry: %w", err)
 	}
-	if r.ingress, err = ingress.NewRegistry(); err != nil {
-		return r, fmt.Errorf("ingress registry: %w", err)
+	if r.ingressGateway, err = ingressgateway.NewRegistry(); err != nil {
+		return r, fmt.Errorf("ingress gateway registry: %w", err)
 	}
 	r.authProvider = authplugin.NewRegistry()
 	return r, nil
@@ -58,7 +58,7 @@ func (r registries) switchables() []entityext.Switchable {
 	out = append(out, r.idleChecker)
 	out = append(out, r.artifactRegistry)
 	out = append(out, r.notificationChannel)
-	out = append(out, r.ingress)
+	out = append(out, r.ingressGateway)
 	out = append(out, r.authProvider)
 	return out
 }

@@ -26,8 +26,8 @@ func (appRead) Operation() rbac.Operation { return ingressfrontend.GetTokenOpera
 
 func (appRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-// LookupAppFrontend returns the frontend of the address in the authenticated group of the ingress
-// of the component token. The bool is false when the token is of no ingress or its ingress has
+// LookupAppFrontend returns the frontend of the address in the authenticated group of the ingress gateway
+// of the component token. The bool is false when the token is of no ingress gateway or its ingress gateway has
 // no such address.
 func (s *Store) LookupAppFrontend(ctx context.Context, component ingressfrontend.TokenHash, address ingressfrontend.AppAddress) (ingressfrontend.AppFrontend, bool, error) {
 	rows, err := pipeline.ReadPublic(ctx, s.env, appFrontendRead{q: s.q, component: component, address: address})

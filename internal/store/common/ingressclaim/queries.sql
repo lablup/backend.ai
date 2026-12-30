@@ -13,14 +13,14 @@ WHERE id = @id::uuid;
 -- The share lock makes an update of the pool or the client networks of the group wait for the
 -- claim to commit, and the claim wait for the update.
 SELECT https_ports, tcp_ports, (cardinality(allowed_client_ips) > 0)::boolean AS restricts_clients
-FROM ingress_groups
+FROM ingress_gateway_groups
 WHERE id = @id::uuid
 FOR SHARE;
 
 -- name: CountClaimGroupHolders :one
 SELECT count(*)
-FROM entity_ingress_group_relations
-WHERE ingress_group_id = @ingress_group_id::uuid
+FROM entity_ingress_gateway_group_relations
+WHERE ingress_gateway_group_id = @ingress_gateway_group_id::uuid
   AND ((entity_type = 'domain' AND entity_id = @domain_id::uuid)
     OR (entity_type = 'project' AND entity_id = @project_id::uuid));
 
@@ -33,8 +33,8 @@ RETURNING id::uuid AS id;
 
 -- name: InsertClaimFrontend :one
 -- A frontend with no name takes its id without `-`.
-INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port)
-SELECT n.id, @ingress_backend_id::uuid, @ingress_group_id::uuid,
+INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
+SELECT n.id, @ingress_backend_id::uuid, @ingress_gateway_group_id::uuid,
        COALESCE(sqlc.narg(subdomain)::text, replace(n.id::text, '-', '')), @port::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
 RETURNING id::uuid AS id, subdomain;
@@ -44,13 +44,13 @@ DELETE FROM ingress_frontends
 WHERE id = @id::uuid;
 
 -- name: InsertSubdomainClaim :execrows
-INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
-VALUES (@ingress_group_id::uuid, @subdomain, @ingress_frontend_id::uuid)
+INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
+VALUES (@ingress_gateway_group_id::uuid, @subdomain, @ingress_frontend_id::uuid)
 ON CONFLICT DO NOTHING;
 
 -- name: InsertPortClaim :execrows
-INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id)
-VALUES (@ingress_group_id::uuid, @port, @ingress_frontend_id::uuid)
+INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id)
+VALUES (@ingress_gateway_group_id::uuid, @port, @ingress_frontend_id::uuid)
 ON CONFLICT DO NOTHING;
 
 -- name: NextFreePort :one
@@ -62,7 +62,7 @@ WHERE p.port > @after::integer
   AND p.port <> 443
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontend_ports c
-      WHERE c.ingress_group_id = @ingress_group_id::uuid AND c.port = p.port AND c.port <> 443)
+      WHERE c.ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND c.port = p.port AND c.port <> 443)
 ORDER BY p.port
 LIMIT 1;
 
@@ -81,14 +81,14 @@ WHERE f.id = @id::uuid;
 -- The current and previous groups of the frontends of the backend.
 SELECT g.id::uuid AS id
 FROM ingress_frontends f
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE f.ingress_backend_id = @ingress_backend_id::uuid AND g.id IS NOT NULL;
 
 -- name: ListClaimTargetGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND g.id IS NOT NULL;
 
 -- name: LockClaimBackend :one
@@ -98,7 +98,7 @@ WHERE id = @id::uuid
 FOR UPDATE;
 
 -- name: LockClaimFrontends :many
-SELECT id::uuid AS id, ingress_group_id::uuid AS ingress_group_id, subdomain, port, state
+SELECT id::uuid AS id, ingress_gateway_group_id::uuid AS ingress_gateway_group_id, subdomain, port, state
 FROM ingress_frontends
 WHERE ingress_backend_id = @ingress_backend_id::uuid
 ORDER BY id
@@ -107,13 +107,13 @@ FOR UPDATE;
 -- name: HasSubdomainClaim :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_subdomains
-    WHERE ingress_group_id = @ingress_group_id::uuid AND subdomain = @subdomain
+    WHERE ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND subdomain = @subdomain
       AND ingress_frontend_id = @ingress_frontend_id::uuid) AS found;
 
 -- name: HasPortClaim :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_ports
-    WHERE ingress_group_id = @ingress_group_id::uuid AND port = @port
+    WHERE ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND port = @port
       AND ingress_frontend_id = @ingress_frontend_id::uuid) AS found;
 
 -- name: MoveClaimFrontend :exec
@@ -121,20 +121,20 @@ SELECT EXISTS (
 -- cleared by a move back to it. The url stays, open until the worker writes the new one. Every
 -- expression reads the row before the update.
 UPDATE ingress_frontends
-SET ingress_group_id = @ingress_group_id::uuid,
+SET ingress_gateway_group_id = @ingress_gateway_group_id::uuid,
     subdomain = @subdomain::text,
     port = @port::integer,
-    previous_ingress_group_id = CASE
-        WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
-        ELSE previous_ingress_group_id END,
+    previous_ingress_gateway_group_id = CASE
+        WHEN previous_ingress_gateway_group_id IS NULL THEN ingress_gateway_group_id
+        WHEN previous_ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
+        ELSE previous_ingress_gateway_group_id END,
     previous_subdomain = CASE
-        WHEN previous_ingress_group_id IS NULL THEN subdomain
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
+        WHEN previous_ingress_gateway_group_id IS NULL THEN subdomain
+        WHEN previous_ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
         ELSE previous_subdomain END,
     previous_port = CASE
-        WHEN previous_ingress_group_id IS NULL THEN port
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
+        WHEN previous_ingress_gateway_group_id IS NULL THEN port
+        WHEN previous_ingress_gateway_group_id = @ingress_gateway_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
         ELSE previous_port END,
     state = 'pending',
     failure_reason = NULL,
@@ -157,8 +157,8 @@ WHERE c.ingress_frontend_id = @ingress_frontend_id::uuid
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontends f
       WHERE f.id = @ingress_frontend_id::uuid
-        AND ((f.ingress_group_id = c.ingress_group_id AND f.subdomain = c.subdomain)
-          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_subdomain = c.subdomain)));
+        AND ((f.ingress_gateway_group_id = c.ingress_gateway_group_id AND f.subdomain = c.subdomain)
+          OR (f.previous_ingress_gateway_group_id = c.ingress_gateway_group_id AND f.previous_subdomain = c.subdomain)));
 
 -- name: DeleteUnusedPortClaims :exec
 DELETE FROM ingress_frontend_ports c
@@ -166,8 +166,8 @@ WHERE c.ingress_frontend_id = @ingress_frontend_id::uuid
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontends f
       WHERE f.id = @ingress_frontend_id::uuid
-        AND ((f.ingress_group_id = c.ingress_group_id AND f.port = c.port)
-          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_port = c.port)));
+        AND ((f.ingress_gateway_group_id = c.ingress_gateway_group_id AND f.port = c.port)
+          OR (f.previous_ingress_gateway_group_id = c.ingress_gateway_group_id AND f.previous_port = c.port)));
 
 -- name: SetClaimBackendPort :exec
 UPDATE ingress_backends
@@ -196,7 +196,7 @@ WHERE id IN (SELECT id FROM locked);
 
 -- name: ListClaimTargetFrontends :many
 -- The frontends of the target that are not being released, with their groups.
-SELECT f.id::uuid AS id, f.ingress_group_id::uuid AS ingress_group_id
+SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND f.state <> 'releasing'
@@ -231,7 +231,7 @@ FOR SHARE;
 SELECT g.id::uuid AS id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND g.id IS NOT NULL;
 
 -- name: LockClaimSessionFrontends :many

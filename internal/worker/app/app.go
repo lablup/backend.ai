@@ -157,7 +157,7 @@ type Options struct {
 	// takes the default of gatewayauthjob. It runs only with Environments.
 	GatewayAuth gatewayauthjob.Options
 	// GatewayAuthConfig is what the settings of the authenticated Gateways name. With none an
-	// authenticated ingress is left not applied, with the reason.
+	// authenticated ingress gateway is left not applied, with the reason.
 	GatewayAuthConfig GatewayAuthConfig
 	// AppRequests tunes the routine that passes the app requests of the sessions to their kernels
 	// (the requests at a time, how long one is tried); a zero field takes the default of

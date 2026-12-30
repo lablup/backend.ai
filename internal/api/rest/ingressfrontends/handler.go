@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	ingressgatewaygroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -43,7 +43,7 @@ func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngre
 	b := req.Body
 	in := ingressfrontend.CreateInput{
 		DeploymentID: entity.NewID[entity.DeploymentKind](req.DeploymentId),
-		GroupID:      entity.NewID[ingressgroupid.Kind](b.IngressGroupId),
+		GroupID:      entity.NewID[ingressgatewaygroupid.Kind](b.IngressGatewayGroupId),
 		TargetPort:   b.TargetPort, Subdomain: b.Subdomain, Port: b.Port,
 	}
 	if b.PortEnforcement != nil {
@@ -141,9 +141,9 @@ func (h *Handler) SearchIngressFrontendsOfProject(ctx context.Context, req gen.S
 	return gen.SearchIngressFrontendsOfProject200JSONResponse(page(res)), nil
 }
 
-// SearchIngressFrontendsOfIngressGroup reads one page of the ingress frontends of an ingress
+// SearchIngressFrontendsOfIngressGatewayGroup reads one page of the ingress frontends of an ingress gateway
 // group.
-func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req gen.SearchIngressFrontendsOfIngressGroupRequestObject) (gen.SearchIngressFrontendsOfIngressGroupResponseObject, error) {
+func (h *Handler) SearchIngressFrontendsOfIngressGatewayGroup(ctx context.Context, req gen.SearchIngressFrontendsOfIngressGatewayGroupRequestObject) (gen.SearchIngressFrontendsOfIngressGatewayGroupResponseObject, error) {
 	var body searchBody
 	if req.Body != nil {
 		body = searchBody(*req.Body)
@@ -152,11 +152,11 @@ func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req 
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.ops.SearchOfGroup(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId), in)
+	res, err := h.ops.SearchOfGroup(ctx, entity.NewID[ingressgatewaygroupid.Kind](req.IngressGatewayGroupId), in)
 	if err != nil {
 		return nil, err
 	}
-	return gen.SearchIngressFrontendsOfIngressGroup200JSONResponse(page(res)), nil
+	return gen.SearchIngressFrontendsOfIngressGatewayGroup200JSONResponse(page(res)), nil
 }
 
 func deploymentTarget(id uuid.UUID) entity.RuntimeID {
@@ -195,19 +195,19 @@ func searchInput(b searchBody) (ingressfrontend.SearchInput, error) {
 
 func filter(f gen.IngressFrontendFilter) (ingressfrontend.Filter, error) {
 	out := ingressfrontend.Filter{
-		ID:             restfilter.UUID((*restfilter.UUIDInput)(f.Id)),
-		IngressGroupID: restfilter.UUID((*restfilter.UUIDInput)(f.IngressGroupId)),
-		Subdomain:      restfilter.String((*restfilter.StringInput)(f.Subdomain)),
-		Port:           restfilter.Int((*restfilter.IntInput)(f.Port)),
-		CreatedAt:      restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
-		EntityType:     restfilter.String((*restfilter.StringInput)(f.EntityType)),
+		ID:                    restfilter.UUID((*restfilter.UUIDInput)(f.Id)),
+		IngressGatewayGroupID: restfilter.UUID((*restfilter.UUIDInput)(f.IngressGatewayGroupId)),
+		Subdomain:             restfilter.String((*restfilter.StringInput)(f.Subdomain)),
+		Port:                  restfilter.Int((*restfilter.IntInput)(f.Port)),
+		CreatedAt:             restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+		EntityType:            restfilter.String((*restfilter.StringInput)(f.EntityType)),
 	}
 	var err error
 	if f.State != nil {
 		out.State, err = restfilter.EnumFilter[gen.IngressFrontendState, ingressfrontend.State](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressFrontendState])(f.State))
 	}
-	if err == nil && f.IngressGroupPurpose != nil {
-		out.IngressGroupPurpose, err = restfilter.EnumFilter[gen.IngressGroupPurpose, ingressfrontend.GroupPurpose](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressGroupPurpose])(f.IngressGroupPurpose))
+	if err == nil && f.IngressGatewayGroupPurpose != nil {
+		out.IngressGatewayGroupPurpose, err = restfilter.EnumFilter[gen.IngressGatewayGroupPurpose, ingressfrontend.GroupPurpose](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressGatewayGroupPurpose])(f.IngressGatewayGroupPurpose))
 	}
 	return out, err
 }
@@ -245,22 +245,22 @@ func page(res query.Result[ingressfrontend.FrontendInfo]) gen.IngressFrontendPag
 
 func response(v ingressfrontend.FrontendInfo) gen.IngressFrontend {
 	return gen.IngressFrontend{
-		Id:                  v.ID.UUID(),
-		EntityType:          string(v.Target.Type),
-		EntityId:            v.Target.UUID,
-		AppName:             v.AppName,
-		TargetPort:          v.TargetPort,
-		IngressGroupId:      v.Group.ID.UUID(),
-		IngressGroupName:    v.Group.Name,
-		IngressGroupPurpose: gen.IngressGroupPurpose(v.Group.Purpose),
-		IngressGroupNetwork: gen.IngressGroupNetwork(v.Group.Network),
-		Subdomain:           v.Subdomain,
-		Port:                v.Port,
-		Url:                 v.URL,
-		State:               gen.IngressFrontendState(v.State),
-		FailureReason:       v.FailureReason,
-		ChangedAt:           v.ChangedAt,
-		CreatedAt:           v.CreatedAt,
-		UpdatedAt:           v.UpdatedAt,
+		Id:                         v.ID.UUID(),
+		EntityType:                 string(v.Target.Type),
+		EntityId:                   v.Target.UUID,
+		AppName:                    v.AppName,
+		TargetPort:                 v.TargetPort,
+		IngressGatewayGroupId:      v.Group.ID.UUID(),
+		IngressGatewayGroupName:    v.Group.Name,
+		IngressGatewayGroupPurpose: gen.IngressGatewayGroupPurpose(v.Group.Purpose),
+		IngressGatewayGroupNetwork: gen.IngressGatewayGroupNetwork(v.Group.Network),
+		Subdomain:                  v.Subdomain,
+		Port:                       v.Port,
+		Url:                        v.URL,
+		State:                      gen.IngressFrontendState(v.State),
+		FailureReason:              v.FailureReason,
+		ChangedAt:                  v.ChangedAt,
+		CreatedAt:                  v.CreatedAt,
+		UpdatedAt:                  v.UpdatedAt,
 	}
 }

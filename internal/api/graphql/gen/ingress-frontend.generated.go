@@ -181,16 +181,16 @@ func (ec *executionContext) fieldContext_IngressFrontend_targetPort(_ context.Co
 	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "Int")
 }
 
-func (ec *executionContext) _IngressFrontend_ingressGroupId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+func (ec *executionContext) _IngressFrontend_ingressGatewayGroupId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressFrontend_ingressGroupId(ctx, field)
+			return ec.fieldContext_IngressFrontend_ingressGatewayGroupId(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IngressGroupID, nil
+			return obj.IngressGatewayGroupID, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
@@ -200,20 +200,20 @@ func (ec *executionContext) _IngressFrontend_ingressGroupId(ctx context.Context,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IngressFrontend_ingressGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_IngressFrontend_ingressGatewayGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "UUID")
 }
 
-func (ec *executionContext) _IngressFrontend_ingressGroupName(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+func (ec *executionContext) _IngressFrontend_ingressGatewayGroupName(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressFrontend_ingressGroupName(ctx, field)
+			return ec.fieldContext_IngressFrontend_ingressGatewayGroupName(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IngressGroupName, nil
+			return obj.IngressGatewayGroupName, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -223,54 +223,54 @@ func (ec *executionContext) _IngressFrontend_ingressGroupName(ctx context.Contex
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IngressFrontend_ingressGroupName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_IngressFrontend_ingressGatewayGroupName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "String")
 }
 
-func (ec *executionContext) _IngressFrontend_ingressGroupPurpose(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+func (ec *executionContext) _IngressFrontend_ingressGatewayGroupPurpose(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressFrontend_ingressGroupPurpose(ctx, field)
+			return ec.fieldContext_IngressFrontend_ingressGatewayGroupPurpose(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IngressGroupPurpose, nil
+			return obj.IngressGatewayGroupPurpose, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v IngressGroupPurpose) graphql.Marshaler {
-			return ec.marshalNIngressGroupPurpose2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurpose(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v IngressGatewayGroupPurpose) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupPurpose2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPurpose(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IngressFrontend_ingressGroupPurpose(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "IngressGroupPurpose")
+func (ec *executionContext) fieldContext_IngressFrontend_ingressGatewayGroupPurpose(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "IngressGatewayGroupPurpose")
 }
 
-func (ec *executionContext) _IngressFrontend_ingressGroupNetwork(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+func (ec *executionContext) _IngressFrontend_ingressGatewayGroupNetwork(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressFrontend_ingressGroupNetwork(ctx, field)
+			return ec.fieldContext_IngressFrontend_ingressGatewayGroupNetwork(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IngressGroupNetwork, nil
+			return obj.IngressGatewayGroupNetwork, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v IngressGroupNetwork) graphql.Marshaler {
-			return ec.marshalNIngressGroupNetwork2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupNetwork(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v IngressGatewayGroupNetwork) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupNetwork2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupNetwork(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IngressFrontend_ingressGroupNetwork(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "IngressGroupNetwork")
+func (ec *executionContext) fieldContext_IngressFrontend_ingressGatewayGroupNetwork(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "IngressGatewayGroupNetwork")
 }
 
 func (ec *executionContext) _IngressFrontend_subdomain(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
@@ -571,20 +571,20 @@ func (ec *executionContext) unmarshalInputCreateIngressFrontendInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"ingressGroupId", "targetPort", "subdomain", "port", "portEnforcement"}
+	fieldsInOrder := [...]string{"ingressGatewayGroupId", "targetPort", "subdomain", "port", "portEnforcement"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "ingressGroupId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+		case "ingressGatewayGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupId"))
 			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.IngressGroupID = data
+			it.IngressGatewayGroupID = data
 		case "targetPort":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetPort"))
 			data, err := ec.unmarshalNInt2int(ctx, v)
@@ -641,7 +641,7 @@ func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Cont
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fieldId", "ingressGroupId", "state", "subdomain", "port", "createdAt", "entityType", "ingressGroupPurpose"}
+	fieldsInOrder := [...]string{"fieldId", "ingressGatewayGroupId", "state", "subdomain", "port", "createdAt", "entityType", "ingressGatewayGroupPurpose"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -655,13 +655,13 @@ func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Cont
 				return it, err
 			}
 			it.FieldID = data
-		case "ingressGroupId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+		case "ingressGatewayGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupId"))
 			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.IngressGroupID = data
+			it.IngressGatewayGroupID = data
 		case "state":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("state"))
 			data, err := ec.unmarshalOIngressFrontendStateEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendStateEnumFilter(ctx, v)
@@ -697,13 +697,13 @@ func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Cont
 				return it, err
 			}
 			it.EntityType = data
-		case "ingressGroupPurpose":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupPurpose"))
-			data, err := ec.unmarshalOIngressGroupPurposeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurposeEnumFilter(ctx, v)
+		case "ingressGatewayGroupPurpose":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupPurpose"))
+			data, err := ec.unmarshalOIngressGatewayGroupPurposeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPurposeEnumFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.IngressGroupPurpose = data
+			it.IngressGatewayGroupPurpose = data
 		}
 	}
 	return it, nil
@@ -947,23 +947,23 @@ func (ec *executionContext) _IngressFrontend(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "ingressGroupId":
-			out.Values[i] = ec._IngressFrontend_ingressGroupId(ctx, field, obj)
+		case "ingressGatewayGroupId":
+			out.Values[i] = ec._IngressFrontend_ingressGatewayGroupId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "ingressGroupName":
-			out.Values[i] = ec._IngressFrontend_ingressGroupName(ctx, field, obj)
+		case "ingressGatewayGroupName":
+			out.Values[i] = ec._IngressFrontend_ingressGatewayGroupName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "ingressGroupPurpose":
-			out.Values[i] = ec._IngressFrontend_ingressGroupPurpose(ctx, field, obj)
+		case "ingressGatewayGroupPurpose":
+			out.Values[i] = ec._IngressFrontend_ingressGatewayGroupPurpose(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "ingressGroupNetwork":
-			out.Values[i] = ec._IngressFrontend_ingressGroupNetwork(ctx, field, obj)
+		case "ingressGatewayGroupNetwork":
+			out.Values[i] = ec._IngressFrontend_ingressGatewayGroupNetwork(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

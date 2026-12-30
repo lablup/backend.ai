@@ -5,11 +5,11 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// GroupPurpose is the purpose of the ingress group of a frontend.
+// GroupPurpose is the purpose of the ingress gateway group of a frontend.
 type GroupPurpose string
 
 // The purposes.
@@ -18,7 +18,7 @@ const (
 	GroupPurposeAuthenticated GroupPurpose = "authenticated"
 )
 
-// GroupNetwork is the network of the ingress group of a frontend.
+// GroupNetwork is the network of the ingress gateway group of a frontend.
 type GroupNetwork string
 
 // The networks.
@@ -27,10 +27,10 @@ const (
 	GroupNetworkInternal GroupNetwork = "internal"
 )
 
-// Group is what a frontend shows of its ingress group. A reader of the target gets it without
+// Group is what a frontend shows of its ingress gateway group. A reader of the target gets it without
 // the READ of the group.
 type Group struct {
-	ID      ingressgroup.IngressGroupID
+	ID      ingressgatewaygroup.IngressGatewayGroupID
 	Name    string
 	Purpose GroupPurpose
 	Network GroupNetwork
@@ -72,7 +72,7 @@ const (
 // CreateInput is a new frontend of a deployment.
 type CreateInput struct {
 	DeploymentID entity.DeploymentID
-	GroupID      ingressgroup.IngressGroupID
+	GroupID      ingressgatewaygroup.IngressGatewayGroupID
 	// TargetPort is the port of the deployment that takes the requests.
 	TargetPort int
 	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
@@ -96,15 +96,15 @@ type UpdateInput struct {
 // Filter is the filter of a frontend search. The conditions that are set apply together, and
 // And, Or and Not nest filters.
 type Filter struct {
-	ID             *query.UUIDFilter
-	IngressGroupID *query.UUIDFilter
-	State          *query.EnumFilter[State]
-	Subdomain      *query.StringFilter
-	Port           *query.IntFilter
-	CreatedAt      *query.TimeFilter
+	ID                    *query.UUIDFilter
+	IngressGatewayGroupID *query.UUIDFilter
+	State                 *query.EnumFilter[State]
+	Subdomain             *query.StringFilter
+	Port                  *query.IntFilter
+	CreatedAt             *query.TimeFilter
 	// EntityType is the type of the target, `session` or `deployment`.
-	EntityType          *query.StringFilter
-	IngressGroupPurpose *query.EnumFilter[GroupPurpose]
+	EntityType                 *query.StringFilter
+	IngressGatewayGroupPurpose *query.EnumFilter[GroupPurpose]
 
 	And []Filter
 	Or  []Filter

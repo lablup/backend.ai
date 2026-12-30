@@ -17,12 +17,14 @@ import (
 // ingressAccessTokenResolvers is the part of the Resolver the IngressAccessToken resolvers
 // read: its Ops field.
 type ingressAccessTokenResolvers struct {
-	// IngressTokens runs the operations of the access tokens of the ingress frontends.
-	IngressTokens ingressaccesstokenapi.Ops
+	// IngressGatewayTokens runs the operations of the access tokens of the ingress frontends.
+	IngressGatewayTokens ingressaccesstokenapi.Ops
 }
 
 // UseIngressAccessTokens gives the resolver the Ops of the access tokens.
-func (r *Resolver) UseIngressAccessTokens(ops ingressaccesstokenapi.Ops) { r.IngressTokens = ops }
+func (r *Resolver) UseIngressAccessTokens(ops ingressaccesstokenapi.Ops) {
+	r.IngressGatewayTokens = ops
+}
 
 func ingressAccessTokenID(id uuid.UUID) ingressfrontendid.AccessTokenID {
 	return entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)

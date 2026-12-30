@@ -6,7 +6,7 @@
 //   - Create is an row.CreateWithRoles spec: the row, the permission graph node, the preset
 //     roles and the global scope that owns and governs the domain. It then records the first
 //     state (NULL to ready) in the transition history, in the same transaction. The domain may
-//     use the default authenticated ingress group (internal/store/common/ingressuse).
+//     use the default authenticated ingress gateway group (internal/store/common/ingressuse).
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk
 //     forms and GlobalSearch are one line each that calls internal/store/api/standard with
 //     domainRows, the row interfaces of the domain table.

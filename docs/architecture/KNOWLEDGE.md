@@ -223,13 +223,13 @@ This structure is planned. There is no ingress entity now, and the permission of
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|
-| Ingress gateway group | `IngressGroup` | `ingress_groups` | `ingress_gateway_groups` |
-| Ingress gateway | `Ingress` | `ingresses` | `ingress_gateways` |
+| Ingress gateway group | `IngressGatewayGroup` | `ingress_gateway_groups` | Same |
+| Ingress gateway | `IngressGateway` | `ingress_gateways` | Same |
 | Ingress | None | None | `ingresses` |
 | Ingress backend | None | `ingress_backends` | Same |
 | Ingress frontend | `IngressFrontend` | `ingress_frontends` | Same |
 | Ingress access token | `IngressAccessToken` | `ingress_access_tokens` | Same |
-| Access to an ingress gateway group | `DomainIngressGroup`, `ProjectIngressGroup` | `entity_ingress_group_relations` | `entity_ingress_gateway_group_relations` |
+| Access to an ingress gateway group | `DomainIngressGatewayGroup`, `ProjectIngressGatewayGroup` | `entity_ingress_gateway_group_relations` | Same |
 
 ### Permission type exceptions, and data kept after a purge
 
@@ -253,7 +253,7 @@ A field and a dangling field have no permission type ([BEP-1102](../../proposals
 
 The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its parent entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
 
-`go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON.
+`go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON. The box ids `ingress` and `ingress_group` of the overview and the resource figure name the ingress gateway and the ingress gateway group: an id does not change with a name.
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
 An aggregate is a `search`, and enable and disable are an `update`.
 Reading the Go code of the repository takes most of the time of the command, so a new test of its output on the repository is a helper of `TestStructureOfTheRepository` and does not run the command again. A build with `-race` leaves that test out.

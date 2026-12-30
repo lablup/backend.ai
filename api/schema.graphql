@@ -1210,50 +1210,50 @@ input AdminImageFilter {
 }
 
 """
-Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter` and `AND`, `OR`, `NOT`.
+Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
 """
-input AdminIngressFilter {
-  ingressGroupId: UUIDFilter = null
+input AdminIngressGatewayFilter {
+  ingressGatewayGroupId: UUIDFilter = null
   executionEnvironmentId: UUIDFilter = null
   """
-  Name of the Gateway. An ingress without a Gateway has no name.
+  Name of the Gateway. An ingress gateway without a Gateway has no name.
   """
   gatewayName: StringFilter = null
   createdAt: DateTimeFilter = null
   """
   All of these conditions apply. At least one condition.
   """
-  AND: [AdminIngressFilter!] = null
+  AND: [AdminIngressGatewayFilter!] = null
   """
   At least one of these conditions applies. At least one condition.
   """
-  OR: [AdminIngressFilter!] = null
+  OR: [AdminIngressGatewayFilter!] = null
   """
   None of these conditions applies. At least one condition.
   """
-  NOT: [AdminIngressFilter!] = null
+  NOT: [AdminIngressGatewayFilter!] = null
 }
 
 """
-Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
+Added in 27.01.0. Filter for the search of all ingress gateway groups: the fields of `IngressGatewayGroupFilter` and `AND`, `OR`, `NOT`.
 """
-input AdminIngressGroupFilter {
+input AdminIngressGatewayGroupFilter {
   name: StringFilter = null
-  purpose: IngressGroupPurposeEnumFilter = null
+  purpose: IngressGatewayGroupPurposeEnumFilter = null
   isDefault: Boolean = null
   createdAt: DateTimeFilter = null
   """
   All of these conditions apply. At least one condition.
   """
-  AND: [AdminIngressGroupFilter!] = null
+  AND: [AdminIngressGatewayGroupFilter!] = null
   """
   At least one of these conditions applies. At least one condition.
   """
-  OR: [AdminIngressGroupFilter!] = null
+  OR: [AdminIngressGatewayGroupFilter!] = null
   """
   None of these conditions applies. At least one condition.
   """
-  NOT: [AdminIngressGroupFilter!] = null
+  NOT: [AdminIngressGatewayGroupFilter!] = null
 }
 
 """
@@ -7092,7 +7092,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -7422,9 +7422,9 @@ Added in 27.01.0. Input for creating an ingress frontend of a deployment.
 """
 input CreateIngressFrontendInput {
   """
-  UUID of the ingress group. The domain and the project of the deployment both allow it.
+  UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
   """
   The port of the deployment that takes the requests: an HTTP port of its active revision.
   """
@@ -7434,7 +7434,7 @@ input CreateIngressFrontendInput {
   """
   subdomain: String = null
   """
-  Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
   """
   port: Int = null
   """
@@ -7444,9 +7444,9 @@ input CreateIngressFrontendInput {
 }
 
 """
-Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
+Added in 27.01.0. Input for creating an ingress gateway group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 """
-input CreateIngressGroupInput {
+input CreateIngressGatewayGroupInput {
   """
   Name, 1 to 64 characters, unique. A taken name answers a conflict.
   """
@@ -7454,11 +7454,11 @@ input CreateIngressGroupInput {
   """
   How the requests of the apps of the group are admitted.
   """
-  purpose: IngressGroupPurpose!
+  purpose: IngressGatewayGroupPurpose!
   """
   The network the addresses of the group are reached from.
   """
-  network: IngressGroupNetwork!
+  network: IngressGatewayGroupNetwork!
   """
   The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.
   """
@@ -7482,19 +7482,19 @@ input CreateIngressGroupInput {
 }
 
 """
-Added in 27.01.0. Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
+Added in 27.01.0. Input for creating an ingress gateway. An ingress gateway group has one ingress gateway in a cluster; a second one answers a conflict.
 """
-input CreateIngressInput {
+input CreateIngressGatewayInput {
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
   """
-  UUID of the execution environment, the cluster of the ingress.
+  UUID of the execution environment, the cluster of the ingress gateway.
   """
   executionEnvironmentId: UUID!
   """
-  Name of the entity extension that runs the ingress: `kubernetes`.
+  Name of the entity extension that runs the ingress gateway: `kubernetes`.
   """
   kind: String!
   """
@@ -7504,7 +7504,7 @@ input CreateIngressInput {
   """
   The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 """
@@ -7710,7 +7710,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -9427,9 +9427,9 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
   """
-  openToPublic: Boolean! @deprecated(reason: "Use `ingressGroupPurpose` of `ingressFrontends`.")
+  openToPublic: Boolean! @deprecated(reason: "Use `ingressGatewayGroupPurpose` of `ingressFrontends`.")
   """
   The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
   """
@@ -11075,53 +11075,53 @@ input DomainIdleCheckerPairInput {
 }
 
 """
-Added in 27.01.0. A domain that may use an ingress group.
+Added in 27.01.0. A domain that may use an ingress gateway group.
 """
-type DomainIngressGroup {
+type DomainIngressGatewayGroup {
   """
   UUID of the domain.
   """
   domainId: UUID!
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
 }
 
 """
-Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress group. The conditions that are set apply together.
+Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress gateway group. The conditions that are set apply together.
 """
-input DomainIngressGroupFilter {
+input DomainIngressGatewayGroupFilter {
   domainId: UUIDFilter = null
-  ingressGroupId: UUIDFilter = null
+  ingressGatewayGroupId: UUIDFilter = null
 }
 
 """
-Added in 27.01.0. One page of relations between domains and ingress groups.
+Added in 27.01.0. One page of relations between domains and ingress gateway groups.
 """
-type DomainIngressGroupPage {
+type DomainIngressGatewayGroupPage {
   """
-  The relations between domains and ingress groups of the page.
+  The relations between domains and ingress gateway groups of the page.
   """
-  items: [DomainIngressGroup!]!
+  items: [DomainIngressGatewayGroup!]!
   """
-  Number of relations between domains and ingress groups that match the filter, not only those of the page.
+  Number of relations between domains and ingress gateway groups that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
 
 """
-Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+Added in 27.01.0. One domain and one ingress gateway group, the two ends of a relation.
 """
-input DomainIngressGroupPairInput {
+input DomainIngressGatewayGroupPairInput {
   """
   UUID of the domain.
   """
   domainId: UUID!
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -13150,64 +13150,6 @@ type IncludeSessionIdleChecksPayload {
 }
 
 """
-Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
-"""
-type Ingress implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the ingress.
-  """
-  entityId: UUID!
-  """
-  UUID of the ingress group.
-  """
-  ingressGroupId: UUID!
-  """
-  UUID of the execution environment, the cluster of the ingress.
-  """
-  executionEnvironmentId: UUID!
-  """
-  Name of the entity extension that runs the ingress.
-  """
-  kind: String!
-  """
-  The settings of the kind, a JSON object.
-  """
-  settings: JSON!
-  """
-  The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
-  """
-  gateway: IngressGateway
-  """
-  Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
-  """
-  authState: IngressAuthState
-  """
-  Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
-  """
-  authFailureReason: String
-  """
-  Time the ingress was created.
-  """
-  createdAt: DateTime!
-  """
-  Time the ingress was last updated.
-  """
-  updatedAt: DateTime!
-  """
-  The ingress group of the ingress. `null` where the caller may not read it.
-  """
-  ingressGroup: IngressGroup
-  """
-  The execution environment of the ingress. `null` where the caller may not read it.
-  """
-  executionEnvironment: ExecutionEnvironment
-}
-
-"""
 Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
 """
 type IngressAccessToken {
@@ -13264,29 +13206,7 @@ type IngressAccessTokenPage {
 }
 
 """
-Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
-"""
-enum IngressAuthState {
-  PENDING
-  APPLIED
-  FAILED
-}
-
-"""
-Added in 27.01.0. Filter on the fields of an ingress. The conditions that are set apply together.
-"""
-input IngressFilter {
-  ingressGroupId: UUIDFilter = null
-  executionEnvironmentId: UUIDFilter = null
-  """
-  Name of the Gateway. An ingress without a Gateway has no name.
-  """
-  gatewayName: StringFilter = null
-  createdAt: DateTimeFilter = null
-}
-
-"""
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
   """
@@ -13310,23 +13230,23 @@ type IngressFrontend {
   """
   targetPort: Int
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
   """
-  Name of the ingress group.
+  Name of the ingress gateway group.
   """
-  ingressGroupName: String!
+  ingressGatewayGroupName: String!
   """
-  How the requests of the apps of the ingress group are admitted.
+  How the requests of the apps of the ingress gateway group are admitted.
   """
-  ingressGroupPurpose: IngressGroupPurpose!
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
   """
-  The network the addresses of the ingress group are reached from.
+  The network the addresses of the ingress gateway group are reached from.
   """
-  ingressGroupNetwork: IngressGroupNetwork!
+  ingressGatewayGroupNetwork: IngressGatewayGroupNetwork!
   """
-  Name of the address under the domain of the ingress group.
+  Name of the address under the domain of the ingress gateway group.
   """
   subdomain: String!
   """
@@ -13364,7 +13284,7 @@ Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions th
 """
 input IngressFrontendFilter {
   fieldId: UUIDFilter = null
-  ingressGroupId: UUIDFilter = null
+  ingressGatewayGroupId: UUIDFilter = null
   state: IngressFrontendStateEnumFilter = null
   subdomain: StringFilter = null
   port: IntFilter = null
@@ -13374,9 +13294,9 @@ input IngressFrontendFilter {
   """
   entityType: StringFilter = null
   """
-  Purpose of the ingress group.
+  Purpose of the ingress gateway group.
   """
-  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurposeEnumFilter = null
 }
 
 """
@@ -13430,43 +13350,95 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
 """
-type IngressGateway {
-  """
-  Namespace of the Gateway.
-  """
-  namespace: String!
-  """
-  Name of the Gateway.
-  """
-  name: String!
-}
-
-"""
-Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-"""
-input IngressGatewayInput {
-  """
-  Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
-  """
-  namespace: String!
-  """
-  Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
-  """
-  name: String!
-}
-
-"""
-Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
-"""
-type IngressGroup implements Node {
+type IngressGateway implements Node {
   """
   The Globally Unique ID of this object
   """
   id: ID!
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  The settings of the kind, a JSON object.
+  """
+  settings: JSON!
+  """
+  The Gateway of an ingress gateway of the kind `kubernetes`. null for a kind without one.
+  """
+  gateway: KubernetesGateway
+  """
+  Whether the Gateway checks every request with ext_authz. null for an ingress gateway of a public ingress gateway group.
+  """
+  authState: IngressGatewayAuthState
+  """
+  Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+  """
+  authFailureReason: String
+  """
+  Time the ingress gateway was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress gateway was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The ingress gateway group of the ingress gateway. `null` where the caller may not read it.
+  """
+  ingressGatewayGroup: IngressGatewayGroup
+  """
+  The execution environment of the ingress gateway. `null` where the caller may not read it.
+  """
+  executionEnvironment: ExecutionEnvironment
+}
+
+"""
+Added in 27.01.0. Whether the Gateway of an authenticated ingress gateway checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+"""
+enum IngressGatewayAuthState {
+  PENDING
+  APPLIED
+  FAILED
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress gateway. The conditions that are set apply together.
+"""
+input IngressGatewayFilter {
+  ingressGatewayGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress gateway without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. The ingress gateways of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
+"""
+type IngressGatewayGroup implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress gateway group.
   """
   entityId: UUID!
   """
@@ -13476,11 +13448,11 @@ type IngressGroup implements Node {
   """
   How the requests of the apps of the group are admitted.
   """
-  purpose: IngressGroupPurpose!
+  purpose: IngressGatewayGroupPurpose!
   """
   The network the addresses of the group are reached from.
   """
-  network: IngressGroupNetwork!
+  network: IngressGatewayGroupNetwork!
   """
   The domain the addresses of the group are under, without `*.`. null until it is set, and no address is made while it is.
   """
@@ -13502,102 +13474,102 @@ type IngressGroup implements Node {
   """
   isDefault: Boolean!
   """
-  Time the ingress group was created.
+  Time the ingress gateway group was created.
   """
   createdAt: DateTime!
   """
-  Time the ingress group was last updated.
+  Time the ingress gateway group was last updated.
   """
   updatedAt: DateTime!
 }
 
 """
-Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
+Added in 27.01.0. Filter on the fields of an ingress gateway group. The conditions that are set apply together.
 """
-input IngressGroupFilter {
+input IngressGatewayGroupFilter {
   name: StringFilter = null
-  purpose: IngressGroupPurposeEnumFilter = null
+  purpose: IngressGatewayGroupPurposeEnumFilter = null
   isDefault: Boolean = null
   createdAt: DateTimeFilter = null
 }
 
 """
-Added in 27.01.0. The network the addresses of an ingress group are reached from.
+Added in 27.01.0. The network the addresses of an ingress gateway group are reached from.
 """
-enum IngressGroupNetwork {
+enum IngressGatewayGroupNetwork {
   EXTERNAL
   INTERNAL
 }
 
 """
-Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
+Added in 27.01.0. Order of the ingress gateway group search. Set exactly one field. In a list of these, the list order is the priority.
 """
-input IngressGroupOrderBy @oneOf {
+input IngressGatewayGroupOrderBy @oneOf {
   name: OrderDirection = null
   createdAt: OrderDirection = null
 }
 
 """
-Added in 27.01.0. One page of ingress groups.
+Added in 27.01.0. One page of ingress gateway groups.
 """
-type IngressGroupPage {
+type IngressGatewayGroupPage {
   """
-  The ingress groups of the page.
+  The ingress gateway groups of the page.
   """
-  items: [IngressGroup!]!
+  items: [IngressGatewayGroup!]!
   """
-  Number of ingress groups that match the filter, not only those of the page.
+  Number of ingress gateway groups that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
 
 """
-Added in 27.01.0. How the requests of the apps of an ingress group are admitted. It does not change after the create.
+Added in 27.01.0. How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
 """
-enum IngressGroupPurpose {
+enum IngressGatewayGroupPurpose {
   PUBLIC
   AUTHENTICATED
 }
 
 """
-Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+Added in 27.01.0. Filter for `IngressGatewayGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
 """
-input IngressGroupPurposeEnumFilter {
-  equals: IngressGroupPurpose = null
+input IngressGatewayGroupPurposeEnumFilter {
+  equals: IngressGatewayGroupPurpose = null
   """
   At least one value.
   """
-  in: [IngressGroupPurpose!] = null
-  notEquals: IngressGroupPurpose = null
+  in: [IngressGatewayGroupPurpose!] = null
+  notEquals: IngressGatewayGroupPurpose = null
   """
   At least one value.
   """
-  notIn: [IngressGroupPurpose!] = null
+  notIn: [IngressGatewayGroupPurpose!] = null
 }
 
 """
-Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+Added in 27.01.0. Order of the ingress gateway search. Set exactly one field. In a list of these, the list order is the priority.
 """
-input IngressOrderBy @oneOf {
+input IngressGatewayOrderBy @oneOf {
   createdAt: OrderDirection = null
 }
 
 """
-Added in 27.01.0. One page of ingresses.
+Added in 27.01.0. One page of ingress gateways.
 """
-type IngressPage {
+type IngressGatewayPage {
   """
-  The ingresses of the page.
+  The ingress gateways of the page.
   """
-  items: [Ingress!]!
+  items: [IngressGateway!]!
   """
-  Number of ingresses that match the filter, not only those of the page.
+  Number of ingress gateways that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
 
 """
-Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress group.
+Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress gateway group.
 """
 enum IngressPortEnforcement {
   STRICT
@@ -14431,6 +14403,34 @@ input KernelStateEnumFilter {
   At least one value.
   """
   notIn: [KernelState!] = null
+}
+
+"""
+Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress gateway of the kind `kubernetes` is.
+"""
+type KubernetesGateway {
+  """
+  Namespace of the Gateway.
+  """
+  namespace: String!
+  """
+  Name of the Gateway.
+  """
+  name: String!
+}
+
+"""
+Added in 27.01.0. The Gateway the installation prepared for an ingress gateway of the kind `kubernetes`.
+"""
+input KubernetesGatewayInput {
+  """
+  Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+  """
+  namespace: String!
+  """
+  Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress gateway of the cluster using it answers a conflict.
+  """
+  name: String!
 }
 
 """
@@ -21087,53 +21087,53 @@ input ProjectIdleCheckerPairInput {
 }
 
 """
-Added in 27.01.0. A project that may use an ingress group.
+Added in 27.01.0. A project that may use an ingress gateway group.
 """
-type ProjectIngressGroup {
+type ProjectIngressGatewayGroup {
   """
   UUID of the project.
   """
   projectId: UUID!
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
 }
 
 """
-Added in 27.01.0. Filter on the fields of a relation between a project and an ingress group. The conditions that are set apply together.
+Added in 27.01.0. Filter on the fields of a relation between a project and an ingress gateway group. The conditions that are set apply together.
 """
-input ProjectIngressGroupFilter {
+input ProjectIngressGatewayGroupFilter {
   projectId: UUIDFilter = null
-  ingressGroupId: UUIDFilter = null
+  ingressGatewayGroupId: UUIDFilter = null
 }
 
 """
-Added in 27.01.0. One page of relations between projects and ingress groups.
+Added in 27.01.0. One page of relations between projects and ingress gateway groups.
 """
-type ProjectIngressGroupPage {
+type ProjectIngressGatewayGroupPage {
   """
-  The relations between projects and ingress groups of the page.
+  The relations between projects and ingress gateway groups of the page.
   """
-  items: [ProjectIngressGroup!]!
+  items: [ProjectIngressGatewayGroup!]!
   """
-  Number of relations between projects and ingress groups that match the filter, not only those of the page.
+  Number of relations between projects and ingress gateway groups that match the filter, not only those of the page.
   """
   totalCount: Int!
 }
 
 """
-Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+Added in 27.01.0. One project and one ingress gateway group, the two ends of a relation.
 """
-input ProjectIngressGroupPairInput {
+input ProjectIngressGatewayGroupPairInput {
   """
   UUID of the project.
   """
   projectId: UUID!
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -31255,7 +31255,7 @@ input UpdateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -31539,19 +31539,19 @@ input UpdateIngressFrontendInput {
   """
   subdomain: String = null
   """
-  Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
   """
   port: Int = null
   """
-  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
+  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress gateway group still has it.
   """
   portEnforcement: IngressPortEnforcement = null
 }
 
 """
-Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
+Added in 27.01.0. Input for updating an ingress gateway group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
 """
-input UpdateIngressGroupInput {
+input UpdateIngressGatewayGroupInput {
   """
   New name, 1 to 64 characters. The name of another group answers a conflict.
   """
@@ -31559,7 +31559,7 @@ input UpdateIngressGroupInput {
   """
   The network the addresses of the group are reached from.
   """
-  network: IngressGroupNetwork = null
+  network: IngressGatewayGroupNetwork = null
   """
   The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. `null` clears it. The domain of another group answers a conflict. A changed domain makes every ingress frontend of the group that is not releasing pending.
   """
@@ -31583,11 +31583,11 @@ input UpdateIngressGroupInput {
 }
 
 """
-Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+Added in 27.01.0. Input for updating an ingress gateway. A field left out stays as it is. The ingress gateway group and the execution environment do not change.
 """
-input UpdateIngressInput {
+input UpdateIngressGatewayInput {
   """
-  Name of the entity extension that runs the ingress: `kubernetes`.
+  Name of the entity extension that runs the ingress gateway: `kubernetes`.
   """
   kind: String = null
   """
@@ -31595,9 +31595,9 @@ input UpdateIngressInput {
   """
   settings: JSON = null
   """
-  The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+  The Gateway. It is the namespace of the execution environment, and another ingress gateway of the cluster using it answers a conflict.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 """
@@ -34433,16 +34433,16 @@ extend type Deployment {
 
 extend type Domain {
   """
-  Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGroups`). Without the read permission on ingress groups in the domain the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress gateway groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGatewayGroups`). Without the read permission on ingress gateway groups in the domain the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  allowedIngressGatewayGroups(filter: IngressGatewayGroupFilter = null, orderBy: [IngressGatewayGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayGroupPage!
 }
 
 extend type ExecutionEnvironment {
   """
-  Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress gateways of the execution environment. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+  ingressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
 extend type IngressFrontend {
@@ -34452,29 +34452,29 @@ extend type IngressFrontend {
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
-extend type IngressGroup {
+extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
-extend type IngressGroup {
+extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The domains that may use the ingress group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+  Added in 27.01.0. The domains that may use the ingress gateway group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
   """
-  domains(filter: DomainIngressGroupFilter = null, limit: Int = null, offset: Int = null): DomainIngressGroupPage!
+  domains(filter: DomainIngressGatewayGroupFilter = null, limit: Int = null, offset: Int = null): DomainIngressGatewayGroupPage!
   """
-  Added in 27.01.0. The projects that may use the ingress group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+  Added in 27.01.0. The projects that may use the ingress gateway group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
   """
-  projects(filter: ProjectIngressGroupFilter = null, limit: Int = null, offset: Int = null): ProjectIngressGroupPage!
+  projects(filter: ProjectIngressGatewayGroupFilter = null, limit: Int = null, offset: Int = null): ProjectIngressGatewayGroupPage!
 }
 
-extend type IngressGroup {
+extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingresses of the ingress group. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+  ingressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
 extend type Mutation {
@@ -35305,11 +35305,11 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
+  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress gateway group and an ingress gateway group that is not allowed answer a bad request.
   """
   createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
   """
-  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
   """
@@ -35320,48 +35320,48 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress group (a superadmin, or a role with the global create permission).
+  Added in 27.01.0. Create an ingress gateway group (a superadmin, or a role with the global create permission).
   """
-  adminCreateIngressGroup(input: CreateIngressGroupInput!): IngressGroup!
+  adminCreateIngressGatewayGroup(input: CreateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Update an ingress group. Only the fields sent are changed. The caller needs the update permission on the ingress group. Unsetting the default, removing a port an ingress frontend uses and emptying the client networks while an ingress frontend uses a TCP port answer a conflict.
+  Added in 27.01.0. Update an ingress gateway group. Only the fields sent are changed. The caller needs the update permission on the ingress gateway group. Unsetting the default, removing a port an ingress frontend uses and emptying the client networks while an ingress frontend uses a TCP port answer a conflict.
   """
-  updateIngressGroup(id: UUID!, input: UpdateIngressGroupInput!): IngressGroup!
+  updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress group. A default group, and a group with an ingress frontend or an ingress, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
   """
-  purgeIngressGroup(id: UUID!): IngressGroup!
+  purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Allow a domain to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing domain or ingress group answers not found, and a domain whose purge is requested answers a conflict.
+  Added in 27.01.0. Allow a domain to use an ingress gateway group (a superadmin, or a role with the global create permission on ingress gateway groups). A pair that is linked already succeeds and changes nothing. A missing domain or ingress gateway group answers not found, and a domain whose purge is requested answers a conflict.
   """
-  linkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  linkDomainIngressGatewayGroup(input: DomainIngressGatewayGroupPairInput!): DomainIngressGatewayGroup!
   """
-  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found, and a domain whose purge is requested answers a conflict.
+  Added in 27.01.0. Stop a domain from using an ingress gateway group (a superadmin, or a role with the global soft delete permission on ingress gateway groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found, and a domain whose purge is requested answers a conflict.
   """
-  unlinkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  unlinkDomainIngressGatewayGroup(input: DomainIngressGatewayGroupPairInput!): DomainIngressGatewayGroup!
   """
-  Added in 27.01.0. Allow a project to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing project or ingress group answers not found, and a project whose purge is requested answers a conflict.
+  Added in 27.01.0. Allow a project to use an ingress gateway group (a superadmin, or a role with the global create permission on ingress gateway groups). A pair that is linked already succeeds and changes nothing. A missing project or ingress gateway group answers not found, and a project whose purge is requested answers a conflict.
   """
-  linkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
+  linkProjectIngressGatewayGroup(input: ProjectIngressGatewayGroupPairInput!): ProjectIngressGatewayGroup!
   """
-  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found, and a project whose purge is requested answers a conflict.
+  Added in 27.01.0. Stop a project from using an ingress gateway group (a superadmin, or a role with the global soft delete permission on ingress gateway groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found, and a project whose purge is requested answers a conflict.
   """
-  unlinkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
+  unlinkProjectIngressGatewayGroup(input: ProjectIngressGatewayGroupPairInput!): ProjectIngressGatewayGroup!
 }
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
+  Added in 27.01.0. Create an ingress gateway (a superadmin, or a role with the global create permission).
   """
-  adminCreateIngress(input: CreateIngressInput!): Ingress!
+  adminCreateIngressGateway(input: CreateIngressGatewayInput!): IngressGateway!
   """
-  Added in 27.01.0. Update an ingress. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress.
+  Added in 27.01.0. Update an ingress gateway. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress gateway group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress gateway.
   """
-  updateIngress(id: UUID!, input: UpdateIngressInput!): Ingress!
+  updateIngressGateway(id: UUID!, input: UpdateIngressGatewayInput!): IngressGateway!
   """
-  Added in 27.01.0. Delete an ingress for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress group runs in the execution environment. The caller needs the hard delete permission on the ingress.
+  Added in 27.01.0. Delete an ingress gateway for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress gateway group runs in the execution environment. The caller needs the hard delete permission on the ingress gateway.
   """
-  purgeIngress(id: UUID!): Ingress!
+  purgeIngressGateway(id: UUID!): IngressGateway!
 }
 
 extend type Mutation {
@@ -36599,13 +36599,13 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGroups`. Without the read permission on ingress groups in the project the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress gateway groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGatewayGroups`. Without the read permission on ingress gateway groups in the project the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  allowedIngressGatewayGroups(filter: IngressGatewayGroupFilter = null, orderBy: [IngressGatewayGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayGroupPage!
   """
-  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress gateway groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGatewayGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  usableIngressGatewayGroups(filter: IngressGatewayGroupFilter = null, orderBy: [IngressGatewayGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayGroupPage!
 }
 
 extend type Query {
@@ -37173,27 +37173,27 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. Search all ingress gateway groups (a superadmin, a monitor, or a role with the global read of ingress gateway groups). With no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  adminIngressGroups(filter: AdminIngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  adminIngressGatewayGroups(filter: AdminIngressGatewayGroupFilter = null, orderBy: [IngressGatewayGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayGroupPage!
   """
-  Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
+  Added in 27.01.0. Get an ingress gateway group by its UUID. The caller needs the read permission on the ingress gateway group.
   """
-  ingressGroup(id: UUID!): IngressGroup
+  ingressGatewayGroup(id: UUID!): IngressGatewayGroup
 }
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  Added in 27.01.0. Get an ingress gateway by its UUID. The caller needs the read permission on the ingress gateway.
   """
-  ingress(id: UUID!): Ingress
+  ingressGateway(id: UUID!): IngressGateway
 }
 
 extend type Query {
   """
-  Added in 27.01.0. Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. Search all ingress gateways (a superadmin, a monitor, or a role with the global read of ingress gateways). With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
-  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+  adminIngressGateways(filter: AdminIngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
 extend type Query {

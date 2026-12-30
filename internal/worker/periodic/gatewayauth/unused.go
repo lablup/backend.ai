@@ -8,7 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 )
 
-// removeUnused deletes the settings of the Gateways no authenticated ingress uses.
+// removeUnused deletes the settings of the Gateways no authenticated ingress gateway uses.
 func (j *Job) removeUnused(ctx context.Context) error {
 	records, err := j.deps.Store.Unused(ctx, j.opts.Grace)
 	if err != nil {

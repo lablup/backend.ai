@@ -22,7 +22,7 @@ func (e *env) frontends(t *testing.T, id entity.DeploymentID) string {
 	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(g.purpose || ':' || coalesce(b.port::text, 'first'), ',' ORDER BY f.id), '')
 		FROM ingress_backends b
 		JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-		JOIN ingress_groups g ON g.id = f.ingress_group_id
+		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 		WHERE b.entity_type = 'deployment' AND b.entity_id = $1`, id.UUID()).Scan(&out)
 	if err != nil {
 		t.Fatal(err)
@@ -103,12 +103,12 @@ func TestAnUpdateOfADeploymentWithTwoFrontends(t *testing.T) {
 	// The frontend of the second port shares port 443 with the first one.
 	e.exec(t, `WITH b AS (
 			INSERT INTO ingress_backends (entity_type, entity_id, port) VALUES ('deployment', $1, 9000) RETURNING id),
-		f AS (INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
-			SELECT b.id, g.id, 'second', 443 FROM b, ingress_groups g WHERE g.is_default AND g.purpose = 'authenticated'
-			RETURNING id, ingress_group_id, subdomain, port),
-		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
-			SELECT ingress_group_id, subdomain, id FROM f)
-		INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT ingress_group_id, port, id FROM f`, d.ID.UUID())
+		f AS (INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
+			SELECT b.id, g.id, 'second', 443 FROM b, ingress_gateway_groups g WHERE g.is_default AND g.purpose = 'authenticated'
+			RETURNING id, ingress_gateway_group_id, subdomain, port),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
+			SELECT ingress_gateway_group_id, subdomain, id FROM f)
+		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT ingress_gateway_group_id, port, id FROM f`, d.ID.UUID())
 	for _, in := range []deployment.UpdateInput{{OpenToPublic: patch.Set(true)}, {RoutePort: patch.Set(int32(9000))}} {
 		_, err = e.store.Update(e.admin, d.ID, in)
 		wantKind(t, err, errcode.Conflict)
@@ -145,7 +145,7 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.count(t, `SELECT (SELECT count(*) FROM ingress_backends) + (SELECT count(*) FROM ingress_frontends)`); n != 0 {
-		t.Fatalf("rows of the ingress after a purge = %d", n)
+		t.Fatalf("rows of the ingress gateway after a purge = %d", n)
 	}
 }
 
@@ -153,8 +153,8 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 // with an HTTP port.
 func TestAGroupTheProjectMayNotUse(t *testing.T) {
 	e := newEnv(t)
-	e.exec(t, `DELETE FROM entity_ingress_group_relations r USING ingress_groups g
-		WHERE g.id = r.ingress_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
+	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations r USING ingress_gateway_groups g
+		WHERE g.id = r.ingress_gateway_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
 	_, err := e.createOfPorts(t, portsOf{name: "open", open: true, ports: []int32{8000}})
 	wantKind(t, err, errcode.InvalidInput)
 	d, err := e.createOfPorts(t, portsOf{name: "closed", ports: []int32{8000}})
@@ -466,7 +466,7 @@ func TestABulkUpdateAndADefaultMoveDoNotDeadlock(t *testing.T) {
 		RAISE EXCEPTION 'the update did not wait';
 	END IF;
 END $$`)
-	_, locked := tx.Exec(t.Context(), `SELECT FROM ingress_groups WHERE is_default AND purpose = 'authenticated' FOR UPDATE`)
+	_, locked := tx.Exec(t.Context(), `SELECT FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated' FOR UPDATE`)
 	if err := errors.Join(locked, tx.Commit(t.Context())); err != nil {
 		t.Errorf("the move of the default mark = %v", err)
 	}

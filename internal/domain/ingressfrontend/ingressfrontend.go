@@ -5,7 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 // Backend is what takes the requests of an address: one app of a session or one port of a
@@ -34,12 +34,12 @@ const (
 
 // Address is the name and port of a frontend under the domain of a group.
 type Address struct {
-	IngressGroupID ingressgroup.IngressGroupID
-	Subdomain      string
-	Port           int
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
+	Subdomain             string
+	Port                  int
 }
 
-// Frontend is one address a user reaches: a backend published through an ingress group.
+// Frontend is one address a user reaches: a backend published through an ingress gateway group.
 type Frontend struct {
 	ID        ingressfrontend.FrontendID
 	BackendID ingressfrontend.BackendID

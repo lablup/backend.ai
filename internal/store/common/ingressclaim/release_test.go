@@ -165,9 +165,9 @@ func TestReleaseWaitsForTheGroup(t *testing.T) {
 		}
 	}
 	err := e.race(race{
-		first:  run(`SELECT 1 FROM ingress_groups WHERE id = $1 FOR UPDATE`),
+		first:  run(`SELECT 1 FROM ingress_gateway_groups WHERE id = $1 FOR UPDATE`),
 		second: func() error { return e.release(in.Target, "terminated") },
-		then:   run(`UPDATE ingress_frontends SET changed_at = now() WHERE ingress_group_id = $1`),
+		then:   run(`UPDATE ingress_frontends SET changed_at = now() WHERE ingress_gateway_group_id = $1`),
 	})
 	if err != nil {
 		t.Fatal(err)

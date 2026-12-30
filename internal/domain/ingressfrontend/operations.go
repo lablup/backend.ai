@@ -3,7 +3,7 @@ package ingressfrontend
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -54,11 +54,11 @@ func SearchOfTargetOperation(target entity.Type) rbac.SingleOp {
 	}}
 }
 
-// SearchOfGroupOperation is the search of the frontends of one ingress group: the READ of the
+// SearchOfGroupOperation is the search of the frontends of one ingress gateway group: the READ of the
 // group, then of each target.
 func SearchOfGroupOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: rbac.Operation{
-		EntityType: ingressgroup.Kind{}.Type(), Permission: rbac.PermissionRead,
+		EntityType: ingressgatewaygroup.Kind{}.Type(), Permission: rbac.PermissionRead,
 		ActionName: "search_ingress_frontends", CodeOperation: errcode.Search,
 	}}
 }

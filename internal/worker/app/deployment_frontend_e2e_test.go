@@ -10,10 +10,10 @@ import (
 )
 
 // frontend gives the deployment an ingress frontend. The harness connection skips the foreign
-// keys, so it needs no ingress group.
+// keys, so it needs no ingress gateway group.
 func (h *harness) frontend(dep uuid.UUID) uuid.UUID {
 	backend := h.scan(`INSERT INTO ingress_backends (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id`, dep)
-	return h.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
+	return h.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 		VALUES ($1, gen_random_uuid(), $2, 443) RETURNING id`, backend, "a"+tail())
 }
 
@@ -141,7 +141,7 @@ func TestTheTerminationOfADeploymentPendsItsFrontendsButNotTheReleasingOnes(t *t
 	other := h.newDeployed(deployment.StrategyRolling, `{}`, 1)
 	untouched := h.frontend(other.id)
 	h.applied(untouched)
-	releasing := h.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port, state)
+	releasing := h.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state)
 		SELECT ingress_backend_id, gen_random_uuid(), 'old', 443, 'releasing' FROM ingress_frontends WHERE id = $1 RETURNING id`, frontend)
 
 	h.exec(`UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`, d.id)

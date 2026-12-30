@@ -3,7 +3,7 @@ package deployment
 import (
 	"fmt"
 
-	ingressgroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 )
@@ -13,7 +13,7 @@ const MaxFrontends = 100
 
 // FrontendInput is an ingress frontend a create of a deployment asks for.
 type FrontendInput struct {
-	GroupID ingressgroupentity.IngressGroupID
+	GroupID ingressgatewaygroupentity.IngressGatewayGroupID
 	// TargetPort is the port of the deployment that takes the requests.
 	TargetPort int
 	// Subdomain is the name. Nil assigns the id of the frontend without `-`.

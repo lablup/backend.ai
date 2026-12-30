@@ -27,12 +27,12 @@ func (r *deploymentResolver) IngressFrontends(ctx context.Context, obj *gen.Depl
 }
 
 // IngressFrontends is the resolver for the ingressFrontends field.
-func (r *ingressGroupResolver) IngressFrontends(ctx context.Context, obj *gen.IngressGroup, filter *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, limit *int, offset *int) (*gen.IngressFrontendPage, error) {
+func (r *ingressGatewayGroupResolver) IngressFrontends(ctx context.Context, obj *gen.IngressGatewayGroup, filter *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, limit *int, offset *int) (*gen.IngressFrontendPage, error) {
 	in, err := ingressFrontendSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.Frontends.SearchOfGroup(ctx, ingressGroupID(obj.EntityID), in)
+	res, err := r.Frontends.SearchOfGroup(ctx, ingressGatewayGroupID(obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,0 @@
-package: gen
-output: gen/ingress-groups.gen.go
-generate:
-  models: true
-  std-http-server: true
-  strict-server: true

@@ -27,7 +27,7 @@ func shownOf(d deployment.Deployment) shown {
 	return out
 }
 
-// The public setting, the route port and the address of a deployment are those of its ingress
+// The public setting, the route port and the address of a deployment are those of its ingress gateway
 // frontend, in every read.
 func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 	e := newEnv(t)

@@ -30,7 +30,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
 | `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup`, except the first record of Create until Create moves to `standard` | review |
 | A read writes no audit row and no write position. The exception is an export (`pipeline.ReadStream`): after its last flush it writes one audit entry and records the write position of that write | the read step list of `pipeline`, tests |
-| An ingress write locks the ingress group, then the execution environment, then the ingress, then its frontends (`store/api/ingress`). A purge locks the group `FOR NO KEY UPDATE`, which a write of a new frontend (the group `FOR SHARE` first) waits for | tests |
+| An ingress gateway write locks the ingress gateway group, then the execution environment, then the ingress gateway, then its frontends (`store/api/ingressgateway`). A purge locks the group `FOR NO KEY UPDATE`, which a write of a new frontend (the group `FOR SHARE` first) waits for | tests |
 
 ## Worker store
 
@@ -73,19 +73,19 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 |---|---|
 | `row`, `graph`, `history`, `groupcluster`, `ingressuse` and `ingressaddress` run in the transaction of the caller and do not open one | review |
 | Only `groupcluster` writes `resource_groups.execution_environment_id` and `resource_group_node_label_values`. A caller that writes the cluster row locks it first, then the group (`Lock`, `Set`) | review, tests |
-| A create of a domain or a project links the default authenticated ingress group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
-| A write that moves the default mark of an ingress group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |
+| A create of a domain or a project links the default authenticated ingress gateway group: `ingressuse.DefaultFor`, then `row.LinkCreated` | tests |
+| A write that moves the default mark of an ingress gateway group takes `ingressuse.LockDefault` before the lock of a group, and an update locks the previous and the new default in the order of their ids | tests |
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
 | `ingressclaim` writes `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
-| `ingressclaim` locks the ingress group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
+| `ingressclaim` locks the ingress gateway group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
 | `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | review |
 | `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`), and deletes the backends last: the session lock orders it with `Create` | tests |
 | A writer of an external object of a frontend registers it in `runtime_objects` with the target `ingress_frontend` and the frontend id, under the row lock of the session | review |
 | A statement that writes several rows of `ingress_frontends` locks them first in the order of their ids | tests |
-| A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress group | review |
+| A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress gateway group | review |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
 
 ## All packages

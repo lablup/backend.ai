@@ -11,7 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	workergatewayauth "github.com/lablup/backend.ai/internal/store/worker/gatewayauth"
 )
@@ -51,29 +51,29 @@ func (e *env) exec(query string, args ...any) {
 	}
 }
 
-// ingress adds an ingress of the default group of purpose on the Gateway.
-func (e *env) ingress(purpose, gateway string) ingress.IngressID {
+// ingress gateway adds an ingress gateway of the default group of purpose on the Gateway.
+func (e *env) ingressGateway(purpose, gateway string) ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	group := e.id(`SELECT id FROM ingress_groups WHERE purpose = $1 AND is_default`, purpose)
-	return e.ingressOf(group, gateway)
+	group := e.id(`SELECT id FROM ingress_gateway_groups WHERE purpose = $1 AND is_default`, purpose)
+	return e.ingressGatewayOf(group, gateway)
 }
 
-// otherIngress adds an authenticated ingress of another group on the Gateway.
-func (e *env) otherIngress(gateway string) ingress.IngressID {
+// otherIngressGateway adds an authenticated ingress gateway of another group on the Gateway.
+func (e *env) otherIngressGateway(gateway string) ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	group := e.id(`INSERT INTO ingress_groups (name, purpose, network) VALUES ('other', 'authenticated', 'internal') RETURNING id`)
-	return e.ingressOf(group, gateway)
+	group := e.id(`INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ('other', 'authenticated', 'internal') RETURNING id`)
+	return e.ingressGatewayOf(group, gateway)
 }
 
-func (e *env) ingressOf(group uuid.UUID, gateway string) ingress.IngressID {
+func (e *env) ingressGatewayOf(group uuid.UUID, gateway string) ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	return entity.NewID[ingress.Kind](e.id(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+	return entity.NewID[ingressgateway.Kind](e.id(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ($1, $2, 'kubernetes', 'ns', $3) RETURNING id`, group, e.cluster, gateway))
 }
 
-func (e *env) move(id ingress.IngressID, gateway string) {
+func (e *env) move(id ingressgateway.IngressGatewayID, gateway string) {
 	e.t.Helper()
-	e.exec(`UPDATE ingresses SET gateway_name = $2 WHERE id = $1`, id, gateway)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = $2 WHERE id = $1`, id, gateway)
 }
 
 // target is the only target of the store.
@@ -86,16 +86,16 @@ func (e *env) target() gatewayauth.Target {
 	return out[0]
 }
 
-// targetOf is the target of the ingress.
-func (e *env) targetOf(id ingress.IngressID) gatewayauth.Target {
+// targetOf is the target of the ingress gateway.
+func (e *env) targetOf(id ingressgateway.IngressGatewayID) gatewayauth.Target {
 	e.t.Helper()
 	out, err := e.store.Targets(e.t.Context(), time.Hour)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	i := slices.IndexFunc(out, func(t gatewayauth.Target) bool { return t.IngressID == id })
+	i := slices.IndexFunc(out, func(t gatewayauth.Target) bool { return t.IngressGatewayID == id })
 	if i < 0 {
-		e.t.Fatalf("no target of the ingress %s", id)
+		e.t.Fatalf("no target of the ingress gateway %s", id)
 	}
 	return out[i]
 }
@@ -120,10 +120,10 @@ func (e *env) set(hash []byte, state gatewayauth.State, reason string) bool {
 	return e.setFor(e.target(), gatewayauth.Write{TokenHash: hash, State: state, Reason: reason})
 }
 
-// setFor saves the state of w for the ingress and the Gateway of t.
+// setFor saves the state of w for the ingress gateway and the Gateway of t.
 func (e *env) setFor(t gatewayauth.Target, w gatewayauth.Write) bool {
 	e.t.Helper()
-	w.IngressID, w.Location = t.IngressID, t.Location
+	w.IngressGatewayID, w.Location = t.IngressGatewayID, t.Location
 	changed, err := e.store.SetState(e.t.Context(), w)
 	if err != nil {
 		e.t.Fatal(err)
@@ -172,8 +172,8 @@ func (e *env) tokens() (n int) {
 
 func TestTheOldTokenStaysUntilTheNewOneIsApplied(t *testing.T) {
 	e := newEnv(t)
-	e.ingress("public", "gw-public")
-	e.ingress("authenticated", "gw")
+	e.ingressGateway("public", "gw-public")
+	e.ingressGateway("authenticated", "gw")
 	if got := e.target(); got.Record != nil || got.TokenValid {
 		t.Fatalf("a new target = %+v", got)
 	}
@@ -212,7 +212,7 @@ func TestTheOldTokenStaysUntilTheNewOneIsApplied(t *testing.T) {
 
 func TestFailuresAndAPendingGatewayAddNoToken(t *testing.T) {
 	e := newEnv(t)
-	e.ingress("authenticated", "gw")
+	e.ingressGateway("authenticated", "gw")
 	// A state with no token yet, such as a worker with no setting of the api.
 	if e.set(nil, gatewayauth.StateApplied, "") || e.target().Record.State == gatewayauth.StateApplied {
 		t.Fatal("applied on a Gateway with no record")
@@ -240,7 +240,7 @@ func TestFailuresAndAPendingGatewayAddNoToken(t *testing.T) {
 
 func TestTheTokenOfTheLeftGatewayStaysUntilItsSettingsAreDeleted(t *testing.T) {
 	e := newEnv(t)
-	id := e.ingress("authenticated", "gw")
+	id := e.ingressGateway("authenticated", "gw")
 	old := e.issue()
 	e.set(old, gatewayauth.StateApplied, "")
 	left := e.target()
@@ -281,29 +281,29 @@ func TestTheTokenOfTheLeftGatewayStaysUntilItsSettingsAreDeleted(t *testing.T) {
 	}
 }
 
-func TestARecordOutlivesItsIngressAndIsTakenOver(t *testing.T) {
+func TestARecordOutlivesItsIngressGatewayAndIsTakenOver(t *testing.T) {
 	e := newEnv(t)
-	id := e.ingress("authenticated", "gw")
+	id := e.ingressGateway("authenticated", "gw")
 	e.set(e.issue(), gatewayauth.StateApplied, "")
-	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
+	e.exec(`DELETE FROM ingress_gateways WHERE id = $1`, id)
 	got := e.unused(0)
-	if len(got) != 1 || got[0].IngressID != nil || e.tokens() != 0 {
+	if len(got) != 1 || got[0].IngressGatewayID != nil || e.tokens() != 0 {
 		t.Fatalf("Unused() = %+v, tokens = %d", got, e.tokens())
 	}
 
-	next := e.ingress("authenticated", "gw")
+	next := e.ingressGateway("authenticated", "gw")
 	taken := e.target()
-	if taken.TokenValid || taken.Record == nil || taken.Record.IngressID != nil {
+	if taken.TokenValid || taken.Record == nil || taken.Record.IngressGatewayID != nil {
 		t.Fatalf("target = %+v", taken)
 	}
 	if e.set(nil, gatewayauth.StateApplied, "") || e.target().Record.State == gatewayauth.StateApplied {
-		t.Fatal("applied on the record of another ingress")
+		t.Fatal("applied on the record of another ingress gateway")
 	}
 	if !e.set(nil, gatewayauth.StatePending, "") {
 		t.Fatal("the record is not taken over")
 	}
 	record := e.target().Record
-	if record.IngressID == nil || *record.IngressID != next || record.TokenHash != nil || len(e.unused(0)) != 0 {
+	if record.IngressGatewayID == nil || *record.IngressGatewayID != next || record.TokenHash != nil || len(e.unused(0)) != 0 {
 		t.Fatalf("record = %+v", record)
 	}
 	// A record in use is not forgotten.
@@ -320,8 +320,8 @@ func TestTheOldTokenStaysWhileTheTakenOverGatewayIsNotApplied(t *testing.T) {
 		"a token issued": func(e *env, next gatewayauth.Target) []byte { return e.issueFor(next) },
 		"a failure saved": func(e *env, next gatewayauth.Target) []byte {
 			if e.setFor(next, gatewayauth.Write{State: gatewayauth.StateApplied}) ||
-				e.targetOf(next.IngressID).Record.State == gatewayauth.StateApplied {
-				e.t.Fatal("applied on the record of another ingress")
+				e.targetOf(next.IngressGatewayID).Record.State == gatewayauth.StateApplied {
+				e.t.Fatal("applied on the record of another ingress gateway")
 			}
 			e.setFor(next, gatewayauth.Write{State: gatewayauth.StateFailed, Reason: "no api service"})
 			return nil
@@ -330,17 +330,17 @@ func TestTheOldTokenStaysWhileTheTakenOverGatewayIsNotApplied(t *testing.T) {
 	for name, take := range takeOver {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
-			moved := e.ingress("authenticated", "gw1")
+			moved := e.ingressGateway("authenticated", "gw1")
 			old := e.issue()
 			e.set(old, gatewayauth.StateApplied, "")
 			e.move(moved, "gw2")
 			current := e.issue()
 			e.set(current, gatewayauth.StateApplied, "")
 
-			other := e.otherIngress("gw1")
+			other := e.otherIngressGateway("gw1")
 			hash := take(e, e.targetOf(other))
 			record := e.targetOf(other).Record
-			if record.IngressID == nil || *record.IngressID != other || !bytes.Equal(record.TokenHash, hash) {
+			if record.IngressGatewayID == nil || *record.IngressGatewayID != other || !bytes.Equal(record.TokenHash, hash) {
 				t.Fatalf("the record is not taken over: %+v", record)
 			}
 			if n := e.deleteOld(0); n != 0 {
@@ -352,7 +352,7 @@ func TestTheOldTokenStaysWhileTheTakenOverGatewayIsNotApplied(t *testing.T) {
 			}
 			e.setFor(e.targetOf(other), gatewayauth.Write{TokenHash: hash, State: gatewayauth.StateApplied})
 			if n := e.deleteOld(0); n != 1 || !e.targetOf(moved).TokenValid {
-				t.Fatalf("deleted %d tokens, want the old one of the moved ingress", n)
+				t.Fatalf("deleted %d tokens, want the old one of the moved ingress gateway", n)
 			}
 		})
 	}
@@ -361,12 +361,12 @@ func TestTheOldTokenStaysWhileTheTakenOverGatewayIsNotApplied(t *testing.T) {
 // The wait of the old tokens starts again for a Gateway that was taken over and applied.
 func TestTheOldTokenStaysForAWhileAfterAnotherGatewayIsApplied(t *testing.T) {
 	e := newEnv(t)
-	first := e.ingress("authenticated", "apps")
+	first := e.ingressGateway("authenticated", "apps")
 	old := e.issueFor(e.targetOf(first))
 	e.setFor(e.targetOf(first), gatewayauth.Write{TokenHash: old, State: gatewayauth.StateApplied})
 	next := e.issueFor(e.targetOf(first))
 	e.setFor(e.targetOf(first), gatewayauth.Write{TokenHash: next, State: gatewayauth.StateApplied})
-	second := e.otherIngress("second")
+	second := e.otherIngressGateway("second")
 	hash := e.issueFor(e.targetOf(second))
 	e.setFor(e.targetOf(second), gatewayauth.Write{TokenHash: hash, State: gatewayauth.StateApplied})
 	e.exec(`UPDATE ingress_gateway_auths SET changed_at = now() - interval '2 hours' WHERE gateway_name = 'apps'`)
@@ -379,13 +379,13 @@ func TestTheOldTokenStaysForAWhileAfterAnotherGatewayIsApplied(t *testing.T) {
 	}
 }
 
-func TestARecordOfAGatewayOfAPublicIngressIsUnused(t *testing.T) {
+func TestARecordOfAGatewayOfAPublicIngressGatewayIsUnused(t *testing.T) {
 	e := newEnv(t)
-	id := e.ingress("authenticated", "gw")
+	id := e.ingressGateway("authenticated", "gw")
 	e.set(e.issue(), gatewayauth.StateApplied, "")
 	left := e.target().Location
 	e.move(id, "gw-new")
-	e.ingress("public", "gw")
+	e.ingressGateway("public", "gw")
 	got := e.unused(0)
 	if len(got) != 1 || got[0].Location != left || got[0].State != gatewayauth.StatePending {
 		t.Fatalf("Unused() = %+v", got)

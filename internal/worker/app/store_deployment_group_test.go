@@ -63,7 +63,7 @@ func newStoreDeploymentEnv(t *testing.T) *storeDeploymentEnv {
 	user := seed.NewUser(t, pool, seed.User{Domain: domain})
 	e := &storeDeploymentEnv{World: &deploymentstoretest.World{Pool: pool}, store: deploymentstoretest.New(t, pool)}
 	e.project = seed.NewProject(t, pool, seed.Project{Domain: domain}).UUID()
-	deploymentstoretest.AllowDefaultIngressGroups(t, pool, domain.UUID(), e.project)
+	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, pool, domain.UUID(), e.project)
 	profile := e.scan(t, `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
 	e.Project = e.project
 	e.Group = e.scan(t, `INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
@@ -1108,15 +1108,15 @@ func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
 	id := e.createGroup(t, e.GroupOf(t, "open", component), nil).ID
 	w.pass(t)
 	const frontends = `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-		JOIN ingress_groups g ON g.id = f.ingress_group_id
+		JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 		WHERE g.purpose = 'public' AND b.entity_id IN (SELECT deployment_id FROM deployment_group_components WHERE deployment_group_id = $1)`
 	if n := e.count(t, frontends, id.UUID()); n != 1 {
 		t.Fatalf("frontends of the default public group = %d", n)
 	}
 
 	later := e.createGroup(t, e.GroupOf(t, "later", component), nil).ID
-	e.exec(t, `DELETE FROM entity_ingress_group_relations r USING ingress_groups g
-		WHERE g.id = r.ingress_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
+	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations r USING ingress_gateway_groups g
+		WHERE g.id = r.ingress_gateway_group_id AND g.purpose = 'public' AND r.entity_type = 'project'`)
 	w.pass(t)
 	n := e.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1 AND result = 'failure' AND error_code = $2`,
 		later.UUID(), deployment.CodeComponentRejected)

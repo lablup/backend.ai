@@ -14,11 +14,11 @@
 //   - GetFrontend reads the target of the row first. A row that does not exist and a refused
 //     target are the same InvalidInput, except for a superadmin.
 //   - SearchOfTarget decides the target named.
-//   - SearchOfGroup decides the READ of the ingress group, then leaves out the frontends whose
+//   - SearchOfGroup decides the READ of the ingress gateway group, then leaves out the frontends whose
 //     target the acting user may not read, from the page and from the total.
 //   - SearchOfProject decides the READ of the project and leaves out the same way, over the
 //     sessions and deployments whose row names the project.
 //
-// The name, purpose and network of the ingress group are values of the frontend: a reader of the
+// The name, purpose and network of the ingress gateway group are values of the frontend: a reader of the
 // target gets them without the READ of the group.
 package ingressfrontendstore

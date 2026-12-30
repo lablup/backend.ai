@@ -16,8 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -185,17 +185,17 @@ func (e *gatewayAuthEnv) exec(query string, args ...any) {
 	}
 }
 
-func (e *gatewayAuthEnv) ingress(purpose, gateway string) ingress.IngressID {
+func (e *gatewayAuthEnv) ingressGateway(purpose, gateway string) ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	return entity.NewID[ingress.Kind](e.insert(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
-		VALUES ((SELECT id FROM ingress_groups WHERE purpose = $1 AND is_default), $2, 'kubernetes', 'ns', $3) RETURNING id`, purpose, e.id, gateway))
+	return entity.NewID[ingressgateway.Kind](e.insert(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ((SELECT id FROM ingress_gateway_groups WHERE purpose = $1 AND is_default), $2, 'kubernetes', 'ns', $3) RETURNING id`, purpose, e.id, gateway))
 }
 
-// authenticatedOf adds an authenticated ingress of a new group on the Gateway.
-func (e *gatewayAuthEnv) authenticatedOf(group, gateway string) ingress.IngressID {
+// authenticatedOf adds an authenticated ingress gateway of a new group on the Gateway.
+func (e *gatewayAuthEnv) authenticatedOf(group, gateway string) ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	id := e.insert(`INSERT INTO ingress_groups (name, purpose, network) VALUES ($1, 'authenticated', 'internal') RETURNING id`, group)
-	return entity.NewID[ingress.Kind](e.insert(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+	id := e.insert(`INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ($1, 'authenticated', 'internal') RETURNING id`, group)
+	return entity.NewID[ingressgateway.Kind](e.insert(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ($1, $2, 'kubernetes', 'ns', $3) RETURNING id`, id, e.id, gateway))
 }
 
@@ -206,11 +206,11 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) {
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
 	backend := e.insert(`INSERT INTO ingress_backends (entity_type, entity_id, app_name) VALUES ('session', $1, 'app') RETURNING id`, target)
 	frontend := uuid.Must(uuid.NewV7())
-	e.exec(`WITH g AS (SELECT id FROM ingress_groups WHERE purpose = 'public' AND is_default),
-		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port)
+	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'public' AND is_default),
+		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 			SELECT $1, $2, id, 'app', 443 FROM g),
-		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT id, 'app', $1 FROM g)
-		INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT id, 443, $1 FROM g`, frontend, backend)
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, 'app', $1 FROM g)
+		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 443, $1 FROM g`, frontend, backend)
 	route := entity.NewFieldID[ingressfrontend.BackendKind](backend)
 	reply, err := e.cluster.AppAddress.ApplyAppAddress(e.t.Context(), appaddress.Address{
 		Frontend: entity.NewFieldID[ingressfrontend.Kind](frontend), Gateway: appaddress.Gateway{Name: gateway},
@@ -262,10 +262,10 @@ func (e *gatewayAuthEnv) wantHashes(tokens ...gatewayauth.Token) {
 	}
 }
 
-// applied registers an authenticated ingress on the Gateway apps and has its settings applied.
-func (e *gatewayAuthEnv) applied() ingress.IngressID {
+// applied registers an authenticated ingress gateway on the Gateway apps and has its settings applied.
+func (e *gatewayAuthEnv) applied() ingressgateway.IngressGatewayID {
 	e.t.Helper()
-	id := e.ingress("authenticated", "apps")
+	id := e.ingressGateway("authenticated", "apps")
 	e.pass()
 	e.cluster.accept(e.t, "apps")
 	e.pass()
@@ -280,7 +280,7 @@ func (e *gatewayAuthEnv) age() {
 
 func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
 	e := newGatewayAuthEnv(t)
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.pass()
 	e.wantState("apps", gatewayauth.StatePending)
 	first := e.cluster.token(t, "apps")
@@ -310,12 +310,12 @@ func TestTheSettingsAreAppliedAndTheTokenRotated(t *testing.T) {
 	}
 }
 
-func TestAPublicIngressGetsNoSettings(t *testing.T) {
+func TestAPublicIngressGatewayGetsNoSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
-	e.ingress("public", "apps")
+	e.ingressGateway("public", "apps")
 	e.pass()
 	if e.cluster.written("apps") || len(e.cluster.applied) != 0 || len(e.hashes()) != 0 {
-		t.Fatal("settings of a public ingress")
+		t.Fatal("settings of a public ingress gateway")
 	}
 }
 
@@ -404,7 +404,7 @@ const clusterAddress = "https://10.0.0.1:6443"
 
 func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e := newGatewayAuthEnv(t)
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.cluster.failApply = true
 	e.pass()
 	e.pass()
@@ -430,10 +430,10 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 	e.wantState("apps", gatewayauth.StateApplied)
 }
 
-func TestADeletedIngressAndAChangedGatewayLoseTheirSettings(t *testing.T) {
+func TestADeletedIngressGatewayAndAChangedGatewayLoseTheirSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
-	e.exec(`UPDATE ingresses SET gateway_name = 'moved' WHERE id = $1`, id)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'moved' WHERE id = $1`, id)
 	e.pass()
 	e.wantState("moved", gatewayauth.StatePending)
 	if e.cluster.written("apps") || !e.cluster.written("moved") {
@@ -442,11 +442,11 @@ func TestADeletedIngressAndAChangedGatewayLoseTheirSettings(t *testing.T) {
 	e.wantState("apps", "")
 
 	e.exec(`DELETE FROM ingress_component_tokens`)
-	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
+	e.exec(`DELETE FROM ingress_gateways WHERE id = $1`, id)
 	e.pass()
 	e.pass()
 	if e.cluster.written("moved") {
-		t.Fatal("the settings of a deleted ingress are left")
+		t.Fatal("the settings of a deleted ingress gateway are left")
 	}
 	e.wantState("moved", "")
 }
@@ -455,7 +455,7 @@ func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	e.cluster.GatewayAuth.AddRoute("by-hand", fake.Parent{Name: "apps"})
-	e.exec(`UPDATE ingresses SET gateway_name = 'moved' WHERE id = $1`, id)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'moved' WHERE id = $1`, id)
 	e.pass()
 	e.pass()
 	if !e.cluster.written("apps") {
@@ -466,14 +466,14 @@ func TestARouteKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
 	}
 }
 
-// A public ingress that uses the Gateway next keeps its own routes; they do not keep the
+// A public ingress gateway that uses the Gateway next keeps its own routes; they do not keep the
 // settings. A server without the lease deletes nothing.
-func TestAGatewayTakenByAPublicIngressLosesItsSettings(t *testing.T) {
+func TestAGatewayTakenByAPublicIngressGatewayLosesItsSettings(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	id := e.applied()
 	e.exec(`DELETE FROM ingress_component_tokens`)
-	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
-	e.ingress("public", "apps")
+	e.exec(`DELETE FROM ingress_gateways WHERE id = $1`, id)
+	e.ingressGateway("public", "apps")
 	e.publicFrontend("apps")
 	e.exec(`UPDATE leases SET holder = 'worker-2'`)
 	e.pass()
@@ -490,7 +490,7 @@ func TestAGatewayTakenByAPublicIngressLosesItsSettings(t *testing.T) {
 
 func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
 	e := newGatewayAuthEnv(t)
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.authenticatedOf("other", "second")
 	e.cluster.GatewayAuth.SetForeign("apps", "SecurityPolicy")
 	e.pass()
@@ -511,7 +511,7 @@ func TestOneFailureDoesNotStopTheOthers(t *testing.T) {
 func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.build(gatewayauthjob.API{})
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.pass()
 	if state, reason := e.record("apps"); state != "failed" || !strings.Contains(reason, "Manager api") {
 		t.Errorf("record = %s %q", state, reason)
@@ -524,7 +524,7 @@ func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
 	e := newGatewayAuthEnv(t)
 	e.runtimes.notLoaded = true
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.pass()
 	e.wantState("apps", "")
 	if e.cluster.observed != 0 || len(e.cluster.applied) != 0 || len(e.hashes()) != 0 {
@@ -545,7 +545,7 @@ func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
 		t.Errorf("record = %s %q", state, reason)
 	}
 	e.exec(`DELETE FROM ingress_component_tokens`)
-	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
+	e.exec(`DELETE FROM ingress_gateways WHERE id = $1`, id)
 	e.pass()
 	e.pass()
 	if e.cluster.observed != observed || len(e.cluster.applied) != 1 || e.cluster.deletions != 0 {
@@ -572,13 +572,13 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPass(t *testing.T) {
 	e.timeout = time.Nanosecond
 	e.restart()
 	e.cluster.hang = true
-	e.ingress("authenticated", "apps")
+	e.ingressGateway("authenticated", "apps")
 	e.authenticatedOf("other", "second")
 	healthy := &gatewayAuthCluster{FakeEnvironment: environment.NewFakeEnvironment("e2")}
 	id := e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('e2', 'fake') RETURNING id`)
 	e.runtimes.clusters[entity.NewID[entity.ExecutionEnvironmentKind](id)] = healthy
-	e.exec(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
-		VALUES ((SELECT id FROM ingress_groups WHERE purpose = 'authenticated' AND is_default), $1, 'kubernetes', 'ns', 'third')`, id)
+	e.exec(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ((SELECT id FROM ingress_gateway_groups WHERE purpose = 'authenticated' AND is_default), $1, 'kubernetes', 'ns', 'third')`, id)
 	for pass := 1; pass <= 2; pass++ {
 		e.pass()
 		if e.cluster.observed != pass {

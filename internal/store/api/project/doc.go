@@ -6,7 +6,7 @@
 //     the preset roles and the domain and global scopes that own and govern the project, and
 //     the first state in the transition history. The gate is the CREATE of the project type in
 //     the domain. A project created here is general and may use the default authenticated
-//     ingress group (internal/store/common/ingressuse).
+//     ingress gateway group (internal/store/common/ingressuse).
 //   - PartialBulkCreate runs Create for each item in its own transaction and returns the items
 //     that failed with their index.
 //   - Get, BulkGet, Update, PartialBulkUpdate, SoftDelete, Restore, Purge, their partial bulk

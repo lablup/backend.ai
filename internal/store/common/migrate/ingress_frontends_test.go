@@ -69,15 +69,15 @@ func insertFrontend(t *testing.T, pool *pgxpool.Pool, r frontendRow) (uuid.UUID,
 	backend := insertBackend(t, pool, sessionNode(t, pool))
 	return dbtest.InTxValue(t, pool, func(tx pgx.Tx) (uuid.UUID, error) {
 		var id uuid.UUID
-		if err := tx.QueryRow(t.Context(), `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
+		if err := tx.QueryRow(t.Context(), `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 			VALUES ($1, $2, $3, $4) RETURNING id`, backend, r.group, r.name, r.port).Scan(&id); err != nil {
 			return id, err
 		}
-		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
+		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
 			VALUES ($1, $2, $3)`, r.group, r.name, id); err != nil {
 			return id, err
 		}
-		_, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id)
+		_, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id)
 			VALUES ($1, $2, $3)`, r.group, r.port, id)
 		return id, err
 	})
@@ -97,27 +97,27 @@ func mustInsertFrontend(t *testing.T, pool *pgxpool.Pool, r frontendRow) uuid.UU
 func rename(t *testing.T, pool *pgxpool.Pool, id uuid.UUID, r frontendRow) error {
 	t.Helper()
 	return dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
-			VALUES ($1, $2, $3) ON CONFLICT (ingress_frontend_id, ingress_group_id, subdomain) DO NOTHING`, r.group, r.name, id); err != nil {
+		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
+			VALUES ($1, $2, $3) ON CONFLICT (ingress_frontend_id, ingress_gateway_group_id, subdomain) DO NOTHING`, r.group, r.name, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id)
-			VALUES ($1, $2, $3) ON CONFLICT (ingress_frontend_id, ingress_group_id, port) DO NOTHING`, r.group, r.port, id); err != nil {
+		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id)
+			VALUES ($1, $2, $3) ON CONFLICT (ingress_frontend_id, ingress_gateway_group_id, port) DO NOTHING`, r.group, r.port, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), `UPDATE public.ingress_frontends
-			SET previous_ingress_group_id = ingress_group_id, previous_subdomain = subdomain, previous_port = port,
-			ingress_group_id = $2, subdomain = $3, port = $4 WHERE id = $1`, id, r.group, r.name, r.port)
+			SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = subdomain, previous_port = port,
+			ingress_gateway_group_id = $2, subdomain = $3, port = $4 WHERE id = $1`, id, r.group, r.name, r.port)
 		return err
 	})
 }
 
 const clearPrevious = `UPDATE public.ingress_frontends
-	SET previous_ingress_group_id = NULL, previous_subdomain = NULL, previous_port = NULL WHERE id = $1`
+	SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL WHERE id = $1`
 
 func insertGroup(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 	t.Helper()
-	return insertID(t, pool, `INSERT INTO public.ingress_groups (name, purpose, network) VALUES ($1, 'public', 'external') RETURNING id`, name)
+	return insertID(t, pool, `INSERT INTO public.ingress_gateway_groups (name, purpose, network) VALUES ($1, 'public', 'external') RETURNING id`, name)
 }
 
 // A frontend that changes its group keeps the name and port of the previous group until the
@@ -134,17 +134,17 @@ func TestIngressFrontendGroupChangeKeepsThePreviousClaims(t *testing.T) {
 	_, err := insertFrontend(t, pool, frontendRow{old, "a", 443})
 	wantViolation(t, err, "pk_ingress_frontend_subdomains")
 	_, err = insertFrontend(t, pool, frontendRow{old, "b", 8443})
-	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_group_id_port")
-	_, err = pool.Exec(t.Context(), `DELETE FROM public.ingress_groups WHERE id = $1`, old)
-	wantViolation(t, err, "fk_ingress_frontends_previous_ingress_group_id_ingress_groups")
+	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_gateway_group_id_port")
+	_, err = pool.Exec(t.Context(), `DELETE FROM public.ingress_gateway_groups WHERE id = $1`, old)
+	wantViolation(t, err, "fk_ingress_frontends_previous_group_id_ingress_gateway_groups")
 
 	err = dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		for _, query := range []string{
 			clearPrevious,
 			`DELETE FROM public.ingress_frontend_subdomains s USING public.ingress_frontends f
-				WHERE f.id = $1 AND s.ingress_frontend_id = f.id AND s.ingress_group_id <> f.ingress_group_id`,
+				WHERE f.id = $1 AND s.ingress_frontend_id = f.id AND s.ingress_gateway_group_id <> f.ingress_gateway_group_id`,
 			`DELETE FROM public.ingress_frontend_ports p USING public.ingress_frontends f
-				WHERE f.id = $1 AND p.ingress_frontend_id = f.id AND p.ingress_group_id <> f.ingress_group_id`,
+				WHERE f.id = $1 AND p.ingress_frontend_id = f.id AND p.ingress_gateway_group_id <> f.ingress_gateway_group_id`,
 		} {
 			if _, err := tx.Exec(t.Context(), query, first); err != nil {
 				return err
@@ -171,14 +171,14 @@ func TestIngressFrontendAddressesAreUniqueInAGroup(t *testing.T) {
 	_, err := insertFrontend(t, pool, frontendRow{public, "a", 443})
 	wantViolation(t, err, "pk_ingress_frontend_subdomains")
 	_, err = insertFrontend(t, pool, frontendRow{public, "d", 8443})
-	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_group_id_port")
+	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_gateway_group_id_port")
 
 	// Only the port changes, then only the name: the unchanged one is claimed once.
 	if err := rename(t, pool, first, frontendRow{public, "a", 9443}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = insertFrontend(t, pool, frontendRow{public, "d", 9443})
-	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_group_id_port")
+	wantViolation(t, err, "uq_ingress_frontend_ports_ingress_gateway_group_id_port")
 	if err := rename(t, pool, first, frontendRow{public, "e", 9443}); err != nil {
 		t.Fatal(err)
 	}
@@ -201,11 +201,11 @@ func TestIngressFrontendClaimsAreChecked(t *testing.T) {
 	}
 
 	backend := insertBackend(t, pool, sessionNode(t, pool))
-	wantViolation(t, exec(`INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port) VALUES ($1, $2, 'c', 443)`, backend, group),
+	wantViolation(t, exec(`INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port) VALUES ($1, $2, 'c', 443)`, backend, group),
 		"fk_ingress_frontends_subdomain")
 	wantViolation(t, exec(`UPDATE public.ingress_frontends SET subdomain = 'b' WHERE id = $1`, first), "fk_ingress_frontends_subdomain")
 	wantViolation(t, exec(`UPDATE public.ingress_frontends SET port = 9443 WHERE id = $1`, first), "fk_ingress_frontends_port")
-	wantViolation(t, exec(`UPDATE public.ingress_frontends SET previous_ingress_group_id = ingress_group_id, previous_subdomain = 'b', previous_port = 8443 WHERE id = $1`, first),
+	wantViolation(t, exec(`UPDATE public.ingress_frontends SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = 'b', previous_port = 8443 WHERE id = $1`, first),
 		"fk_ingress_frontends_previous_subdomain")
 	wantViolation(t, exec(`UPDATE public.ingress_frontends SET previous_subdomain = 'a' WHERE id = $1`, first), "ck_ingress_frontends_previous")
 
@@ -256,8 +256,8 @@ func TestIngressFrontendDeletes(t *testing.T) {
 	poolExec(t, pool, `INSERT INTO public.ingress_access_logins (ingress_frontend_id, login_session_id, state_hash, return_path)
 		VALUES ($1, $2, $3, '/lab?x=1')`, frontend, login, hash)
 
-	_, err := pool.Exec(t.Context(), `DELETE FROM public.ingress_groups WHERE id = $1`, group)
-	wantViolation(t, err, "fk_ingress_frontends_ingress_group_id_ingress_groups")
+	_, err := pool.Exec(t.Context(), `DELETE FROM public.ingress_gateway_groups WHERE id = $1`, group)
+	wantViolation(t, err, "fk_ingress_frontends_group_id_ingress_gateway_groups")
 	// The issuing group and the user go with their tokens, and the user with its logins.
 	poolExec(t, pool, `DELETE FROM public.deployment_groups WHERE id = $1`, issuer)
 	if n := rowCount(t, pool, `SELECT count(*) FROM public.ingress_access_tokens`); n != 2 {
@@ -320,8 +320,8 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 	refused("uq_ingress_backends_entity_app_port", backend, session.UUID, "jupyter", nil)
 	refused("ck_ingress_backends_app_name", backend, session.UUID, nil, nil)
 	refused("ck_ingress_backends_port", backend, session.UUID, "vscode", 80)
-	refused("uq_ingress_frontends_ingress_backend_id_ingress_group_id", `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
-		SELECT ingress_backend_id, ingress_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
+	refused("uq_ingress_frontends_backend_id_ingress_gateway_group_id", `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
+		SELECT ingress_backend_id, ingress_gateway_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
 
 	hash := bytes.Repeat([]byte{1}, 32)
 	const token = `INSERT INTO public.ingress_access_tokens (ingress_frontend_id, token_hash, expires_at, user_id, deployment_group_id)
@@ -336,11 +336,11 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 		refused("ck_ingress_access_logins_return_path", login, frontend, some, hash, path)
 	}
 
-	// An ingress takes the old and the new component token while one replaces the other.
+	// An ingress gateway takes the old and the new component token while one replaces the other.
 	env := insertID(t, pool, `INSERT INTO public.execution_environments (name, kind) VALUES ('e1', 'fake') RETURNING id`)
-	ingress := insertID(t, pool, `INSERT INTO public.ingresses (ingress_group_id, execution_environment_id, kind) VALUES ($1, $2, 'other') RETURNING id`, group, env)
-	const component = `INSERT INTO public.ingress_component_tokens (ingress_id, token_hash) VALUES ($1, $2)`
-	poolExec(t, pool, component, ingress, hash)
-	poolExec(t, pool, component, ingress, bytes.Repeat([]byte{2}, 32))
-	refused("pk_ingress_component_tokens", component, ingress, hash)
+	ingressGateway := insertID(t, pool, `INSERT INTO public.ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind) VALUES ($1, $2, 'other') RETURNING id`, group, env)
+	const component = `INSERT INTO public.ingress_component_tokens (ingress_gateway_id, token_hash) VALUES ($1, $2)`
+	poolExec(t, pool, component, ingressGateway, hash)
+	poolExec(t, pool, component, ingressGateway, bytes.Repeat([]byte{2}, 32))
+	refused("pk_ingress_component_tokens", component, ingressGateway, hash)
 }

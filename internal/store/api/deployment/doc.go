@@ -63,7 +63,7 @@
 //     checked by deployment.Activation against the served revision. A change of it or of
 //     open_to_public sets route_changed_at.
 //   - A deployment whose active revision has an HTTP or preopen route port, or names a runtime
-//     variant and has no port yet, has one ingress frontend (BEP-1092) in the default ingress
+//     variant and has no port yet, has one ingress frontend (BEP-1092) in the default ingress gateway
 //     group of open_to_public: create, activation and add with activate make it, and an update
 //     of open_to_public moves the same frontend to the other default group. The domain and the
 //     project must both allow the group. A route port that is not HTTP makes none and cannot be
@@ -89,7 +89,7 @@
 //     a deployment group takes no list.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
-//   - The open_to_public, route port and url a deployment is read with come from its ingress
+//   - The open_to_public, route port and url a deployment is read with come from its ingress gateway
 //     frontends (ingressfrontend.PublicAddressOf), not from its columns, with one statement for
 //     all the deployments of an answer. The reader needs no permission on a frontend. The
 //     openToPublic and url filters hold on the frontends too (openToPublicCond,

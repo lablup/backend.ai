@@ -6,7 +6,7 @@ SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, b.port, p.position,
        (f.state = 'releasing')::boolean AS releasing, f.url
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-JOIN ingress_groups g ON g.id = f.ingress_group_id
+JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 LEFT JOIN deployment_revision_ports p

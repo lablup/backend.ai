@@ -152,7 +152,7 @@ func (j *Job) Once(ctx context.Context) error {
 	for _, t := range targets {
 		if err := j.keep(ctx, t); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "keep the settings of the Gateway failed",
-				"ingress", t.IngressID, "gateway", t.Location.Name, "error", err)
+				"ingress_gateway", t.IngressGatewayID, "gateway", t.Location.Name, "error", err)
 		}
 	}
 	j.forgetTokens(targets)
@@ -166,7 +166,7 @@ func (j *Job) Once(ctx context.Context) error {
 	return err
 }
 
-// forgetTokens drops the tokens of the Gateways no authenticated ingress uses.
+// forgetTokens drops the tokens of the Gateways no authenticated ingress gateway uses.
 func (j *Job) forgetTokens(targets []gatewayauth.Target) {
 	used := make(map[gatewayauth.Location]bool, len(targets))
 	for _, t := range targets {
@@ -182,9 +182,9 @@ func (j *Job) forgetTokens(targets []gatewayauth.Target) {
 // settings is the Gateway of one target during a pass.
 type settings struct {
 	target gatewayauth.Target
-	// hash is the one of the record of the ingress, nil with none.
+	// hash is the one of the record of the ingress gateway, nil with none.
 	hash []byte
-	// state and reason are the saved ones, empty with no record of the ingress.
+	// state and reason are the saved ones, empty with no record of the ingress gateway.
 	state  gatewayauth.State
 	reason string
 
@@ -193,13 +193,13 @@ type settings struct {
 
 func newSettings(t gatewayauth.Target) *settings {
 	s := &settings{target: t}
-	if r := t.Record; r != nil && r.IngressID != nil && *r.IngressID == t.IngressID {
+	if r := t.Record; r != nil && r.IngressGatewayID != nil && *r.IngressGatewayID == t.IngressGatewayID {
 		s.hash, s.state, s.reason = r.TokenHash, r.State, r.Reason
 	}
 	return s
 }
 
-// keep brings the settings of the Gateway of one ingress in step and saves their state.
+// keep brings the settings of the Gateway of one ingress gateway in step and saves their state.
 func (j *Job) keep(ctx context.Context, t gatewayauth.Target) error {
 	s := newSettings(t)
 	runtime, reason := j.runtimeOf(t.Location)
@@ -212,7 +212,7 @@ func (j *Job) keep(ctx context.Context, t gatewayauth.Target) error {
 	// Like a failed observation, an environment the worker cannot use now says nothing of
 	// settings that were applied.
 	case reason == reasonUnavailable && s.state == gatewayauth.StateApplied:
-		slog.WarnContext(ctx, reason, "ingress", t.IngressID, "gateway", t.Location.Name)
+		slog.WarnContext(ctx, reason, "ingress_gateway", t.IngressGatewayID, "gateway", t.Location.Name)
 		return nil
 	case reason != "":
 		return j.save(ctx, s, gatewayauth.StateFailed, reason)
@@ -264,11 +264,11 @@ func (j *Job) write(ctx context.Context, s *settings, token gatewayauth.Token) e
 	// account name: the text goes to the log alone.
 	if err != nil {
 		slog.WarnContext(ctx, "write the settings of the Gateway failed",
-			"ingress", s.target.IngressID, "gateway", s.target.Location.Name, "error", redact(err.Error(), token))
+			"ingress_gateway", s.target.IngressGatewayID, "gateway", s.target.Location.Name, "error", redact(err.Error(), token))
 		return j.save(ctx, s, gatewayauth.StateFailed, "write the settings: the request to the cluster failed")
 	}
 	if reply.Rejected {
-		slog.WarnContext(ctx, "the cluster refused the settings of the Gateway", "ingress", s.target.IngressID,
+		slog.WarnContext(ctx, "the cluster refused the settings of the Gateway", "ingress_gateway", s.target.IngressGatewayID,
 			"gateway", s.target.Location.Name, "code", reply.Code, "message", redact(reply.Message, token))
 		return j.save(ctx, s, gatewayauth.StateFailed, "the cluster refused the settings: "+reply.Code)
 	}
@@ -293,14 +293,14 @@ func (j *Job) saveStatus(ctx context.Context, s *settings, status gatewayauth.St
 // save saves the state of the Gateway and logs it when it changed.
 func (j *Job) save(ctx context.Context, s *settings, state gatewayauth.State, reason string) error {
 	held, err := j.deps.Store.SetState(ctx, gatewayauth.Write{
-		IngressID: s.target.IngressID, Location: s.target.Location, TokenHash: s.hash, State: state, Reason: reason,
+		IngressGatewayID: s.target.IngressGatewayID, Location: s.target.Location, TokenHash: s.hash, State: state, Reason: reason,
 	})
 	if err != nil || !held {
 		return err
 	}
 	if state != s.state || reason != s.reason {
 		slog.InfoContext(ctx, "the settings of the Gateway changed their state",
-			"ingress", s.target.IngressID, "gateway", s.target.Location.Name, "state", state, "reason", reason)
+			"ingress_gateway", s.target.IngressGatewayID, "gateway", s.target.Location.Name, "state", state, "reason", reason)
 	}
 	s.state, s.reason = state, reason
 	return nil

@@ -1,8 +1,8 @@
 // Package gatewayauthjob is the periodic job of the worker that keeps the ext_authz settings of
-// the Gateways of the authenticated ingresses (BEP-1092). It runs on the server that holds the
+// the Gateways of the authenticated ingress gateways (BEP-1092). It runs on the server that holds the
 // lease Name, every Options.Interval.
 //
-// For each authenticated ingress with a Gateway, a pass observes the settings and then:
+// For each authenticated ingress gateway with a Gateway, a pass observes the settings and then:
 //
 //   - With no token the api takes, or with applied settings whose token is older than
 //     Options.RotateAfter, issues a new token and writes the settings.
@@ -19,12 +19,12 @@
 // memory, so a restart keeps the settings that are written and issues a new token when it has to
 // write them again.
 //
-// A public ingress gets no settings. The settings of a Gateway no authenticated ingress has used
+// A public ingress gateway gets no settings. The settings of a Gateway no authenticated ingress gateway has used
 // for Options.Grace are deleted, unless a route other than those of the public group that uses
 // the Gateway now may still send through it. The old tokens are deleted Options.Grace after the
 // new one is applied.
 //
-// A failure of one ingress or Gateway does not stop the pass; the next pass tries it again. After
+// A failure of one ingress gateway or Gateway does not stop the pass; the next pass tries it again. After
 // a request that runs out of Options.CallTimeout, the pass leaves the other Gateways of that
 // execution environment for the next one.
 //

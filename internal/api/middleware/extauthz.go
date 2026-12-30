@@ -31,7 +31,7 @@ const (
 // AppAccessStore is what ExtAuthz reads.
 type AppAccessStore interface {
 	// LookupAppFrontend reads the frontend of the address in the authenticated group of the
-	// ingress of the component token.
+	// ingress gateway of the component token.
 	LookupAppFrontend(ctx context.Context, component ingressfrontend.TokenHash, address ingressfrontend.AppAddress) (ingressfrontend.AppFrontend, bool, error)
 	// LookupAppCredential reads the token row of the presented token.
 	LookupAppCredential(ctx context.Context, frontend ingressfrontendid.FrontendID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error)

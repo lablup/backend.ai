@@ -15,14 +15,14 @@ import (
 
 const (
 	// lockPrefix and the purpose name the advisory lock of the default mark of a purpose.
-	lockPrefix = "ingress_group_default:"
+	lockPrefix = "ingress_gateway_group_default:"
 	// authenticated is the purpose of the group a new domain or project is linked to.
 	authenticated = "authenticated"
-	// groupType is the entity type of an ingress group.
-	groupType entity.Type = "ingress_group"
+	// groupType is the entity type of an ingress gateway group.
+	groupType entity.Type = "ingress_gateway_group"
 )
 
-// Writer reads and locks the default ingress groups. Build it with New.
+// Writer reads and locks the default ingress gateway groups. Build it with New.
 type Writer struct{ q *sqlgen.Queries }
 
 // New returns the Writer.
@@ -70,7 +70,7 @@ func (w *Writer) Relation(group uuid.UUID, holder entity.RuntimeID) *Relation {
 }
 
 // Relation is the row.RelationCreator and the row.RelationPurger of one row of
-// entity_ingress_group_relations. The holder is the scope and the group the target.
+// entity_ingress_gateway_group_relations. The holder is the scope and the group the target.
 type Relation struct {
 	q      *sqlgen.Queries
 	group  uuid.UUID
@@ -80,7 +80,7 @@ type Relation struct {
 // InsertRelation writes the row and reports whether it wrote one.
 func (r *Relation) InsertRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
 	n, err := r.q.InsertRelation(ctx, tx, sqlgen.InsertRelationParams{
-		IngressGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
+		IngressGatewayGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
 	})
 	if err != nil {
 		return false, db.TranslateError(err, r.holder.Type, errcode.Create)
@@ -91,7 +91,7 @@ func (r *Relation) InsertRelation(ctx context.Context, tx pgx.Tx) (bool, error) 
 // Exists reports whether the row is there.
 func (r *Relation) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 	found, err := r.q.HasRelation(ctx, tx, sqlgen.HasRelationParams{
-		IngressGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
+		IngressGatewayGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
 	})
 	if err != nil {
 		return false, db.TranslateError(err, r.holder.Type, errcode.Read)
@@ -102,7 +102,7 @@ func (r *Relation) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 // PurgeRelation deletes the row and reports whether it deleted one.
 func (r *Relation) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
 	n, err := r.q.DeleteRelation(ctx, tx, sqlgen.DeleteRelationParams{
-		IngressGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
+		IngressGatewayGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
 	})
 	if err != nil {
 		return false, db.TranslateError(err, r.holder.Type, errcode.Purge)

@@ -32,7 +32,7 @@ func (s *addressStore) PendingFrontends(_ context.Context, id entity.DeploymentI
 
 func (s *addressStore) AddressTarget(_ context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error) {
 	env := s.envs[id]
-	return appaddress.Target{Frontend: id, EnvironmentID: &env, Domain: "example.com", HasIngress: true,
+	return appaddress.Target{Frontend: id, EnvironmentID: &env, Domain: "example.com", HasIngressGateway: true,
 		Groups: []appaddress.TargetGroup{{Weight: 100}}, Timeout: 10 * time.Millisecond}, true, nil
 }
 

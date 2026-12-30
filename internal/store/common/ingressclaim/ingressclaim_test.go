@@ -63,10 +63,10 @@ func (e *env) count(sql string, args ...any) int {
 // one allowed client network, and allows the domain and the project of the env.
 func (e *env) group(name string) entity.RuntimeID {
 	e.t.Helper()
-	id := entity.RuntimeID{Type: "ingress_group"}
+	id := entity.RuntimeID{Type: "ingress_gateway_group"}
 	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
 		ctx := e.t.Context()
-		if err := tx.QueryRow(ctx, `INSERT INTO ingress_groups (name, purpose, network, https_ports, tcp_ports, allowed_client_ips)
+		if err := tx.QueryRow(ctx, `INSERT INTO ingress_gateway_groups (name, purpose, network, https_ports, tcp_ports, allowed_client_ips)
 			VALUES ($1, 'authenticated', 'external', '{443,8443,9443}', '{2001,2000}', $2) RETURNING id`,
 			name, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}).Scan(&id.UUID); err != nil {
 			return err
@@ -87,7 +87,7 @@ func (e *env) group(name string) entity.RuntimeID {
 
 func (e *env) allow(group, holder entity.RuntimeID) {
 	e.t.Helper()
-	e.exec(`INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id) VALUES ($1, $2, $3)`,
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id) VALUES ($1, $2, $3)`,
 		group.UUID, string(holder.Type), holder.UUID)
 }
 
@@ -249,9 +249,9 @@ func TestRefusals(t *testing.T) {
 	e := newEnv(t)
 	group := e.group("web")
 	domainOnly, projectOnly, open := e.group("domain-only"), e.group("project-only"), e.group("open")
-	e.exec(`DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_type = 'project'`, domainOnly.UUID)
-	e.exec(`DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_type = 'domain'`, projectOnly.UUID)
-	e.exec(`UPDATE ingress_groups SET allowed_client_ips = '{}' WHERE id = $1`, open.UUID)
+	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_type = 'project'`, domainOnly.UUID)
+	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_type = 'domain'`, projectOnly.UUID)
+	e.exec(`UPDATE ingress_gateway_groups SET allowed_client_ips = '{}' WHERE id = $1`, open.UUID)
 	badName := "Bad_Name"
 	cases := map[string]func(*ingressclaim.Input){
 		"domain only":              func(in *ingressclaim.Input) { in.Group = domainOnly },
@@ -301,7 +301,7 @@ func TestHTTPNeedsNoClientList(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	group := e.group("web")
-	e.exec(`UPDATE ingress_groups SET allowed_client_ips = '{}' WHERE id = $1`, group.UUID)
+	e.exec(`UPDATE ingress_gateway_groups SET allowed_client_ips = '{}' WHERE id = $1`, group.UUID)
 	if _, err := e.create(e.input(group)); err != nil {
 		t.Fatal(err)
 	}
@@ -355,9 +355,9 @@ func TestPreviousAddressIsInUse(t *testing.T) {
 	}
 	err = dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
 		for _, sql := range []string{
-			`INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT ingress_group_id, 'moved', id FROM ingress_frontends WHERE id = $1`,
-			`INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT ingress_group_id, 2001, id FROM ingress_frontends WHERE id = $1`,
-			`UPDATE ingress_frontends SET previous_ingress_group_id = ingress_group_id, previous_subdomain = subdomain, previous_port = port, subdomain = 'moved', port = 2001 WHERE id = $1`,
+			`INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT ingress_gateway_group_id, 'moved', id FROM ingress_frontends WHERE id = $1`,
+			`INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT ingress_gateway_group_id, 2001, id FROM ingress_frontends WHERE id = $1`,
+			`UPDATE ingress_frontends SET previous_ingress_gateway_group_id = ingress_gateway_group_id, previous_subdomain = subdomain, previous_port = port, subdomain = 'moved', port = 2001 WHERE id = $1`,
 		} {
 			if _, err := tx.Exec(t.Context(), sql, id); err != nil {
 				return err

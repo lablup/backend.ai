@@ -9,7 +9,7 @@ import (
 // Address is what one ingress frontend (HTTP app) is to be written as.
 type Address struct {
 	Frontend ingressfrontend.FrontendID
-	// Gateway is the ingress of the ingress group of the frontend.
+	// Gateway is the ingress gateway of the ingress gateway group of the frontend.
 	Gateway Gateway
 	// Hostname is the host of the address: the subdomain and the domain of the group.
 	Hostname string

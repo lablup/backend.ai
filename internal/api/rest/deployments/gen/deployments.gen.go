@@ -676,7 +676,7 @@ type CreateDeploymentInput struct {
 	// Name Name. 1 to 256 characters, not only spaces.
 	Name string `json:"name" validate:"min=1,max=256"`
 
-	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"open_to_public,omitempty"`
 
 	// ProjectId UUID of the project.
@@ -769,7 +769,7 @@ type Deployment struct {
 	// Name Name of the deployment.
 	Name string `json:"name"`
 
-	// OpenToPublic Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).
+	// OpenToPublic Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_gateway_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	OpenToPublic bool `json:"open_to_public"`
 
@@ -2480,7 +2480,7 @@ type UpdateDeploymentInput struct {
 	// Name New name. 1 to 256 characters, not only spaces.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 
-	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// OpenToPublic Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"open_to_public,omitempty"`
 
 	// ReplicaCount Number of replicas, 0 or more.

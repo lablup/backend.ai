@@ -15,7 +15,7 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 	return search.FilterSpec[ingressfrontend.Filter]{
 		Fields: []search.Field[ingressfrontend.Filter]{
 			func(f ingressfrontend.Filter) search.Cond { return idCond(f.ID) },
-			search.UUIDField(schema.IngressFrontendsIngressGroupID, func(f ingressfrontend.Filter) *query.UUIDFilter { return f.IngressGroupID }),
+			search.UUIDField(schema.IngressFrontendsIngressGatewayGroupID, func(f ingressfrontend.Filter) *query.UUIDFilter { return f.IngressGatewayGroupID }),
 			func(f ingressfrontend.Filter) search.Cond { return enumCond(schema.IngressFrontendsState, f.State) },
 			search.StringField(schema.IngressFrontendsSubdomain, func(f ingressfrontend.Filter) *query.StringFilter { return f.Subdomain }),
 			func(f ingressfrontend.Filter) search.Cond {
@@ -26,7 +26,7 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 			},
 			search.TimeField(schema.IngressFrontendsCreatedAt, func(f ingressfrontend.Filter) *query.TimeFilter { return f.CreatedAt }),
 			func(f ingressfrontend.Filter) search.Cond { return entityTypeCond(f.EntityType) },
-			func(f ingressfrontend.Filter) search.Cond { return purposeCond(f.IngressGroupPurpose) },
+			func(f ingressfrontend.Filter) search.Cond { return purposeCond(f.IngressGatewayGroupPurpose) },
 		},
 		Nested: func(f ingressfrontend.Filter) search.Nested[ingressfrontend.Filter] {
 			return search.Nested[ingressfrontend.Filter]{And: f.And, Or: f.Or, Not: f.Not}
@@ -74,13 +74,13 @@ func entityTypeCond(f *query.StringFilter) search.Cond {
 		search.Match(schema.IngressBackendsEntityType, *f))
 }
 
-// purposeCond is the condition of the purpose of the ingress group.
+// purposeCond is the condition of the purpose of the ingress gateway group.
 func purposeCond(f *query.EnumFilter[ingressfrontend.GroupPurpose]) search.Cond {
 	if f == nil {
 		return search.Cond{}
 	}
-	return search.Reach([]search.Link{{Child: schema.IngressGroupsID, Parent: schema.IngressFrontendsIngressGroupID}},
-		enumCond(schema.IngressGroupsPurpose, f))
+	return search.Reach([]search.Link{{Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsIngressGatewayGroupID}},
+		enumCond(schema.IngressGatewayGroupsPurpose, f))
 }
 
 // enumCond is the condition of an enum column. A filter with no operator is invalid input, as an

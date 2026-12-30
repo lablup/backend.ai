@@ -15,19 +15,19 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
-func (u ingressGroupUse) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
-	tag, err := tx.Exec(ctx, `DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_id = $2`, u.group, u.project.UUID())
+func (u ingressGatewayGroupUse) PurgeRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
+	tag, err := tx.Exec(ctx, `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_id = $2`, u.group, u.project.UUID())
 	return tag.RowsAffected() > 0, err
 }
 
-func (ingressGroupUse) Conflicts() []row.Conflict { return nil }
+func (ingressGatewayGroupUse) Conflicts() []row.Conflict { return nil }
 
 // ingressFrontendRows writes the rows of the frontends in the states a test needs.
 type ingressFrontendRows struct {
@@ -65,14 +65,14 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 	backend := w.scan(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, port) VALUES ($1, $2, $3, $4) RETURNING id`,
 		string(r.target.Type), r.target.UUID, r.app, r.port)
 	return w.scan(`WITH f AS (
-			INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port, state, failure_reason)
+			INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id),
-		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT $2, $3, id FROM f),
-		p AS (INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT $2, $4, id FROM f)
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT $2, $3, id FROM f),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT $2, $4, id FROM f)
 		SELECT id FROM f`, backend, r.group, r.subdomain, r.listen, r.state, r.reason).String()
 }
 
-const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGroupId ingressGroupName ingressGroupPurpose ingressGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
+const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGatewayGroupId ingressGatewayGroupName ingressGatewayGroupPurpose ingressGatewayGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
 
 // ingressFrontendFixture is a started server with the frontends of two deployments and a session.
 // The user reads the project and its targets, not those of the other one. The project may use web.
@@ -86,7 +86,7 @@ type ingressFrontendFixture struct {
 	// session has a frontend and the user reads it; theirSession the user does not.
 	session, theirSession entity.RuntimeID
 	web, vpn              uuid.UUID
-	use                   ingressGroupUse
+	use                   ingressGatewayGroupUse
 	// The ids of the frontends: pending and failed of mine, hidden of theirs.
 	pending, failed, hidden, ofSession string
 }
@@ -101,7 +101,7 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	member := seed.NewUser(t, pool, seed.User{Domain: domain})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
 		{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead},
-		{On: ingressgroup.Type(), Perm: rbac.PermissionRead},
+		{On: ingressgatewaygroup.Type(), Perm: rbac.PermissionRead},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 		{On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead},
 	}})
@@ -130,20 +130,20 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	session, theirSession := newSession("s", project), newSession("t", other)
 
 	group := func(name, purpose, network string) uuid.UUID {
-		r := as(t, "admin").do(http.MethodPost, base+"/v2/ingress-groups",
+		r := as(t, "admin").do(http.MethodPost, base+"/v2/ingress-gateway-groups",
 			`{"name":"`+name+`","purpose":"`+purpose+`","network":"`+network+`","wildcard_domain":"`+name+`.example.com"}`)
 		wantStatus(t, name, r, http.StatusCreated)
 		return uuid.MustParse(r.body["id"].(string))
 	}
 	web, vpn := group("web", "public", "external"), group("vpn", "authenticated", "internal")
-	use := func(id uuid.UUID) ingressGroupUse { return ingressGroupUse{group: id, project: project} }
+	use := func(id uuid.UUID) ingressGatewayGroupUse { return ingressGatewayGroupUse{group: id, project: project} }
 	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 		_, err := row.CreateRelation(t.Context(), graph.New(), tx, use(web))
 		return err
 	}))
 	port := 8000
 	pending := rows.add(ingressFrontendRow{target: mine, port: &port, group: web, subdomain: "a", listen: 443, state: "pending"})
-	failed := rows.add(ingressFrontendRow{target: mine, group: vpn, subdomain: "b", listen: 8443, state: "failed", reason: new("no ingress in the cluster")})
+	failed := rows.add(ingressFrontendRow{target: mine, group: vpn, subdomain: "b", listen: 8443, state: "failed", reason: new("no ingress gateway in the cluster")})
 	hidden := rows.add(ingressFrontendRow{target: theirs, port: &port, group: web, subdomain: "c", listen: 443, state: "pending"})
 	appName := "jupyter"
 	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
@@ -189,13 +189,13 @@ func TestServerServesIngressFrontends(t *testing.T) {
 
 	const list = `(filter: $filter, orderBy: [{port: ASC}], limit: $limit) { totalCount items { ` + ingressFrontendFields + ` } }`
 	const ofDeployment = `query($id: UUID!, $filter: IngressFrontendFilter, $limit: Int) { deployment(id: $id) { ingressFrontends` + list + ` } }`
-	const ofGroup = `query($id: UUID!, $filter: IngressFrontendFilter, $limit: Int) { ingressGroup(id: $id) { ingressFrontends` + list + ` } }`
+	const ofGroup = `query($id: UUID!, $filter: IngressFrontendFilter, $limit: Int) { ingressGatewayGroup(id: $id) { ingressFrontends` + list + ` } }`
 	const getQuery = `query($id: UUID!) { ingressFrontend(id: $id) { ` + ingressFrontendFields + ` } }`
 	search := func(token, query string, id uuid.UUID, filter map[string]any) map[string]any {
 		t.Helper()
 		parent := "deployment"
 		if query == ofGroup {
-			parent = "ingressGroup"
+			parent = "ingressGatewayGroup"
 		}
 		return data(gqlDo(token, query, map[string]any{"id": id, "filter": filter}), parent)["ingressFrontends"].(map[string]any)
 	}
@@ -207,15 +207,15 @@ func TestServerServesIngressFrontends(t *testing.T) {
 	first, second := page["items"].([]any)[0].(map[string]any), page["items"].([]any)[1].(map[string]any)
 	for field, want := range map[string]any{
 		"entityType": "deployment", "entityId": mine.UUID.String(), "appName": nil, "targetPort": 8000.0,
-		"ingressGroupId": web.String(), "ingressGroupName": "web", "ingressGroupPurpose": "PUBLIC", "ingressGroupNetwork": "EXTERNAL",
+		"ingressGatewayGroupId": web.String(), "ingressGatewayGroupName": "web", "ingressGatewayGroupPurpose": "PUBLIC", "ingressGatewayGroupNetwork": "EXTERNAL",
 		"subdomain": "a", "port": 443.0, "url": nil, "state": "PENDING", "failureReason": nil,
 	} {
 		require.Equal(t, want, first[field], field)
 	}
 	require.Equal(t, "FAILED", second["state"])
-	require.Equal(t, "no ingress in the cluster", second["failureReason"])
-	require.Equal(t, "AUTHENTICATED", second["ingressGroupPurpose"])
-	require.Equal(t, "INTERNAL", second["ingressGroupNetwork"])
+	require.Equal(t, "no ingress gateway in the cluster", second["failureReason"])
+	require.Equal(t, "AUTHENTICATED", second["ingressGatewayGroupPurpose"])
+	require.Equal(t, "INTERNAL", second["ingressGatewayGroupNetwork"])
 	require.Nil(t, second["targetPort"])
 	require.Equal(t, []string{failed}, ids(search("user", ofDeployment, mine.UUID, map[string]any{"state": map[string]any{"equals": "FAILED"}})))
 	limited := data(gqlDo("user", ofDeployment, map[string]any{"id": mine.UUID, "limit": 1}), "deployment")["ingressFrontends"].(map[string]any)
@@ -248,9 +248,9 @@ func TestServerServesIngressFrontends(t *testing.T) {
 		_, err := row.PurgeRelation(t.Context(), graph.New(), tx, f.use)
 		return err
 	}))
-	require.Equal(t, "ingress-group_read_forbidden", code(gqlDo("user", ofGroup, map[string]any{"id": web})))
+	require.Equal(t, "ingress-gateway-group_read_forbidden", code(gqlDo("user", ofGroup, map[string]any{"id": web})))
 	require.Equal(t, []string{pending, hidden}, sortedIDs(ids(search("admin", ofGroup, web, nil))))
-	require.Equal(t, "web", data(gqlDo("user", getQuery, map[string]any{"id": pending}), "ingressFrontend")["ingressGroupName"])
+	require.Equal(t, "web", data(gqlDo("user", getQuery, map[string]any{"id": pending}), "ingressFrontend")["ingressGatewayGroupName"])
 }
 
 func sortedIDs(ids []string) []string {

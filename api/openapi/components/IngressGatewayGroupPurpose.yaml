@@ -1,0 +1,6 @@
+IngressGatewayGroupPurpose:
+  description: "How the requests of the apps of an ingress gateway group are admitted. It does not change after the create."
+  enum:
+  - public
+  - authenticated
+  type: string

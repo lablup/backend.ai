@@ -53,14 +53,14 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 		e.Exec(tx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings, url)
 			VALUES (@id, 'db', @owner, @project, @domain, @rg, false, 'ready', 'ready', now(), now(), 1, 'rolling', '{}', 'http://column.example.com')`,
 			pgx.NamedArgs{"id": target, "owner": e.User, "project": e.Project, "domain": e.Domain, "rg": e.GroupA})
-		e.Exec(tx, `INSERT INTO ingress_groups (name, purpose, network) VALUES ('retired', 'authenticated', 'internal')`, nil)
+		e.Exec(tx, `INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ('retired', 'authenticated', 'internal')`, nil)
 		backend := pgx.NamedArgs{"backend": uuid.Must(uuid.NewV7()), "target": target}
 		e.Exec(tx, `INSERT INTO ingress_backends (id, entity_type, entity_id) VALUES (@backend, 'deployment', @target)`, backend)
-		e.Exec(tx, `INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port, state, url)
+		e.Exec(tx, `INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, url)
 			SELECT @backend, g.id, f.subdomain, 443, f.state, 'https://' || f.subdomain
 			FROM (VALUES ('public', true, 'public', 'applied'), ('authenticated', true, 'authenticated', 'applied'),
 				('authenticated', false, 'releasing', 'releasing')) AS f(purpose, is_default, subdomain, state)
-			JOIN ingress_groups g ON g.purpose = f.purpose AND g.is_default = f.is_default`, backend)
+			JOIN ingress_gateway_groups g ON g.purpose = f.purpose AND g.is_default = f.is_default`, backend)
 		e.Exec(tx, `INSERT INTO deployment_group_components (id, deployment_group_id, name, kind, deployment_id, spec, state)
 			VALUES (@from, @group, 'web', 'deployment', @dep, '{}', 'created'), (@to, @group, 'main-db', 'deployment', @target, '{}', 'created')`,
 			pgx.NamedArgs{"from": from, "to": to, "group": group, "dep": dep, "target": target})

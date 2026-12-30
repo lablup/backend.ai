@@ -55,7 +55,7 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	f.serve(f.mine.UUID, 8000, 9000)
 	f.serve(f.theirs.UUID, 9000, 9001, 9002)
 	in := func(port int, name string, listen int) map[string]any {
-		return map[string]any{"ingress_group_id": f.web, "target_port": port, "subdomain": name, "port": listen}
+		return map[string]any{"ingress_gateway_group_id": f.web, "target_port": port, "subdomain": name, "port": listen}
 	}
 	made := f.create("admin", f.mine.UUID, in(9000, "p1", 8443))
 	wantStatus(t, "create", made, http.StatusCreated)
@@ -98,7 +98,7 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	strict := f.update("admin", id, map[string]any{"port": 8444})
 	wantStatus(t, "a strict port in use", strict, http.StatusConflict)
 	require.Equal(t, []string{"port"}, fieldsInUse(t, strict.body["data"].(map[string]any)["errors"]))
-	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, f.web)
+	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_gateway_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, f.web)
 	require.NoError(t, err)
 	// preferred keeps the current port, so the request changes nothing, the first time and again.
 	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_frontends SET state = 'applied' WHERE id = $1`, id)
@@ -118,7 +118,7 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	wantStatus(t, "no update of the deployment", f.update("user", id, map[string]any{"subdomain": "u"}), http.StatusForbidden)
 	wantStatus(t, "a deployment the user cannot read", f.update("user", f.hidden, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
 	wantStatus(t, "a session", f.update("admin", f.ofSession, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
-	_, err = f.pool.Exec(t.Context(), `DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1`, f.web)
+	_, err = f.pool.Exec(t.Context(), `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`, f.web)
 	require.NoError(t, err)
 	wantStatus(t, "a group no longer allowed", f.update("admin", id, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
 
@@ -140,12 +140,12 @@ func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.
 	f.allowWeb()
 	f.serve(f.mine.UUID, 9000, 9001, 9002)
 	create := func(port, listen int) string {
-		r := f.create("admin", f.mine.UUID, map[string]any{"ingress_group_id": f.web, "target_port": port, "port": listen})
+		r := f.create("admin", f.mine.UUID, map[string]any{"ingress_gateway_group_id": f.web, "target_port": port, "port": listen})
 		wantStatus(t, "create", r, http.StatusCreated)
 		return r.body["id"].(string)
 	}
 	pool := func(ports string) {
-		_, err := f.pool.Exec(t.Context(), `UPDATE ingress_groups SET https_ports = $2::integer[] WHERE id = $1`, f.web, ports)
+		_, err := f.pool.Exec(t.Context(), `UPDATE ingress_gateway_groups SET https_ports = $2::integer[] WHERE id = $1`, f.web, ports)
 		require.NoError(t, err)
 	}
 	prefer := func(what, id string, ask, want int) {
@@ -201,9 +201,9 @@ func (f ingressFrontendFixture) changeDuringAWrite(what string, change func() re
 		err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
 		return err == nil && waiting
 	}, 10*time.Second, 10*time.Millisecond)
-	_, err = tx.Exec(ctx, `SELECT FROM ingress_groups WHERE id = $1 FOR UPDATE`, f.web)
+	_, err = tx.Exec(ctx, `SELECT FROM ingress_gateway_groups WHERE id = $1 FOR UPDATE`, f.web)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `UPDATE ingress_frontends SET state = 'pending' WHERE ingress_group_id = $1 AND id <> $2`, f.web, uuid.Nil)
+	_, err = tx.Exec(ctx, `UPDATE ingress_frontends SET state = 'pending' WHERE ingress_gateway_group_id = $1 AND id <> $2`, f.web, uuid.Nil)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(ctx))
 	wantStatus(t, what, <-done, status)

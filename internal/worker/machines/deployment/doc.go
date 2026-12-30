@@ -18,9 +18,9 @@
 //     rolling_back).
 //   - write_address (ready, deploying and rolling_back) writes each pending ingress frontend
 //     through Addresses, outside a transaction, and records the state the cluster gives: applied,
-//     failed, or pending while it has not answered. A frontend with no ingress or domain is
+//     failed, or pending while it has not answered. A frontend with no ingress gateway or domain is
 //     failed; one of authenticated use is not written until the ext_authz settings of its
-//     ingress are applied. An address whose values changed during the write is written again. A
+//     ingress gateway are applied. An address whose values changed during the write is written again. A
 //     request that fails is tried again after the backoff, a failed frontend when it is pending
 //     again, and one that is held or not answered for when it is pended or after the recheck time
 //     of the store. It runs only when Options has Addresses.

@@ -39,28 +39,28 @@ type ProjectResolver interface {
 	Vfolders(ctx context.Context, obj *Project, filter *VFolderFilter, orderBy []*VFolderOrderBy, limit *int, offset *int) (*VFolderPage, error)
 	EntityLabels(ctx context.Context, obj *Project, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
 	IngressFrontends(ctx context.Context, obj *Project, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) (*IngressFrontendPage, error)
-	AllowedIngressGroups(ctx context.Context, obj *Project, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) (*IngressGroupPage, error)
-	UsableIngressGroups(ctx context.Context, obj *Project, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) (*IngressGroupPage, error)
+	AllowedIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
+	UsableIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
 
-func (ec *executionContext) field_Project_allowedIngressGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Project_allowedIngressGatewayGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*IngressGroupFilter, error) {
-			return ec.unmarshalOIngressGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupFilter(ctx, v)
+		func(ctx context.Context, v any) (*IngressGatewayGroupFilter, error) {
+			return ec.unmarshalOIngressGatewayGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupFilter(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["filter"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*IngressGroupOrderBy, error) {
-			return ec.unmarshalOIngressGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupOrderByᚄ(ctx, v)
+		func(ctx context.Context, v any) ([]*IngressGatewayGroupOrderBy, error) {
+			return ec.unmarshalOIngressGatewayGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -457,20 +457,20 @@ func (ec *executionContext) field_Project_sessionGroups_args(ctx context.Context
 	return args, nil
 }
 
-func (ec *executionContext) field_Project_usableIngressGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Project_usableIngressGatewayGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*IngressGroupFilter, error) {
-			return ec.unmarshalOIngressGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupFilter(ctx, v)
+		func(ctx context.Context, v any) (*IngressGatewayGroupFilter, error) {
+			return ec.unmarshalOIngressGatewayGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupFilter(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["filter"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*IngressGroupOrderBy, error) {
-			return ec.unmarshalOIngressGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupOrderByᚄ(ctx, v)
+		func(ctx context.Context, v any) ([]*IngressGatewayGroupOrderBy, error) {
+			return ec.unmarshalOIngressGatewayGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2019,34 +2019,34 @@ func (ec *executionContext) fieldContext_Project_ingressFrontends(ctx context.Co
 	return fc, nil
 }
 
-func (ec *executionContext) _Project_allowedIngressGroups(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
+func (ec *executionContext) _Project_allowedIngressGatewayGroups(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Project_allowedIngressGroups(ctx, field)
+			return ec.fieldContext_Project_allowedIngressGatewayGroups(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Project().AllowedIngressGroups(ctx, obj, fc.Args["filter"].(*IngressGroupFilter), fc.Args["orderBy"].([]*IngressGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+			return ec.Resolvers.Project().AllowedIngressGatewayGroups(ctx, obj, fc.Args["filter"].(*IngressGatewayGroupFilter), fc.Args["orderBy"].([]*IngressGatewayGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroupPage) graphql.Marshaler {
-			return ec.marshalNIngressGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPage(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroupPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPage(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Project_allowedIngressGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Project_allowedIngressGatewayGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Project",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroupPage(ctx, field)
+			return ec.childFields_IngressGatewayGroupPage(ctx, field)
 		},
 	}
 	defer func() {
@@ -2056,41 +2056,41 @@ func (ec *executionContext) fieldContext_Project_allowedIngressGroups(ctx contex
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Project_allowedIngressGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Project_allowedIngressGatewayGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Project_usableIngressGroups(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
+func (ec *executionContext) _Project_usableIngressGatewayGroups(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Project_usableIngressGroups(ctx, field)
+			return ec.fieldContext_Project_usableIngressGatewayGroups(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Project().UsableIngressGroups(ctx, obj, fc.Args["filter"].(*IngressGroupFilter), fc.Args["orderBy"].([]*IngressGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+			return ec.Resolvers.Project().UsableIngressGatewayGroups(ctx, obj, fc.Args["filter"].(*IngressGatewayGroupFilter), fc.Args["orderBy"].([]*IngressGatewayGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroupPage) graphql.Marshaler {
-			return ec.marshalNIngressGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPage(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroupPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPage(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Project_usableIngressGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Project_usableIngressGatewayGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Project",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroupPage(ctx, field)
+			return ec.childFields_IngressGatewayGroupPage(ctx, field)
 		},
 	}
 	defer func() {
@@ -2100,7 +2100,7 @@ func (ec *executionContext) fieldContext_Project_usableIngressGroups(ctx context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Project_usableIngressGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Project_usableIngressGatewayGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -4396,17 +4396,17 @@ func (ec *executionContext) _Project(ctx context.Context, sel ast.SelectionSet, 
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Project_ingressFrontends(ctx, field, obj)
 				})
-		case "allowedIngressGroups":
+		case "allowedIngressGatewayGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._Project_allowedIngressGroups(ctx, field, obj)
+					return ec._Project_allowedIngressGatewayGroups(ctx, field, obj)
 				})
-		case "usableIngressGroups":
+		case "usableIngressGatewayGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._Project_usableIngressGroups(ctx, field, obj)
+					return ec._Project_usableIngressGatewayGroups(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
