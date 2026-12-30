@@ -73,14 +73,17 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 		}
 		return id
 	}
-	const component, rotated, ofOther = "component-token-current", "component-token-rotated", "component-token-of-other"
+	const component, rotated, ofOther, ofPublic = "component-token-current", "component-token-rotated", "component-token-of-other", "component-token-of-public"
 	web := group("web", "authenticated", component, rotated)
 	group("other", "authenticated", ofOther)
+	open := group("open", "public", ofPublic)
 
 	port := 8000
 	a := rows.add(ingressFrontendRow{target: deployment, port: &port, group: web, subdomain: "a", listen: 443, state: "applied"})
 	second := 8001
 	b := rows.add(ingressFrontendRow{target: deployment, port: &second, group: group("vpn", "authenticated", component), subdomain: "b", listen: 443, state: "releasing"})
+	third := 8002
+	c := rows.add(ingressFrontendRow{target: deployment, port: &third, group: open, subdomain: "c", listen: 443, state: "applied"})
 	// The frontend a is being changed from old:8443.
 	exec(`WITH s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) VALUES ($1, 'old', $2)),
 		p AS (INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) VALUES ($1, 8443, $2))
@@ -102,14 +105,14 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 			id, frontend, hash[:], time.Now().Add(expires), userID)
 		return "Bearer " + id.String() + "." + secret
 	}
-	valid, ofB := token(a, time.Hour, nil), token(b, time.Hour, nil)
+	valid, ofB, ofC := token(a, time.Hour, nil), token(b, time.Hour, nil), token(c, time.Hour, nil)
 	expired, purged := token(a, -time.Second, nil), token(a, time.Hour, nil)
 	personal, ofInactive := token(a, time.Hour, &member), token(a, time.Hour, &inactive)
 	exec(`UPDATE users SET is_active = false WHERE id = $1`, inactive.UUID())
 	const jwt, unmoved = "header.payload.signature", "header.payload.unmoved"
 	jwtHash := sha256.Sum256([]byte(jwt))
 	exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, a, jwtHash[:])
-	secrets = append(secrets, jwt, unmoved, component, rotated, ofOther)
+	secrets = append(secrets, jwt, unmoved, component, rotated, ofOther, ofPublic)
 
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	do := func(in appRequest) appReply {
@@ -185,6 +188,10 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("a purged token", auth(purged))
 	refused("the secret of another row", auth(valid[:len("Bearer ")+36]+ofB[len("Bearer ")+36:]))
 	refused("a JWT that was not moved", auth("Bearer "+unmoved))
+	refused("the secret with no row id", auth("Bearer "+valid[len("Bearer ")+37:]))
+	refused("a frontend of a public group", request(func(in *appRequest) {
+		in.host, in.component, in.authorization = "c.open.example.com", ofPublic, []string{ofC}
+	}))
 	refused("no Authorization", auth())
 	refused("an empty Authorization", auth(""))
 	refused("two Authorization headers", auth(valid, valid))

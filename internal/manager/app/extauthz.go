@@ -26,7 +26,7 @@ func (s *extAuthzSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	chain := middleware.Chain(middleware.RequestID, middleware.ClientIP(nil), middleware.Recover)
+	chain := middleware.Chain(middleware.RequestID, middleware.ClientIP(nil))
 	s.handler = chain(middleware.NewExtAuthz(store, users.store, time.Now))
 	return nil
 }

@@ -6,7 +6,7 @@
 //     the database holds the SHA-256 of its secret part. A releasing frontend is a conflict: the
 //     frontend row is locked against a concurrent release.
 //   - GetToken and SearchTokens need the READ of the target. Expired tokens are answered too.
-//     The token hash column is read by no query.
+//     They do not read the token hash.
 //   - PurgeToken needs the HARD_DELETE of the target. A token of a deployment group is a
 //     conflict.
 //   - LookupAppFrontend and LookupAppCredential read, with no gate (pipeline.ReadPublic), what

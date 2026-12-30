@@ -67,9 +67,13 @@ type verdict struct {
 
 func denied() verdict { return verdict{refused: reasonDenied} }
 
-// ServeHTTP implements http.Handler. It logs no path or query: they are those of the app and may
-// hold its secrets.
+// ServeHTTP implements http.Handler. It logs no path or query, a panic included: they are those of
+// the app and may hold its secrets.
 func (h *ExtAuthz) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	recoverWith(refuse, http.HandlerFunc(h.serve)).ServeHTTP(w, r)
+}
+
+func (h *ExtAuthz) serve(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	got, err := h.judge(r)
 	switch {

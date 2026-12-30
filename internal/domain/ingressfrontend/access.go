@@ -57,15 +57,19 @@ func HashComponentToken(text string) TokenHash {
 
 // PresentedToken is the access token of a request. It holds no text of the token.
 type PresentedToken struct {
-	// ID is the row id of a `<row id>.<secret>` token. It is nil for any other text, such as a
-	// JWT moved from an earlier version.
+	// ID is the row id of a `<row id>.<secret>` token. It is nil for a JWT moved from an earlier
+	// version.
 	ID *ingressfrontend.AccessTokenID
 	// Hash is the SHA-256 of the secret part when ID is set, and of the whole text otherwise.
 	Hash TokenHash
 }
 
+// jwtDots is the number of dots of a JWT.
+const jwtDots = 2
+
 // ParseAuthorization reads the access token of the values of the Authorization header: one value
-// of the scheme Bearer or BackendAI.
+// of the scheme Bearer or BackendAI. The token is `<row id>.<secret>`, whose secret has no dot, or
+// a JWT. No other text is a token, so the secret alone or a JWT after a row id is refused.
 func ParseAuthorization(values []string) (PresentedToken, bool) {
 	if len(values) != 1 {
 		return PresentedToken{}, false
@@ -77,12 +81,16 @@ func ParseAuthorization(values []string) (PresentedToken, bool) {
 	}
 	var out PresentedToken
 	hashed := text
+	dots := strings.Count(text, ".")
 	// uuid.Parse also reads other forms; a token has the canonical one only.
-	if row, secret, ok := strings.Cut(text, "."); ok && len(row) == len(uuid.Nil.String()) {
+	if row, secret, _ := strings.Cut(text, "."); dots == 1 && len(row) == len(uuid.Nil.String()) {
 		if parsed, err := uuid.Parse(row); err == nil {
 			id := entity.NewFieldID[ingressfrontend.AccessTokenKind](parsed)
 			out.ID, hashed = &id, secret
 		}
+	}
+	if out.ID == nil && dots != jwtDots {
+		return PresentedToken{}, false
 	}
 	sum := sha256.Sum256([]byte(hashed))
 	out.Hash = sum[:]

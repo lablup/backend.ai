@@ -49,7 +49,9 @@ func TestParseAuthorization(t *testing.T) {
 	}{
 		{"row id and secret", []string{"Bearer " + id.String() + "." + secret}, secret, true, true},
 		{"scheme in any case", []string{"bAcKeNdAi a.b.c"}, "a.b.c", false, true},
-		{"not a canonical id", []string{"Bearer urn:uuid:" + id.String() + "." + secret}, "urn:uuid:" + id.String() + "." + secret, false, true},
+		{"not a canonical id", []string{"Bearer urn:uuid:" + id.String() + "." + secret}, "", false, false},
+		{"the secret alone", []string{"Bearer " + secret}, "", false, false},
+		{"a JWT after a row id", []string{"Bearer " + id.String() + ".a.b.c"}, "", false, false},
 		{"no header", nil, "", false, false},
 		{"two headers", []string{"Bearer a", "Bearer a"}, "", false, false},
 		{"empty", []string{""}, "", false, false},
