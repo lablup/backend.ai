@@ -32,7 +32,7 @@ func (s *Store) notFound(op errcode.Operation) error {
 
 // lockTarget keeps a purge of a deployment or ingress target from running while an offer of it
 // is written, so the purge sees the share and removes it with its node. An ingress that is gone
-// is not found. Other targets take no lock.
+// is not found, and one whose deletion is wanted is a conflict. Other targets take no lock.
 func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
 	switch target.Type {
 	case (entity.DeploymentKind{}).Type():
@@ -45,6 +45,9 @@ func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.Runtime
 		}
 		if len(rows) == 0 {
 			return s.notFound(errcode.Create)
+		}
+		if rows[0] {
+			return s.conflict(errcode.Create, "the deletion of the ingress is wanted")
 		}
 	}
 	return nil

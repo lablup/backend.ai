@@ -292,23 +292,24 @@ func (q *Queries) LockSharedDeployment(ctx context.Context, db DBTX, id entity.D
 }
 
 const lockSharedIngress = `-- name: LockSharedIngress :many
-SELECT id FROM ingresses WHERE id = $1 FOR SHARE
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged FROM ingresses WHERE id = $1 FOR SHARE
 `
 
-// A purge of the ingress locks this row, so it waits for the offer and sees its share.
-func (q *Queries) LockSharedIngress(ctx context.Context, db DBTX, id ingress.IngressID) ([]ingress.IngressID, error) {
+// A request to delete the ingress and its purge lock this row, so they wait for the offer and
+// the purge sees its share.
+func (q *Queries) LockSharedIngress(ctx context.Context, db DBTX, id ingress.IngressID) ([]bool, error) {
 	rows, err := db.Query(ctx, lockSharedIngress, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ingress.IngressID{}
+	items := []bool{}
 	for rows.Next() {
-		var id ingress.IngressID
-		if err := rows.Scan(&id); err != nil {
+		var purged bool
+		if err := rows.Scan(&purged); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, purged)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -371,6 +372,49 @@ func (q *Queries) SelectEntityNode(ctx context.Context, db DBTX, arg SelectEntit
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const selectIngressTargetNames = `-- name: SelectIngressTargetNames :many
+SELECT i.id::uuid AS id, COALESCE(s.name, d.name)::text AS target_name, b.app_name, b.port
+FROM ingresses i
+JOIN ingress_backends b ON b.ingress_id = i.id
+LEFT JOIN sessions s ON i.entity_type = 'session' AND s.id = i.entity_id
+LEFT JOIN deployments d ON i.entity_type = 'deployment' AND d.id = i.entity_id
+WHERE i.id = ANY($1::uuid[]) AND i.desired_state IS NULL AND COALESCE(s.name, d.name) IS NOT NULL
+`
+
+type SelectIngressTargetNamesRow struct {
+	ID         uuid.UUID
+	TargetName string
+	AppName    pgtype.Text
+	Port       pgtype.Int4
+}
+
+// What names the ingresses of a page of shares: the name of the session or the deployment, and
+// the app or the port of the backend. An ingress whose deletion is wanted gives no row.
+func (q *Queries) SelectIngressTargetNames(ctx context.Context, db DBTX, ids []uuid.UUID) ([]SelectIngressTargetNamesRow, error) {
+	rows, err := db.Query(ctx, selectIngressTargetNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectIngressTargetNamesRow{}
+	for rows.Next() {
+		var i SelectIngressTargetNamesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetName,
+			&i.AppName,
+			&i.Port,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectOwnerOf = `-- name: SelectOwnerOf :one
