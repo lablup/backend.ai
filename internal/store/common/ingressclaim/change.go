@@ -46,6 +46,9 @@ type Regroup struct {
 	Subdomain   *string
 	Port        *int
 	Enforcement PortEnforcement
+	// GroupPath is the field of the group in the request of the caller. The conflict with another
+	// frontend of the backend in the group names it; empty names no field.
+	GroupPath string
 }
 
 // Regroup moves the frontend to the group and makes it pending.
@@ -90,7 +93,11 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 		return err
 	}
 	if slices.ContainsFunc(locked.others, func(o sqlgen.LockClaimFrontendsRow) bool { return o.IngressGatewayGroupID == in.Group.UUID }) {
-		return refuse(claim, errcode.Conflict, "the app already has an address in the ingress gateway group")
+		const msg = "the app already has an address in the ingress gateway group"
+		if in.GroupPath == "" {
+			return refuse(claim, errcode.Conflict, msg)
+		}
+		return inUse(claim, in.GroupPath, msg)
 	}
 	held, err := w.holdName(ctx, tx, claim, next)
 	if err != nil {

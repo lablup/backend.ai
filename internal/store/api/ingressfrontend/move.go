@@ -80,6 +80,7 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (in
 	err = w.s.claim.Regroup(ctx, tx, ingressclaim.Regroup{
 		Target: locked.target, Frontend: w.in.ID.UUID(), Group: w.in.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
 		Subdomain: w.in.Subdomain, Port: w.in.Port, Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
+		GroupPath: "ingress_gateway_group_id",
 	})
 	if err != nil {
 		return none, err

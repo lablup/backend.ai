@@ -154,9 +154,12 @@ func TestServerRefusesAMoveToTheGroupOfAnotherFrontendOfTheIngress(t *testing.T)
 	wantStatus(t, "create", f.create("admin", ingressID, map[string]any{"ingress_gateway_group_id": f.vpn, "subdomain": "s", "port": 8444}), http.StatusCreated)
 	before := f.claims()
 
-	wantStatus(t, "REST", f.move("admin", id, map[string]any{"ingress_gateway_group_id": f.vpn}), http.StatusConflict)
+	rest := f.move("admin", id, map[string]any{"ingress_gateway_group_id": f.vpn})
+	wantStatus(t, "REST", rest, http.StatusConflict)
+	require.Equal(t, []string{"ingress_gateway_group_id"}, fieldsInUse(t, rest.body["data"].(map[string]any)["errors"]))
 	gql := f.moveGQL("admin", id, map[string]any{"ingressGatewayGroupId": f.vpn})
 	require.Contains(t, gqlExtensions(t, gql)["code"], "conflict", "%v", gql.body)
+	require.Equal(t, []string{"ingressGatewayGroupId"}, fieldsInUse(t, gqlExtensions(t, gql)["errors"]))
 	require.Equal(t, before, f.claims())
 }
 

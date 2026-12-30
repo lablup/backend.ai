@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
@@ -162,6 +163,11 @@ func TestRegroupRefusals(t *testing.T) {
 		if err := e.regroup(c.move); !errors.Is(err, c.kind) {
 			t.Errorf("%s = %v, want %v", what, err, c.kind)
 		}
+	}
+	// A caller that names no field of the group gets none.
+	var fields entityext.FieldErrors
+	if err := e.regroup(both); errors.As(err, &fields) {
+		t.Errorf("backend in the group = fields %v, want none", fields)
 	}
 	if after := e.rows(); after != before {
 		t.Fatalf("rows = %d after refusals, want %d", after, before)
