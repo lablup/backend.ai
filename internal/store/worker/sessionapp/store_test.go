@@ -125,18 +125,22 @@ func TestOnlyARunningRequestIsReadAndEnded(t *testing.T) {
 
 // The read of the running requests has an index of their rows.
 func TestTheRunningRequestsAreReadFromTheirIndex(t *testing.T) {
-	e := newEnv(t)
-	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `SET LOCAL enable_seqscan = off`, nil)
-		var plan string
-		err := tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) SELECT id FROM session_app_requests WHERE status = 'running' ORDER BY created_at, id`).Scan(&plan)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(plan, "ix_session_app_requests_running") {
-			t.Errorf("plan = %s", plan)
-		}
-	})
+	tx, err := dbtest.ReadOnly(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	err = tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) SELECT id FROM session_app_requests WHERE status = 'running' ORDER BY created_at, id`).Scan(&plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "ix_session_app_requests_running") {
+		t.Errorf("plan = %s", plan)
+	}
 }
 
 // Two workers that claim at once do not both get a request.
