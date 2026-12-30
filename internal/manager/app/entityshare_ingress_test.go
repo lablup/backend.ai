@@ -23,9 +23,14 @@ func (f *accessTokenFixture) shareIngress(ingressID, recipient string) {
 	wantStatus(f.t, "accept", r, http.StatusOK)
 }
 
-// receivedNames are the target names of the shares the user received, by target id, over both
-// APIs, and the bodies of the two answers.
-func (f *accessTokenFixture) receivedNames(user string) (rest, gql map[string]any, bodies string) {
+// received are the target names of the shares a user received, by target id, over both APIs,
+// and the bodies of the two answers.
+type received struct {
+	rest, gql map[string]any
+	bodies    string
+}
+
+func (f *accessTokenFixture) receivedNames(user string) received {
 	f.t.Helper()
 	names := func(a answer, id, name string) map[string]any {
 		require.Empty(f.t, a.code)
@@ -40,7 +45,7 @@ func (f *accessTokenFixture) receivedNames(user string) (rest, gql map[string]an
 	q := f.gql(user, `query { myEntityShares(sides: [RECIPIENT]) { items { targetEntityId targetName } } }`, nil)
 	raw, err := json.Marshal([]any{r.data, q.data})
 	require.NoError(f.t, err)
-	return names(r, "target_entity_id", "target_name"), names(q, "targetEntityId", "targetName"), string(raw)
+	return received{rest: names(r, "target_entity_id", "target_name"), gql: names(q, "targetEntityId", "targetName"), bodies: string(raw)}
 }
 
 func (f *accessTokenFixture) targetOf(ingressID string) (id, name string) {
@@ -65,17 +70,17 @@ func TestServerNamesTheTargetAndTheAppInSharesOfIngresses(t *testing.T) {
 	deployment, deploymentName := f.targetOf(f.deployment)
 	session, sessionName := f.targetOf(f.session)
 	want := map[string]any{f.deployment: deploymentName + ":8000", f.session: sessionName + ":jupyter"}
-	rest, gql, bodies := f.receivedNames("sharee")
-	require.Equal(t, want, rest, "REST")
-	require.Equal(t, want, gql, "GraphQL")
-	require.NotContains(t, bodies, deployment)
-	require.NotContains(t, bodies, session)
+	got := f.receivedNames("sharee")
+	require.Equal(t, want, got.rest, "REST")
+	require.Equal(t, want, got.gql, "GraphQL")
+	require.NotContains(t, got.bodies, deployment)
+	require.NotContains(t, got.bodies, session)
 
 	// The first port of a deployment has no app or port to name.
 	f.exec(`UPDATE ingress_backends SET port = NULL WHERE ingress_id = $1`, f.deployment)
-	rest, gql, _ = f.receivedNames("sharee")
-	require.Equal(t, deploymentName, rest[f.deployment], "REST")
-	require.Equal(t, deploymentName, gql[f.deployment], "GraphQL")
+	got = f.receivedNames("sharee")
+	require.Equal(t, deploymentName, got.rest[f.deployment], "REST")
+	require.Equal(t, deploymentName, got.gql[f.deployment], "GraphQL")
 
 	// The accepted ingress is read, and its deployment is not.
 	r := f.rest("sharee", http.MethodGet, "ingresses/"+f.deployment, "")

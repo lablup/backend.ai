@@ -23,12 +23,18 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-// ingressOfBackend adds an ingress of the target and its backend of the app or the port.
-func (f *fixture) ingressOfBackend(t *testing.T, project, target entity.RuntimeID, app *string, port *int32) entity.RuntimeID {
+// backend is what an ingress opens: an app of a session, a port of a deployment, or neither.
+type backend struct {
+	app  *string
+	port *int32
+}
+
+// ingressOfBackend adds an ingress of the target and its backend.
+func (f *fixture) ingressOfBackend(t *testing.T, project, target entity.RuntimeID, of backend) entity.RuntimeID {
 	t.Helper()
 	ing := f.insertIngress(t, project, target)
 	exec(t, f.pool, `INSERT INTO ingress_backends (entity_type, entity_id, app_name, port, ingress_id) VALUES ($1, $2, $3, $4, $5)`,
-		string(target.Type), target.UUID, app, port, ing.UUID)
+		string(target.Type), target.UUID, of.app, of.port, ing.UUID)
 	return ing
 }
 
@@ -111,7 +117,7 @@ func TestAShareOfAnIngressIsNamedAfterItsTargetAndApp(t *testing.T) {
 		return names, count.n.Load() - before
 	}
 
-	port := f.ingressOfBackend(t, project, dep, nil, new(int32(8000)))
+	port := f.ingressOfBackend(t, project, dep, backend{port: new(int32(8000))})
 	want := map[entity.RuntimeID]string{port: "es-deployment:8000"}
 	created, err := f.offerCapped(port, rbac.PermissionRead)
 	if err != nil || created.TargetName == nil || *created.TargetName != "es-deployment:8000" {
@@ -121,8 +127,8 @@ func TestAShareOfAnIngressIsNamedAfterItsTargetAndApp(t *testing.T) {
 	search()
 	_, one := search()
 
-	first := f.ingressOfBackend(t, project, dep, nil, nil)
-	app := f.ingressOfBackend(t, project, ses, new("jupyter"), nil)
+	first := f.ingressOfBackend(t, project, dep, backend{})
+	app := f.ingressOfBackend(t, project, ses, backend{app: new("jupyter")})
 	want[first], want[app] = "es-deployment", "es-session:jupyter"
 	for _, ing := range []entity.RuntimeID{first, app} {
 		if _, err := f.offerCapped(ing, rbac.PermissionRead); err != nil {
@@ -151,7 +157,7 @@ func TestAShareOfAnIngressIsNamedAfterItsTargetAndApp(t *testing.T) {
 func TestAnIngressBeingDeletedTakesNoOffer(t *testing.T) {
 	f := newFixture(t)
 	dep, project := f.insertDeployment(t, "ready")
-	ing := f.ingressOfBackend(t, project, dep, nil, nil)
+	ing := f.ingressOfBackend(t, project, dep, backend{})
 	pending, err := f.offerCapped(ing, rbac.PermissionRead)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -170,7 +176,7 @@ func TestAnIngressBeingDeletedTakesNoOffer(t *testing.T) {
 func TestAnOfferWaitsForARequestToDeleteTheIngress(t *testing.T) {
 	f := newFixture(t)
 	dep, project := f.insertDeployment(t, "ready")
-	ing := f.ingressOfBackend(t, project, dep, nil, nil)
+	ing := f.ingressOfBackend(t, project, dep, backend{})
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	request, err := f.pool.Begin(ctx)
