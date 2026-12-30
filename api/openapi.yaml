@@ -37499,6 +37499,25 @@ components:
         type:
           $ref: '#/components/schemas/ImageType'
       type: object
+    UpdateIngressFrontendInput:
+      description: Input for updating an ingress frontend of a deployment. A property left out keeps its value.
+      properties:
+        port:
+          description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress group.'
+          maximum: 65535
+          minimum: 1
+          nullable: true
+          type: integer
+        port_enforcement:
+          $ref: '#/components/schemas/IngressPortEnforcement'
+          description: '`strict` when left out. With `preferred`, a port in use keeps the current port while the ingress group still has it.'
+        subdomain:
+          description: 'Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.'
+          maxLength: 63
+          minLength: 1
+          nullable: true
+          type: string
+      type: object
     UpdateIngressGroupInput:
       description: 'Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change: a body with `purpose` is rejected with 400.'
       properties:
@@ -52660,6 +52679,55 @@ paths:
       summary: Get an ingress frontend. The caller needs the read permission of its session or deployment.
       tags:
         - ingress-frontends
+    patch:
+      operationId: updateIngressFrontend
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIngressFrontendInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontend'
+          description: The ingress frontend, waiting to be applied.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its deployment. Also a field broke an input rule, the port is outside the pool, the ingress group is no longer allowed, or the ingress frontend is one of a session.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may read the deployment but may not update it.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id. Only a superadmin gets this answer.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, or the deployment is terminating. `data.errors` names the field of a value in use.
+      summary: Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the deployment.
+      tags:
+        - ingress-frontends
   /v2/ingress-frontends/{ingress_frontend_id}/access-tokens:
     post:
       operationId: createIngressAccessToken
@@ -52748,6 +52816,50 @@ paths:
       summary: Search the access tokens of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
       tags:
         - ingress-access-tokens
+  /v2/ingress-frontends/{ingress_frontend_id}/purge:
+    post:
+      operationId: purgeIngressFrontend
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontend'
+          description: The ingress frontend, waiting to be removed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its deployment. Also an ingress frontend of a session.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may read the deployment but may not update it.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id. Only a superadmin gets this answer.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The ingress frontend is already being released.
+      summary: Release an ingress frontend of a deployment. The caller needs the update permission of the deployment.
+      tags:
+        - ingress-frontends
   /v2/ingress-groups:
     post:
       operationId: adminCreateIngressGroup

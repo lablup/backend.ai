@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -156,7 +156,7 @@ func decided(t *testing.T, pool *pgxpool.Pool, on node, users []string) map[stri
 		id := entity.RuntimeID{Type: entity.Type(on.typ), UUID: uuid.MustParse(asDeploymentsIDs(on.id))}
 		for _, u := range users {
 			p := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.MustParse(asDeploymentsIDs("{" + u + "}"))), Role: rbac.User}
-			got, err := rbacstore.NewReader().Owned(t.Context(), tx, p, []entity.RuntimeID{id})
+			got, err := ruletest.Owned(t.Context(), tx, p, []entity.RuntimeID{id})
 			if err != nil {
 				return err
 			}
