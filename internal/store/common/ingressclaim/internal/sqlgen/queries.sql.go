@@ -621,6 +621,34 @@ func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingres
 	return err
 }
 
+const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :exec
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    WHERE b.entity_type = $1 AND b.entity_id = ANY($2::uuid[]) AND f.state <> 'releasing'
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
+UPDATE ingress_frontends
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id IN (SELECT id FROM locked)
+`
+
+type PendClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityIds  []uuid.UUID
+}
+
+// The frontends of the targets that are not being released. The rows are locked in the order of
+// their ids, as every write of several frontends locks them.
+func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
+	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	return err
+}
+
 const releaseClaimFrontends = `-- name: ReleaseClaimFrontends :exec
 UPDATE ingress_frontends
 SET state = 'releasing',

@@ -79,7 +79,8 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `ingressclaim` writes `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
 | `ingressclaim` locks the ingress group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |
-| `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`) | tests |
+| `ingressclaim.Writer.Pend` changes the state alone and locks only the frontends | review |
+| `ingressclaim.Create` locks a session target `FOR SHARE` first and rejects an ended one. The worker releases the frontends of a session in the transaction that ends it (`ReleaseSessionFrontends`), and deletes the backends last: the session lock orders it with `Create` | tests |
 | A writer of an external object of a frontend registers it in `runtime_objects` with the target `ingress_frontend` and the frontend id, under the row lock of the session | review |
 | A statement that writes several rows of `ingress_frontends` locks them first in the order of their ids | tests |
 | A write of a deployment reads the default group with `ingressuse.Default` before the lock of any ingress group | review |

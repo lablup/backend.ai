@@ -27,7 +27,10 @@ const (
 // The changes below take the locks in the order of Create: the groups of the frontends, their
 // current, previous and new ones, FOR SHARE in the order of their ids, then the backend, then the
 // frontends. A writer of a group locks it and then its frontends, so the groups come first. The
-// caller holds the row lock of the target.
+// caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
+// it locks only the frontends, and its caller needs no lock of the target. ReleaseSessionFrontends
+// deletes the backends after the frontends: the one other writer of a backend of a session is
+// Create, and the row lock of the session orders the two.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {
@@ -177,6 +180,23 @@ func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) er
 	}
 	if err := w.q.PendClaimBackendFrontends(ctx, tx, locked.backend); err != nil {
 		return translate(err, claim)
+	}
+	return nil
+}
+
+// Pend makes the frontends of the deployments pending, the releasing ones left as they are, so
+// that the worker writes their addresses again. A change of the replica groups, their ratio or
+// their receiving replicas calls it. It locks the frontends alone, after every lock of the caller
+// on a deployment and its replica groups: call it once in a transaction, with every deployment
+// the transaction changes.
+func (w *Writer) Pend(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) error {
+	if len(deployments) == 0 {
+		return nil
+	}
+	typ := (entity.DeploymentKind{}).Type()
+	err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: deployments})
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
 	}
 	return nil
 }

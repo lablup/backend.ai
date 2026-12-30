@@ -126,7 +126,10 @@ rest:
   ingress_access:
     link: [unlinkDomainIngressGroup, unlinkProjectIngressGroup]
   ingress_group:
-    search: [searchUsableIngressGroupsOfProject]
+    search:
+      - searchAllowedIngressGroupsOfDomain
+      - searchAllowedIngressGroupsOfProject
+      - searchUsableIngressGroupsOfProject
   kernel_device:
     get: [getKernelDevices]
   model_revision:

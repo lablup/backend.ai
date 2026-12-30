@@ -17,6 +17,9 @@
 //   - GlobalSearch is one line that calls internal/store/api/standard. The gate is the global
 //     READ. SearchUsable searches the groups allowed to both a project and its domain, gated by
 //     the READ of the project. A get reaches a group allowed to either, a wider set.
+//   - SearchAllowed reads the groups linked to one domain or project itself, with
+//     pipeline.ReadUnder: a parent in which the acting user lacks the READ of ingress groups has
+//     an empty page.
 //   - LinkDomain, UnlinkDomain, LinkProject and UnlinkProject write the relation that lets a domain
 //     or a project use a group. The gate is the global CREATE or SOFT_DELETE of ingress groups,
 //     not a permission on the ends. They lock the group (FOR NO KEY UPDATE), which a frontend

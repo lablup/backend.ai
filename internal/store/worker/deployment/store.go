@@ -12,10 +12,12 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
@@ -59,6 +61,7 @@ type Store struct {
 	graph   *graph.Writer
 	objects *runtimeobject.Writer
 	history *history.Writer
+	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	collab  Collaborators
 }
@@ -73,7 +76,14 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Stor
 	case collab.Sessions == nil:
 		return nil, errors.New("worker deployment store: the sessions collaborator is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), wake: wake, collab: collab}, nil
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
+	return &Store{
+		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
+		wake: wake, collab: collab,
+	}, nil
 }
 
 // HasMetrics reports whether the auto scaling Action has a metric source.
