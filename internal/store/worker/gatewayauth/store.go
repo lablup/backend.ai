@@ -199,9 +199,38 @@ func (s *Store) Forget(ctx context.Context, at gatewayauth.Location) error {
 	return nil
 }
 
+// PublicFrontends returns the deletion of the settings of the Gateway, with the frontends of the
+// public group whose ingress is that Gateway now, whose routes may stay.
+func (s *Store) PublicFrontends(ctx context.Context, at gatewayauth.Location) (gatewayauth.Deletion, error) {
+	deletion := gatewayauth.Deletion{Gateway: at.Name}
+	ids, err := s.q.ListPublicFrontends(ctx, s.pool, sqlgen.ListPublicFrontendsParams{
+		ExecutionEnvironmentID: at.Environment,
+		GatewayNamespace:       at.Namespace,
+		GatewayName:            at.Name,
+	})
+	if err != nil {
+		return deletion, fmt.Errorf("find the public frontends of the Gateway %s: %w", at.Name, err)
+	}
+	deletion.PublicFrontends = ids
+	return deletion, nil
+}
+
+// Deletable reports whether the Gateway is still unused.
+func (s *Store) Deletable(ctx context.Context, at gatewayauth.Location) (bool, error) {
+	ok, err := s.q.IsGatewayAuthDeletable(ctx, s.pool, sqlgen.IsGatewayAuthDeletableParams{
+		ExecutionEnvironmentID: at.Environment,
+		GatewayNamespace:       at.Namespace,
+		GatewayName:            at.Name,
+	})
+	if err != nil {
+		return false, fmt.Errorf("check the gateway auth of %s: %w", at.Name, err)
+	}
+	return ok, nil
+}
+
 // DeleteOldTokens deletes the tokens other than the applied one of each ingress whose Gateway has
 // been applied for appliedFor, that has no record of another Gateway and whose execution
-// environment has no other record that is not applied. It returns how many.
+// environment has no other record that has not been applied for appliedFor. It returns how many.
 func (s *Store) DeleteOldTokens(ctx context.Context, appliedFor time.Duration) (int, error) {
 	n, err := s.q.DeleteOldComponentTokens(ctx, s.pool, interval(appliedFor))
 	if err != nil {

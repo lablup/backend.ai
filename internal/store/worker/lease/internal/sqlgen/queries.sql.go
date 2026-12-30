@@ -53,6 +53,25 @@ func (q *Queries) DeleteRemovedEnvironmentLeases(ctx context.Context, db DBTX, p
 	return result.RowsAffected(), nil
 }
 
+const isLeaseHeld = `-- name: IsLeaseHeld :one
+SELECT EXISTS (
+    SELECT 1 FROM leases WHERE name = $1 AND holder = $2 AND expires_at > now()
+)::boolean AS held
+`
+
+type IsLeaseHeldParams struct {
+	Name   string
+	Holder string
+}
+
+// Whether the holder has the lease and it has not expired.
+func (q *Queries) IsLeaseHeld(ctx context.Context, db DBTX, arg IsLeaseHeldParams) (bool, error) {
+	row := db.QueryRow(ctx, isLeaseHeld, arg.Name, arg.Holder)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const releaseLease = `-- name: ReleaseLease :exec
 UPDATE leases
 SET expires_at = now()

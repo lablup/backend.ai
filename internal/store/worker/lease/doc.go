@@ -7,6 +7,8 @@
 //   - Renew extends the lease while its holder and term are unchanged.
 //   - Release keeps the row and sets expires_at to now, on the condition of the holder and
 //     the term.
+//   - Held answers whether a holder has a lease that has not expired, for a job that checks it
+//     right before a write it cannot undo.
 //   - DeleteRemovedEnvironmentLeases deletes the expired lease of an execution environment that
 //     no longer exists, so the table does not keep the names of removed environments. It reads
 //     the environments in the same statement. No other row is deleted, so the term of a lease in

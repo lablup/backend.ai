@@ -25,7 +25,8 @@ boxes:
     label: {en: "Periodic jobs", ko: "주기 실행"}
     packages: ["worker/periodic/**"]
     servers: [worker]
-    state: planned
+    imports: [reconcile, domain, domain-common, old-runtime]
+    calls: [store-worker, store-worker-shared]
   - id: old-periodic
     label: {en: "Periodic jobs to move", ko: "이동할 주기 실행"}
     packages: [worker/identityrecheck, worker/notification, worker/retention, worker/revisionports, worker/volumeusage, "worker/routines/**"]

@@ -307,3 +307,24 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 ## A database of main is upgraded by `migrate up` alone
 
 - `manager migrate up` takes over a database of main at the alembic head of 26.10.3 and rejects any other revision (BEP-1107). It does not run alembic; `migrations/docs/upgrade.md` holds the order.
+
+## A periodic job of the worker keeps the ext_authz settings of the Gateways
+
+| Decision | Fixed in |
+|---|---|
+| The job of the lease `ingress_gateway_auth` observes the Gateway of each authenticated ingress every 15 seconds. It saves the hash of a new token in the DB before it writes the cluster, and saves `applied` only when the cluster has the token of the saved hash and the Gateway enforces the settings. It writes none for a public ingress | `internal/worker/periodic/gatewayauth/job.go` |
+| Settings with another spec or token are lowered to not applied and written again. With the same spec and token and not applied, it writes and issues nothing. A failed observation does not change the saved state, and an execution environment that cannot be used does not change an `applied` one. After a request times out, the other Gateways of that execution environment wait for the next pass | `internal/worker/periodic/gatewayauth/job.go` |
+| The text of a token is only in memory. A restarted worker keeps the token of settings that did not change, and issues a new one when it has to write them again. An applied token is rotated after 7 days, and the previous hash is deleted 1 minute after the new token is applied | `internal/worker/periodic/gatewayauth/job.go` |
+| The settings of a Gateway no authenticated ingress has used for 1 minute are deleted, after the lease and the use are checked right before the deletion. They are kept while a route remains that is not of a frontend of the public group that uses the Gateway now | `internal/worker/periodic/gatewayauth/unused.go` |
+| The Service of the Manager api and the origins of the WebUI are the JSON of `-gateway-auth-file`. Without it an authenticated ingress is saved as `failed` with the reason and the worker goes on | `internal/worker/app/gatewayauth.go`, `deploy/k8s/worker-gateway-auth.example.json` |
+
+The limits are these.
+
+- A policy that someone changes may leave the apps open without authentication until the next pass.
+- An HTTPRoute of another namespace is not seen. The settings are deleted although it is there.
+- The job does not close the gap in which a new route appears right after the policies are deleted. The writer of a route has to check `applied` again.
+- The settings are not `applied` while a token is rotated or the settings are written again.
+- When the namespace of an execution environment is changed, the settings of the previous namespace are not deleted and the record stays.
+- While a Gateway that could not be deleted, because it is of a previous namespace or a route remains, is not `applied`, no previous hash of the whole execution environment is deleted and the previous tokens stay valid.
+  - For a record of a previous namespace, delete the SecurityPolicy and the ClientTrafficPolicy `bai-auth-<Gateway>` of that namespace, then delete the row from `ingress_gateway_auths`.
+  - For a Gateway with a remaining route, delete that HTTPRoute; the job then deletes the settings and the row.

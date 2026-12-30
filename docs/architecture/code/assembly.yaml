@@ -16,4 +16,4 @@ boxes:
     label: {en: "Worker assembly", ko: "worker 조립"}
     packages: [worker/app]
     servers: [worker]
-    imports: [reconcile, machines, old-periodic, historyimport, store-worker, store-worker-shared, store-common, old-historystore, old-auth, old-providers, old-clients, old-runtime, domain, domain-common, routine, old-contracts]
+    imports: [reconcile, machines, periodic, old-periodic, historyimport, store-worker, store-worker-shared, store-common, old-historystore, old-auth, old-providers, old-clients, old-runtime, domain, domain-common, routine, old-contracts]

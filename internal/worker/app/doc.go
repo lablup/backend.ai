@@ -17,6 +17,10 @@
 // runs beside it on the same client.
 // With a Storage Proxy configured, the computation of the usage of the volumes
 // (`worker/volumeusage`, `-volume-usage-interval`) runs under the lease of the vfolder.
+// With `Options.Environments` the job that keeps the ext_authz settings of the authenticated
+// Gateways (`worker/periodic/gatewayauth`) runs under its own lease. `-gateway-auth-file` names the Service
+// of the Manager api they check with and the origins of the WebUI
+// (`deploy/k8s/worker-gateway-auth.example.json`).
 // `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).

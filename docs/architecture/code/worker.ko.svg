@@ -16,7 +16,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="reconcile"><rect class="box exists" x="18" y="113" width="205" height="33" rx="7"/><text class="t" x="28" y="134">reconcile</text></g>
 <rect class="band" x="8" y="166" width="866" height="67" rx="8"/><text class="t" x="18" y="183">동작 층</text>
 <g id="machines"><rect class="box exists" x="18" y="192" width="205" height="33" rx="7"/><text class="t" x="28" y="213">Machine</text></g>
-<g id="periodic"><rect class="box planned" x="231" y="192" width="205" height="33" rx="7"/><text class="t" x="241" y="213">주기 실행 (예정)</text></g>
+<g id="periodic"><rect class="box exists" x="231" y="192" width="205" height="33" rx="7"/><text class="t" x="241" y="213">주기 실행</text></g>
 <g id="old-periodic"><rect class="box deprecated" x="444" y="192" width="205" height="33" rx="7"/><text class="t" x="454" y="213">이동할 주기 실행 (폐기 예정)</text></g>
 <g id="historyimport"><rect class="box deprecated" x="657" y="192" width="205" height="33" rx="7"/><text class="t" x="667" y="213">history 이관 (폐기 예정)</text></g>
 <rect class="band" x="8" y="245" width="866" height="241" rx="8"/><text class="t" x="18" y="262">구현 층</text>

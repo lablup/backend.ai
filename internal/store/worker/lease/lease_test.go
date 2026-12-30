@@ -181,3 +181,26 @@ func TestDeleteRemovedEnvironmentLeasesDeletesOnlyTheExpiredLeaseOfAnEnvironment
 		}
 	}
 }
+
+func TestHeld(t *testing.T) {
+	s, _ := newStore(t)
+	held := func(holder string) bool {
+		t.Helper()
+		got, err := s.Held(t.Context(), name, holder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if held("a") {
+		t.Fatal("held with no row")
+	}
+	l, _ := acquire(t, s, "a")
+	if !held("a") || held("b") {
+		t.Fatal("want the lease held by a alone")
+	}
+	release(t, s, l)
+	if held("a") {
+		t.Fatal("held after the release")
+	}
+}

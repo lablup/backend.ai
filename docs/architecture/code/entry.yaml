@@ -25,4 +25,4 @@ boxes:
     packages: [reconcile]
     servers: [worker]
     imports: [domain-common, routine]
-    calls: [store-worker-shared, machines, old-periodic, old-runtime]
+    calls: [store-worker-shared, machines, periodic, old-periodic, old-runtime]

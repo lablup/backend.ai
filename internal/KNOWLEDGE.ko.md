@@ -250,3 +250,24 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 ## main 의 DB 는 `migrate up` 으로 올림
 
 - `manager migrate up` 은 main 의 DB 가 26.10.3 의 alembic head 인 경우 이어받고 다른 revision 은 거부합니다(BEP-1107). alembic 은 실행하지 않으며 순서는 `migrations/docs/upgrade.md` 에 있습니다.
+
+## Gateway 의 ext_authz 설정은 worker 의 주기 작업이 유지한다
+
+| 결정 | 고정된 위치 |
+|---|---|
+| lease `ingress_gateway_auth` 의 작업이 15초마다 인증 용도 ingress 의 Gateway 를 관측한다. 새 토큰은 hash 를 DB 에 저장한 뒤 클러스터에 작성하고, 클러스터의 토큰 hash 가 저장한 hash 와 같고 Gateway 가 설정을 적용한 경우에만 `applied` 로 저장한다. 공개 용도 ingress 에는 작성하지 않는다 | `internal/worker/periodic/gatewayauth/job.go` |
+| 설정의 spec 이나 토큰이 다르면 적용되지 않음으로 낮추고 다시 작성한다. spec 과 토큰이 같고 적용되지 않았으면 작성하지도 발급하지도 않는다. 관측에 실패하면 저장한 상태를 변경하지 않고, 실행 환경을 사용할 수 없으면 `applied` 인 상태를 변경하지 않는다. 요청이 시간 초과된 실행 환경의 나머지 Gateway 는 다음 주기에 처리한다 | `internal/worker/periodic/gatewayauth/job.go` |
+| 토큰 원문은 메모리에만 있다. 재시작한 worker 는 설정이 그대로면 토큰을 교체하지 않고, 다시 작성해야 하는 경우에 새로 발급한다. 적용된 토큰은 7일이 지나면 교체하고, 이전 hash 는 새 토큰이 적용되고 1분 뒤 삭제한다 | `internal/worker/periodic/gatewayauth/job.go` |
+| 인증 용도 ingress 가 1분 넘게 사용하지 않은 Gateway 의 설정은 삭제 직전에 lease 와 사용 여부를 확인하고 삭제한다. 지금 그 Gateway 를 사용하는 공개 group 의 frontend 가 아닌 route 가 남아 있으면 삭제하지 않는다 | `internal/worker/periodic/gatewayauth/unused.go` |
+| Manager api 의 Service 와 WebUI 의 출처는 `-gateway-auth-file` 의 JSON 이다. 없으면 인증 용도 ingress 를 `failed` 와 사유로 저장하고 worker 는 계속 실행한다 | `internal/worker/app/gatewayauth.go`, `deploy/k8s/worker-gateway-auth.example.json` |
+
+한계는 다음과 같다.
+
+- 누가 정책을 수정하면 다음 주기까지 인증 없이 열릴 수 있다.
+- 다른 namespace 의 HTTPRoute 는 보지 못한다. 그 route 가 있어도 설정을 삭제한다.
+- 정책을 삭제한 직후 새 route 가 생기는 틈은 작업이 차단하지 않는다. route 를 작성하는 쪽이 `applied` 를 다시 확인해야 한다.
+- 토큰을 교체하는 동안과 설정을 다시 작성하는 동안에는 `applied` 가 아니다.
+- 실행 환경의 namespace 를 변경한 경우 이전 namespace 의 설정은 삭제하지 않고 기록을 남긴다.
+- 이전 namespace 의 기록이나 route 가 남아 삭제하지 못한 Gateway 가 `applied` 가 아닌 동안에는 그 실행 환경 전체의 이전 hash 삭제가 멈추고 이전 토큰이 계속 유효하다.
+  - 이전 namespace 의 기록은 그 namespace 의 SecurityPolicy 와 ClientTrafficPolicy `bai-auth-<Gateway>` 를 삭제한 뒤 `ingress_gateway_auths` 에서 그 row 를 삭제해 해소한다.
+  - route 가 남은 Gateway 는 그 HTTPRoute 를 삭제하면 작업이 설정과 row 를 삭제한다.
