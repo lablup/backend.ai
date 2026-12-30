@@ -346,6 +346,10 @@ func TestTheAnswerOfTheKernelIsReadAndChecked(t *testing.T) {
 			answer: execAnswer{stdout: `{"success":false,"reason":"environ-sec\u202eret-2"}`, code: 1},
 			want:   session.AppReply{Failed: true}, reason: leftOut,
 		},
+		"a value split by line breaks and tabs": {
+			answer: execAnswer{stdout: `{"success":false,"reason":"argument-\nsec ret\t-1"}`, code: 1},
+			want:   session.AppReply{Failed: true}, reason: leftOut,
+		},
 		"a long reason is cut": {
 			answer: execAnswer{stdout: `{"success":false,"reason":"` + long + `"}`, code: 1},
 			want:   session.AppReply{Failed: true}, reason: long[:64],
