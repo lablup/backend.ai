@@ -106,6 +106,9 @@ type Input struct {
 	// Path is the field path of this address in the request of the caller, `ingress_frontends[0]`.
 	// A refusal of Create names it, or the field under it. Empty names the field alone.
 	Path string
+	// ToIngress marks an address added to an ingress, whose request names no port: a second
+	// frontend of the backend in the group names `ingress_gateway_group_id`.
+	ToIngress bool
 
 	// op is the operation the errors name. Empty is errcode.Create.
 	op errcode.Operation
@@ -345,6 +348,9 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 		row, err := w.q.InsertClaimFrontend(ctx, tx, p)
 		if db.UniqueViolated(err) {
 			const msg = "the app already has an address in the ingress gateway group"
+			if f.in.ToIngress {
+				return uuid.Nil, inUse(f.in, "ingress_gateway_group_id", msg)
+			}
 			if f.in.TargetPort != nil {
 				return uuid.Nil, inUse(f.in, "target_port", msg)
 			}

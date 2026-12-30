@@ -41,10 +41,10 @@ func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
 	return entity.NewFieldID[ingressfrontendid.Kind](id)
 }
 
-func ingressFrontendCreate(deployment uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
+func ingressFrontendCreate(of uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	out := ingressfrontend.CreateInput{
-		DeploymentID: deploymentID(deployment), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID),
-		TargetPort: in.TargetPort, Subdomain: in.Subdomain, Port: in.Port,
+		IngressID: entity.NewID[ingress.Kind](of), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID),
+		Subdomain: in.Subdomain, Port: in.Port,
 	}
 	if in.PortEnforcement != nil {
 		out.Enforcement = ingressfrontend.PortEnforcement(strings.ToLower(string(*in.PortEnforcement)))
@@ -65,8 +65,8 @@ func ingressFrontendInputError(err error) error {
 	var fields entityext.FieldErrors
 	if errors.As(err, &fields) {
 		for i := range fields {
-			if fields[i].Path == "target_port" {
-				fields[i].Path = "targetPort"
+			if fields[i].Path == "ingress_gateway_group_id" {
+				fields[i].Path = "ingressGatewayGroupId"
 			}
 		}
 	}

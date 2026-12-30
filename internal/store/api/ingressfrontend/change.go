@@ -16,8 +16,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// UpdateFrontend changes the name and port of a frontend of a deployment with the UPDATE of the
-// deployment, and makes it pending with the id, the tokens and the URL it has. A name that breaks
+// UpdateFrontend changes the name and port of a frontend of a deployment with the UPDATE of its
+// ingress, and makes it pending with the id, the tokens and the URL it has. A name that breaks
 // the rules, a port outside the pool, a group no longer allowed and a frontend of a session are
 // invalid input. A terminating deployment, a releasing frontend and a name or a strict port in use
 // are a conflict.
@@ -25,7 +25,7 @@ func (s *Store) UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInp
 	return pipeline.Write(ctx, s.env, updateWrite{s: s, in: in})
 }
 
-// PurgeFrontend makes a frontend of a deployment releasing with the UPDATE of the deployment.
+// PurgeFrontend makes a frontend of a deployment releasing with the UPDATE of its ingress.
 // The worker removes the address and the row. A frontend of a session is invalid input and a
 // releasing one is a conflict.
 func (s *Store) PurgeFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error) {
@@ -38,11 +38,11 @@ type updateWrite struct {
 }
 
 func (updateWrite) Requirement() rbac.Requirement {
-	return rbac.FieldOwnerRequirement{Op: ingressfrontend.UpdateOperation(), Read: ingressfrontend.GetOperation()}
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.UpdateOperation(), Read: ingressfrontend.GetIngressOperation()}
 }
 
 func (w updateWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	return w.s.ownerOfFrontend(ctx, tx, w.in.ID, errcode.Update)
+	return w.s.ingressOfFrontend(ctx, tx, w.in.ID, errcode.Update)
 }
 
 func (w updateWrite) AuditDetail() string { return "ingress frontend " + w.in.ID.String() }
@@ -72,11 +72,11 @@ type purgeWrite struct {
 }
 
 func (purgeWrite) Requirement() rbac.Requirement {
-	return rbac.FieldOwnerRequirement{Op: ingressfrontend.PurgeOperation(), Read: ingressfrontend.GetOperation()}
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.PurgeOperation(), Read: ingressfrontend.GetIngressOperation()}
 }
 
 func (w purgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
-	return w.s.ownerOfFrontend(ctx, tx, w.id, errcode.Purge)
+	return w.s.ingressOfFrontend(ctx, tx, w.id, errcode.Purge)
 }
 
 func (w purgeWrite) AuditDetail() string { return "ingress frontend " + w.id.String() }
@@ -90,6 +90,15 @@ func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (i
 		return ingressfrontend.FrontendInfo{}, err
 	}
 	return w.s.written(ctx, tx, w.id, errcode.Purge)
+}
+
+// ingressOfFrontend is the ingress of a frontend, which decides a write of it.
+func (s *Store) ingressOfFrontend(ctx context.Context, tx pgx.Tx, id ingressfrontendid.FrontendID, op errcode.Operation) ([]entity.RuntimeID, error) {
+	row, err := s.q.GetIngressFrontendTarget(ctx, tx, id)
+	if err != nil {
+		return nil, db.TranslateError(err, ingressfrontendid.Kind{}.FieldType(), op)
+	}
+	return []entity.RuntimeID{row.IngressID.Runtime()}, nil
 }
 
 // ownerOfFrontend is the session or the deployment of the backend of a frontend.

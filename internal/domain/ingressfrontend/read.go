@@ -87,12 +87,10 @@ const (
 	PortPreferred PortEnforcement = "preferred"
 )
 
-// CreateInput is a new frontend of a deployment.
+// CreateInput is a new frontend of an ingress of a deployment.
 type CreateInput struct {
-	DeploymentID entity.DeploymentID
-	GroupID      ingressgatewaygroup.IngressGatewayGroupID
-	// TargetPort is the port of the deployment that takes the requests.
-	TargetPort int
+	IngressID ingress.IngressID
+	GroupID   ingressgatewaygroup.IngressGatewayGroupID
 	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
 	Subdomain *string
 	// Port is the port of the address. Nil is DefaultHTTPSPort.

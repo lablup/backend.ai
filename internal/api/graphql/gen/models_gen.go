@@ -4478,12 +4478,10 @@ type CreateIngressAccessTokenPayload struct {
 	Token string `json:"token"`
 }
 
-// Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a deployment.
 type CreateIngressFrontendInput struct {
 	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
-	// The port of the deployment that takes the requests: an HTTP port of its active revision.
-	TargetPort int `json:"targetPort" validate:"min=1,max=65535"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
 	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.

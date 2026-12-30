@@ -155,17 +155,13 @@ enum IngressPortEnforcement {
 }
 
 """
-Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+Added in 27.01.0. Input for adding an ingress frontend to an ingress of a deployment.
 """
 input CreateIngressFrontendInput {
   """
   UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
   """
   ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
-  """
-  The port of the deployment that takes the requests: an HTTP port of its active revision.
-  """
-  targetPort: Int! @goTag(key: "validate", value: "min=1,max=65535")
   """
   Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
   """
@@ -200,15 +196,15 @@ input UpdateIngressFrontendInput {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress gateway group and an ingress gateway group that is not allowed answer a bad request.
+  Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose `extensions.errors` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
   """
-  createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
+  createIngressFrontend(ingressId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
   """
-  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
   """
-  Added in 27.01.0. Release an ingress frontend of a deployment: it becomes `RELEASING` and is removed once its address is closed. The caller needs the update permission of the deployment. A releasing ingress frontend answers a conflict.
+  Added in 27.01.0. Release an ingress frontend of a deployment: it becomes `RELEASING` and is removed once its address is closed. The caller needs the update permission of the ingress. A releasing ingress frontend answers a conflict.
   """
   purgeIngressFrontend(id: UUID!): IngressFrontend!
 }
