@@ -159,6 +159,8 @@ func (e *env) Networks() environment.NetworkRuntime { return e.rt.Networks() }
 
 func (e *env) AppAddresses() environment.AppAddressRuntime { return e.rt }
 
+func (e *env) GatewayAuths() environment.GatewayAuthRuntime { return e.rt }
+
 func (e *env) Nodes(ctx context.Context) ([]agent.Report, error) { return e.rt.Nodes(ctx) }
 
 // Synced reports whether the cache of the runtime has listed the cluster.

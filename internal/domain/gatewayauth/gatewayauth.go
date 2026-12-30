@@ -12,6 +12,10 @@ const AuthPath = "/ext-authz"
 // redacted is what a Token prints as.
 const redacted = "[redacted]"
 
+// TokenPattern is the text a component token may have: 16 characters or more, none of which Envoy
+// rewrites (`%` starts a variable of a header value) or the kube API escapes in an error.
+const TokenPattern = `^[A-Za-z0-9._~+/=-]{16,}$`
+
 // Token is the component token Envoy sends to the Manager api. It never prints its value;
 // convert it with string to use it.
 type Token string
@@ -47,6 +51,9 @@ type Status struct {
 	Applied bool
 	// Reason says why they are not applied.
 	Reason string
+	// TokenHash is the SHA-256 of the text of the component token the cluster sets, nil when it
+	// sets none. A caller compares it with the hash of the token it issued.
+	TokenHash []byte
 }
 
 // Reply is the reply of the request that writes the settings. A rejected one is not repeated.

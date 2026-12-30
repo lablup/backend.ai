@@ -18,8 +18,8 @@ const (
 )
 
 // FakeEnvironment is an Environment of the in-memory runtimes of `runtime/fake`, for tests and
-// local runs. A test changes what the runtimes report with Kernel, Network and AppAddress, and
-// the nodes with SetNodes.
+// local runs. A test changes what the runtimes report with Kernel, Network, AppAddress and
+// GatewayAuth, and the nodes with SetNodes.
 type FakeEnvironment struct {
 	// Kernel is the fake runtime of the kernels.
 	Kernel *fake.Kernels
@@ -27,6 +27,8 @@ type FakeEnvironment struct {
 	Network *fake.Networks
 	// AppAddress is the fake runtime of the app addresses, on the kernels of Kernel.
 	AppAddress *fake.AppAddresses
+	// GatewayAuth is the fake runtime of the Gateway authentication, on the routes of AppAddress.
+	GatewayAuth *fake.GatewayAuths
 
 	mu       sync.Mutex
 	name     string
@@ -39,7 +41,10 @@ type FakeEnvironment struct {
 // with no capacity.
 func NewFakeEnvironment(name string) *FakeEnvironment {
 	kernels := fake.NewKernels()
-	e := &FakeEnvironment{Kernel: kernels, Network: fake.NewNetworks(), AppAddress: fake.NewAppAddresses(kernels), name: name}
+	apps := fake.NewAppAddresses(kernels)
+	e := &FakeEnvironment{
+		Kernel: kernels, Network: fake.NewNetworks(), AppAddress: apps, GatewayAuth: fake.NewGatewayAuths(apps), name: name,
+	}
 	e.nodes = []agent.Report{{
 		Name: executionenvironment.ClusterAgentName(name, "local"), Status: agent.StatusAlive,
 		Architecture: FakeArchitecture, Version: FakeVersion,
@@ -55,6 +60,9 @@ func (e *FakeEnvironment) Networks() NetworkRuntime { return e.Network }
 
 // AppAddresses returns the fake runtime of the app addresses.
 func (e *FakeEnvironment) AppAddresses() AppAddressRuntime { return e.AppAddress }
+
+// GatewayAuths returns the fake runtime of the Gateway authentication.
+func (e *FakeEnvironment) GatewayAuths() GatewayAuthRuntime { return e.GatewayAuth }
 
 // Close releases nothing: the runtimes live in memory.
 func (e *FakeEnvironment) Close() error { return nil }
