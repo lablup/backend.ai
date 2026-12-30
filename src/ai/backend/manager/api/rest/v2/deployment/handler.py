@@ -175,10 +175,9 @@ class V2DeploymentHandler:
         path: PathParam[DeploymentIdPathParam],
         body: BodyParam[AddRevisionInput],
     ) -> APIResponse:
-        """Add a new model revision to a deployment."""
-        result = await self._adapter.add_revision(
-            body.parsed, body.parsed.options or AddRevisionOptions()
-        )
+        """Add a new model revision to a deployment. The deployment ID the body carries is not read."""
+        input = body.parsed.model_copy(update={"deployment_id": path.parsed.deployment_id})
+        result = await self._adapter.add_revision(input, input.options or AddRevisionOptions())
         return APIResponse.build(status_code=HTTPStatus.CREATED, response_model=result)
 
     async def get_revision(
