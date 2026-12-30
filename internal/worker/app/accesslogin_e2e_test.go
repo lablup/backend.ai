@@ -23,9 +23,12 @@ import (
 
 // jobClock is months away from the clock of the database, so a deletion that used the latter
 // would not give the expected rows.
-type jobClock struct{ reconcile.SystemClock }
+type jobClock struct {
+	reconcile.SystemClock
+	ahead time.Duration
+}
 
-func (jobClock) Now() time.Time { return time.Date(2030, 6, 1, 12, 0, 0, 0, time.UTC) }
+func (c jobClock) Now() time.Time { return time.Date(2030, 6, 1, 12, 0, 0, 0, time.UTC).Add(c.ahead) }
 
 // accessLoginEnv holds access logins without the rows they refer to other than login sessions.
 type accessLoginEnv struct {
@@ -47,8 +50,8 @@ func newAccessLoginEnv(t *testing.T) *accessLoginEnv {
 }
 
 // The store of the job, counting what each call deleted.
-func (e *accessLoginEnv) DeleteExpiredCodes(ctx context.Context, now time.Time, limit int) (int, error) {
-	n, err := e.store.DeleteExpiredCodes(ctx, now, limit)
+func (e *accessLoginEnv) DeleteExpiredCodes(ctx context.Context, expiredBy time.Time, limit int) (int, error) {
+	n, err := e.store.DeleteExpiredCodes(ctx, expiredBy, limit)
 	e.count(n)
 	return n, err
 }
@@ -67,7 +70,13 @@ func (e *accessLoginEnv) count(n int) {
 
 func (e *accessLoginEnv) job(batch int) *accessloginjob.Job {
 	e.t.Helper()
-	job, err := accessloginjob.New(accessloginjob.Deps{Store: e, Clock: jobClock{}},
+	return e.jobAt(jobClock{}, batch)
+}
+
+// jobAt returns a job with the default grace of a minute.
+func (e *accessLoginEnv) jobAt(clock jobClock, batch int) *accessloginjob.Job {
+	e.t.Helper()
+	job, err := accessloginjob.New(accessloginjob.Deps{Store: e, Clock: clock},
 		accessloginjob.Options{Batch: batch, SessionIdleLimit: time.Hour})
 	require.NoError(e.t, err)
 	return job
@@ -89,6 +98,8 @@ type loginSessionRow struct {
 	status   string
 	expires  time.Duration
 	lastUsed time.Duration
+	// neverUsed leaves the session with no last use; lastUsed is then the time of its creation.
+	neverUsed bool
 }
 
 // session inserts a login session whose times are relative to the clock of the job.
@@ -100,9 +111,13 @@ func (e *accessLoginEnv) session(r loginSessionRow) uuid.UUID {
 	if r.status != "active" {
 		invalidated = &now
 	}
+	created, lastAccessed := now.Add(-24*time.Hour), new(now.Add(r.lastUsed))
+	if r.neverUsed {
+		created, lastAccessed = now.Add(r.lastUsed), nil
+	}
 	e.insert(`INSERT INTO login_sessions (id, user_id, token_hash, status, invalidated_at, expires_at, created_at, last_accessed_at)
 		VALUES ($1, $2, sha256($3::bytea), $4, $5, $6, $7, $8)`,
-		id, uuid.Must(uuid.NewV7()), id[:], r.status, invalidated, now.Add(r.expires), now.Add(-24*time.Hour), now.Add(r.lastUsed))
+		id, uuid.Must(uuid.NewV7()), id[:], r.status, invalidated, now.Add(r.expires), created, lastAccessed)
 	return id
 }
 
@@ -142,14 +157,14 @@ func TestAccessLoginsThatCanNoLongerBeUsedAreDeleted(t *testing.T) {
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
 	e.code("waiting code", live, time.Second)
-	e.code("expired code", live, -time.Second)
-	e.code("code at its expiry", live, 0)
+	e.code("expired code", live, -time.Minute-time.Second)
+	e.code("code at the end of the grace", live, -time.Minute)
 	e.cookie("cookie", live)
 	for name, session := range map[string]loginSessionRow{
 		"revoked":     {status: "revoked", expires: time.Hour, lastUsed: -time.Minute},
 		"invalidated": {status: "invalidated", expires: time.Hour, lastUsed: -time.Minute},
-		"expired":     {status: "active", expires: 0, lastUsed: -time.Minute},
-		"idle":        {status: "active", expires: time.Hour, lastUsed: -time.Hour},
+		"expired":     {status: "active", expires: -time.Minute, lastUsed: -time.Minute},
+		"idle":        {status: "active", expires: time.Hour, lastUsed: -time.Hour - time.Minute},
 	} {
 		id := e.session(session)
 		e.cookie("cookie of "+name, id)
@@ -161,6 +176,30 @@ func TestAccessLoginsThatCanNoLongerBeUsedAreDeleted(t *testing.T) {
 	require.Equal(t, []string{"cookie", "cookie used within the idle limit", "waiting code"}, e.left())
 }
 
+func TestAccessLoginDeletionWaitsForTheExpiryGrace(t *testing.T) {
+	e := newAccessLoginEnv(t)
+	live := e.session(liveSession())
+	e.code("expired code", live, -time.Second)
+	e.cookie("expired session", e.session(loginSessionRow{status: "active", expires: -time.Second, lastUsed: -time.Minute}))
+	e.cookie("idle session", e.session(loginSessionRow{status: "active", expires: time.Hour, lastUsed: -time.Hour - time.Second}))
+
+	require.NoError(t, e.job(0).Once(workerContext(t)))
+	require.Equal(t, []string{"expired code", "expired session", "idle session"}, e.left())
+
+	require.NoError(t, e.jobAt(jobClock{ahead: time.Minute}, 0).Once(workerContext(t)))
+	require.Empty(t, e.left())
+}
+
+// A session has no last use right after its login, and its creation counts as one.
+func TestAccessLoginDeletionCountsTheCreationOfASessionNeverUsed(t *testing.T) {
+	e := newAccessLoginEnv(t)
+	e.cookie("created within the idle limit", e.session(loginSessionRow{status: "active", expires: time.Hour, lastUsed: -time.Minute, neverUsed: true}))
+	e.cookie("created before the idle limit", e.session(loginSessionRow{status: "active", expires: time.Hour, lastUsed: -2 * time.Hour, neverUsed: true}))
+
+	require.NoError(t, e.job(0).Once(workerContext(t)))
+	require.Equal(t, []string{"created within the idle limit"}, e.left())
+}
+
 func TestAccessLoginDeletionGoesOnBeyondOneBatch(t *testing.T) {
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
@@ -169,7 +208,7 @@ func TestAccessLoginDeletionGoesOnBeyondOneBatch(t *testing.T) {
 	for i := range 7 {
 		name := "kept " + strconv.Itoa(i)
 		want[name] = true
-		e.code("expired "+strconv.Itoa(i), live, -time.Minute)
+		e.code("expired "+strconv.Itoa(i), live, -2*time.Minute)
 		e.cookie(name, live)
 		e.cookie("ended "+strconv.Itoa(i), ended)
 	}
@@ -184,7 +223,7 @@ func TestTwoAccessLoginJobsDeleteEachLoginOnce(t *testing.T) {
 	live := e.session(liveSession())
 	ended := e.session(loginSessionRow{status: "revoked", expires: time.Hour, lastUsed: -time.Minute})
 	for i := range 50 {
-		e.code("expired "+strconv.Itoa(i), live, -time.Minute)
+		e.code("expired "+strconv.Itoa(i), live, -2*time.Minute)
 		e.cookie("ended "+strconv.Itoa(i), ended)
 	}
 
@@ -208,8 +247,8 @@ func TestTwoAccessLoginJobsDeleteEachLoginOnce(t *testing.T) {
 func TestAccessLoginDeletionLeavesACodeBeingExchanged(t *testing.T) {
 	e := newAccessLoginEnv(t)
 	live := e.session(liveSession())
-	e.code("exchanged", live, -time.Second)
-	e.code("expired", live, -time.Second)
+	e.code("exchanged", live, -2*time.Minute)
+	e.code("expired", live, -2*time.Minute)
 	e.cookie("held", e.session(loginSessionRow{status: "revoked", expires: time.Hour, lastUsed: -time.Minute}))
 
 	ctx, cancel := context.WithTimeout(workerContext(t), 10*time.Second)

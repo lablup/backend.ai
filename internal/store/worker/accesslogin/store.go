@@ -29,10 +29,10 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 	return &Store{pool: pool, q: sqlgen.New()}, nil
 }
 
-// DeleteExpiredCodes deletes at most limit logins whose code expired by now, the earliest first,
-// and returns how many it deleted.
-func (s *Store) DeleteExpiredCodes(ctx context.Context, now time.Time, limit int) (int, error) {
-	n, err := s.q.DeleteExpiredCodes(ctx, s.pool, sqlgen.DeleteExpiredCodesParams{Now: timestamp(now), Lim: int32(limit)})
+// DeleteExpiredCodes deletes at most limit logins whose code expired by expiredBy, the earliest
+// first, and returns how many it deleted.
+func (s *Store) DeleteExpiredCodes(ctx context.Context, expiredBy time.Time, limit int) (int, error) {
+	n, err := s.q.DeleteExpiredCodes(ctx, s.pool, sqlgen.DeleteExpiredCodesParams{ExpiredBy: timestamp(expiredBy), Lim: int32(limit)})
 	if err != nil {
 		return 0, fmt.Errorf("delete the logins of the expired codes: %w", err)
 	}
@@ -42,7 +42,7 @@ func (s *Store) DeleteExpiredCodes(ctx context.Context, now time.Time, limit int
 // SweepEndedSessionLogins runs one batch of in.
 func (s *Store) SweepEndedSessionLogins(ctx context.Context, in ingressfrontend.LoginSweep) (ingressfrontend.SweptLogins, error) {
 	row, err := s.q.SweepEndedSessionLogins(ctx, s.pool, sqlgen.SweepEndedSessionLoginsParams{
-		AfterID: in.After.UUID(), Lim: int32(in.Limit), Now: timestamp(in.Now), IdleBefore: timestamp(in.IdleBefore),
+		AfterID: in.After.UUID(), Lim: int32(in.Limit), ExpiredBy: timestamp(in.ExpiredBy), IdleBefore: timestamp(in.IdleBefore),
 	})
 	if err != nil {
 		return ingressfrontend.SweptLogins{}, fmt.Errorf("delete the logins of the ended login sessions: %w", err)

@@ -19,6 +19,7 @@ const Name = "ingress_access_login"
 const (
 	defaultInterval = time.Minute
 	defaultBatch    = 1000
+	defaultGrace    = time.Minute
 )
 
 // Options tunes the job. A zero field takes its default.
@@ -30,22 +31,27 @@ type Options struct {
 	// SessionIdleLimit is how long a login session may go unused before it has ended. It is that
 	// of the API server and is not shorter than it. Default login.DefaultSessionIdleLimit.
 	SessionIdleLimit time.Duration
+	// ExpiryGrace is how long after its expiry, or its idle limit, a login is still kept. The
+	// server that sets those times has its own clock, so it covers how far the two differ.
+	// Default 1m.
+	ExpiryGrace time.Duration
 }
 
 // Complete fills the defaults and checks the options.
 func (o Options) Complete() (Options, error) {
-	if o.Interval < 0 || o.Batch < 0 || o.SessionIdleLimit < 0 {
+	if o.Interval < 0 || o.Batch < 0 || o.SessionIdleLimit < 0 || o.ExpiryGrace < 0 {
 		return Options{}, fmt.Errorf("access login options must not be negative: %+v", o)
 	}
 	o.Interval = cmp.Or(o.Interval, defaultInterval)
 	o.Batch = cmp.Or(o.Batch, defaultBatch)
 	o.SessionIdleLimit = cmp.Or(o.SessionIdleLimit, login.DefaultSessionIdleLimit)
+	o.ExpiryGrace = cmp.Or(o.ExpiryGrace, defaultGrace)
 	return o, nil
 }
 
 // Store deletes the logins; `store/worker/accesslogin` implements it.
 type Store interface {
-	DeleteExpiredCodes(ctx context.Context, now time.Time, limit int) (int, error)
+	DeleteExpiredCodes(ctx context.Context, expiredBy time.Time, limit int) (int, error)
 	SweepEndedSessionLogins(ctx context.Context, in ingressfrontend.LoginSweep) (ingressfrontend.SweptLogins, error)
 }
 
@@ -92,9 +98,9 @@ func (j *Job) Run(ctx context.Context) error {
 
 // Once makes one pass.
 func (j *Job) Once(ctx context.Context) error {
-	now := j.deps.Clock.Now()
+	expiredBy := j.deps.Clock.Now().Add(-j.opts.ExpiryGrace)
 	for ctx.Err() == nil {
-		n, err := j.deps.Store.DeleteExpiredCodes(ctx, now, j.opts.Batch)
+		n, err := j.deps.Store.DeleteExpiredCodes(ctx, expiredBy, j.opts.Batch)
 		if err != nil {
 			return err
 		}
@@ -102,7 +108,9 @@ func (j *Job) Once(ctx context.Context) error {
 			break
 		}
 	}
-	sweep := ingressfrontend.LoginSweep{Now: now, IdleBefore: now.Add(-j.opts.SessionIdleLimit), Limit: j.opts.Batch}
+	sweep := ingressfrontend.LoginSweep{
+		ExpiredBy: expiredBy, IdleBefore: expiredBy.Add(-j.opts.SessionIdleLimit), Limit: j.opts.Batch,
+	}
 	for ctx.Err() == nil {
 		got, err := j.deps.Store.SweepEndedSessionLogins(ctx, sweep)
 		if err != nil {

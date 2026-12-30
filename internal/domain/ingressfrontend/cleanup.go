@@ -9,10 +9,10 @@ import (
 )
 
 // LoginSweep is one batch of the deletion of the access logins of ended login sessions. A login
-// session has ended when it was revoked or invalidated, when it expired by Now, or when its last
-// use is IdleBefore or earlier.
+// session has ended when it was revoked or invalidated, when it expired by ExpiredBy, or when its
+// last use is IdleBefore or earlier.
 type LoginSweep struct {
-	Now, IdleBefore time.Time
+	ExpiredBy, IdleBefore time.Time
 	// After is the last login of the batch before, the zero ID for the first batch.
 	After ingressfrontendid.AccessLoginID
 	Limit int

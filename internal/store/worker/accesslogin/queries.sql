@@ -6,7 +6,7 @@
 DELETE FROM ingress_access_logins
 WHERE id = ANY(ARRAY(
     SELECT l.id FROM ingress_access_logins l
-    WHERE l.code_expires_at <= @now
+    WHERE l.code_expires_at <= @expired_by
     ORDER BY l.code_expires_at
     LIMIT @lim
     FOR UPDATE SKIP LOCKED
@@ -26,7 +26,7 @@ WITH page AS (
         WHERE l.id IN (
             SELECT p.id FROM page p
             JOIN login_sessions s ON s.id = p.login_session_id
-            WHERE s.status <> 'active' OR s.expires_at <= @now OR COALESCE(s.last_accessed_at, s.created_at) <= @idle_before::timestamptz
+            WHERE s.status <> 'active' OR s.expires_at <= @expired_by OR COALESCE(s.last_accessed_at, s.created_at) <= @idle_before::timestamptz
         )
         FOR UPDATE SKIP LOCKED
     ))

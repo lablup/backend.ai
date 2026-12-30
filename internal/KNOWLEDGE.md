@@ -341,8 +341,8 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | Every minute the job of the lease `ingress_access_login` deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions. It runs with or without execution environments. One statement takes at most 1000 rows, and it goes on until none is left | `internal/worker/periodic/accesslogin/job.go` |
 | A login session has ended when it was revoked or invalidated, when it expired, or when it went unused for the idle limit (7 days). Deactivating the user and revoking UPDATE can be undone, so they delete nothing | `internal/store/worker/accesslogin/queries.sql` |
 | A row another transaction holds is skipped and read by a later pass. The job does not wait for a code exchange, and an exchanged row has no code expiry, so it is not deleted | `internal/store/worker/accesslogin/queries.sql` |
-| The expiry is compared with the process clock, which also issued the code | `internal/worker/periodic/accesslogin/job.go` |
-| Limit: the number of login checks has no cap. The row of an unused code stays for the minute of the code and until the next pass, and a row that became an app cookie stays until the login session ends | `internal/api/middleware/applogin.go` |
+| The clock of the manager sets the times of codes and sessions, and the job compares them with the clock of the worker. It deletes a row 1 minute of grace after its expiry or idle limit. A revoked or invalidated session gets no grace | `internal/worker/periodic/accesslogin/job.go` |
+| Limit: the number of login checks has no cap. The row of an unused code stays for the minute of the code, the minute of grace and until the next pass, and a row that became an app cookie stays until the login session ends | `internal/api/middleware/applogin.go` |
 
 ## A periodic job of the worker keeps the ext_authz settings of the Gateways
 

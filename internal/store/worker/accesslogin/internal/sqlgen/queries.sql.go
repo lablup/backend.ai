@@ -25,15 +25,15 @@ WHERE id = ANY(ARRAY(
 `
 
 type DeleteExpiredCodesParams struct {
-	Now pgtype.Timestamptz
-	Lim int32
+	ExpiredBy pgtype.Timestamptz
+	Lim       int32
 }
 
 // A row a request holds is skipped and read again by a later pass, so a deletion does not wait for
 // a code exchange, a cascade or another worker.
 // A code that was used has no expiry, so the login with the app cookie stays.
 func (q *Queries) DeleteExpiredCodes(ctx context.Context, db DBTX, arg DeleteExpiredCodesParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteExpiredCodes, arg.Now, arg.Lim)
+	result, err := db.Exec(ctx, deleteExpiredCodes, arg.ExpiredBy, arg.Lim)
 	if err != nil {
 		return 0, err
 	}
@@ -67,7 +67,7 @@ SELECT (SELECT count(*) FROM page)::int AS read_count,
 type SweepEndedSessionLoginsParams struct {
 	AfterID    uuid.UUID
 	Lim        int32
-	Now        pgtype.Timestamptz
+	ExpiredBy  pgtype.Timestamptz
 	IdleBefore pgtype.Timestamptz
 }
 
@@ -82,7 +82,7 @@ func (q *Queries) SweepEndedSessionLogins(ctx context.Context, db DBTX, arg Swee
 	row := db.QueryRow(ctx, sweepEndedSessionLogins,
 		arg.AfterID,
 		arg.Lim,
-		arg.Now,
+		arg.ExpiredBy,
 		arg.IdleBefore,
 	)
 	var i SweepEndedSessionLoginsRow

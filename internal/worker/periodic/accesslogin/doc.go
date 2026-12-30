@@ -7,5 +7,6 @@
 //   - It deletes at most Options.Batch rows at a time and goes on until none is left.
 //   - A row that a request holds is left for the next pass. A pass that is repeated or runs beside
 //     another one deletes each row once.
-//   - The clock is that of the process, which also issues the codes.
+//   - The server that issues the codes and keeps the sessions has its own clock. The job compares
+//     with its own and keeps a login for Options.ExpiryGrace after it expired.
 package accessloginjob
