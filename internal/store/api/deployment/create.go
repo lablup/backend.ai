@@ -206,6 +206,9 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
 			return none, err
 		}
+		if err := deployment.CheckRouteProtocol(op, route, []deployment.RevisionPorts{first}); err != nil {
+			return none, err
+		}
 	}
 	return settledCreate{params: p, values: rv}, nil
 }
@@ -224,7 +227,11 @@ func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.Dep
 		return newRevision{}, err
 	}
 	route := deployment.RouteSettings{OpenToPublic: st.params.OpenToPublic, Port: in.RoutePort}
-	if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{{Ports: first.in.Ports}}); err != nil {
+	served := []deployment.RevisionPorts{{Ports: first.in.Ports}}
+	if err := deployment.CheckRouteRequest(op, route, served); err != nil {
+		return newRevision{}, err
+	}
+	if err := deployment.CheckRouteProtocol(op, route, served); err != nil {
 		return newRevision{}, err
 	}
 	return first, nil
@@ -299,7 +306,25 @@ func (c createSpec) Record(ctx context.Context, tx pgx.Tx, d deployment.Deployme
 	if err := c.s.history.RecordState(ctx, tx, history.StateChange{Target: d.ID.Runtime(), To: lifecycle.State(d.State)}); err != nil {
 		return err
 	}
-	return c.s.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{Target: d.ID.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredState(d.DesiredState)})
+	change := history.DesiredStateChange{Target: d.ID.Runtime(), From: lifecycle.NoRequest, To: lifecycle.DesiredState(d.DesiredState)}
+	if err := c.s.history.RecordDesiredState(ctx, tx, change); err != nil {
+		return err
+	}
+	return c.attachFrontend(ctx, tx, d.ID)
+}
+
+// attachFrontend makes the frontend of the new deployment. It runs in Record: a backend refers
+// to the graph node of the deployment, which is there after Insert.
+func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) error {
+	cur, err := c.s.q.LockDeploymentForRevision(ctx, tx, id)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), errcode.Create)
+	}
+	serving, err := c.s.revisionPorts(ctx, tx, errcode.Create, cur.TargetRevisionID)
+	if err != nil {
+		return err
+	}
+	return c.s.createFrontend(ctx, tx, routeOf{dep: id, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}, serving)
 }
 
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }

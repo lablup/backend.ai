@@ -44,9 +44,15 @@ func (q *Queries) DeleteClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID
 }
 
 const deleteClaimTargetFrontends = `-- name: DeleteClaimTargetFrontends :exec
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
+    ORDER BY f.id
+    FOR UPDATE OF f)
 DELETE FROM ingress_frontends
-WHERE ingress_backend_id IN (
-    SELECT id FROM ingress_backends WHERE entity_type = $1 AND entity_id = $2::uuid)
+WHERE id IN (SELECT id FROM locked)
 `
 
 type DeleteClaimTargetFrontendsParams struct {
@@ -54,6 +60,7 @@ type DeleteClaimTargetFrontendsParams struct {
 	EntityID   uuid.UUID
 }
 
+// The rows are locked in the order of their ids, as every write of several frontends locks them.
 func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg DeleteClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, deleteClaimTargetFrontends, arg.EntityType, arg.EntityID)
 	return err
@@ -281,6 +288,45 @@ func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBa
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClaimTargetFrontends = `-- name: ListClaimTargetFrontends :many
+SELECT f.id::uuid AS id, f.ingress_group_id::uuid AS ingress_group_id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND f.state <> 'releasing'
+ORDER BY f.id
+`
+
+type ListClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+type ListClaimTargetFrontendsRow struct {
+	ID             uuid.UUID
+	IngressGroupID uuid.UUID
+}
+
+// The frontends of the target that are not being released, with their groups.
+func (q *Queries) ListClaimTargetFrontends(ctx context.Context, db DBTX, arg ListClaimTargetFrontendsParams) ([]ListClaimTargetFrontendsRow, error) {
+	rows, err := db.Query(ctx, listClaimTargetFrontends, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimTargetFrontendsRow{}
+	for rows.Next() {
+		var i ListClaimTargetFrontendsRow
+		if err := rows.Scan(&i.ID, &i.IngressGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

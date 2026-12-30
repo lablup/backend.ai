@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -39,4 +40,16 @@ func New(t *testing.T, pool *pgxpool.Pool) *deploymentstore.Store {
 	})
 	require.NoError(t, err)
 	return store
+}
+
+// AllowDefaultIngressGroups lets the domain and the project use the default ingress groups, so
+// that a deployment of the project with an HTTP port gets its ingress frontend.
+func AllowDefaultIngressGroups(t *testing.T, pool *pgxpool.Pool, domain, project uuid.UUID) {
+	t.Helper()
+	_, err := pool.Exec(t.Context(), `INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
+		SELECT g.id, h.entity_type, h.entity_id
+		FROM ingress_groups g, (VALUES ('domain', @domain::uuid), ('project', @project::uuid)) h (entity_type, entity_id)
+		WHERE g.is_default
+		ON CONFLICT DO NOTHING`, pgx.NamedArgs{"domain": domain, "project": project})
+	require.NoError(t, err)
 }

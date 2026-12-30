@@ -4306,7 +4306,7 @@ type CreateDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -4494,7 +4494,7 @@ type CreateIngressGroupInput struct {
 	TCPPorts []int `json:"tcpPorts,omitempty"`
 	// The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. Left out, every address is admitted. The list is only saved here: it applies in port mode.
 	AllowedClientIps []string `json:"allowedClientIps,omitempty"`
-	// Whether the group becomes the default of its purpose. The previous default of the purpose stops being one.
+	// Whether the group becomes the default of its purpose. The previous default of the purpose stops being one. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault bool `json:"isDefault"`
 }
 
@@ -4618,7 +4618,7 @@ type CreateModelDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the model definition. `null` chooses none.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -5544,7 +5544,7 @@ type Deployment struct {
 	ReplicaCount int `json:"replicaCount"`
 	// Number of replicas auto scaling wants. `null` is `replicaCount`.
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
-	// Whether the deployment is open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"openToPublic"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty"`
@@ -7906,7 +7906,7 @@ type IngressGroup struct {
 	TCPPorts []int `json:"tcpPorts"`
 	// The client networks the group admits, in CIDR notation. Empty admits every address. The list is only saved here: it applies in port mode.
 	AllowedClientIps []string `json:"allowedClientIps"`
-	// Whether the group is the default of its purpose.
+	// Whether the group is the default of its purpose. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault bool `json:"isDefault"`
 	// Time the ingress group was created.
 	CreatedAt time.Time `json:"createdAt"`
@@ -18148,7 +18148,7 @@ type UpdateDeploymentInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort graphql.Omittable[*int] `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -18308,7 +18308,7 @@ type UpdateIngressGroupInput struct {
 	TCPPorts []int `json:"tcpPorts,omitempty"`
 	// The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. An empty list admits every address, and answers a conflict while an ingress frontend uses a TCP port. A changed list makes the ingress frontends of TCP ports pending.
 	AllowedClientIps []string `json:"allowedClientIps,omitempty"`
-	// `true` makes the group the default of its purpose, and the previous default stops being one. `false` answers a conflict for the default.
+	// `true` makes the group the default of its purpose, and the previous default stops being one. `false` answers a conflict for the default. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 

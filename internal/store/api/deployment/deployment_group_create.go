@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -233,6 +234,12 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	id := entity.NewID[entity.DeploymentKind](raw)
 	first, err := c.firstRevision(ctx, tx, id, st)
 	if err != nil {
+		return none, err
+	}
+	route := routeOf{dep: id, open: st.params.OpenToPublic, port: r.in.Create.RoutePort}
+	use := ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()}
+	component := componentRoute{route: route, use: use, ports: deployment.RevisionPorts{Ports: first.in.Ports}}
+	if err := s.checkDefaultGroup(ctx, tx, component); err != nil {
 		return none, err
 	}
 	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {

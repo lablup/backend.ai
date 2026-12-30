@@ -116,7 +116,7 @@ func ServicePorts(value string) []ServicePort {
 	for rest != "" {
 		e, err := cutServicePort(rest)
 		if err != nil {
-			_, rest, _ = strings.Cut(rest, ",")
+			rest = skipServicePort(rest)
 			continue
 		}
 		rest = e.rest
@@ -129,6 +129,21 @@ func ServicePorts(value string) []ServicePort {
 		out = append(out, ServicePort{Name: e.name, Protocol: e.protocol, Port: int32(e.ports[0])})
 	}
 	return out
+}
+
+// skipServicePort returns the list after its first entry, which has a wrong format. The commas in
+// a closed bracket of the entry do not end it; a bracket that is not closed ends at its first comma.
+func skipServicePort(list string) string {
+	head, rest, _ := strings.Cut(list, ",")
+	if !strings.Contains(head, "[") || strings.Contains(head, "]") {
+		return rest
+	}
+	inside, after, closed := strings.Cut(rest, "]")
+	if !closed || strings.Contains(inside, "[") {
+		return rest
+	}
+	_, rest, _ = strings.Cut(after, ",")
+	return rest
 }
 
 // serviceEntry is one service port of the list and the rest of the list after the comma that

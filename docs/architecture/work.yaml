@@ -99,7 +99,7 @@ panels:
         kind: field
         of: [Deployment, Session]
         label: {en: "Ingress frontend, backend", ko: "ingress frontend, backend"}
-        note: {en: "An address and the port or app that takes its requests. Read only: no API makes one yet", ko: "주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음"}
+        note: {en: "An address and the port or app that takes its requests. A deployment gets one; no API makes one of a session app yet", ko: "주소와 그 요청을 받는 포트나 앱. deployment 에는 생기고, session 앱의 것을 만드는 API 는 아직 없음"}
         tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: ingress_access_token
         type: IngressAccessToken

@@ -65,6 +65,10 @@ func (s *Store) deleteDeployment(ctx context.Context, tx pgx.Tx, id entity.Deplo
 	if err != nil {
 		return false, db.TranslateError(err, typ, op)
 	}
+	// A backend goes with the node of the deployment, which a frontend of it would hold back.
+	if err := s.claim.DeleteFrontends(ctx, tx, id.Runtime()); err != nil {
+		return false, err
+	}
 	n, err := s.q.DeleteDeployment(ctx, tx, id)
 	if err != nil || n == 0 {
 		return false, db.TranslateError(err, typ, op)

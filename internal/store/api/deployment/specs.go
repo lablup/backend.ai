@@ -65,6 +65,9 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 		return row.Updated[deployment.Deployment]{}, db.TranslateError(err, deployment.Type(), errcode.Update)
 	}
 	after := toDeployment(got)
+	if err := u.followRoute(ctx, tx, cur, after); err != nil {
+		return row.Updated[deployment.Deployment]{}, err
+	}
 	if u.woke != nil && deployment.WorkerFieldsDiffer(toDeployment(sqlgen.GetDeploymentRow(cur)), after) {
 		*u.woke = true
 	}
@@ -86,7 +89,35 @@ func (u updateSpec) checkRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDe
 	if err != nil {
 		return err
 	}
-	return deployment.CheckRouteRequest(errcode.Update, asked, serving)
+	if err := deployment.CheckRouteRequest(errcode.Update, asked, serving); err != nil {
+		return err
+	}
+	next := deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)}
+	if v, ok := u.in.OpenToPublic.Get(); ok {
+		next.OpenToPublic = v
+	}
+	if !u.in.RoutePort.IsOmitted() {
+		next.Port = asked.Port
+	}
+	return deployment.CheckRouteProtocol(errcode.Update, next, serving)
+}
+
+// followRoute makes the ingress frontend follow the public setting and the port the update
+// changed.
+func (u updateSpec) followRoute(ctx context.Context, tx pgx.Tx, cur sqlgen.LockDeploymentRow, after deployment.Deployment) error {
+	c := routeChange{
+		before: routeOf{dep: u.id, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)},
+		after:  routeOf{dep: u.id, open: after.OpenToPublic, port: after.RoutePort},
+	}
+	if c.before.open == c.after.open && equalPorts(c.before.port, c.after.port) {
+		return nil
+	}
+	serving, err := u.store.revisionPorts(ctx, tx, errcode.Update, cur.CurrentRevisionID, cur.TargetRevisionID)
+	if err != nil {
+		return err
+	}
+	c.serving = serving
+	return u.store.updateFrontend(ctx, tx, c)
 }
 
 // params builds the statement arguments.
