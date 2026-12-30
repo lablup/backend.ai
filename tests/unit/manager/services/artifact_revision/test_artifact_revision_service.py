@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -1387,8 +1388,9 @@ class TestDelegateImportArtifactRevisionBatchAction:
             force=False,
         )
 
-        with pytest.raises(ArtifactImportBadRequestError):
+        with pytest.raises(ArtifactImportBadRequestError) as exc_info:
             await service.delegate_import_revision_batch(action)
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
     async def test_none_task_id_preserved(
         self,
