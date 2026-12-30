@@ -193,6 +193,10 @@ models:
         resolver: true
       ingresses:
         resolver: true
+      domains:
+        resolver: true
+      projects:
+        resolver: true
   Deployment:
     fields:
       ingressFrontends:

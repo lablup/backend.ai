@@ -1313,6 +1313,11 @@ type ComplexityRoot struct {
 		IngressGroupID func(childComplexity int) int
 	}
 
+	DomainIngressGroupPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
 	DomainPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
@@ -1748,6 +1753,7 @@ type ComplexityRoot struct {
 	IngressGroup struct {
 		AllowedClientIps func(childComplexity int) int
 		CreatedAt        func(childComplexity int) int
+		Domains          func(childComplexity int, filter *DomainIngressGroupFilter, limit *int, offset *int) int
 		EntityID         func(childComplexity int) int
 		HTTPSPorts       func(childComplexity int) int
 		ID               func(childComplexity int) int
@@ -1756,6 +1762,7 @@ type ComplexityRoot struct {
 		IsDefault        func(childComplexity int) int
 		Name             func(childComplexity int) int
 		Network          func(childComplexity int) int
+		Projects         func(childComplexity int, filter *ProjectIngressGroupFilter, limit *int, offset *int) int
 		Purpose          func(childComplexity int) int
 		TCPPorts         func(childComplexity int) int
 		UpdatedAt        func(childComplexity int) int
@@ -3444,6 +3451,11 @@ type ComplexityRoot struct {
 	ProjectIngressGroup struct {
 		IngressGroupID func(childComplexity int) int
 		ProjectID      func(childComplexity int) int
+	}
+
+	ProjectIngressGroupPage struct {
+		Items      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	ProjectMembershipPayload struct {
@@ -10358,6 +10370,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DomainIngressGroup.IngressGroupID(childComplexity), true
 
+	case "DomainIngressGroupPage.items":
+		if e.ComplexityRoot.DomainIngressGroupPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainIngressGroupPage.Items(childComplexity), true
+	case "DomainIngressGroupPage.totalCount":
+		if e.ComplexityRoot.DomainIngressGroupPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainIngressGroupPage.TotalCount(childComplexity), true
+
 	case "DomainPage.items":
 		if e.ComplexityRoot.DomainPage.Items == nil {
 			break
@@ -12118,6 +12143,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressGroup.CreatedAt(childComplexity), true
+	case "IngressGroup.domains":
+		if e.ComplexityRoot.IngressGroup.Domains == nil {
+			break
+		}
+
+		args, err := ec.field_IngressGroup_domains_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.IngressGroup.Domains(childComplexity, args["filter"].(*DomainIngressGroupFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "IngressGroup.entityId":
 		if e.ComplexityRoot.IngressGroup.EntityID == nil {
 			break
@@ -12176,6 +12212,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressGroup.Network(childComplexity), true
+	case "IngressGroup.projects":
+		if e.ComplexityRoot.IngressGroup.Projects == nil {
+			break
+		}
+
+		args, err := ec.field_IngressGroup_projects_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.IngressGroup.Projects(childComplexity, args["filter"].(*ProjectIngressGroupFilter), args["limit"].(*int), args["offset"].(*int)), true
 	case "IngressGroup.purpose":
 		if e.ComplexityRoot.IngressGroup.Purpose == nil {
 			break
@@ -21805,6 +21852,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectIngressGroup.ProjectID(childComplexity), true
+
+	case "ProjectIngressGroupPage.items":
+		if e.ComplexityRoot.ProjectIngressGroupPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectIngressGroupPage.Items(childComplexity), true
+	case "ProjectIngressGroupPage.totalCount":
+		if e.ComplexityRoot.ProjectIngressGroupPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectIngressGroupPage.TotalCount(childComplexity), true
 
 	case "ProjectMembershipPayload.changedUserIds":
 		if e.ComplexityRoot.ProjectMembershipPayload.ChangedUserIds == nil {
@@ -32763,6 +32823,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
 			graphql.NewInputUnmarshaler("DomainGroupBy", ec.unmarshalInputDomainGroupBy),
 			graphql.NewInputUnmarshaler("DomainIdleCheckerPairInput", ec.unmarshalInputDomainIdleCheckerPairInput),
+			graphql.NewInputUnmarshaler("DomainIngressGroupFilter", ec.unmarshalInputDomainIngressGroupFilter),
 			graphql.NewInputUnmarshaler("DomainIngressGroupPairInput", ec.unmarshalInputDomainIngressGroupPairInput),
 			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
 			graphql.NewInputUnmarshaler("DomainRelationFilter", ec.unmarshalInputDomainRelationFilter),
@@ -33126,6 +33187,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ProjectFilter", ec.unmarshalInputProjectFilter),
 			graphql.NewInputUnmarshaler("ProjectGroupBy", ec.unmarshalInputProjectGroupBy),
 			graphql.NewInputUnmarshaler("ProjectIdleCheckerPairInput", ec.unmarshalInputProjectIdleCheckerPairInput),
+			graphql.NewInputUnmarshaler("ProjectIngressGroupFilter", ec.unmarshalInputProjectIngressGroupFilter),
 			graphql.NewInputUnmarshaler("ProjectIngressGroupPairInput", ec.unmarshalInputProjectIngressGroupPairInput),
 			graphql.NewInputUnmarshaler("ProjectOrderBy", ec.unmarshalInputProjectOrderBy),
 			graphql.NewInputUnmarshaler("ProjectRelationFilter", ec.unmarshalInputProjectRelationFilter),
@@ -48807,6 +48869,28 @@ input DomainIngressGroupPairInput {
 }
 
 """
+Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress group. The conditions that are set apply together.
+"""
+input DomainIngressGroupFilter {
+  domainId: UUIDFilter = null
+  ingressGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. One page of relations between domains and ingress groups.
+"""
+type DomainIngressGroupPage {
+  """
+  The relations between domains and ingress groups of the page.
+  """
+  items: [DomainIngressGroup!]!
+  """
+  Number of relations between domains and ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. A project that may use an ingress group.
 """
 type ProjectIngressGroup {
@@ -48832,6 +48916,39 @@ input ProjectIngressGroupPairInput {
   UUID of the ingress group.
   """
   ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a project and an ingress group. The conditions that are set apply together.
+"""
+input ProjectIngressGroupFilter {
+  projectId: UUIDFilter = null
+  ingressGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. One page of relations between projects and ingress groups.
+"""
+type ProjectIngressGroupPage {
+  """
+  The relations between projects and ingress groups of the page.
+  """
+  items: [ProjectIngressGroup!]!
+  """
+  Number of relations between projects and ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+extend type IngressGroup {
+  """
+  Added in 27.01.0. The domains that may use the ingress group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  """
+  domains(filter: DomainIngressGroupFilter = null, limit: Int = null, offset: Int = null): DomainIngressGroupPage!
+  """
+  Added in 27.01.0. The projects that may use the ingress group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. ` + "`" + `filter` + "`" + ` selects rows; with no ` + "`" + `limit` + "`" + ` the page has 10 rows.
+  """
+  projects(filter: ProjectIngressGroupFilter = null, limit: Int = null, offset: Int = null): ProjectIngressGroupPage!
 }
 
 extend type Domain {
@@ -73837,6 +73954,16 @@ func (ec *executionContext) childFields_DomainIngressGroup(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type DomainIngressGroup", field.Name)
 }
 
+func (ec *executionContext) childFields_DomainIngressGroupPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_DomainIngressGroupPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_DomainIngressGroupPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainIngressGroupPage", field.Name)
+}
+
 func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -74729,6 +74856,10 @@ func (ec *executionContext) childFields_IngressGroup(ctx context.Context, field 
 		return ec.fieldContext_IngressGroup_updatedAt(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_IngressGroup_ingressFrontends(ctx, field)
+	case "domains":
+		return ec.fieldContext_IngressGroup_domains(ctx, field)
+	case "projects":
+		return ec.fieldContext_IngressGroup_projects(ctx, field)
 	case "ingresses":
 		return ec.fieldContext_IngressGroup_ingresses(ctx, field)
 	}
@@ -77121,6 +77252,16 @@ func (ec *executionContext) childFields_ProjectIngressGroup(ctx context.Context,
 		return ec.fieldContext_ProjectIngressGroup_ingressGroupId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectIngressGroup", field.Name)
+}
+
+func (ec *executionContext) childFields_ProjectIngressGroupPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_ProjectIngressGroupPage_items(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_ProjectIngressGroupPage_totalCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ProjectIngressGroupPage", field.Name)
 }
 
 func (ec *executionContext) childFields_ProjectMembershipPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

@@ -6556,6 +6556,20 @@ type DomainIngressGroup struct {
 	IngressGroupID uuid.UUID `json:"ingressGroupId"`
 }
 
+// Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress group. The conditions that are set apply together.
+type DomainIngressGroupFilter struct {
+	DomainID       *UUIDFilter `json:"domainId,omitempty"`
+	IngressGroupID *UUIDFilter `json:"ingressGroupId,omitempty"`
+}
+
+// Added in 27.01.0. One page of relations between domains and ingress groups.
+type DomainIngressGroupPage struct {
+	// The relations between domains and ingress groups of the page.
+	Items []*DomainIngressGroup `json:"items"`
+	// Number of relations between domains and ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
 // Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
 type DomainIngressGroupPairInput struct {
 	// UUID of the domain.
@@ -7950,6 +7964,10 @@ type IngressGroup struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	// Added in 27.01.0. The domains that may use the ingress group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+	Domains *DomainIngressGroupPage `json:"domains"`
+	// Added in 27.01.0. The projects that may use the ingress group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+	Projects *ProjectIngressGroupPage `json:"projects"`
 	// Added in 27.01.0. The ingresses of the ingress group. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses *IngressPage `json:"ingresses"`
 }
@@ -12328,6 +12346,20 @@ type ProjectIngressGroup struct {
 	ProjectID uuid.UUID `json:"projectId"`
 	// UUID of the ingress group.
 	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+}
+
+// Added in 27.01.0. Filter on the fields of a relation between a project and an ingress group. The conditions that are set apply together.
+type ProjectIngressGroupFilter struct {
+	ProjectID      *UUIDFilter `json:"projectId,omitempty"`
+	IngressGroupID *UUIDFilter `json:"ingressGroupId,omitempty"`
+}
+
+// Added in 27.01.0. One page of relations between projects and ingress groups.
+type ProjectIngressGroupPage struct {
+	// The relations between projects and ingress groups of the page.
+	Items []*ProjectIngressGroup `json:"items"`
+	// Number of relations between projects and ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
 }
 
 // Added in 27.01.0. One project and one ingress group, the two ends of a relation.
