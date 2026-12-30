@@ -42,6 +42,8 @@ type Store struct {
 	filters  search.FilterSpec[ingressgroup.Filter]
 	// relationSpec is the spec of the relation table, which SearchDomains and SearchProjects read.
 	relationSpec *search.Spec
+	domains      holderSearch[entity.DomainKind]
+	projects     holderSearch[entity.ProjectKind]
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -85,6 +87,8 @@ func New(d Deps) (*Store, error) {
 		filters: filterSpec(),
 
 		relationSpec: relationSpec,
+		domains:      newHolderSearch[entity.DomainKind](relationSpec),
+		projects:     newHolderSearch[entity.ProjectKind](relationSpec),
 	}
 	s.rows = groupRows{s: s}
 	return s, nil

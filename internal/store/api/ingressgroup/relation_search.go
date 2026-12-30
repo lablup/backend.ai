@@ -20,12 +20,12 @@ import (
 // it the page is empty. A group that does not exist has an empty page. A read records no audit
 // entry.
 func (s *Store) SearchDomains(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.RelationSearchInput) (query.Result[ingressgroup.DomainRelation], error) {
-	return searchHolders(ctx, s, holdersRead[entity.DomainKind]{s: s, group: id, in: in})
+	return searchHolders(ctx, s, holdersRead[entity.DomainKind]{holders: s.domains, group: id, in: in})
 }
 
 // SearchProjects is SearchDomains for the projects, with the READ of projects.
 func (s *Store) SearchProjects(ctx context.Context, id ingressgroupid.IngressGroupID, in ingressgroup.RelationSearchInput) (query.Result[ingressgroup.ProjectRelation], error) {
-	return searchHolders(ctx, s, holdersRead[entity.ProjectKind]{s: s, group: id, in: in})
+	return searchHolders(ctx, s, holdersRead[entity.ProjectKind]{holders: s.projects, group: id, in: in})
 }
 
 func searchHolders[K ingressgroup.HolderKind](ctx context.Context, s *Store, r holdersRead[K]) (query.Result[ingressgroup.Relation[K]], error) {
@@ -35,26 +35,36 @@ func searchHolders[K ingressgroup.HolderKind](ctx context.Context, s *Store, r h
 
 // holdersRead is the read of SearchDomains and SearchProjects.
 type holdersRead[K ingressgroup.HolderKind] struct {
-	s     *Store
-	group ingressgroupid.IngressGroupID
-	in    ingressgroup.RelationSearchInput
+	holders holderSearch[K]
+	group   ingressgroupid.IngressGroupID
+	in      ingressgroup.RelationSearchInput
 }
 
 func (holdersRead[K]) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r holdersRead[K]) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[ingressgroup.Relation[K]], error) {
 	var k K
-	// The column holds the ids of the kind the entity_type condition keeps.
-	holder := schema.Col[entity.ID[K]](schema.EntityIngressGroupRelationsEntityID)
 	where := search.And(
 		search.Eq(schema.EntityIngressGroupRelationsIngressGroupID, r.group),
 		search.Eq(schema.EntityIngressGroupRelationsEntityType, string(k.Type())),
-		relationFilters(holder).Cond(r.in.Filter),
+		r.holders.filters.Cond(r.in.Filter),
 	)
-	return search.New(r.s.relationSpec, holderScanner[K]{}).Global(ctx, tx, search.Query{
+	return r.holders.searcher.Global(ctx, tx, search.Query{
 		Where: where, Page: r.in.Page, Skip: r.in.Skip,
-		Columns: []schema.AnyCol{holder, schema.EntityIngressGroupRelationsIngressGroupID},
+		Columns: []schema.AnyCol{schema.EntityIngressGroupRelationsEntityID, schema.EntityIngressGroupRelationsIngressGroupID},
 	})
+}
+
+// holderSearch searches the relation rows of one kind of holder.
+type holderSearch[K ingressgroup.HolderKind] struct {
+	filters  search.FilterSpec[ingressgroup.RelationFilter]
+	searcher *search.Searcher[ingressgroup.Relation[K]]
+}
+
+func newHolderSearch[K ingressgroup.HolderKind](spec *search.Spec) holderSearch[K] {
+	// The column holds the ids of the kind the entity_type condition of the read keeps.
+	holder := schema.Col[entity.ID[K]](schema.EntityIngressGroupRelationsEntityID)
+	return holderSearch[K]{filters: relationFilters(holder), searcher: search.New(spec, holderScanner[K]{})}
 }
 
 // newRelationSpec is the spec of the relation table. A row is not an entity: the order is the id

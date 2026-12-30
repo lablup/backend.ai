@@ -5,9 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -56,6 +59,28 @@ func TestFilterColumns(t *testing.T) {
 		"CreatedAt": {
 			Filter: ingressgroup.Filter{CreatedAt: &query.TimeFilter{After: &at}},
 			Want:   search.Time(schema.IngressGroupsCreatedAt, query.TimeFilter{After: &at}),
+		},
+	})
+}
+
+func TestRelationFilterColumns(t *testing.T) {
+	s := searchStore(t)
+	t.Run("domains", func(t *testing.T) { checkRelationFilters(t, s.relationSpec, s.domains) })
+	t.Run("projects", func(t *testing.T) { checkRelationFilters(t, s.relationSpec, s.projects) })
+}
+
+func checkRelationFilters[K ingressgroup.HolderKind](t *testing.T, spec *search.Spec, h holderSearch[K]) {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	ids := &query.UUIDFilter{Equals: &id}
+	searchtest.CheckFilterColumns(t, spec, h.filters, map[string]searchtest.FilterCase[ingressgroup.RelationFilter]{
+		"HolderID": {
+			Filter: ingressgroup.RelationFilter{HolderID: ids},
+			Want:   search.Eq(schema.Col[entity.ID[K]](schema.EntityIngressGroupRelationsEntityID), entity.NewID[K](id)),
+		},
+		"IngressGroupID": {
+			Filter: ingressgroup.RelationFilter{IngressGroupID: ids},
+			Want:   search.Eq(schema.EntityIngressGroupRelationsIngressGroupID, entity.NewID[ingressgroupid.Kind](id)),
 		},
 	})
 }
