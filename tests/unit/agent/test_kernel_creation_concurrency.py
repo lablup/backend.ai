@@ -275,10 +275,20 @@ class TestCreateForARegisteredKernel:
     async def test_a_create_for_a_kernel_being_created_raises_creation_in_progress(
         self, agent: MagicMock, kernel_id: KernelId
     ) -> None:
-        with agent.track_create(kernel_id, SessionId(uuid.uuid4())):
+        with agent.track_create(kernel_id, SessionId(uuid.uuid4()), "request-key"):
             with pytest.raises(KernelCreationInProgress):
                 await self._create(agent, kernel_id, restarting=False)
 
+        agent.init_kernel_context.assert_not_called()
+
+    async def test_a_creation_in_progress_with_another_key_is_a_resource_error(
+        self, agent: MagicMock, kernel_id: KernelId
+    ) -> None:
+        with agent.track_create(kernel_id, SessionId(uuid.uuid4()), "older-key"):
+            with pytest.raises(ResourceError) as exc_info:
+                await self._create(agent, kernel_id, restarting=False)
+
+        assert not isinstance(exc_info.value, KernelCreationInProgress)
         agent.init_kernel_context.assert_not_called()
 
     async def test_a_restart_goes_ahead_over_the_kernel_it_restarts(

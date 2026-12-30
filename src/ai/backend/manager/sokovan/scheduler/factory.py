@@ -324,7 +324,8 @@ def _create_promotion_specs() -> Mapping[ScheduleType, PromotionSpec]:
         # (allows partial failure - some kernels may be TERMINATED)
         ScheduleType.CHECK_CREATING_PROGRESS: PromotionSpec(
             name="promote-to-running",
-            target_statuses=[SessionStatus.CREATING],
+            # PREPARED: the kernels ran but no start attempt recorded it.
+            target_statuses=[SessionStatus.CREATING, SessionStatus.PREPARED],
             target_kernel_statuses=list(KernelStatus.pre_running_statuses()),
             kernel_match_type=KernelMatchType.NOT_ANY,
             success_status=SessionStatus.RUNNING,

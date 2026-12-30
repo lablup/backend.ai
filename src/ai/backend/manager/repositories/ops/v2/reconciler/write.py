@@ -230,9 +230,22 @@ class ReconcileWriteOps(V2WriteOps):
             return
         new_rows = [cast(ReconcileHistoryMixin, h.creator.build_row(h.owner_id)) for h in histories]
         history_class = type(new_rows[0])
-        latest = await self._latest_history_per_owner(
-            history_class, owner_column, [h.owner_id for h in histories]
-        )
+        counted_owner_ids: list[TOwnerID] = []
+        uncounted_owner_ids: list[TOwnerID] = []
+        for new_row, history in zip(new_rows, histories, strict=True):
+            if new_row.counts_attempts():
+                counted_owner_ids.append(history.owner_id)
+            else:
+                uncounted_owner_ids.append(history.owner_id)
+        latest: dict[Any, ReconcileHistoryMixin] = {}
+        if counted_owner_ids:
+            latest |= await self._latest_history_per_owner(
+                history_class, owner_column, counted_owner_ids, history_class.counted_condition()
+            )
+        if uncounted_owner_ids:
+            latest |= await self._latest_history_per_owner(
+                history_class, owner_column, uncounted_owner_ids, sa.true()
+            )
         merge_ids: list[UUID] = []
         rows_to_insert: list[Base] = []
         for new_row, history in zip(new_rows, histories, strict=True):
@@ -256,12 +269,13 @@ class ReconcileWriteOps(V2WriteOps):
         history_class: type[ReconcileHistoryMixin],
         owner_column: InstrumentedAttribute[Any],
         owner_ids: Sequence[EntityIdentifier],
+        condition: sa.ColumnElement[bool],
     ) -> dict[Any, ReconcileHistoryMixin]:
-        """The newest history row of each owner, in one query."""
+        """The newest history row of each owner matching the condition, in one query."""
         query = (
             sa
             .select(history_class)
-            .where(owner_column.in_(owner_ids))
+            .where(owner_column.in_(owner_ids), condition)
             .distinct(owner_column)
             .order_by(owner_column, sa.desc(history_class.created_at))
         )

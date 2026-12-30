@@ -4593,7 +4593,7 @@ class ScheduleDBSource:
     ) -> dict[SessionId, SessionSchedulingHistoryRow]:
         """Get last history records for multiple sessions (regardless of phase).
 
-        Returns the most recent history record for each session. The caller
+        Returns the most recent counted history record for each session. The caller
         should compare history.phase with the current phase to determine
         if attempts should be used or reset to 0.
 
@@ -4611,7 +4611,10 @@ class ScheduleDBSource:
             query = (
                 sa
                 .select(SessionSchedulingHistoryRow)
-                .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
+                .where(
+                    SessionSchedulingHistoryRow.session_id.in_(session_ids),
+                    SessionSchedulingHistoryRow.counted_condition(),
+                )
                 .distinct(SessionSchedulingHistoryRow.session_id)
                 .order_by(
                     SessionSchedulingHistoryRow.session_id,

@@ -550,6 +550,13 @@ class TestSessionLauncherStartResult:
         ]
 
 
+@dataclass(frozen=True)
+class _AgentAnswersCase:
+    name: str
+    answers: tuple[str, str]
+    expected: str
+
+
 # =============================================================================
 # TestSessionLauncherNetworkSetup (SC-LA-009 ~ SC-LA-015)
 # =============================================================================
@@ -694,7 +701,7 @@ class TestSessionLauncherNetworkSetup:
         assert cluster_info["cluster_ssh_port_mapping"] == winner.port_mapping
         assert cluster_info["report_kernel_creation_states"] is True
 
-    async def test_kernels_skipped_by_the_agent_do_not_fail_the_start(
+    async def test_kernels_already_created_on_the_agent_start_the_session(
         self,
         launcher: SessionLauncher,
         mock_agent_client_pool: MagicMock,
@@ -704,7 +711,6 @@ class TestSessionLauncherNetworkSetup:
     ) -> None:
         mock_agent_client_pool._mock_client.create_kernels.return_value = [
             {"id": str(uuid4()), "creation_state": "already_created"},
-            {"id": str(uuid4()), "creation_state": "in_progress"},
         ]
 
         session_ids = [session_for_start_single_kernel.session_id]
@@ -715,6 +721,55 @@ class TestSessionLauncherNetworkSetup:
 
         assert result.started_session_ids == session_ids
         mock_valkey_schedule.record_session_failed_agents.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _AgentAnswersCase("in-progress-and-created", ("in_progress", "created"), "in_progress"),
+            _AgentAnswersCase(
+                "in-progress-and-already", ("already_created", "in_progress"), "in_progress"
+            ),
+            _AgentAnswersCase("old-agent-in-progress", ("error", "created"), "in_progress"),
+            _AgentAnswersCase("in-progress-and-failed", ("in_progress", "failed"), "failed"),
+            _AgentAnswersCase("old-agent-and-failed", ("error", "failed"), "failed"),
+            _AgentAnswersCase("created-and-already", ("created", "already_created"), "started"),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_the_answers_of_the_agents_decide_the_start(
+        self,
+        launcher: SessionLauncher,
+        mock_agent_client_pool: MagicMock,
+        mock_repository: AsyncMock,
+        session_for_start_multi_node: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+        case: _AgentAnswersCase,
+    ) -> None:
+        answers: dict[str, list[dict[str, str]] | Exception] = {
+            "created": [{"id": str(uuid4())}],
+            "already_created": [{"id": str(uuid4()), "creation_state": "already_created"}],
+            "in_progress": [{"id": str(uuid4()), "creation_state": "in_progress"}],
+            "error": RPCUserError("KernelCreationInProgress", "KernelCreationInProgress()", ""),
+            "failed": RPCUserError("InsufficientResource", "InsufficientResource()", ""),
+        }
+        mock_agent_client_pool._mock_client.create_kernels.side_effect = [
+            answers[answer] for answer in case.answers
+        ]
+
+        session_id = session_for_start_multi_node.session_id
+        with RecorderContext.scope("test", entity_ids=[session_id]):
+            result = await launcher.start_sessions_for_handler(
+                [session_for_start_multi_node], image_config_default
+            )
+
+        assert result.started_session_ids == ([session_id] if case.expected == "started" else [])
+        assert result.in_progress_session_ids == (
+            [session_id] if case.expected == "in_progress" else []
+        )
+        assert [f.session_id for f in result.failures] == (
+            [session_id] if case.expected == "failed" else []
+        )
+        assert mock_repository.update_session_error_info.await_count == (case.expected == "failed")
 
     async def test_network_id_persisted(
         self,

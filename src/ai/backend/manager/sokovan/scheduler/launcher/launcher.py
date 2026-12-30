@@ -58,7 +58,11 @@ from ai.backend.manager.repositories.system_session_environ.repository import (
     SystemSessionEnvironRepository,
 )
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
-from ai.backend.manager.sokovan.scheduler.results import SessionStartFailure, SessionStartResult
+from ai.backend.manager.sokovan.scheduler.results import (
+    SessionStartFailure,
+    SessionStartInProgress,
+    SessionStartResult,
+)
 from ai.backend.manager.views.sokovan.config import NetworkSetup
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
@@ -204,7 +208,7 @@ class SessionLauncher:
 
         :param sessions: List of sessions with full data for starting
         :param image_configs: Image configurations indexed by image ID
-        :return: The sessions that started and the ones that did not, with their errors
+        :return: The sessions that started, are still being created, or failed with their errors
         """
         with RecorderContext[SessionId].shared_phase(
             "trigger_kernel_creation",
@@ -226,7 +230,7 @@ class SessionLauncher:
 
         :param sessions: List of sessions to start
         :param image_configs: Image configurations indexed by image ID
-        :return: The sessions that started and the ones that did not, with their errors
+        :return: The sessions that started, are still being created, or failed with their errors
         """
         if not sessions:
             return SessionStartResult(started_session_ids=[], failures=[])
@@ -238,7 +242,9 @@ class SessionLauncher:
             ),
         )
 
-        async def start_with_timeout(session: SessionDataForStart) -> SessionStartFailure | None:
+        async def start_with_timeout(
+            session: SessionDataForStart,
+        ) -> SessionStartFailure | SessionStartInProgress | None:
             with with_log_context(session_id=session.session_id):
                 try:
                     async with async_timeout.timeout(delay=START_SESSION_TIMEOUT_SEC):
@@ -258,6 +264,7 @@ class SessionLauncher:
         )
         started_session_ids: list[SessionId] = []
         failures: list[SessionStartFailure] = []
+        in_progress_session_ids: list[SessionId] = []
         for session, result in zip(sessions, results, strict=True):
             if isinstance(result, BaseException):
                 log.warning(
@@ -268,23 +275,30 @@ class SessionLauncher:
                 failures.append(SessionStartFailure(session_id=session.session_id, error=result))
             elif result is None:
                 started_session_ids.append(session.session_id)
+            elif isinstance(result, SessionStartInProgress):
+                in_progress_session_ids.append(result.session_id)
             else:
                 failures.append(result)
-        return SessionStartResult(started_session_ids=started_session_ids, failures=failures)
+        return SessionStartResult(
+            started_session_ids=started_session_ids,
+            failures=failures,
+            in_progress_session_ids=in_progress_session_ids,
+        )
 
     async def _start_single_session(
         self,
         session: SessionDataForStart,
         image_configs: dict[UUID, ImageConfigData],
         system_session_environ: Mapping[str, str],
-    ) -> SessionStartFailure | None:
+    ) -> SessionStartFailure | SessionStartInProgress | None:
         """
         Start a single session by creating kernels on agents.
 
         :param session: Session data to start
         :param image_configs: Image configurations indexed by image ID
         :param system_session_environ: The system session environ the session receives
-        :return: The error the session failed to start with, or ``None`` when it started
+        :return: The error the session failed to start with, the creation still in progress,
+            or ``None`` when it started
         """
         log.debug(
             "session start attempted",
@@ -362,6 +376,8 @@ class SessionLauncher:
             image_configs_by_id: dict[UUID, ImageConfig] = {}
             for img_id, img_cfg in image_configs.items():
                 image_configs_by_id[img_id] = img_cfg.to_image_config(auto_pull)
+
+            in_progress_agent_ids: list[AgentId] = []
 
             # Create kernels on each agent
             async def create_kernels_on_agent(
@@ -483,6 +499,8 @@ class SessionLauncher:
                     )
                 for result in results:
                     if state := result.get("creation_state"):
+                        if KernelCreationState(state) == KernelCreationState.IN_PROGRESS:
+                            in_progress_agent_ids.append(agent_id)
                         log.debug(
                             "kernel creation skipped by agent",
                             agent_id=agent_id,
@@ -515,6 +533,7 @@ class SessionLauncher:
                                 log.debug(
                                     "kernel creation already in progress on agent", agent_id=aid
                                 )
+                                in_progress_agent_ids.append(aid)
                                 continue
                             agent_errors.append(f"{aid}: {result.repr}")
                         else:
@@ -529,6 +548,10 @@ class SessionLauncher:
                         except Exception:
                             log.warning("failed agents not recorded in Valkey", exc_info=True)
                         raise KernelCreationFailedOnAgents("; ".join(agent_errors))
+
+            # The attempt that owns the creation decides what becomes of the session.
+            if in_progress_agent_ids:
+                return SessionStartInProgress(session_id=session.session_id)
 
             log.trace(
                 "session started",
