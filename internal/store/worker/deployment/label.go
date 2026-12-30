@@ -28,9 +28,10 @@ func (s *Store) LabelCandidates(ctx context.Context, state deployment.ReplicaSta
 }
 
 // BeginLabel reads the label of the replica as it is now, right before its write. ok is false
-// when the replica left state, its session ended or, for a terminating one, a write of
-// receiving is not confirmed yet. A label of receiving is recorded as writing first, so the
-// terminating side does not record the replica until that write is confirmed or has timed out.
+// when the replica left state, its session ended or a write of the other label is not confirmed
+// yet. A write is recorded as unconfirmed first: a worker that stops before the record leaves a
+// value that no traffic matches, so the replica is labelled again, and the other label is not
+// written until that write is confirmed or has timed out.
 func (s *Store) BeginLabel(ctx context.Context, state deployment.ReplicaState, id deployment.ReplicaID) (deployment.TrafficLabel, bool, error) {
 	label := deployment.TrafficLabel{ID: id, Timeout: s.labelTimeout}
 	found := false
@@ -57,14 +58,15 @@ func (s *Store) BeginLabel(ctx context.Context, state deployment.ReplicaState, i
 			return nil
 		}
 		label.Kernel, label.EnvironmentID = r.KernelID.UUID.String(), r.ExecutionEnvironmentID
-		if !r.Receiving {
-			return nil
+		value := deployment.TrafficLabelWritingNotReceiving
+		if r.Receiving {
+			value = deployment.TrafficLabelWriting
 		}
 		at, err := s.q.DatabaseClock(ctx, tx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
 		}
-		return s.saveLabel(ctx, tx, id, runtimeobject.Report{State: deployment.TrafficLabelWriting, At: at.Time})
+		return s.saveLabel(ctx, tx, id, runtimeobject.Report{State: value, At: at.Time})
 	})
 	if err != nil {
 		return deployment.TrafficLabel{}, false, err
@@ -121,5 +123,5 @@ func (s *Store) saveLabel(ctx context.Context, tx pgx.Tx, id deployment.ReplicaI
 	return err
 }
 
-// labelHold is how long, in seconds, an unconfirmed write of receiving holds its replica.
+// labelHold is how long, in seconds, an unconfirmed write holds its replica.
 func (s *Store) labelHold() float64 { return (labelHoldTimeouts * s.labelTimeout).Seconds() }

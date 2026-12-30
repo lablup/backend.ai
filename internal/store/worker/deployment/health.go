@@ -40,9 +40,10 @@ func (s *Store) HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (
 }
 
 // RecordHealth records the health of the replicas of reports whose health state differs from
-// the one they have, and ends the failures of the read of the replicas of ids. A replica
-// whose health check object is gone is left out. The states are read in one query, so reports
-// that change nothing write nothing.
+// the one they have, gives the traffic to the healthy ones and takes it from the others, and
+// ends the failures of the read of the replicas of ids. A replica that is not running or whose
+// health check object is gone is left out. The states are read in one query, so reports that
+// change nothing write nothing.
 func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, reports map[deployment.ReplicaID]session.KernelHealthReport) error {
 	changed := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -51,19 +52,17 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 		if err != nil {
 			return fmt.Errorf("read the health states of the replicas: %w", err)
 		}
+		var differ []uuid.UUID
 		for _, r := range recorded {
-			id := replicaIDs([]uuid.UUID{r.TargetID})[0]
-			report, ok := reports[id]
-			if !ok || r.ObservedState == string(report.Health) {
-				continue
+			report, ok := reports[replicaIDs([]uuid.UUID{r.TargetID})[0]]
+			if ok && r.ObservedState != string(report.Health) {
+				differ = append(differ, r.TargetID)
 			}
-			// Record locks the object, so one a termination deleted meanwhile is not made again.
-			key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
-			res, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: string(report.Health), At: report.At})
-			if err != nil {
+		}
+		if len(differ) > 0 {
+			if changed, err = s.applyHealth(ctx, tx, differ, reports); err != nil {
 				return err
 			}
-			changed = changed || res.Changed
 		}
 		return s.recordCompletions(ctx, tx, replicaRuntimes(replicaUUIDs(ids)), phaseKey{string(deployment.ReplicaRunning), deployment.PhaseObserveHealth})
 	})
@@ -71,9 +70,47 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 		return err
 	}
 	if changed {
-		s.notify(deploymentGroupType())
+		// The steps of the rollout and of the groups count the replicas that take traffic, and
+		// the label of each follows its traffic.
+		s.notify(groupType(), replicaType(), deploymentType(), deploymentGroupType())
 	}
 	return nil
+}
+
+// applyHealth records the reports of the replicas of ids and moves their traffic. It reports
+// whether a health state changed.
+func (s *Store) applyHealth(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, reports map[deployment.ReplicaID]session.KernelHealthReport) (bool, error) {
+	// The replicas are locked before their objects, as in the move that ends them.
+	locked, err := s.q.LockReplicas(ctx, tx, sqlgen.LockReplicasParams{Ids: ids, FromState: string(deployment.ReplicaRunning)})
+	if err != nil {
+		return false, fmt.Errorf("lock the replicas: %w", err)
+	}
+	var changed, healthy []uuid.UUID
+	for _, r := range locked {
+		id := replicaIDs([]uuid.UUID{r})[0]
+		report := reports[id]
+		// Record locks the object, so one a termination deleted meanwhile is not made again.
+		key := runtimeobject.ObjectKey{Kind: deployment.HealthCheckObjectKind, ID: id.String()}
+		res, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: string(report.Health), At: report.At})
+		if err != nil {
+			return false, err
+		}
+		if !res.Changed {
+			continue
+		}
+		changed = append(changed, r)
+		if report.Health == session.KernelHealthy {
+			healthy = append(healthy, r)
+		}
+	}
+	if len(changed) == 0 {
+		return false, nil
+	}
+	moved, err := s.q.SetReplicaTraffic(ctx, tx, sqlgen.SetReplicaTrafficParams{Ids: changed, HealthyIds: healthy})
+	if err != nil {
+		return false, fmt.Errorf("move the traffic of the replicas: %w", err)
+	}
+	return true, s.pendReplicaFrontends(ctx, tx, moved)
 }
 
 // purgeReplicaObjects deletes the runtime objects of the replicas of ids, the health checks

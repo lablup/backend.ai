@@ -61,10 +61,11 @@
 //     the label of its Pod, and the transaction that moves it to terminated deletes it. The record
 //     is what was written, so a replica whose traffic differs from it is labelled again.
 //     A replica with a live session that has no record is labelled too. Each replica is read
-//     again right before its write and recorded right after it. A write of receiving is recorded
-//     as writing before the call: the terminating side does not label or record the replica until
-//     the write is confirmed or two times Options.LabelTimeout passed, so a late write does not
-//     put the label back on a replica recorded as not receiving.
+//     again right before its write and recorded right after it. A write is recorded as writing
+//     (receiving) or writing_not_receiving before the call, so a worker that stops after the
+//     write and before the record leaves the replica a candidate, also when its traffic has
+//     returned to what it was. The other label is not written until the write is confirmed or
+//     two times Options.LabelTimeout passed, so a late write does not undo it.
 //   - The session of a terminating replica is asked to end when the grace period of its revision
 //     passed since the later of the move and the record of not_receiving, so a replica whose label
 //     is not written is not ended. A label that has failed for Options.LabelGiveUp, from the first
@@ -72,6 +73,9 @@
 //     hold the replica. A replica that never ran ends at once.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
 //     made, and the transaction that moves it to terminated deletes the object.
-//   - The observed_state of the object is written only when the health read differs from it; a
-//     change wakes the deployment groups. A replica with no report keeps what it has.
+//   - The observed_state of the object is written only when the health read differs from it. A
+//     running replica of a revision with a health check takes traffic while that state is
+//     healthy, and none before its first report; a replica with no report keeps what it has.
+//     The change of the state moves the traffic in the same transaction and wakes the replica
+//     group, replica, deployment and deployment group Machines.
 package workerdeployment
