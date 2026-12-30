@@ -335,6 +335,7 @@ The limits are these.
 
 - A policy that someone changes may leave the apps open without authentication until the next pass.
 - While the settings are kept, the public apps of the same Gateway answer 401.
+- When the domain of a public group is removed, the previous authentication settings are kept until it is set again, and the public apps of that Gateway answer 401.
 - An HTTPRoute of another namespace is not seen. The settings are deleted although it is there.
 - The job does not close the gap in which a new route appears right after the policies are deleted. The writer of a route has to check `applied` again.
 - The settings are not `applied` while a token is rotated or the settings are written again.
