@@ -31,6 +31,8 @@ usage() {
   echo "${LWHITE}OPTIONS${NC}"
   echo "  ${LWHITE}-h, --help${NC}         Show this help and exit"
   echo ""
+  echo "  ${LWHITE}-y, --yes${NC}          Delete without asking for confirmation (default: false)"
+  echo ""
   echo "  ${LWHITE}--skip-containers${NC}  Skip removal of docker resources (default: false)"
   echo ""
   echo "  ${LWHITE}--skip-venvs${NC}       Skip removal of temporary virtualenvs (default: false)"
