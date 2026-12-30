@@ -52,3 +52,21 @@ func CheckTCPPort(owner entity.Type, op errcode.Operation, port int, pool []int)
 	}
 	return nil
 }
+
+// Rules is the format rules above as the value a store that imports no entity package takes.
+type Rules struct{}
+
+// CheckSubdomain is CheckSubdomain.
+func (Rules) CheckSubdomain(owner entity.Type, op errcode.Operation, name string) error {
+	return CheckSubdomain(owner, op, name)
+}
+
+// CheckHTTPSPort is CheckHTTPSPort.
+func (Rules) CheckHTTPSPort(owner entity.Type, op errcode.Operation, port int, pool []int) error {
+	return CheckHTTPSPort(owner, op, port, pool)
+}
+
+// CheckTCPPort is CheckTCPPort.
+func (Rules) CheckTCPPort(owner entity.Type, op errcode.Operation, port int, pool []int) error {
+	return CheckTCPPort(owner, op, port, pool)
+}

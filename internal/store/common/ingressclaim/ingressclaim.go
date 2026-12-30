@@ -1,0 +1,349 @@
+package ingressclaim
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
+)
+
+const (
+	// defaultHTTPSPort is the port of an HTTP app that names none. Frontends share it.
+	defaultHTTPSPort = 443
+	// defaultNameAttempts is how many ids are tried for an assigned name. A name taken is one a
+	// user chose that equals the new id.
+	defaultNameAttempts = 3
+
+	field = "ingress_frontend"
+)
+
+// Protocol is the protocol of an app, which selects the ports of the pool of the group.
+type Protocol string
+
+// The protocols.
+const (
+	ProtocolHTTP Protocol = "http"
+	ProtocolTCP  Protocol = "tcp"
+)
+
+// PortEnforcement is what a create does when another frontend holds the port asked for. The zero
+// value is PortStrict.
+type PortEnforcement string
+
+// The enforcements.
+const (
+	PortStrict    PortEnforcement = "strict"
+	PortPreferred PortEnforcement = "preferred"
+)
+
+// Rules are the format rules of the name and port of an address. Each returns the invalid input
+// of a value that breaks its rule.
+type Rules interface {
+	CheckSubdomain(owner entity.Type, op errcode.Operation, name string) error
+	// CheckHTTPSPort takes the HTTPS ports of the pool of the group.
+	CheckHTTPSPort(owner entity.Type, op errcode.Operation, port int, pool []int) error
+	// CheckTCPPort takes the TCP ports of the pool of the group.
+	CheckTCPPort(owner entity.Type, op errcode.Operation, port int, pool []int) error
+}
+
+// Options are the tunable values of a Writer.
+type Options struct {
+	// NameAttempts is how many names a create assigns before it gives up. Zero is the default.
+	NameAttempts int
+}
+
+// Writer creates ingress frontends. Build it once with New and share it.
+type Writer struct {
+	rules        Rules
+	nameAttempts int
+	q            *sqlgen.Queries
+}
+
+// New returns a Writer.
+func New(rules Rules, o Options) (*Writer, error) {
+	switch {
+	case rules == nil:
+		return nil, errors.New("ingress claim: Rules is required")
+	case o.NameAttempts < 0:
+		return nil, errors.New("ingress claim: NameAttempts is negative")
+	}
+	if o.NameAttempts == 0 {
+		o.NameAttempts = defaultNameAttempts
+	}
+	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New()}, nil
+}
+
+// Input is the address to create.
+type Input struct {
+	// Target is the session or the deployment.
+	Target entity.RuntimeID
+	// AppName is the app of a session, and nil for a deployment.
+	AppName *string
+	// TargetPort is the port of a deployment. Nil is the first port of the revision.
+	TargetPort *int
+	// Group is the ingress group.
+	Group    entity.RuntimeID
+	Protocol Protocol
+	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
+	Subdomain *string
+	// Port is the port of the address. Nil is 443 for HTTP and a free port of the pool for TCP.
+	Port        *int
+	Enforcement PortEnforcement
+}
+
+// Create holds the name and port of the address and writes its frontend, pending and with no URL,
+// and the backend unless it is there. It returns the id of the frontend.
+//
+// A group the domain and the project of the target do not both allow, a name or port that breaks
+// Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
+// strict port another frontend holds, a pool with no free port and a second frontend of the
+// backend in the group are a conflict.
+func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
+	if err := w.checkInput(in); err != nil {
+		return uuid.Nil, err
+	}
+	pool, err := w.lockGroup(ctx, tx, in)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	port, err := w.wantedPort(in, pool)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	backend, err := w.backend(ctx, tx, in)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	frontend, err := w.claimName(ctx, tx, newFrontend{in: in, backend: backend, port: port})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := w.claimPort(ctx, tx, portClaim{in: in, frontend: frontend, port: port, pool: pool}); err != nil {
+		return uuid.Nil, err
+	}
+	return frontend, nil
+}
+
+// checkInput is what needs no row.
+func (w *Writer) checkInput(in Input) error {
+	owner := in.Target.Type
+	if owner != (entity.SessionKind{}).Type() && owner != (entity.DeploymentKind{}).Type() {
+		return refuse(in, errcode.InvalidInput, "the target is not a session or a deployment")
+	}
+	switch in.Enforcement {
+	case "", PortStrict, PortPreferred:
+	default:
+		return refuse(in, errcode.InvalidInput, "unknown port enforcement")
+	}
+	if in.Subdomain == nil {
+		return nil
+	}
+	return w.rules.CheckSubdomain(owner, errcode.Create, *in.Subdomain)
+}
+
+// lockGroup locks the group, checks that the target may use it for the protocol and returns the
+// ports of its pool for the protocol.
+func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, error) {
+	scopes, err := w.targetScopes(ctx, tx, in.Target)
+	if err != nil {
+		return nil, err
+	}
+	const notAllowed = "the domain and the project of the target do not both allow the ingress group"
+	group, found, err := db.Optional(w.q.LockClaimGroup(ctx, tx, in.Group.UUID))
+	if err != nil {
+		return nil, translate(err, in)
+	}
+	if !found {
+		return nil, refuse(in, errcode.InvalidInput, notAllowed)
+	}
+	holders, err := w.q.CountClaimGroupHolders(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
+		IngressGroupID: in.Group.UUID, DomainID: scopes.DomainID, ProjectID: scopes.ProjectID,
+	})
+	if err != nil {
+		return nil, translate(err, in)
+	}
+	const domainAndProject = 2
+	if holders != domainAndProject {
+		return nil, refuse(in, errcode.InvalidInput, notAllowed)
+	}
+	switch in.Protocol {
+	case ProtocolHTTP:
+		return group.HttpsPorts, nil
+	case ProtocolTCP:
+		if !group.RestrictsClients {
+			return nil, refuse(in, errcode.InvalidInput, "the ingress group has no allowed client IPs, which a TCP app needs")
+		}
+		return group.TcpPorts, nil
+	}
+	return nil, refuse(in, errcode.InvalidInput, "unknown protocol")
+}
+
+// targetScopes returns the domain and the project of the target.
+func (w *Writer) targetScopes(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (sqlgen.GetDeploymentTargetScopesRow, error) {
+	var (
+		scopes sqlgen.GetDeploymentTargetScopesRow
+		err    error
+	)
+	if target.Type == (entity.SessionKind{}).Type() {
+		var row sqlgen.GetSessionTargetScopesRow
+		row, err = w.q.GetSessionTargetScopes(ctx, tx, target.UUID)
+		scopes = sqlgen.GetDeploymentTargetScopesRow(row)
+	} else {
+		scopes, err = w.q.GetDeploymentTargetScopes(ctx, tx, target.UUID)
+	}
+	if err != nil {
+		return sqlgen.GetDeploymentTargetScopesRow{}, db.TranslateError(err, target.Type, errcode.Create)
+	}
+	return scopes, nil
+}
+
+// wantedPort is the port the input asks for, checked against the pool, and 0 when any free one
+// does.
+func (w *Writer) wantedPort(in Input, pool []int32) (int32, error) {
+	ports := make([]int, len(pool))
+	for i, p := range pool {
+		ports[i] = int(p)
+	}
+	check, port := w.rules.CheckTCPPort, 0
+	if in.Protocol == ProtocolHTTP {
+		check, port = w.rules.CheckHTTPSPort, defaultHTTPSPort
+	}
+	if in.Port != nil {
+		port = *in.Port
+	} else if in.Protocol == ProtocolTCP {
+		return 0, nil
+	}
+	if err := check(in.Target.Type, errcode.Create, port, ports); err != nil {
+		return 0, err
+	}
+	return int32(port), nil
+}
+
+func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
+	p := sqlgen.UpsertClaimBackendParams{EntityType: string(in.Target.Type), EntityID: in.Target.UUID}
+	if in.AppName != nil {
+		p.AppName = pgtype.Text{String: *in.AppName, Valid: true}
+	}
+	if in.TargetPort != nil {
+		p.Port = pgtype.Int4{Int32: int32(*in.TargetPort), Valid: true}
+	}
+	id, err := w.q.UpsertClaimBackend(ctx, tx, p)
+	if err != nil {
+		return uuid.Nil, translate(err, in)
+	}
+	return id, nil
+}
+
+// newFrontend is the frontend to insert. port is 0 until a free one is picked.
+type newFrontend struct {
+	in      Input
+	backend uuid.UUID
+	port    int32
+}
+
+// claimName inserts the frontend and holds its name in the group. The row of the name refers to
+// the frontend, so the frontend goes first; one whose assigned name is taken is deleted and
+// inserted again under another id.
+func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.UUID, error) {
+	p := sqlgen.InsertClaimFrontendParams{IngressBackendID: f.backend, IngressGroupID: f.in.Group.UUID, Port: f.port}
+	if f.in.Subdomain != nil {
+		p.Subdomain = pgtype.Text{String: *f.in.Subdomain, Valid: true}
+	}
+	for range w.nameAttempts {
+		row, err := w.q.InsertClaimFrontend(ctx, tx, p)
+		if db.UniqueViolated(err) {
+			return uuid.Nil, refuse(f.in, errcode.Conflict, "the app already has an address in the ingress group")
+		}
+		if err != nil {
+			return uuid.Nil, translate(err, f.in)
+		}
+		held, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
+			IngressGroupID: f.in.Group.UUID, Subdomain: row.Subdomain, IngressFrontendID: row.ID,
+		})
+		if err != nil {
+			return uuid.Nil, translate(err, f.in)
+		}
+		if held > 0 {
+			return row.ID, nil
+		}
+		if f.in.Subdomain != nil {
+			return uuid.Nil, refuse(f.in, errcode.Conflict, "the name is in use in the ingress group")
+		}
+		if err := w.q.DeleteClaimFrontend(ctx, tx, row.ID); err != nil {
+			return uuid.Nil, translate(err, f.in)
+		}
+	}
+	return uuid.Nil, refuse(f.in, errcode.Conflict, "no free name was found")
+}
+
+// portClaim is the port to hold for a frontend. port is 0 when any free one does.
+type portClaim struct {
+	in       Input
+	frontend uuid.UUID
+	port     int32
+	pool     []int32
+}
+
+// claimPort holds the port of the frontend. A free port another create holds first is passed
+// over for the next one.
+func (w *Writer) claimPort(ctx context.Context, tx pgx.Tx, c portClaim) error {
+	if c.port != 0 {
+		held, err := w.holdPort(ctx, tx, c)
+		if err != nil || held {
+			return err
+		}
+		if c.in.Enforcement != PortPreferred {
+			return refuse(c.in, errcode.Conflict, "the port is in use in the ingress group")
+		}
+	}
+	after := int32(0)
+	for {
+		port, found, err := db.Optional(w.q.NextFreePort(ctx, tx, sqlgen.NextFreePortParams{
+			Pool: c.pool, After: after, IngressGroupID: c.in.Group.UUID,
+		}))
+		if err != nil {
+			return translate(err, c.in)
+		}
+		if !found {
+			return refuse(c.in, errcode.Conflict, "the ingress group has no free port")
+		}
+		next := c
+		next.port, after = port, port
+		held, err := w.holdPort(ctx, tx, next)
+		if err != nil {
+			return err
+		}
+		if !held {
+			continue
+		}
+		if err := w.q.SetClaimFrontendPort(ctx, tx, sqlgen.SetClaimFrontendPortParams{ID: c.frontend, Port: port}); err != nil {
+			return translate(err, c.in)
+		}
+		return nil
+	}
+}
+
+func (w *Writer) holdPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, error) {
+	n, err := w.q.InsertPortClaim(ctx, tx, sqlgen.InsertPortClaimParams{
+		IngressGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
+	})
+	if err != nil {
+		return false, translate(err, c.in)
+	}
+	return n > 0, nil
+}
+
+func refuse(in Input, kind errcode.Kind, msg string) error {
+	return errcode.NewField(in.Target.Type, field, errcode.Create, kind).WithMsg(msg)
+}
+
+func translate(err error, in Input) error {
+	return db.TranslateError(err, in.Target.Type, errcode.Create)
+}

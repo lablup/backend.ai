@@ -72,6 +72,8 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
+| `ingressclaim` writes `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
+| `ingressclaim` locks the ingress group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | The actor of a transition record is the actor of the context (`requestctx.ActorFrom`). A context with no actor is an error and writes no row | tests |
 
 ## All packages
