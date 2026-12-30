@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1630" width="980" height="1630" role="img" aria-label="The groups of the entities"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1654" width="980" height="1654" role="img" aria-label="The groups of the entities"><style>
 text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
 .bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
 .exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
 .ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
 @media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
 </style>
-<rect class="bg" width="980" height="1630"/>
-<rect class="frame" x="2" y="80" width="973" height="552" rx="11"/>
+<rect class="bg" width="980" height="1654"/>
+<rect class="frame" x="2" y="80" width="973" height="576" rx="11"/>
 <rect class="band" x="8" y="8" width="964" height="34" rx="17"/><text class="t" x="490" y="30" text-anchor="middle">User</text>
 <path class="ln go" d="M193 42V80"/><path class="ah" d="M193 86l-4 -6h8z"/><text x="203" y="65">from a recipe</text>
 <path class="ln go" d="M685 42V80"/><path class="ah" d="M685 86l-4 -6h8z"/><text x="695" y="65">directly</text>
-<path class="ln" d="M193 632V646"/><path class="ah" d="M193 652l-4 -6h8z"/>
-<path class="ln" d="M784 632V646"/><path class="ah" d="M784 652l-4 -6h8z"/>
-<path class="ln" d="M784 980V1000"/><path class="ah" d="M784 1006l-4 -6h8z"/>
-<rect class="band" x="8" y="86" width="370" height="540" rx="8"/>
+<path class="ln" d="M193 656V670"/><path class="ah" d="M193 676l-4 -6h8z"/>
+<path class="ln" d="M784 656V670"/><path class="ah" d="M784 676l-4 -6h8z"/>
+<path class="ln" d="M784 1004V1024"/><path class="ah" d="M784 1030l-4 -6h8z"/>
+<rect class="band" x="8" y="86" width="370" height="564" rx="8"/>
 <text class="t" x="18" y="105">Catalog</text>
 <text class="s" x="18" y="122">Fills in what a workload needs, so that it is easy to make</text>
 <text class="s" x="18" y="139">Depends on: Organization, Resources</text>
@@ -21,78 +21,78 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="session_template"><rect class="box exists" x="16" y="232" width="342" height="57" rx="7"/><text class="t" x="26" y="253">Session template</text><rect class="exists" x="26" y="260" width="196" height="20" rx="0"/><text x="34" y="274">Kernel group of the template</text></g>
 <g id="parts"><rect class="box exists" x="16" y="305" width="342" height="50" rx="7"/><text class="t" x="26" y="326">Resource preset, runtime variant</text><text class="s" x="26" y="343">A part of the settings</text></g>
 <g id="defaults"><rect class="box exists" x="16" y="371" width="342" height="67" rx="7"/><text class="t" x="26" y="392">Defaults</text><text class="s" x="26" y="409">What a request leaves out. Given to a project, a</text><text class="s" x="26" y="426">user or a resource group</text></g>
-<rect class="band" x="402" y="86" width="567" height="540" rx="8"/>
+<rect class="band" x="402" y="86" width="567" height="564" rx="8"/>
 <text class="t" x="412" y="105">Workloads</text>
 <text class="s" x="412" y="122">Belongs to a project and takes up resources</text>
 <text class="s" x="412" y="139">Depends on: Catalog, Organization, Resources, External</text>
 <g id="deployment_group"><rect class="box planned" x="410" y="149" width="265" height="91" rx="7"/><text class="t" x="420" y="170">Deployment group (planned)</text><text class="s" x="420" y="187">Several deployments started in order.</text><text class="s" x="420" y="204">Only the worker part exists</text></g>
 <g id="model_deployment"><rect class="box exists" x="683" y="149" width="265" height="91" rx="7"/><text class="t" x="693" y="170">Model deployment</text><text class="s" x="693" y="187">Serves a model. Owns one deployment</text><text class="s" x="693" y="204">with the same id</text><rect class="exists" x="693" y="211" width="102" height="20" rx="0"/><text x="701" y="225">Model revision</text></g>
-<g id="deployment"><rect class="box partial" x="410" y="256" width="265" height="238" rx="7"/><text class="t" x="420" y="277">Deployment (partial)</text><text class="s" x="420" y="294">A long-running service that starts</text><text class="s" x="420" y="311">sessions. The route to it is planned</text><text class="s" x="420" y="328">Refers to: Project, Resource group</text><rect class="exists" x="420" y="335" width="138" height="20" rx="0"/><text x="428" y="349">Deployment revision</text><rect class="exists" x="564" y="335" width="98" height="20" rx="0"/><text x="572" y="349">Replica group</text><rect class="exists" x="420" y="359" width="59" height="20" rx="0"/><text x="428" y="373">Replica</text><rect class="exists" x="485" y="359" width="120" height="20" rx="0"/><text x="493" y="373">Auto scaling rule</text><rect class="exists" x="420" y="383" width="98" height="20" rx="0"/><text x="428" y="397">Access token</text></g>
-<g id="session"><rect class="box exists" x="683" y="256" width="265" height="238" rx="7"/><text class="t" x="693" y="277">Session</text><text class="s" x="693" y="294">What runs. The volumes and the ingress</text><text class="s" x="693" y="311">gateway have to be connected to the</text><text class="s" x="693" y="328">cluster of its resource group</text><text class="s" x="693" y="345">Makes outside: Pods and Jobs</text><text class="s" x="693" y="362">Refers to: Project, Resource group</text><rect class="exists" x="693" y="369" width="95" height="20" rx="0"/><text x="701" y="383">Kernel group</text><rect class="exists" x="794" y="369" width="55" height="20" rx="0"/><text x="802" y="383">Kernel</text><rect class="exists" x="693" y="393" width="142" height="20" rx="0"/><text x="701" y="407">Device of the kernel</text><rect class="exists" x="693" y="417" width="138" height="20" rx="0"/><text x="701" y="431">Resource allocation</text><rect class="partial" x="693" y="441" width="167" height="20" rx="0"/><rect class="bar" x="693" y="441" width="4" height="20"/><text x="701" y="455">Session metric (partial)</text><rect class="planned" x="693" y="465" width="149" height="20" rx="0"/><rect class="bar" x="693" y="465" width="4" height="20"/><text x="701" y="479">Session log (planned)</text></g>
-<g id="vfolder"><rect class="box exists" x="410" y="510" width="265" height="108" rx="7"/><text class="t" x="420" y="531">VFolder</text><text class="s" x="420" y="548">Makes outside: a directory on the</text><text class="s" x="420" y="565">volume</text><text class="s" x="420" y="582">Refers to: Project, Storage volume</text><rect class="exists" x="420" y="589" width="91" height="20" rx="0"/><text x="428" y="603">Mount policy</text></g>
-<g id="network"><rect class="box exists" x="683" y="510" width="265" height="108" rx="7"/><text class="t" x="693" y="531">Network</text><text class="s" x="693" y="548">Between sessions</text><text class="s" x="693" y="565">Makes outside: a Service and a</text><text class="s" x="693" y="582">NetworkPolicy</text><text class="s" x="693" y="599">Refers to: Project</text></g>
-<path class="ln" d="M402 356H384"/><path class="ah" d="M378 356l6 -4v8z"/>
-<rect class="band" x="8" y="652" width="370" height="671" rx="8"/>
-<text class="t" x="18" y="671">Organization</text>
-<text class="s" x="18" y="688">Who may use how much</text>
-<g id="role"><rect class="box exists" x="16" y="698" width="342" height="74" rx="7"/><text class="t" x="26" y="719">Role</text><text class="s" x="26" y="736">What a user may do in one domain, project or user</text><rect class="exists" x="26" y="743" width="80" height="20" rx="0"/><text x="34" y="757">Permission</text></g>
-<g id="domain"><rect class="box exists" x="16" y="788" width="342" height="305" rx="7"/><text class="t" x="26" y="809">Domain</text><text class="s" x="26" y="826">Contains many projects and many users</text><rect class="exists" x="26" y="833" width="41" height="20" rx="10"/><text x="34" y="847">Role</text></g>
-<g id="project"><rect class="box exists" x="24" y="878" width="314" height="74" rx="7"/><text class="t" x="34" y="899">Project</text><text class="s" x="34" y="916">Owns the workloads</text><rect class="exists" x="34" y="923" width="41" height="20" rx="10"/><text x="42" y="937">Role</text></g>
-<g id="user"><rect class="box exists" x="24" y="980" width="314" height="105" rx="7"/><text class="t" x="34" y="1001">User</text><rect class="exists" x="34" y="1008" width="41" height="20" rx="10"/><text x="42" y="1022">Role</text><rect class="partial" x="81" y="1008" width="185" height="20" rx="0"/><text x="89" y="1022">Bootstrap script (partial)</text><rect class="exists" x="34" y="1032" width="62" height="20" rx="0"/><text x="42" y="1046">SSH key</text><rect class="exists" x="102" y="1032" width="84" height="20" rx="0"/><text x="110" y="1046">User token</text><rect class="exists" x="192" y="1032" width="98" height="20" rx="0"/><text x="200" y="1046">Login session</text><rect class="exists" x="34" y="1056" width="98" height="20" rx="0"/><text x="42" y="1070">Login history</text><rect class="exists" x="138" y="1056" width="95" height="20" rx="0"/><text x="146" y="1070">Metric chart</text><rect class="exists" x="239" y="1056" width="73" height="20" rx="0"/><text x="247" y="1070">Error log</text></g>
-<g id="resource_policy"><rect class="box exists" x="16" y="1109" width="342" height="33" rx="7"/><text class="t" x="26" y="1130">Resource and storage policy</text></g>
-<g id="egress_policy"><rect class="box planned" x="16" y="1158" width="342" height="67" rx="7"/><text class="t" x="26" y="1179">Egress policy (planned)</text><text class="s" x="26" y="1196">Where the sessions may connect to outside, as far</text><text class="s" x="26" y="1213">as the cluster supports it</text></g>
-<path class="ln" d="M338 915H369V1125H364"/><path class="ah" d="M358 1125l6 -4v8z"/>
-<path class="ln" d="M181 952V974"/><path class="ah" d="M181 980l-4 -6h8z"/>
-<text x="189" y="970">members, many to many</text>
-<rect class="band" x="402" y="652" width="173" height="328" rx="8"/>
-<text class="t" x="412" y="671">Link</text>
-<text class="s" x="412" y="688">Gives resources to an</text>
-<text class="s" x="412" y="705">organization</text>
-<text class="s" x="412" y="722">Depends on:</text>
-<text class="s" x="412" y="739">Organization, Resources</text>
-<g id="access"><rect class="box exists" x="410" y="749" width="145" height="118" rx="0"/><rect class="ln" x="413" y="752" width="139" height="112"/><text class="t" x="420" y="770">Access</text><text class="s" x="420" y="787">Which resource</text><text class="s" x="420" y="804">groups, images and</text><text class="s" x="420" y="821">ingress gateway</text><text class="s" x="420" y="838">groups a domain or</text><text class="s" x="420" y="855">a project may use</text></g>
-<path class="ln" d="M402 816H384"/><path class="ah" d="M378 816l6 -4v8z"/>
-<path class="ln" d="M575 816H593"/><path class="ah" d="M599 816l-6 -4v8z"/>
-<rect class="band" x="599" y="652" width="370" height="328" rx="8"/>
-<text class="t" x="609" y="671">Resources</text>
-<text class="s" x="609" y="688">Registered by an administrator and shared among the</text>
-<text class="s" x="609" y="705">workloads</text>
-<text class="s" x="609" y="722">Depends on: External</text>
-<g id="resource_group"><rect class="box exists" x="607" y="732" width="342" height="91" rx="7"/><text class="t" x="617" y="753">Resource group</text><text class="s" x="617" y="770">Nodes of one cluster</text><text class="s" x="617" y="787">Refers to: Cluster and agent</text><rect class="exists" x="617" y="794" width="80" height="20" rx="0"/><text x="625" y="808">Fair share</text><rect class="exists" x="703" y="794" width="98" height="20" rx="0"/><rect class="bar" x="703" y="794" width="4" height="20"/><text x="711" y="808">Usage bucket</text></g>
-<g id="storage_group"><rect class="box exists" x="607" y="839" width="342" height="50" rx="7"/><text class="t" x="617" y="860">Storage group</text><text class="s" x="617" y="877">Volumes</text></g>
-<g id="ingress_group"><rect class="box exists" x="607" y="905" width="342" height="67" rx="7"/><text class="t" x="617" y="926">Ingress gateway group</text><text class="s" x="617" y="943">Ingress gateways of one purpose, at most one per</text><text class="s" x="617" y="960">cluster</text></g>
-<rect class="zone" x="599" y="1006" width="370" height="317" rx="8"/>
-<text class="t" x="609" y="1025">External</text>
-<text class="s" x="609" y="1042">Exists outside and is registered</text>
-<text class="s" x="609" y="1059">Depends on: Credentials</text>
-<g id="cluster"><rect class="box exists" x="607" y="1069" width="167" height="129" rx="7"/><text class="t" x="617" y="1090">Cluster and agent</text><rect class="exists" x="617" y="1097" width="156" height="20" rx="0"/><text x="625" y="1111">Resource of the agent</text><rect class="exists" x="617" y="1121" width="131" height="20" rx="0"/><text x="625" y="1135">Device of the node</text><rect class="partial" x="617" y="1145" width="149" height="20" rx="0"/><rect class="bar" x="617" y="1145" width="4" height="20"/><text x="625" y="1159">Node metric (partial)</text><rect class="planned" x="617" y="1169" width="131" height="20" rx="0"/><rect class="bar" x="617" y="1169" width="4" height="20"/><text x="625" y="1183">Node log (planned)</text></g>
-<g id="storage_volume"><rect class="box partial" x="782" y="1069" width="167" height="129" rx="7"/><text class="t" x="792" y="1090">Storage volume</text><text class="t" x="792" y="1107">(partial)</text><text class="s" x="792" y="1124">Its clusters are not</text><text class="s" x="792" y="1141">recorded</text></g>
-<g id="ingress"><rect class="box exists" x="607" y="1214" width="167" height="101" rx="7"/><text class="t" x="617" y="1235">Ingress gateway</text><text class="s" x="617" y="1252">Where the app requests</text><text class="s" x="617" y="1269">from outside enter a</text><text class="s" x="617" y="1286">cluster. Replaces the</text><text class="s" x="617" y="1303">App Proxy</text></g>
-<g id="image"><rect class="box exists" x="782" y="1214" width="167" height="101" rx="7"/><text class="t" x="792" y="1235">Image and registry</text><rect class="exists" x="792" y="1242" width="84" height="20" rx="0"/><text x="800" y="1256">Image alias</text><rect class="exists" x="792" y="1266" width="102" height="20" rx="0"/><text x="800" y="1280">Registry scan</text></g>
-<path class="ln" d="M599 1164H581"/><path class="ah" d="M575 1164l6 -4v8z"/>
-<rect class="band" x="402" y="1006" width="173" height="317" rx="8"/>
-<text class="t" x="412" y="1025">Credentials</text>
-<text class="s" x="412" y="1042">What the service uses</text>
-<text class="s" x="412" y="1059">to connect to a system</text>
-<text class="s" x="412" y="1076">outside</text>
-<g id="credential"><rect class="box exists" x="410" y="1086" width="145" height="101" rx="7"/><text class="t" x="420" y="1107">Credential</text><text class="s" x="420" y="1124">Used by clusters,</text><text class="s" x="420" y="1141">container</text><text class="s" x="420" y="1158">registries and</text><text class="s" x="420" y="1175">artifact storages</text></g>
-<rect class="band" x="8" y="1349" width="961" height="221" rx="8"/>
-<text class="t" x="18" y="1368">Records of the entities</text>
-<text class="s" x="18" y="1385">Kept after the entity is purged. Whoever may read the entity may read them</text>
-<g id="audit_log"><rect class="box exists" x="16" y="1395" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1395" width="4" height="67"/><text class="t" x="26" y="1416">Audit log</text><text class="s" x="26" y="1433">Of any entity. Who did what</text></g>
-<g id="session_metric"><rect class="box partial" x="251" y="1395" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1395" width="4" height="67"/><text class="t" x="261" y="1416">Session metric (partial)</text><text class="s" x="261" y="1433">Of a session, in the metric store.</text><text class="s" x="261" y="1450">Not collected on Kubernetes yet</text></g>
-<g id="session_log"><rect class="box planned" x="486" y="1395" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1395" width="4" height="67"/><text class="t" x="496" y="1416">Session log (planned)</text><text class="s" x="496" y="1433">Of a session, in the log store.</text><text class="s" x="496" y="1450">The output of the containers</text></g>
-<g id="usage_bucket"><rect class="box exists" x="721" y="1395" width="227" height="67" rx="0"/><rect class="bar" x="721" y="1395" width="4" height="67"/><text class="t" x="731" y="1416">Usage bucket</text><text class="s" x="731" y="1433">Of a resource group. Per domain,</text><text class="s" x="731" y="1450">project and user</text></g>
-<g id="transition_history"><rect class="box exists" x="16" y="1478" width="227" height="84" rx="0"/><rect class="bar" x="16" y="1478" width="4" height="84"/><text class="t" x="26" y="1499">Transition history</text><text class="s" x="26" y="1516">Of any entity with a state. When</text><text class="s" x="26" y="1533">it changed and why</text></g>
-<g id="agent_metric"><rect class="box partial" x="251" y="1478" width="227" height="84" rx="0"/><rect class="bar" x="251" y="1478" width="4" height="84"/><text class="t" x="261" y="1499">Node metric (partial)</text><text class="s" x="261" y="1516">Of an agent, in the metric store.</text><text class="s" x="261" y="1533">Not collected on Kubernetes yet</text></g>
-<g id="agent_log"><rect class="box planned" x="486" y="1478" width="227" height="84" rx="0"/><rect class="bar" x="486" y="1478" width="4" height="84"/><text class="t" x="496" y="1499">Node log (planned)</text><text class="s" x="496" y="1516">Of an agent, in the log store.</text><text class="s" x="496" y="1533">Only a superadmin or a monitor</text><text class="s" x="496" y="1550">may read it</text></g>
-<rect class="box exists" x="112" y="1582" width="22" height="14" rx="3"/><text x="142" y="1593">exists</text>
-<rect class="box partial" x="212" y="1582" width="22" height="14" rx="3"/><text x="242" y="1593">partial</text>
-<rect class="box planned" x="312" y="1582" width="22" height="14" rx="3"/><text x="342" y="1593">planned</text>
-<path class="ln" d="M418 1582v8"/><path class="ah" d="M418 1596l-4 -6h8z"/><text x="432" y="1593">Depends on</text>
-<path class="ln go" d="M532 1589h20"/><path class="ah" d="M558 1589l-6 -4v8z"/><text x="566" y="1593">Where a user starts</text>
-<rect class="exists" x="112" y="1606" width="22" height="14" rx="7"/><text x="142" y="1617">Entity</text>
-<rect class="exists" x="212" y="1606" width="22" height="14" rx="0"/><text x="242" y="1617">Field</text>
-<rect class="exists" x="312" y="1606" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1606" width="4" height="14"/><text x="342" y="1617">Dangling field, of several entity types</text>
-<rect class="exists" x="599" y="1606" width="22" height="14" rx="0"/><rect class="ln" x="602" y="1609" width="16" height="8"/><text x="629" y="1617">Relation</text>
+<g id="deployment"><rect class="box partial" x="410" y="256" width="265" height="262" rx="7"/><text class="t" x="420" y="277">Deployment (partial)</text><text class="s" x="420" y="294">A long-running service that starts</text><text class="s" x="420" y="311">sessions. The route to it is planned</text><text class="s" x="420" y="328">Refers to: Project, Resource group</text><rect class="exists" x="420" y="335" width="138" height="20" rx="0"/><text x="428" y="349">Deployment revision</text><rect class="exists" x="564" y="335" width="98" height="20" rx="0"/><text x="572" y="349">Replica group</text><rect class="exists" x="420" y="359" width="59" height="20" rx="0"/><text x="428" y="373">Replica</text><rect class="exists" x="485" y="359" width="120" height="20" rx="0"/><text x="493" y="373">Auto scaling rule</text><rect class="exists" x="420" y="383" width="98" height="20" rx="0"/><text x="428" y="397">Access token</text></g>
+<g id="session"><rect class="box exists" x="683" y="256" width="265" height="262" rx="7"/><text class="t" x="693" y="277">Session</text><text class="s" x="693" y="294">What runs. The volumes and the ingress</text><text class="s" x="693" y="311">gateway have to be connected to the</text><text class="s" x="693" y="328">cluster of its resource group</text><text class="s" x="693" y="345">Makes outside: Pods and Jobs</text><text class="s" x="693" y="362">Refers to: Project, Resource group</text><rect class="exists" x="693" y="369" width="95" height="20" rx="0"/><text x="701" y="383">Kernel group</text><rect class="exists" x="794" y="369" width="55" height="20" rx="0"/><text x="802" y="383">Kernel</text><rect class="partial" x="693" y="393" width="152" height="20" rx="0"/><text x="701" y="407">App request (partial)</text><rect class="exists" x="693" y="417" width="142" height="20" rx="0"/><text x="701" y="431">Device of the kernel</text><rect class="exists" x="693" y="441" width="138" height="20" rx="0"/><text x="701" y="455">Resource allocation</text><rect class="partial" x="693" y="465" width="167" height="20" rx="0"/><rect class="bar" x="693" y="465" width="4" height="20"/><text x="701" y="479">Session metric (partial)</text><rect class="planned" x="693" y="489" width="149" height="20" rx="0"/><rect class="bar" x="693" y="489" width="4" height="20"/><text x="701" y="503">Session log (planned)</text></g>
+<g id="vfolder"><rect class="box exists" x="410" y="534" width="265" height="108" rx="7"/><text class="t" x="420" y="555">VFolder</text><text class="s" x="420" y="572">Makes outside: a directory on the</text><text class="s" x="420" y="589">volume</text><text class="s" x="420" y="606">Refers to: Project, Storage volume</text><rect class="exists" x="420" y="613" width="91" height="20" rx="0"/><text x="428" y="627">Mount policy</text></g>
+<g id="network"><rect class="box exists" x="683" y="534" width="265" height="108" rx="7"/><text class="t" x="693" y="555">Network</text><text class="s" x="693" y="572">Between sessions</text><text class="s" x="693" y="589">Makes outside: a Service and a</text><text class="s" x="693" y="606">NetworkPolicy</text><text class="s" x="693" y="623">Refers to: Project</text></g>
+<path class="ln" d="M402 368H384"/><path class="ah" d="M378 368l6 -4v8z"/>
+<rect class="band" x="8" y="676" width="370" height="671" rx="8"/>
+<text class="t" x="18" y="695">Organization</text>
+<text class="s" x="18" y="712">Who may use how much</text>
+<g id="role"><rect class="box exists" x="16" y="722" width="342" height="74" rx="7"/><text class="t" x="26" y="743">Role</text><text class="s" x="26" y="760">What a user may do in one domain, project or user</text><rect class="exists" x="26" y="767" width="80" height="20" rx="0"/><text x="34" y="781">Permission</text></g>
+<g id="domain"><rect class="box exists" x="16" y="812" width="342" height="305" rx="7"/><text class="t" x="26" y="833">Domain</text><text class="s" x="26" y="850">Contains many projects and many users</text><rect class="exists" x="26" y="857" width="41" height="20" rx="10"/><text x="34" y="871">Role</text></g>
+<g id="project"><rect class="box exists" x="24" y="902" width="314" height="74" rx="7"/><text class="t" x="34" y="923">Project</text><text class="s" x="34" y="940">Owns the workloads</text><rect class="exists" x="34" y="947" width="41" height="20" rx="10"/><text x="42" y="961">Role</text></g>
+<g id="user"><rect class="box exists" x="24" y="1004" width="314" height="105" rx="7"/><text class="t" x="34" y="1025">User</text><rect class="exists" x="34" y="1032" width="41" height="20" rx="10"/><text x="42" y="1046">Role</text><rect class="partial" x="81" y="1032" width="185" height="20" rx="0"/><text x="89" y="1046">Bootstrap script (partial)</text><rect class="exists" x="34" y="1056" width="62" height="20" rx="0"/><text x="42" y="1070">SSH key</text><rect class="exists" x="102" y="1056" width="84" height="20" rx="0"/><text x="110" y="1070">User token</text><rect class="exists" x="192" y="1056" width="98" height="20" rx="0"/><text x="200" y="1070">Login session</text><rect class="exists" x="34" y="1080" width="98" height="20" rx="0"/><text x="42" y="1094">Login history</text><rect class="exists" x="138" y="1080" width="95" height="20" rx="0"/><text x="146" y="1094">Metric chart</text><rect class="exists" x="239" y="1080" width="73" height="20" rx="0"/><text x="247" y="1094">Error log</text></g>
+<g id="resource_policy"><rect class="box exists" x="16" y="1133" width="342" height="33" rx="7"/><text class="t" x="26" y="1154">Resource and storage policy</text></g>
+<g id="egress_policy"><rect class="box planned" x="16" y="1182" width="342" height="67" rx="7"/><text class="t" x="26" y="1203">Egress policy (planned)</text><text class="s" x="26" y="1220">Where the sessions may connect to outside, as far</text><text class="s" x="26" y="1237">as the cluster supports it</text></g>
+<path class="ln" d="M338 939H369V1149H364"/><path class="ah" d="M358 1149l6 -4v8z"/>
+<path class="ln" d="M181 976V998"/><path class="ah" d="M181 1004l-4 -6h8z"/>
+<text x="189" y="994">members, many to many</text>
+<rect class="band" x="402" y="676" width="173" height="328" rx="8"/>
+<text class="t" x="412" y="695">Link</text>
+<text class="s" x="412" y="712">Gives resources to an</text>
+<text class="s" x="412" y="729">organization</text>
+<text class="s" x="412" y="746">Depends on:</text>
+<text class="s" x="412" y="763">Organization, Resources</text>
+<g id="access"><rect class="box exists" x="410" y="773" width="145" height="118" rx="0"/><rect class="ln" x="413" y="776" width="139" height="112"/><text class="t" x="420" y="794">Access</text><text class="s" x="420" y="811">Which resource</text><text class="s" x="420" y="828">groups, images and</text><text class="s" x="420" y="845">ingress gateway</text><text class="s" x="420" y="862">groups a domain or</text><text class="s" x="420" y="879">a project may use</text></g>
+<path class="ln" d="M402 840H384"/><path class="ah" d="M378 840l6 -4v8z"/>
+<path class="ln" d="M575 840H593"/><path class="ah" d="M599 840l-6 -4v8z"/>
+<rect class="band" x="599" y="676" width="370" height="328" rx="8"/>
+<text class="t" x="609" y="695">Resources</text>
+<text class="s" x="609" y="712">Registered by an administrator and shared among the</text>
+<text class="s" x="609" y="729">workloads</text>
+<text class="s" x="609" y="746">Depends on: External</text>
+<g id="resource_group"><rect class="box exists" x="607" y="756" width="342" height="91" rx="7"/><text class="t" x="617" y="777">Resource group</text><text class="s" x="617" y="794">Nodes of one cluster</text><text class="s" x="617" y="811">Refers to: Cluster and agent</text><rect class="exists" x="617" y="818" width="80" height="20" rx="0"/><text x="625" y="832">Fair share</text><rect class="exists" x="703" y="818" width="98" height="20" rx="0"/><rect class="bar" x="703" y="818" width="4" height="20"/><text x="711" y="832">Usage bucket</text></g>
+<g id="storage_group"><rect class="box exists" x="607" y="863" width="342" height="50" rx="7"/><text class="t" x="617" y="884">Storage group</text><text class="s" x="617" y="901">Volumes</text></g>
+<g id="ingress_group"><rect class="box exists" x="607" y="929" width="342" height="67" rx="7"/><text class="t" x="617" y="950">Ingress gateway group</text><text class="s" x="617" y="967">Ingress gateways of one purpose, at most one per</text><text class="s" x="617" y="984">cluster</text></g>
+<rect class="zone" x="599" y="1030" width="370" height="317" rx="8"/>
+<text class="t" x="609" y="1049">External</text>
+<text class="s" x="609" y="1066">Exists outside and is registered</text>
+<text class="s" x="609" y="1083">Depends on: Credentials</text>
+<g id="cluster"><rect class="box exists" x="607" y="1093" width="167" height="129" rx="7"/><text class="t" x="617" y="1114">Cluster and agent</text><rect class="exists" x="617" y="1121" width="156" height="20" rx="0"/><text x="625" y="1135">Resource of the agent</text><rect class="exists" x="617" y="1145" width="131" height="20" rx="0"/><text x="625" y="1159">Device of the node</text><rect class="partial" x="617" y="1169" width="149" height="20" rx="0"/><rect class="bar" x="617" y="1169" width="4" height="20"/><text x="625" y="1183">Node metric (partial)</text><rect class="planned" x="617" y="1193" width="131" height="20" rx="0"/><rect class="bar" x="617" y="1193" width="4" height="20"/><text x="625" y="1207">Node log (planned)</text></g>
+<g id="storage_volume"><rect class="box partial" x="782" y="1093" width="167" height="129" rx="7"/><text class="t" x="792" y="1114">Storage volume</text><text class="t" x="792" y="1131">(partial)</text><text class="s" x="792" y="1148">Its clusters are not</text><text class="s" x="792" y="1165">recorded</text></g>
+<g id="ingress"><rect class="box exists" x="607" y="1238" width="167" height="101" rx="7"/><text class="t" x="617" y="1259">Ingress gateway</text><text class="s" x="617" y="1276">Where the app requests</text><text class="s" x="617" y="1293">from outside enter a</text><text class="s" x="617" y="1310">cluster. Replaces the</text><text class="s" x="617" y="1327">App Proxy</text></g>
+<g id="image"><rect class="box exists" x="782" y="1238" width="167" height="101" rx="7"/><text class="t" x="792" y="1259">Image and registry</text><rect class="exists" x="792" y="1266" width="84" height="20" rx="0"/><text x="800" y="1280">Image alias</text><rect class="exists" x="792" y="1290" width="102" height="20" rx="0"/><text x="800" y="1304">Registry scan</text></g>
+<path class="ln" d="M599 1188H581"/><path class="ah" d="M575 1188l6 -4v8z"/>
+<rect class="band" x="402" y="1030" width="173" height="317" rx="8"/>
+<text class="t" x="412" y="1049">Credentials</text>
+<text class="s" x="412" y="1066">What the service uses</text>
+<text class="s" x="412" y="1083">to connect to a system</text>
+<text class="s" x="412" y="1100">outside</text>
+<g id="credential"><rect class="box exists" x="410" y="1110" width="145" height="101" rx="7"/><text class="t" x="420" y="1131">Credential</text><text class="s" x="420" y="1148">Used by clusters,</text><text class="s" x="420" y="1165">container</text><text class="s" x="420" y="1182">registries and</text><text class="s" x="420" y="1199">artifact storages</text></g>
+<rect class="band" x="8" y="1373" width="961" height="221" rx="8"/>
+<text class="t" x="18" y="1392">Records of the entities</text>
+<text class="s" x="18" y="1409">Kept after the entity is purged. Whoever may read the entity may read them</text>
+<g id="audit_log"><rect class="box exists" x="16" y="1419" width="227" height="67" rx="0"/><rect class="bar" x="16" y="1419" width="4" height="67"/><text class="t" x="26" y="1440">Audit log</text><text class="s" x="26" y="1457">Of any entity. Who did what</text></g>
+<g id="session_metric"><rect class="box partial" x="251" y="1419" width="227" height="67" rx="0"/><rect class="bar" x="251" y="1419" width="4" height="67"/><text class="t" x="261" y="1440">Session metric (partial)</text><text class="s" x="261" y="1457">Of a session, in the metric store.</text><text class="s" x="261" y="1474">Not collected on Kubernetes yet</text></g>
+<g id="session_log"><rect class="box planned" x="486" y="1419" width="227" height="67" rx="0"/><rect class="bar" x="486" y="1419" width="4" height="67"/><text class="t" x="496" y="1440">Session log (planned)</text><text class="s" x="496" y="1457">Of a session, in the log store.</text><text class="s" x="496" y="1474">The output of the containers</text></g>
+<g id="usage_bucket"><rect class="box exists" x="721" y="1419" width="227" height="67" rx="0"/><rect class="bar" x="721" y="1419" width="4" height="67"/><text class="t" x="731" y="1440">Usage bucket</text><text class="s" x="731" y="1457">Of a resource group. Per domain,</text><text class="s" x="731" y="1474">project and user</text></g>
+<g id="transition_history"><rect class="box exists" x="16" y="1502" width="227" height="84" rx="0"/><rect class="bar" x="16" y="1502" width="4" height="84"/><text class="t" x="26" y="1523">Transition history</text><text class="s" x="26" y="1540">Of any entity with a state. When</text><text class="s" x="26" y="1557">it changed and why</text></g>
+<g id="agent_metric"><rect class="box partial" x="251" y="1502" width="227" height="84" rx="0"/><rect class="bar" x="251" y="1502" width="4" height="84"/><text class="t" x="261" y="1523">Node metric (partial)</text><text class="s" x="261" y="1540">Of an agent, in the metric store.</text><text class="s" x="261" y="1557">Not collected on Kubernetes yet</text></g>
+<g id="agent_log"><rect class="box planned" x="486" y="1502" width="227" height="84" rx="0"/><rect class="bar" x="486" y="1502" width="4" height="84"/><text class="t" x="496" y="1523">Node log (planned)</text><text class="s" x="496" y="1540">Of an agent, in the log store.</text><text class="s" x="496" y="1557">Only a superadmin or a monitor</text><text class="s" x="496" y="1574">may read it</text></g>
+<rect class="box exists" x="112" y="1606" width="22" height="14" rx="3"/><text x="142" y="1617">exists</text>
+<rect class="box partial" x="212" y="1606" width="22" height="14" rx="3"/><text x="242" y="1617">partial</text>
+<rect class="box planned" x="312" y="1606" width="22" height="14" rx="3"/><text x="342" y="1617">planned</text>
+<path class="ln" d="M418 1606v8"/><path class="ah" d="M418 1620l-4 -6h8z"/><text x="432" y="1617">Depends on</text>
+<path class="ln go" d="M532 1613h20"/><path class="ah" d="M558 1613l-6 -4v8z"/><text x="566" y="1617">Where a user starts</text>
+<rect class="exists" x="112" y="1630" width="22" height="14" rx="7"/><text x="142" y="1641">Entity</text>
+<rect class="exists" x="212" y="1630" width="22" height="14" rx="0"/><text x="242" y="1641">Field</text>
+<rect class="exists" x="312" y="1630" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1630" width="4" height="14"/><text x="342" y="1641">Dangling field, of several entity types</text>
+<rect class="exists" x="599" y="1630" width="22" height="14" rx="0"/><rect class="ln" x="602" y="1633" width="16" height="8"/><text x="629" y="1641">Relation</text>
 </svg>

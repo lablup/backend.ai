@@ -355,6 +355,24 @@ func (h *Handler) StopSession(ctx context.Context, req gen.StopSessionRequestObj
 	return gen.StopSession202JSONResponse(out), nil
 }
 
+// StartSessionApp records a request to start an app of a running session.
+func (h *Handler) StartSessionApp(ctx context.Context, req gen.StartSessionAppRequestObject) (gen.StartSessionAppResponseObject, error) {
+	v, err := h.ops.StartApp(ctx, sessionID(req.SessionId), startAppInput(*req.Body))
+	if err != nil {
+		return nil, err
+	}
+	return gen.StartSessionApp202JSONResponse(appRequestResponse(v)), nil
+}
+
+// StopSessionApp records a request to stop an app of a running session.
+func (h *Handler) StopSessionApp(ctx context.Context, req gen.StopSessionAppRequestObject) (gen.StopSessionAppResponseObject, error) {
+	v, err := h.ops.StopApp(ctx, sessionID(req.SessionId), req.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	return gen.StopSessionApp202JSONResponse(appRequestResponse(v)), nil
+}
+
 // PartialBulkCreateSession creates each session of the body; a session that fails is in failed.
 func (h *Handler) PartialBulkCreateSession(ctx context.Context, req gen.PartialBulkCreateSessionRequestObject) (gen.PartialBulkCreateSessionResponseObject, error) {
 	items := make([]sessionapi.CreateItem, len(req.Body.Items))

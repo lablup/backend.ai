@@ -144,6 +144,14 @@ panels:
         label: {en: "Kernel", ko: "커널"}
         note: {en: "One container", ko: "컨테이너 하나"}
         refs: [{field: kernelGroupId, to: kernel_group, member: true}]
+      - id: session_app_request
+        type: SessionAppRequest
+        state: partial
+        kind: field
+        owner: session
+        label: {en: "App request", ko: "앱 요청"}
+        note: {en: "A start or stop of an app; nothing passes it to the kernel yet", ko: "앱의 시작이나 중지. 커널에 전달하는 곳은 아직 없음"}
+        refs: [{field: kernelId, to: kernel, member: true}]
       - id: kernel_device
         type: KernelDevice
         state: exists
