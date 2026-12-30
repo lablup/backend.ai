@@ -98,7 +98,8 @@ func TestBuildStructureFailsOnATableThatIsNotThere(t *testing.T) {
 }
 
 // TestStructureOfTheRepository fails when a data file names a table the migrations do not
-// have, or when an entity type of the code is no entity of the figures.
+// have, or when an entity type of the code is no entity of the figures. It and its helpers
+// check one output, because reading the repository takes most of the time of the package.
 func TestStructureOfTheRepository(t *testing.T) {
 	var first, second bytes.Buffer
 	root := filepath.Join("..", "..")
@@ -129,6 +130,7 @@ func TestStructureOfTheRepository(t *testing.T) {
 	}
 	checkOperations(t, root, s)
 	checkPermissions(t, s)
+	checkRoles(t, root, s)
 }
 
 // checkOperations checks that each operation of the schemas is once in the output, and that the

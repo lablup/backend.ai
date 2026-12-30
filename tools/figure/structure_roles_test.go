@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -47,18 +45,10 @@ func TestAddRoles(t *testing.T) {
 	}
 }
 
-// TestRolesOfTheRepository reads the seed files on its own and compares every role and entity
-// with the output.
-func TestRolesOfTheRepository(t *testing.T) {
-	root := filepath.Join("..", "..")
-	var out bytes.Buffer
-	if err := runStructure([]string{"--root", root}, &out); err != nil {
-		t.Fatal(err)
-	}
-	var s structure
-	if err := json.Unmarshal(out.Bytes(), &s); err != nil {
-		t.Fatal(err)
-	}
+// checkRoles reads the seed files on its own and compares every role and entity with the
+// output.
+func checkRoles(t *testing.T, root string, s structure) {
+	t.Helper()
 	got := make(map[string]uint16)
 	for _, r := range s.Roles {
 		if r.Role != "superadmin" && r.Role != "monitor" {
