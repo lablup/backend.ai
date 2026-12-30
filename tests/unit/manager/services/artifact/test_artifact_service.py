@@ -6,6 +6,7 @@ Only artifact-related tests. Revision tests are in artifact_revision/test_artifa
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,6 +21,7 @@ from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
     ArtifactDataWithRevisions,
+    ArtifactDataWithRevisionsResponse,
     ArtifactListResult,
     ArtifactRevisionData,
     ArtifactStatus,
@@ -29,6 +31,8 @@ from ai.backend.manager.data.artifact.types import (
 )
 from ai.backend.manager.data.artifact_registries.types import ArtifactRegistryData
 from ai.backend.manager.data.huggingface_registry.types import HuggingFaceRegistryData
+from ai.backend.manager.dto.request import SearchArtifactsReq
+from ai.backend.manager.dto.response import SearchArtifactsResponse
 from ai.backend.manager.errors.artifact_registry import (
     ArtifactRegistryBadScanRequestError,
     ReservoirConnectionError,
@@ -808,6 +812,108 @@ class TestScanArtifactsAction:
             "default-registry"
         )
         assert result.result == []
+
+
+class TestScanWhileRemoteArtifactsChange:
+    """A scan reads the remote artifacts page by page while the remote may update them"""
+
+    @pytest.fixture
+    def registry_id(self) -> UUID:
+        return uuid4()
+
+    @pytest.fixture
+    def remote_artifacts(self) -> list[ArtifactDataWithRevisionsResponse]:
+        now = datetime.now(UTC)
+        return [
+            ArtifactDataWithRevisionsResponse(
+                id=uuid4(),
+                name=f"org/model-{index:02}",
+                type=ArtifactType.MODEL,
+                description=None,
+                registry_id=uuid4(),
+                source_registry_id=uuid4(),
+                registry_type=ArtifactRegistryType.HUGGINGFACE,
+                source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+                availability=ArtifactAvailability.ALIVE,
+                scanned_at=now,
+                updated_at=now,
+                readonly=True,
+                extra=None,
+                revisions=[],
+            )
+            for index in range(25)
+        ]
+
+    @pytest.fixture
+    def remote_client(
+        self, remote_artifacts: list[ArtifactDataWithRevisionsResponse]
+    ) -> Iterator[None]:
+        """A remote Reservoir which updates an artifact after each page.
+
+        PostgreSQL returns an updated row last when the query has no order.
+        """
+        stored = list(remote_artifacts)
+
+        async def search_artifacts(req: SearchArtifactsReq) -> SearchArtifactsResponse:
+            assert req.pagination.offset is not None
+            offset, limit = req.pagination.offset.offset or 0, req.pagination.offset.limit
+            assert limit is not None
+            rows = list(stored)
+            for field, descending in reversed(req.ordering.order_by if req.ordering else []):
+                rows.sort(key=lambda row: getattr(row, field.value.lower()), reverse=descending)
+            stored.append(stored.pop(0))
+            return SearchArtifactsResponse(artifacts=rows[offset : offset + limit])
+
+        with patch(
+            "ai.backend.manager.services.artifact.service.ReservoirRegistryClient",
+            return_value=MagicMock(search_artifacts=search_artifacts),
+        ):
+            yield
+
+    @pytest.fixture
+    def service(self, registry_id: UUID, remote_client: None) -> ArtifactService:
+        artifact_repository = MagicMock(spec=ArtifactRepository)
+        artifact_repository.upsert_artifacts = AsyncMock(side_effect=lambda artifacts: artifacts)
+        artifact_repository.upsert_artifact_revisions = AsyncMock(return_value=[])
+        artifact_registry_repository = MagicMock(spec=ArtifactRegistryRepository)
+        artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=uuid4(),
+                registry_id=registry_id,
+                name="reservoir",
+                type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        return ArtifactService(
+            artifact_repository=artifact_repository,
+            artifact_registry_repository=artifact_registry_repository,
+            object_storage_repository=MagicMock(spec=ObjectStorageRepository),
+            vfs_storage_repository=MagicMock(spec=VFSStorageRepository),
+            huggingface_registry_repository=MagicMock(spec=HuggingFaceRepository),
+            reservoir_registry_repository=MagicMock(spec=ReservoirRegistryRepository),
+            storage_manager=MagicMock(),
+            config_provider=MagicMock(),
+        )
+
+    async def test_every_artifact_is_scanned_once(
+        self,
+        service: ArtifactService,
+        registry_id: UUID,
+        remote_artifacts: list[ArtifactDataWithRevisionsResponse],
+    ) -> None:
+        result = await service.scan(
+            ScanArtifactsAction(
+                artifact_type=ArtifactType.MODEL,
+                registry_id=registry_id,
+                limit=100,
+                order=ModelSortKey.DOWNLOADS,
+                search=None,
+            )
+        )
+
+        assert [artifact.name for artifact in result.result] == [
+            artifact.name for artifact in remote_artifacts
+        ]
 
 
 class TestDelegateScanArtifactsAction:

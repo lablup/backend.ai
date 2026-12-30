@@ -20,6 +20,7 @@ from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.artifact.types import (
     ArtifactDataWithRevisions,
     ArtifactFilterOptions,
+    ArtifactOrderingOptions,
     ArtifactRemoteStatus,
     ArtifactRevisionData,
     ArtifactRevisionReadme,
@@ -219,6 +220,8 @@ class ArtifactService:
                                 pagination=PaginationOptions(
                                     offset=OffsetBasedPaginationOptions(offset=offset, limit=limit)
                                 ),
+                                # Unordered rows move between pages when the remote updates them.
+                                ordering=ArtifactOrderingOptions(),
                                 filters=filters,
                             )
                             client_resp = await remote_reservoir_client.search_artifacts(req)
