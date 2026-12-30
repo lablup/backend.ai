@@ -3,6 +3,7 @@ package kubernetes_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func entrypointConfig(t *testing.T, c corev1.Container) kernelentrypoint.Config 
 	cfg, err := kernelentrypoint.Parse(func(name string) (string, bool) {
 		for _, v := range c.Env {
 			if v.Name == name {
-				return v.Value, true
+				return strings.ReplaceAll(v.Value, "$$", "$"), true
 			}
 		}
 		return "", false
@@ -72,6 +73,46 @@ func TestThePodHoldsTheInputsOfTheEntrypoint(t *testing.T) {
 	grace := pod.Spec.TerminationGracePeriodSeconds
 	if grace == nil || time.Duration(*grace)*time.Second <= cfg.StopTimeout {
 		t.Errorf("grace period = %v, want longer than %v", grace, cfg.StopTimeout)
+	}
+}
+
+// Kubernetes replaces $(NAME) in the value of a variable, so a value holds no single $.
+func TestTheInputsOfTheEntrypointAreNotExpanded(t *testing.T) {
+	e := newEnv(t, withEntrypoint)
+	command, dest := "echo $$ $(FOO)", "/home/work/$(FOO)"
+	req := newKernel(e.dir.add("node-a"), withLocal(newID[entity.UserKind](), session.MountVFolder), func(r *session.KernelRequest) {
+		r.SessionType, r.StartupCommand = session.KindInteractive, &command
+		r.Environ = map[string]string{"FOO": `"`}
+		r.Mounts[0].Destination = dest
+	})
+	c := createdPod(t, e, req).Spec.Containers[0]
+	for _, v := range c.Env {
+		if strings.Contains(strings.ReplaceAll(v.Value, "$$", ""), "$") {
+			t.Errorf("%s = %q, want every $ doubled", v.Name, v.Value)
+		}
+	}
+	if cfg := entrypointConfig(t, c); len(cfg.Mounts) == 0 || cfg.Mounts[0].Path != dest {
+		t.Errorf("mounts = %+v", cfg.Mounts)
+	}
+}
+
+// A rescan of the image changes its runtime path while the Pod of the kernel starts.
+func TestAPodIsKeptWhenTheRuntimePathChanges(t *testing.T) {
+	e := newEnv(t, withEntrypoint)
+	req := newKernel(e.dir.add("node-a"), func(r *session.KernelRequest) { r.RuntimePath = "/opt/$python" })
+	createdPod(t, e, req)
+	for _, path := range []string{"/usr/bin/python", ""} {
+		req.RuntimePath = path
+		if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || reply.Rejected {
+			t.Errorf("CreateKernel with the runtime path %q = %+v, %v, want accepted", path, reply, err)
+		}
+	}
+	req.Image += "-other"
+	if reply, err := e.rt.Kernels().CreateKernel(t.Context(), req); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+		t.Errorf("CreateKernel with another image = %+v, %v, want a spec conflict", reply, err)
+	}
+	if n := len(podObjects(t, e)); n != 1 {
+		t.Errorf("%d pods, want one", n)
 	}
 }
 

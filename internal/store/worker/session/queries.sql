@@ -853,7 +853,9 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     ARRAY(SELECT sa.port FROM session_apps sa
         WHERE g.role = 'main' AND k.local_rank = 0 AND sa.session_id = k.session_id
         ORDER BY sa.port, sa.name)::integer[] AS app_ports,
-    COALESCE(i.labels->>'ai.backend.runtime-path', '')::text AS runtime_path, s.session_type,
+    -- The label an administrator set, or else the scanned one.
+    COALESCE(CASE WHEN i.label_overrides ? 'ai.backend.runtime-path' THEN i.label_overrides->>'ai.backend.runtime-path'
+        ELSE i.labels->>'ai.backend.runtime-path' END, '')::text AS runtime_path, s.session_type,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,

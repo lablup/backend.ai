@@ -474,15 +474,38 @@ func (r *Runtime) env(req session.KernelRequest, p plan) []corev1.EnvVar {
 		)
 	}
 	for _, kv := range plain {
-		if kv[1] != "" {
-			out = append(out, corev1.EnvVar{Name: kv[0], Value: kv[1]})
+		if kv[1] == "" {
+			continue
 		}
+		value := kv[1]
+		if !p.previous {
+			value = literal(value)
+		}
+		out = append(out, corev1.EnvVar{Name: kv[0], Value: value})
 	}
 	// The entrypoint refuses to start without the list, so it is set also when it is empty.
 	if !p.previous {
 		out = append(out, corev1.EnvVar{Name: kernelentrypoint.EnvUserEnvironNames, Value: strings.Join(userNames, ",")})
 	}
 	return out
+}
+
+// literal returns the value of a variable that the container gets as text: Kubernetes replaces
+// $(NAME) in a value by the variable NAME, and $$ by $.
+func literal(text string) string {
+	return strings.ReplaceAll(text, "$", "$$")
+}
+
+// runtimePathOf is the runtime path in the environment of the spec, empty for none.
+func runtimePathOf(spec corev1.PodSpec) string {
+	for _, c := range spec.Containers {
+		for _, v := range c.Env {
+			if v.Name == kernelentrypoint.EnvRuntimePath {
+				return strings.ReplaceAll(v.Value, "$$", "$")
+			}
+		}
+	}
+	return ""
 }
 
 // appsText is the JSON of the apps, empty for none.
