@@ -28,8 +28,8 @@
 //     after the READ of the deployment, with the READ of each session as a condition of the
 //     statement.
 //   - A revision names no model when the request gives no preset, runtime variant, model folder,
-//     model definition or preset value; its runtime_variant_id is NULL and it is answered with no
-//     model mount. A request that names a model needs a runtime variant (or a preset) and a
+//     model definition or preset value; it has no model revision and it is answered with no model
+//     mount. A request that names a model needs a runtime variant (or a preset) and a
 //     model folder. The health check and the metrics endpoint name a port of the revision.
 //   - A revision, of a deployment, a model deployment or a component of a deployment group,
 //     converts its GPU input as the session create does: cuda.shares by the share memory of the
@@ -72,7 +72,7 @@
 //     preset and the request); the deployment
 //     revision takes the ports, the health check, the command, the bootstrap script, the
 //     environment, the metrics endpoint and the model folder mount of the merged model
-//     definition (deployment.ServeModel) and keeps no model column. The caller reads the model
+//     definition (deployment.ServeModel) and keeps no model value. The caller reads the model
 //     definition file of the model folder with no transaction open: ModelFileRequest decides the
 //     permission of CreateModel and returns what to read, and CreateModel takes what was read.
 //     AddModelRevision does the same after ModelRevisionFileRequest.
@@ -80,7 +80,7 @@
 //     deployment revision only. Its error answers the request when the runtime variant read in
 //     the write reads the file, and a variant that does with no file read is a conflict.
 //   - Create and AddRevision refuse a request that names a model (InvalidInput): the deployment
-//     API has no model field. No path writes a model column of deployment_revisions.
+//     API has no model field.
 //   - A revision read of the deployment API answers no model value and its filter has none: the
 //     model deployment API answers those of a model revision.
 //   - A model revision request takes no ports, health check or metrics endpoint, and no startup

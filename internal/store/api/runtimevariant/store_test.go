@@ -395,13 +395,13 @@ END $$`, table))
 	}
 }
 
-// revision inserts a deployment revision that runs on the runtime variant.
+// revision inserts a model revision that runs on the runtime variant.
 func (e *env) revision(t *testing.T, variant entity.RuntimeVariantID) {
 	t.Helper()
-	e.dropForeignKeys(t, "deployment_revisions")
+	e.dropForeignKeys(t, "model_revisions")
 	if _, err := e.pool.Exec(t.Context(),
-		`INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id) VALUES ($1, 1, $2)`,
-		uuid.Must(uuid.NewV7()), variant.UUID()); err != nil {
+		`INSERT INTO model_revisions (model_deployment_id, revision_number, model_vfolder_id, runtime_variant_id) VALUES ($1, 1, $2, $3)`,
+		uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), variant.UUID()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -493,19 +493,5 @@ func TestPurgeVariantTearsDownTheGraphNodes(t *testing.T) {
 	}
 	if n := e.nodes(t, v.ID.Runtime()); n != 0 {
 		t.Fatalf("the graph node of the runtime variant stays: %d", n)
-	}
-}
-
-func TestPurgeVariantUsedByAModelRevisionIsAConflict(t *testing.T) {
-	e := newEnv(t)
-	v := e.variant(t, "vllm")
-	e.dropForeignKeys(t, "model_revisions")
-	if _, err := e.pool.Exec(t.Context(),
-		`INSERT INTO model_revisions (model_deployment_id, revision_number, model_vfolder_id, runtime_variant_id) VALUES ($1, 1, $2, $3)`,
-		uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), v.ID.UUID()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.variants.Purge(e.admin, v.ID); !errors.Is(err, errcode.Conflict) {
-		t.Fatalf("purge of a runtime variant a model revision uses = %v, want Conflict", err)
 	}
 }

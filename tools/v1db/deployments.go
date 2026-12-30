@@ -509,6 +509,8 @@ func (d v1Deployment) revisionRows(i int) []row {
 	}
 	mounts, presets := []any{}, []any{}
 	var mountWants []want
+	// The preset value of the revision, of which 0111 makes one of the model revision.
+	var presetValue values
 	if d.n == dpReady {
 		switch i {
 		case 1:
@@ -527,10 +529,7 @@ func (d v1Deployment) revisionRows(i int) []row {
 				values{"preset_id": dpPreset, "value": "last"},
 				values{"preset_id": dpPurgedOwner, "value": "of no preset"},
 			}
-			mountWants = append(mountWants, want{
-				table: "deployment_revision_runtime_variant_preset_values", key: values{"deployment_revision_id": id},
-				values: values{"runtime_variant_preset_id": dpPreset, "preset_target": "env", "value_type": "str", "key": "MADE_UP", "value": "last"},
-			})
+			presetValue = values{"runtime_variant_preset_id": dpPreset, "preset_target": "env", "value_type": "str", "key": "MADE_UP", "value": "last"}
 		}
 	}
 	v := values{
@@ -555,12 +554,9 @@ func (d v1Deployment) revisionRows(i int) []row {
 	r := row{name: "revision " + id, table: "deployment_revisions", values: v}
 	r.want = []want{
 		{table: "deployment_revisions", key: values{"id": id}, values: values{
-			"deployment_id": d.id(), "revision_number": i, "image_id": image, "model_vfolder_id": after,
-			"model_mount_subpath": subpath, "model_mount_permission": permission, "resource_group_id": group,
-			"resource_opts": opts, "model_definition_path": path, "startup_command": startup, "bootstrap_script": bootstrap,
-			"callback_url": callback, "revision_preset_id": revisionPreset,
-			"cluster_mode": clusterAfter, "cluster_size": size, "environ": environ, "model_definition": definition,
-			"runtime_variant_id": dpVariant, "termination_grace_period": grace,
+			"deployment_id": d.id(), "revision_number": i, "image_id": image, "resource_group_id": group,
+			"resource_opts": opts, "startup_command": startup, "bootstrap_script": bootstrap, "callback_url": callback,
+			"cluster_mode": clusterAfter, "cluster_size": size, "environ": environ, "termination_grace_period": grace,
 		}},
 		{table: "model_revisions", key: values{"deployment_revision_id": id}, values: values{
 			"model_deployment_id": d.id(), "revision_number": i, "image_id": image, "model_vfolder_id": after,
@@ -574,12 +570,10 @@ func (d v1Deployment) revisionRows(i int) []row {
 	model := ref{table: "model_revisions", column: "id", key: values{"deployment_revision_id": id}}
 	// 0111 copies the mounts and the preset values of the revision to its model revision.
 	for _, w := range mountWants {
-		copied := maps.Clone(w.values)
-		table := "model_revision_mounts"
-		if w.table == "deployment_revision_runtime_variant_preset_values" {
-			table = "model_revision_preset_values"
-		}
-		r.want = append(r.want, want{table: table, key: values{"model_revision_id": model}, values: copied})
+		r.want = append(r.want, want{table: "model_revision_mounts", key: values{"model_revision_id": model}, values: maps.Clone(w.values)})
+	}
+	if presetValue != nil {
+		r.want = append(r.want, want{table: "model_revision_preset_values", key: values{"model_revision_id": model}, values: presetValue})
 	}
 	// 0112 adds the model folder to the mounts of the revision, with the destination main mounts it at.
 	if after != nil {

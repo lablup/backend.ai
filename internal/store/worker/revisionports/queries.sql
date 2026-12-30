@@ -1,19 +1,20 @@
 -- name: ListPortlessRevisions :many
 -- The model revisions with no port after @after, in the order of their ids.
--- The model folder is given for a vfolder that is ready on a volume. A resolved definition of the
--- model revision is the stored one.
-SELECT v.id, COALESCE(CASE WHEN m.model_definition_resolved THEN m.model_definition_override END, v.model_definition)::jsonb AS model_definition,
-    v.model_definition_override, r.default_model_definition, r.reads_vfolder_config_files,
-    v.model_vfolder_id, COALESCE(v.model_definition_path, '')::text AS model_definition_path,
+-- The model folder is given for a vfolder that is ready on a volume. A resolved definition is the
+-- stored one, any other the override.
+SELECT v.id, CASE WHEN m.model_definition_resolved THEN m.model_definition_override END::jsonb AS model_definition,
+    CASE WHEN NOT m.model_definition_resolved THEN m.model_definition_override END::jsonb AS model_definition_override,
+    r.default_model_definition, r.reads_vfolder_config_files,
+    m.model_vfolder_id, COALESCE(m.model_definition_path, '')::text AS model_definition_path,
     COALESCE(f.quota_scope_id, '')::text AS quota_scope_id, COALESCE(f.relative_path, '')::text AS relative_path,
     COALESCE(sv.name, '')::text AS volume_name,
     d.id::text AS served_name, d.name::text AS deployment_name, r.name AS variant_name, r.metrics_port, r.metrics_path,
-    v.bootstrap_script, v.environ, v.model_mount_destination
+    v.bootstrap_script, v.environ, m.model_mount_destination
 FROM deployment_revisions v
+JOIN model_revisions m ON m.deployment_revision_id = v.id
 JOIN deployments d ON d.id = v.deployment_id
-JOIN runtime_variants r ON r.id = v.runtime_variant_id
-LEFT JOIN model_revisions m ON m.deployment_revision_id = v.id
-LEFT JOIN vfolders f ON f.id = v.model_vfolder_id AND f.state = 'ready' AND f.unmanaged_path IS NULL
+JOIN runtime_variants r ON r.id = m.runtime_variant_id
+LEFT JOIN vfolders f ON f.id = m.model_vfolder_id AND f.state = 'ready' AND f.unmanaged_path IS NULL
 LEFT JOIN storage_volumes sv ON sv.id = f.storage_volume_id AND sv.state <> 'deleted'
 WHERE v.id > @after::uuid
     AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)

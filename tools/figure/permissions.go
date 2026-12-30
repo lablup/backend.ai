@@ -637,9 +637,6 @@ func (l *linker) ofRequirement(f *frame, w, req *value) check {
 	case "GlobalRequirement":
 		return l.opCheck(req, nil)
 	case "ScopeRequirement", "ScopeEachRequirement":
-		if also, ok := req.fields["Also"]; ok && !also.zero {
-			return unknownCheck(reasonSeveral)
-		}
 		return l.opCheck(req, nil)
 	case "BulkRequirement":
 		return l.bulkCheck(f, w, req)

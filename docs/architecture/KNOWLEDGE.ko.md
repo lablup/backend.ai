@@ -108,7 +108,7 @@ resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` �
 gate 를 거치는 호출도 있는 store 메서드의 `ReadPublic` 은 그 호출에 필요한 값을 읽는 것이라 빼고, gate 호출이 없는 메서드는 "권한 비트가 필요 없음" 으로 남긴다.
 store 를 embed 한 타입과 service 를 거치는 호출은 그 안에서 호출하는 store 메서드까지 따라가며, 그 검사가 서로 다르거나 `References()` 를 읽지 못하면 `unknown` 이다.
 행의 권한을 함께 판정하는 store 동작(`ReadNested`, `ReadNestedSessions`, `ReadReadable`)은 확정하지 않습니다.
-`candidate` 는 실제 요청으로 확인한 값이 아니다. 권한을 정할 수 없으면 `unknown` 과 이유를 낸다.
+`candidate` 는 실제 요청으로 확인한 값이 아니다. 권한을 정할 수 없으면 `unknown` 과 이유를 낸다. `ScopeRequirement` 와 `ScopeEachRequirement` 의 `candidate` 는 `Op` 하나로 정합니다.
 store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 못한 `References()` 가 빠질 수 있다.
 모든 요청에 검사하는 권한인데 그런 코드만 검사하는 것은 write 의 `AlwaysReferenced()` 메서드가 선언한다(`createSession`: 이미지의 READ).
 

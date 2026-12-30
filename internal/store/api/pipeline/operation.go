@@ -668,19 +668,11 @@ func (s *scopeEachRead[I, T]) around(ctx context.Context, c *call, _ chain) erro
 	for i, id := range parents {
 		keys[i] = id.Runtime()
 	}
-	var granted Granted
-	if len(s.req.Also) > 0 {
-		var err error
-		if granted, err = c.scopesHeld(ctx, append([]rbac.ScopeOp{s.req.Op}, s.req.Also...), keys); err != nil {
-			return err
-		}
-	} else {
-		decision, err := c.env.Gate.ScopeEach(ctx, c.tx, s.req.Op, keys)
-		if err != nil {
-			return err
-		}
-		granted.Scopes = decision.Allowed
+	decision, err := c.env.Gate.ScopeEach(ctx, c.tx, s.req.Op, keys)
+	if err != nil {
+		return err
 	}
+	granted := Granted{Scopes: decision.Allowed}
 	passed := make(map[entity.RuntimeID]struct{}, len(granted.Scopes))
 	for _, id := range granted.Scopes {
 		passed[id] = struct{}{}

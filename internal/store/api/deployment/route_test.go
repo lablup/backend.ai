@@ -99,8 +99,6 @@ func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	first := e.targetRevision(t, m.dep)
 	e.exec(t, `DELETE FROM deployment_revision_ports WHERE deployment_revision_id IN
 		(SELECT id FROM deployment_revisions WHERE deployment_id = $1)`, m.dep.UUID())
-	// A revision of main names a runtime variant.
-	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE deployment_id = $1`, m.dep.UUID(), e.variant)
 	if _, err := e.store.Update(e.admin, m.dep, deployment.UpdateInput{OpenToPublic: patch.Set(true)}); err != nil {
 		t.Fatalf("open: %v", err)
 	}
