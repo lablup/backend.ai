@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.orm import aliased, load_only, selectinload
@@ -165,13 +166,11 @@ from ai.backend.manager.models.session.creators import SessionCreator, SessionDe
 from ai.backend.manager.models.session.row import (
     SessionDependencyRow,
     SessionRow,
+    options_without_cluster_ssh,
 )
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionInfoSearcher, SessionSearcher
-from ai.backend.manager.models.session.updaters import (
-    SessionStatusBatchUpdater,
-    options_without_cluster_ssh,
-)
+from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
 from ai.backend.manager.models.session_designated_agent.creators import (
     SessionDesignatedAgentCreator,
 )
@@ -4222,7 +4221,7 @@ class ScheduleDBSource:
         try:
             async with self._db.begin_session_read_committed() as db_sess:
                 stored = await db_sess.scalar(stmt)
-        except sa.exc.SQLAlchemyError as e:
+        except SQLAlchemyError as e:
             # The error text holds the statement parameters, so neither it nor its cause is kept.
             raise ClusterSSHSetupNotStored(type(e).__name__) from None
         if stored is None or stored.cluster_ssh is None:

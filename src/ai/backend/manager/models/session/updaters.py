@@ -5,8 +5,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, override
 
-import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.session import SessionID
@@ -14,19 +12,12 @@ from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionEntityData, SessionStatus
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session.row import SessionRow, options_without_cluster_ssh
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
 from ai.backend.manager.models.specs.updater import DataBatchUpdater, DataUpdater
 from ai.backend.manager.models.utils import sql_json_merge
 from ai.backend.manager.types import OptionalState, TriState
-
-
-def options_without_cluster_ssh() -> sa.ColumnElement[Any]:
-    """The ``sessions.options`` value with the cluster SSH setup, private key included, deleted."""
-    return sa.type_coerce(SessionRow.__table__.c.options, JSONB).op("-")(
-        sa.literal("cluster_ssh", sa.Text)
-    )
 
 
 @dataclass
