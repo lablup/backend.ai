@@ -76,31 +76,43 @@ func invalidSession() error {
 	return errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg(invalidSessionMessage)
 }
 
+// signedIn is the user of a request with a session cookie and the login session of the cookie.
+type signedIn struct {
+	user    requestctx.ActorUser
+	session entity.LoginSessionID
+}
+
 // Authenticate returns the user of the session cookie of r.
 func (a *SessionAuthenticator) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
+	got, err := a.signedIn(r)
+	return got.user, err
+}
+
+// signedIn returns the user and the login session of the session cookie of r.
+func (a *SessionAuthenticator) signedIn(r *http.Request) (signedIn, error) {
 	c, err := r.Cookie(a.cookieName)
 	if err != nil {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("the request has no credential")
+		return signedIn{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("the request has no credential")
 	}
 	hash, ok := login.HashSecret(c.Value)
 	if !ok {
-		return requestctx.ActorUser{}, invalidSession()
+		return signedIn{}, invalidSession()
 	}
 	ctx := r.Context()
 	cred, found, err := a.store.LookupSession(ctx, hash)
 	if err != nil {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+		return signedIn{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
 	}
 	now := a.now()
 	if !found || !cred.Valid(now, a.idleLimit) {
-		return requestctx.ActorUser{}, invalidSession()
+		return signedIn{}, invalidSession()
 	}
 	recordSessionUse(ctx, a.store, sessionUse{cred: cred, now: now, idleLimit: a.idleLimit})
 	role, err := a.store.SystemRole(cred.UserRole)
 	if err != nil {
-		return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
+		return signedIn{}, errcode.NewSystem("auth", "authenticate", errcode.Internal).Wrap(err)
 	}
-	return requestctx.ActorUser{ID: cred.UserID, Role: role, DomainID: cred.DomainID}, nil
+	return signedIn{user: requestctx.ActorUser{ID: cred.UserID, Role: role, DomainID: cred.DomainID}, session: cred.ID}, nil
 }
 
 // EitherAuthenticator uses the bearer authenticator for a request with an Authorization header

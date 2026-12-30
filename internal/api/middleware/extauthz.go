@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -23,10 +24,12 @@ import (
 // removeHeader lists the headers Envoy removes from an allowed request before the app gets it.
 const removeHeader = "x-envoy-auth-headers-to-remove"
 
-// The reasons a refusal is logged with. None tells whether the host has a frontend.
+// The reasons a refusal is logged with. None tells whether the host has a frontend, except that
+// to_login_check is a page of an app address.
 const (
 	reasonNoComponentToken = "no_component_token"
 	reasonDenied           = "denied"
+	reasonToLoginCheck     = "to_login_check"
 )
 
 // AppAccessStore is what ExtAuthz reads.
@@ -57,9 +60,11 @@ type AppLoginSessions interface {
 
 // ExtAuthz answers the Envoy ext_authz (HTTP) request of an app request (BEP-1092). The request
 // has the method, the host and the headers of the request of the app, and its path follows
-// gatewayauth.AuthPath. The path, the query and the body are not read. 200 allows the request and
-// names the headers to remove (and gives the Cookie header without the cookies of the login when
-// other cookies are left), 401 refuses it, and a 5xx, which Envoy refuses too, is a failure.
+// gatewayauth.AuthPath. The path tells the callback apart and, with the query, is where the
+// browser returns to after the login; the body is not read. 200 allows the request and names the
+// headers to remove (and gives the Cookie header without the cookies of the login when other
+// cookies are left), 302 sends a page GET that nothing allows to the login check with a new state
+// cookie, 401 refuses it, and a 5xx, which Envoy refuses too, is a failure.
 // It is outside the authentication of the users: Envoy proves itself with the component token.
 type ExtAuthz struct {
 	deps ExtAuthzDeps
@@ -74,6 +79,8 @@ type ExtAuthzDeps struct {
 	Now func() time.Time
 	// SessionIdleLimit is that of the session cookie authenticator.
 	SessionIdleLimit time.Duration
+	// LoginCheckURL is the address of the login check with no query. Empty sends no browser to it.
+	LoginCheckURL string
 }
 
 // NewExtAuthz returns the handler.
@@ -85,6 +92,14 @@ type verdict struct {
 	refused string
 	remove  []string
 	cookie  string
+	// login sends a refused browser to the login check.
+	login *toLoginCheck
+}
+
+// toLoginCheck is the address of a login check and the state cookie that goes with it.
+type toLoginCheck struct {
+	location string
+	state    *http.Cookie
 }
 
 // forward allows a request: the app gets it without the headers of remove and without the cookies
@@ -104,7 +119,7 @@ func forward(cookies ingressfrontend.AppCookies, remove ...string) verdict {
 func denied() verdict { return verdict{refused: reasonDenied} }
 
 // ServeHTTP implements http.Handler. It logs no path or query, a panic included: they are those of
-// the app and may hold its secrets.
+// the app and may hold its secrets. The state of a login check is not logged either.
 func (h *ExtAuthz) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	recoverWith(refuse, http.HandlerFunc(h.serve)).ServeHTTP(w, r)
 }
@@ -115,6 +130,9 @@ func (h *ExtAuthz) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		refuse(w, r, errcode.NewSystem("auth", "authorize_app", errcode.Internal).Wrap(err))
+	case got.login != nil:
+		http.SetCookie(w, got.login.state)
+		redirect(w, got.login.location)
 	case got.refused != "":
 		refuse(w, r, errcode.NewSystem("auth", "authorize_app", errcode.Unauthorized).WithMsg("the request is not allowed"))
 	default:
@@ -153,10 +171,15 @@ func (h *ExtAuthz) judge(r *http.Request) (verdict, error) {
 	if err != nil || !found {
 		return denied(), err
 	}
+	path := appPath(r)
 	cookies := ingressfrontend.SplitAppCookies(r.Header.Values("Cookie"))
 	// A preflight carries no credential; the app or the Gateway answers it.
 	if r.Method == http.MethodOptions && r.Header.Get("Origin") != "" && r.Header.Get("Access-Control-Request-Method") != "" {
 		return forward(cookies, gatewayauth.TokenHeader), nil
+	}
+	// The callback holds a one-time code, so it does not reach the app.
+	if strings.TrimPrefix(r.URL.Path, gatewayauth.AuthPath) == ingressfrontend.CallbackPath {
+		return denied(), nil
 	}
 	allowed, err := h.judgeAccessToken(r, frontend)
 	if err != nil {
@@ -166,11 +189,45 @@ func (h *ExtAuthz) judge(r *http.Request) (verdict, error) {
 		return forward(cookies, gatewayauth.TokenHeader, "authorization"), nil
 	}
 	allowed, err = h.judgeAppCookie(r, appCookieRequest{frontend: frontend, address: address, cookies: cookies.App})
-	if err != nil || !allowed {
+	if err != nil {
 		return denied(), err
+	}
+	if !allowed {
+		return h.refuseOrSendToLogin(r, address, path)
 	}
 	// An Authorization header that is not an allowed access token is that of the app.
 	return forward(cookies, gatewayauth.TokenHeader), nil
+}
+
+// appPath is the path and query of the request of the app, as they are written.
+func appPath(r *http.Request) string {
+	path := strings.TrimPrefix(r.URL.EscapedPath(), gatewayauth.AuthPath)
+	if r.URL.RawQuery != "" {
+		path += "?" + r.URL.RawQuery
+	}
+	return path
+}
+
+// refuseOrSendToLogin sends a GET that opens a page to the login check, and refuses any other
+// request. It writes nothing to the database. A path that leaves the address is replaced with `/`,
+// as is one that makes the login check address too long to return to.
+func (h *ExtAuthz) refuseOrSendToLogin(r *http.Request, address ingressfrontend.AppAddress, path string) (verdict, error) {
+	if h.deps.LoginCheckURL == "" || r.Method != http.MethodGet || r.Header.Get("Sec-Fetch-Mode") != "navigate" {
+		return denied(), nil
+	}
+	state, err := login.NewSecret(rand.Reader)
+	if err != nil {
+		return denied(), err
+	}
+	check := ingressfrontend.LoginCheck{Address: address, State: state.Value, ReturnPath: path}
+	if !ingressfrontend.IsReturnPath(check.ReturnPath) || len(check.URL(h.deps.LoginCheckURL)) > ingressfrontend.MaxLoginCheckURL {
+		check.ReturnPath = "/"
+	}
+	return verdict{refused: reasonToLoginCheck, login: &toLoginCheck{
+		location: check.URL(h.deps.LoginCheckURL),
+		// A __Host- cookie has the path `/` and no domain.
+		state: &http.Cookie{Name: ingressfrontend.StateCookieName, Value: state.Value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode},
+	}}, nil
 }
 
 // judgeAccessToken reports whether the access token of the request allows it.

@@ -72,6 +72,7 @@ A search reads only what the request selects (BEP-1086 `operations.md`).
 - GraphQL is `POST /api/admin/gql` and REST is `/api/v2/<entity>/...`. The WebUI changes the prefix only.
 - A request authenticates unless its path is in `openPaths()` of a slot: `"<METHOD> /api/..."` matching a mounted route. The GraphQL endpoint is never open.
 - The ext_authz path (`gatewayauth.AuthPath`) is outside `/api`, its middleware and the OpenAPI schema: Envoy calls it with its component token (`middleware.ExtAuthz`, `manager/app/extauthz.go`).
+- The login check of the apps (`GET /api/v2/auth/app-login`, `middleware.AppLogin`) is a page a browser opens, not in the OpenAPI schema: it is an open path and authenticates the session cookie itself.
 - REST errors are `application/problem+json` (`type`, `title`, `error_code`, `msg`, `data`); GraphQL sets `errors[].extensions.code`. Both come from the `errcode.Error`.
 - A 4xx shows the message and a 5xx the title only. An error that is not an `errcode.Error` is `server_handle_internal`.
 - A GraphQL variable that does not coerce is `request_parse_bad-request`.

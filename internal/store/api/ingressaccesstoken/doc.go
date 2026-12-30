@@ -1,5 +1,5 @@
-// Package ingressaccesstokenstore is the store of the access tokens of the ingresses that
-// the API server uses (BEP-1092). A token is a field of its ingress and is valid on each address
+// Package ingressaccesstokenstore is the store of the access tokens and the access logins of the
+// apps of the ingresses that the API server uses (BEP-1092). A token is a field of its ingress and is valid on each address
 // of it: the row has no graph node, and every gate is decided on the ingress.
 //
 //   - IssueToken needs the UPDATE of the ingress. The answer is the only place the token text is;
@@ -16,4 +16,7 @@
 //     (pipeline.ReadPublic), what judges an app request by the keys of the request, and
 //     CheckOpenApp decides the UPDATE of the user of a personal token or of an app cookie on the
 //     ingress. All read the primary, so a purge and a revoke apply to the next request.
+//   - LookupAuthenticatedFrontend reads, with no gate, the frontend of the address of a login
+//     check. CreateAccessLogin saves the hashes of the code and the state of that check with the
+//     UPDATE of the ingress.
 package ingressaccesstokenstore
