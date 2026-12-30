@@ -566,25 +566,29 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[], $11, $12)
+    $8, $9, $10::integer[], $11, $12,
+    $13, $14::text[])
 RETURNING id
 `
 
 type CreateKernelGroupParams struct {
-	SessionID       entity.SessionID
-	Role            string
-	ReplicaCount    int32
-	ImageID         *entity.ImageID
-	ImageName       pgtype.Text
-	Architecture    pgtype.Text
-	Shmem           pgtype.Int8
-	StartupCommand  pgtype.Text
-	BootstrapScript pgtype.Text
-	PreopenPorts    []int32
-	CudaDevices     int32
-	DeviceModelID   *devicemodel.DeviceModelID
+	SessionID        entity.SessionID
+	Role             string
+	ReplicaCount     int32
+	ImageID          *entity.ImageID
+	ImageName        pgtype.Text
+	Architecture     pgtype.Text
+	Shmem            pgtype.Int8
+	StartupCommand   pgtype.Text
+	BootstrapScript  pgtype.Text
+	PreopenPorts     []int32
+	CudaDevices      int32
+	DeviceModelID    *devicemodel.DeviceModelID
+	RunsImageCommand bool
+	ImageCommand     []string
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -601,6 +605,8 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.PreopenPorts,
 		arg.CudaDevices,
 		arg.DeviceModelID,
+		arg.RunsImageCommand,
+		arg.ImageCommand,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1485,7 +1491,7 @@ func (q *Queries) GetReplicaDomainAssignment(ctx context.Context, db DBTX, arg G
 }
 
 const getReplicaImage = `-- name: GetReplicaImage :one
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
 FROM images
 WHERE id = $2
@@ -1501,6 +1507,8 @@ type GetReplicaImageRow struct {
 	Name         string
 	Architecture string
 	State        string
+	Entrypoint   []string
+	Cmd          []string
 	ServicePorts string
 }
 
@@ -1513,6 +1521,8 @@ func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, arg GetReplicaIm
 		&i.Name,
 		&i.Architecture,
 		&i.State,
+		&i.Entrypoint,
+		&i.Cmd,
 		&i.ServicePorts,
 	)
 	return i, err
@@ -2165,7 +2175,7 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
     ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_names,
-    g.preopen_ports, g.bootstrap_script, g.startup_command,
+    g.preopen_ports, g.bootstrap_script, g.startup_command, g.runs_image_command, g.image_command,
     ARRAY(SELECT dp.port FROM deployment_revision_ports dp
         WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
         ORDER BY dp.position)::integer[] AS revision_ports,
@@ -2249,6 +2259,8 @@ type KernelSpecsRow struct {
 	PreopenPorts                  []int32
 	BootstrapScript               pgtype.Text
 	StartupCommand                pgtype.Text
+	RunsImageCommand              bool
+	ImageCommand                  []string
 	RevisionPorts                 []int32
 	AppNames                      []string
 	AppProtocols                  []string
@@ -2318,6 +2330,8 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.PreopenPorts,
 			&i.BootstrapScript,
 			&i.StartupCommand,
+			&i.RunsImageCommand,
+			&i.ImageCommand,
 			&i.RevisionPorts,
 			&i.AppNames,
 			&i.AppProtocols,

@@ -839,7 +839,7 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
         ORDER BY m.driver, m.model_name)::text[] AS model_drivers,
     ARRAY(SELECT m.model_name FROM device_model_names m WHERE m.device_model_id = k.device_model_id
         ORDER BY m.driver, m.model_name)::text[] AS model_names,
-    g.preopen_ports, g.bootstrap_script, g.startup_command,
+    g.preopen_ports, g.bootstrap_script, g.startup_command, g.runs_image_command, g.image_command,
     ARRAY(SELECT dp.port FROM deployment_revision_ports dp
         WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
         ORDER BY dp.position)::integer[] AS revision_ports,
@@ -1455,7 +1455,7 @@ ORDER BY rank;
 
 -- name: GetReplicaImage :one
 -- service_ports is the label an administrator set, or else the scanned one.
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
 FROM images
 WHERE id = @id;
@@ -1486,9 +1486,11 @@ VALUES (
 RETURNING id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id))
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id),
+    @runs_image_command, sqlc.narg(image_command)::text[])
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec

@@ -213,9 +213,12 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 	for _, id := range moved {
 		a.changes.States = append(a.changes.States, a.sessionChange(id))
 	}
-	if a.t.To == session.StateTerminated || a.t.To == session.StateCancelled {
+	if a.t.To.Finished() {
 		if err := a.releaseNetworks(ctx, moved); err != nil {
 			return nil, err
+		}
+		if err := a.s.claim.ReleaseSessionFrontends(ctx, a.tx, moved); err != nil {
+			return nil, fmt.Errorf("release the ingress frontends of the sessions: %w", err)
 		}
 	}
 	return moved, nil

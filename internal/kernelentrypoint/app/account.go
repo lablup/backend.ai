@@ -39,6 +39,9 @@ func prepareAccount(root string, cfg kernelentrypoint.Config) error {
 	if err := prepareHome(root, cfg); err != nil {
 		return err
 	}
+	if err := prepareSocketDir(root, cfg); err != nil {
+		return err
+	}
 	return prepareSudoers(etc, cfg.UseSudo)
 }
 
@@ -216,6 +219,32 @@ func prepareHome(root string, cfg kernelentrypoint.Config) error {
 	}
 	if err := f.Chown(int(cfg.UID), int(cfg.MainGID)); err != nil {
 		return fmt.Errorf("give the home to the user: %w", err)
+	}
+	return nil
+}
+
+// prepareSocketDir makes the directory of the app socket, which the user alone enters. The user
+// cannot replace it, for only root writes its parent.
+func prepareSocketDir(root string, cfg kernelentrypoint.Config) error {
+	// Before anything is made there: a mounted folder is shared, and keeps its owner and mode.
+	if err := refuseMountedSocketDir(root, cfg.Mounts); err != nil {
+		return err
+	}
+	dir, err := openDir(root, strings.TrimPrefix(kernelentrypoint.SocketDir, "/"))
+	if err != nil {
+		return fmt.Errorf("prepare the socket directory: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+	f, err := dir.Open(".")
+	if err != nil {
+		return fmt.Errorf("open the socket directory: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := f.Chown(int(cfg.UID), int(cfg.MainGID)); err != nil {
+		return fmt.Errorf("give the socket directory to the user: %w", err)
+	}
+	if err := f.Chmod(0o700); err != nil {
+		return fmt.Errorf("set the mode of the socket directory: %w", err)
 	}
 	return nil
 }

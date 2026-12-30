@@ -20,6 +20,22 @@
 // the command, 128 plus the number for one a signal ended, 126 or 127 for one that cannot be run
 // or is not found, and 1 without a command. Other sessions stay running after it.
 //
+// The root stage fails when a folder of BACKENDAI_MOUNTS is at /run or at the socket directory
+// below it, so that it changes the owner and the mode of no shared directory. It keeps a mount
+// there that the list does not hold, such as a VOLUME /run of the image; a shared directory the
+// cluster mounts there on its own is not told apart.
+//
+// Before the readiness port the user stage opens the app socket, in a directory the root stage
+// gave to the user. `app list`, `app start <name>` and `app stop <name>` drop to the user before
+// they connect to it. An app is a child that writes to the output of the container, and it runs
+// with BACKENDAI_APP_PROCESS=<name>, which its own children inherit. A start succeeds once the
+// port of the app is open, and one that comes while the app starts waits for the same result. A
+// start fails when the process ends first or the port does not open within 30 seconds. A stop
+// ends the process group of the app and every process with its variable, by SIGTERM and after 10
+// seconds by SIGKILL. The app of a preopen port has no process. An app the entrypoint cannot start, whose port is
+// open already, counts as served by the user. The built-in app ttyd is the binary next to
+// the entrypoint.
+//
 // The supervisor is the one place that waits for children, orphans included. It passes an end
 // signal to them, and the process exits with 128 plus its number once they ended or after the stop
 // timeout. A daemon of root that the script of the image left gets no signal of the user, so it

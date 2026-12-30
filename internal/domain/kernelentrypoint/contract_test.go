@@ -57,9 +57,11 @@ func TestParseValues(t *testing.T) {
 		"BACKENDAI_STARTUP_COMMAND":    "echo $HOME",
 		"BACKENDAI_APPS":               `[{"name":"jupyter","protocol":"http","ports":[8080]}]`,
 		"BACKENDAI_MOUNTS":             `[{"path":"/home/work/data","kind":"vfolder"}]`,
+		"BACKENDAI_PREOPEN_PORTS":      "8000,8001",
 	}))
 	if err != nil || !slices.Equal(c.UserEnvironNames, []string{"BASH_ENV", "LD_PRELOAD"}) ||
-		c.StartupCommand != "echo $HOME" || len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder {
+		c.StartupCommand != "echo $HOME" || len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder ||
+		!slices.Equal(c.PreopenPorts, []uint16{8000, 8001}) {
 		t.Errorf("values: %+v, %v", c, err)
 	}
 }
@@ -71,6 +73,7 @@ func TestParseRefuses(t *testing.T) {
 		"a bad uid":             with(map[string]string{"BACKENDAI_UID": "-1"}),
 		"a bad port":            with(map[string]string{"BACKENDAI_READINESS_PORT": "0"}),
 		"a zero stop timeout":   with(map[string]string{"BACKENDAI_STOP_TIMEOUT": "0"}),
+		"a bad preopen port":    with(map[string]string{"BACKENDAI_PREOPEN_PORTS": "8000,x"}),
 		"bad apps":              with(map[string]string{"BACKENDAI_APPS": "x"}),
 	} {
 		if _, err := kernelentrypoint.Parse(lookup(env)); err == nil {
