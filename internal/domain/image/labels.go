@@ -93,6 +93,10 @@ func CheckServicePorts(value string) error {
 	return nil
 }
 
+// maxServicePortName is the longest name of an app, in bytes. It is a key of session_apps, and a
+// PostgreSQL index row holds about 2700 bytes.
+const maxServicePortName = 255
+
 // ServicePort is an app of the label `ai.backend.service-ports`, with the first port of its
 // entry.
 type ServicePort struct {
@@ -103,7 +107,8 @@ type ServicePort struct {
 
 // ServicePorts returns the apps of the value of the label `ai.backend.service-ports` by the
 // rules of CheckServicePorts. Unlike it, an entry that breaks a rule is left out and the rest is
-// read, so a wrong label of a stored image does not fail its use. A pty entry is left out.
+// read, so a wrong label of a stored image does not fail its use. A pty entry and a name longer
+// than maxServicePortName bytes, which a session cannot keep, are left out too.
 func ServicePorts(value string) []ServicePort {
 	out := []ServicePort{}
 	used := map[int]struct{}{}
@@ -117,7 +122,7 @@ func ServicePorts(value string) []ServicePort {
 		rest = e.rest
 		// A refused entry takes none of its ports.
 		taken := maps.Clone(used)
-		if e.protocol == "pty" || e.check(taken) != nil {
+		if e.protocol == "pty" || len(e.name) > maxServicePortName || e.check(taken) != nil {
 			continue
 		}
 		used = taken
