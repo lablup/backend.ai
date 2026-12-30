@@ -207,7 +207,6 @@ class SentinelClient:
             advanced_config=AdvancedGlideClientConfiguration(
                 connection_timeout=_CONNECTION_TIMEOUT_MS,
                 tls_config=TlsAdvancedConfiguration(
-                    # Glide rejects use_insecure_tls when use_tls is off.
                     use_insecure_tls=self._config.use_tls and self._config.tls_skip_verify,
                 ),
             ),
