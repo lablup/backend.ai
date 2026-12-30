@@ -310,6 +310,24 @@ class KernelCreationFailedOnAgents(BackendAIError, web.HTTPInternalServerError):
         )
 
 
+class ClusterSSHSetupNotStored(BackendAIError, web.HTTPConflict):
+    """The cluster SSH setup of a starting session could not be stored.
+
+    Carries no database error: its statement parameters hold the private key.
+    """
+
+    error_type = "https://api.backend.ai/probs/cluster-ssh-setup-not-stored"
+    error_title = "Cluster SSH setup was not stored."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.SESSION,
+            operation=ErrorOperation.UPDATE,
+            error_detail=ErrorDetail.CONFLICT,
+        )
+
+
 class SessionStartTimeout(EntityError, web.HTTPGatewayTimeout):
     error_type = "https://api.backend.ai/probs/session-start-timeout"
     error_title = "Session start timed out."

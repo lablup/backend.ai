@@ -56,6 +56,7 @@ from ai.backend.manager.data.network.types import NetworkData
 from ai.backend.manager.data.resource.types import UserEnqueuePolicy
 from ai.backend.manager.data.resource_group.types import ResourceGroupData
 from ai.backend.manager.data.session.creation import ContainerUserInfo
+from ai.backend.manager.data.session.options import SessionClusterSSH
 from ai.backend.manager.data.session.types import SessionInfo, SessionStatus
 from ai.backend.manager.data.session_group.types import SessionGroupData
 from ai.backend.manager.data.vfolder_auto_mount.types import VFolderAutoMountData
@@ -769,6 +770,17 @@ class SchedulerRepository:
         Mark a session as cancelled with error information.
         """
         await self._db_source.mark_session_cancelled(session_id, error_info, reason)
+
+    @scheduler_repository_resilience.apply()
+    async def get_session_cluster_ssh(self, session_id: SessionId) -> SessionClusterSSH | None:
+        return await self._db_source.get_session_cluster_ssh(session_id)
+
+    @scheduler_repository_resilience.apply()
+    async def store_session_cluster_ssh(
+        self, session_id: SessionId, cluster_ssh: SessionClusterSSH
+    ) -> SessionClusterSSH:
+        """Store the cluster SSH setup unless one exists, and return the stored one."""
+        return await self._db_source.store_session_cluster_ssh(session_id, cluster_ssh)
 
     @scheduler_repository_resilience.apply()
     async def update_session_error_info(

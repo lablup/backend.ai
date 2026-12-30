@@ -70,9 +70,17 @@ class SessionStartFailure:
 
 
 @dataclass(frozen=True)
+class SessionStartInProgress:
+    """An agent is already creating a kernel of the session for another attempt."""
+
+    session_id: SessionId
+
+
+@dataclass(frozen=True)
 class SessionStartResult:
     started_session_ids: list[SessionId]
     failures: list[SessionStartFailure]
+    in_progress_session_ids: list[SessionId] = field(default_factory=list)
 
 
 # ============================================================================

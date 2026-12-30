@@ -12,7 +12,7 @@ from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.types import SessionId
 from ai.backend.manager.data.session.types import SessionEntityData, SessionStatus
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session.row import SessionRow, options_without_cluster_ssh
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
 from ai.backend.manager.models.specs.updater import DataBatchUpdater, DataUpdater
@@ -122,6 +122,14 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
         elif self.to_status == SessionStatus.PENDING:
             # Queued afresh: the previous run's start time must not survive.
             values["starts_at"] = None
+
+        # A requeued session gets a new cluster SSH setup, and the private key of a started or
+        # ended one has no further use.
+        if (
+            self.to_status in (SessionStatus.PENDING, SessionStatus.RUNNING)
+            or self.to_status in SessionStatus.terminal_statuses()
+        ):
+            values["options"] = options_without_cluster_ssh()
 
         return values
 

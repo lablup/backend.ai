@@ -69,7 +69,7 @@ from ai.backend.agent.errors import (
     InvalidChunkSizeError,
     KernelNotFoundError,
 )
-from ai.backend.agent.errors.resources import KernelCreationInProgress
+from ai.backend.agent.errors.resources import KernelAlreadyCreated, KernelCreationInProgress
 from ai.backend.agent.etcd import AgentEtcdClientView
 from ai.backend.agent.health.heartbeat import HeartbeatTask
 from ai.backend.agent.legacy_inference_env import LegacyInferenceEnvTranslator
@@ -346,6 +346,7 @@ class CreateTaskInfo:
 
     kernel_id: KernelId
     session_id: SessionId
+    cluster_ssh_public_key: str | None = None
 
 
 class AgentClass(enum.Enum):
@@ -930,7 +931,12 @@ class AbstractAgent[
             self._active_pulls.pop(image, None)
 
     @contextmanager
-    def track_create(self, kernel_id: KernelId, session_id: SessionId) -> Generator[bool]:
+    def track_create(
+        self,
+        kernel_id: KernelId,
+        session_id: SessionId,
+        cluster_ssh_public_key: str | None = None,
+    ) -> Generator[bool]:
         """Context manager to track kernel creation operations."""
         # Check if kernel is already being created
         if kernel_id in self._active_creates:
@@ -938,7 +944,11 @@ class AbstractAgent[
             yield False
             return
 
-        create_info = CreateTaskInfo(kernel_id=kernel_id, session_id=session_id)
+        create_info = CreateTaskInfo(
+            kernel_id=kernel_id,
+            session_id=session_id,
+            cluster_ssh_public_key=cluster_ssh_public_key,
+        )
         self._active_creates[kernel_id] = create_info
         try:
             yield True
@@ -2868,15 +2878,23 @@ class AbstractAgent[
         kernel_id = ownership_data.kernel_id
         session_id = ownership_data.session_id
 
+        keypair = cluster_info.get("ssh_keypair")
+        public_key = keypair["public_key"] if keypair else None
         # Track kernel creation for health monitoring
-        with self.track_create(kernel_id, session_id) as should_proceed:
+        with self.track_create(kernel_id, session_id, public_key) as should_proceed:
             if not should_proceed:
                 log.debug("kernel creation already in progress")
+                # A creation with another key belongs to an earlier placement of the session.
+                if keypair and self._active_creates[kernel_id].cluster_ssh_public_key != public_key:
+                    raise ResourceError("Kernel creation already in progress with another key")
                 raise KernelCreationInProgress("Kernel creation already in progress")
-            if not restarting and kernel_id in self.kernel_registry:
+            if not restarting and (live := self.kernel_registry.get(kernel_id)) is not None:
                 # Replacing the registered object would orphan its runner, which keeps
                 # reconnecting to the address and steals the replies of whoever gets it next.
                 log.debug("kernel already created")
+                # The manager counts it as started only when it has the key of this request.
+                if keypair and live.data.get("cluster_ssh_public_key") == keypair["public_key"]:
+                    raise KernelAlreadyCreated("Kernel already created")
                 raise ResourceError("Kernel already created")
 
             if throttle_sema is None:
@@ -3281,6 +3299,8 @@ class AbstractAgent[
                     )
                     log.debug("kernel container prepared")
                     kernel_obj.session_type = kernel_config["session_type"]
+                    if keypair:
+                        kernel_obj.data["cluster_ssh_public_key"] = keypair["public_key"]
                     async with self.registry_lock:
                         self._stop_if_destroyed(kernel_id, restarting)
                         self.kernel_registry[kernel_id] = kernel_obj
