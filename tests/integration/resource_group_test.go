@@ -49,6 +49,8 @@ func TestResourceGroupCreate(t *testing.T) {
 	runResourceGroupScenario(t, "resource-group.create", func(t *testing.T, s *Scenario, protocol Protocol) {
 		api := newResourceGroupAPI(s, PhaseScenario, protocol)
 		values := newResourceGroupValues(s)
+		// The server makes a resource group active by default.
+		values.isActive = false
 		id := createScenarioResourceGroup(t, s, api, values)
 		assertListedResourceGroup(t, api, values.name, scenarioResourceGroup{
 			ID: id, Name: values.name, Description: values.description, IsActive: values.isActive,
