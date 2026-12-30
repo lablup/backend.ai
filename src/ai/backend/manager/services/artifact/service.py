@@ -167,7 +167,7 @@ class ArtifactService:
 
                 if not (action.limit and action.order):
                     raise ArtifactRegistryBadScanRequestError(
-                        "Invalid scan request, one of `limit` or `order` argument required"
+                        "Invalid scan request, both a non-zero `limit` and `order` are required"
                     )
 
                 scan_result = await storage_proxy_client.scan_huggingface_models(
@@ -571,7 +571,7 @@ class ArtifactService:
 
         if not (action.limit and action.order):
             raise ArtifactRegistryBadScanRequestError(
-                "Invalid scan request, one of `limit` or `order` argument required"
+                "Invalid scan request, both a non-zero `limit` and `order` are required"
             )
 
         # Pass delegatee_reservoir_id to delegator_reservoir_id

@@ -177,7 +177,7 @@ class ArtifactScanLimitExceededError(BackendAIError, web.HTTPBadRequest):
         )
 
 
-class ArtifactImportBadRequestError(BackendAIError, web.HTTPNotFound):
+class ArtifactImportBadRequestError(BackendAIError, web.HTTPBadRequest):
     error_type = "https://api.backend.ai/probs/artifact-bad-import-request"
     error_title = "Artifact Bad Import Request"
 
