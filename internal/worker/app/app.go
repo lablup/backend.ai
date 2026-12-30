@@ -451,7 +451,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
-		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})
+		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, leases: leases, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})
 		if err != nil {
 			return nil, err
 		}

@@ -25,16 +25,24 @@ func (j *Job) removeUnused(ctx context.Context) error {
 // remove deletes the settings of one unused Gateway and its record, or saves why they are kept.
 func (j *Job) remove(ctx context.Context, r gatewayauth.Record) error {
 	runtime, reason := j.runtimeOf(r.Location)
-	if reason != "" {
+	switch {
+	case reason == reasonStalled:
+		return nil
+	case reason != "":
 		return j.keepUnused(ctx, r, reason)
 	}
 	deletion, err := j.deps.Store.PublicFrontends(ctx, r.Location)
 	if err != nil {
 		return err
 	}
-	// The lease may be lost and the Gateway used again since the records were read.
-	deletable, err := j.deps.Store.Deletable(ctx, r.Location, gatewayauth.Holder{Lease: Name, Holder: j.deps.Holder})
+	// The Gateway may be used again and the lease lost since the records were read. The lease is
+	// checked last.
+	deletable, err := j.deps.Store.Deletable(ctx, r.Location)
 	if err != nil || !deletable {
+		return err
+	}
+	held, err := j.deps.Leases.Held(ctx, Name, j.deps.Holder)
+	if err != nil || !held {
 		return err
 	}
 	removal, err := runtime.DeleteGatewayAuth(ctx, deletion)

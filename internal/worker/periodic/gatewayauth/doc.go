@@ -11,7 +11,8 @@
 //     memory or, without one, with a new one.
 //   - When the settings are written and not accepted, saves them as not applied and writes and
 //     issues nothing.
-//   - When the settings cannot be observed, changes nothing.
+//   - When the settings cannot be observed, changes nothing. An environment the worker cannot use
+//     is the same for applied settings; for others the reason is saved.
 //
 // The hash of a new token is saved before the cluster is written, and the settings are saved as
 // applied only when the cluster sets the token of that hash. The text of a token is only in
@@ -23,7 +24,9 @@
 // the Gateway now may still send through it. The old tokens are deleted Options.Grace after the
 // new one is applied.
 //
-// A failure of one ingress or Gateway does not stop the pass; the next pass tries it again.
+// A failure of one ingress or Gateway does not stop the pass; the next pass tries it again. After
+// a request that runs out of Options.CallTimeout, the pass leaves the other Gateways of that
+// execution environment for the next one.
 //
 // The job does not import the store or the database driver: it defines the interface of its
 // store, and it implements the methods of a routine.

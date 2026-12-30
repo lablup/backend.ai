@@ -75,7 +75,12 @@ type Store interface {
 	Forget(ctx context.Context, at gatewayauth.Location) error
 	DeleteOldTokens(ctx context.Context, appliedFor time.Duration) (int, error)
 	PublicFrontends(ctx context.Context, at gatewayauth.Location) (gatewayauth.Deletion, error)
-	Deletable(ctx context.Context, at gatewayauth.Location, lease gatewayauth.Holder) (bool, error)
+	Deletable(ctx context.Context, at gatewayauth.Location) (bool, error)
+}
+
+// Leases reads the leases; `store/worker/lease` implements it.
+type Leases interface {
+	Held(ctx context.Context, name, holder string) (bool, error)
 }
 
 // Runtimes finds the runtime of an execution environment; `environment.Registry` implements it.
@@ -88,6 +93,7 @@ type Runtimes interface {
 type Deps struct {
 	Store    Store
 	Runtimes Runtimes
+	Leases   Leases
 	Clock    reconcile.Clock
 	API      API
 	// Holder names this server in the leases.
@@ -100,12 +106,14 @@ type Job struct {
 	opts Options
 	// tokens are the texts of the tokens this server issued, by the Gateway.
 	tokens map[gatewayauth.Location]gatewayauth.Token
+	// stalled are the execution environments a request timed out on during the running pass.
+	stalled map[entity.ExecutionEnvironmentID]bool
 }
 
 // New returns a Job.
 func New(deps Deps, opts Options) (*Job, error) {
-	if deps.Store == nil || deps.Runtimes == nil || deps.Clock == nil || deps.Holder == "" {
-		return nil, errors.New("gateway auth job: store, runtimes, clock and holder are required")
+	if deps.Store == nil || deps.Runtimes == nil || deps.Leases == nil || deps.Clock == nil || deps.Holder == "" {
+		return nil, errors.New("gateway auth job: store, runtimes, leases, clock and holder are required")
 	}
 	opts, err := opts.Complete()
 	if err != nil {
@@ -140,6 +148,7 @@ func (j *Job) Once(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	j.stalled = map[entity.ExecutionEnvironmentID]bool{}
 	for _, t := range targets {
 		if err := j.keep(ctx, t); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "keep the settings of the Gateway failed",
@@ -197,7 +206,15 @@ func (j *Job) keep(ctx context.Context, t gatewayauth.Target) error {
 	if j.deps.API.Service == "" {
 		reason = "the worker has no address of the Manager api"
 	}
-	if reason != "" {
+	switch {
+	case reason == reasonStalled:
+		return nil
+	// Like a failed observation, an environment the worker cannot use now says nothing of
+	// settings that were applied.
+	case reason == reasonUnavailable && s.state == gatewayauth.StateApplied:
+		slog.WarnContext(ctx, reason, "ingress", t.IngressID, "gateway", t.Location.Name)
+		return nil
+	case reason != "":
 		return j.save(ctx, s, gatewayauth.StateFailed, reason)
 	}
 	s.runtime = runtime
@@ -290,45 +307,71 @@ func (j *Job) auth(at gatewayauth.Location, token gatewayauth.Token) gatewayauth
 	}
 }
 
+const (
+	reasonUnavailable = "the execution environment is not available to the worker"
+	reasonStalled     = "the execution environment did not answer during this pass"
+)
+
 // runtimeOf returns the runtime that reaches the Gateway, or why there is none.
 func (j *Job) runtimeOf(at gatewayauth.Location) (environment.GatewayAuthRuntime, string) {
 	found, ok := j.deps.Runtimes.Lookup(at.Environment)
 	if !ok {
-		return nil, "the execution environment is not available to the worker"
+		return nil, reasonUnavailable
 	}
 	// The runtime writes in the namespace of the environment: a Gateway of another one is not
 	// reached, and one of the same name there must not be touched.
 	if ns := found.Registration.Namespace; ns != nil && *ns != at.Namespace {
 		return nil, "the Gateway namespace is not the namespace of the execution environment"
 	}
-	return bounded{rt: found.Env.GatewayAuths(), timeout: j.opts.CallTimeout}, ""
+	if j.stalled[at.Environment] {
+		return nil, reasonStalled
+	}
+	return bounded{rt: found.Env.GatewayAuths(), job: j, environment: at.Environment}, ""
 }
 
 func redact(text string, token gatewayauth.Token) string {
 	return strings.ReplaceAll(text, string(token), token.String())
 }
 
-// bounded limits the time of each request of a runtime, so that a cluster that does not answer
-// does not hold the pass.
+// bounded limits the time of each request of a runtime. A request that runs out of it marks the
+// environment, whose other Gateways then wait for the next pass, so that a cluster that does not
+// answer does not hold the pass.
 type bounded struct {
-	rt      environment.GatewayAuthRuntime
-	timeout time.Duration
+	rt          environment.GatewayAuthRuntime
+	job         *Job
+	environment entity.ExecutionEnvironmentID
 }
 
 func (b bounded) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error) {
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	limited, cancel := context.WithTimeout(ctx, b.job.opts.CallTimeout)
 	defer cancel()
-	return b.rt.ApplyGatewayAuth(ctx, auth)
+	reply, err := b.rt.ApplyGatewayAuth(limited, auth)
+	b.note(ctx, limited, err)
+	return reply, err
 }
 
 func (b bounded) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error) {
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	limited, cancel := context.WithTimeout(ctx, b.job.opts.CallTimeout)
 	defer cancel()
-	return b.rt.ObserveGatewayAuth(ctx, want)
+	status, err := b.rt.ObserveGatewayAuth(limited, want)
+	b.note(ctx, limited, err)
+	return status, err
 }
 
 func (b bounded) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	limited, cancel := context.WithTimeout(ctx, b.job.opts.CallTimeout)
 	defer cancel()
-	return b.rt.DeleteGatewayAuth(ctx, deletion)
+	removal, err := b.rt.DeleteGatewayAuth(limited, deletion)
+	b.note(ctx, limited, err)
+	return removal, err
+}
+
+// note marks the environment when the request failed because its own time ran out.
+func (b bounded) note(ctx, limited context.Context, err error) {
+	if err == nil || ctx.Err() != nil || limited.Err() == nil {
+		return
+	}
+	b.job.stalled[b.environment] = true
+	slog.WarnContext(ctx, "the execution environment did not answer; its other Gateways wait for the next pass",
+		"execution_environment", b.environment)
 }

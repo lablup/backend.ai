@@ -80,6 +80,7 @@ func (c GatewayAuthConfig) validate() error {
 // gatewayAuthDeps are what the job of the gateway auth is built from.
 type gatewayAuthDeps struct {
 	pool     *pgxpool.Pool
+	leases   gatewayauthjob.Leases
 	runtimes *environment.Registry
 	config   GatewayAuthConfig
 	opts     gatewayauthjob.Options
@@ -93,7 +94,7 @@ func registerGatewayAuth(w *reconcile.Worker, d gatewayAuthDeps) error {
 		return err
 	}
 	job, err := gatewayauthjob.New(gatewayauthjob.Deps{
-		Store: store, Runtimes: d.runtimes, Clock: reconcile.SystemClock{}, Holder: d.holder,
+		Store: store, Runtimes: d.runtimes, Leases: d.leases, Clock: reconcile.SystemClock{}, Holder: d.holder,
 		API: gatewayauthjob.API{Service: d.config.API.Service, Port: d.config.API.Port},
 	}, d.opts)
 	if err != nil {

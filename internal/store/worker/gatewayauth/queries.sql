@@ -136,8 +136,8 @@ WHERE i.execution_environment_id = @execution_environment_id AND i.gateway_names
 ORDER BY f.id;
 
 -- name: IsGatewayAuthDeletable :one
--- Whether the Gateway is still unused and the holder still holds the lease.
-SELECT (EXISTS (
+-- Whether the Gateway is still unused.
+SELECT EXISTS (
     SELECT 1 FROM ingress_gateway_auths r
     WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_namespace = @gateway_namespace
         AND r.gateway_name = @gateway_name AND r.unused_since IS NOT NULL
@@ -145,7 +145,5 @@ SELECT (EXISTS (
             SELECT 1 FROM ingresses i
             JOIN ingress_groups g ON g.id = i.ingress_group_id
             WHERE i.execution_environment_id = r.execution_environment_id AND i.gateway_namespace = r.gateway_namespace
-                AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated'))
-    AND EXISTS (
-        SELECT 1 FROM leases l WHERE l.name = @lease AND l.holder = @holder AND l.expires_at > now())
+                AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated')
 )::boolean AS deletable;

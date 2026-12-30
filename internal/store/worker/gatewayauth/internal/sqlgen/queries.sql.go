@@ -117,7 +117,7 @@ func (q *Queries) HasGatewayAuthState(ctx context.Context, db DBTX, arg HasGatew
 }
 
 const isGatewayAuthDeletable = `-- name: IsGatewayAuthDeletable :one
-SELECT (EXISTS (
+SELECT EXISTS (
     SELECT 1 FROM ingress_gateway_auths r
     WHERE r.execution_environment_id = $1 AND r.gateway_namespace = $2
         AND r.gateway_name = $3 AND r.unused_since IS NOT NULL
@@ -125,9 +125,7 @@ SELECT (EXISTS (
             SELECT 1 FROM ingresses i
             JOIN ingress_groups g ON g.id = i.ingress_group_id
             WHERE i.execution_environment_id = r.execution_environment_id AND i.gateway_namespace = r.gateway_namespace
-                AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated'))
-    AND EXISTS (
-        SELECT 1 FROM leases l WHERE l.name = $4 AND l.holder = $5 AND l.expires_at > now())
+                AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated')
 )::boolean AS deletable
 `
 
@@ -135,19 +133,11 @@ type IsGatewayAuthDeletableParams struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	Lease                  string
-	Holder                 string
 }
 
-// Whether the Gateway is still unused and the holder still holds the lease.
+// Whether the Gateway is still unused.
 func (q *Queries) IsGatewayAuthDeletable(ctx context.Context, db DBTX, arg IsGatewayAuthDeletableParams) (bool, error) {
-	row := db.QueryRow(ctx, isGatewayAuthDeletable,
-		arg.ExecutionEnvironmentID,
-		arg.GatewayNamespace,
-		arg.GatewayName,
-		arg.Lease,
-		arg.Holder,
-	)
+	row := db.QueryRow(ctx, isGatewayAuthDeletable, arg.ExecutionEnvironmentID, arg.GatewayNamespace, arg.GatewayName)
 	var deletable bool
 	err := row.Scan(&deletable)
 	return deletable, err

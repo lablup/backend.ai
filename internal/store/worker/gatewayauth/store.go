@@ -215,14 +215,12 @@ func (s *Store) PublicFrontends(ctx context.Context, at gatewayauth.Location) (g
 	return deletion, nil
 }
 
-// Deletable reports whether the Gateway is still unused and lease is still held by its holder.
-func (s *Store) Deletable(ctx context.Context, at gatewayauth.Location, lease gatewayauth.Holder) (bool, error) {
+// Deletable reports whether the Gateway is still unused.
+func (s *Store) Deletable(ctx context.Context, at gatewayauth.Location) (bool, error) {
 	ok, err := s.q.IsGatewayAuthDeletable(ctx, s.pool, sqlgen.IsGatewayAuthDeletableParams{
 		ExecutionEnvironmentID: at.Environment,
 		GatewayNamespace:       at.Namespace,
 		GatewayName:            at.Name,
-		Lease:                  lease.Lease,
-		Holder:                 lease.Holder,
 	})
 	if err != nil {
 		return false, fmt.Errorf("check the gateway auth of %s: %w", at.Name, err)

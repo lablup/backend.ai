@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 	workergatewayauth "github.com/lablup/backend.ai/internal/store/worker/gatewayauth"
+	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
 )
@@ -37,6 +38,9 @@ type cluster struct {
 	// failApply and failObserve are returned by every such request while they are set. The error
 	// of a write shows its token, as the one of a real cluster may.
 	failApply, failObserve bool
+	// hang makes an observation wait until its time runs out.
+	hang                bool
+	observed, deletions int
 }
 
 func (c *cluster) GatewayAuths() environment.GatewayAuthRuntime { return c }
@@ -50,6 +54,11 @@ func (c *cluster) ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (
 }
 
 func (c *cluster) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error) {
+	c.observed++
+	if c.hang {
+		<-ctx.Done()
+		return gatewayauth.Status{}, ctx.Err()
+	}
 	if c.failObserve {
 		return gatewayauth.Status{}, errors.New("no answer")
 	}
@@ -57,6 +66,7 @@ func (c *cluster) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth)
 }
 
 func (c *cluster) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
+	c.deletions++
 	return c.GatewayAuth.DeleteGatewayAuth(ctx, deletion)
 }
 
@@ -82,26 +92,34 @@ func (c *cluster) written(gateway string) bool {
 	return ok
 }
 
-// runtimes holds the one environment of the test.
+// runtimes holds the environments of the test.
 type runtimes struct {
-	id  entity.ExecutionEnvironmentID
-	env *cluster
+	clusters map[entity.ExecutionEnvironmentID]*cluster
+	// notLoaded and namespace are what the registry and the registration say.
+	notLoaded, unavailable bool
+	namespace              *string
 }
 
-func (r runtimes) Loaded() bool { return true }
+func (r *runtimes) Loaded() bool { return !r.notLoaded }
 
-func (r runtimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool) {
-	return environment.Registered{Registration: executionenvironment.Registration{}, Env: r.env}, id == r.id
+func (r *runtimes) Lookup(id entity.ExecutionEnvironmentID) (environment.Registered, bool) {
+	c, ok := r.clusters[id]
+	if !ok || r.unavailable {
+		return environment.Registered{}, false
+	}
+	return environment.Registered{Registration: executionenvironment.Registration{Namespace: r.namespace}, Env: c}, true
 }
 
 type env struct {
-	t       *testing.T
-	pool    *pgxpool.Pool
-	store   *workergatewayauth.Store
-	cluster *cluster
-	id      uuid.UUID
-	logs    *strings.Builder
-	job     *gatewayauthjob.Job
+	t        *testing.T
+	pool     *pgxpool.Pool
+	store    *workergatewayauth.Store
+	cluster  *cluster
+	id       uuid.UUID
+	logs     *strings.Builder
+	runtimes *runtimes
+	timeout  time.Duration
+	job      *gatewayauthjob.Job
 }
 
 // newEnv builds the job on a test database with one cluster; the test is skipped under -short.
@@ -115,6 +133,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, pool: pool, store: store, logs: &strings.Builder{}}
 	e.cluster = &cluster{FakeEnvironment: environment.NewFakeEnvironment("e1")}
 	e.id = e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('e1', 'fake') RETURNING id`)
+	e.runtimes = &runtimes{clusters: map[entity.ExecutionEnvironmentID]*cluster{entity.NewID[entity.ExecutionEnvironmentKind](e.id): e.cluster}}
 	e.exec(`INSERT INTO leases (name, holder, term, expires_at) VALUES ($1, $2, 1, now() + interval '1 hour')`, gatewayauthjob.Name, holder)
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
@@ -131,10 +150,13 @@ func (e *env) restart() {
 
 func (e *env) build(api gatewayauthjob.API) {
 	e.t.Helper()
-	runtimes := runtimes{id: entity.NewID[entity.ExecutionEnvironmentKind](e.id), env: e.cluster}
+	leases, err := leasestore.New(e.pool)
+	if err != nil {
+		e.t.Fatal(err)
+	}
 	job, err := gatewayauthjob.New(gatewayauthjob.Deps{
-		Store: e.store, Runtimes: runtimes, Clock: reconcile.SystemClock{}, API: api, Holder: holder,
-	}, gatewayauthjob.Options{Grace: time.Nanosecond})
+		Store: e.store, Runtimes: e.runtimes, Leases: leases, Clock: reconcile.SystemClock{}, API: api, Holder: holder,
+	}, gatewayauthjob.Options{Grace: time.Nanosecond, CallTimeout: e.timeout})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -490,5 +512,74 @@ func TestWithoutTheAPINothingIsWritten(t *testing.T) {
 	}
 	if len(e.cluster.applied) != 0 || len(e.hashes()) != 0 {
 		t.Fatal("something was written")
+	}
+}
+
+func TestNothingIsDoneBeforeTheEnvironmentsAreRead(t *testing.T) {
+	e := newEnv(t)
+	e.runtimes.notLoaded = true
+	e.ingress("authenticated", "apps")
+	e.pass()
+	e.wantState("apps", "")
+	if e.cluster.observed != 0 || len(e.cluster.applied) != 0 || len(e.hashes()) != 0 {
+		t.Fatal("something was done")
+	}
+}
+
+// The runtime writes in the namespace of the environment: a Gateway of another one is not
+// observed, written or deleted.
+func TestAGatewayOfAnotherNamespaceIsNotTouched(t *testing.T) {
+	e := newEnv(t)
+	id := e.applied()
+	observed := e.cluster.observed
+	e.runtimes.namespace = new("elsewhere")
+	e.age()
+	e.pass()
+	if state, reason := e.record("apps"); state != "failed" || !strings.Contains(reason, "namespace") {
+		t.Errorf("record = %s %q", state, reason)
+	}
+	e.exec(`DELETE FROM ingress_component_tokens`)
+	e.exec(`DELETE FROM ingresses WHERE id = $1`, id)
+	e.pass()
+	e.pass()
+	if e.cluster.observed != observed || len(e.cluster.applied) != 1 || e.cluster.deletions != 0 {
+		t.Fatalf("observed %d, written %d, deleted %d times", e.cluster.observed-observed, len(e.cluster.applied)-1, e.cluster.deletions)
+	}
+}
+
+func TestAnUnavailableEnvironmentKeepsTheAppliedState(t *testing.T) {
+	e := newEnv(t)
+	e.applied()
+	e.runtimes.unavailable = true
+	e.authenticatedOf("other", "second")
+	e.pass()
+	e.wantState("apps", gatewayauth.StateApplied)
+	if state, reason := e.record("second"); state != "failed" || !strings.Contains(reason, "not available") {
+		t.Errorf("record of a new Gateway = %s %q", state, reason)
+	}
+}
+
+// After a request times out, the other Gateways of that environment wait for the next pass, and
+// those of the other environments are kept.
+func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPass(t *testing.T) {
+	e := newEnv(t)
+	e.timeout = time.Nanosecond
+	e.restart()
+	e.cluster.hang = true
+	e.ingress("authenticated", "apps")
+	e.authenticatedOf("other", "second")
+	healthy := &cluster{FakeEnvironment: environment.NewFakeEnvironment("e2")}
+	id := e.insert(`INSERT INTO execution_environments (name, kind) VALUES ('e2', 'fake') RETURNING id`)
+	e.runtimes.clusters[entity.NewID[entity.ExecutionEnvironmentKind](id)] = healthy
+	e.exec(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ((SELECT id FROM ingress_groups WHERE purpose = 'authenticated' AND is_default), $1, 'kubernetes', 'ns', 'third')`, id)
+	for pass := 1; pass <= 2; pass++ {
+		e.pass()
+		if e.cluster.observed != pass {
+			t.Fatalf("%d requests after %d passes, want one a pass", e.cluster.observed, pass)
+		}
+	}
+	if !healthy.written("third") {
+		t.Fatal("the other environment has no settings")
 	}
 }

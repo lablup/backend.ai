@@ -61,6 +61,16 @@ func (s *Store) Release(ctx context.Context, l worker.Lease) error {
 	return nil
 }
 
+// Held reports whether holder has the lease name and it has not expired. It reads no term: ask
+// about a lease of one holder name only while that holder runs one job of it.
+func (s *Store) Held(ctx context.Context, name, holder string) (bool, error) {
+	held, err := s.q.IsLeaseHeld(ctx, s.pool, sqlgen.IsLeaseHeldParams{Name: name, Holder: holder})
+	if err != nil {
+		return false, fmt.Errorf("check the lease %s: %w", name, err)
+	}
+	return held, nil
+}
+
 // DeleteRemovedEnvironmentLeases deletes the expired leases whose name is prefix followed by the
 // id of an execution environment that no longer exists, and returns how many. A lease that is
 // held, or whose environment exists, stays.
