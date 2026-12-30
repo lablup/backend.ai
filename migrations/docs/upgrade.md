@@ -8,13 +8,56 @@ What an operator needs to know that the header comment of the SQL file does not 
 
 1. Read "Data that stops a migration" and "Conversions that cannot be undone" below.
 2. Stop the manager and every other process of `main` that uses the database.
-3. Back up the database. There is no way back to `main` but this backup.
+3. Back up the database. There is no way back to `main` but this backup. It does not hold the files of the vfolders.
+   Then check "Vfolders the worker deletes": the worker of `v2` deletes some of them.
 4. Upgrade the schema with 26.10.3: run `alembic upgrade head`.
 5. Check that `SELECT version_num FROM alembic_version;` returns `c4f8a1d27e63`.
 6. Run `manager migrate up`. When it stops, the files before the one that stopped stay applied: fix what it names and run it again.
-7. Start the processes of `v2`.
+7. Start the processes of `v2`. Check "Vfolders the worker deletes" before you start the worker: a deleted file does not come back.
 
 A database with tables but neither `alembic_version` nor a goose record is not taken over: `migrate up` fails at `0001`.
+
+### Vfolders the worker deletes
+
+The worker of `v2` deletes the folder of a `purging` vfolder, with its uploads in progress, as soon as it runs with the Storage Proxy of the volume.
+Restoring the database backup does not bring the files back.
+
+`0028` makes a vfolder of `main` `purging` when its `status` is `delete-ongoing` or `delete-error`, whoever it is shared with.
+A `delete-pending` vfolder (in the trash) becomes `deleted`, and its files stay until a purge is requested.
+The directory of a vfolder with an `unmanaged_path` stays.
+
+Before `migrate up`, list them:
+
+```sql
+SELECT id, name, quota_scope_id, host, status, status_changed
+FROM vfolders
+WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, '') = ''
+ORDER BY quota_scope_id, name;
+```
+
+After `migrate up` and before the worker starts, list them:
+
+```sql
+SELECT v.id, v.name, v.quota_scope_id, s.name AS volume, v.relative_path, v.deleted_at
+FROM vfolders v
+LEFT JOIN storage_volumes s ON s.id = v.storage_volume_id
+WHERE v.state = 'purging' AND v.unmanaged_path IS NULL
+ORDER BY v.quota_scope_id, v.name;
+```
+
+To keep their files, move them to the trash before `migrate up`, with the processes of `main` stopped:
+
+```sql
+UPDATE vfolders
+SET status = 'delete-pending',
+    name = CASE WHEN status = 'delete-error' THEN left(name, 91) || '_' || id ELSE name END
+WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, '') = '';
+```
+
+- Add `AND id IN (...)` to keep a part of them.
+- A `delete-error` vfolder takes its id as a name suffix, because another vfolder of the project may have its name.
+- `main` may already have deleted some or all of the files.
+- When you find one after `migrate up`, do not start the worker. Restore the backup, run the `UPDATE` and go on from step 4.
 
 ## Before the run
 
