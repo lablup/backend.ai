@@ -26,6 +26,8 @@ type health struct {
 	*harness
 	env     *environment.FakeEnvironment
 	observe func()
+	// keeping is observe with the skip of the label Actions kept.
+	keeping func()
 }
 
 func newHealth(t *testing.T) *health {
@@ -43,7 +45,8 @@ func newHealth(t *testing.T) *health {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &health{harness: h, env: env, observe: func() { runMachine(h, m) }}
+	asked := map[string][]entity.RuntimeID{}
+	return &health{harness: h, env: env, observe: func() { runMachine(h, m) }, keeping: func() { runKeeping(h, m, asked) }}
 }
 
 // checked gives the revision a health check.
@@ -417,5 +420,47 @@ func TestAChangeOfHealthWakesTheMachinesThatReadTheTraffic(t *testing.T) {
 	}
 	if got := record(session.KernelHealthy); len(got) != 0 {
 		t.Errorf("an unchanged health wakes %v", got)
+	}
+}
+
+// A replica is labelled receiving in the pass that finds it healthy, also with the skip of the
+// loop: a new one has no label written before, and one labelled not_receiving just before is
+// written again.
+func TestAHealthyReplicaIsLabelledAtOnce(t *testing.T) {
+	h := newHealth(t)
+	_, kernels := h.deployWithCheck()
+	receives := func() bool {
+		got, ok := h.env.AppAddress.Replica(kernels[0])
+		return ok && got.Receiving
+	}
+	set := func(to session.KernelHealth) {
+		t.Helper()
+		if err := h.env.Kernel.SetHealth(kernels[0], to); err != nil {
+			t.Fatal(err)
+		}
+		h.keeping()
+	}
+	h.keeping()
+	if n := h.count(`SELECT count(*) FROM runtime_objects WHERE external_kind = 'traffic_label'`); n != 0 {
+		t.Errorf("labels recorded of replicas that never took traffic = %d, want 0", n)
+	}
+	for _, to := range []session.KernelHealth{session.KernelHealthy, session.KernelUnhealthy, session.KernelHealthy} {
+		set(to)
+		if got := receives(); got != (to == session.KernelHealthy) {
+			t.Fatalf("%s: the Pod receives %v", to, got)
+		}
+	}
+}
+
+// A replica whose recorded health and traffic disagree, as one made active before the health
+// moved the traffic, follows the report.
+func TestAnUnchangedHealthStillSetsTheTraffic(t *testing.T) {
+	h := newHealth(t)
+	d, _ := h.deployWithCheck()
+	h.observe()
+	h.exec(`UPDATE replicas SET traffic = 'active' WHERE deployment_id = $1`, d.id)
+	h.observe()
+	if n := h.traffic(d.id); n != 0 {
+		t.Fatalf("unhealthy replicas that serve = %d, want 0", n)
 	}
 }

@@ -1908,6 +1908,34 @@ func (q *Queries) InsertTargetReplicaGroup(ctx context.Context, db DBTX, arg Ins
 	return id, err
 }
 
+const labelMarkHeld = `-- name: LabelMarkHeld :one
+SELECT EXISTS (
+    SELECT 1 FROM runtime_objects
+    WHERE external_kind = $1::text AND external_id = $2::text
+        AND observed_state = $3::text AND observed_at = $4::timestamptz
+)::boolean AS held
+`
+
+type LabelMarkHeldParams struct {
+	LabelKind     string
+	ExternalID    string
+	ObservedState string
+	ObservedAt    pgtype.Timestamptz
+}
+
+// Whether the label object of the replica still has the unconfirmed value written at the time.
+func (q *Queries) LabelMarkHeld(ctx context.Context, db DBTX, arg LabelMarkHeldParams) (bool, error) {
+	row := db.QueryRow(ctx, labelMarkHeld,
+		arg.LabelKind,
+		arg.ExternalID,
+		arg.ObservedState,
+		arg.ObservedAt,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const lockAddressDeployment = `-- name: LockAddressDeployment :exec
 SELECT d.id
 FROM deployments d
@@ -2597,9 +2625,10 @@ func (q *Queries) ReplicaHealthCandidates(ctx context.Context, db DBTX, arg Repl
 }
 
 const replicaHealthRecorded = `-- name: ReplicaHealthRecorded :many
-SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
-FROM runtime_objects
-WHERE external_kind = $1::text AND target_type = 'replica' AND target_id = ANY($2::uuid[])
+SELECT o.target_id, COALESCE(o.observed_state, '')::text AS observed_state, r.traffic
+FROM runtime_objects o
+JOIN replicas r ON r.id = o.target_id AND r.state = 'running'
+WHERE o.external_kind = $1::text AND o.target_type = 'replica' AND o.target_id = ANY($2::uuid[])
 `
 
 type ReplicaHealthRecordedParams struct {
@@ -2610,10 +2639,11 @@ type ReplicaHealthRecordedParams struct {
 type ReplicaHealthRecordedRow struct {
 	TargetID      uuid.UUID
 	ObservedState string
+	Traffic       string
 }
 
-// The health state each replica of ids has, empty before the first report. A replica with no
-// health check object has no row.
+// The health state each running replica of ids has, empty before the first report, and its
+// traffic. A replica with no health check object has no row.
 func (q *Queries) ReplicaHealthRecorded(ctx context.Context, db DBTX, arg ReplicaHealthRecordedParams) ([]ReplicaHealthRecordedRow, error) {
 	rows, err := db.Query(ctx, replicaHealthRecorded, arg.HealthKind, arg.Ids)
 	if err != nil {
@@ -2623,7 +2653,7 @@ func (q *Queries) ReplicaHealthRecorded(ctx context.Context, db DBTX, arg Replic
 	items := []ReplicaHealthRecordedRow{}
 	for rows.Next() {
 		var i ReplicaHealthRecordedRow
-		if err := rows.Scan(&i.TargetID, &i.ObservedState); err != nil {
+		if err := rows.Scan(&i.TargetID, &i.ObservedState, &i.Traffic); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2679,6 +2709,8 @@ LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = r.
 WHERE r.state IN ('running', 'terminating') AND r.state = $2::text
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
+    -- A running replica that takes no traffic and was never labelled has no label to remove.
+    AND (o.observed_state IS NOT NULL OR NOT (r.state = 'running' AND r.traffic = 'inactive'))
     -- While a write of the other label is not confirmed, it may still reach the Pod, so the
     -- replica waits for it.
     AND NOT EXISTS (
@@ -2756,6 +2788,10 @@ LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE r.id = $1 AND r.state = $2::text
+    AND (NOT (r.state = 'running' AND r.traffic = 'inactive') OR EXISTS (
+        SELECT 1 FROM runtime_objects n
+        WHERE n.external_kind = $3::text AND n.external_id = r.id::text AND n.observed_state IS NOT NULL
+    ))
     -- While a write of the other label is not confirmed, it may still reach the Pod, so the
     -- replica waits for it.
     AND NOT EXISTS (
@@ -2782,7 +2818,8 @@ type ReplicaLabelTargetRow struct {
 }
 
 // The main kernel of the live session of the replica, when it has one on an agent. A replica
-// with an unconfirmed write of the other label has no row.
+// with an unconfirmed write of the other label has no row, nor a running one that takes no
+// traffic and was never labelled.
 func (q *Queries) ReplicaLabelTarget(ctx context.Context, db DBTX, arg ReplicaLabelTargetParams) ([]ReplicaLabelTargetRow, error) {
 	rows, err := db.Query(ctx, replicaLabelTarget,
 		arg.ID,

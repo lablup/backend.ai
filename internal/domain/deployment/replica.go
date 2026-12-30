@@ -93,6 +93,9 @@ type TrafficLabel struct {
 	EnvironmentID *entity.ExecutionEnvironmentID
 	// Timeout is the most the write may take.
 	Timeout time.Duration
+	// Marked is when the write was recorded as unconfirmed. Only a record that still finds that
+	// mark is kept.
+	Marked time.Time
 }
 
 // Error codes of the transitions the worker records with a failure result.

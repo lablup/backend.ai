@@ -251,10 +251,12 @@ func TestALabelWrittenAndNotRecordedIsWrittenAgainWhenTheTrafficReturns(t *testi
 			traffic := func(receiving bool) {
 				l.exec(`UPDATE replicas SET traffic = CASE WHEN $2 THEN 'active' ELSE 'inactive' END WHERE id = $1`, l.replicas[0], receiving)
 			}
+			// A running replica that takes no traffic and was never labelled gets no record.
+			first := map[bool]string{true: "receiving", false: ""}
 			record := map[bool]string{true: "receiving", false: "not_receiving"}
 			traffic(before)
 			l.pass()
-			l.wantLabel(0, before, record[before])
+			l.wantLabel(0, before, first[before])
 
 			traffic(!before)
 			id := entity.NewID[deployment.ReplicaKind](l.replicas[0])
@@ -276,4 +278,32 @@ func TestALabelWrittenAndNotRecordedIsWrittenAgainWhenTheTrafficReturns(t *testi
 			l.wantLabel(0, before, record[before])
 		})
 	}
+}
+
+// A worker that lost the lease records its write late, after the next one began its own.
+func TestALateRecordDoesNotOverwriteTheMarkOfAnotherWrite(t *testing.T) {
+	l := newLabelled(t)
+	id := entity.NewID[deployment.ReplicaKind](l.replicas[0])
+	begin := func() deployment.TrafficLabel {
+		t.Helper()
+		label, ok, err := l.store.BeginLabel(l.ctx, deployment.ReplicaRunning, id)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return label
+	}
+	record := func(label deployment.TrafficLabel, failed string, want bool) {
+		t.Helper()
+		got, err := l.store.RecordLabel(l.ctx, deployment.ReplicaRunning, label, failed)
+		if err != nil || got != want {
+			t.Fatalf("recorded = %v, %v, want %v", got, err, want)
+		}
+	}
+	late := begin()
+	next := begin()
+	record(late, "", false)
+	record(late, "unreachable", false)
+	l.wantLabel(0, false, "writing")
+	record(next, "", true)
+	l.wantLabel(0, false, "receiving")
 }

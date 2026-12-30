@@ -39,11 +39,11 @@ func (s *Store) HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (
 	return out, nil
 }
 
-// RecordHealth records the health of the replicas of reports whose health state differs from
-// the one they have, gives the traffic to the healthy ones and takes it from the others, and
-// ends the failures of the read of the replicas of ids. A replica that is not running or whose
-// health check object is gone is left out. The states are read in one query, so reports that
-// change nothing write nothing.
+// RecordHealth records the health of the replicas of reports whose health state or traffic
+// differs from the report, gives the traffic to the healthy ones and takes it from the others,
+// and ends the failures of the read of the replicas of ids. A replica that is not running or
+// whose health check object is gone is left out. The states are read in one query, so reports
+// that change nothing write nothing.
 func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, reports map[deployment.ReplicaID]session.KernelHealthReport) error {
 	changed := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -55,7 +55,7 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 		var differ []uuid.UUID
 		for _, r := range recorded {
 			report, ok := reports[replicaIDs([]uuid.UUID{r.TargetID})[0]]
-			if ok && r.ObservedState != string(report.Health) {
+			if ok && (r.ObservedState != string(report.Health) || deployment.Traffic(r.Traffic) != trafficOf(report.Health)) {
 				differ = append(differ, r.TargetID)
 			}
 		}
@@ -77,15 +77,24 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 	return nil
 }
 
+// trafficOf is the traffic of a running replica with a health check in the health state.
+func trafficOf(h session.KernelHealth) deployment.Traffic {
+	if h == session.KernelHealthy {
+		return deployment.TrafficActive
+	}
+	return deployment.TrafficInactive
+}
+
 // applyHealth records the reports of the replicas of ids and moves their traffic. It reports
-// whether a health state changed.
+// whether a health state or a traffic changed.
 func (s *Store) applyHealth(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, reports map[deployment.ReplicaID]session.KernelHealthReport) (bool, error) {
 	// The replicas are locked before their objects, as in the move that ends them.
 	locked, err := s.q.LockReplicas(ctx, tx, sqlgen.LockReplicasParams{Ids: ids, FromState: string(deployment.ReplicaRunning)})
 	if err != nil {
 		return false, fmt.Errorf("lock the replicas: %w", err)
 	}
-	var changed, healthy []uuid.UUID
+	var reported, healthy []uuid.UUID
+	changed := false
 	for _, r := range locked {
 		id := replicaIDs([]uuid.UUID{r})[0]
 		report := reports[id]
@@ -95,22 +104,24 @@ func (s *Store) applyHealth(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, rep
 		if err != nil {
 			return false, err
 		}
-		if !res.Changed {
+		// A report older than the record moves nothing.
+		if !res.Applied {
 			continue
 		}
-		changed = append(changed, r)
-		if report.Health == session.KernelHealthy {
+		changed = changed || res.Changed
+		reported = append(reported, r)
+		if trafficOf(report.Health) == deployment.TrafficActive {
 			healthy = append(healthy, r)
 		}
 	}
-	if len(changed) == 0 {
+	if len(reported) == 0 {
 		return false, nil
 	}
-	moved, err := s.q.SetReplicaTraffic(ctx, tx, sqlgen.SetReplicaTrafficParams{Ids: changed, HealthyIds: healthy})
+	moved, err := s.q.SetReplicaTraffic(ctx, tx, sqlgen.SetReplicaTrafficParams{Ids: reported, HealthyIds: healthy})
 	if err != nil {
 		return false, fmt.Errorf("move the traffic of the replicas: %w", err)
 	}
-	return true, s.pendReplicaFrontends(ctx, tx, moved)
+	return changed || len(moved) > 0, s.pendReplicaFrontends(ctx, tx, moved)
 }
 
 // purgeReplicaObjects deletes the runtime objects of the replicas of ids, the health checks

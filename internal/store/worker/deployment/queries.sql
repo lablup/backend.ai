@@ -974,6 +974,8 @@ LEFT JOIN runtime_objects o ON o.external_kind = @label_kind::text AND o.externa
 WHERE r.state IN ('running', 'terminating') AND r.state = @from_state::text
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
+    -- A running replica that takes no traffic and was never labelled has no label to remove.
+    AND (o.observed_state IS NOT NULL OR NOT (r.state = 'running' AND r.traffic = 'inactive'))
     -- While a write of the other label is not confirmed, it may still reach the Pod, so the
     -- replica waits for it.
     AND NOT EXISTS (
@@ -1001,7 +1003,8 @@ LIMIT @lim;
 
 -- name: ReplicaLabelTarget :many
 -- The main kernel of the live session of the replica, when it has one on an agent. A replica
--- with an unconfirmed write of the other label has no row.
+-- with an unconfirmed write of the other label has no row, nor a running one that takes no
+-- traffic and was never labelled.
 SELECT r.id, r.replica_group_id, (r.state = 'running' AND r.traffic = 'active')::boolean AS receiving,
     k.id AS kernel_id, a.execution_environment_id
 FROM replicas r
@@ -1010,6 +1013,10 @@ LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE r.id = @id AND r.state = @from_state::text
+    AND (NOT (r.state = 'running' AND r.traffic = 'inactive') OR EXISTS (
+        SELECT 1 FROM runtime_objects n
+        WHERE n.external_kind = @label_kind::text AND n.external_id = r.id::text AND n.observed_state IS NOT NULL
+    ))
     -- While a write of the other label is not confirmed, it may still reach the Pod, so the
     -- replica waits for it.
     AND NOT EXISTS (
@@ -1026,15 +1033,24 @@ WHERE r.id = ANY(@ids::uuid[]) AND r.state <> 'terminated'
 ORDER BY r.id
 FOR NO KEY UPDATE;
 
+-- name: LabelMarkHeld :one
+-- Whether the label object of the replica still has the unconfirmed value written at the time.
+SELECT EXISTS (
+    SELECT 1 FROM runtime_objects
+    WHERE external_kind = @label_kind::text AND external_id = @external_id::text
+        AND observed_state = @observed_state::text AND observed_at = @observed_at::timestamptz
+)::boolean AS held;
+
 -- name: DatabaseClock :one
 SELECT clock_timestamp()::timestamptz AS at;
 
 -- name: ReplicaHealthRecorded :many
--- The health state each replica of ids has, empty before the first report. A replica with no
--- health check object has no row.
-SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
-FROM runtime_objects
-WHERE external_kind = @health_kind::text AND target_type = 'replica' AND target_id = ANY(@ids::uuid[]);
+-- The health state each running replica of ids has, empty before the first report, and its
+-- traffic. A replica with no health check object has no row.
+SELECT o.target_id, COALESCE(o.observed_state, '')::text AS observed_state, r.traffic
+FROM runtime_objects o
+JOIN replicas r ON r.id = o.target_id AND r.state = 'running'
+WHERE o.external_kind = @health_kind::text AND o.target_type = 'replica' AND o.target_id = ANY(@ids::uuid[]);
 
 -- name: SetReplicaTraffic :many
 -- The running replicas of ids take traffic when they are in healthy_ids, and do not otherwise.

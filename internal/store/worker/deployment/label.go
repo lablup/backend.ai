@@ -3,9 +3,11 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -54,19 +56,18 @@ func (s *Store) BeginLabel(ctx context.Context, state deployment.ReplicaState, i
 		found = true
 		r := rows[0]
 		label.GroupID, label.Receiving = r.ReplicaGroupID, r.Receiving
-		if !r.KernelID.Valid {
+		if r.KernelID.Valid {
+			label.Kernel, label.EnvironmentID = r.KernelID.UUID.String(), r.ExecutionEnvironmentID
+		} else if r.Receiving {
+			// There is no Pod to label and nothing to record.
 			return nil
-		}
-		label.Kernel, label.EnvironmentID = r.KernelID.UUID.String(), r.ExecutionEnvironmentID
-		value := deployment.TrafficLabelWritingNotReceiving
-		if r.Receiving {
-			value = deployment.TrafficLabelWriting
 		}
 		at, err := s.q.DatabaseClock(ctx, tx)
 		if err != nil {
 			return fmt.Errorf("read the clock: %w", err)
 		}
-		return s.saveLabel(ctx, tx, id, runtimeobject.Report{State: value, At: at.Time})
+		label.Marked = at.Time.Truncate(time.Microsecond)
+		return s.saveLabel(ctx, tx, id, runtimeobject.Report{State: unconfirmedLabel(r.Receiving), At: label.Marked})
 	})
 	if err != nil {
 		return deployment.TrafficLabel{}, false, err
@@ -77,7 +78,8 @@ func (s *Store) BeginLabel(ctx context.Context, state deployment.ReplicaState, i
 // RecordLabel records the label written to the Pod of a replica read in state, or, with a
 // failure, its failure row. The record is what was written, so a replica whose traffic changed
 // meanwhile is a candidate again. It returns false when it wrote nothing: the replica is
-// terminated, or it failed and left state.
+// terminated, it failed and left state, or another write was begun since, as by the worker
+// that took the lease.
 func (s *Store) RecordLabel(ctx context.Context, state deployment.ReplicaState, label deployment.TrafficLabel, failed string) (bool, error) {
 	recorded := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -86,6 +88,15 @@ func (s *Store) RecordLabel(ctx context.Context, state deployment.ReplicaState, 
 			return fmt.Errorf("lock the replica: %w", err)
 		}
 		if len(live) == 0 || failed != "" && live[0].State != string(state) {
+			return nil
+		}
+		held, err := s.q.LabelMarkHeld(ctx, tx, sqlgen.LabelMarkHeldParams{
+			LabelKind: deployment.TrafficLabelObjectKind, ExternalID: label.ID.String(),
+			ObservedState: unconfirmedLabel(label.Receiving), ObservedAt: pgtype.Timestamptz{Time: label.Marked, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("read the mark of the label of the replica: %w", err)
+		}
+		if !held {
 			return nil
 		}
 		recorded = true
@@ -111,6 +122,14 @@ func (s *Store) RecordLabel(ctx context.Context, state deployment.ReplicaState, 
 		return false, err
 	}
 	return recorded, nil
+}
+
+// unconfirmedLabel is the value a write of the label is recorded as before it is confirmed.
+func unconfirmedLabel(receiving bool) string {
+	if receiving {
+		return deployment.TrafficLabelWriting
+	}
+	return deployment.TrafficLabelWritingNotReceiving
 }
 
 // saveLabel records report as the traffic label of the replica.
