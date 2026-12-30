@@ -5,6 +5,7 @@ import hashlib
 import io
 import ipaddress
 import logging
+import lzma
 import os
 import platform
 import re
@@ -12,6 +13,7 @@ import resource
 from collections.abc import Mapping, MutableMapping
 from contextlib import AbstractAsyncContextManager
 from decimal import Decimal
+from importlib.resources import files
 from pathlib import Path
 from typing import (
     Any,
@@ -28,8 +30,10 @@ from uuid import UUID
 
 import aiodocker
 import trafaret as t
-from aiodocker.docker import DockerContainer
+from aiodocker.docker import Docker, DockerContainer
+from aiodocker.exceptions import DockerError
 
+from ai.backend.agent.errors.agent import AgentInitializationError
 from ai.backend.common import identity
 from ai.backend.common.asyncio import run_in_executor_with_context
 from ai.backend.common.cgroup import (
@@ -54,6 +58,8 @@ NotContainerPID: Final = ContainerPID(PID(-1))
 NotHostPID: Final = HostPID(PID(-1))
 
 SECRET_MASK: Final = "***"
+
+KRUNNER_EXTRACTOR_IMAGE: Final = "backendai-krunner-extractor:latest"
 
 
 class SupportsAsyncClose(Protocol):
@@ -131,6 +137,32 @@ def get_arch_name() -> str:
         "i686": "x86",  # Windows
     }
     return aliases.get(ret, ret)
+
+
+async def ensure_krunner_extractor_image(docker: Docker) -> None:
+    """Load the bundled krunner extractor image if the installed one is missing or older."""
+    runner_files = files("ai.backend.runner")
+    bundled_version = int(runner_files.joinpath("krunner-extractor.version.txt").read_text())
+    try:
+        image = await docker.images.inspect(KRUNNER_EXTRACTOR_IMAGE)
+    except DockerError as e:
+        if e.status != 404:
+            raise
+    else:
+        # Images from before the version label was added count as version 0.
+        labels = image["Config"].get("Labels") or {}
+        if int(labels.get("ai.backend.version", "0")) >= bundled_version:
+            return
+    log.info("krunner extractor image loading", target_version=bundled_version)
+    archive = runner_files.joinpath(f"krunner-extractor.img.{get_arch_name()}.tar.xz")
+    with lzma.open(str(archive), "rb") as reader:
+        image_tar = reader.read()
+    proc = await asyncio.create_subprocess_exec(
+        "docker", "load", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL
+    )
+    await proc.communicate(input=image_tar)
+    if proc.returncode != 0:
+        raise AgentInitializationError("Failed to load the krunner extractor image")
 
 
 def update_nested_dict(dest: MutableMapping[str, Any], additions: Mapping[str, Any]) -> None:
