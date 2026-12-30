@@ -183,7 +183,7 @@ models:
         resolver: true
       entityLabels:
         resolver: true
-  IngressFrontend:
+  Ingress:
     fields:
       accessTokens:
         resolver: true

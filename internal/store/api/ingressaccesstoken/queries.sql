@@ -1,18 +1,30 @@
--- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id
-FROM ingress_frontends f
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
-WHERE f.id = @id;
+-- name: GetTokenIngress :one
+SELECT id, entity_type, entity_id
+FROM ingresses
+WHERE id = @id;
 
--- name: GetIngressAccessTokenTarget :one
-SELECT b.entity_type, b.entity_id
-FROM ingress_access_tokens t
-JOIN ingress_backends b ON b.ingress_id = t.ingress_id
-WHERE t.id = @id;
+-- name: GetIngressAccessTokenOwner :one
+SELECT ingress_id
+FROM ingress_access_tokens
+WHERE id = @id;
 
--- name: LockIngressFrontendState :one
-SELECT state, ingress_id
-FROM ingress_frontends
+-- The share lock makes a termination request of the target wait for the issue to commit, and the
+-- issue wait for the request and read what it wrote.
+-- name: LockTokenSession :one
+SELECT (desired_state = 'terminated' OR state IN ('terminated', 'cancelled'))::boolean AS ending
+FROM sessions
+WHERE id = @id
+FOR SHARE;
+
+-- name: LockTokenDeployment :one
+SELECT (desired_state = 'terminated')::boolean AS ending
+FROM deployments
+WHERE id = @id
+FOR SHARE;
+
+-- name: LockTokenIngress :one
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
+FROM ingresses
 WHERE id = @id
 FOR SHARE;
 

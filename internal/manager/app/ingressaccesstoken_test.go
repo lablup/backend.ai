@@ -18,6 +18,8 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -25,6 +27,7 @@ import (
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
+	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 )
 
 // namedAuth authenticates the bearer token of a user by its name.
@@ -39,22 +42,30 @@ func (a namedAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 
 const accessTokenFields = `fieldId ingressId expiresAt createdAt`
 
-// accessTokenFixture holds a frontend of a deployment and one of a session in a project, and
-// one of a deployment in another project.
+// accessTokenFixture holds ingresses of a deployment and of a session in a project, and one of
+// a deployment in another project.
 type accessTokenFixture struct {
 	t    *testing.T
 	rows ingressFrontendRows
-	base string
-	logs *logBuffer
-	// deployment, session, hidden and releasing are frontend ids.
-	deployment, session, hidden, releasing string
-	project                                entity.ProjectID
-	admin                                  entity.UserID
+	// root is the address of the server, where ext_authz is, and base the one of the APIs.
+	root, base string
+	logs       *logBuffer
+	// deployment, session, hidden, addressless and deleting are ingress ids: hidden is of the
+	// other project, addressless has no frontend and the deletion of deleting is wanted.
+	deployment, session, hidden, addressless, deleting string
+	// endingDeployment and endingSession are ingresses whose target has a termination request.
+	endingDeployment, endingSession string
+	// group is an authenticated group, whose component token is accessTokenComponent.
+	group   uuid.UUID
+	project entity.ProjectID
+	admin   entity.UserID
 	// secrets are the secret parts of the issued tokens and answers the bodies of every
 	// answer that is not an issue.
 	secrets []string
 	answers []string
 }
+
+const accessTokenComponent = "component-token-of-access-tokens"
 
 // answer is the status, the error code and the data of one request of either API.
 type answer struct {
@@ -110,17 +121,17 @@ func (f *accessTokenFixture) note(a answer, body map[string]any) {
 	f.answers = append(f.answers, string(raw))
 }
 
-const createTokenMutation = `mutation($id: UUID!, $input: CreateIngressAccessTokenInput!) { createIngressAccessToken(ingressFrontendId: $id, input: $input) { token accessToken { ` + accessTokenFields + ` } } }`
+const createTokenMutation = `mutation($id: UUID!, $input: CreateIngressAccessTokenInput!) { createIngressAccessToken(ingressId: $id, input: $input) { token accessToken { ` + accessTokenFields + ` } } }`
 
 // issue creates a token over both APIs. An empty expiry leaves it out.
-func (f *accessTokenFixture) issue(user, frontend, expires string) (answer, answer) {
+func (f *accessTokenFixture) issue(user, ingressID, expires string) (answer, answer) {
 	f.t.Helper()
 	body, input := `{}`, map[string]any{}
 	if expires != "" {
 		body, input = `{"expires_at":"`+expires+`"}`, map[string]any{"expiresAt": expires}
 	}
-	return f.rest(user, http.MethodPost, "ingress-frontends/"+frontend+"/access-tokens", body),
-		f.gql(user, createTokenMutation, map[string]any{"id": frontend, "input": input})
+	return f.rest(user, http.MethodPost, "ingresses/"+ingressID+"/access-tokens", body),
+		f.gql(user, createTokenMutation, map[string]any{"id": ingressID, "input": input})
 }
 
 // refusal is the status of REST and the error code of both APIs.
@@ -151,9 +162,9 @@ func (f *accessTokenFixture) purge(user, id string) (answer, answer) {
 		f.gql(user, `mutation($id: UUID!) { purgeIngressAccessToken(id: $id) { `+accessTokenFields+` } }`, map[string]any{"id": id})
 }
 
-// search lists the tokens of a frontend over both APIs. filter and orderBy are GraphQL
+// search lists the tokens of an ingress over both APIs. filter and orderBy are GraphQL
 // values; the REST body has the same values with the REST names.
-func (f *accessTokenFixture) search(user, frontend string, filter, orderBy any) (answer, answer) {
+func (f *accessTokenFixture) search(user, ingressID string, filter, orderBy any) (answer, answer) {
 	f.t.Helper()
 	body := map[string]any{}
 	if filter != nil {
@@ -165,9 +176,9 @@ func (f *accessTokenFixture) search(user, frontend string, filter, orderBy any) 
 	raw, err := json.Marshal(body)
 	require.NoError(f.t, err)
 	snake := strings.NewReplacer("expiresAt", "expires_at", "createdAt", "created_at", "notEquals", "not_equals", "fieldId", "id", `"ASC"`, `"asc"`, `"DESC"`, `"desc"`)
-	rest := f.rest(user, http.MethodPost, "ingress-frontends/"+frontend+"/access-tokens/search", snake.Replace(string(raw)))
-	const query = `query($id: UUID!, $filter: IngressAccessTokenFilter, $orderBy: [IngressAccessTokenOrderBy!]) { ingressFrontend(id: $id) { accessTokens(filter: $filter, orderBy: $orderBy) { totalCount items { ` + accessTokenFields + ` } } } }`
-	gql := f.gql(user, query, map[string]any{"id": frontend, "filter": filter, "orderBy": orderBy})
+	rest := f.rest(user, http.MethodPost, "ingresses/"+ingressID+"/access-tokens/search", snake.Replace(string(raw)))
+	const query = `query($id: UUID!, $filter: IngressAccessTokenFilter, $orderBy: [IngressAccessTokenOrderBy!]) { ingress(id: $id) { accessTokens(filter: $filter, orderBy: $orderBy) { totalCount items { ` + accessTokenFields + ` } } } }`
+	gql := f.gql(user, query, map[string]any{"id": ingressID, "filter": filter, "orderBy": orderBy})
 	if gql.data != nil {
 		gql.data, _ = gql.data["accessTokens"].(map[string]any)
 	}
@@ -204,21 +215,30 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 	other := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	users := map[string]entity.UserID{}
 	auth := namedAuth{}
-	for name, role := range map[string]rbac.SystemRole{"admin": rbac.Superadmin, "monitor": rbac.Monitor, "editor": rbac.User, "reader": rbac.User, "outsider": rbac.User} {
+	for name, role := range map[string]rbac.SystemRole{
+		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "editor": rbac.User, "reader": rbac.User, "outsider": rbac.User, "targeter": rbac.User,
+	} {
 		users[name] = seed.NewUser(t, pool, seed.User{Domain: domain})
 		auth[name] = requestctx.ActorUser{ID: users[name], Role: role}
 	}
-	grants := func(user string, perms []rbac.Permission) {
+	grants := func(user string, types []entity.Type, perms ...rbac.Permission) {
 		g := []seed.Grant{{On: ingressgatewaygroup.Type(), Perm: rbac.PermissionRead}}
 		for _, perm := range perms {
-			g = append(g, seed.Grant{On: entity.DeploymentKind{}.Type(), Perm: perm}, seed.Grant{On: entity.SessionKind{}.Type(), Perm: perm})
+			for _, typ := range types {
+				g = append(g, seed.Grant{On: typ, Perm: perm})
+			}
 		}
 		seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{users[user]}, Grants: g})
 	}
-	grants("editor", []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionHardDelete})
-	grants("reader", []rbac.Permission{rbac.PermissionRead})
+	ofIngress := []entity.Type{ingress.Kind{}.Type()}
+	grants("editor", ofIngress, rbac.PermissionRead, rbac.PermissionUpdate)
+	grants("reader", ofIngress, rbac.PermissionRead)
+	// targeter has every permission on the targets and none on the ingresses.
+	grants("targeter", []entity.Type{entity.DeploymentKind{}.Type(), entity.SessionKind{}.Type()},
+		rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionHardDelete)
 	f := &accessTokenFixture{t: t, logs: logs, project: project, admin: users["admin"], rows: ingressFrontendRows{t: t, pool: pool}}
-	f.base = startedServerAs(t, pool, auth) + app.APIPrefix
+	f.root = startedServerAs(t, pool, auth)
+	f.base = f.root + app.APIPrefix
 
 	profile := f.rows.scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
 	resourceGroup := f.rows.scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ('rg', $1) RETURNING id`, profile)
@@ -230,29 +250,69 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 		f.rows.provision(id, in)
 		return id
 	}
-	mine, theirs := deployment("mine", project), deployment("theirs", other)
-	session := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
-	f.rows.provision(session, project)
+	session := func() entity.RuntimeID {
+		id := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+		require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+			// The rows the session refers to are left out.
+			if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id,
+					state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+				VALUES ($1, 's-' || gen_random_uuid(), 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now())`,
+				id.UUID, resourceGroup, project.UUID(), users["admin"].UUID())
+			return err
+		}))
+		f.rows.provision(id, project)
+		return id
+	}
 
-	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/ingress-gateway-groups", `{"name":"web","purpose":"public","network":"external","wildcard_domain":"web.example.com"}`)
+	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/ingress-gateway-groups", `{"name":"web","purpose":"authenticated","network":"external","wildcard_domain":"web.example.com"}`)
 	wantStatus(t, "group", r, http.StatusCreated)
-	group := uuid.MustParse(r.body["id"].(string))
+	f.group = uuid.MustParse(r.body["id"].(string))
 	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
-		_, err := row.CreateRelation(t.Context(), graph.New(), tx, ingressGatewayGroupUse{group: group, project: project})
+		_, err := row.CreateRelation(t.Context(), graph.New(), tx, ingressGatewayGroupUse{group: f.group, project: project})
 		return err
 	}))
-	port, appName := 8000, "jupyter"
-	f.deployment = f.rows.add(ingressFrontendRow{target: mine, port: &port, group: group, subdomain: "a", listen: 443, state: "pending"})
-	f.session = f.rows.add(ingressFrontendRow{target: session, app: &appName, group: group, subdomain: "b", listen: 443, state: "applied"})
-	f.hidden = f.rows.add(ingressFrontendRow{target: theirs, port: &port, group: group, subdomain: "c", listen: 443, state: "pending"})
-	other8001 := 8001
-	f.releasing = f.rows.add(ingressFrontendRow{target: mine, port: &other8001, group: group, subdomain: "d", listen: 443, state: "releasing"})
+	subdomain := 'a'
+	// add makes an ingress of the target with one address and returns its id.
+	add := func(target entity.RuntimeID, in entity.ProjectID) string {
+		row := ingressFrontendRow{target: target, group: f.group, subdomain: string(subdomain), listen: 443, state: "applied"}
+		if target.Type == (entity.SessionKind{}).Type() {
+			row.app = new("jupyter")
+		} else {
+			row.port = new(8000)
+		}
+		subdomain++
+		id := f.ingressOf(f.rows.add(row))
+		f.rows.provision(entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: uuid.MustParse(id)}, in)
+		return id
+	}
+	f.deployment = add(deployment("mine", project), project)
+	f.session = add(session(), project)
+	f.hidden = add(deployment("theirs", other), other)
+	f.addressless = add(deployment("addressless", project), project)
+	f.exec(`DELETE FROM ingress_frontends WHERE ingress_id = $1`, f.addressless)
+	f.deleting = add(deployment("deleting", project), project)
+	f.exec(`UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, f.deleting)
+	ending := deployment("ending", project)
+	f.endingDeployment = add(ending, project)
+	f.exec(`UPDATE deployments SET desired_state = 'terminated' WHERE id = $1`, ending.UUID)
+	endingSession := session()
+	f.endingSession = add(endingSession, project)
+	f.exec(`UPDATE sessions SET desired_state = 'terminated' WHERE id = $1`, endingSession.UUID)
 	return f
+}
+
+func (f *accessTokenFixture) exec(sql string, args ...any) {
+	f.t.Helper()
+	_, err := f.rows.pool.Exec(f.t.Context(), sql, args...)
+	require.NoError(f.t, err, sql)
 }
 
 // insert writes a token the API cannot make: an expired one, or one without an expiry, which
 // only a deployment group issues.
-func (f *accessTokenFixture) insert(frontend string, expires *time.Time, deploymentGroup bool) string {
+func (f *accessTokenFixture) insert(ingressID string, expires *time.Time, deploymentGroup bool) string {
 	f.t.Helper()
 	var group *uuid.UUID
 	if deploymentGroup {
@@ -262,7 +322,7 @@ func (f *accessTokenFixture) insert(frontend string, expires *time.Time, deploym
 	}
 	sum := sha256.Sum256([]byte(uuid.Must(uuid.NewV7()).String()))
 	return f.rows.scan(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, deployment_group_id)
-		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, $3, $4) RETURNING id`, frontend, sum[:], expires, group).String()
+		VALUES ($1, $2, $3, $4) RETURNING id`, ingressID, sum[:], expires, group).String()
 }
 
 // ingressOf is the id of the ingress of a frontend.
@@ -311,9 +371,9 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 		return time.Now().Add(d).UTC().Truncate(time.Second).Format(time.RFC3339)
 	}
 
-	for _, frontend := range []string{f.deployment, f.session} {
+	for _, of := range []string{f.deployment, f.session, f.addressless} {
 		// An issue without an expiry gives 90 days, and a get has neither the text nor the hash.
-		restIssued, gqlIssued := f.issue("editor", frontend, "")
+		restIssued, gqlIssued := f.issue("editor", of, "")
 		require.Equal(t, http.StatusCreated, restIssued.status, "code %q", restIssued.code)
 		require.Empty(t, gqlIssued.code)
 		restMade, gqlMade := restIssued.data["access_token"].(map[string]any), gqlIssued.data["accessToken"].(map[string]any)
@@ -321,14 +381,14 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 			expires, err := time.Parse(time.RFC3339, made["expires_at"].(string))
 			require.NoError(t, err)
 			require.WithinDuration(t, time.Now().Add(90*day), expires, time.Hour)
-			require.Equal(t, f.ingressOf(frontend), made["ingress_id"])
+			require.Equal(t, of, made["ingress_id"])
 		}
 		for _, user := range []string{"editor", "reader", "monitor"} {
 			rest, gql := f.get(user, restMade["id"].(string))
 			require.Equal(t, restMade, rest.data, user)
 			require.Equal(t, restMade, restToken(gql.data), user)
 		}
-		rest, gql := f.search("reader", frontend, nil, nil)
+		rest, gql := f.search("reader", of, nil, nil)
 		require.Equal(t, []string{gqlMade["fieldId"].(string), restMade["id"].(string)}, ids(t, rest))
 		require.Equal(t, ids(t, rest), ids(t, gql))
 		require.Equal(t, restMade, rest.data["items"].([]any)[1])
@@ -337,7 +397,7 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 
 		// An expiry that is named is kept.
 		named := at(10 * day)
-		restIssued, gqlIssued = f.issue("admin", frontend, named)
+		restIssued, gqlIssued = f.issue("admin", of, named)
 		require.Equal(t, http.StatusCreated, restIssued.status, "code %q", restIssued.code)
 		require.Empty(t, gqlIssued.code)
 		require.Equal(t, restIssued.data["access_token"].(map[string]any)["expires_at"], gqlIssued.data["accessToken"].(map[string]any)["expiresAt"])
@@ -353,8 +413,8 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 		f.refused(expires, refusal{http.StatusBadRequest, "ingress-access-token_create_bad-request"}, rest, gql)
 	}
 
-	// With the READ only the issue and the purge are forbidden. Without it a frontend answers
-	// as one that does not exist, and so does a token.
+	// With the READ of the ingress only the issue is forbidden. Without it an ingress answers as
+	// one that does not exist, and so does a token: every permission on the target is no help.
 	missing := uuid.Must(uuid.NewV7()).String()
 	for _, user := range []string{"reader", "monitor"} {
 		rest, gql := f.issue(user, f.deployment, "")
@@ -363,6 +423,9 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 	restIssued, gqlIssued := f.issue("admin", f.hidden, "")
 	require.Empty(t, gqlIssued.code)
 	hidden := restIssued.data["access_token"].(map[string]any)["id"].(string)
+	restIssued, gqlIssued = f.issue("admin", f.deployment, "")
+	require.Empty(t, gqlIssued.code)
+	mine := restIssued.data["access_token"].(map[string]any)["id"].(string)
 	same := func(step, code string, do func(id string) (answer, answer), id string) {
 		rest, gql := do(id)
 		f.refused(step, refusal{http.StatusBadRequest, code}, rest, gql)
@@ -370,22 +433,36 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 		f.refused(step+" missing", refusal{http.StatusBadRequest, code}, noRest, noGQL)
 		require.Equal(t, rest.data["msg"], noRest.data["msg"], step)
 	}
-	same("issue", "ingress-access-token_create_bad-request", func(id string) (answer, answer) { return f.issue("editor", id, "") }, f.hidden)
-	// The search of GraphQL is under the get of the frontend, which refuses first.
-	for _, id := range []string{f.hidden, missing} {
-		rest, gql := f.search("editor", id, nil, nil)
-		require.Equal(t, http.StatusBadRequest, rest.status)
-		require.Equal(t, "ingress-access-token_search_bad-request", rest.code)
-		require.Equal(t, "ingress-frontend_read_bad-request", gql.code)
+	for user, of := range map[string]string{"editor": f.hidden, "targeter": f.deployment, "outsider": f.session} {
+		same(user+" issue", "ingress-access-token_create_bad-request", func(id string) (answer, answer) { return f.issue(user, id, "") }, of)
+		// The search of GraphQL is under the get of the ingress, which refuses first.
+		for _, id := range []string{of, missing} {
+			rest, gql := f.search(user, id, nil, nil)
+			require.Equal(t, http.StatusBadRequest, rest.status, user)
+			require.Equal(t, "ingress-access-token_search_bad-request", rest.code, user)
+			require.Equal(t, "ingress_read_forbidden", gql.code, user)
+		}
 	}
-	for _, user := range []string{"editor", "outsider"} {
-		same(user+" get", "ingress-access-token_read_bad-request", func(id string) (answer, answer) { return f.get(user, id) }, hidden)
-		same(user+" purge", "ingress-access-token_purge_bad-request", func(id string) (answer, answer) { return f.purge(user, id) }, hidden)
+	for user, token := range map[string]string{"editor": hidden, "targeter": mine, "outsider": mine} {
+		same(user+" get", "ingress-access-token_read_bad-request", func(id string) (answer, answer) { return f.get(user, id) }, token)
+		same(user+" purge", "ingress-access-token_purge_bad-request", func(id string) (answer, answer) { return f.purge(user, id) }, token)
 	}
+	rest, gql := f.issue("admin", missing, "")
+	f.refused("issue on a missing ingress", refusal{http.StatusNotFound, "ingress-access-token_create_not-found"}, rest, gql)
 
-	// A releasing frontend takes no token.
-	rest, gql := f.issue("editor", f.releasing, "")
-	f.refused("releasing", refusal{http.StatusConflict, "ingress-access-token_create_conflict"}, rest, gql)
+	// An ingress being deleted and one whose target is being terminated take no token.
+	for name, of := range map[string]string{"deleting": f.deleting, "ending deployment": f.endingDeployment, "ending session": f.endingSession} {
+		for _, user := range []string{"editor", "admin"} {
+			rest, gql = f.issue(user, of, "")
+			f.refused(name, refusal{http.StatusConflict, "ingress-access-token_create_conflict"}, rest, gql)
+		}
+	}
+	// Their tokens are read and purged.
+	old := f.insert(f.deleting, new(time.Now().Add(day)), false)
+	rest, gql = f.search("reader", f.deleting, nil, nil)
+	require.Equal(t, []string{old}, ids(t, rest))
+	require.Equal(t, []string{old}, ids(t, gql))
+	require.Equal(t, http.StatusOK, f.rest("editor", http.MethodPost, "ingress-access-tokens/"+old+"/purge", "").status)
 
 	// A token of a deployment group is read and not purged.
 	groupToken := f.insert(f.deployment, nil, true)
@@ -448,10 +525,10 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 	require.Empty(t, both(map[string]any{"createdAt": map[string]any{"before": "2000-01-01T00:00:00Z"}}, nil))
 
 	// The second of the four tokens: the limit and the offset are both applied.
-	page := f.rest("reader", http.MethodPost, "ingress-frontends/"+f.deployment+"/access-tokens/search", `{"limit":1,"offset":1}`)
+	page := f.rest("reader", http.MethodPost, "ingresses/"+f.deployment+"/access-tokens/search", `{"limit":1,"offset":1}`)
 	require.Equal(t, []string{sooner}, ids(t, page))
 	require.EqualValues(t, 4, page.data["total_count"])
-	page = f.gql("reader", `query($id: UUID!) { ingressFrontend(id: $id) { accessTokens(limit: 1, offset: 1) { totalCount items { fieldId } } } }`, map[string]any{"id": f.deployment})
+	page = f.gql("reader", `query($id: UUID!) { ingress(id: $id) { accessTokens(limit: 1, offset: 1) { totalCount items { fieldId } } } }`, map[string]any{"id": f.deployment})
 	page.data, _ = page.data["accessTokens"].(map[string]any)
 	require.Equal(t, []string{sooner}, ids(t, page))
 	require.EqualValues(t, 4, page.data["totalCount"])
@@ -470,10 +547,10 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 		`{"order_by":[{"expires_at":"up"}]}`, `{"filter":{"expires_at":{"before":"soon"}}}`,
 		`{"filter":{"id":{"equals":"x"}}}`, `{"limit":-1}`,
 	} {
-		a := f.rest("reader", http.MethodPost, "ingress-frontends/"+f.deployment+"/access-tokens/search", body)
+		a := f.rest("reader", http.MethodPost, "ingresses/"+f.deployment+"/access-tokens/search", body)
 		require.Equal(t, http.StatusBadRequest, a.status, body)
 	}
-	const query = `query($id: UUID!, $filter: IngressAccessTokenFilter, $orderBy: [IngressAccessTokenOrderBy!]) { ingressFrontend(id: $id) { accessTokens(filter: $filter, orderBy: $orderBy) { totalCount } } }`
+	const query = `query($id: UUID!, $filter: IngressAccessTokenFilter, $orderBy: [IngressAccessTokenOrderBy!]) { ingress(id: $id) { accessTokens(filter: $filter, orderBy: $orderBy) { totalCount } } }`
 	for _, variables := range []map[string]any{
 		{"orderBy": []any{map[string]any{"expiresAt": "up"}}},
 		{"filter": map[string]any{"expiresAt": map[string]any{"before": "soon"}}},
@@ -483,5 +560,50 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 		a := f.gql("reader", query, variables)
 		require.NotEmpty(t, a.code, "%v", variables)
 		require.Nil(t, a.data, "%v", variables)
+	}
+}
+
+// A token is valid on each address of its ingress, on no address of another one, and stays when
+// an address is released.
+func TestServerAcceptsAnIngressTokenOnEachAddress(t *testing.T) {
+	f := newAccessTokenFixture(t)
+	vpn := f.rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
+		VALUES ('vpn', 'authenticated', 'external', 'vpn.example.com') RETURNING id`)
+	environment := f.rows.scan(`INSERT INTO execution_environments (name, kind) VALUES ('env', 'fake') RETURNING id`)
+	hash := sha256.Sum256([]byte(accessTokenComponent))
+	for _, group := range []uuid.UUID{f.group, vpn} {
+		gateway := f.rows.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind)
+			VALUES ($1, $2, 'fake') RETURNING id`, group, environment)
+		f.exec(`INSERT INTO ingress_component_tokens (ingress_gateway_id, token_hash) VALUES ($1, $2)`, gateway, hash[:])
+	}
+	first := f.rows.scan(`SELECT id FROM ingress_frontends WHERE ingress_id = $1`, f.deployment).String()
+	f.rows.address(first, vpn, "second")
+	restIssued, gqlIssued := f.issue("editor", f.deployment, "")
+	require.Equal(t, http.StatusCreated, restIssued.status, "code %q", restIssued.code)
+	require.Empty(t, gqlIssued.code)
+	tokens := map[string]string{"REST": restIssued.data["token"].(string), "GraphQL": gqlIssued.data["token"].(string)}
+
+	check := func(step, host string, status int) {
+		t.Helper()
+		for api, token := range tokens {
+			got := sendAppRequest(t, f.root, appRequest{
+				host: host, path: "/", component: accessTokenComponent, authorization: []string{"Bearer " + token},
+			})
+			require.Equal(t, status, got.status, "%s, token of %s", step, api)
+		}
+	}
+	// The hosts are those of the fixture: a is of the deployment, b of the session.
+	check("the first address", "a.web.example.com", http.StatusOK)
+	check("the second address", "second.vpn.example.com", http.StatusOK)
+	check("another ingress", "b.web.example.com", http.StatusUnauthorized)
+
+	released, err := workerreleasedfrontend.New(f.rows.pool, noWake{})
+	require.NoError(t, err)
+	f.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, first)
+	require.NoError(t, released.Remove(t.Context(), entity.NewFieldID[ingressfrontend.Kind](uuid.MustParse(first))))
+	check("the released address", "a.web.example.com", http.StatusUnauthorized)
+	check("the remaining address", "second.vpn.example.com", http.StatusOK)
+	for api, token := range tokens {
+		require.False(t, strings.Contains(f.logs.String(), token), "the log has the token of %s", api)
 	}
 }

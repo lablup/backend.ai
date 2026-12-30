@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -39,7 +40,7 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressaccesstokenapi.Ops, v 
 
 // CreateIngressAccessToken makes an access token. The token text is in this answer only.
 func (h *Handler) CreateIngressAccessToken(ctx context.Context, req gen.CreateIngressAccessTokenRequestObject) (gen.CreateIngressAccessTokenResponseObject, error) {
-	in := ingressfrontend.IssueTokenInput{FrontendID: frontendID(req.IngressFrontendId)}
+	in := ingressfrontend.IssueTokenInput{IngressID: ingressID(req.IngressId)}
 	if req.Body != nil {
 		in.ExpiresAt = req.Body.ExpiresAt
 	}
@@ -59,7 +60,7 @@ func (h *Handler) GetIngressAccessToken(ctx context.Context, req gen.GetIngressA
 	return gen.GetIngressAccessToken200JSONResponse(response(t)), nil
 }
 
-// SearchIngressAccessTokens reads one page of the access tokens of an ingress frontend.
+// SearchIngressAccessTokens reads one page of the access tokens of an ingress.
 func (h *Handler) SearchIngressAccessTokens(ctx context.Context, req gen.SearchIngressAccessTokensRequestObject) (gen.SearchIngressAccessTokensResponseObject, error) {
 	var in ingressfrontend.TokenSearchInput
 	if req.Body != nil {
@@ -68,7 +69,7 @@ func (h *Handler) SearchIngressAccessTokens(ctx context.Context, req gen.SearchI
 			return nil, err
 		}
 	}
-	res, err := h.ops.SearchTokens(ctx, frontendID(req.IngressFrontendId), in)
+	res, err := h.ops.SearchTokens(ctx, ingressID(req.IngressId), in)
 	if err != nil {
 		return nil, err
 	}
@@ -88,9 +89,7 @@ func (h *Handler) PurgeIngressAccessToken(ctx context.Context, req gen.PurgeIngr
 	return gen.PurgeIngressAccessToken200JSONResponse(response(t)), nil
 }
 
-func frontendID(id uuid.UUID) ingressfrontendid.FrontendID {
-	return entity.NewFieldID[ingressfrontendid.Kind](id)
-}
+func ingressID(id uuid.UUID) ingress.IngressID { return entity.NewID[ingress.Kind](id) }
 
 func tokenID(id uuid.UUID) ingressfrontendid.AccessTokenID {
 	return entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)

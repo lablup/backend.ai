@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/ingressaccesstokenapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -17,7 +18,7 @@ import (
 // ingressAccessTokenResolvers is the part of the Resolver the IngressAccessToken resolvers
 // read: its Ops field.
 type ingressAccessTokenResolvers struct {
-	// IngressGatewayTokens runs the operations of the access tokens of the ingress frontends.
+	// IngressGatewayTokens runs the operations of the access tokens of the ingresses.
 	IngressGatewayTokens ingressaccesstokenapi.Ops
 }
 
@@ -30,8 +31,10 @@ func ingressAccessTokenID(id uuid.UUID) ingressfrontendid.AccessTokenID {
 	return entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)
 }
 
-func ingressAccessTokenIssue(frontend uuid.UUID, input gen.CreateIngressAccessTokenInput) ingressfrontend.IssueTokenInput {
-	return ingressfrontend.IssueTokenInput{FrontendID: ingressFrontendID(frontend), ExpiresAt: input.ExpiresAt}
+func ingressIDOf(id uuid.UUID) ingress.IngressID { return entity.NewID[ingress.Kind](id) }
+
+func ingressAccessTokenIssue(of uuid.UUID, input gen.CreateIngressAccessTokenInput) ingressfrontend.IssueTokenInput {
+	return ingressfrontend.IssueTokenInput{IngressID: ingressIDOf(of), ExpiresAt: input.ExpiresAt}
 }
 
 func ingressAccessTokenNode(t ingressfrontend.AccessToken) *gen.IngressAccessToken {

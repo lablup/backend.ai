@@ -15,12 +15,12 @@ import (
 )
 
 // AccessTokens is the resolver for the accessTokens field.
-func (r *ingressFrontendResolver) AccessTokens(ctx context.Context, obj *gen.IngressFrontend, filter *gen.IngressAccessTokenFilter, orderBy []*gen.IngressAccessTokenOrderBy, limit *int, offset *int) (*gen.IngressAccessTokenPage, error) {
+func (r *ingressResolver) AccessTokens(ctx context.Context, obj *gen.Ingress, filter *gen.IngressAccessTokenFilter, orderBy []*gen.IngressAccessTokenOrderBy, limit *int, offset *int) (*gen.IngressAccessTokenPage, error) {
 	in, err := ingressAccessTokenSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.IngressGatewayTokens.SearchTokens(ctx, ingressFrontendID(obj.FieldID), in)
+	res, err := r.IngressGatewayTokens.SearchTokens(ctx, ingressIDOf(obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}
@@ -28,8 +28,8 @@ func (r *ingressFrontendResolver) AccessTokens(ctx context.Context, obj *gen.Ing
 }
 
 // CreateIngressAccessToken is the resolver for the createIngressAccessToken field.
-func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingressFrontendID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
-	res, err := r.IngressGatewayTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressFrontendID, input))
+func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
+	res, err := r.IngressGatewayTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressID, input))
 	if err != nil {
 		return nil, err
 	}

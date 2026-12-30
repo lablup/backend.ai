@@ -156,41 +156,35 @@ func (q *Queries) GetIngressAccessToken(ctx context.Context, db DBTX, id ingress
 	return i, err
 }
 
-const getIngressAccessTokenTarget = `-- name: GetIngressAccessTokenTarget :one
-SELECT b.entity_type, b.entity_id
-FROM ingress_access_tokens t
-JOIN ingress_backends b ON b.ingress_id = t.ingress_id
-WHERE t.id = $1
+const getIngressAccessTokenOwner = `-- name: GetIngressAccessTokenOwner :one
+SELECT ingress_id
+FROM ingress_access_tokens
+WHERE id = $1
 `
 
-type GetIngressAccessTokenTargetRow struct {
+func (q *Queries) GetIngressAccessTokenOwner(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (ingress.IngressID, error) {
+	row := db.QueryRow(ctx, getIngressAccessTokenOwner, id)
+	var ingress_id ingress.IngressID
+	err := row.Scan(&ingress_id)
+	return ingress_id, err
+}
+
+const getTokenIngress = `-- name: GetTokenIngress :one
+SELECT id, entity_type, entity_id
+FROM ingresses
+WHERE id = $1
+`
+
+type GetTokenIngressRow struct {
+	ID         ingress.IngressID
 	EntityType string
 	EntityID   uuid.UUID
 }
 
-func (q *Queries) GetIngressAccessTokenTarget(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (GetIngressAccessTokenTargetRow, error) {
-	row := db.QueryRow(ctx, getIngressAccessTokenTarget, id)
-	var i GetIngressAccessTokenTargetRow
-	err := row.Scan(&i.EntityType, &i.EntityID)
-	return i, err
-}
-
-const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id
-FROM ingress_frontends f
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
-WHERE f.id = $1
-`
-
-type GetIngressFrontendTargetRow struct {
-	EntityType string
-	EntityID   uuid.UUID
-}
-
-func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) (GetIngressFrontendTargetRow, error) {
-	row := db.QueryRow(ctx, getIngressFrontendTarget, id)
-	var i GetIngressFrontendTargetRow
-	err := row.Scan(&i.EntityType, &i.EntityID)
+func (q *Queries) GetTokenIngress(ctx context.Context, db DBTX, id ingress.IngressID) (GetTokenIngressRow, error) {
+	row := db.QueryRow(ctx, getTokenIngress, id)
+	var i GetTokenIngressRow
+	err := row.Scan(&i.ID, &i.EntityType, &i.EntityID)
 	return i, err
 }
 
@@ -224,23 +218,48 @@ func (q *Queries) LockIngressAccessToken(ctx context.Context, db DBTX, id ingres
 	return i, err
 }
 
-const lockIngressFrontendState = `-- name: LockIngressFrontendState :one
-SELECT state, ingress_id
-FROM ingress_frontends
+const lockTokenDeployment = `-- name: LockTokenDeployment :one
+SELECT (desired_state = 'terminated')::boolean AS ending
+FROM deployments
 WHERE id = $1
 FOR SHARE
 `
 
-type LockIngressFrontendStateRow struct {
-	State     string
-	IngressID ingress.IngressID
+func (q *Queries) LockTokenDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (bool, error) {
+	row := db.QueryRow(ctx, lockTokenDeployment, id)
+	var ending bool
+	err := row.Scan(&ending)
+	return ending, err
 }
 
-func (q *Queries) LockIngressFrontendState(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) (LockIngressFrontendStateRow, error) {
-	row := db.QueryRow(ctx, lockIngressFrontendState, id)
-	var i LockIngressFrontendStateRow
-	err := row.Scan(&i.State, &i.IngressID)
-	return i, err
+const lockTokenIngress = `-- name: LockTokenIngress :one
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
+FROM ingresses
+WHERE id = $1
+FOR SHARE
+`
+
+func (q *Queries) LockTokenIngress(ctx context.Context, db DBTX, id ingress.IngressID) (bool, error) {
+	row := db.QueryRow(ctx, lockTokenIngress, id)
+	var purged bool
+	err := row.Scan(&purged)
+	return purged, err
+}
+
+const lockTokenSession = `-- name: LockTokenSession :one
+SELECT (desired_state = 'terminated' OR state IN ('terminated', 'cancelled'))::boolean AS ending
+FROM sessions
+WHERE id = $1
+FOR SHARE
+`
+
+// The share lock makes a termination request of the target wait for the issue to commit, and the
+// issue wait for the request and read what it wrote.
+func (q *Queries) LockTokenSession(ctx context.Context, db DBTX, id entity.SessionID) (bool, error) {
+	row := db.QueryRow(ctx, lockTokenSession, id)
+	var ending bool
+	err := row.Scan(&ending)
+	return ending, err
 }
 
 const lookupAppAccessToken = `-- name: LookupAppAccessToken :many
