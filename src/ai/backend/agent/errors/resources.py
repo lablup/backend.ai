@@ -49,6 +49,21 @@ class KernelCreationInProgress(ResourceError):
         )
 
 
+class KernelAlreadyCreated(ResourceError):
+    """Raised when a kernel is requested while the agent already has it."""
+
+    error_type = "https://api.backend.ai/probs/agent/kernel-already-created"
+    error_title = "Kernel already created."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.AGENT,
+            operation=ErrorOperation.CREATE,
+            error_detail=ErrorDetail.ALREADY_EXISTS,
+        )
+
+
 class UnsupportedResource(ResourceError):
     """Raised when a requested resource slot is not supported."""
 

@@ -5,7 +5,7 @@ Kernel and session-related exceptions.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from aiohttp import web
 
@@ -373,6 +373,24 @@ class KernelCreationFailedOnAgents(BackendAIError, web.HTTPInternalServerError):
             domain=ErrorDomain.KERNEL,
             operation=ErrorOperation.CREATE,
             error_detail=ErrorDetail.INTERNAL_ERROR,
+        )
+
+
+class ClusterSSHSetupNotStored(BackendAIError, web.HTTPConflict):
+    """The cluster SSH setup of a starting session could not be stored.
+
+    Carries no database error: its statement parameters hold the private key.
+    """
+
+    error_type = "https://api.backend.ai/probs/cluster-ssh-setup-not-stored"
+    error_title = "Cluster SSH setup was not stored."
+
+    @override
+    def error_code(self) -> ErrorCode:
+        return ErrorCode(
+            domain=ErrorDomain.SESSION,
+            operation=ErrorOperation.UPDATE,
+            error_detail=ErrorDetail.CONFLICT,
         )
 
 

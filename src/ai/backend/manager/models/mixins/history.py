@@ -57,6 +57,13 @@ class ReconcileHistoryMixin:
         onupdate=sa.func.now(),
     )
 
+    def counts_attempts(self) -> bool:
+        """Whether this record takes part in the attempt count.
+
+        One that does not merges onto the latest row, whichever it is.
+        """
+        return True
+
     def should_merge_with(self, other: Self) -> bool:
         """Merge a repeated transition onto the latest row when phase/status/error match.
 

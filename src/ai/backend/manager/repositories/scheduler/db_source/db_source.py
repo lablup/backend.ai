@@ -18,7 +18,9 @@ if TYPE_CHECKING:
     from ai.backend.manager.data.session.spec import SessionSpec
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -55,11 +57,17 @@ from ai.backend.manager.data.image.types import ImageIdentifier
 from ai.backend.manager.data.kernel.types import KernelListResult, KernelStatus
 from ai.backend.manager.data.permission.types import RBACElementRef
 from ai.backend.manager.data.resource.types import SlotTypePolicy
-from ai.backend.manager.data.session.options import DefaultSessionOptions
-from ai.backend.manager.data.session.types import SchedulingResult, SessionInfo, SessionStatus
+from ai.backend.manager.data.session.options import DefaultSessionOptions, SessionClusterSSH
+from ai.backend.manager.data.session.types import (
+    KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE,
+    SchedulingResult,
+    SessionInfo,
+    SessionStatus,
+)
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.common import InternalServerError, ObjectNotFound
 from ai.backend.manager.errors.image import ImageNotFound
+from ai.backend.manager.errors.kernel import ClusterSSHSetupNotStored
 from ai.backend.manager.errors.resource import ScalingGroupNotFound
 from ai.backend.manager.errors.resource_slot import AgentResourceCapacityExceeded
 from ai.backend.manager.exceptions import ErrorStatusInfo
@@ -90,6 +98,7 @@ from ai.backend.manager.models.session import (
     SessionDependencyRow,
     SessionRow,
 )
+from ai.backend.manager.models.session.row import options_without_cluster_ssh
 from ai.backend.manager.models.user import UserRow
 from ai.backend.manager.models.utils import (
     ExtendedAsyncSAEngine,
@@ -174,6 +183,13 @@ from ai.backend.manager.types import UserScope
 from .types import KeypairConcurrencyData
 
 log = BraceStyleAdapter(logging.getLogger(__spec__.name))
+
+
+def _counted_session_history_condition() -> sa.ColumnElement[bool]:
+    """Rows the attempt count is read from and a counted repeat merges onto."""
+    return SessionSchedulingHistoryRow.error_code.is_distinct_from(
+        KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE
+    )
 
 
 def _create_resource_slot_from_policy(
@@ -916,6 +932,7 @@ class ScheduleDBSource:
             sa.update(SessionRow)
             .values(
                 status=SessionStatus.CANCELLED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -1069,6 +1086,7 @@ class ScheduleDBSource:
             sa.update(SessionRow)
             .values(
                 status=SessionStatus.TERMINATED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -2880,6 +2898,7 @@ class ScheduleDBSource:
                     )
                     .values(
                         status=SessionStatus.CANCELLED,
+                        options=options_without_cluster_ssh(),
                         status_info="All kernels cancelled",
                         terminated_at=now,
                         status_history=sql_json_merge(
@@ -3456,6 +3475,7 @@ class ScheduleDBSource:
                 .where(SessionRow.id == session_id)
                 .values(
                     status=SessionStatus.CANCELLED,
+                    options=options_without_cluster_ssh(),
                     status_info=reason,
                     status_data=error_info,  # Store ErrorStatusInfo as status_data in DB
                     status_history=sql_json_merge(
@@ -3488,6 +3508,48 @@ class ScheduleDBSource:
             # Free the kernels' allocations and release their reserved/used hold on
             # agent_resources (decrements per used_at), not just set free_at.
             await self._free_allocations_and_release(db_sess, cancelled_kernel_ids, now)
+
+    async def get_session_cluster_ssh(self, session_id: SessionId) -> SessionClusterSSH | None:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            options = await db_sess.scalar(
+                sa.select(SessionRow.options).where(SessionRow.id == session_id)
+            )
+            return options.cluster_ssh if options else None
+
+    async def store_session_cluster_ssh(
+        self, session_id: SessionId, cluster_ssh: SessionClusterSSH
+    ) -> SessionClusterSSH:
+        """
+        Store the cluster SSH setup of a starting session unless it already has one.
+
+        :return: The stored setup, which every overlapping start attempt has to use
+        :raises ClusterSSHSetupNotStored: the session is no longer starting, or the write failed
+        """
+        options = sa.type_coerce(SessionRow.__table__.c.options, JSONB)
+        entry = sa.literal({"cluster_ssh": cluster_ssh.model_dump(mode="json")}, JSONB)
+        stmt = (
+            sa.update(SessionRow)
+            .where(
+                SessionRow.id == session_id,
+                SessionRow.status.in_([SessionStatus.PREPARED, SessionStatus.CREATING]),
+            )
+            .values(
+                options=sa.case(
+                    (options["cluster_ssh"].astext.is_(None), options.concat(entry)),
+                    else_=options,
+                )
+            )
+            .returning(SessionRow.options)
+        )
+        try:
+            async with self._db.begin_session_read_committed() as db_sess:
+                stored = await db_sess.scalar(stmt)
+        except SQLAlchemyError as e:
+            # The error text holds the statement parameters, so neither it nor its cause is kept.
+            raise ClusterSSHSetupNotStored(type(e).__name__) from None
+        if stored is None or stored.cluster_ssh is None:
+            raise ClusterSSHSetupNotStored("The session is no longer starting.")
+        return stored.cluster_ssh
 
     async def update_session_error_info(
         self, session_id: SessionId, error_info: ErrorStatusInfo
@@ -3780,10 +3842,19 @@ class ScheduleDBSource:
         """
         async with self._begin_session_read_committed() as db_sess:
             # 1. Execute batch update
+            values = updater.spec.build_values()
+            to_status = values.get("status")
+            if isinstance(to_status, SessionStatus) and (
+                to_status in (SessionStatus.PENDING, SessionStatus.RUNNING)
+                or to_status in SessionStatus.terminal_statuses()
+            ):
+                # A requeued session gets a new cluster SSH setup, and the private key of a
+                # started or ended one has no further use.
+                values["options"] = options_without_cluster_ssh()
             update_stmt = (
                 sa.update(SessionRow)
                 .where(*(condition() for condition in updater.conditions))
-                .values(updater.spec.build_values())
+                .values(values)
                 .returning(SessionRow.id)
                 .execution_options(synchronize_session=False)
             )
@@ -3844,10 +3915,27 @@ class ScheduleDBSource:
         """
         # Build rows from specs
         new_rows = [spec.build_row() for spec in bulk_creator.specs]
-        session_ids = [SessionId(row.session_id) for row in new_rows]
+        counted_session_ids: list[SessionId] = []
+        uncounted_session_ids: list[SessionId] = []
+        for new_row in new_rows:
+            session_id = SessionId(new_row.session_id)
+            if new_row.counts_attempts():
+                counted_session_ids.append(session_id)
+            else:
+                uncounted_session_ids.append(session_id)
 
         # Get last history records for all sessions
-        last_records = await self._get_last_session_histories_bulk(db_sess, session_ids)
+        last_records: dict[SessionId, SessionSchedulingHistoryRow] = {}
+        if counted_session_ids:
+            last_records |= await self._get_last_session_histories_bulk(
+                db_sess,
+                counted_session_ids,
+                _counted_session_history_condition(),
+            )
+        if uncounted_session_ids:
+            last_records |= await self._get_last_session_histories_bulk(
+                db_sess, uncounted_session_ids, sa.true()
+            )
 
         # Separate rows into merge and create groups
         merge_ids: list[UUID] = []
@@ -3880,6 +3968,7 @@ class ScheduleDBSource:
         self,
         db_sess: SASession,
         session_ids: list[SessionId],
+        condition: sa.ColumnElement[bool],
     ) -> dict[SessionId, SessionSchedulingHistoryRow]:
         """Get last history records for multiple sessions efficiently."""
         if not session_ids:
@@ -3888,7 +3977,7 @@ class ScheduleDBSource:
         # Use DISTINCT ON to get latest record per session
         query = (
             sa.select(SessionSchedulingHistoryRow)
-            .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
+            .where(SessionSchedulingHistoryRow.session_id.in_(session_ids), condition)
             .distinct(SessionSchedulingHistoryRow.session_id)
             .order_by(
                 SessionSchedulingHistoryRow.session_id,
@@ -3905,7 +3994,7 @@ class ScheduleDBSource:
     ) -> dict[SessionId, SessionSchedulingHistoryRow]:
         """Get last history records for multiple sessions (regardless of phase).
 
-        Returns the most recent history record for each session. The caller
+        Returns the most recent counted history record for each session. The caller
         should compare history.phase with the current phase to determine
         if attempts should be used or reset to 0.
 
@@ -3922,7 +4011,10 @@ class ScheduleDBSource:
             # Use DISTINCT ON to get latest record per session (no phase filter)
             query = (
                 sa.select(SessionSchedulingHistoryRow)
-                .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
+                .where(
+                    SessionSchedulingHistoryRow.session_id.in_(session_ids),
+                    _counted_session_history_condition(),
+                )
                 .distinct(SessionSchedulingHistoryRow.session_id)
                 .order_by(
                     SessionSchedulingHistoryRow.session_id,

@@ -441,6 +441,17 @@ class DefaultSessionOptions(_OptionsBaseModel):
     )
 
 
+class SessionClusterSSH(_OptionsBaseModel):
+    """Cluster SSH setup shared by every start attempt of one scheduling of a session.
+
+    Deleted when the session returns to ``PENDING``, runs or ends. Never expose it through an API.
+    """
+
+    public_key: str
+    private_key: str = Field(repr=False)
+    port_mapping: dict[str, tuple[str, int]] | None = None
+
+
 class SessionStoredOptions(_OptionsBaseModel):
     """Subset of ``SessionOptions`` that lands in ``SessionRow.options``
     JSONB.
@@ -477,6 +488,7 @@ class SessionStoredOptions(_OptionsBaseModel):
             "existing queries never filter by this field."
         ),
     )
+    cluster_ssh: SessionClusterSSH | None = Field(default=None, repr=False)
 
 
 class SessionOptions(_OptionsBaseModel):

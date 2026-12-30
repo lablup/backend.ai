@@ -36,6 +36,7 @@ from ai.backend.common.types import (
 from ai.backend.logging.utils import BraceStyleAdapter
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.kernel.types import KernelListResult, KernelStatus
+from ai.backend.manager.data.session.options import SessionClusterSSH
 from ai.backend.manager.data.session.types import SessionInfo, SessionStatus
 from ai.backend.manager.exceptions import ErrorStatusInfo
 from ai.backend.manager.models.scheduling_history.row import SessionSchedulingHistoryRow
@@ -531,6 +532,17 @@ class SchedulerRepository:
         Get container IDs for kernels in a session.
         """
         return await self._db_source.get_container_info_for_kernels(session_id)
+
+    @scheduler_repository_resilience.apply()
+    async def get_session_cluster_ssh(self, session_id: SessionId) -> SessionClusterSSH | None:
+        return await self._db_source.get_session_cluster_ssh(session_id)
+
+    @scheduler_repository_resilience.apply()
+    async def store_session_cluster_ssh(
+        self, session_id: SessionId, cluster_ssh: SessionClusterSSH
+    ) -> SessionClusterSSH:
+        """Store the cluster SSH setup unless one exists, and return the stored one."""
+        return await self._db_source.store_session_cluster_ssh(session_id, cluster_ssh)
 
     @scheduler_repository_resilience.apply()
     async def update_session_error_info(
