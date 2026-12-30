@@ -52,6 +52,9 @@ func (a writeAddress) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 // interval, so a later change is written at the next wake-up. A write of the same values again
 // only reads the cluster. An environment whose request timed out is not asked again for the
 // rest of the rows, so it delays the others by one timeout.
+//
+// The result is Wait though the addresses are recorded: the loop leaves the target of an Action
+// that returned Done or Applied out for the poll interval, and a pended frontend of it would wait.
 func (a writeAddress) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
@@ -79,14 +82,14 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 	writes := make([]appaddress.Write, 0, len(frontends))
 	unreached := false
 	for _, frontend := range frontends {
-		plan, ok, err := a.store.AddressPlan(ctx, frontend)
+		target, ok, err := a.store.AddressTarget(ctx, frontend)
 		if err != nil {
 			return "", err
 		}
 		if !ok {
 			continue
 		}
-		w := a.write(ctx, plan, timedOut)
+		w := a.write(ctx, target.Plan(), timedOut)
 		unreached = unreached || w.Unreached
 		writes = append(writes, w)
 	}

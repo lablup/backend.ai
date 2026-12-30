@@ -31,7 +31,7 @@ type Store interface {
 
 	AddressCandidates(ctx context.Context, state deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
 	PendingFrontends(ctx context.Context, id entity.DeploymentID) ([]ingressfrontend.FrontendID, error)
-	AddressPlan(ctx context.Context, id ingressfrontend.FrontendID) (appaddress.Plan, bool, error)
+	AddressTarget(ctx context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error)
 	RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error
 
 	// HasMetrics tells whether the auto scaling Action has the source it calls; the Machine has

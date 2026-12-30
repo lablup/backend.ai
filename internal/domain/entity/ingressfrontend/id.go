@@ -5,6 +5,9 @@ package ingressfrontend
 
 import "github.com/lablup/backend.ai/internal/domain/entity"
 
+// DefaultHTTPSPort is the port of an HTTP app that names none. Frontends share it.
+const DefaultHTTPSPort = 443
+
 // BackendKind is the field kind of a row of ingress_backends.
 type BackendKind struct{}
 

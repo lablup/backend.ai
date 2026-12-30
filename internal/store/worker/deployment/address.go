@@ -3,10 +3,7 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
-	"net"
 	"reflect"
-	"slices"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -21,14 +18,7 @@ import (
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
-// The reasons the store gives for an address it does not write.
-const (
-	reasonNoIngress   = "the cluster of the deployment has no ingress of the ingress group"
-	reasonNoDomain    = "the ingress group has no domain"
-	reasonNoExtAuthz  = "the ext_authz settings of the ingress are not applied"
-	reasonNoGroups    = "the deployment has no replica group to send requests to"
-	frontendIsPending = "pending"
-)
+const frontendIsPending = "pending"
 
 // AddressCandidates returns at most limit deployments of state with a pending ingress frontend to
 // write: not tried since it was pended, one whose cluster could not be asked (its backoff
@@ -44,30 +34,33 @@ func (s *Store) AddressCandidates(ctx context.Context, state deployment.State, i
 	return ids, nil
 }
 
-// PendingFrontends returns the pending ingress frontends of the deployment.
+// PendingFrontends returns the pending ingress frontends of the deployment that are due, by the
+// rule of AddressCandidates: one that waits for the recheck time is left alone, so that the write
+// of another does not put that time off.
 func (s *Store) PendingFrontends(ctx context.Context, id entity.DeploymentID) ([]ingressfrontend.FrontendID, error) {
-	ids, err := s.q.PendingAddressFrontends(ctx, s.pool, id.UUID())
+	ids, err := s.q.PendingAddressFrontends(ctx, s.pool, sqlgen.PendingAddressFrontendsParams{
+		DeploymentID: id.UUID(), RecheckSecs: s.addressRecheck.Seconds(), UnreachedReason: appaddress.ReasonUnreached})
 	if err != nil {
 		return nil, fmt.Errorf("read the pending frontends: %w", err)
 	}
 	return ids, nil
 }
 
-// AddressPlan reads what the frontend is to be written as, right before its write. ok is false
-// when it is not pending any more.
-func (s *Store) AddressPlan(ctx context.Context, id ingressfrontend.FrontendID) (appaddress.Plan, bool, error) {
+// AddressTarget reads what the frontend is written from, right before its write. ok is false when
+// it is not pending any more.
+func (s *Store) AddressTarget(ctx context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error) {
 	read, err := s.readAddress(ctx, s.pool, id)
 	if err != nil {
-		return appaddress.Plan{}, false, err
+		return appaddress.Target{}, false, err
 	}
-	return read.plan, read.state == frontendIsPending, nil
+	return read.target, read.state == frontendIsPending, nil
 }
 
-// addressRead is the plan of a frontend and its state, empty for a frontend that is gone or
+// addressRead is what was read of a frontend and its state, empty for a frontend that is gone or
 // releasing.
 type addressRead struct {
-	plan  appaddress.Plan
-	state string
+	target appaddress.Target
+	state  string
 }
 
 func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfrontend.FrontendID) (addressRead, error) {
@@ -88,57 +81,29 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 	if err != nil {
 		return none, fmt.Errorf("read the replica groups: %w", err)
 	}
-	host := t.Subdomain + "." + t.Domain
-	plan := appaddress.Plan{
-		EnvironmentID: t.ExecutionEnvironmentID, Authenticated: t.Authenticated, URL: "https://" + host, Timeout: s.addressTimeout,
-		Address: appaddress.Address{
-			Frontend: id, Hostname: host, Backend: t.BackendID, Groups: addressGroups(groups),
-			Gateway: appaddress.Gateway{Namespace: t.GatewayNamespace, Name: t.GatewayName, Port: t.Port},
-		},
-	}
-	if t.Port != ingressrules.DefaultHTTPSPort {
-		plan.URL = "https://" + net.JoinHostPort(host, strconv.Itoa(int(t.Port)))
+	target := appaddress.Target{
+		Frontend: id, EnvironmentID: t.ExecutionEnvironmentID, Subdomain: t.Subdomain, Domain: t.Domain, Port: t.Port,
+		Authenticated: t.Authenticated, HasIngress: t.HasIngress, GatewayNamespace: t.GatewayNamespace,
+		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Backend: t.BackendID, Timeout: s.addressTimeout,
 	}
 	for _, b := range backends {
 		backend := appaddress.Backend{ID: b.ID}
 		if b.Port.Valid {
 			backend.Port = &b.Port.Int32
 		}
-		plan.Address.Backends = append(plan.Address.Backends, backend)
+		target.Backends = append(target.Backends, backend)
 	}
-	switch {
-	case !t.HasIngress:
-		plan.State, plan.Reason = appaddress.FrontendFailed, reasonNoIngress
-	case t.Domain == "":
-		plan.State, plan.Reason = appaddress.FrontendFailed, reasonNoDomain
-	case t.Authenticated && !t.ExtAuthzApplied:
-		plan.State, plan.Reason = appaddress.FrontendPending, reasonNoExtAuthz
-	case len(groups) == 0:
-		plan.State, plan.Reason = appaddress.FrontendPending, reasonNoGroups
+	for _, g := range groups {
+		target.Groups = append(target.Groups, appaddress.TargetGroup{ID: g.ID, Weight: g.TrafficWeight, Receiving: g.Receiving})
 	}
-	return addressRead{plan: plan, state: t.State}, nil
-}
-
-// addressGroups gives each group its ratio. A group with no replica to receive requests gets 0
-// when another has one; when none has, the ratios stay.
-func addressGroups(rows []sqlgen.AddressGroupsRow) []appaddress.Group {
-	receiving := slices.ContainsFunc(rows, func(r sqlgen.AddressGroupsRow) bool { return r.Receiving })
-	out := make([]appaddress.Group, 0, len(rows))
-	for _, r := range rows {
-		g := appaddress.Group{ID: r.ID, Weight: r.TrafficWeight}
-		if receiving && !r.Receiving {
-			g.Weight = 0
-		}
-		out = append(out, g)
-	}
-	return out
+	return addressRead{target: target, state: t.State}, nil
 }
 
 // RecordAddresses records what writing the frontends of a deployment of state gave. A frontend
 // whose plan is no longer the one written is left pending, one another writer had applied too,
 // so that it is written again. A cluster that could not be asked writes the failure row of the
-// deployment. The URL of the deployment follows its frontends. While another deployment of the
-// state has a frontend not tried yet, it wakes the deployment Machine, so that the ones past the
+// deployment. The URL of the deployment follows its frontends. While a deployment of the state,
+// this one too, has a frontend not tried yet, it wakes the deployment Machine, so that the ones past the
 // limit of a scan do not wait for the poll.
 func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
 	moved, more := false, false
@@ -164,7 +129,7 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 				continue
 			}
 			set := sqlgen.SetFrontendAddressParams{ID: w.Plan.Address.Frontend, State: string(w.State), FailureReason: w.Reason}
-			if !reflect.DeepEqual(now.plan, w.Plan) {
+			if !reflect.DeepEqual(now.target.Plan(), w.Plan) {
 				set.State, set.FailureReason = frontendIsPending, ""
 			} else if w.State == appaddress.FrontendApplied {
 				set.Url = w.Plan.URL
@@ -190,7 +155,7 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		if moved, err = s.setDeploymentURL(ctx, tx, id); err != nil {
 			return err
 		}
-		more, err = s.q.HasUntriedAddresses(ctx, tx, sqlgen.HasUntriedAddressesParams{FromState: string(state), ID: id.UUID()})
+		more, err = s.q.HasUntriedAddresses(ctx, tx, string(state))
 		if err != nil {
 			return fmt.Errorf("find the addresses not tried: %w", err)
 		}

@@ -1437,18 +1437,13 @@ SELECT EXISTS (
     FROM deployments d
     JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
     JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
-    WHERE d.state = $1::text AND d.id <> $2::uuid
+    WHERE d.state = $1::text
 )
 `
 
-type HasUntriedAddressesParams struct {
-	FromState string
-	ID        uuid.UUID
-}
-
-// Whether another deployment of the state has a frontend not tried since it became pending.
-func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, arg HasUntriedAddressesParams) (bool, error) {
-	row := db.QueryRow(ctx, hasUntriedAddresses, arg.FromState, arg.ID)
+// Whether a deployment of the state has a frontend not tried since it became pending.
+func (q *Queries) HasUntriedAddresses(ctx context.Context, db DBTX, fromState string) (bool, error) {
+	row := db.QueryRow(ctx, hasUntriedAddresses, fromState)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -2382,11 +2377,20 @@ SELECT f.id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
 WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = $2::text
+        OR f.updated_at <= now() - make_interval(secs => $3::float8))
 ORDER BY f.id
 `
 
-func (q *Queries) PendingAddressFrontends(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]ingressfrontend.FrontendID, error) {
-	rows, err := db.Query(ctx, pendingAddressFrontends, deploymentID)
+type PendingAddressFrontendsParams struct {
+	DeploymentID    uuid.UUID
+	UnreachedReason string
+	RecheckSecs     float64
+}
+
+// The pending frontends of the deployment that are due, by the rule of AddressCandidates.
+func (q *Queries) PendingAddressFrontends(ctx context.Context, db DBTX, arg PendingAddressFrontendsParams) ([]ingressfrontend.FrontendID, error) {
+	rows, err := db.Query(ctx, pendingAddressFrontends, arg.DeploymentID, arg.UnreachedReason, arg.RecheckSecs)
 	if err != nil {
 		return nil, err
 	}

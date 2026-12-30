@@ -302,10 +302,11 @@ func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
 	frontend, group := a.publish("public", "d.example.com")
 	a.ingress(group)
 	// The worker stops between the write and its record.
-	plan, ok, err := a.store.AddressPlan(a.ctx, entity.NewFieldID[ingressfrontend.Kind](frontend))
+	target, ok, err := a.store.AddressTarget(a.ctx, entity.NewFieldID[ingressfrontend.Kind](frontend))
 	if err != nil || !ok {
-		t.Fatalf("plan = %v, %v", ok, err)
+		t.Fatalf("target = %v, %v", ok, err)
 	}
+	plan := target.Plan()
 	if _, err := a.ApplyAppAddress(a.ctx, plan.EnvironmentID, plan.Address); err != nil {
 		t.Fatal(err)
 	}
@@ -517,5 +518,53 @@ func (a *addressed) forward(notes chan<- worker.Notification) {
 		<-received
 		<-sent
 		conn.Release()
+	})
+}
+
+func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
+	a := newAddressed(t)
+	waiting, group := a.publish("public", "p.example.com")
+	a.ingress(group)
+	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now() - interval '30 seconds'
+		WHERE id = $1`, waiting)
+	read := func() string {
+		return a.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, waiting)
+	}
+	before := read()
+	backend := a.scan(`SELECT ingress_backend_id FROM ingress_frontends WHERE id = $1`, waiting)
+	// A backend has one frontend in a group.
+	second := a.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain)
+		VALUES ($1, 'public', 'external', 'r.example.com') RETURNING id`, "g"+tail())
+	a.ingress(second)
+	other := a.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
+		VALUES ($1, $2, $3, 443) RETURNING id`, backend, second, "a"+tail())
+
+	a.pass()
+	if n := a.calls(other); n != 1 {
+		t.Fatalf("the pending frontend was written %d times, want 1", n)
+	}
+	if n := a.calls(waiting); n != 0 || read() != before {
+		t.Fatalf("the waiting frontend was written %d times and tried at %s, want none and %s", n, read(), before)
+	}
+}
+
+func TestARecordThatLeavesAFrontendNotTriedWakesTheMachine(t *testing.T) {
+	a := newAddressed(t)
+	_, group := a.publish("public", "q.example.com")
+	a.ingress(group)
+	// The ratio changes during the write, so the record leaves the frontend not tried.
+	a.during = func() {
+		a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+	}
+	notes := make(chan worker.Notification, 8)
+	a.forward(notes)
+	a.pass()
+	waitUntil(t, "the wake-up of the deployments", func() bool {
+		select {
+		case n := <-notes:
+			return n.Type == deployment.Type()
+		default:
+			return false
+		}
 	})
 }

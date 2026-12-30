@@ -30,9 +30,10 @@ func (s *addressStore) PendingFrontends(_ context.Context, id entity.DeploymentI
 	return []ingressfrontend.FrontendID{s.frontends[id]}, nil
 }
 
-func (s *addressStore) AddressPlan(_ context.Context, id ingressfrontend.FrontendID) (appaddress.Plan, bool, error) {
+func (s *addressStore) AddressTarget(_ context.Context, id ingressfrontend.FrontendID) (appaddress.Target, bool, error) {
 	env := s.envs[id]
-	return appaddress.Plan{EnvironmentID: &env, Address: appaddress.Address{Frontend: id}, Timeout: 10 * time.Millisecond}, true, nil
+	return appaddress.Target{Frontend: id, EnvironmentID: &env, Domain: "example.com", HasIngress: true,
+		Groups: []appaddress.TargetGroup{{Weight: 100}}, Timeout: 10 * time.Millisecond}, true, nil
 }
 
 func (s *addressStore) RecordAddresses(_ context.Context, _ deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {

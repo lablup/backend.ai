@@ -1264,10 +1264,13 @@ ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), d.id
 LIMIT @lim;
 
 -- name: PendingAddressFrontends :many
+-- The pending frontends of the deployment that are due, by the rule of AddressCandidates.
 SELECT f.id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
 WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
+        OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
 ORDER BY f.id;
 
 -- name: AddressTarget :many
@@ -1329,13 +1332,13 @@ SET state = @state::text, failure_reason = NULLIF(@failure_reason::text, ''),
 WHERE id = @id;
 
 -- name: HasUntriedAddresses :one
--- Whether another deployment of the state has a frontend not tried since it became pending.
+-- Whether a deployment of the state has a frontend not tried since it became pending.
 SELECT EXISTS (
     SELECT 1
     FROM deployments d
     JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
     JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
-    WHERE d.state = @from_state::text AND d.id <> @id::uuid
+    WHERE d.state = @from_state::text
 );
 
 -- name: SetDeploymentURL :execrows

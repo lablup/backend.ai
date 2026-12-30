@@ -1,9 +1,15 @@
 package appaddress
 
 import (
+	"net"
+	"slices"
+	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 // FrontendState is the state an ingress frontend is left in.
@@ -15,6 +21,90 @@ const (
 	FrontendApplied FrontendState = "applied"
 	FrontendFailed  FrontendState = "failed"
 )
+
+// The reasons of a Plan whose address is not written.
+const (
+	ReasonNoIngress  = "the cluster of the deployment has no ingress of the ingress group"
+	ReasonNoDomain   = "the ingress group has no domain"
+	ReasonNoExtAuthz = "the ext_authz settings of the ingress are not applied"
+	ReasonNoGroups   = "the deployment has no replica group to send requests to"
+)
+
+// Target is what was read of one ingress frontend for its write.
+type Target struct {
+	Frontend      ingressfrontend.FrontendID
+	EnvironmentID *entity.ExecutionEnvironmentID
+	Subdomain     string
+	// Domain is the wildcard domain of the ingress group, empty when it has none.
+	Domain string
+	Port   int32
+	// Authenticated is a frontend of a group of authenticated use.
+	Authenticated bool
+	// HasIngress is whether the cluster of the deployment has an ingress of the group, whose
+	// Gateway Namespace and Name are.
+	HasIngress                    bool
+	GatewayNamespace, GatewayName string
+	// ExtAuthzApplied is whether that Gateway has its ext_authz settings applied.
+	ExtAuthzApplied bool
+	Backend         ingressfrontend.BackendID
+	// Backends are all backends of the deployment.
+	Backends []Backend
+	// Groups are the replica groups that take a share of the requests.
+	Groups []TargetGroup
+	// Timeout is the most the requests of the write may take.
+	Timeout time.Duration
+}
+
+// TargetGroup is a replica group as it was read.
+type TargetGroup struct {
+	ID     uuid.UUID
+	Weight int32
+	// Receiving is whether it has a replica to receive requests.
+	Receiving bool
+}
+
+// Plan decides what the frontend is written as, or the state it is left in without a write: it
+// fails with no ingress or no domain, and waits for the ext_authz settings of a frontend of
+// authenticated use or for a replica group.
+func (t Target) Plan() Plan {
+	host := t.Subdomain + "." + t.Domain
+	p := Plan{
+		EnvironmentID: t.EnvironmentID, Authenticated: t.Authenticated, URL: "https://" + host, Timeout: t.Timeout,
+		Address: Address{
+			Frontend: t.Frontend, Hostname: host, Backend: t.Backend, Backends: t.Backends, Groups: t.shares(),
+			Gateway: Gateway{Namespace: t.GatewayNamespace, Name: t.GatewayName, Port: t.Port},
+		},
+	}
+	if t.Port != ingressfrontend.DefaultHTTPSPort {
+		p.URL = "https://" + net.JoinHostPort(host, strconv.Itoa(int(t.Port)))
+	}
+	switch {
+	case !t.HasIngress:
+		p.State, p.Reason = FrontendFailed, ReasonNoIngress
+	case t.Domain == "":
+		p.State, p.Reason = FrontendFailed, ReasonNoDomain
+	case t.Authenticated && !t.ExtAuthzApplied:
+		p.State, p.Reason = FrontendPending, ReasonNoExtAuthz
+	case len(t.Groups) == 0:
+		p.State, p.Reason = FrontendPending, ReasonNoGroups
+	}
+	return p
+}
+
+// shares gives each group its ratio. A group with no replica to receive requests gets 0 when
+// another has one; when none has, the ratios stay.
+func (t Target) shares() []Group {
+	receiving := slices.ContainsFunc(t.Groups, func(g TargetGroup) bool { return g.Receiving })
+	out := make([]Group, 0, len(t.Groups))
+	for _, g := range t.Groups {
+		share := Group{ID: g.ID, Weight: g.Weight}
+		if receiving && !g.Receiving {
+			share.Weight = 0
+		}
+		out = append(out, share)
+	}
+	return out
+}
 
 // Plan is what one pending ingress frontend is to be written as.
 type Plan struct {
