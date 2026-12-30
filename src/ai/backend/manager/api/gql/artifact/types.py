@@ -689,7 +689,7 @@ class Artifact(PydanticNodeMixin[ArtifactGQLNode]):
                 remote_status=ArtifactRemoteStatus(item.remote_status)
                 if item.remote_status
                 else None,
-                readme=None,
+                readme=item.readme,
                 version=item.version,
                 size=ByteSize(item.size) if item.size is not None else None,
                 created_at=item.created_at,
@@ -838,7 +838,7 @@ def make_artifact_revision_from_node(node: ArtifactRevisionNode) -> ArtifactRevi
         id=ID(str(node.id)),
         status=ArtifactStatus(node.status.value),
         remote_status=ArtifactRemoteStatus(node.remote_status) if node.remote_status else None,
-        readme=None,
+        readme=node.readme,
         version=node.version,
         size=ByteSize(node.size) if node.size is not None else None,
         created_at=node.created_at,
