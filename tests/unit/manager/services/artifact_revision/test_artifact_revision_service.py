@@ -29,6 +29,7 @@ from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.common.data.user.types import UserData, UserRole
+from ai.backend.common.exception import StorageNamespaceNotFoundError
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -49,7 +50,9 @@ from ai.backend.manager.errors.artifact import (
 )
 from ai.backend.manager.errors.artifact_registry import InvalidArtifactRegistryTypeError
 from ai.backend.manager.errors.common import ServerMisconfiguredError
+from ai.backend.manager.errors.object_storage import ObjectStorageNotFoundError
 from ai.backend.manager.errors.permission import NotEnoughPermission
+from ai.backend.manager.errors.vfs_storage import VFSStorageNotFoundError
 from ai.backend.manager.models.artifact_revision.searchers import ArtifactRevisionSearcher
 from ai.backend.manager.models.specs.pagination import OffsetPagination
 from ai.backend.manager.repositories.artifact.repository import ArtifactRepository
@@ -978,6 +981,39 @@ class TestImportArtifactRevisionAction:
 
         situation.storage_proxy_client.import_reservoir_models.assert_not_called()
 
+    async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_vfs_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_storage_manager: MagicMock,
+        mock_config_provider: MagicMock,
+        sample_revision: ArtifactRevisionData,
+        sample_artifact: ArtifactData,
+    ) -> None:
+        """An object storage without the bucket is not looked up as a VFS storage"""
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=replace(sample_revision, status=ArtifactStatus.SCANNED)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock(return_value=sample_artifact)
+        mock_artifact_repository.update_artifact_revision_status = AsyncMock()
+        self._setup_reservoir_config(mock_config_provider)
+        self._setup_storage_mocks(
+            mock_object_storage_repository, mock_storage_namespace_repository, mock_storage_manager
+        )
+        mock_storage_namespace_repository.get_by_storage_and_namespace = AsyncMock(
+            side_effect=StorageNamespaceNotFoundError
+        )
+        mock_vfs_storage_repository.get_by_name = AsyncMock(side_effect=VFSStorageNotFoundError)
+
+        with pytest.raises(StorageNamespaceNotFoundError):
+            await service.import_revision(
+                ImportArtifactRevisionAction(artifact_revision_id=sample_revision.id)
+            )
+
     async def test_failure_sets_status_to_failed_and_reraises(
         self,
         service: ArtifactRevisionService,
@@ -1905,6 +1941,35 @@ class TestCleanupArtifactRevisionAction:
 
         mock_artifact_repository.reset_artifact_revision_status.assert_not_called()
 
+    async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_revision_ops: MagicMock,
+        mock_object_storage_repository: MagicMock,
+        mock_vfs_storage_repository: MagicMock,
+        mock_storage_namespace_repository: MagicMock,
+        mock_config_provider: MagicMock,
+    ) -> None:
+        """An object storage without the bucket is not looked up as a VFS storage"""
+        revision_id = ArtifactRevisionID(uuid.uuid4())
+        mock_revision_ops.get_field = AsyncMock(
+            return_value=MagicMock(status=ArtifactStatus.AVAILABLE)
+        )
+        mock_artifact_repository.get_artifact_by_id = AsyncMock()
+        mock_artifact_repository.reset_artifact_revision_status = AsyncMock()
+        mock_config_provider.config.reservoir.config.storage_type = (
+            ArtifactStorageType.OBJECT_STORAGE.value
+        )
+        mock_object_storage_repository.get_by_name = AsyncMock()
+        mock_storage_namespace_repository.get_by_storage_and_namespace = AsyncMock(
+            side_effect=StorageNamespaceNotFoundError
+        )
+        mock_vfs_storage_repository.get_by_name = AsyncMock(side_effect=VFSStorageNotFoundError)
+
+        with pytest.raises(StorageNamespaceNotFoundError):
+            await service.cleanup(CleanupArtifactRevisionAction(artifact_revision_id=revision_id))
+
     async def test_vfs_storage_fallback(
         self,
         service: ArtifactRevisionService,
@@ -1968,7 +2033,9 @@ class TestCleanupArtifactRevisionAction:
         reservoir_cfg.config.subpath = "test-subpath"
         mock_config_provider.config.reservoir = reservoir_cfg
 
-        mock_object_storage_repository.get_by_name = AsyncMock(side_effect=Exception("not found"))
+        mock_object_storage_repository.get_by_name = AsyncMock(
+            side_effect=ObjectStorageNotFoundError
+        )
 
         vfs_data = MagicMock()
         vfs_data.id = uuid.uuid4()
