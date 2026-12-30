@@ -20,6 +20,38 @@ func (r *domainResolver) AllowedIngressGroups(ctx context.Context, obj *gen.Doma
 	return r.allowedIngressGroups(ctx, ingressgroup.DomainScope(domainID(obj.EntityID)), filter, orderBy, args)
 }
 
+// Domains is the resolver for the domains field.
+func (r *ingressGroupResolver) Domains(ctx context.Context, obj *gen.IngressGroup, filter *gen.DomainIngressGroupFilter, limit *int, offset *int) (*gen.DomainIngressGroupPage, error) {
+	in, err := ingressGroupHolderSearch(ctx, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = ingressgroup.RelationFilter{HolderID: uuidFilter(filter.DomainID), IngressGroupID: uuidFilter(filter.IngressGroupID)}
+	}
+	res, err := r.IngressGroups.SearchDomains(ctx, ingressGroupID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return domainIngressGroupPage(res), nil
+}
+
+// Projects is the resolver for the projects field.
+func (r *ingressGroupResolver) Projects(ctx context.Context, obj *gen.IngressGroup, filter *gen.ProjectIngressGroupFilter, limit *int, offset *int) (*gen.ProjectIngressGroupPage, error) {
+	in, err := ingressGroupHolderSearch(ctx, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil {
+		in.Filter = ingressgroup.RelationFilter{HolderID: uuidFilter(filter.ProjectID), IngressGroupID: uuidFilter(filter.IngressGroupID)}
+	}
+	res, err := r.IngressGroups.SearchProjects(ctx, ingressGroupID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return projectIngressGroupPage(res), nil
+}
+
 // AdminCreateIngressGroup is the resolver for the adminCreateIngressGroup field.
 func (r *mutationResolver) AdminCreateIngressGroup(ctx context.Context, input gen.CreateIngressGroupInput) (*gen.IngressGroup, error) {
 	in, err := ingressGroupCreateInput(input)
