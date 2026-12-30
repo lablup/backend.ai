@@ -25,22 +25,6 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
-"""
-input IngressGroupPurposeEnumFilter {
-  equals: IngressGroupPurpose = null
-  """
-  At least one value.
-  """
-  in: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
-  notEquals: IngressGroupPurpose = null
-  """
-  At least one value.
-  """
-  notIn: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
-}
-
-"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
