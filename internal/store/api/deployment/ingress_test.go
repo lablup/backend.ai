@@ -101,8 +101,9 @@ func TestAnUpdateOfADeploymentWithTwoFrontends(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The frontend of the second port shares port 443 with the first one.
-	e.exec(t, `WITH b AS (
-			INSERT INTO ingress_backends (entity_type, entity_id, port) VALUES ('deployment', $1, 9000) RETURNING id),
+	e.exec(t, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
+		b AS (
+			INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 9000, id FROM i RETURNING id),
 		f AS (INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 			SELECT b.id, g.id, 'second', 443 FROM b, ingress_gateway_groups g WHERE g.is_default AND g.purpose = 'authenticated'
 			RETURNING id, ingress_gateway_group_id, subdomain, port),

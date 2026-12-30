@@ -40,3 +40,4 @@ A family has no parent: the method sets differ, so a spec of one family does not
 - A spec puts its guards on its own statement. `Guards` is read only to tell the rejecting guard from a missing row.
 - `Update` and `RequestPurge` report a missing row as `Missing` and no error; the store builds the NotFound for its entity.
 - A spec is a value the store builds per call. It holds no state across calls.
+- A package of `store/common` that creates and purges an entity itself holds a `Graph` and calls `CreateIn` and `PurgeIn`: it does not import `graph`.

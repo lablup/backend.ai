@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 )
 
 const getEntityShare = `-- name: GetEntityShare :one
@@ -279,6 +280,31 @@ func (q *Queries) LockSharedDeployment(ctx context.Context, db DBTX, id entity.D
 	items := []entity.DeploymentID{}
 	for rows.Next() {
 		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSharedIngress = `-- name: LockSharedIngress :many
+SELECT id FROM ingresses WHERE id = $1 FOR SHARE
+`
+
+// A purge of the ingress locks this row, so it waits for the offer and sees its share.
+func (q *Queries) LockSharedIngress(ctx context.Context, db DBTX, id ingress.IngressID) ([]ingress.IngressID, error) {
+	rows, err := db.Query(ctx, lockSharedIngress, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingress.IngressID{}
+	for rows.Next() {
+		var id ingress.IngressID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"database/sql"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,10 @@ func insertRoutes(t *testing.T, db *sql.DB, cases []routeCase) []string {
 			c.desired = "ready"
 		}
 		ids[i] = insertRoute(t, db, c)
+		// 0134 needs the nodes of the project and the user of a deployment with a backend.
+		mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id)
+			SELECT 'project', project_id FROM public.deployments WHERE id = $1
+			UNION ALL SELECT 'user', owner_id FROM public.deployments WHERE id = $1`, ids[i])
 	}
 	mustExec(t, db, `SET session_replication_role = origin`)
 	return ids
@@ -102,8 +107,53 @@ func TestDropDeploymentAddressColumns(t *testing.T) {
 	}
 }
 
+// guideDeployments returns the ids the query of the upgrade guide for this file lists.
+func guideDeployments(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	guide, err := os.ReadFile("../../../../migrations/docs/upgrade.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(string(guide), "For `0135`")
+	if !found {
+		t.Fatal("the guide has no part for the file")
+	}
+	_, rest, _ = strings.Cut(rest, "```sql\n")
+	query, _, found := strings.Cut(rest, "```")
+	if !found {
+		t.Fatal("the guide has no query")
+	}
+	tx, err := db.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), `SET LOCAL search_path = public`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.QueryContext(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id, name string
+		var open bool
+		var port *int
+		if err := rows.Scan(&id, &name, &open, &port); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 // A public setting or a route port that no frontend holds, on a deployment 0124 would give one,
-// stops the run and names the deployment.
+// stops the run and names the deployment. The query of the upgrade guide lists the same ones.
 func TestDropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, deploymentFrontendsStep)
@@ -116,9 +166,18 @@ func TestDropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) 
 		{name: "a public target revision", open: true, ports: []string{"http"}, target: true},
 		{name: "private with nothing to keep", ports: []string{"http"}},
 		{name: "public terminating", open: true, desired: "terminated", ports: []string{"http"}},
+		{name: "public not HTTP", open: true, ports: []string{"tcp"}},
 	}
 	stops := []string{"public", "chosen", "a public model with ports to fill", "a public target revision"}
 	ids := insertRoutes(t, db, cases)
+
+	mustUpThrough(t, db, ingressesStep)
+	listed := guideDeployments(t, db)
+	for i, id := range ids {
+		if got, want := slices.Contains(listed, id), slices.Contains(stops, cases[i].name); got != want {
+			t.Errorf("%s: listed by the guide %v, want %v", cases[i].name, got, want)
+		}
+	}
 
 	err := upThrough(t, db, dropAddressColumnsStep)
 	if err == nil {

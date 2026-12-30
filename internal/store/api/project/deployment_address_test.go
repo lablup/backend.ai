@@ -36,7 +36,8 @@ func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 	web := insert("web")
 	insert("bare")
 	scan(`WITH v AS (INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1) ON CONFLICT DO NOTHING),
-		b AS (INSERT INTO ingress_backends (entity_type, entity_id, port) VALUES ('deployment', $1, 8000) RETURNING id),
+		i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
+		b AS (INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 8000, id FROM i RETURNING id),
 		n AS (SELECT uuid_generate_v7() AS id),
 		g AS (SELECT id FROM ingress_gateway_groups WHERE name = 'default-public'),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)

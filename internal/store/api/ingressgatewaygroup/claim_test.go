@@ -63,8 +63,8 @@ func (e *claimEnv) group(name string) entity.RuntimeID {
 	return id.Runtime()
 }
 
-// target inserts the row of a session or a deployment of the project and its graph node. The
-// row names no owner or resource group.
+// target inserts the row of a session or a deployment of the project and its graph node. A
+// deployment gets the node of its owner too. The row names no resource group.
 func (e *claimEnv) target(kind entity.Type) entity.RuntimeID {
 	e.t.Helper()
 	id := entity.RuntimeID{Type: kind, UUID: uuid.Must(uuid.NewV7())}
@@ -78,8 +78,12 @@ func (e *claimEnv) target(kind entity.Type) entity.RuntimeID {
 			_, err = tx.Exec(ctx, `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
 				VALUES ($1, 's', 'interactive', 0, 1, gen_random_uuid(), $2, 'running', 'strict', '{}', 'running', now(), now())`, id.UUID, e.project.UUID())
 		} else {
+			owner := entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))
+			if err := graph.New().ProvisionGlobal(ctx, tx, owner.Runtime()); err != nil {
+				return err
+			}
 			_, err = tx.Exec(ctx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
-				VALUES ($1, 'd-' || gen_random_uuid(), gen_random_uuid(), $2, $3, gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID())
+				VALUES ($1, 'd-' || gen_random_uuid(), $4, $2, $3, gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID(), owner.UUID())
 		}
 		if err != nil {
 			return err

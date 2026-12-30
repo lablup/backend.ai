@@ -21,7 +21,8 @@ type addedFrontend struct {
 
 func (e *env) addFrontend(t *testing.T, id entity.DeploymentID, f addedFrontend) uuid.UUID {
 	t.Helper()
-	return e.scan(t, `WITH b AS (INSERT INTO ingress_backends (entity_type, entity_id, port) VALUES ('deployment', $1, $2) RETURNING id),
+	return e.scan(t, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
+		b AS (INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, $2::integer, id FROM i RETURNING id),
 		n AS (SELECT uuid_generate_v7() AS id),
 		g AS (SELECT id FROM ingress_gateway_groups WHERE name = $3),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)

@@ -6,9 +6,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
 // waitForLockWaits returns when n backends of the database wait on a lock.
@@ -60,4 +66,81 @@ func TestAPurgeRemovesAShareOfferedWhileItRuns(t *testing.T) {
 	if err != nil || shares != 0 || nodes != 0 {
 		t.Fatalf("shares, share nodes left = %d, %d, %v", shares, nodes, err)
 	}
+}
+
+// An offer of an ingress and a purge of its deployment take turns on the row of the ingress:
+// an offer that runs first is removed with the ingress, and one that runs after finds nothing.
+func TestAnOfferOfAnIngressAndAPurgeOfItTakeTurns(t *testing.T) {
+	for name, offerFirst := range map[string]bool{"offer first": true, "purge first": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dep, project := f.insertDeployment(t, "terminated")
+			ing := f.insertIngress(t, project, dep)
+			purger := deploymentstoretest.New(t, f.pool)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			var wg sync.WaitGroup
+			var offerErr, purgeErr error
+			func() {
+				defer wg.Wait()
+				// Both wait on the node of the ingress: the offer to add the node of the share,
+				// the purge to remove the node of the ingress.
+				hold, err := f.pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = hold.Rollback(context.WithoutCancel(ctx)) }()
+				if _, err := hold.Exec(ctx, `SELECT id FROM virtual_entities WHERE entity_type = 'ingress' AND entity_id = $1 FOR UPDATE`, ing.UUID); err != nil {
+					t.Fatal(err)
+				}
+				offer := func() { _, offerErr = f.offerCapped(ing, rbac.PermissionRead) }
+				purge := func() {
+					_, purgeErr = purger.Purge(actorCtx(f.sharer, rbac.Superadmin), entity.NewID[entity.DeploymentKind](dep.UUID))
+				}
+				first, second := offer, purge
+				if !offerFirst {
+					first, second = purge, offer
+				}
+				wg.Go(first)
+				f.waitForLockWaits(ctx, t, 1)
+				wg.Go(second)
+				f.waitForLockWaits(ctx, t, 2)
+			}()
+			if purgeErr != nil {
+				t.Fatalf("purge = %v", purgeErr)
+			}
+			if offerFirst && offerErr != nil {
+				t.Fatalf("offer = %v", offerErr)
+			}
+			if kind, _ := errcode.KindOf(offerErr); !offerFirst && kind != errcode.NotFound {
+				t.Fatalf("offer = %v, want NotFound", offerErr)
+			}
+			var shares, nodes int
+			err := f.pool.QueryRow(t.Context(), `SELECT
+				(SELECT count(*) FROM entity_shares WHERE target_entity_type = 'ingress'),
+				(SELECT count(*) FROM virtual_entities WHERE entity_type = 'entity_share')`).Scan(&shares, &nodes)
+			if err != nil || shares != 0 || nodes != 0 {
+				t.Fatalf("shares, share nodes left = %d, %d, %v", shares, nodes, err)
+			}
+		})
+	}
+}
+
+// insertIngress adds an ingress of the target and its node in the project.
+func (f *fixture) insertIngress(t *testing.T, project, target entity.RuntimeID) entity.RuntimeID {
+	t.Helper()
+	var id uuid.UUID
+	err := f.pool.QueryRow(t.Context(), `INSERT INTO ingresses (entity_type, entity_id) VALUES ($1, $2) RETURNING id`,
+		string(target.Type), target.UUID).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ing := entity.NewID[ingress.Kind](id).Runtime()
+	err = pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, ing, []entity.RuntimeID{project})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ing
 }

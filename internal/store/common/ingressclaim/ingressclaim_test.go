@@ -26,6 +26,8 @@ type env struct {
 	writer  *ingressclaim.Writer
 	domain  entity.DomainID
 	project entity.ProjectID
+	// user owns the deployments and sessions of target.
+	user entity.UserID
 }
 
 func newEnv(t *testing.T) *env {
@@ -40,6 +42,7 @@ func newEnv(t *testing.T) *env {
 		t: t, pool: pool, writer: writer,
 		domain:  domain,
 		project: seed.NewProject(t, pool, seed.Project{Domain: domain}),
+		user:    seed.NewUser(t, pool, seed.User{Domain: domain}),
 	}
 }
 
@@ -91,8 +94,8 @@ func (e *env) allow(group, holder entity.RuntimeID) {
 		group.UUID, string(holder.Type), holder.UUID)
 }
 
-// target inserts the row of a session or a deployment of the project and its graph node. The
-// row names no owner or resource group.
+// target inserts the row of a session or a deployment of the project and the user and its graph
+// node. The row names no resource group.
 func (e *env) target(kind entity.Type) entity.RuntimeID {
 	e.t.Helper()
 	id := entity.RuntimeID{Type: kind, UUID: uuid.Must(uuid.NewV7())}
@@ -103,11 +106,11 @@ func (e *env) target(kind entity.Type) entity.RuntimeID {
 		}
 		var err error
 		if kind == (entity.SessionKind{}).Type() {
-			_, err = tx.Exec(ctx, `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-				VALUES ($1, 's', 'interactive', 0, 1, gen_random_uuid(), $2, 'running', 'strict', '{}', 'running', now(), now())`, id.UUID, e.project.UUID())
+			_, err = tx.Exec(ctx, `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+				VALUES ($1, 's-' || gen_random_uuid(), 'interactive', 0, 1, gen_random_uuid(), $2, $3, 'running', 'strict', '{}', 'running', now(), now())`, id.UUID, e.project.UUID(), e.user.UUID())
 		} else {
 			_, err = tx.Exec(ctx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
-				VALUES ($1, 'd-' || gen_random_uuid(), gen_random_uuid(), $2, $3, gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID())
+				VALUES ($1, 'd-' || gen_random_uuid(), $4, $2, $3, gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID(), e.user.UUID())
 		}
 		if err != nil {
 			return err

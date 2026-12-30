@@ -109,7 +109,8 @@ func (e *env) group(name, purpose, network string) ingressgatewaygroup.IngressGa
 
 func (e *env) backend(target entity.RuntimeID, port int) ingressfrontendid.BackendID {
 	id := entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
-	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, port) VALUES (@id, @type, @entity, @port)`,
+	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES (@type, @entity) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (id, entity_type, entity_id, port, ingress_id) SELECT @id::uuid, entity_type, entity_id, @port::integer, id FROM i`,
 		pgx.NamedArgs{"id": id.UUID(), "type": string(target.Type), "entity": target.UUID, "port": port})
 	return id
 }
@@ -230,7 +231,8 @@ func (e *env) sessionFrontend(project entity.ProjectID, session uuid.UUID) ingre
 	target := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: session}
 	e.f.Provision(target, project.Runtime())
 	backend := entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
-	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@id, @type, @entity, 'jupyter')`,
+	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES (@type, @entity) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id) SELECT @id::uuid, entity_type, entity_id, 'jupyter', id FROM i`,
 		pgx.NamedArgs{"id": backend.UUID(), "type": string(target.Type), "entity": target.UUID})
 	return e.frontend(frontendRow{backend: backend, group: e.public, subdomain: "d", port: 443, state: "pending"})
 }
@@ -325,7 +327,8 @@ func (e *env) deploymentRow(id entity.RuntimeID, project entity.ProjectID, group
 // appFrontend writes a frontend of one app of the session.
 func (e *env) appFrontend(session entity.SessionID, r frontendRow) ingressfrontendid.FrontendID {
 	r.backend = entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
-	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@id, 'session', @entity, 'jupyter')`,
+	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', @entity) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id) SELECT @id::uuid, entity_type, entity_id, 'jupyter', id FROM i`,
 		pgx.NamedArgs{"id": r.backend.UUID(), "entity": session.UUID()})
 	return e.frontend(r)
 }

@@ -11,9 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/retentionpolicy"
 	"github.com/lablup/backend.ai/internal/domain/retentionsweep"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/retention/internal/sqlgen"
 )
 
@@ -22,6 +24,7 @@ type Store struct {
 	pool  *pgxpool.Pool
 	q     *sqlgen.Queries
 	graph *graph.Writer
+	claim *ingressclaim.Writer
 }
 
 // New returns a Store on the primary pool.
@@ -29,7 +32,11 @@ func New(pool *pgxpool.Pool) (*Store, error) {
 	if pool == nil {
 		return nil, errors.New("worker retention store: pool is required")
 	}
-	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New()}, nil
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("worker retention store: %w", err)
+	}
+	return &Store{pool: pool, q: sqlgen.New(), graph: graph.New(), claim: claim}, nil
 }
 
 // Enabled returns the enabled policies, the least recently swept first (never swept first).
@@ -172,7 +179,8 @@ func (s *Store) within(ctx context.Context, tx pgx.Tx, ids []entity.SessionID, l
 }
 
 // deleteSessions deletes a batch of finished sessions in one transaction: the kernels, the
-// sessions (the kernel groups and the other child rows go with them) and the graph nodes.
+// sessions (the kernel groups and the other child rows go with them), their ingresses and the
+// graph nodes.
 // The sessions and their kernels together are at most the limit of the batch. A session another transaction holds is skipped, so More comes from a read of what is left.
 func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Result, error) {
 	var deleted int
@@ -195,6 +203,10 @@ func (s *Store) deleteSessions(ctx context.Context, b batch) (retentionsweep.Res
 		kernels, err := s.q.DeleteKernelsOfSessions(ctx, tx, raw)
 		if err != nil {
 			return fmt.Errorf("delete the kernels of the sessions: %w", err)
+		}
+		// An ingress holds back the node of its session.
+		if err := s.claim.DeleteIngresses(ctx, tx, entity.SessionKind{}.Type(), raw); err != nil {
+			return err
 		}
 		sessions, err := s.q.DeleteSessions(ctx, tx, raw)
 		if err != nil {

@@ -204,7 +204,8 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) {
 	e.t.Helper()
 	target := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
-	backend := e.insert(`INSERT INTO ingress_backends (entity_type, entity_id, app_name) VALUES ('session', $1, 'app') RETURNING id`, target)
+	backend := e.insert(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id, entity_type, entity_id)
+		INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'app', id FROM i RETURNING id`, target)
 	frontend := uuid.Must(uuid.NewV7())
 	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'public' AND is_default),
 		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)

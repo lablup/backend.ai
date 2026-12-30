@@ -249,7 +249,13 @@ func TestDeleteFrontends(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM ingress_frontends WHERE id = $1`, kept); n != 1 {
 		t.Fatal("the frontend of another target is gone")
 	}
-	// The node of the target goes with its backend once no frontend refers to it.
+	// The node of the target goes once its ingresses are deleted.
+	err = pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		return e.writer.DeleteIngresses(t.Context(), tx, move.Target.Type, []uuid.UUID{move.Target.UUID})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.exec(`DELETE FROM virtual_entities WHERE entity_type = 'deployment' AND entity_id = $1`, move.Target.UUID)
 }
 

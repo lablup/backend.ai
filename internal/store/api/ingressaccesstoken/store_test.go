@@ -117,8 +117,9 @@ func (e *env) newFrontend(r frontendRow) ingressfrontendid.FrontendID {
 	if r.target.Type == (entity.SessionKind{}).Type() {
 		app = new("jupyter")
 	}
-	e.exec(`WITH b AS (
-			INSERT INTO ingress_backends (entity_type, entity_id, app_name) VALUES (@type, @entity, @app) RETURNING id),
+	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES (@type, @entity) RETURNING id, entity_type, entity_id),
+		b AS (
+			INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, @app::text, id FROM i RETURNING id),
 		f AS (
 			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 			SELECT @id, id, @group, @subdomain, 443 FROM b RETURNING id),
