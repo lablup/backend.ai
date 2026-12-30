@@ -36096,7 +36096,7 @@ extend type Mutation {
   """
   startSession(id: UUID!): Session!
   """
-  Added in 27.01.0. Request to start an app of a running session: the request is recorded as `PENDING` and does not wait for the worker. A `PENDING` request of the same app becomes `SUPERSEDED`. Needs the update permission of the session. A session that is not running answers a conflict, and a name that is not an app of the session is invalid.
+  Added in 27.01.0. Request to start an app of a running session: the request is recorded as `PENDING` and does not wait for the worker. A `PENDING` request of the same app becomes `SUPERSEDED`. Needs the update permission of the session. A session that is not running, or is asked to stop or terminate, answers a conflict, and a name that is not an app of the session is invalid.
   """
   startSessionApp(sessionId: UUID!, input: StartSessionAppInput!): SessionAppRequest!
   """

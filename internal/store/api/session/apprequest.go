@@ -112,7 +112,7 @@ func (w appRequestWrite) insert(ctx context.Context, tx pgx.Tx, kernel entity.Ke
 		return session.AppRequest{}, db.TranslateError(err, session.Type(), errcode.Update)
 	}
 	out := session.AppRequest{
-		ID: entity.NewFieldID[entity.SessionAppRequestKind](r.ID), SessionID: r.SessionID, KernelID: r.KernelID,
+		ID: entity.NewFieldID[session.AppRequestKind](r.ID), SessionID: r.SessionID, KernelID: r.KernelID,
 		AppName: r.AppName, Operation: session.AppOperation(r.Operation), Arguments: arguments, Environ: environ,
 		Status: session.AppRequestStatus(r.Status), CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 	}

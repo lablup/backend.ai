@@ -43,11 +43,20 @@ type AppArgument struct {
 	Values []string `json:"values"`
 }
 
+// AppRequestKind is the field kind of a request to start or stop an app of a session.
+type AppRequestKind struct{}
+
+// FieldType returns "session_app_request".
+func (AppRequestKind) FieldType() entity.Type { return "session_app_request" }
+
+// AppRequestID identifies a request to start or stop an app.
+type AppRequestID = entity.FieldID[AppRequestKind]
+
 // AppRequest is a request to start or stop an app of the main kernel of a session. The values of
 // the environment variables and of the arguments may be secrets: no error, log or API answer
 // holds them.
 type AppRequest struct {
-	ID        entity.SessionAppRequestID
+	ID        AppRequestID
 	SessionID entity.SessionID
 	KernelID  entity.KernelID
 	AppName   string
@@ -138,10 +147,14 @@ func isEnvironName(name string) bool {
 	return name != ""
 }
 
-// CheckAppRequest refuses a request on a session that is not running.
+// CheckAppRequest refuses a request on a session that is not running or is asked to stop or
+// terminate.
 func CheckAppRequest(s Session) error {
 	if s.State != StateRunning {
 		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the session is not running")
+	}
+	if s.DesiredState != DesiredRunning {
+		return errcode.NewEntity(Type(), errcode.Update, errcode.Conflict).WithMsg("the stop or termination of the session is requested")
 	}
 	return nil
 }

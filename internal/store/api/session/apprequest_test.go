@@ -167,6 +167,21 @@ func TestAppRequestsAreRefusedWithoutWritingOrShowingValues(t *testing.T) {
 	}
 }
 
+func TestAnAppRequestIsRefusedOnASessionAskedToEnd(t *testing.T) {
+	e := newEnv(t)
+	id := e.runningSession(t)
+	for _, desired := range []session.DesiredState{session.DesiredStopped, session.DesiredTerminated} {
+		e.set(t, id.UUID(), `UPDATE sessions SET desired_state = '`+string(desired)+`' WHERE id = $1`)
+		_, err := e.store.StartApp(e.admin, id, session.StartAppInput{Name: "ttyd"})
+		wantKind(t, err, errcode.Conflict)
+		_, err = e.store.StopApp(e.admin, id, "ttyd")
+		wantKind(t, err, errcode.Conflict)
+	}
+	if got := e.requestStatuses(t); len(got) != 0 {
+		t.Fatalf("requests = %v, want none", got)
+	}
+}
+
 func TestConcurrentRequestsOfAnAppLeaveOnePending(t *testing.T) {
 	e := newEnv(t)
 	id := e.runningSession(t)

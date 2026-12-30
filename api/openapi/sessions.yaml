@@ -1810,7 +1810,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The session is not running.
+          description: The session is not running, or is asked to stop or terminate.
       summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.'
       tags:
       - sessions
@@ -1860,7 +1860,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The session is not running.
+          description: The session is not running, or is asked to stop or terminate.
       summary: 'Request to stop an app of a running session. The rules are those of the start of an app.'
       tags:
       - sessions

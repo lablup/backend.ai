@@ -26,13 +26,3 @@ func (ResourceAllocationKind) FieldType() Type { return "resource_allocation" }
 
 // ResourceAllocationID identifies a resource allocation.
 type ResourceAllocationID = FieldID[ResourceAllocationKind]
-
-// SessionAppRequestKind is the field kind of a request to start or stop an app, a row owned by a
-// session.
-type SessionAppRequestKind struct{}
-
-// FieldType returns "session_app_request".
-func (SessionAppRequestKind) FieldType() Type { return "session_app_request" }
-
-// SessionAppRequestID identifies a request to start or stop an app.
-type SessionAppRequestID = FieldID[SessionAppRequestKind]
