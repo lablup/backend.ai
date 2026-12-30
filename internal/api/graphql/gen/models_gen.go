@@ -18217,6 +18217,16 @@ type UpdateIngressGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
+// Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+type UpdateIngressInput struct {
+	// Name of the entity extension that runs the ingress: `kubernetes`.
+	Kind *string `json:"kind,omitempty" validate:"omitnil,min=1,max=64"`
+	// The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+	Settings any `json:"settings,omitempty"`
+	// The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+}
+
 // Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
 type UpdateLoginClientTypeInput struct {
 	// New name, 1 to 64 characters, unique. A taken name answers a conflict.

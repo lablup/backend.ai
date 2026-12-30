@@ -45,6 +45,28 @@ func (r *mutationResolver) AdminCreateIngress(ctx context.Context, input gen.Cre
 	return ingressNode(v), nil
 }
 
+// UpdateIngress is the resolver for the updateIngress field.
+func (r *mutationResolver) UpdateIngress(ctx context.Context, id uuid.UUID, input gen.UpdateIngressInput) (*gen.Ingress, error) {
+	in, err := ingressUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Ingresses.Update(ctx, ingressID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressNode(v), nil
+}
+
+// PurgeIngress is the resolver for the purgeIngress field.
+func (r *mutationResolver) PurgeIngress(ctx context.Context, id uuid.UUID) (*gen.Ingress, error) {
+	v, err := r.Ingresses.Purge(ctx, ingressID(id))
+	if err != nil {
+		return nil, err
+	}
+	return ingressNode(v), nil
+}
+
 // Ingress is the resolver for the ingress field.
 func (r *queryResolver) Ingress(ctx context.Context, id uuid.UUID) (*gen.Ingress, error) {
 	v, err := r.Ingresses.Get(ctx, ingressID(id))
