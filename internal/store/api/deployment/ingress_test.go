@@ -257,6 +257,37 @@ func TestAPublicDeploymentWithNoFrontendTakesARevisionThatIsNotHTTP(t *testing.T
 	}
 }
 
+// A first rollout that is not served yet keeps the frontend that a public deployment or a
+// replica with traffic needs.
+func TestAnUnservedFrontendThatIsNeededStays(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		open bool
+		// active gives the target revision a replica with traffic.
+		active bool
+	}{{name: "the deployment is public", open: true}, {name: "a replica takes requests", active: true}} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			d, err := e.createOfPorts(t, portsOf{name: "web", open: c.open, ports: []int32{8000}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.active {
+				e.exec(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
+					SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1`, d.ID.UUID())
+			}
+			before := e.frontends(t, d.ID)
+			image := e.image(t)
+			in := deployment.RevisionInput{ImageID: &image, Activate: true, Ports: []deployment.Port{{Port: 5900, Protocol: deployment.PortTCP}}}
+			_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
+			wantKind(t, err, errcode.Conflict)
+			if got := e.frontends(t, d.ID); got != before {
+				t.Fatalf("frontends = %q, want %q", got, before)
+			}
+		})
+	}
+}
+
 // A bulk update that moves frontends both ways takes the locks of both default marks before the
 // lock of any group, so that a move of a default mark does not deadlock with it.
 func TestABulkUpdateAndADefaultMoveDoNotDeadlock(t *testing.T) {
