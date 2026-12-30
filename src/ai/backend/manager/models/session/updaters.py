@@ -5,11 +5,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, override
 
+import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.types import SessionId
+from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionEntityData, SessionStatus
 from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.session.row import SessionRow
@@ -128,3 +130,28 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
     @override
     def to_data(self, row: SessionRow) -> SessionEntityData:
         return SessionSearchableFields.own.to_data(row)
+
+
+@dataclass(kw_only=True)
+class StalledCreatingSessionBatchUpdater(SessionStatusBatchUpdater):
+    """Move the named sessions that have stayed in CREATING since before ``entered_before``
+    and still hold a kernel that is not running."""
+
+    entered_before: datetime
+
+    @override
+    def conditions(self) -> list[QueryCondition]:
+        kernels = SessionSearchableFields.nested.kernels
+        not_running = kernels.fields.status.filter.in_(KernelStatus.pre_running_statuses())
+        entered_before = self.entered_before
+
+        def entered_creating_before() -> sa.sql.expression.ColumnElement[bool]:
+            entered_at = SessionRow.status_history[SessionStatus.CREATING.name].astext
+            return sa.cast(entered_at, sa.DateTime(timezone=True)) < entered_before
+
+        return [
+            *super().conditions(),
+            SessionSearchableFields.own.status.filter.in_([SessionStatus.CREATING]),
+            entered_creating_before,
+            kernels.correlation.some([not_running]),
+        ]
