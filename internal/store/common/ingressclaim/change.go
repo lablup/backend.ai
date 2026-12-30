@@ -21,7 +21,8 @@ const stateReleasing = "releasing"
 // The changes below take the locks in the order of Create: the groups of the frontends, their
 // current, previous and new ones, FOR SHARE in the order of their ids, then the backend, then the
 // frontends. A writer of a group locks it and then its frontends, so the groups come first. The
-// caller holds the row lock of the target.
+// caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
+// it locks only the frontends, and its caller needs no lock of the target.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {

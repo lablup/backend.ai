@@ -59,6 +59,14 @@ func TestARolloutPendsTheFrontendsWhenItsGroupsOrTheirRatioChange(t *testing.T) 
 	h.settle(false, func() bool { return h.targetGroup(d.id) != uuid.Nil })
 	h.wantFrontend(frontend, "pending", "after the target group is made")
 
+	replicas := func(state string) int {
+		return h.count(`SELECT count(*) FROM replicas WHERE replica_group_id = $1 AND state = $2`, h.targetGroup(d.id), state)
+	}
+	h.settle(false, func() bool { return replicas("creating") > 0 })
+	h.applied(frontend)
+	h.settle(true, func() bool { return replicas("running") > 0 })
+	h.wantFrontend(frontend, "pending", "after a replica takes traffic")
+
 	h.settle(true, func() bool {
 		tg := h.targetGroup(d.id)
 		return h.text(`SELECT state FROM replica_groups WHERE id = $1`, tg) == "ready"

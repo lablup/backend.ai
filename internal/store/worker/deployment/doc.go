@@ -52,6 +52,7 @@
 //     ingress frontends pending (ingressclaim.Writer.Pend), and so does one that changes which
 //     replicas of a deployment with a target replica group take traffic. It pends once, for every
 //     deployment it changed, after its other writes, so the frontends are the last rows it locks.
+//     A forced termination (ForceGroups) does not pend them.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
 //     made, and the transaction that moves it to terminated deletes the object.
 //   - The observed_state of the object is written only when the health read differs from it; a
