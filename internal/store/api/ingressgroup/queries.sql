@@ -26,6 +26,15 @@ FROM ingress_groups
 WHERE id = @id
 FOR UPDATE;
 
+-- name: LockDefaultMoveGroups :exec
+-- The group that takes the default mark and the one that has it, in the order of their ids, as
+-- ingressclaim locks the groups of a frontend.
+SELECT id
+FROM ingress_groups
+WHERE id = @id OR (is_default AND purpose = @purpose)
+ORDER BY id
+FOR UPDATE;
+
 -- name: UpdateIngressGroup :one
 UPDATE ingress_groups
 SET name = @name,

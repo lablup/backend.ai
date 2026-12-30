@@ -43,6 +43,73 @@ func (q *Queries) DeleteClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID
 	return err
 }
 
+const deleteClaimTargetFrontends = `-- name: DeleteClaimTargetFrontends :exec
+DELETE FROM ingress_frontends
+WHERE ingress_backend_id IN (
+    SELECT id FROM ingress_backends WHERE entity_type = $1 AND entity_id = $2::uuid)
+`
+
+type DeleteClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg DeleteClaimTargetFrontendsParams) error {
+	_, err := db.Exec(ctx, deleteClaimTargetFrontends, arg.EntityType, arg.EntityID)
+	return err
+}
+
+const deleteUnusedPortClaims = `-- name: DeleteUnusedPortClaims :exec
+DELETE FROM ingress_frontend_ports c
+WHERE c.ingress_frontend_id = $1::uuid
+  AND NOT EXISTS (
+      SELECT 1 FROM ingress_frontends f
+      WHERE f.id = $1::uuid
+        AND ((f.ingress_group_id = c.ingress_group_id AND f.port = c.port)
+          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_port = c.port)))
+`
+
+func (q *Queries) DeleteUnusedPortClaims(ctx context.Context, db DBTX, ingressFrontendID uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteUnusedPortClaims, ingressFrontendID)
+	return err
+}
+
+const deleteUnusedSubdomainClaims = `-- name: DeleteUnusedSubdomainClaims :exec
+DELETE FROM ingress_frontend_subdomains c
+WHERE c.ingress_frontend_id = $1::uuid
+  AND NOT EXISTS (
+      SELECT 1 FROM ingress_frontends f
+      WHERE f.id = $1::uuid
+        AND ((f.ingress_group_id = c.ingress_group_id AND f.subdomain = c.subdomain)
+          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_subdomain = c.subdomain)))
+`
+
+// The names the frontend holds that are neither its current nor its previous one.
+func (q *Queries) DeleteUnusedSubdomainClaims(ctx context.Context, db DBTX, ingressFrontendID uuid.UUID) error {
+	_, err := db.Exec(ctx, deleteUnusedSubdomainClaims, ingressFrontendID)
+	return err
+}
+
+const getClaimFrontendBackend = `-- name: GetClaimFrontendBackend :one
+SELECT b.id::uuid AS backend_id, b.entity_type, b.entity_id::uuid AS entity_id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE f.id = $1::uuid
+`
+
+type GetClaimFrontendBackendRow struct {
+	BackendID  uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) GetClaimFrontendBackend(ctx context.Context, db DBTX, id uuid.UUID) (GetClaimFrontendBackendRow, error) {
+	row := db.QueryRow(ctx, getClaimFrontendBackend, id)
+	var i GetClaimFrontendBackendRow
+	err := row.Scan(&i.BackendID, &i.EntityType, &i.EntityID)
+	return i, err
+}
+
 const getDeploymentTargetScopes = `-- name: GetDeploymentTargetScopes :one
 SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id
 FROM deployments
@@ -78,6 +145,46 @@ func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.U
 	var i GetSessionTargetScopesRow
 	err := row.Scan(&i.DomainID, &i.ProjectID)
 	return i, err
+}
+
+const hasPortClaim = `-- name: HasPortClaim :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_ports
+    WHERE ingress_group_id = $1::uuid AND port = $2
+      AND ingress_frontend_id = $3::uuid) AS found
+`
+
+type HasPortClaimParams struct {
+	IngressGroupID    uuid.UUID
+	Port              int32
+	IngressFrontendID uuid.UUID
+}
+
+func (q *Queries) HasPortClaim(ctx context.Context, db DBTX, arg HasPortClaimParams) (bool, error) {
+	row := db.QueryRow(ctx, hasPortClaim, arg.IngressGroupID, arg.Port, arg.IngressFrontendID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const hasSubdomainClaim = `-- name: HasSubdomainClaim :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_subdomains
+    WHERE ingress_group_id = $1::uuid AND subdomain = $2
+      AND ingress_frontend_id = $3::uuid) AS found
+`
+
+type HasSubdomainClaimParams struct {
+	IngressGroupID    uuid.UUID
+	Subdomain         string
+	IngressFrontendID uuid.UUID
+}
+
+func (q *Queries) HasSubdomainClaim(ctx context.Context, db DBTX, arg HasSubdomainClaimParams) (bool, error) {
+	row := db.QueryRow(ctx, hasSubdomainClaim, arg.IngressGroupID, arg.Subdomain, arg.IngressFrontendID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const insertClaimFrontend = `-- name: InsertClaimFrontend :one
@@ -153,6 +260,123 @@ func (q *Queries) InsertSubdomainClaim(ctx context.Context, db DBTX, arg InsertS
 	return result.RowsAffected(), nil
 }
 
+const listClaimBackendGroups = `-- name: ListClaimBackendGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_frontends f
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE f.ingress_backend_id = $1::uuid AND g.id IS NOT NULL
+`
+
+// The current and previous groups of the frontends of the backend.
+func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listClaimBackendGroups, ingressBackendID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClaimTargetGroups = `-- name: ListClaimTargetGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND g.id IS NOT NULL
+`
+
+type ListClaimTargetGroupsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) ListClaimTargetGroups(ctx context.Context, db DBTX, arg ListClaimTargetGroupsParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listClaimTargetGroups, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockClaimBackend = `-- name: LockClaimBackend :one
+SELECT port
+FROM ingress_backends
+WHERE id = $1::uuid
+FOR UPDATE
+`
+
+func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (pgtype.Int4, error) {
+	row := db.QueryRow(ctx, lockClaimBackend, id)
+	var port pgtype.Int4
+	err := row.Scan(&port)
+	return port, err
+}
+
+const lockClaimFrontends = `-- name: LockClaimFrontends :many
+SELECT id::uuid AS id, ingress_group_id::uuid AS ingress_group_id, subdomain, port, state
+FROM ingress_frontends
+WHERE ingress_backend_id = $1::uuid
+ORDER BY id
+FOR UPDATE
+`
+
+type LockClaimFrontendsRow struct {
+	ID             uuid.UUID
+	IngressGroupID uuid.UUID
+	Subdomain      string
+	Port           int32
+	State          string
+}
+
+func (q *Queries) LockClaimFrontends(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) ([]LockClaimFrontendsRow, error) {
+	rows, err := db.Query(ctx, lockClaimFrontends, ingressBackendID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockClaimFrontendsRow{}
+	for rows.Next() {
+		var i LockClaimFrontendsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IngressGroupID,
+			&i.Subdomain,
+			&i.Port,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockClaimGroup = `-- name: LockClaimGroup :one
 SELECT https_ports, tcp_ports, (cardinality(allowed_client_ips) > 0)::boolean AS restricts_clients
 FROM ingress_groups
@@ -173,6 +397,41 @@ func (q *Queries) LockClaimGroup(ctx context.Context, db DBTX, id uuid.UUID) (Lo
 	var i LockClaimGroupRow
 	err := row.Scan(&i.HttpsPorts, &i.TcpPorts, &i.RestrictsClients)
 	return i, err
+}
+
+const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
+UPDATE ingress_frontends
+SET ingress_group_id = $1::uuid,
+    previous_ingress_group_id = CASE
+        WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_ingress_group_id END,
+    previous_subdomain = CASE
+        WHEN previous_ingress_group_id IS NULL THEN subdomain
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_subdomain END,
+    previous_port = CASE
+        WHEN previous_ingress_group_id IS NULL THEN port
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_port END,
+    state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = $2::uuid
+`
+
+type MoveClaimFrontendParams struct {
+	IngressGroupID uuid.UUID
+	ID             uuid.UUID
+}
+
+// The previous address is the first one: it is set when there is none, kept by a later move and
+// cleared by a move back to it. The url stays, open until the worker writes the new one. Every
+// expression reads the row before the update.
+func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) error {
+	_, err := db.Exec(ctx, moveClaimFrontend, arg.IngressGroupID, arg.ID)
+	return err
 }
 
 const nextFreePort = `-- name: NextFreePort :one
@@ -200,6 +459,36 @@ func (q *Queries) NextFreePort(ctx context.Context, db DBTX, arg NextFreePortPar
 	var port int32
 	err := row.Scan(&port)
 	return port, err
+}
+
+const pendClaimBackendFrontends = `-- name: PendClaimBackendFrontends :exec
+UPDATE ingress_frontends
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE ingress_backend_id = $1::uuid AND state <> 'releasing'
+`
+
+func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) error {
+	_, err := db.Exec(ctx, pendClaimBackendFrontends, ingressBackendID)
+	return err
+}
+
+const setClaimBackendPort = `-- name: SetClaimBackendPort :exec
+UPDATE ingress_backends
+SET port = $1
+WHERE id = $2::uuid
+`
+
+type SetClaimBackendPortParams struct {
+	Port pgtype.Int4
+	ID   uuid.UUID
+}
+
+func (q *Queries) SetClaimBackendPort(ctx context.Context, db DBTX, arg SetClaimBackendPortParams) error {
+	_, err := db.Exec(ctx, setClaimBackendPort, arg.Port, arg.ID)
+	return err
 }
 
 const setClaimFrontendPort = `-- name: SetClaimFrontendPort :exec

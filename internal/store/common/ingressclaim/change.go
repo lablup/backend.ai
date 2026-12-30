@@ -1,0 +1,294 @@
+package ingressclaim
+
+import (
+	"bytes"
+	"context"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
+)
+
+// stateReleasing is the state of a frontend that is being removed.
+const stateReleasing = "releasing"
+
+// The changes below take the locks in the order of Create: the groups of the frontends, their
+// current, previous and new ones, FOR SHARE in the order of their ids, then the backend, then the
+// frontends. A writer of a group locks it and then its frontends, so the groups come first. The
+// caller holds the row lock of the target.
+
+// Regroup is the move of a frontend to another group.
+type Regroup struct {
+	// Target is the session or the deployment of the frontend.
+	Target   entity.RuntimeID
+	Frontend uuid.UUID
+	Group    entity.RuntimeID
+	// Protocol is the protocol of the app of the frontend.
+	Protocol Protocol
+}
+
+// Regroup moves the frontend to the group with the name and port it has, and makes it pending.
+// The address it had first stays in previous_* until the worker closes it: a second move keeps
+// it, and a move back to it clears it. A frontend in the group already stays as it is.
+//
+// A frontend of another target is not found. A group the domain and the project of the target do
+// not both allow, a port that is not in the pool of the group and a TCP app in a group with no
+// allowed client network are invalid input. A releasing frontend, a name or a port another
+// frontend holds and a second frontend of the backend in the group are a conflict, and so is a
+// frontend whose groups changed while the locks were taken. An error leaves rows behind until the
+// caller rolls the transaction back.
+func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
+	claim := Input{Target: in.Target, Group: in.Group, Protocol: in.Protocol, op: errcode.Update}
+	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
+	if err != nil {
+		return err
+	}
+	cur := locked.frontend
+	if cur.IngressGroupID == in.Group.UUID {
+		return nil
+	}
+	pool, err := w.lockGroup(ctx, tx, claim)
+	if err != nil {
+		return err
+	}
+	if err := w.checkPort(claim, int(cur.Port), pool); err != nil {
+		return err
+	}
+	if slices.ContainsFunc(locked.others, func(o sqlgen.LockClaimFrontendsRow) bool { return o.IngressGroupID == in.Group.UUID }) {
+		return refuse(claim, errcode.Conflict, "the app already has an address in the ingress group")
+	}
+	if err := w.holdAddress(ctx, tx, claim, cur); err != nil {
+		return err
+	}
+	if err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{ID: cur.ID, IngressGroupID: in.Group.UUID}); err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.DeleteUnusedSubdomainClaims(ctx, tx, in.Frontend); err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.DeleteUnusedPortClaims(ctx, tx, in.Frontend); err != nil {
+		return translate(err, claim)
+	}
+	return nil
+}
+
+// checkPort is the invalid input of a port the pool of a group does not have.
+func (w *Writer) checkPort(in Input, port int, pool []int32) error {
+	ports := make([]int, len(pool))
+	for i, p := range pool {
+		ports[i] = int(p)
+	}
+	check := w.rules.CheckTCPPort
+	if in.Protocol == ProtocolHTTP {
+		check = w.rules.CheckHTTPSPort
+	}
+	return check(in.Target.Type, in.operation(), port, ports)
+}
+
+// holdAddress holds the name and port of the frontend in the new group. A row the frontend holds
+// there already, as its previous address, is kept.
+func (w *Writer) holdAddress(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
+	n, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
+		IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
+	})
+	if err != nil {
+		return translate(err, in)
+	}
+	if n == 0 {
+		own, err := w.q.HasSubdomainClaim(ctx, tx, sqlgen.HasSubdomainClaimParams{
+			IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
+		})
+		if err != nil {
+			return translate(err, in)
+		}
+		if !own {
+			return refuse(in, errcode.Conflict, "the name is in use in the ingress group")
+		}
+	}
+	held, err := w.holdPort(ctx, tx, portClaim{in: in, frontend: f.ID, port: f.Port})
+	if err != nil || held {
+		return err
+	}
+	own, err := w.q.HasPortClaim(ctx, tx, sqlgen.HasPortClaimParams{
+		IngressGroupID: in.Group.UUID, Port: f.Port, IngressFrontendID: f.ID,
+	})
+	if err != nil {
+		return translate(err, in)
+	}
+	if !own {
+		return refuse(in, errcode.Conflict, "the port is in use in the ingress group")
+	}
+	return nil
+}
+
+// TargetPort is the change of the port of the deployment a frontend sends to.
+type TargetPort struct {
+	// Target is the deployment of the frontend.
+	Target   entity.RuntimeID
+	Frontend uuid.UUID
+	// Port is the port of the deployment. Nil is the first port of the revision.
+	Port *int
+}
+
+// SetTargetPort changes the port of the backend of the frontend and makes the frontends of the
+// backend pending, the releasing ones left as they are. Their addresses stay. A backend with the
+// port already stays as it is.
+//
+// A target that is not a deployment and a port that breaks Rules are invalid input, a frontend of
+// another target is not found, and a releasing frontend and a port another backend of the
+// deployment has are a conflict, as is a frontend whose groups changed while the locks were taken.
+func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) error {
+	claim := Input{Target: in.Target, TargetPort: in.Port, op: errcode.Update}
+	if in.Target.Type != (entity.DeploymentKind{}).Type() {
+		return refuse(claim, errcode.InvalidInput, "the target is not a deployment")
+	}
+	var port pgtype.Int4
+	if in.Port != nil {
+		if err := w.rules.CheckTargetPort(in.Target.Type, errcode.Update, *in.Port); err != nil {
+			return err
+		}
+		port = pgtype.Int4{Int32: int32(*in.Port), Valid: true}
+	}
+	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
+	if err != nil {
+		return err
+	}
+	if locked.port == port {
+		return nil
+	}
+	err = w.q.SetClaimBackendPort(ctx, tx, sqlgen.SetClaimBackendPortParams{ID: locked.backend, Port: port})
+	if db.UniqueViolated(err) {
+		return refuse(claim, errcode.Conflict, "the deployment has a backend of the port")
+	}
+	if err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.PendClaimBackendFrontends(ctx, tx, locked.backend); err != nil {
+		return translate(err, claim)
+	}
+	return nil
+}
+
+// lockedBackend is a backend and its frontends under their locks.
+type lockedBackend struct {
+	backend uuid.UUID
+	port    pgtype.Int4
+	// frontend is the one asked for and others the rest of the backend.
+	frontend sqlgen.LockClaimFrontendsRow
+	others   []sqlgen.LockClaimFrontendsRow
+}
+
+// lockBackend locks the groups of the backend of the frontend and in.Group when it is set, the
+// backend and its frontends. A releasing frontend asked for is a conflict.
+func (w *Writer) lockBackend(ctx context.Context, tx pgx.Tx, in Input, frontend uuid.UUID) (lockedBackend, error) {
+	var none lockedBackend
+	const notFound = "the target has no such ingress frontend"
+	of, found, err := db.Optional(w.q.GetClaimFrontendBackend(ctx, tx, frontend))
+	if err != nil {
+		return none, translate(err, in)
+	}
+	if !found || of.EntityType != string(in.Target.Type) || of.EntityID != in.Target.UUID {
+		return none, refuse(in, errcode.NotFound, notFound)
+	}
+	groups, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
+	if err != nil {
+		return none, translate(err, in)
+	}
+	if in.Group.UUID != uuid.Nil {
+		groups = append(groups, in.Group.UUID)
+	}
+	groups, err = w.lockGroups(ctx, tx, groups)
+	if err != nil {
+		return none, translate(err, in)
+	}
+	port, found, err := db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID))
+	if err != nil {
+		return none, translate(err, in)
+	}
+	if !found {
+		return none, refuse(in, errcode.NotFound, notFound)
+	}
+	frontends, err := w.q.LockClaimFrontends(ctx, tx, of.BackendID)
+	if err != nil {
+		return none, translate(err, in)
+	}
+	// The groups are read again: one that is not locked would be locked after the frontends.
+	now, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
+	if err != nil {
+		return none, translate(err, in)
+	}
+	if slices.ContainsFunc(now, func(g uuid.UUID) bool { return !slices.Contains(groups, g) }) {
+		return none, refuse(in, errcode.Conflict, "the ingress frontend changed, try again")
+	}
+	out := lockedBackend{backend: of.BackendID, port: port}
+	for _, f := range frontends {
+		if f.ID == frontend {
+			out.frontend = f
+		} else {
+			out.others = append(out.others, f)
+		}
+	}
+	switch {
+	case out.frontend.ID == uuid.Nil:
+		return none, refuse(in, errcode.NotFound, notFound)
+	case out.frontend.State == stateReleasing:
+		return none, refuse(in, errcode.Conflict, "the ingress frontend is being released")
+	}
+	return out, nil
+}
+
+// lockGroups locks each group of ids FOR SHARE in the order of the ids and returns them. One that
+// does not exist is left to the check of its use.
+func (w *Writer) lockGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]uuid.UUID, error) {
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	ids = slices.Compact(ids)
+	for _, id := range ids {
+		if _, _, err := db.Optional(w.q.LockClaimGroup(ctx, tx, id)); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+// DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
+// ports, tokens and logins. The backends stay: they go with the node of the target.
+func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
+	claim := Input{Target: target, op: errcode.Purge}
+	of := sqlgen.ListClaimTargetGroupsParams{EntityType: string(target.Type), EntityID: target.UUID}
+	groups, err := w.q.ListClaimTargetGroups(ctx, tx, of)
+	if err != nil {
+		return translate(err, claim)
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.DeleteClaimTargetFrontends(ctx, tx, sqlgen.DeleteClaimTargetFrontendsParams(of)); err != nil {
+		return translate(err, claim)
+	}
+	return nil
+}
+
+// Use is a group, and the domain and the project of a target that would use it.
+type Use struct {
+	Group   entity.RuntimeID
+	Domain  uuid.UUID
+	Project uuid.UUID
+}
+
+// Allowed reports whether the domain and the project both allow the group. It takes no lock, so
+// Create still refuses one taken away after it.
+func (w *Writer) Allowed(ctx context.Context, tx pgx.Tx, u Use) (bool, error) {
+	ok, err := w.allowed(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
+		IngressGroupID: u.Group.UUID, DomainID: u.Domain, ProjectID: u.Project,
+	})
+	if err != nil {
+		return false, db.TranslateError(err, u.Group.Type, errcode.Read)
+	}
+	return ok, nil
+}

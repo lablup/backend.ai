@@ -383,6 +383,21 @@ func TestPurge(t *testing.T) {
 	}
 }
 
+// waitForLock returns once a statement of the database waits for a lock.
+func (e *env) waitForLock(t *testing.T) {
+	t.Helper()
+	e.exec(t, `DO $$ BEGIN
+	FOR i IN 1..1000 LOOP
+		EXIT WHEN EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock');
+		PERFORM pg_sleep(0.01);
+		PERFORM pg_stat_clear_snapshot();
+	END LOOP;
+	IF NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') THEN
+		RAISE EXCEPTION 'no statement waits for a lock';
+	END IF;
+END $$`)
+}
+
 // A purge waits for a frontend being added to the group, and then refuses.
 func TestPurgeWhileAFrontendIsAdded(t *testing.T) {
 	e := newEnv(t)
@@ -398,16 +413,7 @@ func TestPurgeWhileAFrontendIsAdded(t *testing.T) {
 	var wg sync.WaitGroup
 	var purged error
 	wg.Go(func() { _, purged = e.store.Purge(e.admin, group.ID) })
-	e.exec(t, `DO $$ BEGIN
-	FOR i IN 1..1000 LOOP
-		EXIT WHEN EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock');
-		PERFORM pg_sleep(0.01);
-		PERFORM pg_stat_clear_snapshot();
-	END LOOP;
-	IF NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') THEN
-		RAISE EXCEPTION 'the purge did not wait';
-	END IF;
-END $$`)
+	e.waitForLock(t)
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -435,5 +441,48 @@ func TestUpdateAndPurgeAtOnce(t *testing.T) {
 		if !purgeFirst && !updateFirst {
 			t.Fatalf("Update = %v, Purge = %v", updated, purged)
 		}
+	}
+}
+
+// A change of a frontend locks the groups it moves between FOR SHARE in the order of their ids.
+// An update that moves the default mark between the same groups waits for it with no deadlock.
+func TestDefaultMoveAndFrontendMoveAtOnce(t *testing.T) {
+	yes := true
+	for name, defaultFirst := range map[string]bool{"the default has the lower id": true, "the default has the higher id": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			low, high := input("low"), input("high")
+			low.IsDefault, high.IsDefault = defaultFirst, !defaultFirst
+			groups := []ingressgroupid.IngressGroupID{e.create(t, low).ID, e.create(t, high).ID}
+			target := groups[0]
+			if defaultFirst {
+				target = groups[1]
+			}
+			tx, err := e.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			// The store runs an update again after a deadlock, so this transaction finds one first.
+			if _, err := tx.Exec(t.Context(), `SET LOCAL deadlock_timeout = '10ms'`); err != nil {
+				t.Fatal(err)
+			}
+			const share = `SELECT FROM ingress_groups WHERE id = $1 FOR SHARE`
+			if _, err := tx.Exec(t.Context(), share, groups[0]); err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			var updated error
+			wg.Go(func() { _, updated = e.store.Update(e.admin, target, ingressgroup.UpdateInput{IsDefault: &yes}) })
+			e.waitForLock(t)
+			_, locked := tx.Exec(t.Context(), share, groups[1])
+			if err := errors.Join(locked, tx.Commit(t.Context())); err != nil {
+				t.Errorf("the change of the frontend = %v", err)
+			}
+			wg.Wait()
+			if updated != nil {
+				t.Errorf("Update = %v", updated)
+			}
+		})
 	}
 }

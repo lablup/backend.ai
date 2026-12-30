@@ -134,8 +134,8 @@ type locked struct {
 }
 
 // lock reads the group under its lock. An update that makes it the default takes the lock of
-// the purpose first, in the order of a create; the purpose does not change, so it is read with no
-// lock.
+// the purpose first, in the order of a create, and then locks the default it replaces with it, in
+// the order of their ids. The purpose does not change, so it is read with no lock.
 func (u updateSpec) lock(ctx context.Context, tx pgx.Tx) (locked, bool, error) {
 	move := defaultMove{op: errcode.Update, cleared: u.cleared}
 	if u.in.IsDefault != nil && *u.in.IsDefault {
@@ -146,6 +146,10 @@ func (u updateSpec) lock(ctx context.Context, tx pgx.Tx) (locked, bool, error) {
 		move.purpose = ingressgroup.Purpose(got.Purpose)
 		if err := u.s.lockDefault(ctx, tx, move); err != nil {
 			return locked{}, false, err
+		}
+		groups := sqlgen.LockDefaultMoveGroupsParams{ID: u.id, Purpose: got.Purpose}
+		if err := u.s.q.LockDefaultMoveGroups(ctx, tx, groups); err != nil {
+			return locked{}, false, db.TranslateError(err, ingressgroup.Type(), errcode.Update)
 		}
 	}
 	got, found, err := db.Optional(u.s.q.LockIngressGroup(ctx, tx, u.id))
