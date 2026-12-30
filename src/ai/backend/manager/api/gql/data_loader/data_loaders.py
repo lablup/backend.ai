@@ -303,7 +303,12 @@ class DataLoaders:
             )
 
             dtos = await adapter.batch_load_by_ids(ids)
-            return [OS.from_pydantic(dto) if dto is not None else None for dto in dtos]
+            return [
+                OS.from_pydantic(dto, extra={"region": dto.region or ""})
+                if dto is not None
+                else None
+                for dto in dtos
+            ]
 
         return DataLoader(load_fn=load_fn)
 
