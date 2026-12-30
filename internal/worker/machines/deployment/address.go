@@ -48,9 +48,11 @@ func (a writeAddress) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 }
 
 // Apply returns Retry for a deployment whose cluster could not be asked (its failure row is
-// written), Wait for one that changed during the write, Done for any other with a pending
-// frontend and Stale for one with none. An environment whose request timed out is not asked
-// again for the rest of the rows, so it delays the others by one timeout.
+// written), Done for one with an address the cluster has not answered for, Stale for one with no
+// pending frontend and Wait for any other: every frontend is applied, failed or held, or the
+// values changed during the write. Only Done keeps the deployment out of Candidates for the
+// poll interval, so a later change is written at once. An environment whose request timed out
+// is not asked again for the rest of the rows, so it delays the others by one timeout.
 func (a writeAddress) Apply(ctx context.Context, rows []Row) ([]reconcile.Result, error) {
 	ids, err := rowIDs(rows)
 	if err != nil {
@@ -76,7 +78,7 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		return "", err
 	}
 	writes := make([]appaddress.Write, 0, len(frontends))
-	unreached := false
+	unreached, unanswered := false, false
 	for _, frontend := range frontends {
 		plan, ok, err := a.store.AddressPlan(ctx, frontend)
 		if err != nil {
@@ -87,6 +89,8 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		}
 		w := a.write(ctx, plan, timedOut)
 		unreached = unreached || w.Unreached
+		// A plan with a State was not sent to the cluster.
+		unanswered = unanswered || plan.State == "" && w.State == appaddress.FrontendPending
 		writes = append(writes, w)
 	}
 	if len(writes) == 0 {
@@ -98,10 +102,10 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		return "", err
 	case unreached:
 		return reconcile.Retry, nil
-	case stale:
-		return reconcile.Wait, nil
+	case unanswered && !stale:
+		return reconcile.Done, nil
 	}
-	return reconcile.Done, nil
+	return reconcile.Wait, nil
 }
 
 // write writes one address and returns what the cluster says of it.

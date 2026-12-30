@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,6 +13,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/worker"
+	"github.com/lablup/backend.ai/internal/reconcile"
+	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
+	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 )
@@ -277,4 +282,61 @@ func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
 
 	a.pass()
 	a.wantAddress(frontend, "applied", plan.URL, "")
+}
+
+// An applied deployment is not kept out of the candidates for the poll interval, so a ratio that
+// changes after it is written at the next wake-up.
+func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("public", "e.example.com")
+	a.ingress(group)
+
+	leases, err := leasestore.New(a.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, err := workerhistory.New(a.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := make(chan worker.Notification, 1)
+	notes <- worker.Notification{Connected: true}
+	w, err := reconcile.NewWorker(reconcile.Config{Holder: "address-" + tail(), LeaseTTL: 5 * time.Second},
+		reconcile.Deps{Leases: leases, Notifications: notes, Failures: failures, Clock: reconcile.SystemClock{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := deploymentmachine.New(a.store, deploymentmachine.Options{Addresses: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only a wake-up scans within the test.
+	opts := reconcile.Options{Workers: 1, Batch: 10, Backoff: reconcile.Backoff{Base: time.Second, Max: time.Minute},
+		PollInterval: time.Hour, ScanGap: 10 * time.Millisecond}
+	if err := reconcile.Register(w, m, opts); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = w.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	applied := func(weight int32) func() bool {
+		return func() bool {
+			return a.text(`SELECT state FROM ingress_frontends WHERE id = $1`, frontend) == "applied" &&
+				slices.Equal(a.weights(frontend), []int32{weight})
+		}
+	}
+	waitUntil(t, "the address to be applied", applied(100))
+
+	a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+	a.pend(frontend)
+	notes <- worker.Notification{Type: deployment.Type()}
+	waitUntil(t, "the new ratio to be applied", applied(70))
 }
