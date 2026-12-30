@@ -75,6 +75,12 @@
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
 //     left on a port that is not HTTP included, takes such a revision. Purge removes the
 //     frontend.
+//   - The open_to_public, route port and url a deployment is read with come from its ingress
+//     frontends (ingressfrontend.PublicAddressOf), not from its columns, with one statement for
+//     all the deployments of an answer. The reader needs no permission on a frontend. An
+//     activation and an update check and write the frontend from the same values, so that a
+//     deployment with no frontend is private with no chosen port to them, whatever its columns
+//     keep. A create takes its input.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

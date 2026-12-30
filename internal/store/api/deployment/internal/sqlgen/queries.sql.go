@@ -628,7 +628,6 @@ SELECT d.id,
        d.desired_replica_count,
        d.open_to_public,
        d.route_port,
-       d.url,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -662,7 +661,6 @@ type GetDeploymentRow struct {
 	DesiredReplicaCount     pgtype.Int4
 	OpenToPublic            bool
 	RoutePort               pgtype.Int4
-	Url                     pgtype.Text
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -696,7 +694,6 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.DesiredReplicaCount,
 		&i.OpenToPublic,
 		&i.RoutePort,
-		&i.Url,
 		&i.Strategy,
 		&i.StrategySettings,
 		&i.RevisionHistoryLimit,
@@ -769,7 +766,6 @@ SELECT d.id,
        d.desired_replica_count,
        d.open_to_public,
        d.route_port,
-       d.url,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -803,7 +799,6 @@ type GetDeploymentsRow struct {
 	DesiredReplicaCount     pgtype.Int4
 	OpenToPublic            bool
 	RoutePort               pgtype.Int4
-	Url                     pgtype.Text
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -843,7 +838,6 @@ func (q *Queries) GetDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) 
 			&i.DesiredReplicaCount,
 			&i.OpenToPublic,
 			&i.RoutePort,
-			&i.Url,
 			&i.Strategy,
 			&i.StrategySettings,
 			&i.RevisionHistoryLimit,
@@ -2462,7 +2456,6 @@ SELECT d.id,
        d.desired_replica_count,
        d.open_to_public,
        d.route_port,
-       d.url,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -2497,7 +2490,6 @@ type LockDeploymentRow struct {
 	DesiredReplicaCount     pgtype.Int4
 	OpenToPublic            bool
 	RoutePort               pgtype.Int4
-	Url                     pgtype.Text
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -2531,7 +2523,6 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 		&i.DesiredReplicaCount,
 		&i.OpenToPublic,
 		&i.RoutePort,
-		&i.Url,
 		&i.Strategy,
 		&i.StrategySettings,
 		&i.RevisionHistoryLimit,

@@ -122,5 +122,9 @@ func (s *Store) terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID
 	if err != nil {
 		return terminated{}, db.TranslateError(err, deployment.Type(), op)
 	}
-	return terminated{deployment: toDeployment(got), changed: found}, nil
+	shown, err := s.published(ctx, tx, op, toDeployment(got))
+	if err != nil {
+		return terminated{}, err
+	}
+	return terminated{deployment: shown, changed: found}, nil
 }
