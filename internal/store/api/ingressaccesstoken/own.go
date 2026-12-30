@@ -56,15 +56,16 @@ func (r tokenOwnerRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) 
 }
 
 // frontendTarget returns the session or the deployment of the backend of a frontend. A frontend
-// that does not exist answers a target with no node, so that the gate refuses it as it refuses
-// a frontend of another user and only a superadmin learns that it is missing.
+// that does not exist answers itself, a field type no node has whatever the id is, so that the
+// gate refuses it as it refuses a frontend of another user and only a superadmin learns that it
+// is missing.
 func (s *Store) frontendTarget(ctx context.Context, id ingressfrontendid.FrontendID) (entity.RuntimeID, error) {
 	rows, err := pipeline.ReadPublic(ctx, s.env, frontendTargetRead{q: s.q, id: id})
 	if err != nil {
 		return entity.RuntimeID{}, err
 	}
 	if len(rows) == 0 {
-		return entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: id.UUID()}, nil
+		return entity.RuntimeID{Type: ingressfrontendid.Kind{}.FieldType(), UUID: id.UUID()}, nil
 	}
 	return entity.RuntimeID{Type: entity.Type(rows[0].EntityType), UUID: rows[0].EntityID}, nil
 }

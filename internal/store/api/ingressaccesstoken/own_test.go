@@ -83,6 +83,15 @@ func TestIssuePersonalToken(t *testing.T) {
 	if _, err := e.issueOwn(ctx, missing); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("missing frontend = %v", err)
 	}
+	// The id of a deployment the user has the USE of is no frontend either.
+	var target uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT b.entity_id FROM ingress_backends b
+		JOIN ingress_frontends f ON f.ingress_backend_id = b.id WHERE f.id = $1`, e.frontend.UUID()).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.issueOwn(ctx, entity.NewFieldID[ingressfrontendid.Kind](target)); !errors.Is(err, errcode.Forbidden) {
+		t.Errorf("deployment as the frontend = %v", err)
+	}
 	if _, err := e.issueOwn(e.admin, missing); !errors.Is(err, errcode.NotFound) {
 		t.Errorf("missing frontend as superadmin = %v", err)
 	}
