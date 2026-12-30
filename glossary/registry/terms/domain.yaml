@@ -287,19 +287,19 @@ terms:
       ko: "이미지에 붙이는 별칭으로 등록과 해제는 superadmin 검사로 보호됩니다."
     avoid:
       ko: ["별명"]
-  - english: "ingress"
-    korean: "ingress"
+  - english: "ingress gateway"
+    korean: "ingress gateway"
     meaning:
       en: "The point where the app requests from outside enter a cluster. Its kind selects the implementation."
       ko: "외부의 앱 요청이 클러스터로 들어오는 지점입니다. 종류로 구현체를 선택합니다."
     note:
       en: "Not the Ingress object of Kubernetes."
       ko: "Kubernetes 의 Ingress 객체가 아닙니다"
-  - english: "ingress group"
-    korean: "ingress group"
+  - english: "ingress gateway group"
+    korean: "ingress gateway group"
     meaning:
-      en: "The ingresses of one purpose, such as public or internal, with at most one in each cluster."
-      ko: "외부 공개, 사내 전용처럼 같은 용도의 ingress 를 묶은 단위입니다. 클러스터마다 하나까지 가집니다."
+      en: "The ingress gateways of one purpose, such as public or internal, with at most one in each cluster."
+      ko: "외부 공개, 사내 전용처럼 같은 용도의 ingress gateway 를 묶은 단위입니다. 클러스터마다 하나까지 가집니다."
   - english: "intrinsic service"
     korean: "기본 제공 서비스"
     meaning:
@@ -503,8 +503,8 @@ terms:
   - english: "route"
     korean: "route"
     meaning:
-      en: "The path from an ingress to one session or deployment. An attribute of the session or the deployment, not an entity."
-      ko: "ingress 에서 세션이나 deployment 하나로 가는 경로입니다. 별도 entity 가 아니라 세션과 deployment 의 속성입니다."
+      en: "The path from an ingress gateway to one session or deployment. An attribute of the session or the deployment, not an entity."
+      ko: "ingress gateway 에서 세션이나 deployment 하나로 가는 경로입니다. 별도 entity 가 아니라 세션과 deployment 의 속성입니다."
   - english: "runtime variant"
     korean: "인퍼런스 런타임 종류"
     meaning:

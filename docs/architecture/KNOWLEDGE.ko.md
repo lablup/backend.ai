@@ -193,13 +193,13 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 
 | 이 문서의 이름 | 지금 API 의 타입 | 지금 테이블 | 변경할 테이블 |
 |---|---|---|---|
-| ingress gateway group | `IngressGroup` | `ingress_groups` | `ingress_gateway_groups` |
-| ingress gateway | `Ingress` | `ingresses` | `ingress_gateways` |
+| ingress gateway group | `IngressGatewayGroup` | `ingress_gateway_groups` | 그대로 |
+| ingress gateway | `IngressGateway` | `ingress_gateways` | 그대로 |
 | ingress | 없음 | 없음 | `ingresses` |
 | ingress backend | 없음 | `ingress_backends` | 그대로 |
 | ingress frontend | `IngressFrontend` | `ingress_frontends` | 그대로 |
 | ingress 접근 토큰 | `IngressAccessToken` | `ingress_access_tokens` | 그대로 |
-| ingress gateway group 의 사용 허용 | `DomainIngressGroup`, `ProjectIngressGroup` | `entity_ingress_group_relations` | `entity_ingress_gateway_group_relations` |
+| ingress gateway group 의 사용 허용 | `DomainIngressGatewayGroup`, `ProjectIngressGatewayGroup` | `entity_ingress_gateway_group_relations` | 그대로 |
 
 ### 권한 타입의 예외와 영구 삭제 뒤에 남는 데이터
 

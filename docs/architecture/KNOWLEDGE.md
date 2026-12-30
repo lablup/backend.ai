@@ -223,13 +223,13 @@ This structure is planned. There is no ingress entity now, and the permission of
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|
-| Ingress gateway group | `IngressGroup` | `ingress_groups` | `ingress_gateway_groups` |
-| Ingress gateway | `Ingress` | `ingresses` | `ingress_gateways` |
+| Ingress gateway group | `IngressGatewayGroup` | `ingress_gateway_groups` | Same |
+| Ingress gateway | `IngressGateway` | `ingress_gateways` | Same |
 | Ingress | None | None | `ingresses` |
 | Ingress backend | None | `ingress_backends` | Same |
 | Ingress frontend | `IngressFrontend` | `ingress_frontends` | Same |
 | Ingress access token | `IngressAccessToken` | `ingress_access_tokens` | Same |
-| Access to an ingress gateway group | `DomainIngressGroup`, `ProjectIngressGroup` | `entity_ingress_group_relations` | `entity_ingress_gateway_group_relations` |
+| Access to an ingress gateway group | `DomainIngressGatewayGroup`, `ProjectIngressGatewayGroup` | `entity_ingress_gateway_group_relations` | Same |
 
 ### Permission type exceptions, and data kept after a purge
 

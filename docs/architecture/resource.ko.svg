@@ -20,7 +20,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="resource_group_access"><rect class="box exists" x="16" y="71" width="227" height="67" rx="0"/><rect class="ln" x="19" y="74" width="221" height="61"/><text class="t" x="26" y="92">자원 그룹 허용</text><text class="s" x="26" y="109">도메인, 프로젝트, 사용자별</text></g>
 <g id="fair_share"><rect class="box exists" x="251" y="71" width="227" height="67" rx="0"/><text class="t" x="261" y="92">fair share</text><text class="s" x="261" y="109">자원 그룹 안의 도메인, 프로젝트,</text><text class="s" x="261" y="126">사용자별 비중</text></g>
 <g id="registry_access"><rect class="box exists" x="486" y="71" width="227" height="67" rx="0"/><rect class="ln" x="489" y="74" width="221" height="61"/><text class="t" x="496" y="92">이미지 허용</text><text class="s" x="496" y="109">도메인, 프로젝트별</text></g>
-<g id="ingress_access"><rect class="box exists" x="721" y="71" width="227" height="67" rx="0"/><rect class="ln" x="724" y="74" width="221" height="61"/><text class="t" x="731" y="92">ingress gateway 허용</text><text class="s" x="731" y="109">도메인, 프로젝트별</text></g>
+<g id="ingress_gateway_access"><rect class="box exists" x="721" y="71" width="227" height="67" rx="0"/><rect class="ln" x="724" y="74" width="221" height="61"/><text class="t" x="731" y="92">ingress gateway 허용</text><text class="s" x="731" y="109">도메인, 프로젝트별</text></g>
 <g id="group_assignment"><rect class="box exists" x="16" y="154" width="227" height="67" rx="0"/><rect class="ln" x="19" y="157" width="221" height="61"/><text class="t" x="26" y="175">그룹별 정책과 기본값</text><text class="s" x="26" y="192">자원 그룹, 스토리지 그룹마다 지정.</text><text class="s" x="26" y="209">허용은 주지 않음</text></g>
 <g id="idle_checker_binding"><rect class="box exists" x="251" y="154" width="227" height="67" rx="0"/><rect class="ln" x="254" y="157" width="221" height="61"/><text class="t" x="261" y="175">idle checker 지정</text><text class="s" x="261" y="192">도메인, 프로젝트, 사용자, 자원 그룹에</text><text class="s" x="261" y="209">지정</text></g>
 <rect class="band" x="8" y="255" width="370" height="672" rx="8"/>
@@ -51,8 +51,8 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text class="s" x="412" y="291">어디와 통신하는가</text>
 <path class="zone" d="M402 655h173v264a8 8 0 0 1 -8 8h-157a8 8 0 0 1 -8 -8z"/>
 <text class="t" x="412" y="672">외부</text>
-<g id="ingress_group"><rect class="box exists" x="410" y="301" width="145" height="101" rx="7"/><text class="t" x="420" y="322">ingress gateway</text><text class="t" x="420" y="339">group</text><text class="s" x="420" y="356">같은 용도의 ingress</text><text class="s" x="420" y="373">gateway 를 묶음.</text><text class="s" x="420" y="390">클러스터마다 하나까지</text></g>
-<g id="ingress"><rect class="box exists" x="410" y="681" width="145" height="101" rx="7"/><text class="t" x="420" y="702">ingress gateway</text><text class="s" x="420" y="719">외부의 앱 요청이</text><text class="s" x="420" y="736">클러스터로 들어오는</text><text class="s" x="420" y="753">지점. App Proxy 를</text><text class="s" x="420" y="770">대체</text></g>
+<g id="ingress_gateway_group"><rect class="box exists" x="410" y="301" width="145" height="101" rx="7"/><text class="t" x="420" y="322">ingress gateway</text><text class="t" x="420" y="339">group</text><text class="s" x="420" y="356">같은 용도의 ingress</text><text class="s" x="420" y="373">gateway 를 묶음.</text><text class="s" x="420" y="390">클러스터마다 하나까지</text></g>
+<g id="ingress_gateway"><rect class="box exists" x="410" y="681" width="145" height="101" rx="7"/><text class="t" x="420" y="702">ingress gateway</text><text class="s" x="420" y="719">외부의 앱 요청이</text><text class="s" x="420" y="736">클러스터로 들어오는</text><text class="s" x="420" y="753">지점. App Proxy 를</text><text class="s" x="420" y="770">대체</text></g>
 <path class="ln" d="M482 402V675"/><path class="ah" d="M482 681l-4 -6h8z"/>
 <rect class="zone" x="599" y="255" width="173" height="672" rx="8"/>
 <text class="t" x="609" y="274">이미지</text>

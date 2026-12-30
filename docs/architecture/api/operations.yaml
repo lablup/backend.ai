@@ -50,8 +50,8 @@ graphql:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
-  ingress_access:
-    link: [unlinkDomainIngressGroup, unlinkProjectIngressGroup]
+  ingress_gateway_access:
+    link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
   model_revision:
     create: [addModelRevision]
   registry_access:
@@ -125,14 +125,14 @@ rest:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
-  ingress_access:
-    link: [unlinkDomainIngressGroup, unlinkProjectIngressGroup]
-    search: [searchDomainsOfIngressGroup, searchProjectsOfIngressGroup]
-  ingress_group:
+  ingress_gateway_access:
+    link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
+    search: [searchDomainsOfIngressGatewayGroup, searchProjectsOfIngressGatewayGroup]
+  ingress_gateway_group:
     search:
-      - searchAllowedIngressGroupsOfDomain
-      - searchAllowedIngressGroupsOfProject
-      - searchUsableIngressGroupsOfProject
+      - searchAllowedIngressGatewayGroupsOfDomain
+      - searchAllowedIngressGatewayGroupsOfProject
+      - searchUsableIngressGatewayGroupsOfProject
   kernel_device:
     get: [getKernelDevices]
   model_revision:

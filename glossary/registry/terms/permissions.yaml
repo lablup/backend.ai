@@ -74,8 +74,8 @@ terms:
       en: "An identification string registered by app proxy worker nodes."
       ko: "appproxy worker 노드들이 등록하는 식별 문자열입니다."
     note:
-      en: "Replaced with the ingress in v2."
-      ko: "v2 에서 ingress 로 대체합니다"
+      en: "Replaced with the ingress gateway in v2."
+      ko: "v2 에서 ingress gateway 로 대체합니다"
   - english: "client IP allowlist"
     korean: "클라이언트 IP 허용 목록"
     meaning:
