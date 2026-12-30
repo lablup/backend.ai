@@ -109,3 +109,73 @@ func TestServerServesIngressGroupRelations(t *testing.T) {
 		require.EqualValues(t, 1, usable())
 	}
 }
+
+// The allowed groups of a domain and a project are those linked to each, the same over GraphQL
+// and REST. A user with no permission gets no id and no count.
+func TestServerServesAllowedIngressGroups(t *testing.T) {
+	pool := dbtest.New(t)
+	domain := seed.NewDomain(t, pool, seed.Domain{})
+	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
+	admin := seed.NewUser(t, pool, seed.User{Domain: domain})
+	outsider := seed.NewUser(t, pool, seed.User{Domain: domain})
+	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: outsider}) + app.APIPrefix
+
+	post := func(token, path string, body map[string]any) reply {
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		return as(t, token).do(http.MethodPost, base+path, string(b))
+	}
+	// One group is linked to the domain alone and one to the project alone.
+	ends := []struct {
+		kind, id, group, groupID string
+	}{
+		{"domain", domain.UUID().String(), "of-domain", ""},
+		{"project", project.UUID().String(), "of-project", ""},
+	}
+	for i, end := range ends {
+		created := post("admin", "/v2/ingress-groups", map[string]any{"name": end.group, "purpose": "public", "network": "external"})
+		wantStatus(t, "create", created, http.StatusCreated)
+		ends[i].groupID = created.body["id"].(string)
+		wantStatus(t, "link", post("admin", "/v2/"+end.kind+"-ingress-groups/link",
+			map[string]any{end.kind + "_id": end.id, "ingress_group_id": ends[i].groupID}), http.StatusOK)
+	}
+
+	restIDs := func(token, path string) []string {
+		r := post(token, path, map[string]any{})
+		wantStatus(t, path, r, http.StatusOK)
+		out := []string{}
+		for _, v := range r.body["items"].([]any) {
+			out = append(out, v.(map[string]any)["id"].(string))
+		}
+		require.EqualValues(t, len(out), r.body["total_count"])
+		return out
+	}
+	gqlIDs := func(token, kind, id, field string) []string {
+		query := `query($id: UUID!) { ` + kind + `(id: $id) { ` + field + ` { items { entityId } totalCount } } }`
+		r := post(token, "/admin/gql", map[string]any{"query": query, "variables": map[string]any{"id": id}})
+		wantStatus(t, query, r, http.StatusOK)
+		require.Nil(t, r.body["errors"], "%v", r.body)
+		page := r.body["data"].(map[string]any)[kind].(map[string]any)[field].(map[string]any)
+		out := []string{}
+		for _, v := range page["items"].([]any) {
+			out = append(out, v.(map[string]any)["entityId"].(string))
+		}
+		require.EqualValues(t, len(out), page["totalCount"])
+		return out
+	}
+	rest := func(kind, id string) string { return "/v2/" + kind + "s/" + id + "/allowed-ingress-groups/search" }
+
+	for _, end := range ends {
+		require.Equal(t, []string{end.groupID}, restIDs("admin", rest(end.kind, end.id)))
+		require.Equal(t, []string{end.groupID}, gqlIDs("admin", end.kind, end.id, "allowedIngressGroups"))
+		require.Empty(t, restIDs("user", rest(end.kind, end.id)))
+	}
+	require.Empty(t, gqlIDs("admin", "project", project.UUID().String(), "usableIngressGroups"))
+
+	for _, end := range ends {
+		wantStatus(t, "unlink", post("admin", "/v2/"+end.kind+"-ingress-groups/unlink",
+			map[string]any{end.kind + "_id": end.id, "ingress_group_id": end.groupID}), http.StatusOK)
+		require.Empty(t, restIDs("admin", rest(end.kind, end.id)))
+		require.Empty(t, gqlIDs("admin", end.kind, end.id, "allowedIngressGroups"))
+	}
+}

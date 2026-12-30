@@ -39,6 +39,15 @@ func (r *ingressGroupResolver) IngressFrontends(ctx context.Context, obj *gen.In
 	return ingressFrontendPage(res), nil
 }
 
+// CreateIngressFrontend is the resolver for the createIngressFrontend field.
+func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, deploymentID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
+	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(deploymentID, input))
+	if err != nil {
+		return nil, err
+	}
+	return ingressFrontendNode(v), nil
+}
+
 // IngressFrontends is the resolver for the ingressFrontends field.
 func (r *projectResolver) IngressFrontends(ctx context.Context, obj *gen.Project, filter *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, limit *int, offset *int) (*gen.IngressFrontendPage, error) {
 	in, err := ingressFrontendSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})

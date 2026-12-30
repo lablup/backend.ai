@@ -45,6 +45,12 @@ func SearchUsableOperation() rbac.SingleOp {
 	}}
 }
 
+// SearchAllowedOperation is the search of the ingress groups allowed to a domain or a project:
+// the bit for the ingress group type in the domain or project.
+func SearchAllowedOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_allowed_ingress_groups", errcode.Search)}
+}
+
 func operation(p rbac.Permission, action string, code errcode.Operation) rbac.Operation {
 	return rbac.Operation{EntityType: Type(), Permission: p, ActionName: action, CodeOperation: code}
 }

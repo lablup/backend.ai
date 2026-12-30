@@ -1222,6 +1222,7 @@ type ComplexityRoot struct {
 	}
 
 	Domain struct {
+		AllowedIngressGroups    func(childComplexity int, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) int
 		ContainerRegistries     func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
 		CreatedAt               func(childComplexity int) int
 		Description             func(childComplexity int) int
@@ -2233,6 +2234,7 @@ type ComplexityRoot struct {
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
 		CreateIngressAccessToken                     func(childComplexity int, ingressFrontendID uuid.UUID, input CreateIngressAccessTokenInput) int
+		CreateIngressFrontend                        func(childComplexity int, deploymentID uuid.UUID, input CreateIngressFrontendInput) int
 		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
@@ -3322,6 +3324,7 @@ type ComplexityRoot struct {
 	}
 
 	Project struct {
+		AllowedIngressGroups     func(childComplexity int, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) int
 		ContainerRegistries      func(childComplexity int, filter *ProjectContainerRegistryFilter, limit *int, offset *int) int
 		CreatedAt                func(childComplexity int) int
 		Creator                  func(childComplexity int) int
@@ -9986,6 +9989,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeviceModelReduction.DeviceModelID(childComplexity), true
 
+	case "Domain.allowedIngressGroups":
+		if e.ComplexityRoot.Domain.AllowedIngressGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Domain_allowedIngressGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Domain.AllowedIngressGroups(childComplexity, args["filter"].(*IngressGroupFilter), args["orderBy"].([]*IngressGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
 			break
@@ -14610,6 +14624,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateIngressAccessToken(childComplexity, args["ingressFrontendId"].(uuid.UUID), args["input"].(CreateIngressAccessTokenInput)), true
+	case "Mutation.createIngressFrontend":
+		if e.ComplexityRoot.Mutation.CreateIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateIngressFrontend(childComplexity, args["deploymentId"].(uuid.UUID), args["input"].(CreateIngressFrontendInput)), true
 	case "Mutation.createMetricChart":
 		if e.ComplexityRoot.Mutation.CreateMetricChart == nil {
 			break
@@ -21200,6 +21225,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PresetDeploymentDefaults.StrategySettings(childComplexity), true
 
+	case "Project.allowedIngressGroups":
+		if e.ComplexityRoot.Project.AllowedIngressGroups == nil {
+			break
+		}
+
+		args, err := ec.field_Project_allowedIngressGroups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.AllowedIngressGroups(childComplexity, args["filter"].(*IngressGroupFilter), args["orderBy"].([]*IngressGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.containerRegistries":
 		if e.ComplexityRoot.Project.ContainerRegistries == nil {
 			break
@@ -32624,6 +32660,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("CreateIngressAccessTokenInput", ec.unmarshalInputCreateIngressAccessTokenInput),
+			graphql.NewInputUnmarshaler("CreateIngressFrontendInput", ec.unmarshalInputCreateIngressFrontendInput),
 			graphql.NewInputUnmarshaler("CreateIngressGroupInput", ec.unmarshalInputCreateIngressGroupInput),
 			graphql.NewInputUnmarshaler("CreateIngressInput", ec.unmarshalInputCreateIngressInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
@@ -42034,7 +42071,7 @@ extend type Mutation {
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, ` + "`" + `revisionHistoryLimit` + "`" + ` or ` + "`" + `deployingTimeoutSeconds` + "`" + `: change them with the model deployment API.
+  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, ` + "`" + `revisionHistoryLimit` + "`" + ` or ` + "`" + `deployingTimeoutSeconds` + "`" + `: change them with the model deployment API. A change of ` + "`" + `openToPublic` + "`" + ` or ` + "`" + `routePort` + "`" + ` on a deployment that does not have exactly one ingress frontend answers a conflict.
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
@@ -48441,6 +48478,47 @@ input IngressFrontendOrderBy @oneOf {
   state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Subdomain Port,excluded_with=CreatedAt Subdomain Port")
 }
 
+"""
+Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: ` + "`" + `STRICT` + "`" + ` answers a conflict, and ` + "`" + `PREFERRED` + "`" + ` takes a free port of the pool of the ingress group.
+"""
+enum IngressPortEnforcement {
+  STRICT
+  PREFERRED
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+"""
+input CreateIngressFrontendInput {
+  """
+  UUID of the ingress group. The domain and the project of the deployment both allow it.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The port of the deployment that takes the requests: an HTTP port of its active revision.
+  """
+  targetPort: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
+  """
+  createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
+}
+
 extend type Deployment {
   """
   Added in 27.01.0. The ingress frontends of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
@@ -48737,9 +48815,20 @@ input ProjectIngressGroupPairInput {
   ingressGroupId: UUID! @goTag(key: "validate", value: "required")
 }
 
+extend type Domain {
+  """
+  Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (` + "`" + `Project.usableIngressGroups` + "`" + `). Without the read permission on ingress groups in the domain the page is empty. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type Project {
   """
-  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike ` + "`" + `usableIngressGroups` + "`" + `. Without the read permission on ingress groups in the project the page is empty. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike ` + "`" + `allowedIngressGroups` + "`" + `, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
 }
@@ -73577,6 +73666,8 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 		return ec.fieldContext_Domain_idleCheckers(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Domain_entityLabels(ctx, field)
+	case "allowedIngressGroups":
+		return ec.fieldContext_Domain_allowedIngressGroups(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
 }
@@ -76845,6 +76936,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_entityLabels(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Project_ingressFrontends(ctx, field)
+	case "allowedIngressGroups":
+		return ec.fieldContext_Project_allowedIngressGroups(ctx, field)
 	case "usableIngressGroups":
 		return ec.fieldContext_Project_usableIngressGroups(ctx, field)
 	}

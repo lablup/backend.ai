@@ -11,7 +11,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 )
+
+// AllowedIngressGroups is the resolver for the allowedIngressGroups field.
+func (r *domainResolver) AllowedIngressGroups(ctx context.Context, obj *gen.Domain, filter *gen.IngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, limit *int, offset *int) (*gen.IngressGroupPage, error) {
+	args := pageinput.Args{Limit: limit, Offset: offset}
+	return r.allowedIngressGroups(ctx, ingressgroup.DomainScope(domainID(obj.EntityID)), filter, orderBy, args)
+}
 
 // AdminCreateIngressGroup is the resolver for the adminCreateIngressGroup field.
 func (r *mutationResolver) AdminCreateIngressGroup(ctx context.Context, input gen.CreateIngressGroupInput) (*gen.IngressGroup, error) {
@@ -82,6 +89,12 @@ func (r *mutationResolver) UnlinkProjectIngressGroup(ctx context.Context, input 
 		return nil, err
 	}
 	return &gen.ProjectIngressGroup{ProjectID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()}, nil
+}
+
+// AllowedIngressGroups is the resolver for the allowedIngressGroups field.
+func (r *projectResolver) AllowedIngressGroups(ctx context.Context, obj *gen.Project, filter *gen.IngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, limit *int, offset *int) (*gen.IngressGroupPage, error) {
+	args := pageinput.Args{Limit: limit, Offset: offset}
+	return r.allowedIngressGroups(ctx, ingressgroup.ProjectScope(projectID(obj.EntityID)), filter, orderBy, args)
 }
 
 // UsableIngressGroups is the resolver for the usableIngressGroups field.

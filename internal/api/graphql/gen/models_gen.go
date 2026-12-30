@@ -4478,6 +4478,20 @@ type CreateIngressAccessTokenPayload struct {
 	Token string `json:"token"`
 }
 
+// Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+type CreateIngressFrontendInput struct {
+	// UUID of the ingress group. The domain and the project of the deployment both allow it.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+	// The port of the deployment that takes the requests: an HTTP port of its active revision.
+	TargetPort int `json:"targetPort" validate:"min=1,max=65535"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 type CreateIngressGroupInput struct {
 	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
@@ -6303,6 +6317,8 @@ type Domain struct {
 	IdleCheckers *IdleCheckerBindingPage `json:"idleCheckers"`
 	// Added in 27.01.0. The labels of the domain. `filter` selects labels; with no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGroups`). Without the read permission on ingress groups in the domain the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AllowedIngressGroups *IngressGroupPage `json:"allowedIngressGroups"`
 }
 
 func (Domain) IsNode() {}
@@ -12043,7 +12059,9 @@ type Project struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	// Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGroups`. Without the read permission on ingress groups in the project the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AllowedIngressGroups *IngressGroupPage `json:"allowedIngressGroups"`
+	// Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	UsableIngressGroups *IngressGroupPage `json:"usableIngressGroups"`
 }
 
@@ -22732,6 +22750,62 @@ func (e *IngressGroupPurpose) UnmarshalJSON(b []byte) error {
 }
 
 func (e IngressGroupPurpose) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress group.
+type IngressPortEnforcement string
+
+const (
+	IngressPortEnforcementStrict    IngressPortEnforcement = "STRICT"
+	IngressPortEnforcementPreferred IngressPortEnforcement = "PREFERRED"
+)
+
+var AllIngressPortEnforcement = []IngressPortEnforcement{
+	IngressPortEnforcementStrict,
+	IngressPortEnforcementPreferred,
+}
+
+func (e IngressPortEnforcement) IsValid() bool {
+	switch e {
+	case IngressPortEnforcementStrict, IngressPortEnforcementPreferred:
+		return true
+	}
+	return false
+}
+
+func (e IngressPortEnforcement) String() string {
+	return string(e)
+}
+
+func (e *IngressPortEnforcement) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressPortEnforcement(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressPortEnforcement", str)
+	}
+	return nil
+}
+
+func (e IngressPortEnforcement) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressPortEnforcement) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressPortEnforcement) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

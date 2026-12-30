@@ -7418,6 +7418,32 @@ type CreateIngressAccessTokenPayload {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+"""
+input CreateIngressFrontendInput {
+  """
+  UUID of the ingress group. The domain and the project of the deployment both allow it.
+  """
+  ingressGroupId: UUID!
+  """
+  The port of the deployment that takes the requests: an HTTP port of its active revision.
+  """
+  targetPort: Int!
+  """
+  Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+  """
+  port: Int = null
+  """
+  `STRICT` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
+"""
 Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
 """
 input CreateIngressGroupInput {
@@ -13542,6 +13568,14 @@ type IngressPage {
   Number of ingresses that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress group.
+"""
+enum IngressPortEnforcement {
+  STRICT
+  PREFERRED
 }
 
 """
@@ -34148,6 +34182,13 @@ extend type Deployment {
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
+extend type Domain {
+  """
+  Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGroups`). Without the read permission on ingress groups in the domain the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type ExecutionEnvironment {
   """
   Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
@@ -34572,7 +34613,7 @@ extend type Mutation {
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, `revisionHistoryLimit` or `deployingTimeoutSeconds`: change them with the model deployment API.
+  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, `revisionHistoryLimit` or `deployingTimeoutSeconds`: change them with the model deployment API. A change of `openToPublic` or `routePort` on a deployment that does not have exactly one ingress frontend answers a conflict.
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
@@ -35000,6 +35041,13 @@ extend type Mutation {
   Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
   """
   purgeIngressAccessToken(id: UUID!): IngressAccessToken!
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
+  """
+  createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
 }
 
 extend type Mutation {
@@ -36275,7 +36323,11 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGroups`. Without the read permission on ingress groups in the project the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -23,9 +24,10 @@ type Deps struct {
 	Positions *writepos.Recorder
 }
 
-// Store reads the ingress frontends. Build it with New.
+// Store reads and writes the ingress frontends. Build it with New.
 type Store struct {
 	env      pipeline.Env
+	claim    *ingressclaim.Writer
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[ingressfrontendid.FrontendID]
@@ -52,7 +54,12 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
 	return &Store{
+		claim:    claim,
 		env:      pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
 		q:        sqlgen.New(),
 		spec:     spec,
