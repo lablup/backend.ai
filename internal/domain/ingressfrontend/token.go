@@ -173,6 +173,26 @@ func IssueTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionUpdate, "create_ingress_access_token", errcode.Create)
 }
 
+// IssuePersonalTokenOperation is the issue of a personal token: the USE of the target.
+func IssuePersonalTokenOperation() rbac.SingleOp {
+	return tokenOperation(rbac.PermissionUse, "create_my_ingress_access_token", errcode.Create)
+}
+
+// GetOwnTokenOperation is the get of a personal token by its user: the READ of the user itself.
+func GetOwnTokenOperation() rbac.SingleOp {
+	op := GetTokenOperation()
+	op.Permission, op.SelfOnly = rbac.PermissionRead, true
+	return op
+}
+
+// PurgeOwnTokenOperation is the purge of a personal token by its user: the UPDATE of the user
+// itself.
+func PurgeOwnTokenOperation() rbac.SingleOp {
+	op := PurgeTokenOperation()
+	op.Permission, op.SelfOnly = rbac.PermissionUpdate, true
+	return op
+}
+
 // GetTokenOperation is the get of one token: the READ of the target.
 func GetTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "get_ingress_access_token", errcode.Read)
@@ -181,6 +201,14 @@ func GetTokenOperation() rbac.SingleOp {
 // SearchTokensOperation is the search of the tokens of one frontend: the READ of the target.
 func SearchTokensOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "search_ingress_access_tokens", errcode.Search)
+}
+
+// SearchOwnTokensOperation is the search of the personal tokens of the acting user: the READ of
+// the user itself.
+func SearchOwnTokensOperation() rbac.SingleOp {
+	op := tokenOperation(rbac.PermissionRead, "search_my_ingress_access_tokens", errcode.Search)
+	op.SelfOnly = true
+	return op
 }
 
 // PurgeTokenOperation is the purge of a token: the HARD_DELETE of the target.

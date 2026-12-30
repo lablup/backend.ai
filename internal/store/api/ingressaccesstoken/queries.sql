@@ -11,6 +11,20 @@ JOIN ingress_frontends f ON f.id = t.ingress_frontend_id
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
 WHERE t.id = @id;
 
+-- The reads that name the requirement of an operation: they answer no row instead of an error.
+-- name: LookupIngressFrontendTarget :many
+SELECT b.entity_type, b.entity_id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE f.id = @id;
+
+-- name: LookupIngressAccessTokenOwner :many
+SELECT b.entity_type, b.entity_id, t.user_id
+FROM ingress_access_tokens t
+JOIN ingress_frontends f ON f.id = t.ingress_frontend_id
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE t.id = @id;
+
 -- name: LockIngressFrontendState :one
 SELECT state
 FROM ingress_frontends
@@ -18,8 +32,8 @@ WHERE id = @id
 FOR SHARE;
 
 -- name: CreateIngressAccessToken :one
-INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-VALUES (@ingress_frontend_id, @token_hash, @expires_at)
+INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at, user_id)
+VALUES (@ingress_frontend_id, @token_hash, @expires_at, @user_id)
 RETURNING id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at;
 
 -- name: GetIngressAccessToken :one

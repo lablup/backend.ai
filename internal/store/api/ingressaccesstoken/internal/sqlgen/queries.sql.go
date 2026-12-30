@@ -16,8 +16,8 @@ import (
 )
 
 const createIngressAccessToken = `-- name: CreateIngressAccessToken :one
-INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-VALUES ($1, $2, $3)
+INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at, user_id)
+VALUES ($1, $2, $3, $4)
 RETURNING id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at
 `
 
@@ -25,6 +25,7 @@ type CreateIngressAccessTokenParams struct {
 	IngressFrontendID ingressfrontend.FrontendID
 	TokenHash         []byte
 	ExpiresAt         pgtype.Timestamptz
+	UserID            *entity.UserID
 }
 
 type CreateIngressAccessTokenRow struct {
@@ -37,7 +38,12 @@ type CreateIngressAccessTokenRow struct {
 }
 
 func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg CreateIngressAccessTokenParams) (CreateIngressAccessTokenRow, error) {
-	row := db.QueryRow(ctx, createIngressAccessToken, arg.IngressFrontendID, arg.TokenHash, arg.ExpiresAt)
+	row := db.QueryRow(ctx, createIngressAccessToken,
+		arg.IngressFrontendID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.UserID,
+	)
 	var i CreateIngressAccessTokenRow
 	err := row.Scan(
 		&i.ID,
@@ -362,6 +368,73 @@ func (q *Queries) LookupAppLogin(ctx context.Context, db DBTX, arg LookupAppLogi
 			return nil, err
 		}
 		items = append(items, login_session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupIngressAccessTokenOwner = `-- name: LookupIngressAccessTokenOwner :many
+SELECT b.entity_type, b.entity_id, t.user_id
+FROM ingress_access_tokens t
+JOIN ingress_frontends f ON f.id = t.ingress_frontend_id
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE t.id = $1
+`
+
+type LookupIngressAccessTokenOwnerRow struct {
+	EntityType string
+	EntityID   uuid.UUID
+	UserID     *entity.UserID
+}
+
+func (q *Queries) LookupIngressAccessTokenOwner(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) ([]LookupIngressAccessTokenOwnerRow, error) {
+	rows, err := db.Query(ctx, lookupIngressAccessTokenOwner, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupIngressAccessTokenOwnerRow{}
+	for rows.Next() {
+		var i LookupIngressAccessTokenOwnerRow
+		if err := rows.Scan(&i.EntityType, &i.EntityID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupIngressFrontendTarget = `-- name: LookupIngressFrontendTarget :many
+SELECT b.entity_type, b.entity_id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE f.id = $1
+`
+
+type LookupIngressFrontendTargetRow struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// The reads that name the requirement of an operation: they answer no row instead of an error.
+func (q *Queries) LookupIngressFrontendTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) ([]LookupIngressFrontendTargetRow, error) {
+	rows, err := db.Query(ctx, lookupIngressFrontendTarget, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupIngressFrontendTargetRow{}
+	for rows.Next() {
+		var i LookupIngressFrontendTargetRow
+		if err := rows.Scan(&i.EntityType, &i.EntityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

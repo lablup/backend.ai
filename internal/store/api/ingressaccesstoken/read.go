@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -19,18 +20,28 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// GetToken reads one token with the READ of the target of its frontend. It reads from the
-// primary and records no audit entry.
+// GetToken reads one token with the READ of the target of its frontend. The user of a
+// personal token reads it without that permission. It reads from the primary and records no
+// audit entry.
 func (s *Store) GetToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error) {
-	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
+	own, err := s.ownTokenOf(ctx, id)
+	if err != nil {
+		return ingressfrontend.AccessToken{}, err
+	}
+	return pipeline.Read(ctx, s.env, getRead{s: s, id: id, own: own})
 }
 
 type getRead struct {
 	s  *Store
 	id ingressfrontendid.AccessTokenID
+	// own is set when the acting user is the user of the token.
+	own *ownToken
 }
 
-func (getRead) Requirement() rbac.Requirement {
+func (r getRead) Requirement() rbac.Requirement {
+	if r.own != nil {
+		return r.own.requirement(ingressfrontend.GetTokenOperation(), ingressfrontend.GetOwnTokenOperation())
+	}
 	return rbac.FieldOwnerRequirement{Op: ingressfrontend.GetTokenOperation()}
 }
 
@@ -55,13 +66,29 @@ func (s *Store) SearchTokens(ctx context.Context, frontend ingressfrontendid.Fro
 	return pipeline.Read(ctx, s.env, searchRead{s: s, frontend: frontend, in: in})
 }
 
+// SearchOwnTokens reads one page of the personal tokens the acting user has on a frontend. It
+// needs no permission on the target: a frontend that does not exist and one with no token of the
+// user answer the same empty page.
+func (s *Store) SearchOwnTokens(ctx context.Context, frontend ingressfrontendid.FrontendID, in ingressfrontend.TokenSearchInput) (query.Result[ingressfrontend.AccessToken], error) {
+	user, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return query.Result[ingressfrontend.AccessToken]{}, errcode.NewEntity(ingressfrontend.TokenType(), errcode.Search, errcode.Unauthorized)
+	}
+	return pipeline.Read(ctx, s.env, searchRead{s: s, frontend: frontend, in: in, own: &user.ID})
+}
+
 type searchRead struct {
 	s        *Store
 	frontend ingressfrontendid.FrontendID
 	in       ingressfrontend.TokenSearchInput
+	// own limits the search to the tokens of this user.
+	own *entity.UserID
 }
 
-func (searchRead) Requirement() rbac.Requirement {
+func (r searchRead) Requirement() rbac.Requirement {
+	if r.own != nil {
+		return rbac.SingleRequirement{Op: ingressfrontend.SearchOwnTokensOperation(), ID: r.own.Runtime()}
+	}
 	return rbac.FieldOwnerRequirement{Op: ingressfrontend.SearchTokensOperation()}
 }
 
@@ -76,8 +103,12 @@ func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	if err != nil {
 		return query.Result[ingressfrontend.AccessToken]{}, err
 	}
+	where := search.And(r.s.filters.Cond(r.in.Filter), search.Eq(schema.IngressAccessTokensIngressFrontendID, r.frontend))
+	if r.own != nil {
+		where = search.And(where, search.Eq(schema.IngressAccessTokensUserID, *r.own))
+	}
 	return r.s.searcher.Global(ctx, tx, search.Query{
-		Where: search.And(r.s.filters.Cond(r.in.Filter), search.Eq(schema.IngressAccessTokensIngressFrontendID, r.frontend)),
+		Where: where,
 		Order: order, Page: r.in.Page, Skip: r.in.Skip, Columns: columns(),
 	})
 }

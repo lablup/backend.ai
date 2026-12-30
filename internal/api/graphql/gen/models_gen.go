@@ -4609,6 +4609,12 @@ type CreateModelDeploymentInput struct {
 	Recipe *RecipeStartInput `json:"recipe,omitempty"`
 }
 
+// Added in 27.01.0. Input for creating a personal access token of an ingress frontend.
+type CreateMyIngressAccessTokenInput struct {
+	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
 // Added in 27.01.0. Input for creating a metric chart of the caller.
 type CreateMyMetricChartInput struct {
 	// Kind of the targets the chart is drawn for.
@@ -7718,6 +7724,8 @@ type IngressAccessToken struct {
 	FieldID uuid.UUID `json:"fieldId"`
 	// UUID of the ingress frontend.
 	IngressFrontendID uuid.UUID `json:"ingressFrontendId"`
+	// UUID of the user of a personal access token. `null` for another token.
+	UserID *uuid.UUID `json:"userId,omitempty"`
 	// Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.

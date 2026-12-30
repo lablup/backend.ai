@@ -28,14 +28,23 @@ func ingressAccessTokenID(id uuid.UUID) ingressfrontendid.AccessTokenID {
 	return entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)
 }
 
+// ingressAccessTokenFrontend is ingressFrontendID for a resolver whose argument has that name.
+func ingressAccessTokenFrontend(id uuid.UUID) ingressfrontendid.FrontendID {
+	return ingressFrontendID(id)
+}
+
 func ingressAccessTokenIssue(frontend uuid.UUID, input gen.CreateIngressAccessTokenInput) ingressfrontend.IssueTokenInput {
 	return ingressfrontend.IssueTokenInput{FrontendID: ingressFrontendID(frontend), ExpiresAt: input.ExpiresAt}
 }
 
 func ingressAccessTokenNode(t ingressfrontend.AccessToken) *gen.IngressAccessToken {
-	return &gen.IngressAccessToken{
+	out := &gen.IngressAccessToken{
 		FieldID: t.ID.UUID(), IngressFrontendID: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt,
 	}
+	if t.UserID != nil {
+		out.UserID = new(t.UserID.UUID())
+	}
+	return out
 }
 
 func ingressAccessTokenSearch(ctx context.Context, f *gen.IngressAccessTokenFilter, orderBy []*gen.IngressAccessTokenOrderBy, args pageinput.Args) (ingressfrontend.TokenSearchInput, error) {

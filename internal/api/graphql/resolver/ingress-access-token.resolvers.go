@@ -45,6 +45,15 @@ func (r *mutationResolver) PurgeIngressAccessToken(ctx context.Context, id uuid.
 	return ingressAccessTokenNode(t), nil
 }
 
+// CreateMyIngressAccessToken is the resolver for the createMyIngressAccessToken field.
+func (r *mutationResolver) CreateMyIngressAccessToken(ctx context.Context, ingressFrontendID uuid.UUID, input gen.CreateMyIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
+	res, err := r.IngressTokens.IssuePersonalToken(ctx, ingressAccessTokenIssue(ingressFrontendID, gen.CreateIngressAccessTokenInput(input)))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CreateIngressAccessTokenPayload{AccessToken: ingressAccessTokenNode(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}, nil
+}
+
 // IngressAccessToken is the resolver for the ingressAccessToken field.
 func (r *queryResolver) IngressAccessToken(ctx context.Context, id uuid.UUID) (*gen.IngressAccessToken, error) {
 	t, err := r.IngressTokens.GetToken(ctx, ingressAccessTokenID(id))
@@ -52,4 +61,17 @@ func (r *queryResolver) IngressAccessToken(ctx context.Context, id uuid.UUID) (*
 		return nil, err
 	}
 	return ingressAccessTokenNode(t), nil
+}
+
+// MyIngressAccessTokens is the resolver for the myIngressAccessTokens field.
+func (r *queryResolver) MyIngressAccessTokens(ctx context.Context, ingressFrontendID uuid.UUID, filter *gen.IngressAccessTokenFilter, orderBy []*gen.IngressAccessTokenOrderBy, limit *int, offset *int) (*gen.IngressAccessTokenPage, error) {
+	in, err := ingressAccessTokenSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.IngressTokens.SearchOwnTokens(ctx, ingressAccessTokenFrontend(ingressFrontendID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressAccessTokenPage(res), nil
 }

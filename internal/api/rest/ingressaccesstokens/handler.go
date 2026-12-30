@@ -50,6 +50,37 @@ func (h *Handler) CreateIngressAccessToken(ctx context.Context, req gen.CreateIn
 	return gen.CreateIngressAccessToken201JSONResponse(gen.CreateIngressAccessTokenPayload{AccessToken: response(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}), nil
 }
 
+// CreateMyIngressAccessToken makes a personal access token. The token text is in this answer
+// only.
+func (h *Handler) CreateMyIngressAccessToken(ctx context.Context, req gen.CreateMyIngressAccessTokenRequestObject) (gen.CreateMyIngressAccessTokenResponseObject, error) {
+	in := ingressfrontend.IssueTokenInput{FrontendID: frontendID(req.IngressFrontendId)}
+	if req.Body != nil {
+		in.ExpiresAt = req.Body.ExpiresAt
+	}
+	res, err := h.ops.IssuePersonalToken(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateMyIngressAccessToken201JSONResponse(gen.CreateIngressAccessTokenPayload{AccessToken: response(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}), nil
+}
+
+// SearchMyIngressAccessTokens reads one page of the personal access tokens the caller has on an
+// ingress frontend.
+func (h *Handler) SearchMyIngressAccessTokens(ctx context.Context, req gen.SearchMyIngressAccessTokensRequestObject) (gen.SearchMyIngressAccessTokensResponseObject, error) {
+	var in ingressfrontend.TokenSearchInput
+	if req.Body != nil {
+		var err error
+		if in, err = searchInput(*req.Body); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.ops.SearchOwnTokens(ctx, frontendID(req.IngressFrontendId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchMyIngressAccessTokens200JSONResponse(page(res)), nil
+}
+
 // GetIngressAccessToken reads one access token.
 func (h *Handler) GetIngressAccessToken(ctx context.Context, req gen.GetIngressAccessTokenRequestObject) (gen.GetIngressAccessTokenResponseObject, error) {
 	t, err := h.ops.GetToken(ctx, tokenID(req.IngressAccessTokenId))
@@ -72,11 +103,15 @@ func (h *Handler) SearchIngressAccessTokens(ctx context.Context, req gen.SearchI
 	if err != nil {
 		return nil, err
 	}
+	return gen.SearchIngressAccessTokens200JSONResponse(page(res)), nil
+}
+
+func page(res query.Result[ingressfrontend.AccessToken]) gen.IngressAccessTokenPage {
 	out := gen.IngressAccessTokenPage{Items: make([]gen.IngressAccessToken, 0, len(res.Items)), TotalCount: res.Total}
 	for _, t := range res.Items {
 		out.Items = append(out.Items, response(t))
 	}
-	return gen.SearchIngressAccessTokens200JSONResponse(out), nil
+	return out
 }
 
 // PurgeIngressAccessToken removes an access token.
@@ -139,5 +174,9 @@ func orders(keys []gen.IngressAccessTokenOrderBy) ([]query.Order[ingressfrontend
 }
 
 func response(t ingressfrontend.AccessToken) gen.IngressAccessToken {
-	return gen.IngressAccessToken{Id: t.ID.UUID(), IngressFrontendId: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+	out := gen.IngressAccessToken{Id: t.ID.UUID(), IngressFrontendId: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt}
+	if t.UserID != nil {
+		out.UserId = new(t.UserID.UUID())
+	}
+	return out
 }

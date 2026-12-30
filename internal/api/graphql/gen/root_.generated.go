@@ -1696,6 +1696,7 @@ type ComplexityRoot struct {
 		ExpiresAt         func(childComplexity int) int
 		FieldID           func(childComplexity int) int
 		IngressFrontendID func(childComplexity int) int
+		UserID            func(childComplexity int) int
 	}
 
 	IngressAccessTokenPage struct {
@@ -2215,6 +2216,7 @@ type ComplexityRoot struct {
 		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
+		CreateMyIngressAccessToken                   func(childComplexity int, ingressFrontendID uuid.UUID, input CreateMyIngressAccessTokenInput) int
 		CreateMyMetricChart                          func(childComplexity int, input CreateMyMetricChartInput) int
 		CreateMySSHKey                               func(childComplexity int, input CreateMySSHKeyInput) int
 		CreateNetwork                                func(childComplexity int, input CreateNetworkInput) int
@@ -3699,6 +3701,7 @@ type ComplexityRoot struct {
 		MyDeployments                            func(childComplexity int, filter *ScopedDeploymentFilter, orderBy []*DeploymentOrderBy, limit *int, offset *int) int
 		MyEntityShares                           func(childComplexity int, sides []EntityShareSide, filter *ScopedEntityShareFilter, orderBy []*EntityShareOrderBy, limit *int, offset *int) int
 		MyHeldPermissions                        func(childComplexity int, input MyHeldPermissionsInput) int
+		MyIngressAccessTokens                    func(childComplexity int, ingressFrontendID uuid.UUID, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) int
 		MyLoginHistories                         func(childComplexity int, filter *ScopedLoginHistoryFilter, orderBy []*LoginHistoryOrderBy, limit *int, offset *int) int
 		MyLoginSessions                          func(childComplexity int, filter *ScopedLoginSessionFilter, orderBy []*LoginSessionOrderBy, limit *int, offset *int) int
 		MyMetricCharts                           func(childComplexity int, filter *ScopedMetricChartFilter, orderBy []*MetricChartOrderBy, limit *int, offset *int) int
@@ -11846,6 +11849,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressAccessToken.IngressFrontendID(childComplexity), true
+	case "IngressAccessToken.userId":
+		if e.ComplexityRoot.IngressAccessToken.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.UserID(childComplexity), true
 
 	case "IngressAccessTokenPage.items":
 		if e.ComplexityRoot.IngressAccessTokenPage.Items == nil {
@@ -14515,6 +14524,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateModelDeployment(childComplexity, args["input"].(CreateModelDeploymentInput)), true
+	case "Mutation.createMyIngressAccessToken":
+		if e.ComplexityRoot.Mutation.CreateMyIngressAccessToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMyIngressAccessToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMyIngressAccessToken(childComplexity, args["ingressFrontendId"].(uuid.UUID), args["input"].(CreateMyIngressAccessTokenInput)), true
 	case "Mutation.createMyMetricChart":
 		if e.ComplexityRoot.Mutation.CreateMyMetricChart == nil {
 			break
@@ -23875,6 +23895,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MyHeldPermissions(childComplexity, args["input"].(MyHeldPermissionsInput)), true
+	case "Query.myIngressAccessTokens":
+		if e.ComplexityRoot.Query.MyIngressAccessTokens == nil {
+			break
+		}
+
+		args, err := ec.field_Query_myIngressAccessTokens_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MyIngressAccessTokens(childComplexity, args["ingressFrontendId"].(uuid.UUID), args["filter"].(*IngressAccessTokenFilter), args["orderBy"].([]*IngressAccessTokenOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Query.myLoginHistories":
 		if e.ComplexityRoot.Query.MyLoginHistories == nil {
 			break
@@ -32354,6 +32385,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateMetricPresetInput", ec.unmarshalInputCreateMetricPresetInput),
 			graphql.NewInputUnmarshaler("CreateModelCardInput", ec.unmarshalInputCreateModelCardInput),
 			graphql.NewInputUnmarshaler("CreateModelDeploymentInput", ec.unmarshalInputCreateModelDeploymentInput),
+			graphql.NewInputUnmarshaler("CreateMyIngressAccessTokenInput", ec.unmarshalInputCreateMyIngressAccessTokenInput),
 			graphql.NewInputUnmarshaler("CreateMyMetricChartInput", ec.unmarshalInputCreateMyMetricChartInput),
 			graphql.NewInputUnmarshaler("CreateMySSHKeyInput", ec.unmarshalInputCreateMySSHKeyInput),
 			graphql.NewInputUnmarshaler("CreateNetworkInput", ec.unmarshalInputCreateNetworkInput),
@@ -47911,6 +47943,10 @@ type IngressAccessToken {
   """
   ingressFrontendId: UUID!
   """
+  UUID of the user of a personal access token. ` + "`" + `null` + "`" + ` for another token.
+  """
+  userId: UUID
+  """
   Time the token expires. An expired token is still answered. ` + "`" + `null` + "`" + ` is no expiry, which only a token a deployment group issued has.
   """
   expiresAt: DateTime
@@ -47965,6 +48001,16 @@ input CreateIngressAccessTokenInput {
 }
 
 """
+Added in 27.01.0. Input for creating a personal access token of an ingress frontend.
+"""
+input CreateMyIngressAccessTokenInput {
+  """
+  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
 Added in 27.01.0. The new access token and its token text.
 """
 type CreateIngressAccessTokenPayload {
@@ -47987,9 +48033,13 @@ extend type IngressFrontend {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend, or is the user of the personal access token.
   """
   ingressAccessToken(id: UUID!): IngressAccessToken
+  """
+  Added in 27.01.0. The personal access tokens the caller has on an ingress frontend. It needs no permission of the session or the deployment. An ingress frontend with no token of the caller, and one that does not exist, answer an empty page.
+  """
+  myIngressAccessTokens(ingressFrontendId: UUID!, filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Mutation {
@@ -47998,9 +48048,13 @@ extend type Mutation {
   """
   createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend, or is the user of the personal access token. A token a deployment group issued answers a conflict.
   """
   purgeIngressAccessToken(id: UUID!): IngressAccessToken!
+  """
+  Added in 27.01.0. Create a personal access token of an ingress frontend for the caller. The caller needs the use permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict. A request that acts as another user is refused.
+  """
+  createMyIngressAccessToken(ingressFrontendId: UUID!, input: CreateMyIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress-frontend.graphqls", Input: `"""
@@ -73876,6 +73930,8 @@ func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, 
 		return ec.fieldContext_IngressAccessToken_fieldId(ctx, field)
 	case "ingressFrontendId":
 		return ec.fieldContext_IngressAccessToken_ingressFrontendId(ctx, field)
+	case "userId":
+		return ec.fieldContext_IngressAccessToken_userId(ctx, field)
 	case "expiresAt":
 		return ec.fieldContext_IngressAccessToken_expiresAt(ctx, field)
 	case "createdAt":

@@ -7,6 +7,9 @@
 //     frontend row is locked against a concurrent release.
 //   - GetToken and SearchTokens need the READ of the target. Expired tokens are answered too.
 //     They do not read the token hash.
+//   - IssuePersonalToken needs the USE of the target and records the acting user on the token.
+//     That user gets and purges it (GetToken, PurgeToken) and finds it (SearchOwnTokens) with
+//     the permission on itself, after it loses the USE too.
 //   - PurgeToken needs the HARD_DELETE of the target. A token of a deployment group is a
 //     conflict.
 //   - LookupAppFrontend, LookupAppCredential and LookupAppLogin read, with no gate

@@ -125,6 +125,29 @@ func (ec *executionContext) fieldContext_IngressAccessToken_ingressFrontendId(_ 
 	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _IngressAccessToken_userId(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressAccessToken_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IngressAccessToken_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _IngressAccessToken_expiresAt(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -269,6 +292,48 @@ func (ec *executionContext) unmarshalInputCreateIngressAccessTokenInput(ctx cont
 func UnmarshalCreateIngressAccessTokenInput(ctx context.Context, raw any) (CreateIngressAccessTokenInput, error) {
 	var out CreateIngressAccessTokenInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateIngressAccessTokenInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputCreateMyIngressAccessTokenInput(ctx context.Context, obj any) (CreateMyIngressAccessTokenInput, error) {
+	var it CreateMyIngressAccessTokenInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"expiresAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "expiresAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExpiresAt = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateMyIngressAccessTokenInput unmarshals raw into the CreateMyIngressAccessTokenInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateMyIngressAccessTokenInput(ctx context.Context, raw any) (CreateMyIngressAccessTokenInput, error) {
+	var out CreateMyIngressAccessTokenInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateMyIngressAccessTokenInput", raw, &out)
 	return out, err
 }
 
@@ -444,6 +509,11 @@ func (ec *executionContext) _IngressAccessToken(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "userId":
+			out.Values[i] = ec._IngressAccessToken_userId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "expiresAt":
 			out.Values[i] = ec._IngressAccessToken_expiresAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -524,6 +594,11 @@ func (ec *executionContext) marshalNCreateIngressAccessTokenPayload2ᚖgithubᚗ
 		return graphql.Null
 	}
 	return ec._CreateIngressAccessTokenPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCreateMyIngressAccessTokenInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateMyIngressAccessTokenInput(ctx context.Context, v any) (CreateMyIngressAccessTokenInput, error) {
+	res, err := ec.unmarshalInputCreateMyIngressAccessTokenInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNIngressAccessToken2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAccessTokenᚄ(ctx context.Context, sel ast.SelectionSet, v []*IngressAccessToken) graphql.Marshaler {

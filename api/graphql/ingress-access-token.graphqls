@@ -11,6 +11,10 @@ type IngressAccessToken {
   """
   ingressFrontendId: UUID!
   """
+  UUID of the user of a personal access token. `null` for another token.
+  """
+  userId: UUID
+  """
   Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
   """
   expiresAt: DateTime
@@ -65,6 +69,16 @@ input CreateIngressAccessTokenInput {
 }
 
 """
+Added in 27.01.0. Input for creating a personal access token of an ingress frontend.
+"""
+input CreateMyIngressAccessTokenInput {
+  """
+  Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
+  """
+  expiresAt: DateTime = null
+}
+
+"""
 Added in 27.01.0. The new access token and its token text.
 """
 type CreateIngressAccessTokenPayload {
@@ -87,9 +101,13 @@ extend type IngressFrontend {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend, or is the user of the personal access token.
   """
   ingressAccessToken(id: UUID!): IngressAccessToken
+  """
+  Added in 27.01.0. The personal access tokens the caller has on an ingress frontend. It needs no permission of the session or the deployment. An ingress frontend with no token of the caller, and one that does not exist, answer an empty page.
+  """
+  myIngressAccessTokens(ingressFrontendId: UUID!, filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Mutation {
@@ -98,7 +116,11 @@ extend type Mutation {
   """
   createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend, or is the user of the personal access token. A token a deployment group issued answers a conflict.
   """
   purgeIngressAccessToken(id: UUID!): IngressAccessToken!
+  """
+  Added in 27.01.0. Create a personal access token of an ingress frontend for the caller. The caller needs the use permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict. A request that acts as another user is refused.
+  """
+  createMyIngressAccessToken(ingressFrontendId: UUID!, input: CreateMyIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
 }
