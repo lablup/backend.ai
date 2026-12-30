@@ -202,8 +202,8 @@ func (w *componentDeployment) Insert(ctx context.Context, tx pgx.Tx) (entity.Dep
 	q, d := w.c.q, w.spec.Deployment
 	params := sqlgen.InsertComponentDeploymentParams{
 		ID: w.id, Name: d.Name, DomainID: d.DomainID, ProjectID: d.ProjectID, ResourceGroupID: d.ResourceGroupID,
-		CreatorID: d.CreatorID, OwnerID: d.OwnerID, Tags: d.Tags, ReplicaCount: d.ReplicaCount, OpenToPublic: d.OpenToPublic,
-		RoutePort: int4(d.RoutePort), Strategy: d.Strategy, StrategySettings: d.StrategySettings,
+		CreatorID: d.CreatorID, OwnerID: d.OwnerID, Tags: d.Tags, ReplicaCount: d.ReplicaCount,
+		Strategy: d.Strategy, StrategySettings: d.StrategySettings,
 		RevisionHistoryLimit: d.RevisionHistoryLimit,
 	}
 	if params.Tags == nil {

@@ -29,8 +29,8 @@ func TestSearchDeploymentsHasTheOwnedOnes(t *testing.T) {
 	group := scan(`INSERT INTO resource_groups (name, scheduling_profile_id) VALUES ($1, $2) RETURNING id`, "rg"+suffix(), profile)
 	insert := func(name string, managedBy *string) uuid.UUID {
 		return scan(`INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at,
-			replica_count, open_to_public, updated_at, managed_by)
-			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, false, now(), $6) RETURNING id`, name, d.UUID(), projectID, group, owner, managedBy)
+			replica_count, updated_at, managed_by)
+			VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, now(), $6) RETURNING id`, name, d.UUID(), projectID, group, owner, managedBy)
 	}
 	manager := string(deployment.ManagerModelDeployment)
 	insert("generic", nil)

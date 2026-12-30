@@ -73,7 +73,7 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 		return row.Updated[deployment.Deployment]{}, err
 	}
 	if u.woke != nil {
-		// The route is compared as the frontends say it, not as the columns of the rows do.
+		// The route is compared as the frontends say it: the deployment row does not hold it.
 		before, next := toDeployment(sqlgen.GetDeploymentRow(cur)), after
 		before.OpenToPublic, before.RoutePort = change.before.open, change.before.port
 		next.OpenToPublic, next.RoutePort = change.after.open, change.after.port
@@ -158,13 +158,6 @@ func (u updateSpec) params() sqlgen.UpdateDeploymentParams {
 		}
 		p.Tags = v
 	}
-	if v, ok := in.OpenToPublic.Get(); ok {
-		p.OpenToPublic = pgtype.Bool{Bool: v, Valid: true}
-	}
-	if v, ok := in.RoutePort.Get(); ok {
-		p.RoutePort = int4(v)
-	}
-	p.ClearRoutePort = in.RoutePort.IsNull()
 	if v, ok := in.ReplicaCount.Get(); ok {
 		p.ReplicaCount = pgtype.Int4{Int32: v, Valid: true}
 	}

@@ -80,6 +80,10 @@ type TargetGroup struct {
 	Receiving bool
 }
 
+// Hostname is the host name of the address of the name in an ingress gateway group of the
+// wildcard domain.
+func Hostname(subdomain, domain string) string { return subdomain + "." + domain }
+
 // Plan decides what the frontend is written as, or the state it is left in without a write: it
 // fails with no ingress gateway or no domain, and waits for the ext_authz settings of a frontend of
 // authenticated use or for a replica group. The previous address is planned beside it, whatever
@@ -87,7 +91,7 @@ type TargetGroup struct {
 // settings holds the current one back: the frontend waits and nothing is written, as writing the
 // new one would close the previous one.
 func (t Target) Plan() Plan {
-	host := t.Subdomain + "." + t.Domain
+	host := Hostname(t.Subdomain, t.Domain)
 	p := Plan{
 		EnvironmentID: t.EnvironmentID, Authenticated: t.Authenticated, URL: "https://" + host, Timeout: t.Timeout,
 		Address: Address{
@@ -132,7 +136,7 @@ func (t Target) previous() (*Address, bool) {
 		return nil, false
 	}
 	return &Address{
-		Frontend: t.Frontend, Previous: true, Hostname: old.Subdomain + "." + old.Domain,
+		Frontend: t.Frontend, Previous: true, Hostname: Hostname(old.Subdomain, old.Domain),
 		Backend: t.Backend, Backends: t.Backends, Groups: t.shares(),
 		Gateway: Gateway{Namespace: old.GatewayNamespace, Name: old.GatewayName, Port: old.Port},
 	}, old.Authenticated

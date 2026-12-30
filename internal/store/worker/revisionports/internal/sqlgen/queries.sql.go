@@ -233,18 +233,6 @@ func (q *Queries) LockRevision(ctx context.Context, db DBTX, id uuid.UUID) ([]en
 	return items, nil
 }
 
-const markRouteChanged = `-- name: MarkRouteChanged :exec
-UPDATE deployments
-SET route_changed_at = clock_timestamp()
-WHERE id = $1
-`
-
-// The time the ports of a revision of the deployment were filled.
-func (q *Queries) MarkRouteChanged(ctx context.Context, db DBTX, id entity.DeploymentID) error {
-	_, err := db.Exec(ctx, markRouteChanged, id)
-	return err
-}
-
 const revisionHasPorts = `-- name: RevisionHasPorts :one
 SELECT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = $1) AS found
 `

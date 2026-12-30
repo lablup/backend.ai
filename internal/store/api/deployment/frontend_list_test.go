@@ -70,8 +70,12 @@ func TestCreateWithIngressFrontends(t *testing.T) {
 	if got := e.addresses(t, empty.ID); got != "" {
 		t.Errorf("frontends of an empty list = %q", got)
 	}
-	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND NOT open_to_public AND route_port IS NULL`, empty.ID.UUID()); n != 1 {
-		t.Error("the row of a create with a list keeps a public setting or a port")
+	read, err := e.store.Get(e.admin, empty.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shownOf(read); got != (shown{}) {
+		t.Errorf("a create with an empty list reads %+v", got)
 	}
 
 	d, err := e.createWithFrontends(t, "two", []deployment.FrontendInput{

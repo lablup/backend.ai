@@ -302,16 +302,12 @@ func (d v1Deployment) rows() []row {
 		terminatedAt = dpDestroyedAt
 	}
 	_, settings := d.policy()
-	var open any = false
-	if public != nil {
-		open = public
-	}
 	rows[0].want = []want{{table: "deployments", key: key, values: values{
 		"name": d.name, "project_id": dpProject, "domain_id": dpDomainID, "resource_group_id": dpResourceID,
 		"owner_id": d.owner, "creator_id": creator, "replica_count": max(d.replicas, 0),
 		"desired_replica_count": nonNegative(d.desired), "revision_history_limit": history, "state": d.state,
 		"desired_state": desiredState, "strategy": d.strategy, "strategy_settings": settings,
-		"deploying_timeout_seconds": timeout, "agent_selection_policy": policy, "tags": tags, "open_to_public": open,
+		"deploying_timeout_seconds": timeout, "agent_selection_policy": policy, "tags": tags,
 		"created_at": dpCreatedAt, "terminated_at": terminatedAt, "primary_replica_group_id": primary,
 		"target_replica_group_id": targetGroup, "target_revision_id": target, "managed_by": managed,
 	}}}

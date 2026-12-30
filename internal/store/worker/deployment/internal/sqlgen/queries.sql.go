@@ -1498,11 +1498,11 @@ func (q *Queries) InsertComponentAgent(ctx context.Context, db DBTX, arg InsertC
 
 const insertComponentDeployment = `-- name: InsertComponentDeployment :exec
 INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::varchar[], 'ready', 'pending',
-    now(), $9, $10, $11, $12, $13::jsonb, $14, now(),
-    $15)
+    now(), $9, $10, $11::jsonb, $12, now(),
+    $13)
 `
 
 type InsertComponentDeploymentParams struct {
@@ -1515,8 +1515,6 @@ type InsertComponentDeploymentParams struct {
 	OwnerID              entity.UserID
 	Tags                 []string
 	ReplicaCount         int32
-	OpenToPublic         bool
-	RoutePort            pgtype.Int4
 	Strategy             string
 	StrategySettings     []byte
 	RevisionHistoryLimit int32
@@ -1534,8 +1532,6 @@ func (q *Queries) InsertComponentDeployment(ctx context.Context, db DBTX, arg In
 		arg.OwnerID,
 		arg.Tags,
 		arg.ReplicaCount,
-		arg.OpenToPublic,
-		arg.RoutePort,
 		arg.Strategy,
 		arg.StrategySettings,
 		arg.RevisionHistoryLimit,
@@ -1906,6 +1902,34 @@ func (q *Queries) InsertTargetReplicaGroup(ctx context.Context, db DBTX, arg Ins
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const labelMarkHeld = `-- name: LabelMarkHeld :one
+SELECT EXISTS (
+    SELECT 1 FROM runtime_objects
+    WHERE external_kind = $1::text AND external_id = $2::text
+        AND observed_state = $3::text AND observed_at = $4::timestamptz
+)::boolean AS held
+`
+
+type LabelMarkHeldParams struct {
+	LabelKind     string
+	ExternalID    string
+	ObservedState string
+	ObservedAt    pgtype.Timestamptz
+}
+
+// Whether the label object of the replica still has the unconfirmed value written at the time.
+func (q *Queries) LabelMarkHeld(ctx context.Context, db DBTX, arg LabelMarkHeldParams) (bool, error) {
+	row := db.QueryRow(ctx, labelMarkHeld,
+		arg.LabelKind,
+		arg.ExternalID,
+		arg.ObservedState,
+		arg.ObservedAt,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
 }
 
 const lockAddressDeployment = `-- name: LockAddressDeployment :exec
@@ -2314,11 +2338,14 @@ func (q *Queries) MoveGroupsToTerminating(ctx context.Context, db DBTX, arg Move
 
 const moveReplicasToRunning = `-- name: MoveReplicasToRunning :many
 UPDATE replicas r
-SET state = 'running', traffic = 'active', state_changed_at = now(), updated_at = now()
+SET state = 'running', state_changed_at = now(), updated_at = now(),
+    traffic = CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL)
+        THEN 'inactive' ELSE 'active' END
 WHERE r.id = ANY($1::uuid[]) AND r.state = 'creating'
 RETURNING r.id
 `
 
+// A replica of a revision with a health check takes traffic once it is healthy (SetReplicaTraffic).
 func (q *Queries) MoveReplicasToRunning(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, moveReplicasToRunning, ids)
 	if err != nil {
@@ -2594,9 +2621,10 @@ func (q *Queries) ReplicaHealthCandidates(ctx context.Context, db DBTX, arg Repl
 }
 
 const replicaHealthRecorded = `-- name: ReplicaHealthRecorded :many
-SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
-FROM runtime_objects
-WHERE external_kind = $1::text AND target_type = 'replica' AND target_id = ANY($2::uuid[])
+SELECT o.target_id, COALESCE(o.observed_state, '')::text AS observed_state, r.traffic
+FROM runtime_objects o
+JOIN replicas r ON r.id = o.target_id AND r.state = 'running'
+WHERE o.external_kind = $1::text AND o.target_type = 'replica' AND o.target_id = ANY($2::uuid[])
 `
 
 type ReplicaHealthRecordedParams struct {
@@ -2607,10 +2635,11 @@ type ReplicaHealthRecordedParams struct {
 type ReplicaHealthRecordedRow struct {
 	TargetID      uuid.UUID
 	ObservedState string
+	Traffic       string
 }
 
-// The health state each replica of ids has, empty before the first report. A replica with no
-// health check object has no row.
+// The health state each running replica of ids has, empty before the first report, and its
+// traffic. A replica with no health check object has no row.
 func (q *Queries) ReplicaHealthRecorded(ctx context.Context, db DBTX, arg ReplicaHealthRecordedParams) ([]ReplicaHealthRecordedRow, error) {
 	rows, err := db.Query(ctx, replicaHealthRecorded, arg.HealthKind, arg.Ids)
 	if err != nil {
@@ -2620,7 +2649,7 @@ func (q *Queries) ReplicaHealthRecorded(ctx context.Context, db DBTX, arg Replic
 	items := []ReplicaHealthRecordedRow{}
 	for rows.Next() {
 		var i ReplicaHealthRecordedRow
-		if err := rows.Scan(&i.TargetID, &i.ObservedState); err != nil {
+		if err := rows.Scan(&i.TargetID, &i.ObservedState, &i.Traffic); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2676,12 +2705,15 @@ LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = r.
 WHERE r.state IN ('running', 'terminating') AND r.state = $2::text
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
-    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
-    -- stopped, so the terminating side waits for it.
+    -- A running replica that takes no traffic and was never labelled has no label to remove.
+    AND (o.observed_state IS NOT NULL OR NOT (r.state = 'running' AND r.traffic = 'inactive'))
+    -- While a write of the other label is not confirmed, it may still reach the Pod, so the
+    -- replica waits for it.
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects w
-        WHERE r.state = 'terminating' AND w.external_kind = $1::text AND w.external_id = r.id::text
-            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => $3::float8) > now()
+        WHERE w.external_kind = $1::text AND w.external_id = r.id::text
+            AND w.observed_state = (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'writing_not_receiving' ELSE 'writing' END)
+            AND w.observed_at + make_interval(secs => $3::float8) > now()
     )
     AND ($4::uuid[] IS NULL OR NOT r.id = ANY($4::uuid[]))
     AND NOT EXISTS (
@@ -2752,12 +2784,17 @@ LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE r.id = $1 AND r.state = $2::text
-    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
-    -- stopped, so the terminating side waits for it.
+    AND (NOT (r.state = 'running' AND r.traffic = 'inactive') OR EXISTS (
+        SELECT 1 FROM runtime_objects n
+        WHERE n.external_kind = $3::text AND n.external_id = r.id::text AND n.observed_state IS NOT NULL
+    ))
+    -- While a write of the other label is not confirmed, it may still reach the Pod, so the
+    -- replica waits for it.
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects w
-        WHERE r.state = 'terminating' AND w.external_kind = $3::text AND w.external_id = r.id::text
-            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => $4::float8) > now()
+        WHERE w.external_kind = $3::text AND w.external_id = r.id::text
+            AND w.observed_state = (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'writing_not_receiving' ELSE 'writing' END)
+            AND w.observed_at + make_interval(secs => $4::float8) > now()
     )
 `
 
@@ -2776,8 +2813,9 @@ type ReplicaLabelTargetRow struct {
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
 }
 
-// The main kernel of the live session of the replica, when it has one on an agent. A terminating
-// replica with an unconfirmed write of receiving has no row.
+// The main kernel of the live session of the replica, when it has one on an agent. A replica
+// with an unconfirmed write of the other label has no row, nor a running one that takes no
+// traffic and was never labelled.
 func (q *Queries) ReplicaLabelTarget(ctx context.Context, db DBTX, arg ReplicaLabelTargetParams) ([]ReplicaLabelTargetRow, error) {
 	rows, err := db.Query(ctx, replicaLabelTarget,
 		arg.ID,
@@ -3497,25 +3535,6 @@ func (q *Queries) SetComponentGroupAndRevision(ctx context.Context, db DBTX, arg
 	return err
 }
 
-const setDeploymentURL = `-- name: SetDeploymentURL :execrows
-UPDATE deployments
-SET url = $1
-WHERE id = $2 AND url IS DISTINCT FROM $1
-`
-
-type SetDeploymentURLParams struct {
-	Url pgtype.Text
-	ID  entity.DeploymentID
-}
-
-func (q *Queries) SetDeploymentURL(ctx context.Context, db DBTX, arg SetDeploymentURLParams) (int64, error) {
-	result, err := db.Exec(ctx, setDeploymentURL, arg.Url, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const setFrontendAddress = `-- name: SetFrontendAddress :exec
 UPDATE ingress_frontends
 SET state = $1::text, failure_reason = NULLIF($2::text, ''),
@@ -3573,6 +3592,41 @@ type SetGroupWeightParams struct {
 func (q *Queries) SetGroupWeight(ctx context.Context, db DBTX, arg SetGroupWeightParams) error {
 	_, err := db.Exec(ctx, setGroupWeight, arg.Weight, arg.ID)
 	return err
+}
+
+const setReplicaTraffic = `-- name: SetReplicaTraffic :many
+UPDATE replicas r
+SET traffic = CASE WHEN r.id = ANY($1::uuid[]) THEN 'active' ELSE 'inactive' END, updated_at = now()
+WHERE r.id = ANY($2::uuid[]) AND r.state = 'running'
+    AND r.traffic <> CASE WHEN r.id = ANY($1::uuid[]) THEN 'active' ELSE 'inactive' END
+RETURNING r.id
+`
+
+type SetReplicaTrafficParams struct {
+	HealthyIds []uuid.UUID
+	Ids        []uuid.UUID
+}
+
+// The running replicas of ids take traffic when they are in healthy_ids, and do not otherwise.
+// Returns the ones it changed.
+func (q *Queries) SetReplicaTraffic(ctx context.Context, db DBTX, arg SetReplicaTrafficParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, setReplicaTraffic, arg.HealthyIds, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setTargetGroup = `-- name: SetTargetGroup :exec

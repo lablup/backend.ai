@@ -116,7 +116,7 @@ func sameSpecFields(cur, want *unstructured.Unstructured) bool {
 // DeleteGatewayAuth deletes the policies of the Gateway that Backend.AI made, the
 // ClientTrafficPolicy first, so that the token is not added once the check is gone. Removal names
 // a policy of the name of another maker, which is left. Nothing is deleted while an HTTPRoute of
-// the kernel namespace other than those of Deletion.PublicFrontends sends requests through the
+// the kernel namespace other than those of Deletion.PublicHosts sends requests through the
 // Gateway, since without the SecurityPolicy it takes every request; Removal names those routes. A
 // route with a ListenerSet parent is one of them, as its Gateway is not read. A route of another
 // namespace or of another kind is not seen. It fails when the routes cannot be listed. Absent
@@ -202,13 +202,21 @@ func (r *Runtime) keptRoutes(ctx context.Context, deletion gatewayauth.Deletion)
 			continue
 		}
 		got := r.gatewayRoute(route)
-		if got.Frontend != nil && slices.Contains(deletion.PublicFrontends, *got.Frontend) {
+		if got.Frontend != nil && hasHostAlone(route, deletion.PublicHosts[*got.Frontend]) {
 			continue
 		}
 		kept = append(kept, got)
 	}
 	slices.SortFunc(kept, func(a, b gatewayauth.Route) int { return strings.Compare(a.Name, b.Name) })
 	return kept, nil
+}
+
+// hasHostAlone reports whether the route takes requests of the host name and of no other. A route
+// with no host name takes every one, and an empty host is no public address.
+func hasHostAlone(route gwapiv1.HTTPRoute, host string) bool {
+	names := route.Spec.Hostnames
+	return host != "" && len(names) > 0 &&
+		!slices.ContainsFunc(names, func(name gwapiv1.Hostname) bool { return string(name) != host })
 }
 
 // maySendThrough reports whether a parent of the route is the Gateway, or a ListenerSet, whose

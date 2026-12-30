@@ -9,6 +9,5 @@
 //     the environment and the metrics endpoint of one revision in one transaction that locks its
 //     deployment and then the revision; a refused serving clears the startup command. A revision
 //     that has ports, or is gone, is left as it is, so two servers that fill one revision write it
-//     once; a health check it holds stays. It sets `route_changed_at` of the deployment of the
-//     revision.
+//     once; a health check it holds stays.
 package workerrevisionports

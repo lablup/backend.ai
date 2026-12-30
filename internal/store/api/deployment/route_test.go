@@ -61,8 +61,12 @@ func TestTheRoutePortIsOneOfThePortsOfTheActiveRevision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND route_port = $2 AND route_changed_at IS NOT NULL`, d.ID.UUID(), chosen); n != 1 {
-		t.Fatal("the change of the port is not recorded")
+	got, err = e.store.Get(e.admin, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shownOf(got).port != chosen {
+		t.Fatalf("route port = %d, want %d", shownOf(got).port, chosen)
 	}
 
 	add := func(ports ...int32) deployment.RevisionID {
@@ -109,23 +113,5 @@ func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	}
 	if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: m.dep, RevisionID: first}); err != nil {
 		t.Fatalf("activate the revision: %v", err)
-	}
-}
-
-// Opening or closing a deployment sets route_changed_at; sending the value it has does not.
-func TestAChangeOfOpenToPublicMarksTheRoute(t *testing.T) {
-	e := newEnv(t)
-	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct{ open, marked bool }{{false, false}, {true, true}, {true, false}, {false, true}} {
-		e.exec(t, `UPDATE deployments SET route_changed_at = NULL WHERE id = $1`, d.ID.UUID())
-		if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(c.open)}); err != nil {
-			t.Fatal(err)
-		}
-		if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1 AND route_changed_at IS NOT NULL`, d.ID.UUID()); (n == 1) != c.marked {
-			t.Errorf("open %v: marked %d, want %v", c.open, n, c.marked)
-		}
 	}
 }

@@ -40,8 +40,8 @@ func ingressFrontend(t *testing.T, pool *pgxpool.Pool, f ingressFrontendOf) {
 			sql  string
 			args []any
 		}{
-			{`INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, open_to_public, desired_state, state, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, false, 'ready', 'ready', now(), now())`, []any{deployment, name, f.domain.UUID(), project.UUID(), f.user.UUID(), resourceGroup}},
+			{`INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, desired_state, state, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, 'ready', 'ready', now(), now())`, []any{deployment, name, f.domain.UUID(), project.UUID(), f.user.UUID(), resourceGroup}},
 			{`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1)`, []any{deployment}},
 			{`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $2) RETURNING id, entity_type, entity_id)
 				INSERT INTO ingress_backends (id, entity_type, entity_id, ingress_id) SELECT $1::uuid, entity_type, entity_id, id FROM i`, []any{backend, deployment}},

@@ -92,8 +92,8 @@ func (r *refs) deployment(t *testing.T) uuid.UUID {
 	domain := r.fix.Domain()
 	var id uuid.UUID
 	if err := r.e.pool.QueryRow(t.Context(), `INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id,
-		desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'ready', 'ready', now(), 1, false, now()) RETURNING id`,
+		desired_state, state, state_changed_at, replica_count, updated_at)
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'ready', 'ready', now(), 1, now()) RETURNING id`,
 		domain, r.fix.Project(domain), r.fix.Group("dep"), r.fix.User(domain)).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

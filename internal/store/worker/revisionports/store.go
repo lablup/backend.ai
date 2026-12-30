@@ -115,10 +115,7 @@ func (s *Store) fill(ctx context.Context, tx pgx.Tx, id uuid.UUID, serving deplo
 			return false, err
 		}
 	}
-	if err := s.setCommand(ctx, tx, id, serving); err != nil {
-		return false, err
-	}
-	return true, s.q.MarkRouteChanged(ctx, tx, owners[0])
+	return true, s.setCommand(ctx, tx, id, serving)
 }
 
 // setCommand writes what the revision runs. A refused revision gets no startup command, and a

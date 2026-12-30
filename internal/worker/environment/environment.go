@@ -93,7 +93,7 @@ type GatewayAuthRuntime interface {
 	// not compared, and the hash of the token the cluster sets.
 	ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error)
 	// DeleteGatewayAuth deletes the settings of the Gateway that Backend.AI made and names what
-	// another maker has of them. While a route other than those of Deletion.PublicFrontends may
+	// another maker has of them. While a route other than those of Deletion.PublicHosts may
 	// send through the Gateway, it deletes nothing and names the routes.
 	DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error)
 }

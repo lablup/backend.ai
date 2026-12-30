@@ -69,9 +69,3 @@ WHERE id = @id;
 -- name: ClearStartupCommand :exec
 -- A revision main made did not run its startup command for a model deployment.
 UPDATE deployment_revisions SET startup_command = NULL WHERE id = @id;
-
--- name: MarkRouteChanged :exec
--- The time the ports of a revision of the deployment were filled.
-UPDATE deployments
-SET route_changed_at = clock_timestamp()
-WHERE id = @id;

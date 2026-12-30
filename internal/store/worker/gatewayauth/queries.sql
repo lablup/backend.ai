@@ -126,13 +126,15 @@ WHERE i.id = t.ingress_gateway_id AND r.execution_environment_id = i.execution_e
             AND (p.gateway_namespace, p.gateway_name) <> (r.gateway_namespace, r.gateway_name));
 
 -- name: ListPublicFrontends :many
--- The frontends of the public group whose ingress gateway is the Gateway.
-SELECT f.id
+-- The frontends of the public group whose ingress gateway is the Gateway, with the name and the
+-- domain of their current address.
+SELECT f.id, f.subdomain, g.wildcard_domain::text AS domain
 FROM ingress_gateways i
 JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
 JOIN ingress_frontends f ON f.ingress_gateway_group_id = i.ingress_gateway_group_id
 WHERE i.execution_environment_id = @execution_environment_id AND i.gateway_namespace = @gateway_namespace::text
     AND i.gateway_name = @gateway_name::text AND i.kind = 'kubernetes' AND g.purpose = 'public'
+    AND g.wildcard_domain IS NOT NULL
 ORDER BY f.id;
 
 -- name: IsGatewayAuthDeletable :one

@@ -68,7 +68,7 @@ func TestTheResultOfALabelFollowsItsWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []reconcile.ResultKind{reconcile.Applied, reconcile.Retry, reconcile.Done, reconcile.Stale}
+	want := []reconcile.ResultKind{reconcile.Applied, reconcile.Retry, reconcile.Wait, reconcile.Stale}
 	if !slices.Equal(kinds(got), want) {
 		t.Fatalf("results = %v, want %v", kinds(got), want)
 	}

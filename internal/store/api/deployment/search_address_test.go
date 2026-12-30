@@ -59,7 +59,6 @@ func TestSearchFiltersByTheIngressFrontends(t *testing.T) {
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, released))
 	// orphan is a public deployment of an earlier version with no frontend.
 	orphan := create("orphan", false)
-	e.exec(t, `UPDATE deployments SET open_to_public = true, url = 'https://column' WHERE id = $1`, orphan.UUID())
 
 	is := func(v string) *query.StringFilter { return &query.StringFilter{Equals: &v} }
 	has := func(v string) *query.StringFilter { return &query.StringFilter{Contains: &v} }

@@ -305,7 +305,7 @@ func TestThePreviousRouteKeepsTheGatewayAuth(t *testing.T) {
 	if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
 		t.Fatalf("apply: %+v, %v", reply, err)
 	}
-	deletion := gatewayauth.Deletion{Gateway: "apps", PublicFrontends: []ingressfrontend.FrontendID{address.Frontend}}
+	deletion := gatewayauth.Deletion{Gateway: "apps", PublicHosts: map[ingressfrontend.FrontendID]string{address.Frontend: address.Hostname}}
 	removal, err := rt.DeleteGatewayAuth(t.Context(), deletion)
 	name := "app-" + address.Frontend.String() + "-previous"
 	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {
@@ -316,5 +316,24 @@ func TestThePreviousRouteKeepsTheGatewayAuth(t *testing.T) {
 	}
 	if removal, err = rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
 		t.Fatalf("removal after the address is closed = %+v, %v", removal, err)
+	}
+}
+
+// The route of a public frontend stays with the public host name alone.
+func TestARouteOfAnotherHostThanThePublicOneKeepsTheGatewayAuth(t *testing.T) {
+	rt, _ := gatewayRuntime(t)
+	applyAuth(t, rt, testAuth())
+	address := testAddress()
+	address.Gateway = appaddress.Gateway{Name: "apps", Port: 443}
+	if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+		t.Fatalf("apply: %+v, %v", reply, err)
+	}
+	for _, hosts := range []map[ingressfrontend.FrontendID]string{
+		{address.Frontend: "app.other.example.com"}, {address.Frontend: ""}, nil,
+	} {
+		removal, err := rt.DeleteGatewayAuth(t.Context(), gatewayauth.Deletion{Gateway: "apps", PublicHosts: hosts})
+		if err != nil || removal.Deleted() || len(removal.Kept) != 1 {
+			t.Fatalf("removal with %v = %+v, %v, want the route kept", hosts, removal, err)
+		}
 	}
 }

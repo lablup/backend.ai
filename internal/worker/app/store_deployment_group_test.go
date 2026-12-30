@@ -32,6 +32,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/secret"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
@@ -382,8 +383,7 @@ func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
 	db := w.componentText(t, id, "db", "d.id")
-	// Neither `deployments.url` nor the URL of a releasing frontend is the address.
-	e.exec(t, `UPDATE deployments SET url = 'http://column.example.com' WHERE id = $1`, db)
+	// The URL of a releasing frontend is not the address.
 	e.address(t, db, "http://old.example.com")
 	e.exec(t, `UPDATE ingress_frontends f SET state = 'releasing' FROM ingress_backends b
 		WHERE b.ingress_id = f.ingress_id AND b.entity_id = $1`, db)
@@ -1123,4 +1123,43 @@ func TestDeploymentGroupComponentHasTheIngressFrontend(t *testing.T) {
 	if n != 1 || e.count(t, frontends, later.UUID()) != 0 {
 		t.Fatalf("rejections = %d", n)
 	}
+}
+
+// A dependent is made once its dependency, of a revision with a health check, has an address and
+// is healthy, and the group is ready.
+func TestDeploymentGroupWaitsForTheHealthOfADependency(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	id := e.createGroup(t, e.GroupOf(t, "svc", e.PlainComponent(t, "db", []int32{5432}), e.PlainComponent(t, "web", nil, "db")), nil).ID
+	w.pass(t)
+	dep := w.componentText(t, id, "db", "d.id")
+	e.exec(t, `UPDATE deployment_revisions SET health_check_port = 8000, health_check_path = '/health', health_check_interval = 1,
+		health_check_max_retries = 3, health_check_initial_delay = 0, health_check_max_wait_time = 5,
+		health_check_expected_status_code = 200 WHERE deployment_id = $1`, dep)
+	w.serve(t, id, "db", "http://db.example.com")
+	// The replica as it is before its first report.
+	e.exec(t, `UPDATE replicas SET traffic = 'inactive' WHERE deployment_id = $1`, dep)
+	e.exec(t, `UPDATE runtime_objects SET observed_state = NULL, observed_at = NULL WHERE external_kind = 'health_check'`)
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ web:waiting", "components")
+
+	store, err := workerdeployment.New(e.Pool, w.wake, workerdeployment.Collaborators{Sessions: fakeSessions{}}, workerdeployment.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replica := entity.NewID[deployment.ReplicaKind](e.scan(t, `SELECT id FROM replicas WHERE deployment_id = $1`, dep))
+	report := func(to session.KernelHealth) {
+		reports := map[deployment.ReplicaID]session.KernelHealthReport{replica: {Health: to, At: time.Now()}}
+		if err := store.RecordHealth(w.ctx, []deployment.ReplicaID{replica}, reports); err != nil {
+			t.Fatal(err)
+		}
+		w.pass(t)
+	}
+	report(session.KernelUnhealthy)
+	w.check(t, w.components(t, id), "db:created+ web:waiting", "components")
+	report(session.KernelHealthy)
+	w.check(t, w.components(t, id), "db:created+ web:created+", "components")
+	w.serve(t, id, "web", "")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "ready", "group")
 }

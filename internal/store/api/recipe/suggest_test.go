@@ -272,8 +272,8 @@ func TestSuggestLeavesOutAGroupThatRefusesTheKind(t *testing.T) {
 func (e *env) deployed(t *testing.T, group entity.ResourceGroupID, kind recipe.Kind) (recipe.Recipe, entity.DeploymentID) {
 	t.Helper()
 	id := entity.NewID[entity.DeploymentKind](e.scan(t, `INSERT INTO deployments (name, domain_id, project_id, resource_group_id, owner_id,
-		desired_state, state, state_changed_at, replica_count, desired_replica_count, open_to_public, updated_at)
-		VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, 1, false, now()) RETURNING id`,
+		desired_state, state, state_changed_at, replica_count, desired_replica_count, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'ready', 'ready', now(), 1, 1, now()) RETURNING id`,
 		"d-"+string(kind), e.domain, e.project, group, e.user))
 	e.node(t, id.Runtime(), e.project)
 	if kind == recipe.KindModelDeployment {

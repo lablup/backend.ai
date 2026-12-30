@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -110,9 +109,9 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 // whose plan is no longer the one written is left pending, one another writer had applied too,
 // so that it is written again. An applied one gives up its previous address, which is closed by
 // then, with the name and port held for it. A cluster that could not be asked writes the failure row of the
-// deployment. The URL of the deployment follows its frontends. While a deployment of the state,
-// this one too, has a frontend not tried yet, it wakes the deployment Machine, so that the ones past the
-// limit of a scan do not wait for the poll.
+// deployment. A change of the URL the deployment shows wakes the deployment group Machine. While a
+// deployment of the state, this one too, has a frontend not tried yet, it wakes the deployment Machine,
+// so that the ones past the limit of a scan do not wait for the poll.
 func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
 	moved, more := false, false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -126,6 +125,10 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		}
 		if err := s.q.LockAddressFrontends(ctx, tx, frontends); err != nil {
 			return fmt.Errorf("lock the frontends: %w", err)
+		}
+		before, err := s.shownURL(ctx, tx, id)
+		if err != nil {
+			return err
 		}
 		unreached := ""
 		for _, w := range writes {
@@ -164,10 +167,11 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		} else if err := s.recordCompletions(ctx, tx, []entity.RuntimeID{id.Runtime()}, key); err != nil {
 			return err
 		}
-		var err error
-		if moved, err = s.setDeploymentURL(ctx, tx, id); err != nil {
+		after, err := s.shownURL(ctx, tx, id)
+		if err != nil {
 			return err
 		}
+		moved = before != after
 		more, err = s.q.HasUntriedAddresses(ctx, tx, string(state))
 		if err != nil {
 			return fmt.Errorf("find the addresses not tried: %w", err)
@@ -186,12 +190,12 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 	return nil
 }
 
-// setDeploymentURL sets the URL of the deployment to the one its frontends show, and reports a
-// change. The components that depend on the deployment wait for it.
-func (s *Store) setDeploymentURL(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) (bool, error) {
+// shownURL returns the URL the deployment shows from its frontends, empty for none. The
+// components that depend on the deployment wait for it.
+func (s *Store) shownURL(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) (string, error) {
 	all, err := s.addresses.Frontends(ctx, tx, deploymentUUIDs([]entity.DeploymentID{id}))
 	if err != nil {
-		return false, err
+		return "", fmt.Errorf("read the URL of the deployment: %w", err)
 	}
 	publications := make([]ingressrules.Publication, 0, len(all[id.UUID()]))
 	for _, f := range all[id.UUID()] {
@@ -200,13 +204,8 @@ func (s *Store) setDeploymentURL(ctx context.Context, tx pgx.Tx, id entity.Deplo
 			Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
 		})
 	}
-	var url pgtype.Text
 	if shown := ingressrules.PublicAddressOf(publications).URL; shown != nil {
-		url = pgtype.Text{String: *shown, Valid: true}
+		return *shown, nil
 	}
-	n, err := s.q.SetDeploymentURL(ctx, tx, sqlgen.SetDeploymentURLParams{ID: id, Url: url})
-	if err != nil {
-		return false, fmt.Errorf("record the URL of the deployment: %w", err)
-	}
-	return n > 0, nil
+	return "", nil
 }

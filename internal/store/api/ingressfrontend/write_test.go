@@ -21,8 +21,8 @@ func (e *env) writable() entity.DeploymentID {
 	args := pgx.NamedArgs{"id": e.mine.UUID, "project": e.project.UUID(), "owner": e.userID.UUID(), "group": e.public.UUID()}
 	e.exec(`WITH p AS (INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id),
 		rg AS (INSERT INTO resource_groups (name, scheduling_profile_id) SELECT 'rg', id FROM p RETURNING id)
-		INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-		SELECT @id, 'mine', j.domain_id, j.id, rg.id, @owner, 'ready', 'ready', now(), 1, false, now() FROM projects j, rg WHERE j.id = @project`, args)
+		INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, updated_at)
+		SELECT @id, 'mine', j.domain_id, j.id, rg.id, @owner, 'ready', 'ready', now(), 1, now() FROM projects j, rg WHERE j.id = @project`, args)
 	e.exec(`WITH r AS (INSERT INTO deployment_revisions (deployment_id, revision_number) VALUES (@id, 1) RETURNING id),
 		ports AS (INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
 			SELECT r.id, v.n, v.port, 'http' FROM r, (VALUES (0, 8000), (1, 9000)) AS v(n, port))

@@ -23,8 +23,7 @@ import (
 
 // KernelRequests of a replica of a component carry the URL and the token of each component it
 // depends on, and nothing keeps the token. The URL is the public one of the ingress frontends of
-// the dependency: the authenticated one before the public one, never a releasing one nor
-// `deployments.url`.
+// the dependency: the authenticated one before the public one, never a releasing one.
 func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	id, kernel := e.AddSession(e.GroupA, "component")
@@ -50,8 +49,8 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 	dep, target, replica := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	group, from, to := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings, url)
-			VALUES (@id, 'db', @owner, @project, @domain, @rg, false, 'ready', 'ready', now(), now(), 1, 'rolling', '{}', 'http://column.example.com')`,
+		e.Exec(tx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings)
+			VALUES (@id, 'db', @owner, @project, @domain, @rg, 'ready', 'ready', now(), now(), 1, 'rolling', '{}')`,
 			pgx.NamedArgs{"id": target, "owner": e.User, "project": e.Project, "domain": e.Domain, "rg": e.GroupA})
 		e.Exec(tx, `INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ('retired', 'authenticated', 'internal')`, nil)
 		backend := pgx.NamedArgs{"backend": uuid.Must(uuid.NewV7()), "target": target}
