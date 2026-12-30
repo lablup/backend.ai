@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 )
 
 const allKernelsCandidates = `-- name: AllKernelsCandidates :many
@@ -421,23 +422,25 @@ func (q *Queries) AssignKernels(ctx context.Context, db DBTX, arg AssignKernelsP
 }
 
 const componentEnviron = `-- name: ComponentEnviron :many
-SELECT c.deployment_id, t.deployment_id AS target_deployment_id, t.name, e.id AS dependency_id, e.token::text AS token
+SELECT c.deployment_id, t.deployment_id AS target_deployment_id, a.ingress_id, t.name, e.id AS dependency_id, e.token::text AS token
 FROM deployment_group_components c
 JOIN deployment_group_dependencies e ON e.component_id = c.id
 JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+JOIN ingress_access_tokens a ON a.id = e.access_token_id
 WHERE c.deployment_id = ANY($1::uuid[]) AND e.token IS NOT NULL
 `
 
 type ComponentEnvironRow struct {
 	DeploymentID       entity.DeploymentID
 	TargetDeploymentID entity.DeploymentID
+	IngressID          ingress.IngressID
 	Name               string
 	DependencyID       uuid.UUID
 	Token              string
 }
 
 // What each deployment that is a component of a deployment group gets for the components it
-// depends on.
+// depends on. ingress_id is that of the access token; a dependency with no token gives no row.
 func (q *Queries) ComponentEnviron(ctx context.Context, db DBTX, deploymentIds []uuid.UUID) ([]ComponentEnvironRow, error) {
 	rows, err := db.Query(ctx, componentEnviron, deploymentIds)
 	if err != nil {
@@ -450,6 +453,7 @@ func (q *Queries) ComponentEnviron(ctx context.Context, db DBTX, deploymentIds [
 		if err := rows.Scan(
 			&i.DeploymentID,
 			&i.TargetDeploymentID,
+			&i.IngressID,
 			&i.Name,
 			&i.DependencyID,
 			&i.Token,
@@ -4256,6 +4260,34 @@ func (q *Queries) ScheduleKernels(ctx context.Context, db DBTX, sessionIds []uui
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sessionDeployments = `-- name: SessionDeployments :many
+SELECT r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY($1::uuid[])
+`
+
+// The deployments the sessions of ids are replicas of.
+func (q *Queries) SessionDeployments(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, sessionDeployments, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var deployment_id entity.DeploymentID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

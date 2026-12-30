@@ -1547,12 +1547,20 @@ WHERE id = ANY(@ids::uuid[]);
 
 -- name: ComponentEnviron :many
 -- What each deployment that is a component of a deployment group gets for the components it
--- depends on.
-SELECT c.deployment_id, t.deployment_id AS target_deployment_id, t.name, e.id AS dependency_id, e.token::text AS token
+-- depends on. ingress_id is that of the access token; a dependency with no token gives no row.
+SELECT c.deployment_id, t.deployment_id AS target_deployment_id, a.ingress_id, t.name, e.id AS dependency_id, e.token::text AS token
 FROM deployment_group_components c
 JOIN deployment_group_dependencies e ON e.component_id = c.id
 JOIN deployment_group_components t ON t.id = e.depends_on_component_id
+JOIN ingress_access_tokens a ON a.id = e.access_token_id
 WHERE c.deployment_id = ANY(@deployment_ids::uuid[]) AND e.token IS NOT NULL;
+
+-- name: SessionDeployments :many
+-- The deployments the sessions of ids are replicas of.
+SELECT r.deployment_id
+FROM sessions s
+JOIN replicas r ON r.id = s.replica_id
+WHERE s.id = ANY(@session_ids::uuid[]);
 
 -- name: RecordKernelDevices :many
 -- Records the reported devices of each kernel: all of them or none, so nothing is written while

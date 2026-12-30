@@ -3,6 +3,7 @@ package workersession
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,6 +45,7 @@ const (
 // next state.
 func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.SessionID, waitTimeout time.Duration) (session.Outcome, error) {
 	var out session.Outcome
+	var omitted []omittedAddress
 	err := s.inTx(ctx, func(tx pgx.Tx) ([]entity.Type, error) {
 		a := &applying{s: s, tx: tx, t: t, waitTimeout: waitTimeout}
 		var err error
@@ -54,6 +56,7 @@ func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.Se
 		if err := s.history.Record(ctx, tx, a.changes); err != nil {
 			return nil, err
 		}
+		omitted = a.omitted
 		if len(out.Moved) == 0 {
 			return nil, nil
 		}
@@ -71,6 +74,10 @@ func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.Se
 	})
 	if err != nil {
 		return session.Outcome{}, fmt.Errorf("apply %s of the sessions from %s: %w", t.Phase, t.From, err)
+	}
+	for _, o := range omitted {
+		slog.WarnContext(ctx, "a component gets no address of a dependency, as the ingress of its token has none",
+			"dependency_id", o.dependency, "ingress_id", o.ingress)
 	}
 	return out, nil
 }
@@ -91,6 +98,8 @@ type applying struct {
 	// directories is true when a user directory is to be made again, so the Machine of the user
 	// directory is woken.
 	directories bool
+	// omitted are the dependencies the kernels that moved to creating get no address of.
+	omitted []omittedAddress
 	// reasons are the failure reasons of the sessions that moved with a failure result.
 	reasons map[entity.SessionID]reason
 }
@@ -469,6 +478,10 @@ func (a *applying) create(ctx context.Context, ids []entity.SessionID) error {
 	}
 	if err := a.s.q.RegisterKernelObjects(ctx, a.tx, kernelIDs); err != nil {
 		return fmt.Errorf("register the runtime objects of the kernels: %w", err)
+	}
+	// Here once for each kernel: its creation is asked again on every turn until it runs.
+	if a.omitted, err = a.s.omittedAddresses(ctx, a.tx, ids); err != nil {
+		return err
 	}
 	return a.moveKernels(ctx, ids, []string{string(session.KernelPrepared)}, session.KernelCreating)
 }
