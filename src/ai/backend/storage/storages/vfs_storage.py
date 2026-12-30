@@ -132,10 +132,10 @@ class VFSStorage(AbstractStorage):
 
     def __init__(self, name: str, cfg: VFSStorageConfig) -> None:
         self._name = name
-        base_path = cfg.base_path.resolve()
+        base_path = cfg.base_path
         if cfg.subpath:
             base_path = base_path / cfg.subpath
-        self._base_path = base_path
+        self._base_path = base_path.resolve()
         self._temporary = cfg.temporary
 
         # Ensure base path exists
