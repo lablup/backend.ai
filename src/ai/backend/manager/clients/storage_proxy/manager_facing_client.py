@@ -963,7 +963,7 @@ class StorageProxyManagerFacingClient:
         """
         Delete a file or directory from VFS storage.
         """
-        await self._request(
+        await self._client.request(
             "DELETE",
             f"v1/storages/vfs/{storage_name}",
             body=req.model_dump(by_alias=True),
