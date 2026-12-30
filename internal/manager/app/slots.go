@@ -157,6 +157,7 @@ func newSlots() []slot {
 		&ingressAccessTokenSlot{},
 		&ingressFrontendSlot{},
 		&ingressGroupSlot{},
+		&ingressSlot{},
 		&kernelGroupSlot{},
 		&kernelSlot{},
 		&loginClientTypeSlot{},

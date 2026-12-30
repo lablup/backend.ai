@@ -420,6 +420,7 @@ components:
         - create
         - soft_delete
         - hard_delete
+        - use
       type: string
     Problem:
       description: The body of an error response (application/problem+json).

@@ -28,6 +28,10 @@ func ingressAccessTokenID(id uuid.UUID) ingressfrontendid.AccessTokenID {
 	return entity.NewFieldID[ingressfrontendid.AccessTokenKind](id)
 }
 
+func ingressAccessTokenIssue(frontend uuid.UUID, input gen.CreateIngressAccessTokenInput) ingressfrontend.IssueTokenInput {
+	return ingressfrontend.IssueTokenInput{FrontendID: ingressFrontendID(frontend), ExpiresAt: input.ExpiresAt}
+}
+
 func ingressAccessTokenNode(t ingressfrontend.AccessToken) *gen.IngressAccessToken {
 	return &gen.IngressAccessToken{
 		FieldID: t.ID.UUID(), IngressFrontendID: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt,

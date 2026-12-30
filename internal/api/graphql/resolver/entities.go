@@ -40,6 +40,7 @@ type entityResolvers struct {
 	ingressAccessTokenResolvers
 	ingressFrontendResolvers
 	ingressGroupResolvers
+	ingressResolvers
 	kernelGroupResolvers
 	kernelResolvers
 	loginClientTypeResolvers
@@ -122,6 +123,7 @@ func (e *entityResolvers) addNodeLoaders(r *Resolver, opts []dataloadgen.Option,
 	e.idleCheckerResolvers.addNodeLoaders(r, opts, nodes)
 	e.imageResolvers.addNodeLoaders(r, opts, nodes)
 	e.ingressGroupResolvers.addNodeLoaders(r, opts, nodes)
+	e.ingressResolvers.addNodeLoaders(r, opts, nodes)
 	e.kernelGroupResolvers.addNodeLoaders(r, opts, nodes)
 	e.kernelResolvers.addNodeLoaders(r, opts, nodes)
 	e.loginClientTypeResolvers.addNodeLoaders(r, opts, nodes)

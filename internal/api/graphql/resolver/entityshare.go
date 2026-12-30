@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressgroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
@@ -229,6 +230,7 @@ func entityNodeTypes() map[entity.Type]string {
 		entity.IdleCheckerKind{}.Type():                idleCheckerTypeName,
 		entity.ImageKind{}.Type():                      imageTypeName,
 		ingressgroupentity.Kind{}.Type():               ingressGroupTypeName,
+		ingressentity.Kind{}.Type():                    ingressTypeName,
 		entity.LoginClientTypeKind{}.Type():            loginClientTypeTypeName,
 		entity.ModelCardKind{}.Type():                  modelCardTypeName,
 		entity.NetworkKind{}.Type():                    networkTypeName,

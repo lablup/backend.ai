@@ -95,6 +95,12 @@ models:
         resolver: true
       allowListItems:
         resolver: true
+  Ingress:
+    fields:
+      ingressGroup:
+        resolver: true
+      executionEnvironment:
+        resolver: true
   Artifact:
     fields:
       registry:

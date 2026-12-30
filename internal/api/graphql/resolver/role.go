@@ -543,6 +543,8 @@ func permissionBit(b gen.PermissionBit) int {
 		return int(rbac.PermissionSoftDelete)
 	case gen.PermissionBitHardDelete:
 		return int(rbac.PermissionHardDelete)
+	case gen.PermissionBitUse:
+		return int(rbac.PermissionUse)
 	}
 	return 0
 }
@@ -557,6 +559,8 @@ func permissionBitName(bit int) gen.PermissionBit {
 		return gen.PermissionBitSoftDelete
 	case rbac.PermissionHardDelete:
 		return gen.PermissionBitHardDelete
+	case rbac.PermissionUse:
+		return gen.PermissionBitUse
 	}
 	return gen.PermissionBitRead
 }

@@ -82,10 +82,11 @@ func bitNames() []bitName {
 		{rbac.PermissionCreate, "create"},
 		{rbac.PermissionSoftDelete, "soft_delete"},
 		{rbac.PermissionHardDelete, "hard_delete"},
+		{rbac.PermissionUse, "use"},
 	}
 }
 
-// Bits splits a mask into its bits, in the order read, update, create, soft delete, hard delete.
+// Bits splits a mask into its bits, in the order read, update, create, soft delete, hard delete, use.
 func Bits(mask rbac.Permission) []rbac.Permission {
 	var out []rbac.Permission
 	for _, b := range bitNames() {

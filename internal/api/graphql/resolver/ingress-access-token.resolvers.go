@@ -12,7 +12,6 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/ingressaccesstokenapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
-	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 )
 
 // AccessTokens is the resolver for the accessTokens field.
@@ -29,8 +28,8 @@ func (r *ingressFrontendResolver) AccessTokens(ctx context.Context, obj *gen.Ing
 }
 
 // CreateIngressAccessToken is the resolver for the createIngressAccessToken field.
-func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, frontendID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
-	res, err := r.IngressTokens.IssueToken(ctx, ingressfrontend.IssueTokenInput{FrontendID: ingressFrontendID(frontendID), ExpiresAt: input.ExpiresAt})
+func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingressFrontendID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
+	res, err := r.IngressTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressFrontendID, input))
 	if err != nil {
 		return nil, err
 	}

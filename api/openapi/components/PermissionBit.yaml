@@ -6,4 +6,5 @@ PermissionBit:
   - create
   - soft_delete
   - hard_delete
+  - use
   type: string
