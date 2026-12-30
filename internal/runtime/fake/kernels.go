@@ -48,6 +48,10 @@ type Kernels struct {
 	// holdPrepare is the reason kernels wait in preparation: set, PrepareKernel takes the request
 	// and the kernel is never reported prepared.
 	holdPrepare string
+	// apps are the running apps, failedApps the ones that answer a failure.
+	apps       map[appKey]session.AppStartRequest
+	failedApps map[appKey]string
+	hold       appHold
 }
 
 // NewKernels returns an empty runtime.
@@ -55,6 +59,7 @@ func NewKernels() *Kernels {
 	return &Kernels{
 		kernels: map[string]kernel{}, creates: map[string]int{}, terminates: map[string]int{}, groupDeleted: map[string]bool{},
 		reject: map[string]session.Reply{}, runOn: map[string]entity.AgentID{},
+		apps: map[appKey]session.AppStartRequest{}, failedApps: map[appKey]string{},
 	}
 }
 

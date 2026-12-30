@@ -154,6 +154,16 @@ type Options struct {
 	GatewayNamespace string
 	// ConcurrencyLimit is the most kube API write requests in flight. Default 8.
 	ConcurrencyLimit int
+	// ExecConcurrency is the most execs of app commands at a time, apart from ConcurrencyLimit.
+	// Default 8.
+	ExecConcurrency int
+	// ExecTimeout is how long one app command may take, longer than the 30 seconds the kernel
+	// entrypoint waits for the port of an app. Default 150 seconds.
+	ExecTimeout time.Duration
+	// ExecOutputLimit is the most bytes read of each output of an app command. Default 64 KiB.
+	ExecOutputLimit int
+	// AppReasonLimit is the most bytes of the reason of a failed app command. Default 1024.
+	AppReasonLimit int
 	// ResyncPeriod is the resync period of the informers. Zero is no periodic resync; a list
 	// resynchronizes the cache when the watch routine starts.
 	ResyncPeriod time.Duration
@@ -176,6 +186,14 @@ const maxAffinityWeight = 100
 
 // defaultDiscoveryRetry is the default of Options.DiscoveryRetry.
 const defaultDiscoveryRetry = 5 * time.Second
+
+// The defaults of Options.ExecConcurrency, ExecTimeout, ExecOutputLimit and AppReasonLimit.
+const (
+	defaultExecConcurrency = 8
+	defaultExecTimeout     = 150 * time.Second
+	defaultExecOutputLimit = 64 * 1024
+	defaultAppReasonLimit  = 1024
+)
 
 // defaultPullSecretSyncPeriod is the default of Options.PullSecretSyncPeriod.
 const defaultPullSecretSyncPeriod = time.Minute
@@ -246,6 +264,18 @@ func (o Options) withDefaults() (Options, error) {
 	}
 	if o.ConcurrencyLimit <= 0 {
 		o.ConcurrencyLimit = 8
+	}
+	if o.ExecConcurrency <= 0 {
+		o.ExecConcurrency = defaultExecConcurrency
+	}
+	if o.ExecTimeout <= 0 {
+		o.ExecTimeout = defaultExecTimeout
+	}
+	if o.ExecOutputLimit <= 0 {
+		o.ExecOutputLimit = defaultExecOutputLimit
+	}
+	if o.AppReasonLimit <= 0 {
+		o.AppReasonLimit = defaultAppReasonLimit
 	}
 	o.ResyncPeriod = max(o.ResyncPeriod, 0)
 	if o.Now == nil {

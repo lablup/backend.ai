@@ -17,7 +17,11 @@ type Runtime struct {
 	opts   Options
 	client kubernetes.Interface
 	limit  limiter
-	cache  *cache
+	// execLimit bounds the execs, apart from limit.
+	execLimit limiter
+	// exec is nil for a runtime of Options.Client, which has no connection to make one with.
+	exec  *podExec
+	cache *cache
 	// seeded is set once the policies of the networks and of the sessions that exist were made
 	// before the deny policy, so a cache that lags behind a create does not repeat them. It
 	// assumes that the deny policy is deleted only by an operator: then only the deny policy is
@@ -36,10 +40,12 @@ func New(_ context.Context, o Options) (*Runtime, error) {
 		return nil, err
 	}
 	client := o.Client
+	var exec *podExec
 	if client == nil {
 		if client, err = newClient(o); err != nil {
 			return nil, err
 		}
+		exec = &podExec{config: restConfig(o), client: client.CoreV1().RESTClient()}
 		if o.MetadataClient, err = newMetadataClient(o); err != nil {
 			return nil, err
 		}
@@ -50,6 +56,7 @@ func New(_ context.Context, o Options) (*Runtime, error) {
 		}
 	}
 	rt := &Runtime{opts: o, client: client, limit: newLimiter(o.ConcurrencyLimit), cache: newCache(client, o)}
+	rt.exec, rt.execLimit = exec, newLimiter(o.ExecConcurrency)
 	rt.cache.afterSync = rt.syncLoop
 	return rt, nil
 }
