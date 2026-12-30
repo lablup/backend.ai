@@ -51,9 +51,15 @@ BEGIN
     IF dropped > 0 THEN
         RAISE NOTICE '% deployments with no ingress frontend lose their public setting and route port', dropped;
     END IF;
-    SELECT count(*) INTO urls FROM public.deployments WHERE url IS NOT NULL;
+    -- An address a frontend of the deployment has stays there.
+    SELECT count(*) INTO urls FROM public.deployments d
+    WHERE d.url IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM public.ingress_backends b
+          JOIN public.ingress_frontends f ON f.ingress_backend_id = b.id
+          WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.url = d.url);
     IF urls > 0 THEN
-        RAISE NOTICE '% deployment addresses of main are dropped', urls;
+        RAISE NOTICE '% deployment addresses that no ingress frontend holds are dropped', urls;
     END IF;
 END
 $$;

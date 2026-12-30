@@ -591,20 +591,47 @@ func TestARecordThatLeavesAFrontendNotTriedWakesTheMachine(t *testing.T) {
 	})
 }
 
+// drain returns the types of the wake-ups sent up to now. It waits for one mark after another, so
+// that the second is sent in a later flush than every mark made before the call.
+func (a *addressed) drain(notes <-chan worker.Notification) []entity.Type {
+	a.t.Helper()
+	var got []entity.Type
+	for _, barrier := range []entity.Type{"barrier-one", "barrier-two"} {
+		a.wake.Notify(barrier)
+		waitUntil(a.t, "the barrier "+string(barrier), func() bool {
+			select {
+			case n := <-notes:
+				got = append(got, n.Type)
+				return n.Type == barrier
+			default:
+				return false
+			}
+		})
+	}
+	return got
+}
+
 func TestARecordThatChangesTheURLWakesTheDeploymentGroups(t *testing.T) {
 	a := newAddressed(t)
 	a.accept = true
-	_, group := a.publish("public", "u.example.com")
+	frontend, group := a.publish("public", "u.example.com")
 	a.ingressGateway(group)
-	notes := make(chan worker.Notification, 8)
+	notes := make(chan worker.Notification, 64)
 	a.forward(notes)
 	a.pass()
-	waitUntil(t, "the wake-up of the deployment groups", func() bool {
-		select {
-		case n := <-notes:
-			return n.Type == deploymentgroup.Kind{}.Type()
-		default:
-			return false
-		}
-	})
+	if got := a.drain(notes); !slices.Contains(got, deploymentgroup.Kind{}.Type()) {
+		t.Fatalf("wake-ups of the first address = %v, want the deployment groups", got)
+	}
+
+	// Written again, the address is the same.
+	a.exec(`UPDATE ingress_frontends SET state = 'pending' WHERE id = $1`, frontend)
+	a.due(frontend)
+	before := a.calls(frontend)
+	a.pass()
+	if a.calls(frontend) == before {
+		t.Fatal("the address was not written again")
+	}
+	if got := a.drain(notes); slices.Contains(got, deploymentgroup.Kind{}.Type()) {
+		t.Fatalf("wake-ups of an unchanged address = %v, want none of the deployment groups", got)
+	}
 }

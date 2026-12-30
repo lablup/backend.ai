@@ -90,7 +90,7 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 }
 
 // A deployment with no ingress frontend is private with no chosen port to every write, as it is
-// read, whatever its columns keep.
+// read.
 func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
 	// orphan is a deployment with no frontend, serving a revision with an HTTP port.
 	orphan := func(t *testing.T) (*env, entity.DeploymentID) {

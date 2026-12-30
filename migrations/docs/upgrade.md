@@ -158,7 +158,31 @@ The list is not complete. A migration that stops names what it found.
 | `0114` | A `model_deployment` node with no `deployment` node of the same id (the ids) | Add the `deployment` node, self own and govern rows, and the own and govern rows of its project and owner |
 | `0114` | A recipient with a pending or accepted entity share of both `deployment` and `model_deployment` of one id (the id and the two share ids) | Cancel or revoke one of the two shares and run it again |
 | `0120` | A deployment revision with a model value that its model revision holds otherwise or not at all, or with no model revision (the count and up to 20 ids). The values are the runtime variant, the model folder, the definition path, the preset, the model definition, the preset values and, with a folder or a value that is not the default, the mount destination, subpath and permission | Write the value to its `model_revisions` row or `model_revision_preset_values`, or clear the column (the default for a mount column) or delete the preset value row, and run it again |
-| `0135` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, with `open_to_public` true or a `route_port` and no ingress frontend (the count and up to 20 ids) | Set `open_to_public` to false and `route_port` to NULL of the listed rows, run it again, and make the ingress frontend with `createIngressFrontend` |
+| `0135` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, with `open_to_public` true or a `route_port` and no ingress frontend (the count and up to 20 ids) | See below |
+
+For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
+
+1. Before you change a value, list the values and keep the result. No step brings them back.
+
+```sql
+SELECT d.id, d.name, d.open_to_public, d.route_port
+FROM deployments d
+WHERE d.state <> 'terminated' AND d.desired_state <> 'terminated'
+  AND (d.open_to_public OR d.route_port IS NOT NULL)
+  AND NOT EXISTS (
+      SELECT 1 FROM ingress_backends b
+      JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+      WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+ORDER BY d.id;
+```
+
+2. Clear the values of the deployments the error names, and run it again. The error names up to 20, so it may stop again.
+
+```sql
+UPDATE deployments SET open_to_public = false, route_port = NULL WHERE id IN (...);
+```
+
+3. After the upgrade, make the ingress frontends from the kept values with `createIngressFrontend`. Make none for a deployment whose address a user removed.
 
 For `0079`, do one of these and run it again:
 
@@ -283,7 +307,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0122` | A domain or a project that may use no ingress gateway group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 | `0124` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, gets an ingress frontend in the default group of its public setting, whether or not its domain and project may use the group. One whose route port is not HTTP gets none (`NOTICE` with both numbers) |
 | `0127` | The hash of each JWT of `main` becomes an access token of the ingress frontend the `url` of its deployment is of, and `v1_access_token_hashes` is dropped. One without an expiry gets 365 days from the run. One that has expired or whose deployment has no ingress frontend is left out (`NOTICE` with the numbers): issue a new token for it |
-| `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and the addresses of `main` are not kept (`NOTICE` with the numbers) |
+| `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and an address in `url` that no ingress frontend of the deployment has are not kept (`NOTICE` with the numbers) |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

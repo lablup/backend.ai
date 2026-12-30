@@ -5,6 +5,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
 )
 
 const dropAddressColumnsStep = "drop_deployment_address_columns"
@@ -51,7 +56,9 @@ func addressColumns(t *testing.T, db *sql.DB) int {
 // gave no frontend on purpose does not stop the run.
 func TestDropDeploymentAddressColumns(t *testing.T) {
 	t.Parallel()
-	db := openBefore(t, deploymentFrontendsStep)
+	pool := dbtest.NewFrom(t, migrationFiles(t, deploymentFrontendsStep, false))
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
 	chosen := 8001
 	cases := []routeCase{
 		{name: "public", open: true, ports: []string{"http"}},
@@ -61,7 +68,9 @@ func TestDropDeploymentAddressColumns(t *testing.T) {
 		{name: "public terminated", open: true, state: "terminated", desired: "terminated", ports: []string{"http"}},
 	}
 	ids := insertRoutes(t, db, cases)
+	// The frontend of the second takes the same address below; that of the first does not.
 	mustExec(t, db, `UPDATE public.deployments SET url = 'https://main' WHERE id = $1`, ids[0])
+	mustExec(t, db, `UPDATE public.deployments SET url = 'https://web' WHERE id = $1`, ids[1])
 	mustUpThrough(t, db, ingressGatewayNamesStep)
 	mustExec(t, db, `UPDATE public.ingress_frontends SET url = 'https://web', state = 'applied'`)
 	before := make([]string, len(ids))
@@ -69,8 +78,17 @@ func TestDropDeploymentAddressColumns(t *testing.T) {
 		before[i] = readFrontends(t, db, id)
 	}
 
-	mustUpThrough(t, db, dropAddressColumnsStep)
+	var notices []string
+	cfg := pool.Config().ConnConfig.Copy()
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { notices = append(notices, n.Message) }
+	noticed := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = noticed.Close() })
+	mustUpThrough(t, noticed, dropAddressColumnsStep)
 
+	want := "1 deployment addresses that no ingress frontend holds"
+	if !slices.ContainsFunc(notices, func(n string) bool { return strings.Contains(n, want) }) {
+		t.Errorf("no notice %q in %q", want, notices)
+	}
 	if n := addressColumns(t, db); n != 0 {
 		t.Errorf("%d columns stay", n)
 	}
@@ -95,8 +113,11 @@ func TestDropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) 
 		{name: "public", open: true, ports: []string{"http"}},
 		{name: "chosen", ports: []string{"tcp", "http"}, chosen: &chosen},
 		{name: "a public model with ports to fill", open: true, model: true},
+		{name: "a public target revision", open: true, ports: []string{"http"}, target: true},
 		{name: "private with nothing to keep", ports: []string{"http"}},
+		{name: "public terminating", open: true, desired: "terminated", ports: []string{"http"}},
 	}
+	stops := []string{"public", "chosen", "a public model with ports to fill", "a public target revision"}
 	ids := insertRoutes(t, db, cases)
 
 	err := upThrough(t, db, dropAddressColumnsStep)
@@ -104,7 +125,7 @@ func TestDropDeploymentAddressColumnsStopsOnAValueNoFrontendHolds(t *testing.T) 
 		t.Fatal("the run does not stop")
 	}
 	for i, id := range ids {
-		if named, want := strings.Contains(err.Error(), id), i < 3; named != want {
+		if named, want := strings.Contains(err.Error(), id), slices.Contains(stops, cases[i].name); named != want {
 			t.Errorf("%s: named %v, want %v: %v", cases[i].name, named, want, err)
 		}
 	}
