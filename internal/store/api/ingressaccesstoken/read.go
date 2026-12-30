@@ -103,8 +103,7 @@ func (s *Store) ownerOfToken(ctx context.Context, tx pgx.Tx, id ingressfrontendi
 // tokenOf converts a row of ingress_access_tokens.
 func tokenOf(r sqlgen.CreateIngressAccessTokenRow) ingressfrontend.AccessToken {
 	t := ingressfrontend.AccessToken{
-		ID: r.ID, IngressID: r.IngressID, UserID: r.UserID,
-		DeploymentGroupID: r.DeploymentGroupID, CreatedAt: r.CreatedAt.Time,
+		ID: r.ID, IngressID: r.IngressID, UserID: r.UserID, CreatedAt: r.CreatedAt.Time,
 	}
 	if r.ExpiresAt != (pgtype.Timestamptz{}) {
 		t.ExpiresAt = &r.ExpiresAt.Time

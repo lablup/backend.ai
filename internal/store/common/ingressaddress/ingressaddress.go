@@ -13,6 +13,8 @@ import (
 // Frontend is an ingress frontend of a deployment and its backend.
 type Frontend struct {
 	ID uuid.UUID
+	// IngressID is the ingress of the frontend.
+	IngressID uuid.UUID
 	// Port is the port of the backend, nil when it names none.
 	Port *int32
 	// Position is the place of Port in the ports of the revision, nil for a port it has not.
@@ -41,7 +43,7 @@ func (r *Reader) Frontends(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID)
 	}
 	out := map[uuid.UUID][]Frontend{}
 	for _, row := range rows {
-		f := Frontend{ID: row.ID, Port: int4(row.Port), Position: int4(row.Position), Public: row.Public,
+		f := Frontend{ID: row.ID, IngressID: row.IngressID, Port: int4(row.Port), Position: int4(row.Position), Public: row.Public,
 			Default: row.IsDefault, Releasing: row.Releasing}
 		if row.Url.Valid {
 			f.URL = &row.Url.String

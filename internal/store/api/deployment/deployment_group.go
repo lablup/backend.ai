@@ -158,6 +158,10 @@ func (p deploymentGroupPurger) Conflicts() []row.Conflict {
 }
 
 func (p deploymentGroupPurger) Purge(ctx context.Context, tx pgx.Tx) (bool, error) {
+	// The tokens of the dependencies go first: none without an expiry is left without one.
+	if err := p.s.q.DeleteDeploymentGroupTokens(ctx, tx, p.id); err != nil {
+		return false, db.TranslateError(err, deploymentgroup.Kind{}.Type(), errcode.Purge)
+	}
 	n, err := p.s.q.DeleteDeploymentGroup(ctx, tx, p.id)
 	if err != nil {
 		return false, db.TranslateError(err, deploymentgroup.Kind{}.Type(), errcode.Purge)

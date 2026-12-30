@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
@@ -47,7 +46,7 @@ func (q *Queries) CreateIngressAccessLogin(ctx context.Context, db DBTX, arg Cre
 const createIngressAccessToken = `-- name: CreateIngressAccessToken :one
 INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+RETURNING id, ingress_id, expires_at, user_id, created_at
 `
 
 type CreateIngressAccessTokenParams struct {
@@ -58,12 +57,11 @@ type CreateIngressAccessTokenParams struct {
 }
 
 type CreateIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg CreateIngressAccessTokenParams) (CreateIngressAccessTokenRow, error) {
@@ -79,7 +77,6 @@ func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg Cre
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -162,18 +159,17 @@ func (q *Queries) GetAppTokenUser(ctx context.Context, db DBTX, id entity.UserID
 }
 
 const getIngressAccessToken = `-- name: GetIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = $1
 `
 
 type GetIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) GetIngressAccessToken(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (GetIngressAccessTokenRow, error) {
@@ -184,7 +180,6 @@ func (q *Queries) GetIngressAccessToken(ctx context.Context, db DBTX, id ingress
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -222,20 +217,30 @@ func (q *Queries) GetTokenIngress(ctx context.Context, db DBTX, id ingress.Ingre
 	return i, err
 }
 
+const ingressAccessTokenReferred = `-- name: IngressAccessTokenReferred :one
+SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE access_token_id = $1::uuid) AS found
+`
+
+func (q *Queries) IngressAccessTokenReferred(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, ingressAccessTokenReferred, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const lockIngressAccessToken = `-- name: LockIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) LockIngressAccessToken(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (LockIngressAccessTokenRow, error) {
@@ -246,7 +251,6 @@ func (q *Queries) LockIngressAccessToken(ctx context.Context, db DBTX, id ingres
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err

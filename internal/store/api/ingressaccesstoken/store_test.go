@@ -192,24 +192,36 @@ func TestATokenIsOfTheIngress(t *testing.T) {
 }
 
 type tokenRow struct {
-	expiresAt         *time.Time
-	userID, groupOfID *uuid.UUID
+	expiresAt *time.Time
+	userID    *uuid.UUID
+	// referred makes a dependency of a new deployment group refer to the token.
+	referred bool
 }
 
 // insert adds a token row, as the paths other than IssueToken make them.
 func (e *env) insert(r tokenRow) ingressfrontendid.AccessTokenID {
 	id := entity.NewFieldID[ingressfrontendid.AccessTokenKind](uuid.Must(uuid.NewV7()))
 	hash := sha256.Sum256([]byte(id.String()))
-	e.exec(`INSERT INTO ingress_access_tokens (id, ingress_id, token_hash, expires_at, user_id, deployment_group_id)
-		VALUES (@id, @ingress, @hash, @expires, @user, @group)`,
-		pgx.NamedArgs{"id": id.UUID(), "ingress": e.ingress.UUID(), "hash": hash[:], "expires": r.expiresAt, "user": r.userID, "group": r.groupOfID})
-	return id
-}
-
-func (e *env) deploymentGroup() uuid.UUID {
-	id := uuid.Must(uuid.NewV7())
-	e.exec(`INSERT INTO deployment_groups (id, project_id, owner_id, name, state) VALUES (@id, @project, @user, 'g', 'ready')`,
-		pgx.NamedArgs{"id": id, "project": e.project.UUID(), "user": e.userID.UUID()})
+	args := pgx.NamedArgs{"id": id.UUID(), "ingress": e.ingress.UUID(), "hash": hash[:], "expires": r.expiresAt, "user": r.userID}
+	const token = `INSERT INTO ingress_access_tokens (id, ingress_id, token_hash, expires_at, user_id)
+		VALUES (@id, @ingress, @hash, @expires, @user)`
+	if !r.referred {
+		e.exec(token, args)
+		return id
+	}
+	args["group"], args["project"], args["owner"] = uuid.Must(uuid.NewV7()), e.project.UUID(), e.userID.UUID()
+	e.exec(`WITH g AS (
+			INSERT INTO deployment_groups (id, project_id, owner_id, name, state)
+			VALUES (@group, @project, @owner, @group::uuid::text, 'ready') RETURNING id
+		), c AS (
+			INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
+			SELECT g.id, n.name, 'deployment', gen_random_uuid(), '{}', 'waiting' FROM g, (VALUES ('a'), ('b')) n (name)
+			RETURNING id, name
+		), d AS (
+			INSERT INTO deployment_group_dependencies (component_id, depends_on_component_id, access_token_id)
+			SELECT a.id, b.id, @id FROM c a, c b WHERE a.name = 'a' AND b.name = 'b'
+		)
+		`+token, args)
 	return id
 }
 
@@ -242,7 +254,7 @@ func TestIssueToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := issued.AccessToken
-	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(e.now.AddDate(0, 0, 90)) || got.UserID != nil || got.DeploymentGroupID != nil || got.IngressID != e.ingress {
+	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(e.now.AddDate(0, 0, 90)) || got.UserID != nil || got.IngressID != e.ingress {
 		t.Errorf("issued = %+v", got)
 	}
 	row, secret, _ := strings.Cut(string(issued.Token), ".")
@@ -451,28 +463,30 @@ func TestPurgeToken(t *testing.T) {
 		t.Errorf("get after the purge = %v, want not found", err)
 	}
 
-	group := e.deploymentGroup()
-	ofGroup := e.insert(tokenRow{groupOfID: &group})
-	if _, err := e.store.PurgeToken(e.user, ofGroup); !errors.Is(err, errcode.Conflict) {
-		t.Errorf("purge of a group token = %v, want conflict", err)
+	referred := e.insert(tokenRow{referred: true})
+	if _, err := e.store.PurgeToken(e.user, referred); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge of a token a dependency refers to = %v, want conflict", err)
 	}
-	got, err := e.store.GetToken(e.user, ofGroup)
-	if err != nil || got.ExpiresAt != nil || got.DeploymentGroupID == nil || got.DeploymentGroupID.UUID() != group {
-		t.Errorf("group token = %+v, %v", got, err)
+	got, err := e.store.GetToken(e.user, referred)
+	if err != nil || got.ExpiresAt != nil {
+		t.Errorf("token a dependency refers to = %+v, %v", got, err)
+	}
+	expiring := e.insert(tokenRow{referred: true, expiresAt: new(e.now.Add(time.Hour))})
+	if _, err := e.store.PurgeToken(e.admin, expiring); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("purge of an expiring token a dependency refers to = %v, want conflict", err)
 	}
 }
 
 func TestSearchTokens(t *testing.T) {
 	e := newEnv(t)
 	user := e.userID.UUID()
-	group := e.deploymentGroup()
 	expired := e.insert(tokenRow{expiresAt: new(e.now.Add(-time.Hour))})
 	personal := e.insert(tokenRow{expiresAt: new(e.now.Add(time.Hour)), userID: &user})
-	ofGroup := e.insert(tokenRow{groupOfID: &group})
+	referred := e.insert(tokenRow{referred: true})
 
 	in := ingressfrontend.TokenSearchInput{Order: []query.Order[ingressfrontend.TokenOrderField]{{Field: ingressfrontend.TokenOrderExpiresAt, Direction: query.Asc}}}
 	res, err := e.store.SearchTokens(e.admin, e.ingress, in)
-	if err != nil || !slices.Equal(ids(res), []ingressfrontendid.AccessTokenID{expired, personal, ofGroup}) {
+	if err != nil || !slices.Equal(ids(res), []ingressfrontendid.AccessTokenID{expired, personal, referred}) {
 		t.Fatalf("search = %v, %v", ids(res), err)
 	}
 	if res.Items[0].UserID != nil || res.Items[1].UserID == nil || *res.Items[1].UserID != e.userID {

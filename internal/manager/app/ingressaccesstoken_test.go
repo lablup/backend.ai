@@ -313,18 +313,27 @@ func (f *accessTokenFixture) exec(sql string, args ...any) {
 }
 
 // insert writes a token the API cannot make: an expired one, or one without an expiry, which
-// only a deployment group issues.
-func (f *accessTokenFixture) insert(ingressID string, expires *time.Time, deploymentGroup bool) string {
+// only a dependency of a deployment group refers to.
+func (f *accessTokenFixture) insert(ingressID string, expires *time.Time, referred bool) string {
 	f.t.Helper()
-	var group *uuid.UUID
-	if deploymentGroup {
-		id := f.rows.scan(`INSERT INTO deployment_groups (project_id, owner_id, name, state) VALUES ($1, $2, 'g', 'ready') RETURNING id`,
-			f.project.UUID(), f.admin.UUID())
-		group = &id
-	}
 	sum := sha256.Sum256([]byte(uuid.Must(uuid.NewV7()).String()))
-	return f.rows.scan(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, deployment_group_id)
-		VALUES ($1, $2, $3, $4) RETURNING id`, ingressID, sum[:], expires, group).String()
+	if !referred {
+		return f.rows.scan(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+			VALUES ($1, $2, $3) RETURNING id`, ingressID, sum[:], expires).String()
+	}
+	return f.rows.scan(`WITH g AS (
+			INSERT INTO deployment_groups (project_id, owner_id, name, state) VALUES ($1, $2, 'g', 'ready') RETURNING id
+		), c AS (
+			INSERT INTO deployment_group_components (deployment_group_id, name, kind, deployment_id, spec, state)
+			SELECT g.id, n.name, 'deployment', gen_random_uuid(), '{}', 'waiting' FROM g, (VALUES ('a'), ('b')) n (name)
+			RETURNING id, name
+		), d AS (
+			INSERT INTO deployment_group_dependencies (component_id, depends_on_component_id, access_token_id)
+			SELECT a.id, b.id, uuid_generate_v7() FROM c a, c b WHERE a.name = 'a' AND b.name = 'b'
+			RETURNING access_token_id
+		)
+		INSERT INTO ingress_access_tokens (id, ingress_id, token_hash, expires_at)
+		SELECT d.access_token_id, $3, $4, $5 FROM d RETURNING id`, f.project.UUID(), f.admin.UUID(), ingressID, sum[:], expires).String()
 }
 
 // ingressOf is the id of the ingress of a frontend.

@@ -37,14 +37,6 @@ func insertUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 			(SELECT id FROM public.resource_policies WHERE is_user_default), (SELECT id FROM public.storage_policies WHERE is_user_default) RETURNING id`, domain)
 }
 
-func insertDeploymentGroup(t *testing.T, pool *pgxpool.Pool, owner uuid.UUID) uuid.UUID {
-	t.Helper()
-	project := insertID(t, pool, `INSERT INTO public.projects (domain_id, name, type, state, total_resource_slots, allowed_vfolder_hosts, resource_policy_id)
-		SELECT domain_id, 'p1', 'general', 'ready', '{}', '{}', (SELECT id FROM public.resource_policies WHERE is_project_default)
-		FROM public.users WHERE id = $1 RETURNING id`, owner)
-	return insertID(t, pool, `INSERT INTO public.deployment_groups (project_id, owner_id, name, state) VALUES ($1, $2, 'g1', 'ready') RETURNING id`, project, owner)
-}
-
 func sessionNode(t *testing.T, pool *pgxpool.Pool) entity.RuntimeID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
@@ -246,12 +238,10 @@ func TestIngressFrontendDeletes(t *testing.T) {
 	}
 	hash := bytes.Repeat([]byte{1}, 32)
 	user := insertUser(t, pool)
-	issuer := insertDeploymentGroup(t, pool, user)
-	const token = `INSERT INTO public.ingress_access_tokens (ingress_id, token_hash, expires_at, user_id, deployment_group_id)
-		VALUES ((SELECT ingress_id FROM public.ingress_frontends WHERE id = $1), $2, now(), $3, $4)`
-	poolExec(t, pool, token, frontend, hash, nil, nil)
-	poolExec(t, pool, token, frontend, bytes.Repeat([]byte{2}, 32), user, nil)
-	poolExec(t, pool, token, frontend, bytes.Repeat([]byte{3}, 32), nil, issuer)
+	const token = `INSERT INTO public.ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
+		VALUES ((SELECT ingress_id FROM public.ingress_frontends WHERE id = $1), $2, now(), $3)`
+	poolExec(t, pool, token, frontend, hash, nil)
+	poolExec(t, pool, token, frontend, bytes.Repeat([]byte{2}, 32), user)
 	login := insertID(t, pool, `INSERT INTO public.login_sessions (token_hash, user_id, expires_at)
 		VALUES ($1, $2, now()) RETURNING id`, hash, user)
 	poolExec(t, pool, `INSERT INTO public.ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, state_hash, return_path)
@@ -259,11 +249,7 @@ func TestIngressFrontendDeletes(t *testing.T) {
 
 	_, err := pool.Exec(t.Context(), `DELETE FROM public.ingress_gateway_groups WHERE id = $1`, group)
 	wantViolation(t, err, "fk_ingress_frontends_group_id_ingress_gateway_groups")
-	// The issuing group and the user go with their tokens, and the user with its logins.
-	poolExec(t, pool, `DELETE FROM public.deployment_groups WHERE id = $1`, issuer)
-	if n := rowCount(t, pool, `SELECT count(*) FROM public.ingress_access_tokens`); n != 2 {
-		t.Errorf("tokens after the delete of the issuing group = %d, want 2", n)
-	}
+	// The user goes with its tokens and its logins.
 	poolExec(t, pool, `DELETE FROM public.users WHERE id = $1`, user)
 	if n := rowCount(t, pool, `SELECT count(*) FROM public.ingress_access_tokens`); n != 1 {
 		t.Errorf("tokens after the delete of the user = %d, want 1", n)
@@ -337,12 +323,11 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 		SELECT ingress_id, ingress_gateway_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
 
 	hash := bytes.Repeat([]byte{1}, 32)
-	const token = `INSERT INTO public.ingress_access_tokens (ingress_id, token_hash, expires_at, user_id, deployment_group_id)
-		VALUES ((SELECT ingress_id FROM public.ingress_frontends WHERE id = $1), $2, $3, $4, $5)`
+	const token = `INSERT INTO public.ingress_access_tokens (ingress_id, token_hash, expires_at)
+		VALUES ((SELECT ingress_id FROM public.ingress_frontends WHERE id = $1), $2, $3)`
 	some := uuid.Must(uuid.NewV7())
-	refused("ck_ingress_access_tokens_token_hash", token, frontend, hash[:31], "2100-01-01", nil, nil)
-	refused("ck_ingress_access_tokens_expires_at", token, frontend, hash, nil, nil, nil)
-	refused("ck_ingress_access_tokens_issuer", token, frontend, hash, "2100-01-01", some, some)
+	refused("ck_ingress_access_tokens_token_hash", token, frontend, hash[:31], "2100-01-01")
+	refused("fk_ingress_access_tokens_unexpiring_id", token, frontend, hash, nil)
 
 	const login = `INSERT INTO public.ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, state_hash, return_path)
 		VALUES ($1, (SELECT ingress_id FROM public.ingress_frontends WHERE id = $1), $2, $3, $4)`
