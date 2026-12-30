@@ -92,7 +92,7 @@ func areas() []area {
 		modelCardArea(),
 		storedMountArea(),
 		sessionTemplateArea(),
-		usePermissionArea(),
+		updatePermissionArea(),
 	}
 }
 

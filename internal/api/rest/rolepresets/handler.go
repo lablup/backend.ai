@@ -198,7 +198,11 @@ func (h *Handler) SearchRolePresetPermissions(ctx context.Context, req gen.Searc
 	}
 	out := gen.RolePermissionPresetPage{Items: make([]gen.RolePermissionPreset, 0, len(res.Items)), TotalCount: res.Total}
 	for _, p := range res.Items {
-		out.Items = append(out.Items, permissionResponse(p))
+		item, err := permissionResponse(p)
+		if err != nil {
+			return nil, err
+		}
+		out.Items = append(out.Items, item)
 	}
 	return gen.SearchRolePresetPermissions200JSONResponse(out), nil
 }
@@ -217,11 +221,18 @@ func (h *Handler) PartialBulkAddRolePresetPermission(ctx context.Context, req ge
 		Successes: make([]gen.RolePermissionPreset, 0, len(res.Successes)), Failed: make([]gen.PartialBulkPermissionPresetFailure, 0, len(res.Failed)),
 	}
 	for _, p := range res.Successes {
-		out.Successes = append(out.Successes, permissionResponse(p))
+		item, err := permissionResponse(p)
+		if err != nil {
+			return nil, err
+		}
+		out.Successes = append(out.Successes, item)
 	}
 	for _, f := range res.Failed {
-		bit := gen.PermissionBit(permissionapi.BitName(f.Bit))
-		et := f.EntityType
+		name, err := permissionapi.BitName(f.Bit)
+		if err != nil {
+			return nil, err
+		}
+		bit, et := gen.PermissionBit(name), f.EntityType
 		out.Failed = append(out.Failed, gen.PartialBulkPermissionPresetFailure{EntityType: &et, Permission: &bit, Message: rolepresetapi.FailureMessage(f.Err)})
 	}
 	return gen.PartialBulkAddRolePresetPermission200JSONResponse(out), nil
@@ -237,7 +248,11 @@ func (h *Handler) PartialBulkRemoveRolePresetPermission(ctx context.Context, req
 		Successes: make([]gen.RolePermissionPreset, 0, len(res.Successes)), Failed: make([]gen.PartialBulkPermissionPresetFailure, 0, len(res.Failed)),
 	}
 	for _, p := range res.Successes {
-		out.Successes = append(out.Successes, permissionResponse(p))
+		item, err := permissionResponse(p)
+		if err != nil {
+			return nil, err
+		}
+		out.Successes = append(out.Successes, item)
 	}
 	for _, f := range res.Failed {
 		id := f.ID
@@ -307,11 +322,15 @@ func response(p rolepreset.RolePreset) gen.RolePreset {
 	return out
 }
 
-func permissionResponse(p rolepreset.PermissionPreset) gen.RolePermissionPreset {
+func permissionResponse(p rolepreset.PermissionPreset) (gen.RolePermissionPreset, error) {
+	name, err := permissionapi.BitName(p.Bit)
+	if err != nil {
+		return gen.RolePermissionPreset{}, err
+	}
 	return gen.RolePermissionPreset{
 		Id: p.ID, RolePresetId: p.RolePresetID.UUID(), EntityType: p.EntityType,
-		Permission: gen.PermissionBit(permissionapi.BitName(p.Bit)), CreatedAt: p.CreatedAt,
-	}
+		Permission: gen.PermissionBit(name), CreatedAt: p.CreatedAt,
+	}, nil
 }
 
 func payload(res query.Partial[entity.RolePresetID, rolepreset.RolePreset]) gen.PartialBulkRolePresetPayload {

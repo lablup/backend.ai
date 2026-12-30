@@ -2,6 +2,7 @@ package entitysharesrest
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -10,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/entityshares/gen"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -103,10 +105,18 @@ func TestMySearchKeepsTheSidesAndTheStatusFilter(t *testing.T) {
 
 func TestResponseKeepsTheTargetName(t *testing.T) {
 	name := "folder"
-	if got := response(entityshare.EntityShare{TargetName: &name}); got.TargetName == nil || *got.TargetName != name {
+	if got, err := response(entityshare.EntityShare{TargetName: &name}); err != nil || got.TargetName == nil || *got.TargetName != name {
 		t.Fatalf("target_name = %v, want %q", got.TargetName, name)
 	}
-	if got := response(entityshare.EntityShare{}); got.TargetName != nil {
+	if got, err := response(entityshare.EntityShare{}); err != nil || got.TargetName != nil {
 		t.Fatalf("target_name = %v, want nil", got.TargetName)
+	}
+}
+
+// 32 is the removed USE: a cap of it alone would otherwise be answered as every operation.
+func TestAStoredBitThatIsNoOperationIsAnError(t *testing.T) {
+	c := rbac.Permission(32)
+	if _, err := response(entityshare.EntityShare{Cap: &c}); !errors.Is(err, errcode.Internal) {
+		t.Fatalf("response = %v, want an internal error", err)
 	}
 }

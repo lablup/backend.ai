@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/role"
 )
 
@@ -49,7 +50,11 @@ func (h *Handler) GetEntityOperationCombinations(_ context.Context, _ gen.GetEnt
 	combos := permissionapi.EntityOperationCombinations()
 	out := gen.EntityOperationCombinations{Items: make([]gen.EntityOperationCombination, len(combos))}
 	for i, c := range combos {
-		out.Items[i] = gen.EntityOperationCombination{EntityType: c.EntityType, Permission: gen.PermissionBit(permissionapi.BitName(c.Bit))}
+		bit, err := bitName(c.Bit)
+		if err != nil {
+			return nil, err
+		}
+		out.Items[i] = gen.EntityOperationCombination{EntityType: c.EntityType, Permission: bit}
 	}
 	return gen.GetEntityOperationCombinations200JSONResponse(out), nil
 }
@@ -69,11 +74,11 @@ func (h *Handler) GetPermissionMatrix(_ context.Context, _ gen.GetPermissionMatr
 	rows := permissionapi.Matrix()
 	out := gen.PermissionMatrix{Items: make([]gen.PermissionMatrixRow, len(rows))}
 	for i, row := range rows {
-		item := gen.PermissionMatrixRow{ScopeType: row.ScopeType, EntityType: row.EntityType, Permissions: make([]gen.PermissionBit, len(row.Bits))}
-		for j, b := range row.Bits {
-			item.Permissions[j] = gen.PermissionBit(permissionapi.BitName(b))
+		bits, err := bitNames(row.Bits)
+		if err != nil {
+			return nil, err
 		}
-		out.Items[i] = item
+		out.Items[i] = gen.PermissionMatrixRow{ScopeType: row.ScopeType, EntityType: row.EntityType, Permissions: bits}
 	}
 	return gen.GetPermissionMatrix200JSONResponse(out), nil
 }
@@ -90,11 +95,11 @@ func (h *Handler) GetMyHeldPermissions(ctx context.Context, req gen.GetMyHeldPer
 	}
 	out := gen.MyHeldPermissionsPayload{Items: make([]gen.HeldPermission, len(held))}
 	for i, v := range held {
-		item := gen.HeldPermission{ScopeType: string(v.ScopeType), ScopeId: v.ScopeID, EntityType: v.EntityType, Permissions: make([]gen.PermissionBit, len(v.Bits))}
-		for j, b := range v.Bits {
-			item.Permissions[j] = gen.PermissionBit(permissionapi.BitName(b))
+		bits, err := bitNames(v.Bits)
+		if err != nil {
+			return nil, err
 		}
-		out.Items[i] = item
+		out.Items[i] = gen.HeldPermission{ScopeType: string(v.ScopeType), ScopeId: v.ScopeID, EntityType: v.EntityType, Permissions: bits}
 	}
 	return gen.GetMyHeldPermissions200JSONResponse(out), nil
 }
@@ -111,12 +116,20 @@ func (h *Handler) PartialBulkAddRolePermission(ctx context.Context, req gen.Part
 	}
 	out := gen.PartialBulkRolePermissionPayload{Successes: make([]gen.Permission, 0, len(res.Successes)), Failed: make([]gen.PartialBulkPermissionFailure, 0, len(res.Failed))}
 	for _, p := range res.Successes {
-		out.Successes = append(out.Successes, response(p))
+		item, err := response(p)
+		if err != nil {
+			return nil, err
+		}
+		out.Successes = append(out.Successes, item)
 	}
 	for _, f := range res.Failed {
 		item := gen.PartialBulkPermissionFailure{Message: permissionapi.FailureMessage(f.Err)}
 		if f.EntityType != "" {
-			et, bit := f.EntityType, gen.PermissionBit(permissionapi.BitName(f.Bit))
+			bit, err := bitName(f.Bit)
+			if err != nil {
+				return nil, err
+			}
+			et := f.EntityType
 			item.EntityType, item.Permission = &et, &bit
 		}
 		out.Failed = append(out.Failed, item)
@@ -132,7 +145,11 @@ func (h *Handler) PartialBulkRemoveRolePermission(ctx context.Context, req gen.P
 	}
 	out := gen.PartialBulkRolePermissionPayload{Successes: make([]gen.Permission, 0, len(res.Successes)), Failed: make([]gen.PartialBulkPermissionFailure, 0, len(res.Failed))}
 	for _, p := range res.Successes {
-		out.Successes = append(out.Successes, response(p))
+		item, err := response(p)
+		if err != nil {
+			return nil, err
+		}
+		out.Successes = append(out.Successes, item)
 	}
 	for _, f := range res.Failed {
 		id := f.ID
@@ -182,7 +199,11 @@ func (h *Handler) AdminSearchPermissions(ctx context.Context, req gen.AdminSearc
 	if err != nil {
 		return nil, err
 	}
-	return gen.AdminSearchPermissions200JSONResponse(page(res)), nil
+	out, err := page(res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminSearchPermissions200JSONResponse(out), nil
 }
 
 // ScopedSearchPermissions reads one page of the permissions of the roles in scope.
@@ -211,7 +232,11 @@ func (h *Handler) ScopedSearchPermissions(ctx context.Context, req gen.ScopedSea
 	if err != nil {
 		return nil, err
 	}
-	return gen.ScopedSearchPermissions200JSONResponse(page(res)), nil
+	out, err := page(res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedSearchPermissions200JSONResponse(out), nil
 }
 
 func roleID(id openapi_types.UUID) entity.RoleID { return entity.NewID[entity.RoleKind](id) }
@@ -228,15 +253,36 @@ func items(in []gen.RolePermissionInput, op errcode.Operation) ([]permission.Ite
 	return out, nil
 }
 
-func response(p permission.Permission) gen.Permission {
+func bitName(b rbac.Permission) (gen.PermissionBit, error) {
+	name, err := permissionapi.BitName(b)
+	return gen.PermissionBit(name), err
+}
+
+func bitNames(bits []rbac.Permission) ([]gen.PermissionBit, error) {
+	out := make([]gen.PermissionBit, len(bits))
+	for i, b := range bits {
+		name, err := bitName(b)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = name
+	}
+	return out, nil
+}
+
+func response(p permission.Permission) (gen.Permission, error) {
 	paths := p.FieldPaths
 	if paths == nil {
 		paths = []string{}
 	}
-	return gen.Permission{
-		Id: p.ID, RoleId: p.RoleID.UUID(), EntityType: p.EntityType, Permission: gen.PermissionBit(permissionapi.BitName(p.Bit)),
-		AllFields: p.AllFields, FieldPaths: paths, CreatedAt: p.CreatedAt,
+	bit, err := bitName(p.Bit)
+	if err != nil {
+		return gen.Permission{}, err
 	}
+	return gen.Permission{
+		Id: p.ID, RoleId: p.RoleID.UUID(), EntityType: p.EntityType, Permission: bit,
+		AllFields: p.AllFields, FieldPaths: paths, CreatedAt: p.CreatedAt,
+	}, nil
 }
 
 func roleResponse(r role.Role) gen.Role {
@@ -251,12 +297,16 @@ func roleResponse(r role.Role) gen.Role {
 	return out
 }
 
-func page(res query.Result[permission.Permission]) gen.PermissionPage {
+func page(res query.Result[permission.Permission]) (gen.PermissionPage, error) {
 	out := gen.PermissionPage{Items: make([]gen.Permission, 0, len(res.Items)), TotalCount: res.Total}
 	for _, p := range res.Items {
-		out.Items = append(out.Items, response(p))
+		item, err := response(p)
+		if err != nil {
+			return gen.PermissionPage{}, err
+		}
+		out.Items = append(out.Items, item)
 	}
-	return out
+	return out, nil
 }
 
 func orders(keys []gen.PermissionOrderBy) ([]query.Order[permission.OrderField], error) {

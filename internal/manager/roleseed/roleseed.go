@@ -29,8 +29,7 @@ type seedFile struct {
 }
 
 // seedEntry is one role preset of a file. Permissions maps an entity type to the
-// operations it gives: read, update, create, soft_delete,
-// hard_delete and use.
+// operations it gives: read, update, create, soft_delete and hard_delete.
 type seedEntry struct {
 	Name              string              `yaml:"name"`
 	ScopeType         string              `yaml:"scope_type"`
@@ -127,8 +126,6 @@ func permissionBit(name string) (rbac.Permission, bool) {
 		return rbac.PermissionSoftDelete, true
 	case "hard_delete":
 		return rbac.PermissionHardDelete, true
-	case "use":
-		return rbac.PermissionUse, true
 	}
 	return 0, false
 }

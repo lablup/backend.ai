@@ -55,7 +55,7 @@ func (r *mutationResolver) CreateEntityShare(ctx context.Context, input gen.Crea
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // AcceptEntityShare is the resolver for the acceptEntityShare field.
@@ -64,7 +64,7 @@ func (r *mutationResolver) AcceptEntityShare(ctx context.Context, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // RejectEntityShare is the resolver for the rejectEntityShare field.
@@ -73,7 +73,7 @@ func (r *mutationResolver) RejectEntityShare(ctx context.Context, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // LeaveEntityShare is the resolver for the leaveEntityShare field.
@@ -82,7 +82,7 @@ func (r *mutationResolver) LeaveEntityShare(ctx context.Context, id uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // CancelEntityShare is the resolver for the cancelEntityShare field.
@@ -91,7 +91,7 @@ func (r *mutationResolver) CancelEntityShare(ctx context.Context, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // RevokeEntityShare is the resolver for the revokeEntityShare field.
@@ -100,7 +100,7 @@ func (r *mutationResolver) RevokeEntityShare(ctx context.Context, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // EntityShare is the resolver for the entityShare field.
@@ -109,7 +109,7 @@ func (r *queryResolver) EntityShare(ctx context.Context, id uuid.UUID) (*gen.Ent
 	if err != nil {
 		return nil, err
 	}
-	return entityShareNode(v), nil
+	return entityShareNode(v)
 }
 
 // ScopedEntityShares is the resolver for the scopedEntityShares field.
@@ -122,7 +122,7 @@ func (r *queryResolver) ScopedEntityShares(ctx context.Context, scope gen.Entity
 	if err != nil {
 		return nil, err
 	}
-	return entitySharePage(res), nil
+	return entitySharePage(res)
 }
 
 // MyEntityShares is the resolver for the myEntityShares field.
@@ -139,7 +139,7 @@ func (r *queryResolver) MyEntityShares(ctx context.Context, sides []gen.EntitySh
 	if err != nil {
 		return nil, err
 	}
-	return entitySharePage(res), nil
+	return entitySharePage(res)
 }
 
 // EntityShare returns gen.EntityShareResolver implementation.

@@ -5,6 +5,7 @@ package permissionapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -60,28 +61,28 @@ func FailureMessage(err error) string {
 	return body.Msg
 }
 
-// BitName is the name of an operation in the API: read, update, create, soft_delete,
-// hard_delete or use.
-func BitName(b rbac.Permission) string {
+// BitName is the name of an operation in the API: read, update, create, soft_delete or
+// hard_delete. A stored bit that is no operation is an internal error, never read as another.
+func BitName(b rbac.Permission) (string, error) {
 	switch b {
+	case rbac.PermissionRead:
+		return "read", nil
 	case rbac.PermissionUpdate:
-		return "update"
+		return "update", nil
 	case rbac.PermissionCreate:
-		return "create"
+		return "create", nil
 	case rbac.PermissionSoftDelete:
-		return "soft_delete"
+		return "soft_delete", nil
 	case rbac.PermissionHardDelete:
-		return "hard_delete"
-	case rbac.PermissionUse:
-		return "use"
+		return "hard_delete", nil
 	}
-	return "read"
+	return "", errcode.NewEntity(entity.RoleKind{}.Type(), errcode.Read, errcode.Internal).WithMsg(fmt.Sprintf("%d is not a permission", b))
 }
 
 // ParseBit is the operation of a name in the API.
 func ParseBit(name string) (rbac.Permission, bool) {
 	for _, b := range permission.Bits() {
-		if BitName(b) == name {
+		if n, err := BitName(b); err == nil && n == name {
 			return b, true
 		}
 	}
