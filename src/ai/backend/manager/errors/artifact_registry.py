@@ -21,7 +21,7 @@ class ArtifactRegistryNotFoundError(BackendAIError, web.HTTPNotFound):
         )
 
 
-class ArtifactRegistryBadScanRequestError(BackendAIError, web.HTTPNotFound):
+class ArtifactRegistryBadScanRequestError(BackendAIError, web.HTTPBadRequest):
     error_type = "https://api.backend.ai/probs/artifact-registry-bad-scan-request"
     error_title = "Artifact Registry Bad Scan Request"
 
