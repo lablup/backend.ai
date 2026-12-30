@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	"github.com/lablup/backend.ai/internal/worker/app"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	sessionappjob "github.com/lablup/backend.ai/internal/worker/periodic/sessionapp"
@@ -35,11 +36,17 @@ func newAppEnv(t *testing.T) appEnv {
 // start runs a worker that passes one app request at a time until stop or the test ends.
 func (e appEnv) start(t *testing.T, holder string) (stop func()) {
 	t.Helper()
+	return e.startPolling(t, holder, 50*time.Millisecond)
+}
+
+// startPolling is start with interval as the time between two reads for requests.
+func (e appEnv) startPolling(t *testing.T, holder string, interval time.Duration) (stop func()) {
+	t.Helper()
 	c, err := app.Options{
 		Postgres:     db.Options{URL: dbtest.URL(t, e.Pool)},
 		Holder:       holder,
 		Machine:      reconcile.Options{PollInterval: 100 * time.Millisecond, ScanGap: 20 * time.Millisecond},
-		AppRequests:  sessionappjob.Options{Concurrency: 1, Interval: 50 * time.Millisecond},
+		AppRequests:  sessionappjob.Options{Concurrency: 1, Interval: interval},
 		Environments: &app.EnvironmentsOptions{Default: e.fake},
 	}.Complete()
 	if err != nil {
@@ -147,6 +154,38 @@ func TestTheWorkerPassesTheAppRequestsToTheKernel(t *testing.T) {
 	if read.ErrorMessage == nil || *read.ErrorMessage != "the port did not open" {
 		t.Errorf("reason = %v", read.ErrorMessage)
 	}
+}
+
+// The notification of the API store has the worker pass a request without waiting for its poll.
+func TestARecordedRequestWakesTheWorker(t *testing.T) {
+	e := newAppEnv(t)
+	wake, err := wakeup.New(e.Pool, wakeup.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	sent := make(chan error, 1)
+	go func() { sent <- wake.Run(ctx) }()
+	// The deferred cancel runs before the cleanups.
+	t.Cleanup(func() {
+		if err := <-sent; err != nil {
+			t.Errorf("send the wake-ups: %v", err)
+		}
+	})
+	e.store = newSessionStore(t, e.Pool, wake)
+	e.startPolling(t, "woken", time.Hour)
+	id := e.running(t, "apps")
+
+	// The first request may be found by the read at the start of the routine; once it ends the
+	// routine runs and waits for its poll.
+	e.finished(t, e.startApp(t, id, "a"), session.AppRequestSucceeded)
+	e.finished(t, e.startApp(t, id, "b"), session.AppRequestSucceeded)
+	stopped, err := e.store.StopApp(e.admin, id, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.finished(t, stopped, session.AppRequestSucceeded)
 }
 
 // An app that does not answer keeps no kernel from being created, and a worker that restarts

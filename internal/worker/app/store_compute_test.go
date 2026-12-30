@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -19,6 +20,7 @@ import (
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -38,22 +40,29 @@ type storeComputeEnv struct {
 func newStoreComputeEnv(t *testing.T) *storeComputeEnv {
 	t.Helper()
 	pool := dbtest.New(t)
+	store := newSessionStore(t, pool, storeDropWake{})
+	world := sessionstoretest.New(t, pool)
+	ctx := requestctx.WithRequestID(context.Background(), "request-1")
+	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
+	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](world.User), Role: rbac.Superadmin}
+	return &storeComputeEnv{World: world, store: store, admin: requestctx.WithActor(ctx, requestctx.UserActor(u, u))}
+}
+
+// newSessionStore is the session store of the API server, which tells wake after a commit.
+func newSessionStore(t *testing.T, pool *pgxpool.Pool, wake standard.Waker) *sessionstore.Store {
+	t.Helper()
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, err := sessionstore.New(sessionstore.Deps{
 		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: storeDropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: storeDropWake{},
+		Audit: storeDropAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	world := sessionstoretest.New(t, pool)
-	ctx := requestctx.WithRequestID(context.Background(), "request-1")
-	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
-	u := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](world.User), Role: rbac.Superadmin}
-	return &storeComputeEnv{World: world, store: store, admin: requestctx.WithActor(ctx, requestctx.UserActor(u, u))}
+	return store
 }
 
 // computeGPU is a compute schedule of one kernel per list of GPU inputs, each asking the cpu too.

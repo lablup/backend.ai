@@ -691,3 +691,37 @@ func TestANewRunOfTheJobHandlesATargetALeftClaimHeld(t *testing.T) {
 		t.Fatalf("job = %v, want nil", err)
 	}
 }
+
+// countWaker sends on woken for each Wake.
+type countWaker struct{ woken chan struct{} }
+
+func (c countWaker) Wake() { c.woken <- struct{}{} }
+
+// A notification of the type of a Waker, and a Connected one, wake it; another type does not.
+func TestTheDispatcherWakesTheWakersOfTheNotifiedType(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan worker.Notification)
+		k := countWaker{woken: make(chan struct{}, 8)}
+		disp := startRun(t, dispatcher{notes: notes, wakers: map[entity.Type][]Waker{thingType: {k}}})
+		for _, n := range []struct {
+			note worker.Notification
+			want int
+		}{
+			{note: worker.Notification{Type: "other"}},
+			{note: worker.Notification{Type: thingType}, want: 1},
+			{note: worker.Notification{Connected: true}, want: 1},
+		} {
+			notes <- n.note
+			synctest.Wait()
+			if got := len(k.woken); got != n.want {
+				t.Errorf("%+v woke %d times, want %d", n.note, got, n.want)
+			}
+			for len(k.woken) > 0 {
+				<-k.woken
+			}
+		}
+		if err := disp.Stop(); err != nil {
+			t.Errorf("dispatcher = %v, want nil", err)
+		}
+	})
+}
