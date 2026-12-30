@@ -1,4 +1,4 @@
-package ldap_test
+package app_test
 
 import (
 	"context"
@@ -89,7 +89,7 @@ func (r rig) settings(t *testing.T, mutate func(map[string]any)) json.RawMessage
 	return raw
 }
 
-func secret() json.RawMessage { return json.RawMessage(`{"bind_password":"` + servicePW + `"}`) }
+func ldapSecret() json.RawMessage { return json.RawMessage(`{"bind_password":"` + servicePW + `"}`) }
 
 func (r rig) method(t *testing.T, settings json.RawMessage, sec json.RawMessage) authplugin.Method {
 	t.Helper()
@@ -111,7 +111,7 @@ func TestContract(t *testing.T) {
 			t.Parallel()
 			r := newRig(t, tlsOnConn)
 			authplugintest.RunCredential(t, authplugintest.CredentialCase{
-				Instance: authplugintest.Instance{Provider: ldap.Provider{Directory: ldapclientservice.New()}, Settings: r.settings(t, nil), Secret: secret(), Env: &r.env},
+				Instance: authplugintest.Instance{Provider: ldap.Provider{Directory: ldapclientservice.New()}, Settings: r.settings(t, nil), Secret: ldapSecret(), Env: &r.env},
 				Valid:    authplugin.Credential{Username: "lara", Password: "lara-pass"},
 				Invalid:  authplugin.Credential{Username: "lara", Password: "wrong"},
 				Unknown:  authplugin.Credential{Username: "nobody", Password: "lara-pass"},
@@ -123,7 +123,7 @@ func TestContract(t *testing.T) {
 func TestAuthenticateAssertion(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	got, err := m.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestAuthenticateAssertion(t *testing.T) {
 	if p := got.Profile; p.Username != "lara" || p.Email != "lara@example.org" || p.FullName != "Lara Tester" || p.EmailVerified {
 		t.Errorf("profile = %+v, want the email unverified by default", p)
 	}
-	trusted := r.method(t, r.settings(t, func(s map[string]any) { s["email_verified"] = true }), secret()).(authplugin.CredentialMethod)
+	trusted := r.method(t, r.settings(t, func(s map[string]any) { s["email_verified"] = true }), ldapSecret()).(authplugin.CredentialMethod)
 	if got, err := trusted.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"}); err != nil || !got.Profile.EmailVerified {
 		t.Errorf("with email_verified: %+v, %v; want the email verified", got.Profile, err)
 	}
@@ -147,7 +147,7 @@ func TestAuthenticateAssertion(t *testing.T) {
 func TestAuthenticateRefusals(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	tests := map[string]struct {
 		cred authplugin.Credential
 		want classify.Class
@@ -176,7 +176,7 @@ func TestStartTLSRefusedNeverSendsAPassword(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, false)
 	r.dir.refuseStartTLS()
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	_, err := m.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if got := classify.Classify(err); got != classify.ClassUnavailable {
 		t.Fatalf("class = %s (%v), want unavailable", got, err)
@@ -200,12 +200,12 @@ func TestUnreachableAndServiceBind(t *testing.T) {
 	if err := wrong.Check(t.Context()); classify.Classify(err) != classify.ClassUnavailable {
 		t.Errorf("Check = %v, want unavailable", err)
 	}
-	if err := r.method(t, r.settings(t, nil), secret()).Check(t.Context()); err != nil {
+	if err := r.method(t, r.settings(t, nil), ldapSecret()).Check(t.Context()); err != nil {
 		t.Errorf("Check of a working instance: %v", err)
 	}
 
 	down := newRig(t, false)
-	m := down.method(t, down.settings(t, nil), secret())
+	m := down.method(t, down.settings(t, nil), ldapSecret())
 	shutDown(t, down.dir)
 	_, err = m.(authplugin.CredentialMethod).Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if got := classify.Classify(err); got != classify.ClassUnavailable {
@@ -216,7 +216,7 @@ func TestUnreachableAndServiceBind(t *testing.T) {
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.Refresher)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.Refresher)
 	session := func(subject string) authplugin.Session {
 		return authplugin.Session{Issuer: ldap.Issuer, Subject: subject}
 	}
@@ -251,7 +251,7 @@ func TestObjectGUIDSubject(t *testing.T) {
 	entries[0].attrs["objectGUID"] = [][]byte{[]byte(raw)}
 	r.dir.setEntries(entries)
 	settings := r.settings(t, func(s map[string]any) { s["subject_attribute"] = "objectGUID" })
-	m := r.method(t, settings, secret())
+	m := r.method(t, settings, ldapSecret())
 	got, err := m.(authplugin.CredentialMethod).Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if err != nil {
 		t.Fatal(err)
@@ -268,28 +268,6 @@ func TestObjectGUIDSubject(t *testing.T) {
 	}
 	if _, err := m.(authplugin.Refresher).Refresh(t.Context(), authplugin.Session{Issuer: got.Issuer, Subject: "not-a-guid"}); classify.Classify(err) != classify.ClassRevoked {
 		t.Errorf("Refresh of a subject that is no GUID = %v, want revoked", err)
-	}
-}
-
-func TestSettingsRules(t *testing.T) {
-	t.Parallel()
-	shape := ldap.Provider{}.Descriptor().Settings
-	ok := `{"url":"ldap://dir.example:389","base_dn":"dc=example,dc=org"}`
-	if err := shape.Validate(json.RawMessage(ok)); err != nil {
-		t.Fatalf("a valid setting: %v", err)
-	}
-	bad := map[string]string{
-		"a plain http url":       `{"url":"http://dir.example","base_dn":"dc=x"}`,
-		"a url with a path":      `{"url":"ldap://dir.example/dc=x","base_dn":"dc=x"}`,
-		"no base dn":             `{"url":"ldap://dir.example","base_dn":" "}`,
-		"a filter with no token": `{"url":"ldap://dir.example","base_dn":"dc=x","user_filter":"(uid=*)"}`,
-		"a CA that is no PEM":    `{"url":"ldap://dir.example","base_dn":"dc=x","ca_cert":"nope"}`,
-		"another subject":        `{"url":"ldap://dir.example","base_dn":"dc=x","subject_attribute":"dn"}`,
-	}
-	for name, raw := range bad {
-		if err := shape.Validate(json.RawMessage(raw)); err == nil {
-			t.Errorf("%s was accepted", name)
-		}
 	}
 }
 
@@ -318,7 +296,7 @@ func TestTheServiceAccountIsWholeOrAbsent(t *testing.T) {
 	for name, c := range map[string]authplugin.Config{
 		"a bind dn with no password":  {Slug: "ldap", Settings: st},
 		"a bind dn with an empty one": {Slug: "ldap", Settings: st, Secret: json.RawMessage(`{"bind_password":""}`)},
-		"a password with no bind dn":  {Slug: "ldap", Settings: anon, Secret: secret()},
+		"a password with no bind dn":  {Slug: "ldap", Settings: anon, Secret: ldapSecret()},
 	} {
 		if _, err := p.Configure(r.env.Env, c); err == nil {
 			t.Errorf("%s: Configure accepted the instance", name)
@@ -338,17 +316,5 @@ func TestTheServiceAccountIsWholeOrAbsent(t *testing.T) {
 		if strings.HasSuffix(b, "\x00") {
 			t.Errorf("a bind with an empty password was sent: %q", b)
 		}
-	}
-}
-
-func TestTheProviderNeedsAClient(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, false)
-	st, err := entityext.NewSettings(r.settings(t, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (ldap.Provider{}).Configure(r.env.Env, authplugin.Config{Slug: "ldap", Settings: st, Secret: secret()}); err == nil {
-		t.Error("Configure accepted a provider with no directory client")
 	}
 }

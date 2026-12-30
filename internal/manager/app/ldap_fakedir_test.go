@@ -1,4 +1,4 @@
-package ldap_test
+package app_test
 
 import (
 	"crypto/ecdsa"
