@@ -349,6 +349,11 @@ class ArtifactRepository:
         return await self._db_source.reject_artifact(revision_id)
 
     @artifact_repository_resilience.apply()
+    async def cancel_artifact_revision_import(self, revision_id: uuid.UUID) -> None:
+        """Put the revision back to SCANNED, or leave it as it is when no import is running."""
+        await self._db_source.cancel_artifact_revision_import(revision_id)
+
+    @artifact_repository_resilience.apply()
     async def reset_artifact_revision_status(self, revision_id: uuid.UUID) -> uuid.UUID:
         return await self._db_source.reset_artifact_revision_status(revision_id)
 
