@@ -1726,6 +1726,13 @@ class ScheduleCoordinator:
                 long_interval=60.0,
                 initial_delay=30.0,
             ),
+            # Reschedule sessions stuck in CREATING - only needs long cycle task
+            SchedulerTaskSpec(
+                ScheduleType.CHECK_CREATING_TIMEOUT,
+                short_interval=None,
+                long_interval=60.0,
+                initial_delay=30.0,
+            ),
             # Sweep is a maintenance task - only needs long cycle task
             SchedulerTaskSpec(
                 ScheduleType.SWEEP,
