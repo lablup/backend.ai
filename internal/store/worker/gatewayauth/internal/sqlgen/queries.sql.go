@@ -214,6 +214,9 @@ JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
 JOIN ingress_frontends f ON f.ingress_gateway_group_id = i.ingress_gateway_group_id
 WHERE i.execution_environment_id = $1 AND i.gateway_namespace = $2::text
     AND i.gateway_name = $3::text AND i.kind = 'kubernetes' AND g.purpose = 'public'
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_gateway_groups pg
+        WHERE pg.id = f.previous_ingress_gateway_group_id AND pg.purpose = 'authenticated')
 ORDER BY f.id
 `
 
@@ -223,7 +226,9 @@ type ListPublicFrontendsParams struct {
 	GatewayName            string
 }
 
-// The frontends of the public group whose ingress gateway is the Gateway.
+// The frontends of the public group whose ingress gateway is the Gateway. One whose previous
+// address is of authenticated use is left out: its route may keep that address open until the
+// current one is applied.
 func (q *Queries) ListPublicFrontends(ctx context.Context, db DBTX, arg ListPublicFrontendsParams) ([]ingressfrontend.FrontendID, error) {
 	rows, err := db.Query(ctx, listPublicFrontends, arg.ExecutionEnvironmentID, arg.GatewayNamespace, arg.GatewayName)
 	if err != nil {

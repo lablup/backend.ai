@@ -7,7 +7,8 @@ type Deletion struct {
 	// Gateway is the name of the Gateway in the kernel namespace.
 	Gateway string
 	// PublicFrontends are the frontends whose routes may stay, as those of the public group whose
-	// ingress gateway uses the Gateway now. Any other route of the Gateway stops the deletion.
+	// ingress gateway uses the Gateway now and whose previous address is not of authenticated use.
+	// Any other route of the Gateway stops the deletion.
 	PublicFrontends []ingressfrontend.FrontendID
 }
 

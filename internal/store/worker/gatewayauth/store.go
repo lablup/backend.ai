@@ -200,7 +200,8 @@ func (s *Store) Forget(ctx context.Context, at gatewayauth.Location) error {
 }
 
 // PublicFrontends returns the deletion of the settings of the Gateway, with the frontends of the
-// public group whose ingress gateway is that Gateway now, whose routes may stay.
+// public group whose ingress gateway is that Gateway now, whose routes may stay. A frontend whose
+// previous address is of authenticated use is not one of them.
 func (s *Store) PublicFrontends(ctx context.Context, at gatewayauth.Location) (gatewayauth.Deletion, error) {
 	deletion := gatewayauth.Deletion{Gateway: at.Name}
 	ids, err := s.q.ListPublicFrontends(ctx, s.pool, sqlgen.ListPublicFrontendsParams{
