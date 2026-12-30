@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -13,8 +14,8 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 	"github.com/lablup/backend.ai/internal/routine"
-	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
 // imageAppTest is the app `web` of a test, started by a definition of the image.
@@ -251,5 +252,65 @@ func TestAProcessACommandLeavesKeepsItsOutput(t *testing.T) {
 	writeFile(t, a.dir+"/go", "", 0o644)
 	if got := written(t, a.dir+"/after"); got != "0" {
 		t.Errorf("the writer ended with %s", got)
+	}
+}
+
+func TestLoadDefinitionsStaysInTheDirectory(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	writeFile(t, outside, `{"command": "a"}`, 0o600)
+	dir := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "app.json")); err != nil {
+		t.Fatal(err)
+	}
+	if definitions, err := loadDefinitions(dir); err == nil {
+		t.Errorf("read through a link: %v", definitions)
+	}
+	missing, err := loadDefinitions(filepath.Join(dir, "none"))
+	if err != nil || len(missing) != 0 {
+		t.Errorf("a missing directory: %v, %v", missing, err)
+	}
+}
+
+func TestSessionID(t *testing.T) {
+	for text, want := range map[string]string{
+		"01890000-0000-7000-8000-00000000000A": "01890000-0000-7000-8000-00000000000a",
+		"":                                     noSessionID,
+		"x --flag":                             noSessionID,
+	} {
+		if got := sessionID(text); got != want {
+			t.Errorf("sessionID(%q) = %q", text, got)
+		}
+	}
+}
+
+func TestLookPathSkipsWhatTheUserCannotExecute(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root executes a file with any execute bit")
+	}
+	dir := t.TempDir()
+	for name, mode := range map[string]os.FileMode{"others": 0o001, "mine": 0o700} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, name, "tool"), "", mode)
+	}
+	got, err := lookPath("tool", []string{"PATH=others:mine"}, dir)
+	if err != nil || got != filepath.Join(dir, "mine", "tool") {
+		t.Errorf("lookPath = %q, %v", got, err)
+	}
+}
+
+// The process left behind keeps the output open: what the command wrote before is all taken.
+func TestAllTheCommandWroteIsKept(t *testing.T) {
+	a := newImageAppTest(t, `{"prestart": [
+		{"action": "run_command", "args": {"command": ["sh", "-c", "head -c 900000 /dev/zero | tr '\\0' a; sleep 2 &"]}, "ref": "ran"},
+		{"action": "write_file", "args": {"filename": "kept", "body": ["{ran[out]}"]}}
+	], "command": "exec sleep 100"}`)
+	a.open(t)
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, a.dir+"/kept"); got != strings.Repeat("a", 900000)+"\n" {
+		t.Errorf("kept %d bytes", len(got))
 	}
 }

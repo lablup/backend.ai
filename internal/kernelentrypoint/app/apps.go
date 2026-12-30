@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
-	"github.com/lablup/backend.ai/internal/servicedef"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 )
 
 // The refusals and failures of the app requests. They hold no value of a request.

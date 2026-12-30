@@ -5,18 +5,23 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
-	"github.com/lablup/backend.ai/internal/servicedef"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 )
 
 // envSessionID is the variable with the id of the session, which the name of the login cookie of
 // Jupyter holds.
 const envSessionID = "BACKENDAI_SESSION_ID"
+
+// noSessionID stands for a session id that is not one.
+const noSessionID = "00000000-0000-0000-0000-000000000000"
 
 // imageApps are the built-in apps and the apps of the service definitions of the image. A
 // built-in app comes first, as in the apps a session keeps.
@@ -27,11 +32,18 @@ type imageApps struct {
 }
 
 func newImageApps(cfg kernelentrypoint.Config, builtin builtinApps) imageApps {
-	base := servicedef.Request{RuntimePath: cfg.RuntimePath}
-	if err := base.SessionID.UnmarshalText([]byte(os.Getenv(envSessionID))); err != nil {
-		slog.Warn("the kernel has no session id", "variable", envSessionID)
+	base := servicedef.Request{RuntimePath: cfg.RuntimePath, SessionID: sessionID(os.Getenv(envSessionID))}
+	return imageApps{builtin: builtin, dir: definitionDir, base: base}
+}
+
+// sessionID is the text of a session id in lower case, and noSessionID for what is none.
+func sessionID(text string) string {
+	form := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	if id := strings.ToLower(text); form.MatchString(id) {
+		return id
 	}
-	return imageApps{builtin: builtin, dir: servicedef.DefaultDir, base: base}
+	slog.Warn("the kernel has no session id", "variable", envSessionID)
+	return noSessionID
 }
 
 // command reads the definitions at each start. An app without one, or with one that has nothing
@@ -40,7 +52,7 @@ func (s imageApps) command(spec appSpec, run servicedef.Runner) (command, error)
 	if spec.name == ttydName {
 		return s.builtin.command(spec, run)
 	}
-	definitions, err := servicedef.Load(s.dir)
+	definitions, err := loadDefinitions(s.dir)
 	if err != nil {
 		return command{}, err
 	}
@@ -101,8 +113,8 @@ func lookPath(name string, env []string, dir string) (string, error) {
 		if !filepath.IsAbs(directory) {
 			directory = filepath.Join(dir, directory)
 		}
-		path := filepath.Join(directory, name)
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+		// With a slash it is checked as it is: a file this user may execute.
+		if path, err := exec.LookPath(filepath.Join(directory, name)); err == nil {
 			return path, nil
 		}
 	}

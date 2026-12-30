@@ -4,7 +4,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/lablup/backend.ai/internal/servicedef"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 )
 
 // ttydName is the built-in terminal app.

@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lablup/backend.ai/internal/servicedef"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 )
 
 // ErrNotRegular is a write_file whose target is no file, such as a FIFO.

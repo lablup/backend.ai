@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint/servicedef"
 	"github.com/lablup/backend.ai/internal/domain/session"
-	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
 // scripts runs a shell script as the process of every app. The processes of the apps inherit

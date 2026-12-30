@@ -21,4 +21,4 @@ boxes:
     label: {en: "Kernel entrypoint", ko: "kernel entrypoint"}
     packages: ["kernelentrypoint/**"]
     servers: []
-    imports: [domain, routine, servicedef]
+    imports: [domain, routine]

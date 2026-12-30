@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/lablup/backend.ai/internal/routine"
@@ -45,7 +46,7 @@ type captured struct {
 }
 
 // take returns what the command wrote, after it ended. A process it left behind keeps the pipe
-// open, so the reading is woken, and goes on for a while.
+// open, so the reading is woken to take what is there.
 func (c captured) take() string {
 	// The pipe that reached its end is closed, and then there is nothing to wake.
 	_ = c.read.SetReadDeadline(time.Unix(1, 0))
@@ -61,7 +62,7 @@ func (c capture) Run(ctx context.Context) error {
 	stop := context.AfterFunc(ctx, func() { _ = c.read.SetReadDeadline(time.Unix(1, 0)) })
 	defer stop()
 	var kept []byte
-	woken, sent := false, false
+	sent := false
 	send := func() {
 		if !sent {
 			sent = true
@@ -80,19 +81,40 @@ func (c capture) Run(ctx context.Context) error {
 			continue
 		}
 		// The end of the output, or of the group.
-		if !os.IsTimeout(err) || ctx.Err() != nil {
+		if !os.IsTimeout(err) || ctx.Err() != nil || sent {
 			return nil
 		}
-		// The command ended. What it wrote is there to read for a while; after that the
-		// processes it left are writing.
-		var deadline time.Time
-		if woken {
-			send()
-		} else {
-			woken, deadline = true, time.Now().Add(dumpPoll)
-		}
-		if err := c.read.SetReadDeadline(deadline); err != nil || ctx.Err() != nil {
+		// The command ended, so all it wrote is in the pipe.
+		if err := c.read.SetReadDeadline(time.Time{}); err != nil || ctx.Err() != nil {
 			return nil
 		}
+		kept = readReady(c.read, kept)
+		send()
 	}
+}
+
+// readReady adds what the pipe holds now, without waiting for more. A process that goes on
+// writing is read until kept is full.
+func readReady(pipe *os.File, kept []byte) []byte {
+	conn, err := pipe.SyscallConn()
+	if err != nil {
+		return kept
+	}
+	buf := make([]byte, 32*1024)
+	// The error is that of a closed file, which holds nothing.
+	_ = conn.Read(func(fd uintptr) bool {
+		for len(kept) < maxActionOutput {
+			n, err := syscall.Read(int(fd), buf)
+			if err == syscall.EINTR {
+				continue
+			}
+			// Nothing now (EAGAIN), or the end.
+			if n <= 0 {
+				break
+			}
+			kept = append(kept, buf[:min(n, maxActionOutput-len(kept))]...)
+		}
+		return true
+	})
+	return kept
 }
