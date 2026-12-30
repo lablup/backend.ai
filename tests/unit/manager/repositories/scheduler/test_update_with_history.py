@@ -8,6 +8,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime
 from decimal import Decimal
+from typing import cast
 
 import pytest
 import sqlalchemy as sa
@@ -412,9 +413,12 @@ class TestUpdateWithHistory:
                 .where(SessionRow.id == test_session_id)
                 .values(status=SessionStatus.PREPARED)
             )
-        overlapping = await asyncio.gather(
-            db_source.store_session_cluster_ssh(test_session_id, first),
-            db_source.store_session_cluster_ssh(test_session_id, second),
+        overlapping = cast(
+            list[SessionClusterSSH],
+            await asyncio.gather(
+                db_source.store_session_cluster_ssh(test_session_id, first),
+                db_source.store_session_cluster_ssh(test_session_id, second),
+            ),
         )
         stored = await db_source.get_session_cluster_ssh(test_session_id)
         assert stored in (first, second)
