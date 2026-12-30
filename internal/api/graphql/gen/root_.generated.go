@@ -4691,6 +4691,7 @@ type ComplexityRoot struct {
 		EntityLabels         func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                   func(childComplexity int) int
 		IdleChecks           func(childComplexity int, limit *int, offset *int) int
+		IngressFrontends     func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		Interpolation        func(childComplexity int) int
 		IsPreemptible        func(childComplexity int) int
 		KernelGroups         func(childComplexity int, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) int
@@ -28879,6 +28880,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.IdleChecks(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
+	case "Session.ingressFrontends":
+		if e.ComplexityRoot.Session.IngressFrontends == nil {
+			break
+		}
+
+		args, err := ec.field_Session_ingressFrontends_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Session.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Session.interpolation":
 		if e.ComplexityRoot.Session.Interpolation == nil {
 			break
@@ -48444,6 +48456,13 @@ input IngressFrontendOrderBy @oneOf {
 extend type Deployment {
   """
   Added in 27.01.0. The ingress frontends of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingress frontends of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -78933,6 +78952,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_recipeConfiguration(ctx, field)
 	case "recipeChangedFields":
 		return ec.fieldContext_Session_recipeChangedFields(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_Session_ingressFrontends(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }

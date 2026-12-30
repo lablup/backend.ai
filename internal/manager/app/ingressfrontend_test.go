@@ -84,8 +84,10 @@ type ingressFrontendFixture struct {
 	project entity.ProjectID
 	// mine is a deployment the user reads and theirs one it does not.
 	mine, theirs entity.RuntimeID
-	web, vpn     uuid.UUID
-	use          ingressGroupUse
+	// session has a frontend and the user reads it; theirSession the user does not.
+	session, theirSession entity.RuntimeID
+	web, vpn              uuid.UUID
+	use                   ingressGroupUse
 	// The ids of the frontends: pending and failed of mine, hidden of theirs.
 	pending, failed, hidden, ofSession string
 }
@@ -118,11 +120,15 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 		return id
 	}
 	mine, theirs := deployment("mine", project), deployment("theirs", other)
-	session := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
-	rows.scan(`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
-		VALUES ($1, 's', 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now()) RETURNING id`,
-		session.UUID, resourceGroup, project.UUID(), admin.UUID())
-	rows.provision(session, project)
+	newSession := func(name string, in entity.ProjectID) entity.RuntimeID {
+		id := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+		rows.scan(`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+			VALUES ($1, $5, 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now()) RETURNING id`,
+			id.UUID, resourceGroup, in.UUID(), admin.UUID(), name)
+		rows.provision(id, in)
+		return id
+	}
+	session, theirSession := newSession("s", project), newSession("t", other)
 
 	group := func(name, purpose, network string) uuid.UUID {
 		r := as(t, "admin").do(http.MethodPost, base+"/v2/ingress-groups",
@@ -143,7 +149,7 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	appName := "jupyter"
 	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
 	return ingressFrontendFixture{
-		t: t, pool: pool, base: base, project: project, mine: mine, theirs: theirs, web: web, vpn: vpn, use: use(web),
+		t: t, pool: pool, base: base, project: project, mine: mine, theirs: theirs, session: session, theirSession: theirSession, web: web, vpn: vpn, use: use(web),
 		pending: pending, failed: failed, hidden: hidden, ofSession: ofSession,
 	}
 }
