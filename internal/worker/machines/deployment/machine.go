@@ -27,16 +27,11 @@ type Store interface {
 	RollbackCandidates(ctx context.Context, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
 	RollbackTraffic(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
 
-	// HasMetrics and HasRoutes tell whether the auto scaling and the route Actions have the
-	// source or the writer they call; the Machine has the Actions only when they do.
+	// HasMetrics tells whether the auto scaling Action has the source it calls; the Machine has
+	// the Action only when it does.
 	HasMetrics() bool
-	HasRoutes() bool
 	AutoScaleCandidates(ctx context.Context, from deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
 	AutoScale(ctx context.Context, from deployment.State, ids []entity.DeploymentID) (deployment.AutoScaled, error)
-	RouteCandidates(ctx context.Context, from deployment.State, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
-	PutRoutes(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
-	RouteRemovalCandidates(ctx context.Context, in deployment.Scan[entity.DeploymentKind]) ([]entity.DeploymentID, error)
-	RemoveRoutes(ctx context.Context, ids []entity.DeploymentID) ([]entity.DeploymentID, error)
 }
 
 // Machine is the Machine of the deployment. Build it with New.
@@ -101,13 +96,6 @@ func New(store Store) (*Machine, error) {
 		m.actions = append(m.actions,
 			autoScale{store: store, from: deployment.StateReady},
 			autoScale{store: store, from: deployment.StateDeploying})
-	}
-	if store.HasRoutes() {
-		m.actions = append(m.actions,
-			putRoute{store: store, from: deployment.StateReady},
-			putRoute{store: store, from: deployment.StateDeploying},
-			putRoute{store: store, from: deployment.StateRollingBack},
-			removeRoute{store: store})
 	}
 	return m, nil
 }

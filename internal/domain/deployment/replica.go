@@ -125,29 +125,6 @@ type ReplicaSession struct {
 	DeviceModelID        *devicemodelentity.DeviceModelID
 }
 
-// RouteReplica is a replica of a route and the port of it that takes the traffic. Port is nil
-// while the port of the model revision of the replica is not known.
-type RouteReplica struct {
-	ReplicaID ReplicaID
-	Port      *Port
-}
-
-// RouteGroup is one replica group of a route: its traffic weight and the replicas that take
-// the traffic.
-type RouteGroup struct {
-	ReplicaGroupID ReplicaGroupID
-	Weight         int32
-	Replicas       []RouteReplica
-}
-
-// Route is the access path of a deployment: the weight of each replica group and the replicas
-// that take its traffic.
-type Route struct {
-	DeploymentID entity.DeploymentID
-	OpenToPublic bool
-	Groups       []RouteGroup
-}
-
 // The phases of the transitions and the Actions of the three Machines. A phase is the key of
 // the failure rows of a state.
 const (
@@ -165,8 +142,6 @@ const (
 	PhaseShiftTraffic     = "shift_traffic"
 	PhaseRollbackTraffic  = "rollback_traffic"
 	PhaseAutoScale        = "auto_scale"
-	PhasePutRoute         = "put_route"
-	PhaseDeleteRoute      = "delete_route"
 	PhaseStep             = "step"
 	PhaseAlign            = "align"
 	PhaseScale            = "scale"

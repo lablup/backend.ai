@@ -20,7 +20,7 @@ func newID() entity.DeploymentID { return entity.NewID[entity.DeploymentKind](uu
 // define panic through the nil Store.
 type fakeStore struct {
 	deploymentmachine.Store
-	metrics, routes bool
+	metrics bool
 
 	candidates []entity.DeploymentID
 	moved      []entity.DeploymentID
@@ -33,8 +33,6 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) HasMetrics() bool { return f.metrics }
-
-func (f *fakeStore) HasRoutes() bool { return f.routes }
 
 func (f *fakeStore) DeploymentCandidates(_ context.Context, step deployment.Step, _ deployment.Backoff, _ int) ([]entity.DeploymentID, error) {
 	f.step = step
@@ -124,7 +122,7 @@ func TestEachDesiredPairListsTheForceFirst(t *testing.T) {
 	}
 }
 
-func TestActionsOfTheAutoScaleAndTheRouteNeedTheirCollaborators(t *testing.T) {
+func TestTheActionOfTheAutoScaleNeedsItsCollaborator(t *testing.T) {
 	phases := func(s *fakeStore) []string {
 		m, err := deploymentmachine.New(s)
 		if err != nil {
@@ -136,17 +134,11 @@ func TestActionsOfTheAutoScaleAndTheRouteNeedTheirCollaborators(t *testing.T) {
 		}
 		return out
 	}
-	bare := phases(&fakeStore{})
-	for _, p := range []string{deployment.PhaseAutoScale, deployment.PhasePutRoute, deployment.PhaseDeleteRoute} {
-		if slices.Contains(bare, p) {
-			t.Fatalf("a store with no collaborator has the action %s", p)
-		}
+	if slices.Contains(phases(&fakeStore{}), deployment.PhaseAutoScale) {
+		t.Fatal("a store with no collaborator has the auto scaling action")
 	}
-	full := phases(&fakeStore{metrics: true, routes: true})
-	for _, p := range []string{deployment.PhaseAutoScale, deployment.PhasePutRoute, deployment.PhaseDeleteRoute} {
-		if !slices.Contains(full, p) {
-			t.Fatalf("a store with the collaborators lacks the action %s", p)
-		}
+	if !slices.Contains(phases(&fakeStore{metrics: true}), deployment.PhaseAutoScale) {
+		t.Fatal("a store with the metrics lacks the auto scaling action")
 	}
 }
 

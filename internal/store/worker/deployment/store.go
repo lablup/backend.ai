@@ -44,20 +44,11 @@ type Metrics interface {
 	Value(ctx context.Context, preset metricpreset.MetricPreset, id entity.DeploymentID) deployment.MetricReading
 }
 
-// Routes writes and removes the access path of a deployment.
-type Routes interface {
-	// Put registers the route and returns the address of the deployment.
-	Put(ctx context.Context, route deployment.Route) (string, error)
-	// Delete removes the route of the deployment.
-	Delete(ctx context.Context, id entity.DeploymentID) error
-}
-
 // Collaborators are the objects the store calls outside the database. Sessions is required;
-// the Actions that need Metrics or Routes are served only when they are set.
+// the Action that needs Metrics is served only when it is set.
 type Collaborators struct {
 	Sessions Sessions
 	Metrics  Metrics
-	Routes   Routes
 }
 
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
@@ -87,9 +78,6 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Stor
 
 // HasMetrics reports whether the auto scaling Action has a metric source.
 func (s *Store) HasMetrics() bool { return s.collab.Metrics != nil }
-
-// HasRoutes reports whether the route Actions have a route writer.
-func (s *Store) HasRoutes() bool { return s.collab.Routes != nil }
 
 // scan is the arguments of the scan of a candidate query: the ids to check (all when nil),
 // the targets to skip, the backoff and the limit. The check inside a transaction has no
