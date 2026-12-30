@@ -20,7 +20,11 @@
 //     through Addresses, outside a transaction, and records the state the cluster gives: applied,
 //     failed, or pending while it has not answered. A frontend with no ingress gateway or domain is
 //     failed; one of authenticated use is not written until the ext_authz settings of its
-//     ingress gateway are applied. An address whose values changed during the write is written again. A
+//     ingress gateway are applied. The previous address of a frontend that was applied is written to
+//     a route of its own before the new one, with the ratio of now; one of authenticated use without
+//     those settings leaves the frontend pending with nothing written. While the new one cannot be written the route of the frontend takes it
+//     too. It is deleted once the new one is applied, and the record then gives up its name and
+//     port. An address whose values changed during the write is written again. A
 //     request that fails is tried again after the backoff, a failed frontend when it is pending
 //     again, and one that is held or not answered for when it is pended or after the recheck time
 //     of the store. It runs only when Options has Addresses.

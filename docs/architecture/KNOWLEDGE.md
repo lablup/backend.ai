@@ -192,7 +192,7 @@ When a user without a permission on the parent entity must get one on a single r
 | Ingress gateway | Entity | The shared entrance of one cluster. A Gateway of Kubernetes | Created in the ingress gateway group. Refers to one cluster |
 | Ingress | Entity | The unit that opens one app of a session or a deployment | Created in the project, the user and the ingress gateway. Refers to the session or the deployment |
 | Ingress backend | Field | The app or port that receives requests. One per ingress | Belongs to the ingress |
-| Ingress frontend | Field | One address. An HTTPRoute of Kubernetes. At most one per ingress gateway group | Belongs to the ingress. Refers to the ingress gateway group |
+| Ingress frontend | Field | One address. An HTTPRoute of Kubernetes, and a second one for the previous address until the new one is applied. At most one per ingress gateway group | Belongs to the ingress. Refers to the ingress gateway group |
 | Ingress access token, ingress access login | Field | The access of a program and of a browser. A token is valid at every address of the ingress | Belongs to the ingress. A personal token refers to its user, and an access login to the login session and the frontend of the address logged in at |
 
 | Operation | Permission it needs |

@@ -162,7 +162,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | ingress gateway | 엔티티 | 클러스터 하나로 들어오는 공용 입구. Kubernetes 의 Gateway | ingress gateway group 에 created_in. 클러스터 하나를 참조 |
 | ingress | 엔티티 | 세션이나 deployment 의 앱 하나를 여는 단위 | 프로젝트, 사용자, ingress gateway 에 created_in. 세션이나 deployment 를 참조 |
 | ingress backend | field | 요청을 받을 앱이나 포트. ingress 마다 하나 | ingress 에 소속 |
-| ingress frontend | field | 주소 하나. Kubernetes 의 HTTPRoute. ingress gateway group 마다 하나까지 | ingress 에 소속. ingress gateway group 을 참조 |
+| ingress frontend | field | 주소 하나. Kubernetes 의 HTTPRoute 이고, 새 주소가 반영될 때까지는 이전 주소의 HTTPRoute 하나 더. ingress gateway group 마다 하나까지 | ingress 에 소속. ingress gateway group 을 참조 |
 | ingress 접근 토큰, 접근 로그인 | field | 프로그램과 브라우저의 접근. 토큰은 ingress 의 모든 주소에 적용 | ingress 에 소속. 본인용 토큰은 사용자를, 접근 로그인은 로그인 세션과 로그인한 주소의 frontend 를 참조 |
 
 | 동작 | 필요한 권한 |

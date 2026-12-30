@@ -18,6 +18,8 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
@@ -291,4 +293,28 @@ func TestObserveGatewayAuth(t *testing.T) {
 			t.Errorf("status = %+v, %v", got, err)
 		}
 	})
+}
+
+// The route of a previous address keeps the settings of its Gateway until it is deleted, as one
+// that is not of a public frontend.
+func TestThePreviousRouteKeepsTheGatewayAuth(t *testing.T) {
+	rt, _ := gatewayRuntime(t)
+	applyAuth(t, rt, testAuth())
+	address := testAddress()
+	address.Previous, address.Gateway = true, appaddress.Gateway{Name: "apps", Port: 443}
+	if reply, err := rt.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+		t.Fatalf("apply: %+v, %v", reply, err)
+	}
+	deletion := gatewayauth.Deletion{Gateway: "apps", PublicFrontends: []ingressfrontend.FrontendID{address.Frontend}}
+	removal, err := rt.DeleteGatewayAuth(t.Context(), deletion)
+	name := "app-" + address.Frontend.String() + "-previous"
+	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {
+		t.Fatalf("removal = %+v, %v, want %s kept", removal, err, name)
+	}
+	if err := rt.DeleteAppPreviousRoute(t.Context(), address.Frontend); err != nil {
+		t.Fatal(err)
+	}
+	if removal, err = rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
+		t.Fatalf("removal after the address is closed = %+v, %v", removal, err)
+	}
 }

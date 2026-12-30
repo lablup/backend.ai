@@ -163,7 +163,17 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
         SELECT 1 FROM ingress_gateway_auths a
         WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
             AND a.gateway_name = i.gateway_name AND a.ingress_gateway_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
-    )::boolean AS ext_authz_applied
+    )::boolean AS ext_authz_applied,
+    (CASE WHEN f.url IS NULL THEN '' ELSE COALESCE(f.previous_subdomain, '') END)::text AS previous_subdomain, COALESCE(f.previous_port, 0)::integer AS previous_port,
+    COALESCE(pg.purpose = 'authenticated', false)::boolean AS previous_authenticated,
+    COALESCE(pg.wildcard_domain, '')::text AS previous_domain, (pi.id IS NOT NULL)::boolean AS previous_has_ingress_gateway,
+    COALESCE(pi.gateway_namespace, '')::text AS previous_gateway_namespace,
+    COALESCE(pi.gateway_name, '')::text AS previous_gateway_name,
+    EXISTS (
+        SELECT 1 FROM ingress_gateway_auths a
+        WHERE a.execution_environment_id = pi.execution_environment_id AND a.gateway_namespace = pi.gateway_namespace
+            AND a.gateway_name = pi.gateway_name AND a.ingress_gateway_id = pi.id AND a.state = 'applied' AND a.unused_since IS NULL
+    )::boolean AS previous_ext_authz_applied
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
@@ -171,27 +181,40 @@ JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
 LEFT JOIN ingress_gateways i ON i.ingress_gateway_group_id = f.ingress_gateway_group_id
     AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
+LEFT JOIN ingress_gateway_groups pg ON pg.id = f.previous_ingress_gateway_group_id
+LEFT JOIN ingress_gateways pi ON pi.ingress_gateway_group_id = f.previous_ingress_gateway_group_id
+    AND pi.execution_environment_id = rg.execution_environment_id AND pi.kind = 'kubernetes'
 WHERE f.id = $1 AND f.state <> 'releasing'
 `
 
 type AddressTargetRow struct {
-	State                  string
-	Subdomain              string
-	Port                   int32
-	BackendID              ingressfrontend.BackendID
-	DeploymentID           uuid.UUID
-	Authenticated          bool
-	Domain                 string
-	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
-	HasIngressGateway      bool
-	GatewayNamespace       string
-	GatewayName            string
-	ExtAuthzApplied        bool
+	State                     string
+	Subdomain                 string
+	Port                      int32
+	BackendID                 ingressfrontend.BackendID
+	DeploymentID              uuid.UUID
+	Authenticated             bool
+	Domain                    string
+	ExecutionEnvironmentID    *entity.ExecutionEnvironmentID
+	HasIngressGateway         bool
+	GatewayNamespace          string
+	GatewayName               string
+	ExtAuthzApplied           bool
+	PreviousSubdomain         string
+	PreviousPort              int32
+	PreviousAuthenticated     bool
+	PreviousDomain            string
+	PreviousHasIngressGateway bool
+	PreviousGatewayNamespace  string
+	PreviousGatewayName       string
+	PreviousExtAuthzApplied   bool
 }
 
 // What one frontend is written from. has_ingress_gateway is false when the cluster of the deployment has
 // no ingress gateway of the group. ext_authz_applied is whether the Gateway the ingress gateway has now has its
-// settings applied.
+// settings applied. The previous_ columns are the same of the previous address. previous_subdomain
+// is empty with none and with one that was never applied: the url is written by an applied record
+// alone, so a frontend with none has had no address open.
 func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) ([]AddressTargetRow, error) {
 	rows, err := db.Query(ctx, addressTarget, id)
 	if err != nil {
@@ -214,6 +237,14 @@ func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend
 			&i.GatewayNamespace,
 			&i.GatewayName,
 			&i.ExtAuthzApplied,
+			&i.PreviousSubdomain,
+			&i.PreviousPort,
+			&i.PreviousAuthenticated,
+			&i.PreviousDomain,
+			&i.PreviousHasIngressGateway,
+			&i.PreviousGatewayNamespace,
+			&i.PreviousGatewayName,
+			&i.PreviousExtAuthzApplied,
 		); err != nil {
 			return nil, err
 		}

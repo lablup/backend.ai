@@ -96,6 +96,27 @@ func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockCla
 	return nil
 }
 
+// ClosePrevious forgets the previous address of the frontend and gives up its name and port. The
+// worker calls it in the transaction that records the current address as applied, holding the row
+// lock of the frontend. A frontend with no previous address stays as it is.
+func (w *Writer) ClosePrevious(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) error {
+	claim := Input{op: errcode.Update}
+	n, err := w.q.ClearClaimPrevious(ctx, tx, frontend)
+	if err != nil {
+		return translate(err, claim)
+	}
+	if n == 0 {
+		return nil
+	}
+	if err := w.q.DeleteUnusedSubdomainClaims(ctx, tx, frontend); err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.DeleteUnusedPortClaims(ctx, tx, frontend); err != nil {
+		return translate(err, claim)
+	}
+	return nil
+}
+
 // Readdress is the change of the name and port of a frontend in its group.
 type Readdress struct {
 	// Target is the session or the deployment of the frontend.

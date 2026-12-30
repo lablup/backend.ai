@@ -503,6 +503,11 @@ func (a *AppAddressRouter) DeleteAppRoute(ctx context.Context, env *entity.Execu
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppRoute(ctx, frontend) })
 }
 
+// DeleteAppPreviousRoute deletes the route of the previous address in the environment env.
+func (a *AppAddressRouter) DeleteAppPreviousRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) error {
+	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppPreviousRoute(ctx, frontend) })
+}
+
 // DeleteAppServices deletes the Services of the replica groups in the environment env.
 func (a *AppAddressRouter) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
 	return a.on(ctx, env, func(r AppAddressRuntime) error { return r.DeleteAppServices(ctx, groups) })

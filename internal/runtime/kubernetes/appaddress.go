@@ -30,13 +30,16 @@ const (
 	appRoutePrefix   = "app-"
 	appServicePrefix = "rg-"
 	appPortPrefix    = "b-"
+	// appPreviousSuffix is of the HTTPRoute of the previous address of a frontend.
+	appPreviousSuffix = "-previous"
 )
 
 // corsMaxAge is the seconds a browser keeps the answer of a preflight, the default of the API.
 const corsMaxAge int32 = 5
 
 // ApplyAppAddress writes the Services of the replica groups and then the HTTPRoute of the
-// frontend, or makes the ones that differ what the address says. An object that is as wanted
+// frontend, or makes the ones that differ what the address says. An address with Previous has an
+// HTTPRoute of its own. An object that is as wanted
 // costs no write. A request that failed halfway is completed by repeating it.
 func (r *Runtime) ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error) {
 	return appReply(r.applyAppAddress(ctx, address))
@@ -162,7 +165,7 @@ func (r *Runtime) appRoute(address appaddress.Address, port int32) *gwapiv1.HTTP
 	}
 	return &gwapiv1.HTTPRoute{
 		TypeMeta:   metav1.TypeMeta{APIVersion: gwapiv1.GroupVersion.String(), Kind: "HTTPRoute"},
-		ObjectMeta: r.appRouteMeta(address.Frontend),
+		ObjectMeta: r.addressRouteMeta(address.Frontend, address.Previous),
 		Spec: gwapiv1.HTTPRouteSpec{
 			CommonRouteSpec: gwapiv1.CommonRouteSpec{ParentRefs: []gwapiv1.ParentReference{{
 				Group: &group, Kind: &kind, Namespace: &namespace, Name: gwapiv1.ObjectName(address.Gateway.Name), Port: &listener,
@@ -178,6 +181,16 @@ func (r *Runtime) appRouteMeta(frontend ingressfrontend.FrontendID) metav1.Objec
 	return metav1.ObjectMeta{Name: appRoutePrefix + id, Namespace: r.opts.Namespace, Labels: map[string]string{
 		LabelManaged: "true", LabelKind: KindAppRoute, LabelFrontend: id,
 	}}
+}
+
+// addressRouteMeta is the meta of the HTTPRoute of the current or the previous address of the
+// frontend. Both have the labels of the frontend.
+func (r *Runtime) addressRouteMeta(frontend ingressfrontend.FrontendID, previous bool) metav1.ObjectMeta {
+	meta := r.appRouteMeta(frontend)
+	if previous {
+		meta.Name += appPreviousSuffix
+	}
+	return meta
 }
 
 // appRule sends every request to the Services of the groups in their ratio.
@@ -271,13 +284,25 @@ func httpRouteResource() schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: gwapiv1.GroupName, Version: gwapiv1.GroupVersion.Version, Resource: "httproutes"}
 }
 
-// DeleteAppRoute deletes the HTTPRoute of the frontend, which closes its address. An absent one
-// is success, and one that Backend.AI did not make is left.
+// DeleteAppRoute deletes the HTTPRoutes of the frontend, of its previous address too, which
+// closes its addresses. An absent one is success, and one that Backend.AI did not make is left.
 func (r *Runtime) DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error {
+	if err := r.DeleteAppPreviousRoute(ctx, frontend); err != nil {
+		return err
+	}
+	return r.deleteRoute(ctx, r.addressRouteMeta(frontend, false))
+}
+
+// DeleteAppPreviousRoute deletes the HTTPRoute of the previous address of the frontend, as
+// DeleteAppRoute does.
+func (r *Runtime) DeleteAppPreviousRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error {
+	return r.deleteRoute(ctx, r.addressRouteMeta(frontend, true))
+}
+
+func (r *Runtime) deleteRoute(ctx context.Context, meta metav1.ObjectMeta) error {
 	if r.opts.DynamicClient == nil {
 		return ErrNoDynamicClient
 	}
-	meta := r.appRouteMeta(frontend)
 	return removeMade[*unstructured.Unstructured](ctx, r.limit, r.httpRoutes(), &meta)
 }
 
@@ -335,6 +360,7 @@ func routeStatus(route gwapiv1.HTTPRoute) appaddress.Status {
 // an earlier generation says nothing about the route of now.
 func conditionStatus(generation int64, conditions []metav1.Condition) appaddress.Status {
 	wanted := map[string]bool{string(gwapiv1.RouteConditionAccepted): false, string(gwapiv1.RouteConditionResolvedRefs): false}
+	unresolved := ""
 	for _, c := range conditions {
 		if c.ObservedGeneration != generation {
 			continue
@@ -345,10 +371,19 @@ func conditionStatus(generation int64, conditions []metav1.Condition) appaddress
 		if _, ok := wanted[c.Type]; !ok {
 			continue
 		}
+		// Envoy Gateway may read the route before it has seen its new Service.
+		if c.Type == string(gwapiv1.RouteConditionResolvedRefs) && c.Status == metav1.ConditionFalse &&
+			c.Reason == string(gwapiv1.RouteReasonBackendNotFound) {
+			unresolved = c.Reason + ": " + c.Message
+			continue
+		}
 		if c.Status == metav1.ConditionFalse {
 			return appaddress.Status{State: appaddress.StateRefused, Reason: c.Reason + ": " + c.Message}
 		}
 		wanted[c.Type] = c.Status == metav1.ConditionTrue
+	}
+	if unresolved != "" {
+		return appaddress.Status{State: appaddress.StatePending, Reason: unresolved}
 	}
 	for _, ok := range wanted {
 		if !ok {

@@ -26,6 +26,8 @@ type AppAddresses struct {
 
 	mu     sync.Mutex
 	routes map[ingressfrontend.FrontendID]appRoute
+	// previous holds the route of the previous address of each frontend.
+	previous map[ingressfrontend.FrontendID]appaddress.Address
 	// services holds the backends of the Service of each replica group.
 	services map[string][]appaddress.Backend
 	failNext error
@@ -34,7 +36,8 @@ type AppAddresses struct {
 // NewAppAddresses returns an empty runtime whose replicas are the kernels of kernels.
 func NewAppAddresses(kernels *Kernels) *AppAddresses {
 	return &AppAddresses{
-		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{}, services: map[string][]appaddress.Backend{},
+		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{},
+		previous: map[ingressfrontend.FrontendID]appaddress.Address{}, services: map[string][]appaddress.Backend{},
 	}
 }
 
@@ -56,6 +59,10 @@ func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Add
 	for _, g := range address.Groups {
 		a.services[g.ID.String()] = address.Backends
 	}
+	if address.Previous {
+		a.previous[address.Frontend] = address
+		return appaddress.Reply{}, nil
+	}
 	status := appaddress.Status{State: appaddress.StatePending, Reason: "not accepted yet"}
 	if cur, ok := a.routes[address.Frontend]; ok && sameRoute(cur.address, address) {
 		status = cur.status
@@ -64,7 +71,7 @@ func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Add
 	return appaddress.Reply{}, nil
 }
 
-// DeleteAppRoute forgets the route of the frontend.
+// DeleteAppRoute forgets the routes of the frontend.
 func (a *AppAddresses) DeleteAppRoute(_ context.Context, frontend ingressfrontend.FrontendID) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -72,6 +79,18 @@ func (a *AppAddresses) DeleteAppRoute(_ context.Context, frontend ingressfronten
 		return err
 	}
 	delete(a.routes, frontend)
+	delete(a.previous, frontend)
+	return nil
+}
+
+// DeleteAppPreviousRoute forgets the route of the previous address of the frontend.
+func (a *AppAddresses) DeleteAppPreviousRoute(_ context.Context, frontend ingressfrontend.FrontendID) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.takeFailure(); err != nil {
+		return err
+	}
+	delete(a.previous, frontend)
 	return nil
 }
 
@@ -156,6 +175,15 @@ func (a *AppAddresses) Address(frontend ingressfrontend.FrontendID) (appaddress.
 	defer a.mu.Unlock()
 	cur, ok := a.routes[frontend]
 	return cloneAddress(cur.address), ok
+}
+
+// PreviousAddress returns the address written as the previous one of the frontend, false when it
+// has no such route.
+func (a *AppAddresses) PreviousAddress(frontend ingressfrontend.FrontendID) (appaddress.Address, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur, ok := a.previous[frontend]
+	return cloneAddress(cur), ok
 }
 
 // Service returns the backends of the Service of the replica group, false when it has none.

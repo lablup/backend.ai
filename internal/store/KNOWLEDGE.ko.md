@@ -38,7 +38,7 @@ generated:
   at: 2026-12-13
 updated:
   by: claude-code/sonnet-5.6
-  at: 2026-12-30
+  at: 2026-12-31
 status: draft
 ---
 
@@ -80,7 +80,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `history` | 전이 기록 쓰기. 전이하지 못한 시도의 같은 실패가 반복되면 대상의 마지막 state 변경 이후 그 phase 의 마지막 실패 row 의 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
 | `runtimeobject` | 대상의 외부 객체 등록, 보고 기록(`observed_at` 이 새로운 때만 최신 값, state 가 바뀔 때만 이력 row), 대상으로 읽기, purge 때 삭제, 보고를 남기지 않는 작업(사용량 계산)이 끝나면 key 로 삭제 | 보고 기록, 객체의 첫 보고 등록 | 등록, 보고 기록(놓친 보고 비교), 읽기, purge, key 로 삭제 |
 | `devicecount` | agent 의 장치와 커널이 잡은 GPU 읽기(BEP-1105). entity store 가 `domain/gpufit` 으로 셈. 묶음도 장치도 기록이 없는 GPU 커널이 있는 agent 는 남은 수 0, GPU 를 배치하지 않음 | 배치 계산, 자원 그룹의 장치 수 | 배치 |
-| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, 이름과 포트 변경, 해제, deployment backend 의 포트 변경, 대상의 frontend 삭제, 끝난 세션의 frontend 해제, 사용 허용 확인도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김 | 생성 | 생성 |
+| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, 이름과 포트 변경, 해제, deployment backend 의 포트 변경, 대상의 frontend 삭제, 끝난 세션의 frontend 해제, 사용 허용 확인, 새 주소가 반영된 frontend 의 이전 주소 비우기도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김 | 생성 | 생성 |
 | `ingressaddress` | 공개 주소 규칙(`ingressfrontend.PublicAddressOf`)을 위해 deployment 의 ingress frontend 를 읽음. 여러 개를 문장 하나로 읽음. `domain/<entity>` 를 import 하지 않아 row 는 호출한 쪽이 규칙에 넘김 | 조회 | 조회 |
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
@@ -109,7 +109,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - deployment 의 replica group, 그 비율, rollout 중 요청을 받는 replica 를 변경하는 트랜잭션은 그 deployment 의 ingress frontend 를 반영 대기로 변경한다(`ingressclaim.Writer.Pend`). frontend 는 deployment 와 replica group 의 잠금 다음에 잠근다. 강제 종료는 반영 대기로 변경하지 않는다.
 - worker 가 세션을 terminated 나 cancelled 로 변경하는 트랜잭션에서 `ingressclaim.ReleaseSessionFrontends` 를 호출한다. `runtime_objects` 에 target `ingress_frontend` 로 등록되지 않은 frontend 는 삭제하고 등록된 것은 `releasing` 으로 변경한다. 중지한 세션의 frontend 는 그대로 둔다. `ingressclaim.Create` 는 세션 row 를 `FOR SHARE` 로 잠그고 끝난 세션을 거부한다.
 - ingress gateway 의 생성은 실행 환경의 row 를 `FOR SHARE` 로 잠그고 Gateway namespace 를 확인하므로, 실행 환경의 수정과 삭제는 생성이 끝날 때까지 기다린다. `ingress_gateways.settings` 는 `sqlc.yaml` 의 override 로 `entityext.Settings` 다.
-- ingress frontend 의 현재와 이전 이름, 포트는 `ingress_frontend_subdomains`, `ingress_frontend_ports` 의 확보 row 를 가지며, frontend 는 자기 확보 row 를 commit 때 검사하는 FK 로 참조한다. group 을 변경하면 이전 group(`previous_ingress_gateway_group_id`)의 이름과 포트도 이전 값을 비울 때까지 확보한다. group 안에서 이름과 443 이 아닌 포트는 frontend 하나가 사용한다. frontend 가 남은 backend 는 삭제할 수 없어, 세션과 deployment 를 purge 하려면 frontend 를 먼저 해제해야 한다. 이 table 들의 id 타입은 `domain/entity/ingressfrontend` 에 둔다. 소유자가 세션이나 deployment 이고 `sqlc.yaml` 이 column 의 타입으로 쓴다.
+- ingress frontend 의 현재와 이전 이름, 포트는 `ingress_frontend_subdomains`, `ingress_frontend_ports` 의 확보 row 를 가지며, frontend 는 자기 확보 row 를 commit 때 검사하는 FK 로 참조한다. group 을 변경하면 이전 group(`previous_ingress_gateway_group_id`)의 이름과 포트도 이전 값을 비울 때까지 확보한다. worker 는 새 주소를 반영됨으로 기록하는 트랜잭션에서 이전 값과 그 확보 row 를 비운다. group 안에서 이름과 443 이 아닌 포트는 frontend 하나가 사용한다. frontend 가 남은 backend 는 삭제할 수 없어, 세션과 deployment 를 purge 하려면 frontend 를 먼저 해제해야 한다. 이 table 들의 id 타입은 `domain/entity/ingressfrontend` 에 둔다. 소유자가 세션이나 deployment 이고 `sqlc.yaml` 이 column 의 타입으로 쓴다.
 - ingress frontend 의 이름과 포트 변경이 둘 다 그대로 두면(`preferred` 가 지금 포트를 유지한 경우 포함) 아무것도 쓰지 않는다. 상태와 이전 주소가 그대로다.
 - `ingress_gateway_auths` 의 key 는 ingress gateway 가 아니라 Gateway 다. worker 가 작성한 설정을 삭제할 수 있도록 row 는 ingress gateway 가 삭제되거나 Gateway 가 바뀐 뒤에도 남는다. ingress gateway 의 컴포넌트 토큰 hash 는 그 ingress gateway 를 참조하는 다른 Gateway 의 row 가 없을 때만 삭제한다.
 - ingress gateway 의 ext_authz 설정은 그 ingress gateway 가 지금 사용하는 Gateway 의 `ingress_gateway_auths` row 가 그 `ingress_gateway_id` 이고 상태가 `applied` 인 경우에만 적용됨이다. `ingress_gateway_id` 와 `state` 만 읽으면 Gateway 를 변경한 직후 떠난 Gateway 의 row 를 적용됨으로 본다.

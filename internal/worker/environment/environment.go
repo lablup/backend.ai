@@ -65,8 +65,12 @@ type AppAddressRuntime interface {
 	// routes of its frontends first, then write the address of every other frontend of the
 	// deployment. AllowedOrigins of a frontend of a public group is empty.
 	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
-	// DeleteAppRoute deletes the route of the frontend. An absent one is success.
+	// DeleteAppRoute deletes the routes of the frontend, the one of its previous address too. An
+	// absent one is success.
 	DeleteAppRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
+	// DeleteAppPreviousRoute deletes the route of the previous address of the frontend. An absent
+	// one is success.
+	DeleteAppPreviousRoute(ctx context.Context, frontend ingressfrontend.FrontendID) error
 	// DeleteAppServices deletes the Services of the replica groups. Call it only for a group no
 	// route sends to. An absent one is success.
 	DeleteAppServices(ctx context.Context, groups []appaddress.Group) error

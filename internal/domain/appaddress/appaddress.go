@@ -9,6 +9,9 @@ import (
 // Address is what one ingress frontend (HTTP app) is to be written as.
 type Address struct {
 	Frontend ingressfrontend.FrontendID
+	// Previous is the address the frontend had before the one it is moving to. It is written beside
+	// the route of the frontend, which keeps it open until the new address is applied.
+	Previous bool
 	// Gateway is the ingress gateway of the ingress gateway group of the frontend.
 	Gateway Gateway
 	// Hostname is the host of the address: the subdomain and the domain of the group.
