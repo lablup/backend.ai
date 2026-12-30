@@ -7176,7 +7176,7 @@ type ExecutionEnvironment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
 	Credential *Credential `json:"credential,omitempty"`
-	// Added in 27.01.0. The ingresses of the execution environment. A caller without the read permission of ingresses there gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses *IngressPage `json:"ingresses"`
 }
 
@@ -7914,7 +7914,7 @@ type IngressGroup struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	// Added in 27.01.0. The ingresses of the ingress group. A caller without the read permission of ingresses there gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingresses of the ingress group. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses *IngressPage `json:"ingresses"`
 }
 
