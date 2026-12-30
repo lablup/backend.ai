@@ -264,17 +264,20 @@ class StorageTransferManager:
 
     async def _list_vfs_files_with_prefix(self, storage: VFSStorage, prefix: str) -> list[str]:
         """List files in VFS storage with given prefix."""
-        full_path = storage.resolve_path(prefix)
-        if full_path.is_file():
-            return [prefix]
-        if full_path.is_dir():
-            files = []
-            for item in full_path.rglob("*"):
-                if item.is_file():
-                    rel_path = item.relative_to(storage.base_path)
-                    files.append(str(rel_path))
-            return files
-        return []
+        try:
+            full_path = storage.resolve_path(prefix)
+            if full_path.is_file():
+                return [prefix]
+            if full_path.is_dir():
+                files = []
+                for item in full_path.rglob("*"):
+                    if item.is_file():
+                        rel_path = item.relative_to(storage.base_path)
+                        files.append(str(rel_path))
+                return files
+            return []
+        except Exception:
+            return []
 
     async def _list_object_storage_files_with_prefix(
         self, storage: ObjectStorage, prefix: str
