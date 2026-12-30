@@ -14,20 +14,20 @@ import (
 
 const countClaimGroupHolders = `-- name: CountClaimGroupHolders :one
 SELECT count(*)
-FROM entity_ingress_group_relations
-WHERE ingress_group_id = $1::uuid
+FROM entity_ingress_gateway_group_relations
+WHERE ingress_gateway_group_id = $1::uuid
   AND ((entity_type = 'domain' AND entity_id = $2::uuid)
     OR (entity_type = 'project' AND entity_id = $3::uuid))
 `
 
 type CountClaimGroupHoldersParams struct {
-	IngressGroupID uuid.UUID
-	DomainID       uuid.UUID
-	ProjectID      uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	DomainID              uuid.UUID
+	ProjectID             uuid.UUID
 }
 
 func (q *Queries) CountClaimGroupHolders(ctx context.Context, db DBTX, arg CountClaimGroupHoldersParams) (int64, error) {
-	row := db.QueryRow(ctx, countClaimGroupHolders, arg.IngressGroupID, arg.DomainID, arg.ProjectID)
+	row := db.QueryRow(ctx, countClaimGroupHolders, arg.IngressGatewayGroupID, arg.DomainID, arg.ProjectID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -83,8 +83,8 @@ WHERE c.ingress_frontend_id = $1::uuid
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontends f
       WHERE f.id = $1::uuid
-        AND ((f.ingress_group_id = c.ingress_group_id AND f.port = c.port)
-          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_port = c.port)))
+        AND ((f.ingress_gateway_group_id = c.ingress_gateway_group_id AND f.port = c.port)
+          OR (f.previous_ingress_gateway_group_id = c.ingress_gateway_group_id AND f.previous_port = c.port)))
 `
 
 func (q *Queries) DeleteUnusedPortClaims(ctx context.Context, db DBTX, ingressFrontendID uuid.UUID) error {
@@ -98,8 +98,8 @@ WHERE c.ingress_frontend_id = $1::uuid
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontends f
       WHERE f.id = $1::uuid
-        AND ((f.ingress_group_id = c.ingress_group_id AND f.subdomain = c.subdomain)
-          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_subdomain = c.subdomain)))
+        AND ((f.ingress_gateway_group_id = c.ingress_gateway_group_id AND f.subdomain = c.subdomain)
+          OR (f.previous_ingress_gateway_group_id = c.ingress_gateway_group_id AND f.previous_subdomain = c.subdomain)))
 `
 
 // The names the frontend holds that are neither its current nor its previous one.
@@ -183,18 +183,18 @@ func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.U
 const hasPortClaim = `-- name: HasPortClaim :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_ports
-    WHERE ingress_group_id = $1::uuid AND port = $2
+    WHERE ingress_gateway_group_id = $1::uuid AND port = $2
       AND ingress_frontend_id = $3::uuid) AS found
 `
 
 type HasPortClaimParams struct {
-	IngressGroupID    uuid.UUID
-	Port              int32
-	IngressFrontendID uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Port                  int32
+	IngressFrontendID     uuid.UUID
 }
 
 func (q *Queries) HasPortClaim(ctx context.Context, db DBTX, arg HasPortClaimParams) (bool, error) {
-	row := db.QueryRow(ctx, hasPortClaim, arg.IngressGroupID, arg.Port, arg.IngressFrontendID)
+	row := db.QueryRow(ctx, hasPortClaim, arg.IngressGatewayGroupID, arg.Port, arg.IngressFrontendID)
 	var found bool
 	err := row.Scan(&found)
 	return found, err
@@ -203,25 +203,25 @@ func (q *Queries) HasPortClaim(ctx context.Context, db DBTX, arg HasPortClaimPar
 const hasSubdomainClaim = `-- name: HasSubdomainClaim :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_subdomains
-    WHERE ingress_group_id = $1::uuid AND subdomain = $2
+    WHERE ingress_gateway_group_id = $1::uuid AND subdomain = $2
       AND ingress_frontend_id = $3::uuid) AS found
 `
 
 type HasSubdomainClaimParams struct {
-	IngressGroupID    uuid.UUID
-	Subdomain         string
-	IngressFrontendID uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Subdomain             string
+	IngressFrontendID     uuid.UUID
 }
 
 func (q *Queries) HasSubdomainClaim(ctx context.Context, db DBTX, arg HasSubdomainClaimParams) (bool, error) {
-	row := db.QueryRow(ctx, hasSubdomainClaim, arg.IngressGroupID, arg.Subdomain, arg.IngressFrontendID)
+	row := db.QueryRow(ctx, hasSubdomainClaim, arg.IngressGatewayGroupID, arg.Subdomain, arg.IngressFrontendID)
 	var found bool
 	err := row.Scan(&found)
 	return found, err
 }
 
 const insertClaimFrontend = `-- name: InsertClaimFrontend :one
-INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port)
+INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 SELECT n.id, $1::uuid, $2::uuid,
        COALESCE($3::text, replace(n.id::text, '-', '')), $4::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
@@ -229,10 +229,10 @@ RETURNING id::uuid AS id, subdomain
 `
 
 type InsertClaimFrontendParams struct {
-	IngressBackendID uuid.UUID
-	IngressGroupID   uuid.UUID
-	Subdomain        pgtype.Text
-	Port             int32
+	IngressBackendID      uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Subdomain             pgtype.Text
+	Port                  int32
 }
 
 type InsertClaimFrontendRow struct {
@@ -244,7 +244,7 @@ type InsertClaimFrontendRow struct {
 func (q *Queries) InsertClaimFrontend(ctx context.Context, db DBTX, arg InsertClaimFrontendParams) (InsertClaimFrontendRow, error) {
 	row := db.QueryRow(ctx, insertClaimFrontend,
 		arg.IngressBackendID,
-		arg.IngressGroupID,
+		arg.IngressGatewayGroupID,
 		arg.Subdomain,
 		arg.Port,
 	)
@@ -254,19 +254,19 @@ func (q *Queries) InsertClaimFrontend(ctx context.Context, db DBTX, arg InsertCl
 }
 
 const insertPortClaim = `-- name: InsertPortClaim :execrows
-INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id)
+INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id)
 VALUES ($1::uuid, $2, $3::uuid)
 ON CONFLICT DO NOTHING
 `
 
 type InsertPortClaimParams struct {
-	IngressGroupID    uuid.UUID
-	Port              int32
-	IngressFrontendID uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Port                  int32
+	IngressFrontendID     uuid.UUID
 }
 
 func (q *Queries) InsertPortClaim(ctx context.Context, db DBTX, arg InsertPortClaimParams) (int64, error) {
-	result, err := db.Exec(ctx, insertPortClaim, arg.IngressGroupID, arg.Port, arg.IngressFrontendID)
+	result, err := db.Exec(ctx, insertPortClaim, arg.IngressGatewayGroupID, arg.Port, arg.IngressFrontendID)
 	if err != nil {
 		return 0, err
 	}
@@ -274,19 +274,19 @@ func (q *Queries) InsertPortClaim(ctx context.Context, db DBTX, arg InsertPortCl
 }
 
 const insertSubdomainClaim = `-- name: InsertSubdomainClaim :execrows
-INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
+INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
 VALUES ($1::uuid, $2, $3::uuid)
 ON CONFLICT DO NOTHING
 `
 
 type InsertSubdomainClaimParams struct {
-	IngressGroupID    uuid.UUID
-	Subdomain         string
-	IngressFrontendID uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Subdomain             string
+	IngressFrontendID     uuid.UUID
 }
 
 func (q *Queries) InsertSubdomainClaim(ctx context.Context, db DBTX, arg InsertSubdomainClaimParams) (int64, error) {
-	result, err := db.Exec(ctx, insertSubdomainClaim, arg.IngressGroupID, arg.Subdomain, arg.IngressFrontendID)
+	result, err := db.Exec(ctx, insertSubdomainClaim, arg.IngressGatewayGroupID, arg.Subdomain, arg.IngressFrontendID)
 	if err != nil {
 		return 0, err
 	}
@@ -296,7 +296,7 @@ func (q *Queries) InsertSubdomainClaim(ctx context.Context, db DBTX, arg InsertS
 const listClaimBackendGroups = `-- name: ListClaimBackendGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_frontends f
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE f.ingress_backend_id = $1::uuid AND g.id IS NOT NULL
 `
 
@@ -325,7 +325,7 @@ const listClaimSessionGroups = `-- name: ListClaimSessionGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[]) AND g.id IS NOT NULL
 `
 
@@ -350,7 +350,7 @@ func (q *Queries) ListClaimSessionGroups(ctx context.Context, db DBTX, sessionId
 }
 
 const listClaimTargetFrontends = `-- name: ListClaimTargetFrontends :many
-SELECT f.id::uuid AS id, f.ingress_group_id::uuid AS ingress_group_id
+SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
 WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND f.state <> 'releasing'
@@ -363,8 +363,8 @@ type ListClaimTargetFrontendsParams struct {
 }
 
 type ListClaimTargetFrontendsRow struct {
-	ID             uuid.UUID
-	IngressGroupID uuid.UUID
+	ID                    uuid.UUID
+	IngressGatewayGroupID uuid.UUID
 }
 
 // The frontends of the target that are not being released, with their groups.
@@ -377,7 +377,7 @@ func (q *Queries) ListClaimTargetFrontends(ctx context.Context, db DBTX, arg Lis
 	items := []ListClaimTargetFrontendsRow{}
 	for rows.Next() {
 		var i ListClaimTargetFrontendsRow
-		if err := rows.Scan(&i.ID, &i.IngressGroupID); err != nil {
+		if err := rows.Scan(&i.ID, &i.IngressGatewayGroupID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -392,7 +392,7 @@ const listClaimTargetGroups = `-- name: ListClaimTargetGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
 JOIN ingress_frontends f ON f.ingress_backend_id = b.id
-CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND g.id IS NOT NULL
 `
 
@@ -436,7 +436,7 @@ func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (
 }
 
 const lockClaimFrontends = `-- name: LockClaimFrontends :many
-SELECT id::uuid AS id, ingress_group_id::uuid AS ingress_group_id, subdomain, port, state
+SELECT id::uuid AS id, ingress_gateway_group_id::uuid AS ingress_gateway_group_id, subdomain, port, state
 FROM ingress_frontends
 WHERE ingress_backend_id = $1::uuid
 ORDER BY id
@@ -444,11 +444,11 @@ FOR UPDATE
 `
 
 type LockClaimFrontendsRow struct {
-	ID             uuid.UUID
-	IngressGroupID uuid.UUID
-	Subdomain      string
-	Port           int32
-	State          string
+	ID                    uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Subdomain             string
+	Port                  int32
+	State                 string
 }
 
 func (q *Queries) LockClaimFrontends(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) ([]LockClaimFrontendsRow, error) {
@@ -462,7 +462,7 @@ func (q *Queries) LockClaimFrontends(ctx context.Context, db DBTX, ingressBacken
 		var i LockClaimFrontendsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.IngressGroupID,
+			&i.IngressGatewayGroupID,
 			&i.Subdomain,
 			&i.Port,
 			&i.State,
@@ -479,7 +479,7 @@ func (q *Queries) LockClaimFrontends(ctx context.Context, db DBTX, ingressBacken
 
 const lockClaimGroup = `-- name: LockClaimGroup :one
 SELECT https_ports, tcp_ports, (cardinality(allowed_client_ips) > 0)::boolean AS restricts_clients
-FROM ingress_groups
+FROM ingress_gateway_groups
 WHERE id = $1::uuid
 FOR SHARE
 `
@@ -547,20 +547,20 @@ func (q *Queries) LockClaimSessionFrontends(ctx context.Context, db DBTX, sessio
 
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
-SET ingress_group_id = $1::uuid,
+SET ingress_gateway_group_id = $1::uuid,
     subdomain = $2::text,
     port = $3::integer,
-    previous_ingress_group_id = CASE
-        WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
-        ELSE previous_ingress_group_id END,
+    previous_ingress_gateway_group_id = CASE
+        WHEN previous_ingress_gateway_group_id IS NULL THEN ingress_gateway_group_id
+        WHEN previous_ingress_gateway_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
+        ELSE previous_ingress_gateway_group_id END,
     previous_subdomain = CASE
-        WHEN previous_ingress_group_id IS NULL THEN subdomain
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
+        WHEN previous_ingress_gateway_group_id IS NULL THEN subdomain
+        WHEN previous_ingress_gateway_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_subdomain END,
     previous_port = CASE
-        WHEN previous_ingress_group_id IS NULL THEN port
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
+        WHEN previous_ingress_gateway_group_id IS NULL THEN port
+        WHEN previous_ingress_gateway_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_port END,
     state = 'pending',
     failure_reason = NULL,
@@ -570,10 +570,10 @@ WHERE id = $4::uuid
 `
 
 type MoveClaimFrontendParams struct {
-	IngressGroupID uuid.UUID
-	Subdomain      string
-	Port           int32
-	ID             uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	Subdomain             string
+	Port                  int32
+	ID                    uuid.UUID
 }
 
 // The previous address is the first one: it is set when there is none, kept by a later move and
@@ -581,7 +581,7 @@ type MoveClaimFrontendParams struct {
 // expression reads the row before the update.
 func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) error {
 	_, err := db.Exec(ctx, moveClaimFrontend,
-		arg.IngressGroupID,
+		arg.IngressGatewayGroupID,
 		arg.Subdomain,
 		arg.Port,
 		arg.ID,
@@ -596,21 +596,21 @@ WHERE p.port > $2::integer
   AND p.port <> 443
   AND NOT EXISTS (
       SELECT 1 FROM ingress_frontend_ports c
-      WHERE c.ingress_group_id = $3::uuid AND c.port = p.port AND c.port <> 443)
+      WHERE c.ingress_gateway_group_id = $3::uuid AND c.port = p.port AND c.port <> 443)
 ORDER BY p.port
 LIMIT 1
 `
 
 type NextFreePortParams struct {
-	Pool           []int32
-	After          int32
-	IngressGroupID uuid.UUID
+	Pool                  []int32
+	After                 int32
+	IngressGatewayGroupID uuid.UUID
 }
 
 // The lowest port of the pool above after that no frontend holds in the group. Port 443 is
 // shared and is not one of them.
 func (q *Queries) NextFreePort(ctx context.Context, db DBTX, arg NextFreePortParams) (int32, error) {
-	row := db.QueryRow(ctx, nextFreePort, arg.Pool, arg.After, arg.IngressGroupID)
+	row := db.QueryRow(ctx, nextFreePort, arg.Pool, arg.After, arg.IngressGatewayGroupID)
 	var port int32
 	err := row.Scan(&port)
 	return port, err

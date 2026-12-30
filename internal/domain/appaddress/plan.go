@@ -24,10 +24,10 @@ const (
 
 // The reasons of a Plan whose address is not written.
 const (
-	ReasonNoIngress  = "the cluster of the deployment has no ingress of the ingress group"
-	ReasonNoDomain   = "the ingress group has no domain"
-	ReasonNoExtAuthz = "the ext_authz settings of the ingress are not applied"
-	ReasonNoGroups   = "the deployment has no replica group to send requests to"
+	ReasonNoIngressGateway = "the cluster of the deployment has no ingress gateway of the ingress gateway group"
+	ReasonNoDomain         = "the ingress gateway group has no domain"
+	ReasonNoExtAuthz       = "the ext_authz settings of the ingress gateway are not applied"
+	ReasonNoGroups         = "the deployment has no replica group to send requests to"
 )
 
 // Target is what was read of one ingress frontend for its write.
@@ -35,14 +35,14 @@ type Target struct {
 	Frontend      ingressfrontend.FrontendID
 	EnvironmentID *entity.ExecutionEnvironmentID
 	Subdomain     string
-	// Domain is the wildcard domain of the ingress group, empty when it has none.
+	// Domain is the wildcard domain of the ingress gateway group, empty when it has none.
 	Domain string
 	Port   int32
 	// Authenticated is a frontend of a group of authenticated use.
 	Authenticated bool
-	// HasIngress is whether the cluster of the deployment has an ingress of the group, whose
+	// HasIngressGateway is whether the cluster of the deployment has an ingress gateway of the group, whose
 	// Gateway Namespace and Name are.
-	HasIngress                    bool
+	HasIngressGateway             bool
 	GatewayNamespace, GatewayName string
 	// ExtAuthzApplied is whether that Gateway has its ext_authz settings applied.
 	ExtAuthzApplied bool
@@ -64,7 +64,7 @@ type TargetGroup struct {
 }
 
 // Plan decides what the frontend is written as, or the state it is left in without a write: it
-// fails with no ingress or no domain, and waits for the ext_authz settings of a frontend of
+// fails with no ingress gateway or no domain, and waits for the ext_authz settings of a frontend of
 // authenticated use or for a replica group.
 func (t Target) Plan() Plan {
 	host := t.Subdomain + "." + t.Domain
@@ -79,8 +79,8 @@ func (t Target) Plan() Plan {
 		p.URL = "https://" + net.JoinHostPort(host, strconv.Itoa(int(t.Port)))
 	}
 	switch {
-	case !t.HasIngress:
-		p.State, p.Reason = FrontendFailed, ReasonNoIngress
+	case !t.HasIngressGateway:
+		p.State, p.Reason = FrontendFailed, ReasonNoIngressGateway
 	case t.Domain == "":
 		p.State, p.Reason = FrontendFailed, ReasonNoDomain
 	case t.Authenticated && !t.ExtAuthzApplied:

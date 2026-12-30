@@ -97,7 +97,7 @@ func (w createWrite) checkFirstPort(ctx context.Context, tx pgx.Tx, serving []de
 	}
 	typ, op := deployment.Type(), errcode.Create
 	found, err := w.s.q.HasFirstPortFrontend(ctx, tx, sqlgen.HasFirstPortFrontendParams{
-		DeploymentID: w.in.DeploymentID.UUID(), IngressGroupID: w.in.GroupID,
+		DeploymentID: w.in.DeploymentID.UUID(), IngressGatewayGroupID: w.in.GroupID,
 	})
 	if err != nil {
 		return db.TranslateError(err, typ, op)
@@ -105,7 +105,7 @@ func (w createWrite) checkFirstPort(ctx context.Context, tx pgx.Tx, serving []de
 	if !found {
 		return nil
 	}
-	const msg = "the port is the first port of the active revision, which already has an address in the ingress group"
+	const msg = "the port is the first port of the active revision, which already has an address in the ingress gateway group"
 	return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
 		Wrap(entityext.FieldErrors{{Path: "target_port", Rule: "in_use", Msg: msg}})
 }

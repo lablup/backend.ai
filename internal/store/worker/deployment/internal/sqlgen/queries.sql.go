@@ -157,19 +157,19 @@ func (q *Queries) AddressGroups(ctx context.Context, db DBTX, deploymentID uuid.
 const addressTarget = `-- name: AddressTarget :many
 SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployment_id,
     (g.purpose = 'authenticated')::boolean AS authenticated, COALESCE(g.wildcard_domain, '')::text AS domain,
-    rg.execution_environment_id, (i.id IS NOT NULL)::boolean AS has_ingress,
+    rg.execution_environment_id, (i.id IS NOT NULL)::boolean AS has_ingress_gateway,
     COALESCE(i.gateway_namespace, '')::text AS gateway_namespace, COALESCE(i.gateway_name, '')::text AS gateway_name,
     EXISTS (
         SELECT 1 FROM ingress_gateway_auths a
         WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
-            AND a.gateway_name = i.gateway_name AND a.ingress_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
+            AND a.gateway_name = i.gateway_name AND a.ingress_gateway_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
     )::boolean AS ext_authz_applied
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
-JOIN ingress_groups g ON g.id = f.ingress_group_id
+JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
-LEFT JOIN ingresses i ON i.ingress_group_id = f.ingress_group_id
+LEFT JOIN ingress_gateways i ON i.ingress_gateway_group_id = f.ingress_gateway_group_id
     AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
 WHERE f.id = $1 AND f.state <> 'releasing'
 `
@@ -183,14 +183,14 @@ type AddressTargetRow struct {
 	Authenticated          bool
 	Domain                 string
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
-	HasIngress             bool
+	HasIngressGateway      bool
 	GatewayNamespace       string
 	GatewayName            string
 	ExtAuthzApplied        bool
 }
 
-// What one frontend is written from. has_ingress is false when the cluster of the deployment has
-// no ingress of the group. ext_authz_applied is whether the Gateway the ingress has now has its
+// What one frontend is written from. has_ingress_gateway is false when the cluster of the deployment has
+// no ingress gateway of the group. ext_authz_applied is whether the Gateway the ingress gateway has now has its
 // settings applied.
 func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) ([]AddressTargetRow, error) {
 	rows, err := db.Query(ctx, addressTarget, id)
@@ -210,7 +210,7 @@ func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend
 			&i.Authenticated,
 			&i.Domain,
 			&i.ExecutionEnvironmentID,
-			&i.HasIngress,
+			&i.HasIngressGateway,
 			&i.GatewayNamespace,
 			&i.GatewayName,
 			&i.ExtAuthzApplied,

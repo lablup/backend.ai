@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
@@ -35,14 +35,14 @@ type routeOf struct {
 
 // defaultGroup is the default group the frontend of the route is in.
 func (s *Store) defaultGroup(ctx context.Context, tx pgx.Tx, open bool, op errcode.Operation) (entity.RuntimeID, error) {
-	id, found, err := s.defaults.Default(ctx, tx, string(ingressgroup.PurposeOf(open)))
+	id, found, err := s.defaults.Default(ctx, tx, string(ingressgatewaygroup.PurposeOf(open)))
 	if err != nil {
 		return entity.RuntimeID{}, db.TranslateError(err, deployment.Type(), op)
 	}
 	if !found {
-		return entity.RuntimeID{}, errcode.NewField(deployment.Type(), frontendField, op, errcode.InvalidInput).WithMsg("there is no default ingress group")
+		return entity.RuntimeID{}, errcode.NewField(deployment.Type(), frontendField, op, errcode.InvalidInput).WithMsg("there is no default ingress gateway group")
 	}
-	return entity.RuntimeID{Type: ingressgroup.Type(), UUID: id}, nil
+	return entity.RuntimeID{Type: ingressgatewaygroup.Type(), UUID: id}, nil
 }
 
 // createFrontend makes the frontend of a deployment that has none, when one of serving, the
@@ -158,7 +158,7 @@ func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, c componentRou
 	}
 	if !allowed {
 		return errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).
-			WithMsg("the domain and the project of the target do not both allow the ingress group")
+			WithMsg("the domain and the project of the target do not both allow the ingress gateway group")
 	}
 	return nil
 }
@@ -167,7 +167,7 @@ func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, c componentRou
 // write of an item locks a group. A bulk update runs its items in one transaction: an item that
 // waited for a mark while an earlier one held a group would deadlock with the move of that mark.
 func (s *Store) lockDefaults(ctx context.Context, tx pgx.Tx) error {
-	for _, purpose := range []ingressgroup.Purpose{ingressgroup.PurposeAuthenticated, ingressgroup.PurposePublic} {
+	for _, purpose := range []ingressgatewaygroup.Purpose{ingressgatewaygroup.PurposeAuthenticated, ingressgatewaygroup.PurposePublic} {
 		if _, _, err := s.defaults.Default(ctx, tx, string(purpose)); err != nil {
 			return db.TranslateError(err, deployment.Type(), errcode.Update)
 		}

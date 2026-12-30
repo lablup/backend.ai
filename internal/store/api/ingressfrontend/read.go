@@ -9,7 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -85,9 +85,9 @@ func (r targetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 	return r.s.page(ctx, tx, pageOf{owner: r.target.Type, in: r.in, parent: search.In(schema.IngressFrontendsIngressBackendID, backends)})
 }
 
-// SearchOfGroup reads one page of the frontends of an ingress group, with the READ of the group.
+// SearchOfGroup reads one page of the frontends of an ingress gateway group, with the READ of the group.
 // A frontend whose target the acting user may not read is left out before the page is cut.
-func (s *Store) SearchOfGroup(ctx context.Context, group ingressgroup.IngressGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
+func (s *Store) SearchOfGroup(ctx context.Context, group ingressgatewaygroup.IngressGatewayGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
 	res, err := pipeline.ReadNested(ctx, s.env, groupRead{s: s, group: group, in: in})
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, err
@@ -100,7 +100,7 @@ func (s *Store) SearchOfGroup(ctx context.Context, group ingressgroup.IngressGro
 
 type groupRead struct {
 	s     *Store
-	group ingressgroup.IngressGroupID
+	group ingressgatewaygroup.IngressGatewayGroupID
 	in    ingressfrontend.SearchInput
 }
 
@@ -110,14 +110,14 @@ func (groupRead) Requirement() rbac.NestedRequirement {
 
 func (groupRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
-func (r groupRead) Parents() []ingressgroup.IngressGroupID {
-	return []ingressgroup.IngressGroupID{r.group}
+func (r groupRead) Parents() []ingressgatewaygroup.IngressGatewayGroupID {
+	return []ingressgatewaygroup.IngressGatewayGroupID{r.group}
 }
 
-func (r groupRead) Targets(ctx context.Context, tx pgx.Tx, _ []ingressgroup.IngressGroupID) ([]entity.RuntimeID, error) {
+func (r groupRead) Targets(ctx context.Context, tx pgx.Tx, _ []ingressgatewaygroup.IngressGatewayGroupID) ([]entity.RuntimeID, error) {
 	rows, err := r.s.q.ListIngressFrontendTargetsOfGroup(ctx, tx, r.group)
 	if err != nil {
-		return nil, db.TranslateError(err, ingressgroup.Kind{}.Type(), errcode.Search)
+		return nil, db.TranslateError(err, ingressgatewaygroup.Kind{}.Type(), errcode.Search)
 	}
 	out := make([]entity.RuntimeID, len(rows))
 	for i, row := range rows {
@@ -126,16 +126,16 @@ func (r groupRead) Targets(ctx context.Context, tx pgx.Tx, _ []ingressgroup.Ingr
 	return out, nil
 }
 
-func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgroup.IngressGroupID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
-	typ := ingressgroup.Kind{}.Type()
-	where := search.Eq(schema.IngressFrontendsIngressGroupID, r.group)
+func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgatewaygroup.IngressGatewayGroupID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
+	typ := ingressgatewaygroup.Kind{}.Type()
+	where := search.Eq(schema.IngressFrontendsIngressGatewayGroupID, r.group)
 	if !readable.All {
 		types, targets := make([]string, len(readable.IDs)), make([]uuid.UUID, len(readable.IDs))
 		for i, id := range readable.IDs {
 			types[i], targets[i] = string(id.Type), id.UUID
 		}
 		ids, err := r.s.q.ListIngressFrontendsOfGroupTargets(ctx, tx, sqlgen.ListIngressFrontendsOfGroupTargetsParams{
-			IngressGroupID: r.group, EntityTypes: types, EntityIds: targets,
+			IngressGatewayGroupID: r.group, EntityTypes: types, EntityIds: targets,
 		})
 		if err != nil {
 			return nil, db.TranslateError(err, typ, errcode.Search)
@@ -287,7 +287,7 @@ func info(r sqlgen.ListIngressFrontendsByIDRow) ingressfrontend.FrontendInfo {
 		Target:  entity.RuntimeID{Type: entity.Type(r.EntityType), UUID: r.EntityID},
 		AppName: textOf(r.AppName),
 		Group: ingressfrontend.Group{
-			ID: r.IngressGroupID, Name: r.GroupName,
+			ID: r.IngressGatewayGroupID, Name: r.GroupName,
 			Purpose: ingressfrontend.GroupPurpose(r.Purpose), Network: ingressfrontend.GroupNetwork(r.Network),
 		},
 		Subdomain: r.Subdomain, Port: int(r.Port), URL: textOf(r.Url),

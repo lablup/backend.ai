@@ -100,7 +100,7 @@ overrides:
       - {column: deployment_revisions.recipe_configuration_id, go_type: &workload_configuration_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: ConfigurationID, package: recipe, pointer: true}}
       - {column: deployment_revisions.recipe_revision_id, go_type: &workload_revision_id {import: github.com/lablup/backend.ai/internal/domain/entity/recipe, type: RevisionID, package: recipe, pointer: true}}
       - {column: deployment_revisions.resource_group_id, go_type: &resource_group_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceGroupID, pointer: true}}
-      - {column: entity_ingress_group_relations.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: entity_ingress_gateway_group_relations.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
       - {column: ingress_access_logins.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessLoginID}}
       - {column: ingress_access_logins.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_access_tokens.deployment_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup, pointer: true}}
@@ -108,22 +108,22 @@ overrides:
       - {column: ingress_access_tokens.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_access_tokens.user_id, go_type: *user_id_ptr}
       - {column: ingress_backends.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: BackendID}}
-      - {column: ingress_component_tokens.ingress_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
+      - {column: ingress_component_tokens.ingress_gateway_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgateway, type: IngressGatewayID}}
       - {column: ingress_frontend_ports.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
-      - {column: ingress_frontend_ports.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_frontend_ports.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
       - {column: ingress_frontend_subdomains.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
-      - {column: ingress_frontend_subdomains.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
+      - {column: ingress_frontend_subdomains.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
       - {column: ingress_frontends.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
       - {column: ingress_frontends.ingress_backend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: BackendID}}
-      - {column: ingress_frontends.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
-      - {column: ingress_frontends.previous_ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID, pointer: true}}
+      - {column: ingress_frontends.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
+      - {column: ingress_frontends.previous_ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID, pointer: true}}
       - {column: ingress_gateway_auths.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
-      - {column: ingress_gateway_auths.ingress_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID, pointer: true}}
-      - {column: ingress_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
-      - {column: ingresses.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
-      - {column: ingresses.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
-      - {column: ingresses.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID}}
-      - {column: ingresses.settings, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
+      - {column: ingress_gateway_auths.ingress_gateway_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgateway, type: IngressGatewayID, pointer: true}}
+      - {column: ingress_gateway_groups.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
+      - {column: ingress_gateways.execution_environment_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ExecutionEnvironmentID}}
+      - {column: ingress_gateways.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgateway, type: IngressGatewayID}}
+      - {column: ingress_gateways.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID}}
+      - {column: ingress_gateways.settings, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
       - {column: model_deployments.id, go_type: *deployment_id}
       - {column: model_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
       - {column: model_revision_preset_values.runtime_variant_preset_id, go_type: &runtime_variant_preset_id_ptr {import: github.com/lablup/backend.ai/internal/domain/entity, type: RuntimeVariantPresetID, pointer: true}}
@@ -314,7 +314,7 @@ overrides:
       - {column: session_agent_relations.session_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
       - {column: session_app_requests.kernel_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: KernelID}}
       - {column: session_app_requests.session_id, go_type: *session_id}
-      - {column: session_apps.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID, pointer: true}}
+      - {column: session_apps.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID, pointer: true}}
       - {column: session_apps.session_id, go_type: *session_id}
       - {column: session_dependencies.depends_on, go_type: *session_id}
       - {column: session_dependencies.session_id, go_type: *session_id}
@@ -748,12 +748,12 @@ sql:
   - {<<: *store, queries: internal/store/api/ingressfrontend/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressfrontend/internal/sqlgen}}}
   # kernelgroup
   - {<<: *store, queries: internal/store/api/kernelgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernelgroup/internal/sqlgen}}}
-  # ingress
-  - {<<: *store, queries: internal/store/api/ingress/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingress/internal/sqlgen}}}
+  # ingress gateway
+  - {<<: *store, queries: internal/store/api/ingressgateway/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressgateway/internal/sqlgen}}}
   # ingressaccesstoken
   - {<<: *store, queries: internal/store/api/ingressaccesstoken/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressaccesstoken/internal/sqlgen}}}
-  # ingressgroup
-  - {<<: *store, queries: internal/store/api/ingressgroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressgroup/internal/sqlgen}}}
+  # ingressgatewaygroup
+  - {<<: *store, queries: internal/store/api/ingressgatewaygroup/queries.sql, gen: {go: {<<: *go, out: internal/store/api/ingressgatewaygroup/internal/sqlgen}}}
   # kernel
   - {<<: *store, queries: internal/store/api/kernel/queries.sql, gen: {go: {<<: *go, out: internal/store/api/kernel/internal/sqlgen}}}
   # login

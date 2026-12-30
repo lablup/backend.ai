@@ -33,7 +33,7 @@ func ingressFrontendID(id uuid.UUID) ingressfrontendid.FrontendID {
 
 func ingressFrontendCreate(deployment uuid.UUID, in gen.CreateIngressFrontendInput) ingressfrontend.CreateInput {
 	out := ingressfrontend.CreateInput{
-		DeploymentID: deploymentID(deployment), GroupID: ingressGroupID(in.IngressGroupID),
+		DeploymentID: deploymentID(deployment), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID),
 		TargetPort: in.TargetPort, Subdomain: in.Subdomain, Port: in.Port,
 	}
 	if in.PortEnforcement != nil {
@@ -65,23 +65,23 @@ func ingressFrontendInputError(err error) error {
 
 func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
 	return &gen.IngressFrontend{
-		FieldID:             v.ID.UUID(),
-		EntityType:          string(v.Target.Type),
-		EntityID:            v.Target.UUID,
-		AppName:             v.AppName,
-		TargetPort:          v.TargetPort,
-		IngressGroupID:      v.Group.ID.UUID(),
-		IngressGroupName:    v.Group.Name,
-		IngressGroupPurpose: gen.IngressGroupPurpose(strings.ToUpper(string(v.Group.Purpose))),
-		IngressGroupNetwork: gen.IngressGroupNetwork(strings.ToUpper(string(v.Group.Network))),
-		Subdomain:           v.Subdomain,
-		Port:                v.Port,
-		URL:                 v.URL,
-		State:               gen.IngressFrontendState(strings.ToUpper(string(v.State))),
-		FailureReason:       v.FailureReason,
-		ChangedAt:           v.ChangedAt,
-		CreatedAt:           v.CreatedAt,
-		UpdatedAt:           v.UpdatedAt,
+		FieldID:                    v.ID.UUID(),
+		EntityType:                 string(v.Target.Type),
+		EntityID:                   v.Target.UUID,
+		AppName:                    v.AppName,
+		TargetPort:                 v.TargetPort,
+		IngressGatewayGroupID:      v.Group.ID.UUID(),
+		IngressGatewayGroupName:    v.Group.Name,
+		IngressGatewayGroupPurpose: gen.IngressGatewayGroupPurpose(strings.ToUpper(string(v.Group.Purpose))),
+		IngressGatewayGroupNetwork: gen.IngressGatewayGroupNetwork(strings.ToUpper(string(v.Group.Network))),
+		Subdomain:                  v.Subdomain,
+		Port:                       v.Port,
+		URL:                        v.URL,
+		State:                      gen.IngressFrontendState(strings.ToUpper(string(v.State))),
+		FailureReason:              v.FailureReason,
+		ChangedAt:                  v.ChangedAt,
+		CreatedAt:                  v.CreatedAt,
+		UpdatedAt:                  v.UpdatedAt,
 	}
 }
 
@@ -96,18 +96,18 @@ func ingressFrontendSearch(ctx context.Context, f *gen.IngressFrontendFilter, or
 		return in, nil
 	}
 	in.Filter = ingressfrontend.Filter{
-		ID:             uuidFilter(f.FieldID),
-		IngressGroupID: uuidFilter(f.IngressGroupID),
-		Subdomain:      stringFilter(f.Subdomain),
-		Port:           intFilter(f.Port),
-		CreatedAt:      timeFilter(f.CreatedAt),
-		EntityType:     stringFilter(f.EntityType),
+		ID:                    uuidFilter(f.FieldID),
+		IngressGatewayGroupID: uuidFilter(f.IngressGatewayGroupID),
+		Subdomain:             stringFilter(f.Subdomain),
+		Port:                  intFilter(f.Port),
+		CreatedAt:             timeFilter(f.CreatedAt),
+		EntityType:            stringFilter(f.EntityType),
 	}
 	if s := f.State; s != nil {
 		in.Filter.State = enumFilter[gen.IngressFrontendState, ingressfrontend.State](s.Equals, s.NotEquals, s.In, s.NotIn)
 	}
-	if p := f.IngressGroupPurpose; p != nil {
-		in.Filter.IngressGroupPurpose = enumFilter[gen.IngressGroupPurpose, ingressfrontend.GroupPurpose](p.Equals, p.NotEquals, p.In, p.NotIn)
+	if p := f.IngressGatewayGroupPurpose; p != nil {
+		in.Filter.IngressGatewayGroupPurpose = enumFilter[gen.IngressGatewayGroupPurpose, ingressfrontend.GroupPurpose](p.Equals, p.NotEquals, p.In, p.NotIn)
 	}
 	return in, nil
 }

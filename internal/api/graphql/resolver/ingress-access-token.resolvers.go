@@ -20,7 +20,7 @@ func (r *ingressFrontendResolver) AccessTokens(ctx context.Context, obj *gen.Ing
 	if err != nil {
 		return nil, err
 	}
-	res, err := r.IngressTokens.SearchTokens(ctx, ingressFrontendID(obj.FieldID), in)
+	res, err := r.IngressGatewayTokens.SearchTokens(ctx, ingressFrontendID(obj.FieldID), in)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func (r *ingressFrontendResolver) AccessTokens(ctx context.Context, obj *gen.Ing
 
 // CreateIngressAccessToken is the resolver for the createIngressAccessToken field.
 func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingressFrontendID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
-	res, err := r.IngressTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressFrontendID, input))
+	res, err := r.IngressGatewayTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressFrontendID, input))
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingress
 
 // PurgeIngressAccessToken is the resolver for the purgeIngressAccessToken field.
 func (r *mutationResolver) PurgeIngressAccessToken(ctx context.Context, id uuid.UUID) (*gen.IngressAccessToken, error) {
-	t, err := r.IngressTokens.PurgeToken(ctx, ingressAccessTokenID(id))
+	t, err := r.IngressGatewayTokens.PurgeToken(ctx, ingressAccessTokenID(id))
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (r *mutationResolver) PurgeIngressAccessToken(ctx context.Context, id uuid.
 
 // IngressAccessToken is the resolver for the ingressAccessToken field.
 func (r *queryResolver) IngressAccessToken(ctx context.Context, id uuid.UUID) (*gen.IngressAccessToken, error) {
-	t, err := r.IngressTokens.GetToken(ctx, ingressAccessTokenID(id))
+	t, err := r.IngressGatewayTokens.GetToken(ctx, ingressAccessTokenID(id))
 	if err != nil {
 		return nil, err
 	}

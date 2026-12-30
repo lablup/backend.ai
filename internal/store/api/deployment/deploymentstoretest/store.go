@@ -42,13 +42,13 @@ func New(t *testing.T, pool *pgxpool.Pool) *deploymentstore.Store {
 	return store
 }
 
-// AllowDefaultIngressGroups lets the domain and the project use the default ingress groups, so
+// AllowDefaultIngressGatewayGroups lets the domain and the project use the default ingress gateway groups, so
 // that a deployment of the project with an HTTP port gets its ingress frontend.
-func AllowDefaultIngressGroups(t *testing.T, pool *pgxpool.Pool, domain, project uuid.UUID) {
+func AllowDefaultIngressGatewayGroups(t *testing.T, pool *pgxpool.Pool, domain, project uuid.UUID) {
 	t.Helper()
-	_, err := pool.Exec(t.Context(), `INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
+	_, err := pool.Exec(t.Context(), `INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 		SELECT g.id, h.entity_type, h.entity_id
-		FROM ingress_groups g, (VALUES ('domain', @domain::uuid), ('project', @project::uuid)) h (entity_type, entity_id)
+		FROM ingress_gateway_groups g, (VALUES ('domain', @domain::uuid), ('project', @project::uuid)) h (entity_type, entity_id)
 		WHERE g.is_default
 		ON CONFLICT DO NOTHING`, pgx.NamedArgs{"domain": domain, "project": project})
 	require.NoError(t, err)

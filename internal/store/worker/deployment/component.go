@@ -12,7 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -136,12 +136,12 @@ func addressable(spec deployment.DeploymentGroupSpec) bool {
 
 // defaultGroup is the default group the frontend of spec is in.
 func (c *ComponentDeployments) defaultGroup(ctx context.Context, tx pgx.Tx, spec deployment.DeploymentGroupSpec) (entity.RuntimeID, bool, error) {
-	purpose := ingressgroup.PurposeOf(spec.Deployment.OpenToPublic)
+	purpose := ingressgatewaygroup.PurposeOf(spec.Deployment.OpenToPublic)
 	id, found, err := c.defaults.Default(ctx, tx, string(purpose))
 	if err != nil {
-		return entity.RuntimeID{}, false, fmt.Errorf("read the default ingress group: %w", err)
+		return entity.RuntimeID{}, false, fmt.Errorf("read the default ingress gateway group: %w", err)
 	}
-	return entity.RuntimeID{Type: ingressgroup.Type(), UUID: id}, found, nil
+	return entity.RuntimeID{Type: ingressgatewaygroup.Type(), UUID: id}, found, nil
 }
 
 // groupRefusal refuses a deployment whose frontend could not be made. It runs before the
@@ -158,15 +158,15 @@ func (c *ComponentDeployments) groupRefusal(ctx context.Context, tx pgx.Tx, spec
 		return "", err
 	}
 	if !found {
-		return "there is no default ingress group", nil
+		return "there is no default ingress gateway group", nil
 	}
 	d := spec.Deployment
 	allowed, err := c.claim.Allowed(ctx, tx, ingressclaim.Use{Group: group, Domain: d.DomainID.UUID(), Project: d.ProjectID.UUID()})
 	if err != nil {
-		return "", fmt.Errorf("read the use of the ingress group: %w", err)
+		return "", fmt.Errorf("read the use of the ingress gateway group: %w", err)
 	}
 	if !allowed {
-		return "the domain and the project do not both allow the default ingress group", nil
+		return "the domain and the project do not both allow the default ingress gateway group", nil
 	}
 	return "", nil
 }

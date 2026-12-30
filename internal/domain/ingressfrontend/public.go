@@ -19,7 +19,7 @@ type Publication struct {
 	// Position is the place of Port in the ports of the served revision, or of the target one
 	// when none is served. Nil is a port the revision does not have.
 	Position *int32
-	// Public reports a frontend in an ingress group of the public purpose.
+	// Public reports a frontend in an ingress gateway group of the public purpose.
 	Public bool
 	// Default reports a frontend in the default group of its purpose.
 	Default   bool

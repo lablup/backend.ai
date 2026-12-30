@@ -12,18 +12,18 @@ import (
 )
 
 const deleteRelation = `-- name: DeleteRelation :execrows
-DELETE FROM entity_ingress_group_relations
-WHERE ingress_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid
+DELETE FROM entity_ingress_gateway_group_relations
+WHERE ingress_gateway_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid
 `
 
 type DeleteRelationParams struct {
-	IngressGroupID uuid.UUID
-	EntityType     string
-	EntityID       uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	EntityType            string
+	EntityID              uuid.UUID
 }
 
 func (q *Queries) DeleteRelation(ctx context.Context, db DBTX, arg DeleteRelationParams) (int64, error) {
-	result, err := db.Exec(ctx, deleteRelation, arg.IngressGroupID, arg.EntityType, arg.EntityID)
+	result, err := db.Exec(ctx, deleteRelation, arg.IngressGatewayGroupID, arg.EntityType, arg.EntityID)
 	if err != nil {
 		return 0, err
 	}
@@ -32,7 +32,7 @@ func (q *Queries) DeleteRelation(ctx context.Context, db DBTX, arg DeleteRelatio
 
 const getDefaultGroup = `-- name: GetDefaultGroup :one
 SELECT id::uuid AS id
-FROM ingress_groups
+FROM ingress_gateway_groups
 WHERE is_default AND purpose = $1
 `
 
@@ -45,37 +45,37 @@ func (q *Queries) GetDefaultGroup(ctx context.Context, db DBTX, purpose string) 
 
 const hasRelation = `-- name: HasRelation :one
 SELECT EXISTS (
-    SELECT 1 FROM entity_ingress_group_relations
-    WHERE ingress_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid) AS found
+    SELECT 1 FROM entity_ingress_gateway_group_relations
+    WHERE ingress_gateway_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid) AS found
 `
 
 type HasRelationParams struct {
-	IngressGroupID uuid.UUID
-	EntityType     string
-	EntityID       uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	EntityType            string
+	EntityID              uuid.UUID
 }
 
 func (q *Queries) HasRelation(ctx context.Context, db DBTX, arg HasRelationParams) (bool, error) {
-	row := db.QueryRow(ctx, hasRelation, arg.IngressGroupID, arg.EntityType, arg.EntityID)
+	row := db.QueryRow(ctx, hasRelation, arg.IngressGatewayGroupID, arg.EntityType, arg.EntityID)
 	var found bool
 	err := row.Scan(&found)
 	return found, err
 }
 
 const insertRelation = `-- name: InsertRelation :execrows
-INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
+INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 VALUES ($1::uuid, $2, $3::uuid)
 ON CONFLICT DO NOTHING
 `
 
 type InsertRelationParams struct {
-	IngressGroupID uuid.UUID
-	EntityType     string
-	EntityID       uuid.UUID
+	IngressGatewayGroupID uuid.UUID
+	EntityType            string
+	EntityID              uuid.UUID
 }
 
 func (q *Queries) InsertRelation(ctx context.Context, db DBTX, arg InsertRelationParams) (int64, error) {
-	result, err := db.Exec(ctx, insertRelation, arg.IngressGroupID, arg.EntityType, arg.EntityID)
+	result, err := db.Exec(ctx, insertRelation, arg.IngressGatewayGroupID, arg.EntityType, arg.EntityID)
 	if err != nil {
 		return 0, err
 	}
@@ -102,7 +102,7 @@ func (q *Queries) LockDefaultShared(ctx context.Context, db DBTX, key string) er
 
 const lockRelationGroup = `-- name: LockRelationGroup :one
 SELECT id::uuid AS id
-FROM ingress_groups
+FROM ingress_gateway_groups
 WHERE id = $1::uuid
 FOR NO KEY UPDATE
 `

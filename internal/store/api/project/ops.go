@@ -21,7 +21,7 @@ import (
 )
 
 // Create makes a general project in a domain with its permission graph node and the preset
-// roles of its entity type. The project may use the default authenticated ingress group. The
+// roles of its entity type. The project may use the default authenticated ingress gateway group. The
 // gate is the CREATE of the project type in the domain. A policy or a profile is set by a
 // superadmin only; a policy left out is the default policy of the kind, or none.
 func (s *Store) Create(ctx context.Context, in project.CreateInput) (project.Project, error) {

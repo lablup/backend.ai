@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
@@ -39,17 +39,17 @@ SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
     JOIN ingress_frontends f ON f.ingress_backend_id = b.id
     WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND b.port IS NULL
-      AND f.ingress_group_id = $2) AS found
+      AND f.ingress_gateway_group_id = $2) AS found
 `
 
 type HasFirstPortFrontendParams struct {
-	DeploymentID   uuid.UUID
-	IngressGroupID ingressgroup.IngressGroupID
+	DeploymentID          uuid.UUID
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
 }
 
 // Whether the backend of the first port of the deployment has a frontend in the group.
 func (q *Queries) HasFirstPortFrontend(ctx context.Context, db DBTX, arg HasFirstPortFrontendParams) (bool, error) {
-	row := db.QueryRow(ctx, hasFirstPortFrontend, arg.DeploymentID, arg.IngressGroupID)
+	row := db.QueryRow(ctx, hasFirstPortFrontend, arg.DeploymentID, arg.IngressGatewayGroupID)
 	var found bool
 	err := row.Scan(&found)
 	return found, err
@@ -191,7 +191,7 @@ const listIngressFrontendTargetsOfGroup = `-- name: ListIngressFrontendTargetsOf
 SELECT DISTINCT b.entity_type, b.entity_id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
-WHERE f.ingress_group_id = $1
+WHERE f.ingress_gateway_group_id = $1
 `
 
 type ListIngressFrontendTargetsOfGroupRow struct {
@@ -199,8 +199,8 @@ type ListIngressFrontendTargetsOfGroupRow struct {
 	EntityID   uuid.UUID
 }
 
-func (q *Queries) ListIngressFrontendTargetsOfGroup(ctx context.Context, db DBTX, ingressGroupID ingressgroup.IngressGroupID) ([]ListIngressFrontendTargetsOfGroupRow, error) {
-	rows, err := db.Query(ctx, listIngressFrontendTargetsOfGroup, ingressGroupID)
+func (q *Queries) ListIngressFrontendTargetsOfGroup(ctx context.Context, db DBTX, ingressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID) ([]ListIngressFrontendTargetsOfGroupRow, error) {
+	rows, err := db.Query(ctx, listIngressFrontendTargetsOfGroup, ingressGatewayGroupID)
 	if err != nil {
 		return nil, err
 	}
@@ -220,33 +220,33 @@ func (q *Queries) ListIngressFrontendTargetsOfGroup(ctx context.Context, db DBTX
 }
 
 const listIngressFrontendsByID = `-- name: ListIngressFrontendsByID :many
-SELECT f.id, f.ingress_group_id, g.name AS group_name, g.purpose, g.network,
+SELECT f.id, f.ingress_gateway_group_id, g.name AS group_name, g.purpose, g.network,
        b.entity_type, b.entity_id, b.app_name, b.port AS target_port,
        f.subdomain, f.port, f.url, f.state, f.failure_reason, f.changed_at, f.created_at, f.updated_at
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
-JOIN ingress_groups g ON g.id = f.ingress_group_id
+JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 WHERE f.id = ANY($1::uuid[])
 `
 
 type ListIngressFrontendsByIDRow struct {
-	ID             ingressfrontend.FrontendID
-	IngressGroupID ingressgroup.IngressGroupID
-	GroupName      string
-	Purpose        string
-	Network        string
-	EntityType     string
-	EntityID       uuid.UUID
-	AppName        pgtype.Text
-	TargetPort     pgtype.Int4
-	Subdomain      string
-	Port           int32
-	Url            pgtype.Text
-	State          string
-	FailureReason  pgtype.Text
-	ChangedAt      pgtype.Timestamptz
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
+	ID                    ingressfrontend.FrontendID
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
+	GroupName             string
+	Purpose               string
+	Network               string
+	EntityType            string
+	EntityID              uuid.UUID
+	AppName               pgtype.Text
+	TargetPort            pgtype.Int4
+	Subdomain             string
+	Port                  int32
+	Url                   pgtype.Text
+	State                 string
+	FailureReason         pgtype.Text
+	ChangedAt             pgtype.Timestamptz
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
 }
 
 func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListIngressFrontendsByIDRow, error) {
@@ -260,7 +260,7 @@ func (q *Queries) ListIngressFrontendsByID(ctx context.Context, db DBTX, ids []u
 		var i ListIngressFrontendsByIDRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.IngressGroupID,
+			&i.IngressGatewayGroupID,
 			&i.GroupName,
 			&i.Purpose,
 			&i.Network,
@@ -293,17 +293,17 @@ FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id
 JOIN unnest($1::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
 JOIN unnest($2::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
-WHERE f.ingress_group_id = $3
+WHERE f.ingress_gateway_group_id = $3
 `
 
 type ListIngressFrontendsOfGroupTargetsParams struct {
-	EntityTypes    []string
-	EntityIds      []uuid.UUID
-	IngressGroupID ingressgroup.IngressGroupID
+	EntityTypes           []string
+	EntityIds             []uuid.UUID
+	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
 }
 
 func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBTX, arg ListIngressFrontendsOfGroupTargetsParams) ([]ingressfrontend.FrontendID, error) {
-	rows, err := db.Query(ctx, listIngressFrontendsOfGroupTargets, arg.EntityTypes, arg.EntityIds, arg.IngressGroupID)
+	rows, err := db.Query(ctx, listIngressFrontendsOfGroupTargets, arg.EntityTypes, arg.EntityIds, arg.IngressGatewayGroupID)
 	if err != nil {
 		return nil, err
 	}

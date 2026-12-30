@@ -91,7 +91,7 @@ type Input struct {
 	AppName *string
 	// TargetPort is the port of a deployment. Nil is the first port of the revision.
 	TargetPort *int
-	// Group is the ingress group.
+	// Group is the ingress gateway group.
 	Group    entity.RuntimeID
 	Protocol Protocol
 	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
@@ -202,7 +202,7 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 	if err != nil {
 		return nil, err
 	}
-	const notAllowed = "the domain and the project of the target do not both allow the ingress group"
+	const notAllowed = "the domain and the project of the target do not both allow the ingress gateway group"
 	group, found, err := db.Optional(w.q.LockClaimGroup(ctx, tx, in.Group.UUID))
 	if err != nil {
 		return nil, translate(err, in)
@@ -211,7 +211,7 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 		return nil, refuse(in, errcode.InvalidInput, notAllowed)
 	}
 	allowed, err := w.allowed(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
-		IngressGroupID: in.Group.UUID, DomainID: scopes.DomainID, ProjectID: scopes.ProjectID,
+		IngressGatewayGroupID: in.Group.UUID, DomainID: scopes.DomainID, ProjectID: scopes.ProjectID,
 	})
 	if err != nil {
 		return nil, translate(err, in)
@@ -224,7 +224,7 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 		return group.HttpsPorts, nil
 	case ProtocolTCP:
 		if !group.RestrictsClients {
-			return nil, refuse(in, errcode.InvalidInput, "the ingress group has no allowed client IPs, which a TCP app needs")
+			return nil, refuse(in, errcode.InvalidInput, "the ingress gateway group has no allowed client IPs, which a TCP app needs")
 		}
 		return group.TcpPorts, nil
 	}
@@ -305,14 +305,14 @@ type newFrontend struct {
 // the frontend, so the frontend goes first; one whose assigned name is taken is deleted and
 // inserted again under another id.
 func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.UUID, error) {
-	p := sqlgen.InsertClaimFrontendParams{IngressBackendID: f.backend, IngressGroupID: f.in.Group.UUID, Port: f.port}
+	p := sqlgen.InsertClaimFrontendParams{IngressBackendID: f.backend, IngressGatewayGroupID: f.in.Group.UUID, Port: f.port}
 	if f.in.Subdomain != nil {
 		p.Subdomain = pgtype.Text{String: *f.in.Subdomain, Valid: true}
 	}
 	for range w.nameAttempts {
 		row, err := w.q.InsertClaimFrontend(ctx, tx, p)
 		if db.UniqueViolated(err) {
-			const msg = "the app already has an address in the ingress group"
+			const msg = "the app already has an address in the ingress gateway group"
 			if f.in.TargetPort != nil {
 				return uuid.Nil, inUse(f.in, "target_port", msg)
 			}
@@ -322,7 +322,7 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 			return uuid.Nil, translate(err, f.in)
 		}
 		held, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
-			IngressGroupID: f.in.Group.UUID, Subdomain: row.Subdomain, IngressFrontendID: row.ID,
+			IngressGatewayGroupID: f.in.Group.UUID, Subdomain: row.Subdomain, IngressFrontendID: row.ID,
 		})
 		if err != nil {
 			return uuid.Nil, translate(err, f.in)
@@ -331,7 +331,7 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 			return row.ID, nil
 		}
 		if f.in.Subdomain != nil {
-			return uuid.Nil, inUse(f.in, "subdomain", "the name is in use in the ingress group")
+			return uuid.Nil, inUse(f.in, "subdomain", "the name is in use in the ingress gateway group")
 		}
 		if err := w.q.DeleteClaimFrontend(ctx, tx, row.ID); err != nil {
 			return uuid.Nil, translate(err, f.in)
@@ -357,7 +357,7 @@ func (w *Writer) claimPort(ctx context.Context, tx pgx.Tx, c portClaim) error {
 			return err
 		}
 		if c.in.Enforcement != PortPreferred {
-			return inUse(c.in, "port", "the port is in use in the ingress group")
+			return inUse(c.in, "port", "the port is in use in the ingress gateway group")
 		}
 	}
 	port, err := w.freePort(ctx, tx, c)
@@ -375,13 +375,13 @@ func (w *Writer) freePort(ctx context.Context, tx pgx.Tx, c portClaim) (int32, e
 	after := int32(0)
 	for {
 		port, found, err := db.Optional(w.q.NextFreePort(ctx, tx, sqlgen.NextFreePortParams{
-			Pool: c.pool, After: after, IngressGroupID: c.in.Group.UUID,
+			Pool: c.pool, After: after, IngressGatewayGroupID: c.in.Group.UUID,
 		}))
 		if err != nil {
 			return 0, translate(err, c.in)
 		}
 		if !found {
-			return 0, refuse(c.in, errcode.Conflict, "the ingress group has no free port")
+			return 0, refuse(c.in, errcode.Conflict, "the ingress gateway group has no free port")
 		}
 		next := c
 		next.port, after = port, port
@@ -394,7 +394,7 @@ func (w *Writer) freePort(ctx context.Context, tx pgx.Tx, c portClaim) (int32, e
 
 func (w *Writer) holdPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, error) {
 	n, err := w.q.InsertPortClaim(ctx, tx, sqlgen.InsertPortClaimParams{
-		IngressGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
+		IngressGatewayGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
 	})
 	if err != nil {
 		return false, translate(err, c.in)

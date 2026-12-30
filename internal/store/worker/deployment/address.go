@@ -83,7 +83,7 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 	}
 	target := appaddress.Target{
 		Frontend: id, EnvironmentID: t.ExecutionEnvironmentID, Subdomain: t.Subdomain, Domain: t.Domain, Port: t.Port,
-		Authenticated: t.Authenticated, HasIngress: t.HasIngress, GatewayNamespace: t.GatewayNamespace,
+		Authenticated: t.Authenticated, HasIngressGateway: t.HasIngressGateway, GatewayNamespace: t.GatewayNamespace,
 		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Backend: t.BackendID, Timeout: s.addressTimeout,
 	}
 	for _, b := range backends {

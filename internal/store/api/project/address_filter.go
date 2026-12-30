@@ -6,7 +6,7 @@ package projectstore
 import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -17,9 +17,9 @@ import (
 // ingressfrontend.PublicAddressOf.
 func openToPublicCond(open bool) search.Cond {
 	links := append(frontendLinks(), search.Link{
-		Child: schema.IngressGroupsID, Parent: schema.IngressFrontendsIngressGroupID,
+		Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsIngressGatewayGroupID,
 	})
-	out := search.Reach(links, search.Eq(schema.IngressGroupsPurpose, string(ingressgroup.PurposePublic)))
+	out := search.Reach(links, search.Eq(schema.IngressGatewayGroupsPurpose, string(ingressgatewaygroup.PurposePublic)))
 	if !open {
 		return search.Not(out)
 	}

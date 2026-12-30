@@ -11,35 +11,35 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 )
 
 const addComponentToken = `-- name: AddComponentToken :exec
-INSERT INTO ingress_component_tokens (ingress_id, token_hash)
+INSERT INTO ingress_component_tokens (ingress_gateway_id, token_hash)
 VALUES ($1, $2)
 `
 
 type AddComponentTokenParams struct {
-	IngressID ingress.IngressID
-	TokenHash []byte
+	IngressGatewayID ingressgateway.IngressGatewayID
+	TokenHash        []byte
 }
 
 func (q *Queries) AddComponentToken(ctx context.Context, db DBTX, arg AddComponentTokenParams) error {
-	_, err := db.Exec(ctx, addComponentToken, arg.IngressID, arg.TokenHash)
+	_, err := db.Exec(ctx, addComponentToken, arg.IngressGatewayID, arg.TokenHash)
 	return err
 }
 
 const deleteOldComponentTokens = `-- name: DeleteOldComponentTokens :execrows
 DELETE FROM ingress_component_tokens t
-USING ingresses i, ingress_gateway_auths r
-WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environment_id
+USING ingress_gateways i, ingress_gateway_auths r
+WHERE i.id = t.ingress_gateway_id AND r.execution_environment_id = i.execution_environment_id
     AND r.gateway_namespace = i.gateway_namespace AND r.gateway_name = i.gateway_name
-    AND r.ingress_id = i.id AND r.state = 'applied' AND r.changed_at <= now() - $1::interval
+    AND r.ingress_gateway_id = i.id AND r.state = 'applied' AND r.changed_at <= now() - $1::interval
     AND t.token_hash <> r.token_hash
     AND NOT EXISTS (
         SELECT 1 FROM ingress_gateway_auths o
-        WHERE o.ingress_id = i.id
+        WHERE o.ingress_gateway_id = i.id
             AND (o.execution_environment_id, o.gateway_namespace, o.gateway_name)
                 <> (r.execution_environment_id, r.gateway_namespace, r.gateway_name))
     AND NOT EXISTS (
@@ -49,8 +49,8 @@ WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environme
             AND (p.gateway_namespace, p.gateway_name) <> (r.gateway_namespace, r.gateway_name))
 `
 
-// The tokens of an ingress other than the one its Gateway has had applied for applied_for. None
-// is deleted while the ingress has a record of another Gateway, or while another Gateway of the
+// The tokens of an ingress gateway other than the one its Gateway has had applied for applied_for. None
+// is deleted while the ingress gateway has a record of another Gateway, or while another Gateway of the
 // execution environment has not been applied for applied_for: either may still send one.
 func (q *Queries) DeleteOldComponentTokens(ctx context.Context, db DBTX, appliedFor pgtype.Interval) (int64, error) {
 	result, err := db.Exec(ctx, deleteOldComponentTokens, appliedFor)
@@ -81,12 +81,12 @@ const hasGatewayAuthState = `-- name: HasGatewayAuthState :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_gateway_auths r
     WHERE r.execution_environment_id = $1 AND r.gateway_namespace = $2
-        AND r.gateway_name = $3 AND r.ingress_id = $4::uuid
+        AND r.gateway_name = $3 AND r.ingress_gateway_id = $4::uuid
         AND r.token_hash IS NOT DISTINCT FROM $5::bytea
         AND r.state = $6::text AND r.failure_reason IS NOT DISTINCT FROM NULLIF($7::text, '')
         AND r.unused_since IS NULL
         AND ($6::text <> 'applied' OR EXISTS (
-            SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash))
+            SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_gateway_id = r.ingress_gateway_id AND t.token_hash = r.token_hash))
 )::boolean AS held
 `
 
@@ -94,7 +94,7 @@ type HasGatewayAuthStateParams struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	IngressID              uuid.UUID
+	IngressGatewayID       uuid.UUID
 	TokenHash              []byte
 	State                  string
 	FailureReason          string
@@ -106,7 +106,7 @@ func (q *Queries) HasGatewayAuthState(ctx context.Context, db DBTX, arg HasGatew
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
 		arg.GatewayName,
-		arg.IngressID,
+		arg.IngressGatewayID,
 		arg.TokenHash,
 		arg.State,
 		arg.FailureReason,
@@ -122,8 +122,8 @@ SELECT EXISTS (
     WHERE r.execution_environment_id = $1 AND r.gateway_namespace = $2
         AND r.gateway_name = $3 AND r.unused_since IS NOT NULL
         AND NOT EXISTS (
-            SELECT 1 FROM ingresses i
-            JOIN ingress_groups g ON g.id = i.ingress_group_id
+            SELECT 1 FROM ingress_gateways i
+            JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
             WHERE i.execution_environment_id = r.execution_environment_id AND i.gateway_namespace = r.gateway_namespace
                 AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated')
 )::boolean AS deletable
@@ -144,29 +144,29 @@ func (q *Queries) IsGatewayAuthDeletable(ctx context.Context, db DBTX, arg IsGat
 }
 
 const listGatewayAuthTargets = `-- name: ListGatewayAuthTargets :many
-SELECT i.id AS ingress_id, i.execution_environment_id,
+SELECT i.id AS ingress_gateway_id, i.execution_environment_id,
     COALESCE(i.gateway_namespace, '')::text AS gateway_namespace, COALESCE(i.gateway_name, '')::text AS gateway_name,
     (r.gateway_name IS NOT NULL)::boolean AS recorded,
-    r.ingress_id AS record_ingress_id, r.token_hash,
+    r.ingress_gateway_id AS record_ingress_gateway_id, r.token_hash,
     COALESCE(r.state, '')::text AS state, COALESCE(r.failure_reason, '')::text AS failure_reason,
-    (t.ingress_id IS NOT NULL)::boolean AS token_valid,
+    (t.ingress_gateway_id IS NOT NULL)::boolean AS token_valid,
     COALESCE(t.created_at <= now() - $1::interval, false)::boolean AS rotation_due
-FROM ingresses i
-JOIN ingress_groups g ON g.id = i.ingress_group_id
+FROM ingress_gateways i
+JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
 LEFT JOIN ingress_gateway_auths r ON r.execution_environment_id = i.execution_environment_id
     AND r.gateway_namespace = i.gateway_namespace AND r.gateway_name = i.gateway_name
-LEFT JOIN ingress_component_tokens t ON r.ingress_id = i.id AND t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash
+LEFT JOIN ingress_component_tokens t ON r.ingress_gateway_id = i.id AND t.ingress_gateway_id = r.ingress_gateway_id AND t.token_hash = r.token_hash
 WHERE i.kind = 'kubernetes' AND g.purpose = 'authenticated'
 ORDER BY i.id
 `
 
 type ListGatewayAuthTargetsRow struct {
-	IngressID              ingress.IngressID
+	IngressGatewayID       ingressgateway.IngressGatewayID
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
 	Recorded               bool
-	RecordIngressID        *ingress.IngressID
+	RecordIngressGatewayID *ingressgateway.IngressGatewayID
 	TokenHash              []byte
 	State                  string
 	FailureReason          string
@@ -174,7 +174,7 @@ type ListGatewayAuthTargetsRow struct {
 	RotationDue            bool
 }
 
-// The authenticated ingresses that are a Gateway, each with what is saved of its Gateway.
+// The authenticated ingress gateways that are a Gateway, each with what is saved of its Gateway.
 func (q *Queries) ListGatewayAuthTargets(ctx context.Context, db DBTX, rotateAfter pgtype.Interval) ([]ListGatewayAuthTargetsRow, error) {
 	rows, err := db.Query(ctx, listGatewayAuthTargets, rotateAfter)
 	if err != nil {
@@ -185,12 +185,12 @@ func (q *Queries) ListGatewayAuthTargets(ctx context.Context, db DBTX, rotateAft
 	for rows.Next() {
 		var i ListGatewayAuthTargetsRow
 		if err := rows.Scan(
-			&i.IngressID,
+			&i.IngressGatewayID,
 			&i.ExecutionEnvironmentID,
 			&i.GatewayNamespace,
 			&i.GatewayName,
 			&i.Recorded,
-			&i.RecordIngressID,
+			&i.RecordIngressGatewayID,
 			&i.TokenHash,
 			&i.State,
 			&i.FailureReason,
@@ -209,9 +209,9 @@ func (q *Queries) ListGatewayAuthTargets(ctx context.Context, db DBTX, rotateAft
 
 const listPublicFrontends = `-- name: ListPublicFrontends :many
 SELECT f.id
-FROM ingresses i
-JOIN ingress_groups g ON g.id = i.ingress_group_id
-JOIN ingress_frontends f ON f.ingress_group_id = i.ingress_group_id
+FROM ingress_gateways i
+JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
+JOIN ingress_frontends f ON f.ingress_gateway_group_id = i.ingress_gateway_group_id
 WHERE i.execution_environment_id = $1 AND i.gateway_namespace = $2::text
     AND i.gateway_name = $3::text AND i.kind = 'kubernetes' AND g.purpose = 'public'
 ORDER BY f.id
@@ -223,7 +223,7 @@ type ListPublicFrontendsParams struct {
 	GatewayName            string
 }
 
-// The frontends of the public group whose ingress is the Gateway.
+// The frontends of the public group whose ingress gateway is the Gateway.
 func (q *Queries) ListPublicFrontends(ctx context.Context, db DBTX, arg ListPublicFrontendsParams) ([]ingressfrontend.FrontendID, error) {
 	rows, err := db.Query(ctx, listPublicFrontends, arg.ExecutionEnvironmentID, arg.GatewayNamespace, arg.GatewayName)
 	if err != nil {
@@ -245,7 +245,7 @@ func (q *Queries) ListPublicFrontends(ctx context.Context, db DBTX, arg ListPubl
 }
 
 const listUnusedGatewayAuths = `-- name: ListUnusedGatewayAuths :many
-SELECT execution_environment_id, gateway_namespace, gateway_name, ingress_id, token_hash, state,
+SELECT execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash, state,
     COALESCE(failure_reason, '')::text AS failure_reason
 FROM ingress_gateway_auths
 WHERE unused_since <= now() - $1::interval
@@ -256,7 +256,7 @@ type ListUnusedGatewayAuthsRow struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	IngressID              *ingress.IngressID
+	IngressGatewayID       *ingressgateway.IngressGatewayID
 	TokenHash              []byte
 	State                  string
 	FailureReason          string
@@ -275,7 +275,7 @@ func (q *Queries) ListUnusedGatewayAuths(ctx context.Context, db DBTX, unusedFor
 			&i.ExecutionEnvironmentID,
 			&i.GatewayNamespace,
 			&i.GatewayName,
-			&i.IngressID,
+			&i.IngressGatewayID,
 			&i.TokenHash,
 			&i.State,
 			&i.FailureReason,
@@ -290,27 +290,27 @@ func (q *Queries) ListUnusedGatewayAuths(ctx context.Context, db DBTX, unusedFor
 	return items, nil
 }
 
-const lockGatewayAuthIngress = `-- name: LockGatewayAuthIngress :execrows
+const lockGatewayAuthIngressGateway = `-- name: LockGatewayAuthIngressGateway :execrows
 SELECT i.id
-FROM ingresses i
-JOIN ingress_groups g ON g.id = i.ingress_group_id
+FROM ingress_gateways i
+JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
 WHERE i.id = $1 AND i.execution_environment_id = $2
     AND i.gateway_namespace = $3::text AND i.gateway_name = $4::text
     AND i.kind = 'kubernetes' AND g.purpose = 'authenticated'
 FOR SHARE OF i
 `
 
-type LockGatewayAuthIngressParams struct {
-	ID                     ingress.IngressID
+type LockGatewayAuthIngressGatewayParams struct {
+	ID                     ingressgateway.IngressGatewayID
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
 }
 
-// Locks the ingress while it is an authenticated one of the Gateway, so that it keeps the Gateway
+// Locks the ingress gateway while it is an authenticated one of the Gateway, so that it keeps the Gateway
 // until the commit.
-func (q *Queries) LockGatewayAuthIngress(ctx context.Context, db DBTX, arg LockGatewayAuthIngressParams) (int64, error) {
-	result, err := db.Exec(ctx, lockGatewayAuthIngress,
+func (q *Queries) LockGatewayAuthIngressGateway(ctx context.Context, db DBTX, arg LockGatewayAuthIngressGatewayParams) (int64, error) {
+	result, err := db.Exec(ctx, lockGatewayAuthIngressGateway,
 		arg.ID,
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
@@ -327,13 +327,13 @@ UPDATE ingress_gateway_auths r
 SET unused_since = now(), state = 'pending', failure_reason = NULL,
     changed_at = CASE WHEN r.state = 'pending' THEN r.changed_at ELSE now() END, updated_at = now()
 WHERE r.unused_since IS NULL AND NOT EXISTS (
-    SELECT 1 FROM ingresses i
-    JOIN ingress_groups g ON g.id = i.ingress_group_id
+    SELECT 1 FROM ingress_gateways i
+    JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
     WHERE i.execution_environment_id = r.execution_environment_id AND i.gateway_namespace = r.gateway_namespace
         AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated')
 `
 
-// A record of a Gateway no authenticated ingress uses is not applied from now on.
+// A record of a Gateway no authenticated ingress gateway uses is not applied from now on.
 func (q *Queries) MarkUnusedGatewayAuths(ctx context.Context, db DBTX) (int64, error) {
 	result, err := db.Exec(ctx, markUnusedGatewayAuths)
 	if err != nil {
@@ -347,10 +347,10 @@ UPDATE ingress_gateway_auths r
 SET state = $1::text, failure_reason = NULLIF($2::text, ''), unused_since = NULL,
     changed_at = CASE WHEN r.state = $1::text THEN r.changed_at ELSE now() END, updated_at = now()
 WHERE r.execution_environment_id = $3 AND r.gateway_namespace = $4
-    AND r.gateway_name = $5 AND r.ingress_id = $6::uuid
+    AND r.gateway_name = $5 AND r.ingress_gateway_id = $6::uuid
     AND r.token_hash IS NOT DISTINCT FROM $7::bytea
     AND ($1::text <> 'applied' OR EXISTS (
-        SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_id = r.ingress_id AND t.token_hash = r.token_hash))
+        SELECT 1 FROM ingress_component_tokens t WHERE t.ingress_gateway_id = r.ingress_gateway_id AND t.token_hash = r.token_hash))
     AND (r.state <> $1::text OR r.failure_reason IS DISTINCT FROM NULLIF($2::text, '')
         OR r.unused_since IS NOT NULL)
 `
@@ -361,7 +361,7 @@ type SetGatewayAuthStateParams struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	IngressID              uuid.UUID
+	IngressGatewayID       uuid.UUID
 	TokenHash              []byte
 }
 
@@ -374,17 +374,17 @@ func (q *Queries) SetGatewayAuthState(ctx context.Context, db DBTX, arg SetGatew
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
 		arg.GatewayName,
-		arg.IngressID,
+		arg.IngressGatewayID,
 		arg.TokenHash,
 	)
 	return err
 }
 
 const setGatewayAuthToken = `-- name: SetGatewayAuthToken :exec
-INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_id, token_hash)
+INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash)
 VALUES ($1, $2, $3, $4::uuid, $5)
 ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE
-SET ingress_id = EXCLUDED.ingress_id, token_hash = EXCLUDED.token_hash, state = 'pending',
+SET ingress_gateway_id = EXCLUDED.ingress_gateway_id, token_hash = EXCLUDED.token_hash, state = 'pending',
     failure_reason = NULL, unused_since = NULL, changed_at = now(), updated_at = now()
 `
 
@@ -392,7 +392,7 @@ type SetGatewayAuthTokenParams struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	IngressID              uuid.UUID
+	IngressGatewayID       uuid.UUID
 	TokenHash              []byte
 }
 
@@ -401,7 +401,7 @@ func (q *Queries) SetGatewayAuthToken(ctx context.Context, db DBTX, arg SetGatew
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
 		arg.GatewayName,
-		arg.IngressID,
+		arg.IngressGatewayID,
 		arg.TokenHash,
 	)
 	return err
@@ -433,29 +433,29 @@ func (q *Queries) SetUnusedGatewayAuthReason(ctx context.Context, db DBTX, arg S
 }
 
 const takeGatewayAuth = `-- name: TakeGatewayAuth :exec
-INSERT INTO ingress_gateway_auths AS r (execution_environment_id, gateway_namespace, gateway_name, ingress_id)
+INSERT INTO ingress_gateway_auths AS r (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id)
 VALUES ($1, $2, $3, $4::uuid)
 ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE
-SET ingress_id = EXCLUDED.ingress_id, token_hash = NULL, state = 'pending',
+SET ingress_gateway_id = EXCLUDED.ingress_gateway_id, token_hash = NULL, state = 'pending',
     failure_reason = NULL, unused_since = NULL, changed_at = now(), updated_at = now()
-WHERE r.ingress_id IS DISTINCT FROM EXCLUDED.ingress_id
+WHERE r.ingress_gateway_id IS DISTINCT FROM EXCLUDED.ingress_gateway_id
 `
 
 type TakeGatewayAuthParams struct {
 	ExecutionEnvironmentID entity.ExecutionEnvironmentID
 	GatewayNamespace       string
 	GatewayName            string
-	IngressID              uuid.UUID
+	IngressGatewayID       uuid.UUID
 }
 
-// Makes the record of the Gateway one of the ingress, with no token. A record of the ingress is
+// Makes the record of the Gateway one of the ingress gateway, with no token. A record of the ingress gateway is
 // left as it is.
 func (q *Queries) TakeGatewayAuth(ctx context.Context, db DBTX, arg TakeGatewayAuthParams) error {
 	_, err := db.Exec(ctx, takeGatewayAuth,
 		arg.ExecutionEnvironmentID,
 		arg.GatewayNamespace,
 		arg.GatewayName,
-		arg.IngressID,
+		arg.IngressGatewayID,
 	)
 	return err
 }

@@ -24,7 +24,7 @@ import (
 // roles, in the transaction of the create:
 //  1. the active auto_assign roles of the scopes user, domain and public
 //  2. the personal project, with the user as its owner, which may use the default
-//     authenticated ingress group
+//     authenticated ingress gateway group
 //  3. the model-store project of the domain and the projects of projectIDs, each a join
 //  4. the share of the resource policy and of the storage policy, capped to READ
 func (s *Store) afterCreate(ctx context.Context, tx pgx.Tx, u user.User, projectIDs []entity.ProjectID) error {

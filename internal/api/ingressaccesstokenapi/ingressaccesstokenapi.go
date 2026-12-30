@@ -1,4 +1,4 @@
-// Package ingressaccesstokenapi holds the operations of the access tokens of the ingress
+// Package ingressaccesstokenapi holds the operations of the access tokens of the ingress gateway
 // frontends the APIs call.
 package ingressaccesstokenapi
 

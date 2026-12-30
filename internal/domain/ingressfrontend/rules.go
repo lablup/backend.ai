@@ -63,7 +63,7 @@ func CheckTargetPort(owner entity.Type, op errcode.Operation, port int) error {
 // DefaultHTTPSPort nor in the HTTPS ports of the pool of the group.
 func CheckHTTPSPort(owner entity.Type, op errcode.Operation, port int, pool []int) error {
 	if port != DefaultHTTPSPort && !slices.Contains(pool, port) {
-		return invalid(owner, op, fmt.Sprintf("port %d is not an HTTPS port of the ingress group", port))
+		return invalid(owner, op, fmt.Sprintf("port %d is not an HTTPS port of the ingress gateway group", port))
 	}
 	return nil
 }
@@ -72,7 +72,7 @@ func CheckHTTPSPort(owner entity.Type, op errcode.Operation, port int, pool []in
 // pool of the group.
 func CheckTCPPort(owner entity.Type, op errcode.Operation, port int, pool []int) error {
 	if !slices.Contains(pool, port) {
-		return invalid(owner, op, fmt.Sprintf("port %d is not a TCP port of the ingress group", port))
+		return invalid(owner, op, fmt.Sprintf("port %d is not a TCP port of the ingress gateway group", port))
 	}
 	return nil
 }

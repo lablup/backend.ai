@@ -156,7 +156,7 @@ type Options struct {
 	// takes the default of gatewayauthjob. It runs only with Environments.
 	GatewayAuth gatewayauthjob.Options
 	// GatewayAuthConfig is what the settings of the authenticated Gateways name. With none an
-	// authenticated ingress is left not applied, with the reason.
+	// authenticated ingress gateway is left not applied, with the reason.
 	GatewayAuthConfig GatewayAuthConfig
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.

@@ -59,7 +59,7 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 		return err
 	}
 	cur := locked.frontend
-	if cur.IngressGroupID == in.Group.UUID {
+	if cur.IngressGatewayGroupID == in.Group.UUID {
 		return nil
 	}
 	pool, err := w.lockGroup(ctx, tx, claim)
@@ -69,8 +69,8 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 	if err := w.checkPort(claim, int(cur.Port), pool); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(locked.others, func(o sqlgen.LockClaimFrontendsRow) bool { return o.IngressGroupID == in.Group.UUID }) {
-		return refuse(claim, errcode.Conflict, "the app already has an address in the ingress group")
+	if slices.ContainsFunc(locked.others, func(o sqlgen.LockClaimFrontendsRow) bool { return o.IngressGatewayGroupID == in.Group.UUID }) {
+		return refuse(claim, errcode.Conflict, "the app already has an address in the ingress gateway group")
 	}
 	if err := w.holdAddress(ctx, tx, claim, cur); err != nil {
 		return err
@@ -82,7 +82,7 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 // names and ports the frontend no longer has.
 func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
 	err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{
-		ID: f.ID, IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, Port: f.Port,
+		ID: f.ID, IngressGatewayGroupID: in.Group.UUID, Subdomain: f.Subdomain, Port: f.Port,
 	})
 	if err != nil {
 		return translate(err, in)
@@ -129,7 +129,7 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 		return err
 	}
 	cur := locked.frontend
-	claim.Group = entity.RuntimeID{UUID: cur.IngressGroupID}
+	claim.Group = entity.RuntimeID{UUID: cur.IngressGatewayGroupID}
 	pool, err := w.lockGroup(ctx, tx, claim)
 	if err != nil {
 		return err
@@ -152,7 +152,7 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 		return err
 	}
 	if !held {
-		return inUse(claim, "subdomain", "the name is in use in the ingress group")
+		return inUse(claim, "subdomain", "the name is in use in the ingress gateway group")
 	}
 	if next.Port != cur.Port {
 		next.Port, err = w.holdNewPort(ctx, tx, portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool}, cur.Port)
@@ -176,7 +176,7 @@ func (w *Writer) holdNewPort(ctx context.Context, tx pgx.Tx, c portClaim, curren
 		return c.port, err
 	}
 	if c.in.Enforcement != PortPreferred {
-		return 0, inUse(c.in, "port", "the port is in use in the ingress group")
+		return 0, inUse(c.in, "port", "the port is in use in the ingress gateway group")
 	}
 	if w.checkPort(c.in, int(current), c.pool) == nil {
 		return current, nil
@@ -217,14 +217,14 @@ func (w *Writer) holdAddress(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.
 		return err
 	}
 	if !held {
-		return refuse(in, errcode.Conflict, "the name is in use in the ingress group")
+		return refuse(in, errcode.Conflict, "the name is in use in the ingress gateway group")
 	}
 	held, err = w.holdOwnPort(ctx, tx, portClaim{in: in, frontend: f.ID, port: f.Port})
 	if err != nil {
 		return err
 	}
 	if !held {
-		return refuse(in, errcode.Conflict, "the port is in use in the ingress group")
+		return refuse(in, errcode.Conflict, "the port is in use in the ingress gateway group")
 	}
 	return nil
 }
@@ -233,7 +233,7 @@ func (w *Writer) holdAddress(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.
 // its current or previous name, is kept and counts as held.
 func (w *Writer) holdName(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) (bool, error) {
 	n, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
-		IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
+		IngressGatewayGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
 	})
 	if err != nil {
 		return false, translate(err, in)
@@ -242,7 +242,7 @@ func (w *Writer) holdName(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.Loc
 		return true, nil
 	}
 	own, err := w.q.HasSubdomainClaim(ctx, tx, sqlgen.HasSubdomainClaimParams{
-		IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
+		IngressGatewayGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
 	})
 	if err != nil {
 		return false, translate(err, in)
@@ -257,7 +257,7 @@ func (w *Writer) holdOwnPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool,
 		return held, err
 	}
 	own, err := w.q.HasPortClaim(ctx, tx, sqlgen.HasPortClaimParams{
-		IngressGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
+		IngressGatewayGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
 	})
 	if err != nil {
 		return false, translate(err, c.in)
@@ -495,7 +495,7 @@ func (w *Writer) Frontends(ctx context.Context, tx pgx.Tx, target entity.Runtime
 	}
 	out := make([]Frontend, len(rows))
 	for i, r := range rows {
-		out[i] = Frontend{ID: r.ID, Group: r.IngressGroupID}
+		out[i] = Frontend{ID: r.ID, Group: r.IngressGatewayGroupID}
 	}
 	return out, nil
 }
@@ -511,7 +511,7 @@ type Use struct {
 // Create still refuses one taken away after it.
 func (w *Writer) Allowed(ctx context.Context, tx pgx.Tx, u Use) (bool, error) {
 	ok, err := w.allowed(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
-		IngressGroupID: u.Group.UUID, DomainID: u.Domain, ProjectID: u.Project,
+		IngressGatewayGroupID: u.Group.UUID, DomainID: u.Domain, ProjectID: u.Project,
 	})
 	if err != nil {
 		return false, db.TranslateError(err, u.Group.Type, errcode.Read)
