@@ -198,7 +198,7 @@ ingress group 의 생성, 조회, 검색, 수정, 삭제, ingress 의 생성, �
 
 ![worker 의 코드 계층](code/worker.ko.svg)
 
-층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다. 상자에 적는 패키지는 `code/<layer>.yaml` 에 있습니다.
+층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다. 상자에 적는 패키지는 `code/<layer>.yaml` 에 있습니다. 커널 컨테이너의 정적 바이너리인 kernel entrypoint 는 어느 서버도 쓰지 않는 조립 층 상자입니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
 

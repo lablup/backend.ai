@@ -80,7 +80,8 @@ Where documents go:
   - The `bai` analyzer `deferrelease` enforces it, and golangci-lint `bodyclose` and `rowserrcheck` cover HTTP bodies and `database/sql` rows.
 - Start a goroutine only through `internal/routine`, never with `go`, `sync.WaitGroup.Go` or `errgroup`.
   - Call `g.Go(r)`, then `g.Wait()`. `r` implements `routine.Routine` (`Name() string`, `Run(ctx context.Context) error`).
-  - Only these import it: binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`), the reconcile and runtime base packages, and `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease).
+  - Only these import it: binary assembly (`internal/manager/app`, `internal/worker/app`, `internal/storageproxy/app`, `internal/kernelentrypoint/app`),
+    the reconcile and runtime base packages, and `internal/worker/environment` and `internal/worker/kubernetesenv` (which run the watch of an environment under its lease).
   - The `bai` analyzer `goroutine` and `depguard` enforce it; test files may start goroutines.
 - A tunable value is an `Options` field, not a const.
 - A function returns at most two values, or three only as `(T, bool, error)`. The `bai` analyzer `resultcount` enforces it.
