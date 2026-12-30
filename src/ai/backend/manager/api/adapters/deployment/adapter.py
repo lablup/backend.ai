@@ -284,7 +284,6 @@ from ai.backend.manager.models.resource_slot.searchers import RevisionResourceSl
 from ai.backend.manager.models.routing.row import RoutingRow
 from ai.backend.manager.models.routing.searchable_fields import ReplicaSearchableFields
 from ai.backend.manager.models.routing.searchers import ModelReplicaSearcher, RouteInfoSearcher
-from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.search.usage import UsedBy
 from ai.backend.manager.models.specs.searcher import GlobalSearcher, ScopedSearcher
 from ai.backend.manager.repositories.base.querier import BatchQuerier
@@ -1865,20 +1864,9 @@ class DeploymentAdapter(BaseAdapter):
             offset=input.offset,
         )
 
-    @staticmethod
-    def _apply_deployment_id_filter(
-        deployment_id: UUID | None, deployment_id_conditions: UUIDConditions
-    ) -> list[QueryCondition]:
-        if deployment_id is None:
-            return []
-        return [
-            deployment_id_conditions.equals(UUIDEqualMatchSpec(value=deployment_id, negated=False))
-        ]
-
     def _convert_revision_filter(self, f: RevisionFilter) -> list[QueryCondition]:
         fields = ModelRevisionSearchableFields.own
         conditions: list[QueryCondition] = [
-            *self._apply_deployment_id_filter(f.deployment_id, fields.deployment_id.filter),
             *self.apply_int_filter(f.revision_number, fields.revision_number.filter),
             *self.apply_uuid_filter(f.image_id, fields.image.filter),
             *self.apply_uuid_filter(f.model_vfolder_id, fields.model.filter),
@@ -1895,6 +1883,12 @@ class DeploymentAdapter(BaseAdapter):
             *self.apply_uuid_filter(f.revision_preset_id, fields.revision_preset_id.filter),
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_revision_filter(sub))
@@ -1935,9 +1929,14 @@ class DeploymentAdapter(BaseAdapter):
     def _convert_route_filter(self, f: RouteFilter) -> list[QueryCondition]:
         fields = ReplicaSearchableFields.own
         conditions: list[QueryCondition] = [
-            *self._apply_deployment_id_filter(f.deployment_id, fields.deployment_id.filter),
             *self.apply_uuid_filter(f.field_id, fields.field_id.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.status is not None:
             conditions.append(
                 fields.status.filter.in_([ManagerRouteStatus(s.value) for s in f.status])
@@ -1995,11 +1994,16 @@ class DeploymentAdapter(BaseAdapter):
     def _convert_access_token_filter(self, f: AccessTokenFilter) -> list[QueryCondition]:
         fields = DeploymentAccessTokenSearchableFields.own
         conditions: list[QueryCondition] = [
-            *self._apply_deployment_id_filter(f.deployment_id, fields.deployment_id.filter),
             *self.apply_datetime_filter(f.expires_at, fields.expires_at.filter),
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
             *self.apply_uuid_filter(f.field_id, fields.field_id.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_access_token_filter(sub))
@@ -2021,7 +2025,6 @@ class DeploymentAdapter(BaseAdapter):
     def _convert_auto_scaling_rule_filter(self, f: AutoScalingRuleFilter) -> list[QueryCondition]:
         fields = AutoScalingRuleSearchableFields.own
         conditions: list[QueryCondition] = [
-            *self._apply_deployment_id_filter(f.deployment_id, fields.deployment_id.filter),
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
             *self.apply_nullable_datetime_filter(
                 f.last_triggered_at, fields.last_triggered_at.filter
@@ -2039,6 +2042,12 @@ class DeploymentAdapter(BaseAdapter):
                 f.prometheus_query_preset_id, fields.prometheus_query_preset_id.filter
             ),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_auto_scaling_rule_filter(sub))
@@ -2098,7 +2107,6 @@ class DeploymentAdapter(BaseAdapter):
     def _convert_replica_filter(self, f: ReplicaFilter) -> list[QueryCondition]:
         fields = ReplicaSearchableFields.own
         conditions: list[QueryCondition] = [
-            *self._apply_deployment_id_filter(f.deployment_id, fields.deployment_id.filter),
             *self.apply_enum_filter(f.status, fields.status.filter),
             *self.apply_enum_filter(f.health_status, fields.health_status.filter),
             *self.apply_enum_filter(f.traffic_status, fields.traffic_status.filter),
@@ -2107,6 +2115,12 @@ class DeploymentAdapter(BaseAdapter):
             *self.apply_uuid_filter(f.session_id, fields.session.filter),
             *self.apply_uuid_filter(f.revision_id, fields.revision.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_replica_filter(sub))
