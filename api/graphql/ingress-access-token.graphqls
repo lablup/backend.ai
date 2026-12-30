@@ -22,6 +22,10 @@ type IngressAccessToken {
   Time the token was created.
   """
   createdAt: DateTime!
+  """
+  The ingress of the token. `null` when the caller may not read it.
+  """
+  ingress: Ingress
 }
 
 """
@@ -48,6 +52,10 @@ input IngressAccessTokenFilter {
   """
   expiresAt: DateTimeFilter = null
   createdAt: DateTimeFilter = null
+  """
+  `true` for a personal token, which records a user, `false` for a token that records none.
+  """
+  hasUser: Boolean = null
 }
 
 """
@@ -87,6 +95,13 @@ extend type Ingress {
   Added in 27.01.0. The access tokens of the ingress, which are valid on each of its addresses, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects access tokens; with no `limit` the page has 10 access tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressAccessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Query {

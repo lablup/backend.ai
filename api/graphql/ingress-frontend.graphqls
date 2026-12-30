@@ -37,6 +37,10 @@ type IngressFrontend {
   """
   ingressId: UUID!
   """
+  The ingress of the ingress frontend. `null` when the caller may not read it.
+  """
+  ingress: Ingress
+  """
   Type of the target the requests go to: `session` or `deployment`.
   """
   entityType: String!

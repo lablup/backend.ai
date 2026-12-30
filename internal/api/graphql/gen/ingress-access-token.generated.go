@@ -16,6 +16,10 @@ import (
 
 // region    ************************** generated!.gotpl **************************
 
+type IngressAccessTokenResolver interface {
+	Ingress(ctx context.Context, obj *IngressAccessToken) (*Ingress, error)
+}
+
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
@@ -194,6 +198,38 @@ func (ec *executionContext) fieldContext_IngressAccessToken_createdAt(_ context.
 	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _IngressAccessToken_ingress(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressAccessToken_ingress(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.IngressAccessToken().Ingress(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Ingress) graphql.Marshaler {
+			return ec.marshalOIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IngressAccessToken_ingress(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IngressAccessToken",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Ingress(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _IngressAccessTokenPage_items(ctx context.Context, field graphql.CollectedField, obj *IngressAccessTokenPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -306,7 +342,7 @@ func (ec *executionContext) unmarshalInputIngressAccessTokenFilter(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"fieldId", "expiresAt", "createdAt"}
+	fieldsInOrder := [...]string{"fieldId", "expiresAt", "createdAt", "hasUser"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -334,6 +370,13 @@ func (ec *executionContext) unmarshalInputIngressAccessTokenFilter(ctx context.C
 				return it, err
 			}
 			it.CreatedAt = data
+		case "hasUser":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("hasUser"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.HasUser = data
 		}
 	}
 	return it, nil
@@ -460,28 +503,34 @@ func (ec *executionContext) _IngressAccessToken(ctx context.Context, sel ast.Sel
 		case "fieldId":
 			out.Values[i] = ec._IngressAccessToken_fieldId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "ingressId":
 			out.Values[i] = ec._IngressAccessToken_ingressId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "userId":
 			out.Values[i] = ec._IngressAccessToken_userId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "expiresAt":
 			out.Values[i] = ec._IngressAccessToken_expiresAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._IngressAccessToken_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "ingress":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._IngressAccessToken_ingress(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

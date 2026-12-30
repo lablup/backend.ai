@@ -72,13 +72,18 @@ func (r searchRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 }
 
 func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[ingressfrontend.AccessToken], error) {
-	order, err := search.Resolve(r.s.spec, r.s.orders, r.in.Order)
+	return r.s.page(ctx, tx, r.in, search.Eq(schema.IngressAccessTokensIngressID, r.ingress))
+}
+
+// page reads one page of tokens under the filter of in and the condition of the parent.
+func (s *Store) page(ctx context.Context, tx pgx.Tx, in ingressfrontend.TokenSearchInput, parent search.Cond) (query.Result[ingressfrontend.AccessToken], error) {
+	order, err := search.Resolve(s.spec, s.orders, in.Order)
 	if err != nil {
 		return query.Result[ingressfrontend.AccessToken]{}, err
 	}
-	return r.s.searcher.Global(ctx, tx, search.Query{
-		Where: search.And(r.s.filters.Cond(r.in.Filter), search.Eq(schema.IngressAccessTokensIngressID, r.ingress)),
-		Order: order, Page: r.in.Page, Skip: r.in.Skip, Columns: columns(),
+	return s.searcher.Global(ctx, tx, search.Query{
+		Where: search.And(s.filters.Cond(in.Filter), parent),
+		Order: order, Page: in.Page, Skip: in.Skip, Columns: columns(),
 	})
 }
 

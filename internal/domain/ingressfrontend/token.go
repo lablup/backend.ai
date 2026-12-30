@@ -138,6 +138,8 @@ type TokenFilter struct {
 	ID        *query.UUIDFilter
 	ExpiresAt *query.TimeFilter
 	CreatedAt *query.TimeFilter
+	// HasUser true matches a token that records a user, false one that records none.
+	HasUser *bool
 
 	And []TokenFilter
 	Or  []TokenFilter
@@ -186,6 +188,15 @@ func GetTokenOperation() rbac.SingleOp {
 // SearchTokensOperation is the search of the tokens of one ingress: the READ of the ingress.
 func SearchTokensOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "search_ingress_access_tokens", errcode.Search)
+}
+
+// SearchTokensOfProjectOperation is the search of the tokens of the ingresses of one project:
+// the READ of the project, then of each ingress.
+func SearchTokensOfProjectOperation() rbac.BulkOp {
+	return rbac.BulkOp{Operation: rbac.Operation{
+		EntityType: entity.ProjectKind{}.Type(), Permission: rbac.PermissionRead,
+		ActionName: "search_project_ingress_access_tokens", CodeOperation: errcode.Search,
+	}}
 }
 
 // PurgeTokenOperation is the purge of a token: the UPDATE of the ingress.

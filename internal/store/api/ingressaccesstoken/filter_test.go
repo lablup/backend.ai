@@ -48,5 +48,9 @@ func TestFilterColumns(t *testing.T) {
 			Filter: ingressfrontend.TokenFilter{CreatedAt: &query.TimeFilter{After: &at}},
 			Want:   search.Time(schema.IngressAccessTokensCreatedAt, query.TimeFilter{After: &at}),
 		},
+		"HasUser": {
+			Filter: ingressfrontend.TokenFilter{HasUser: new(true)},
+			Want:   search.Not(search.IsNull(schema.IngressAccessTokensUserID)),
+		},
 	})
 }

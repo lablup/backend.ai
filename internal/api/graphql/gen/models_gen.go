@@ -7803,6 +7803,8 @@ type IngressAccessToken struct {
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.
 	CreatedAt time.Time `json:"createdAt"`
+	// The ingress of the token. `null` when the caller may not read it.
+	Ingress *Ingress `json:"ingress,omitempty"`
 }
 
 // Added in 27.01.0. Filter on the fields of an access token. The conditions that are set apply together.
@@ -7811,6 +7813,8 @@ type IngressAccessTokenFilter struct {
 	// A token with no expiry matches `notEquals` only.
 	ExpiresAt *DateTimeFilter `json:"expiresAt,omitempty"`
 	CreatedAt *DateTimeFilter `json:"createdAt,omitempty"`
+	// `true` for a personal token, which records a user, `false` for a token that records none.
+	HasUser *bool `json:"hasUser,omitempty"`
 }
 
 // Added in 27.01.0. Order of the access token search. Set exactly one field. In a list of these, the list order is the priority.
@@ -7833,6 +7837,8 @@ type IngressFrontend struct {
 	FieldID uuid.UUID `json:"fieldId"`
 	// UUID of the ingress.
 	IngressID uuid.UUID `json:"ingressId"`
+	// The ingress of the ingress frontend. `null` when the caller may not read it.
+	Ingress *Ingress `json:"ingress,omitempty"`
 	// Type of the target the requests go to: `session` or `deployment`.
 	EntityType string `json:"entityType"`
 	// UUID of the session or the deployment.
@@ -12108,6 +12114,8 @@ type Project struct {
 	Vfolders *VFolderPage `json:"vfolders"`
 	// Added in 27.01.0. The labels of the project. `filter` selects labels; with no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects access tokens; with no `limit` the page has 10 access tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressAccessTokens *IngressAccessTokenPage `json:"ingressAccessTokens"`
 	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingress gateway groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGatewayGroups`. Without the read permission on ingress gateway groups in the project the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
