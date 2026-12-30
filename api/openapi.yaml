@@ -15402,6 +15402,158 @@ components:
         - settings
         - updated_at
       type: object
+    IngressFrontend:
+      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.'
+      properties:
+        app_name:
+          description: The app of a session. null for a deployment.
+          nullable: true
+          type: string
+        changed_at:
+          description: Time the state last changed.
+          format: date-time
+          type: string
+        created_at:
+          description: Time the ingress frontend was created.
+          format: date-time
+          type: string
+        entity_id:
+          description: UUID of the session or the deployment.
+          format: uuid
+          type: string
+        entity_type:
+          description: 'Type of the target the requests go to: `session` or `deployment`.'
+          type: string
+        failure_reason:
+          description: Why the address is not written. null when nothing failed.
+          nullable: true
+          type: string
+        id:
+          description: UUID of the ingress frontend.
+          format: uuid
+          type: string
+        ingress_group_id:
+          description: UUID of the ingress group.
+          format: uuid
+          type: string
+        ingress_group_name:
+          description: Name of the ingress group.
+          type: string
+        ingress_group_network:
+          $ref: '#/components/schemas/IngressGroupNetwork'
+          description: The network the addresses of the ingress group are reached from.
+        ingress_group_purpose:
+          $ref: '#/components/schemas/IngressGroupPurpose'
+          description: How the requests of the apps of the ingress group are admitted.
+        port:
+          description: Port of the address.
+          type: integer
+        state:
+          $ref: '#/components/schemas/IngressFrontendState'
+          description: How far the address is written.
+        subdomain:
+          description: Name of the address under the domain of the ingress group.
+          type: string
+        target_port:
+          description: The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+          nullable: true
+          type: integer
+        updated_at:
+          description: Time the ingress frontend was last updated.
+          format: date-time
+          type: string
+        url:
+          description: The address the worker wrote. null when it wrote none.
+          nullable: true
+          type: string
+      required:
+        - changed_at
+        - created_at
+        - entity_id
+        - entity_type
+        - id
+        - ingress_group_id
+        - ingress_group_name
+        - ingress_group_network
+        - ingress_group_purpose
+        - port
+        - state
+        - subdomain
+        - updated_at
+      type: object
+    IngressFrontendFilter:
+      description: Filter on the fields of an ingress frontend. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        id:
+          $ref: '#/components/schemas/UUIDFilter'
+        ingress_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        port:
+          $ref: '#/components/schemas/IntFilter'
+        state:
+          $ref: '#/components/schemas/IngressFrontendStateEnumFilter'
+        subdomain:
+          $ref: '#/components/schemas/StringFilter'
+      type: object
+    IngressFrontendOrderBy:
+      description: Order of the ingress frontend search. Set exactly one property. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        port:
+          $ref: '#/components/schemas/OrderDirection'
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+        subdomain:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    IngressFrontendPage:
+      description: One page of ingress frontends.
+      properties:
+        items:
+          description: The ingress frontends of the page.
+          items:
+            $ref: '#/components/schemas/IngressFrontend'
+          type: array
+        total_count:
+          description: Number of ingress frontends that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    IngressFrontendState:
+      description: 'How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.'
+      enum:
+        - pending
+        - applied
+        - failed
+        - releasing
+      type: string
+    IngressFrontendStateEnumFilter:
+      description: 'Filter for IngressFrontendState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/IngressFrontendState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/IngressFrontendState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/IngressFrontendState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/IngressFrontendState'
+          minItems: 1
+          type: array
+      type: object
     IngressGateway:
       description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
       properties:
@@ -32143,6 +32295,34 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the images a project may use. The page arguments are those of PageInput.
+    SearchIngressFrontendsOfDeploymentInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/IngressFrontendFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+              items:
+                $ref: '#/components/schemas/IngressFrontendOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the ingress frontends of the deployment. The page arguments are those of PageInput.
+    SearchIngressFrontendsOfIngressGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/IngressFrontendFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+              items:
+                $ref: '#/components/schemas/IngressFrontendOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the ingress frontends of the ingress group. The page arguments are those of PageInput.
     SearchKernelGroupEnvironsOfKernelGroupInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -47525,6 +47705,44 @@ paths:
       summary: Search the auto scaling rules of one deployment. With no limit the page has 10 rules.
       tags:
         - deployments
+  /v2/deployments/{deployment_id}/ingress-frontends/search:
+    post:
+      operationId: searchIngressFrontendsOfDeployment
+      parameters:
+        - in: path
+          name: deployment_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIngressFrontendsOfDeploymentInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontendPage'
+          description: A page of the ingress frontends of the deployment.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment, or it does not exist.
+      summary: Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
+      tags:
+        - ingress-frontends
   /v2/deployments/{deployment_id}/purge:
     post:
       operationId: purgeDeployment
@@ -51370,6 +51588,38 @@ paths:
       summary: Search images (a superadmin or a monitor). With no limit the page has 10 images.
       tags:
         - images
+  /v2/ingress-frontends/{ingress_frontend_id}:
+    get:
+      operationId: getIngressFrontend
+      parameters:
+        - in: path
+          name: ingress_frontend_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontend'
+          description: The ingress frontend.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its session or deployment. The answer does not tell the two apart.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress frontend of this id. Only a superadmin gets this answer.
+      summary: Get an ingress frontend. The caller needs the read permission of its session or deployment.
+      tags:
+        - ingress-frontends
   /v2/ingress-groups:
     post:
       operationId: adminCreateIngressGroup
@@ -51439,6 +51689,44 @@ paths:
       summary: Get an ingress group.
       tags:
         - ingress-groups
+  /v2/ingress-groups/{ingress_group_id}/ingress-frontends/search:
+    post:
+      operationId: searchIngressFrontendsOfIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIngressFrontendsOfIngressGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressFrontendPage'
+          description: A page of the ingress frontends of the ingress group.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the ingress group, or it does not exist.
+      summary: Search the ingress frontends of an ingress group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      tags:
+        - ingress-frontends
   /v2/ingresses:
     post:
       operationId: adminCreateIngress

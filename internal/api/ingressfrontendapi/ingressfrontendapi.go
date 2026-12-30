@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -17,4 +18,9 @@ type Ops interface {
 	GetFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error)
 	SearchOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
 	SearchOfGroup(ctx context.Context, group ingressgroupid.IngressGroupID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
+}
+
+// InvalidFilter is the invalid input of a filter or an order the searches cannot apply.
+func InvalidFilter(msg string) error {
+	return errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), errcode.Search, errcode.InvalidInput).WithMsg(msg)
 }

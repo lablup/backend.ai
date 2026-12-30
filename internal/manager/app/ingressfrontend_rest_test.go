@@ -1,0 +1,227 @@
+package app_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"unicode"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+// keepsPreviousAddressAndToken gives the pending frontend what no response may hold: a previous
+// address and an access token.
+func (f ingressFrontendFixture) keepsPreviousAddressAndToken() {
+	f.t.Helper()
+	require.NoError(f.t, dbtest.InTx(f.t, f.pool, func(tx pgx.Tx) error {
+		for _, sql := range []string{
+			`INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT ingress_group_id, 'gone', id FROM ingress_frontends WHERE id = $1`,
+			`INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT ingress_group_id, 8081, id FROM ingress_frontends WHERE id = $1`,
+			`UPDATE ingress_frontends SET previous_ingress_group_id = ingress_group_id, previous_subdomain = 'gone', previous_port = 8081 WHERE id = $1`,
+			`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, sha256('secret'), now() + interval '1 day')`,
+		} {
+			if _, err := tx.Exec(f.t.Context(), sql, f.pending); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// restShape is a GraphQL ingress frontend as REST writes it.
+func restShape(node map[string]any) map[string]any {
+	out := make(map[string]any, len(node))
+	for field, v := range node {
+		var key strings.Builder
+		for _, r := range field {
+			if unicode.IsUpper(r) {
+				key.WriteByte('_')
+			}
+			key.WriteRune(unicode.ToLower(r))
+		}
+		switch field {
+		case "ingressGroupPurpose", "ingressGroupNetwork", "state":
+			v = strings.ToLower(v.(string))
+		}
+		out[key.String()] = v
+	}
+	out["id"] = out["field_id"]
+	delete(out, "field_id")
+	return out
+}
+
+func restIDs(r reply) []string {
+	var out []string
+	for _, item := range r.body["items"].([]any) {
+		out = append(out, item.(map[string]any)["id"].(string))
+	}
+	return out
+}
+
+func (f ingressFrontendFixture) get(token, id string) reply {
+	f.t.Helper()
+	return as(f.t, token).do(http.MethodGet, f.base+"/v2/ingress-frontends/"+id, "")
+}
+
+func (f ingressFrontendFixture) searchDeployment(token string, id uuid.UUID, body string) reply {
+	f.t.Helper()
+	return as(f.t, token).do(http.MethodPost, f.base+"/v2/deployments/"+id.String()+"/ingress-frontends/search", body)
+}
+
+func (f ingressFrontendFixture) searchGroup(token string, id uuid.UUID, body string) reply {
+	f.t.Helper()
+	return as(f.t, token).do(http.MethodPost, f.base+"/v2/ingress-groups/"+id.String()+"/ingress-frontends/search", body)
+}
+
+// graphqlNodes reads the frontends of the parent over GraphQL, in the shape of REST.
+func (f ingressFrontendFixture) graphqlNodes(token, parent string, id uuid.UUID) []any {
+	f.t.Helper()
+	body, err := json.Marshal(map[string]any{
+		"query":     `query($id: UUID!) { ` + parent + `(id: $id) { ingressFrontends(orderBy: [{port: ASC}]) { items { ` + ingressFrontendFields + ` } } } }`,
+		"variables": map[string]any{"id": id},
+	})
+	require.NoError(f.t, err)
+	r := as(f.t, token).do(http.MethodPost, f.base+"/admin/gql", string(body))
+	wantStatus(f.t, parent, r, http.StatusOK)
+	require.Nil(f.t, r.body["errors"], "%v", r.body)
+	page := r.body["data"].(map[string]any)[parent].(map[string]any)["ingressFrontends"].(map[string]any)
+	var out []any
+	for _, item := range page["items"].([]any) {
+		out = append(out, restShape(item.(map[string]any)))
+	}
+	return out
+}
+
+func TestServerServesIngressFrontendsOverREST(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.keepsPreviousAddressAndToken()
+	const byPort = `{"order_by":[{"port":"asc"}]}`
+
+	// A search of a deployment answers what GraphQL answers, with no other field.
+	page := f.searchDeployment("user", f.mine.UUID, byPort)
+	wantStatus(t, "search of a deployment", page, http.StatusOK)
+	require.Equal(t, []string{f.pending, f.failed}, restIDs(page))
+	require.EqualValues(t, 2, page.body["total_count"])
+	items := page.body["items"].([]any)
+	require.Equal(t, f.graphqlNodes("user", "deployment", f.mine.UUID), items)
+	first, second := items[0].(map[string]any), items[1].(map[string]any)
+	for field, want := range map[string]any{
+		"entity_type": "deployment", "entity_id": f.mine.UUID.String(), "app_name": nil, "target_port": 8000.0,
+		"ingress_group_id": f.web.String(), "ingress_group_name": "web", "ingress_group_purpose": "public", "ingress_group_network": "external",
+		"subdomain": "a", "port": 443.0, "url": nil, "state": "pending", "failure_reason": nil,
+	} {
+		require.Equal(t, want, first[field], field)
+	}
+	require.Equal(t, "failed", second["state"])
+	require.Equal(t, "no ingress in the cluster", second["failure_reason"])
+	require.ElementsMatch(t, strings.Fields(`id entity_type entity_id app_name target_port ingress_group_id ingress_group_name
+		ingress_group_purpose ingress_group_network subdomain port url state failure_reason changed_at created_at updated_at`),
+		keys(first))
+
+	// The filter, the order, the limit and the offset.
+	for name, c := range map[string]struct {
+		body  string
+		want  []string
+		total int
+	}{
+		"state":          {`{"filter":{"state":{"equals":"failed"}}}`, []string{f.failed}, 1},
+		"state not in":   {`{"filter":{"state":{"not_in":["failed"]}}}`, []string{f.pending}, 1},
+		"id":             {`{"filter":{"id":{"equals":"` + f.failed + `"}}}`, []string{f.failed}, 1},
+		"group":          {`{"filter":{"ingress_group_id":{"equals":"` + f.vpn.String() + `"}}}`, []string{f.failed}, 1},
+		"subdomain":      {`{"filter":{"subdomain":{"equals":"a"}}}`, []string{f.pending}, 1},
+		"port":           {`{"filter":{"port":{"greater_than":443}}}`, []string{f.failed}, 1},
+		"created at":     {`{"filter":{"created_at":{"before":"2000-01-01T00:00:00Z"}}}`, nil, 0},
+		"default order":  {``, []string{f.failed, f.pending}, 2},
+		"subdomain desc": {`{"order_by":[{"subdomain":"desc"}]}`, []string{f.failed, f.pending}, 2},
+		"created at asc": {`{"order_by":[{"created_at":"asc"}]}`, []string{f.pending, f.failed}, 2},
+		"state desc":     {`{"order_by":[{"state":"desc"}]}`, []string{f.pending, f.failed}, 2},
+		"state asc":      {`{"order_by":[{"state":"asc"}]}`, []string{f.failed, f.pending}, 2},
+		"limit":          {`{"order_by":[{"port":"asc"}],"limit":1}`, []string{f.pending}, 2},
+		"offset":         {`{"order_by":[{"port":"asc"}],"offset":1}`, []string{f.failed}, 2},
+	} {
+		body := c.body
+		if body == "" {
+			body = `{}`
+		}
+		r := f.searchDeployment("user", f.mine.UUID, body)
+		wantStatus(t, name, r, http.StatusOK)
+		require.Equal(t, c.want, restIDs(r), name)
+		require.EqualValues(t, c.total, r.body["total_count"], name)
+	}
+
+	// An input the search cannot take is a bad request.
+	for name, body := range map[string]string{
+		"enum value":     `{"filter":{"state":{"equals":"gone"}}}`,
+		"empty in":       `{"filter":{"state":{"in":[]}}}`,
+		"uuid":           `{"filter":{"id":{"equals":"x"}}}`,
+		"port":           `{"filter":{"port":{"equals":"x"}}}`,
+		"empty order":    `{"order_by":[]}`,
+		"no order key":   `{"order_by":[{}]}`,
+		"two order keys": `{"order_by":[{"port":"asc","state":"asc"}]}`,
+		"direction":      `{"order_by":[{"port":"up"}]}`,
+		"limit":          `{"limit":-1}`,
+		"offset":         `{"offset":-1}`,
+	} {
+		wantStatus(t, name, f.searchDeployment("user", f.mine.UUID, body), http.StatusBadRequest)
+		wantStatus(t, name, f.searchGroup("user", f.web, body), http.StatusBadRequest)
+	}
+
+	// A get answers the frontend of a deployment or a session the caller reads.
+	got := f.get("user", f.pending)
+	wantStatus(t, "get", got, http.StatusOK)
+	require.Equal(t, first, got.body)
+	got = f.get("user", f.ofSession)
+	wantStatus(t, "get of a session", got, http.StatusOK)
+	require.Equal(t, "session", got.body["entity_type"])
+	require.Equal(t, "jupyter", got.body["app_name"])
+	require.Nil(t, got.body["target_port"])
+
+	// Without the READ of the target the get and the searches answer as for a missing id.
+	refused, missing := f.get("user", f.hidden), f.get("user", uuid.Must(uuid.NewV7()).String())
+	wantStatus(t, "get of an unreadable one", refused, http.StatusBadRequest)
+	require.Equal(t, "ingress-frontend_read_bad-request", refused.body["error_code"])
+	require.Equal(t, refused, missing)
+	wantStatus(t, "get of a missing id as superadmin", f.get("admin", uuid.Must(uuid.NewV7()).String()), http.StatusNotFound)
+	refused, missing = f.searchDeployment("user", f.theirs.UUID, byPort), f.searchDeployment("user", uuid.Must(uuid.NewV7()), byPort)
+	wantStatus(t, "search of an unreadable deployment", refused, http.StatusForbidden)
+	require.Equal(t, refused, missing)
+
+	// A search of a group leaves out the frontends of targets the caller may not read.
+	visible := f.searchGroup("user", f.web, byPort)
+	wantStatus(t, "search of a group", visible, http.StatusOK)
+	require.Equal(t, []string{f.pending}, restIDs(visible))
+	require.EqualValues(t, 1, visible.body["total_count"])
+	require.Equal(t, f.graphqlNodes("user", "ingressGroup", f.web), visible.body["items"].([]any))
+	all := f.searchGroup("admin", f.web, byPort)
+	wantStatus(t, "search of a group as superadmin", all, http.StatusOK)
+	require.ElementsMatch(t, []string{f.pending, f.hidden}, restIDs(all))
+
+	// After the allowed use of the project stops, a superadmin still finds its frontends.
+	require.NoError(t, dbtest.InTx(t, f.pool, func(tx pgx.Tx) error {
+		_, err := row.PurgeRelation(t.Context(), graph.New(), tx, f.use)
+		return err
+	}))
+	wantStatus(t, "search of a group no longer allowed", f.searchGroup("user", f.web, byPort), http.StatusForbidden)
+	all = f.searchGroup("admin", f.web, byPort)
+	wantStatus(t, "search of a group as superadmin", all, http.StatusOK)
+	ids := restIDs(all)
+	slices.Sort(ids)
+	require.Equal(t, []string{f.pending, f.hidden}, ids)
+	require.Equal(t, "web", f.get("user", f.pending).body["ingress_group_name"])
+}
+
+func keys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

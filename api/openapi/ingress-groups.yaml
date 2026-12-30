@@ -104,18 +104,6 @@ components:
       - tcp_ports
       - updated_at
       type: object
-    IngressGroupNetwork:
-      description: "The network the addresses of an ingress group are reached from."
-      enum:
-      - external
-      - internal
-      type: string
-    IngressGroupPurpose:
-      description: "How the requests of the apps of an ingress group are admitted. It does not change after the create."
-      enum:
-      - public
-      - authenticated
-      type: string
 paths:
   /v2/ingress-groups:
     post:

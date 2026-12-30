@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1529" width="980" height="1529" role="img" aria-label="작업"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1619" width="980" height="1619" role="img" aria-label="작업"><style>
 text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
 .bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
 .exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
 .ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
 @media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
 </style>
-<rect class="bg" width="980" height="1529"/>
+<rect class="bg" width="980" height="1619"/>
 <path class="ln" d="M328 212V232"/><path class="ah" d="M328 238l-4 -6h8z"/>
 <path class="ln" d="M648 212V232"/><path class="ah" d="M648 238l-4 -6h8z"/>
-<path class="ln" d="M488 755V775"/><path class="ah" d="M488 781l-4 -6h8z"/>
-<path class="ln" d="M488 1256V1276"/><path class="ah" d="M488 1282l-4 -6h8z"/>
+<path class="ln" d="M488 845V865"/><path class="ah" d="M488 871l-4 -6h8z"/>
+<path class="ln" d="M488 1346V1366"/><path class="ah" d="M488 1372l-4 -6h8z"/>
 <rect class="band" x="402" y="8" width="567" height="204" rx="8"/>
 <text class="t" x="412" y="27">배포 그룹</text>
 <text class="s" x="412" y="44">의존: 배포</text>
@@ -21,54 +21,55 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="model_deployment"><rect class="box exists" x="16" y="71" width="342" height="50" rx="7"/><text class="t" x="26" y="92">모델 배포</text><text class="s" x="26" y="109">같은 id 의 배포를 소유</text></g>
 <g id="model_revision"><rect class="box exists" x="34" y="137" width="324" height="67" rx="0"/><text class="t" x="44" y="158">모델 리비전</text><text class="s" x="44" y="175">배포 리비전 하나를 만듦</text><text class="s" x="44" y="192">참조: 배포 리비전</text></g>
 <path class="ln" d="M25 121V170H34"/>
-<rect class="band" x="8" y="238" width="961" height="517" rx="8"/>
+<rect class="band" x="8" y="238" width="961" height="607" rx="8"/>
 <text class="t" x="18" y="257">배포</text>
 <text class="s" x="18" y="274">모델이 있든 없든 실제로 실행하는 단위</text>
 <text class="s" x="18" y="291">의존: 세션</text>
-<g id="deployment"><rect class="box partial" x="16" y="301" width="933" height="50" rx="7"/><text class="t" x="26" y="322">배포 (일부)</text><text class="s" x="26" y="339">접속 경로는 예정</text></g>
-<g id="deployment_revision"><rect class="box exists" x="34" y="367" width="915" height="50" rx="0"/><text class="t" x="44" y="388">배포 리비전</text><text class="s" x="44" y="405">바뀌지 않는 실행 설정</text></g>
-<g id="replica_group"><rect class="box exists" x="34" y="433" width="915" height="50" rx="0"/><text class="t" x="44" y="454">복제본 그룹</text><text class="s" x="44" y="471">리비전마다의 복제본 수와 트래픽 비율</text></g>
-<g id="replica"><rect class="box exists" x="34" y="499" width="915" height="67" rx="0"/><text class="t" x="44" y="520">복제본</text><text class="s" x="44" y="537">세션 하나</text><text class="s" x="44" y="554">참조: 세션</text></g>
-<g id="scaling_rule"><rect class="box exists" x="34" y="582" width="915" height="50" rx="0"/><text class="t" x="44" y="603">자동 확장 규칙</text><text class="s" x="44" y="620">지표 기준</text></g>
-<g id="access_token"><rect class="box exists" x="34" y="648" width="915" height="33" rx="0"/><text class="t" x="44" y="669">접근 토큰</text></g>
-<g id="designated_agent"><rect class="box exists" x="34" y="697" width="915" height="50" rx="0"/><rect class="ln" x="37" y="700" width="909" height="44"/><text class="t" x="44" y="718">지정한 agent</text><text class="s" x="44" y="735">연결</text></g>
-<path class="ln" d="M25 351V392H34"/>
-<path class="ln" d="M25 351V458H34"/>
-<path class="ln" d="M25 351V532H34"/>
-<path class="ln" d="M491 483V493"/><path class="ah" d="M491 499l-4 -6h8z"/>
-<path class="ln" d="M25 351V607H34"/>
-<path class="ln" d="M25 351V664H34"/>
-<path class="ln" d="M25 351V722H34"/>
-<rect class="band" x="8" y="781" width="961" height="475" rx="8"/>
-<text class="t" x="18" y="800">세션</text>
-<text class="s" x="18" y="817">실제로 실행되는 것</text>
-<text class="s" x="18" y="834">의존: 데이터와 네트워크</text>
-<g id="session"><rect class="box exists" x="16" y="844" width="933" height="74" rx="7"/><text class="t" x="26" y="865">세션</text><text class="s" x="26" y="882">실행 요청과 전체 상태</text><rect class="partial" x="26" y="889" width="102" height="20" rx="0"/><rect class="bar" x="26" y="889" width="4" height="20"/><text x="34" y="903">세션 지표 (일부)</text><rect class="planned" x="134" y="889" width="102" height="20" rx="0"/><rect class="bar" x="134" y="889" width="4" height="20"/><text x="142" y="903">세션 로그 (예정)</text></g>
-<g id="kernel_group"><rect class="box exists" x="34" y="934" width="915" height="50" rx="0"/><text class="t" x="44" y="955">커널 그룹</text><text class="s" x="44" y="972">역할 하나의 이미지, 자원, 환경 변수, 마운트</text></g>
-<g id="kernel"><rect class="box exists" x="34" y="1000" width="915" height="50" rx="0"/><text class="t" x="44" y="1021">커널</text><text class="s" x="44" y="1038">컨테이너 하나</text></g>
-<g id="kernel_device"><rect class="box exists" x="34" y="1066" width="915" height="50" rx="0"/><text class="t" x="44" y="1087">커널이 받은 장치</text><text class="s" x="44" y="1104">커널이 받은 GPU</text></g>
-<g id="allocation"><rect class="box exists" x="34" y="1132" width="915" height="50" rx="0"/><text class="t" x="44" y="1153">자원 할당</text><text class="s" x="44" y="1170">커널이 요청, 예약, 사용한 양</text></g>
-<g id="session_group"><rect class="box exists" x="16" y="1198" width="933" height="50" rx="7"/><text class="t" x="26" y="1219">세션 그룹</text><text class="s" x="26" y="1236">함께 배치하는 세션</text></g>
-<path class="ln" d="M949 881H960V1223H955"/><path class="ah" d="M949 1223l6 -4v8z"/>
-<path class="ln" d="M25 918V959H34"/>
-<path class="ln" d="M25 918V1025H34"/>
-<path class="ln" d="M491 984V994"/><path class="ah" d="M491 1000l-4 -6h8z"/>
-<path class="ln" d="M25 918V1091H34"/>
-<path class="ln" d="M491 1050V1060"/><path class="ah" d="M491 1066l-4 -6h8z"/>
-<path class="ln" d="M25 918V1157H34"/>
-<path class="ln" d="M949 1025H960V1157H955"/><path class="ah" d="M949 1157l6 -4v8z"/>
-<rect class="band" x="8" y="1282" width="961" height="187" rx="8"/>
-<text class="t" x="18" y="1301">데이터와 네트워크</text>
-<text class="s" x="18" y="1318">세션이 사용</text>
-<g id="vfolder"><rect class="box exists" x="16" y="1328" width="462" height="67" rx="7"/><text class="t" x="26" y="1349">vfolder</text><text class="s" x="26" y="1366">외부에 생성: 볼륨의 디렉터리</text></g>
-<g id="network"><rect class="box exists" x="486" y="1328" width="462" height="67" rx="7"/><text class="t" x="496" y="1349">네트워크</text><text class="s" x="496" y="1366">세션 사이 통신</text><text class="s" x="496" y="1383">외부에 생성: Service, NetworkPolicy</text></g>
-<g id="mount_policy"><rect class="box exists" x="34" y="1411" width="444" height="50" rx="0"/><text class="t" x="44" y="1432">마운트 정책</text><text class="s" x="44" y="1449">사용자마다 마운트하는 방식</text></g>
-<rect class="box exists" x="112" y="1481" width="22" height="14" rx="3"/><text x="142" y="1492">있음</text>
-<rect class="box partial" x="212" y="1481" width="22" height="14" rx="3"/><text x="242" y="1492">일부</text>
-<rect class="box planned" x="312" y="1481" width="22" height="14" rx="3"/><text x="342" y="1492">예정</text>
-<path class="ln" d="M418 1481v8"/><path class="ah" d="M418 1495l-4 -6h8z"/><text x="432" y="1492">의존함</text>
-<rect class="exists" x="112" y="1505" width="22" height="14" rx="7"/><text x="142" y="1516">엔티티</text>
-<rect class="exists" x="212" y="1505" width="22" height="14" rx="0"/><text x="242" y="1516">field</text>
-<rect class="exists" x="312" y="1505" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1505" width="4" height="14"/><text x="342" y="1516">dangling field. 엔티티가 삭제돼도 남음</text>
-<rect class="exists" x="567" y="1505" width="22" height="14" rx="0"/><rect class="ln" x="570" y="1508" width="16" height="8"/><text x="597" y="1516">연결</text>
+<g id="deployment"><rect class="box partial" x="16" y="301" width="933" height="74" rx="7"/><text class="t" x="26" y="322">배포 (일부)</text><text class="s" x="26" y="339">접속 경로는 예정</text><rect class="partial" x="26" y="346" width="221" height="20" rx="0"/><text x="34" y="360">ingress frontend, backend (일부)</text></g>
+<g id="deployment_revision"><rect class="box exists" x="34" y="391" width="915" height="50" rx="0"/><text class="t" x="44" y="412">배포 리비전</text><text class="s" x="44" y="429">바뀌지 않는 실행 설정</text></g>
+<g id="replica_group"><rect class="box exists" x="34" y="457" width="915" height="50" rx="0"/><text class="t" x="44" y="478">복제본 그룹</text><text class="s" x="44" y="495">리비전마다의 복제본 수와 트래픽 비율</text></g>
+<g id="replica"><rect class="box exists" x="34" y="523" width="915" height="67" rx="0"/><text class="t" x="44" y="544">복제본</text><text class="s" x="44" y="561">세션 하나</text><text class="s" x="44" y="578">참조: 세션</text></g>
+<g id="scaling_rule"><rect class="box exists" x="34" y="606" width="915" height="50" rx="0"/><text class="t" x="44" y="627">자동 확장 규칙</text><text class="s" x="44" y="644">지표 기준</text></g>
+<g id="access_token"><rect class="box exists" x="34" y="672" width="915" height="33" rx="0"/><text class="t" x="44" y="693">접근 토큰</text></g>
+<g id="ingress_frontend"><rect class="box partial" x="16" y="721" width="933" height="50" rx="0"/><text class="t" x="26" y="742">ingress frontend, backend (일부)</text><text class="s" x="26" y="759">주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음</text></g>
+<g id="designated_agent"><rect class="box exists" x="34" y="787" width="915" height="50" rx="0"/><rect class="ln" x="37" y="790" width="909" height="44"/><text class="t" x="44" y="808">지정한 agent</text><text class="s" x="44" y="825">연결</text></g>
+<path class="ln" d="M25 375V416H34"/>
+<path class="ln" d="M25 375V482H34"/>
+<path class="ln" d="M25 375V556H34"/>
+<path class="ln" d="M491 507V517"/><path class="ah" d="M491 523l-4 -6h8z"/>
+<path class="ln" d="M25 375V631H34"/>
+<path class="ln" d="M25 375V688H34"/>
+<path class="ln" d="M25 375V812H34"/>
+<rect class="band" x="8" y="871" width="961" height="475" rx="8"/>
+<text class="t" x="18" y="890">세션</text>
+<text class="s" x="18" y="907">실제로 실행되는 것</text>
+<text class="s" x="18" y="924">의존: 데이터와 네트워크</text>
+<g id="session"><rect class="box exists" x="16" y="934" width="933" height="74" rx="7"/><text class="t" x="26" y="955">세션</text><text class="s" x="26" y="972">실행 요청과 전체 상태</text><rect class="partial" x="26" y="979" width="221" height="20" rx="0"/><text x="34" y="993">ingress frontend, backend (일부)</text><rect class="partial" x="253" y="979" width="102" height="20" rx="0"/><rect class="bar" x="253" y="979" width="4" height="20"/><text x="261" y="993">세션 지표 (일부)</text><rect class="planned" x="361" y="979" width="102" height="20" rx="0"/><rect class="bar" x="361" y="979" width="4" height="20"/><text x="369" y="993">세션 로그 (예정)</text></g>
+<g id="kernel_group"><rect class="box exists" x="34" y="1024" width="915" height="50" rx="0"/><text class="t" x="44" y="1045">커널 그룹</text><text class="s" x="44" y="1062">역할 하나의 이미지, 자원, 환경 변수, 마운트</text></g>
+<g id="kernel"><rect class="box exists" x="34" y="1090" width="915" height="50" rx="0"/><text class="t" x="44" y="1111">커널</text><text class="s" x="44" y="1128">컨테이너 하나</text></g>
+<g id="kernel_device"><rect class="box exists" x="34" y="1156" width="915" height="50" rx="0"/><text class="t" x="44" y="1177">커널이 받은 장치</text><text class="s" x="44" y="1194">커널이 받은 GPU</text></g>
+<g id="allocation"><rect class="box exists" x="34" y="1222" width="915" height="50" rx="0"/><text class="t" x="44" y="1243">자원 할당</text><text class="s" x="44" y="1260">커널이 요청, 예약, 사용한 양</text></g>
+<g id="session_group"><rect class="box exists" x="16" y="1288" width="933" height="50" rx="7"/><text class="t" x="26" y="1309">세션 그룹</text><text class="s" x="26" y="1326">함께 배치하는 세션</text></g>
+<path class="ln" d="M949 971H960V1313H955"/><path class="ah" d="M949 1313l6 -4v8z"/>
+<path class="ln" d="M25 1008V1049H34"/>
+<path class="ln" d="M25 1008V1115H34"/>
+<path class="ln" d="M491 1074V1084"/><path class="ah" d="M491 1090l-4 -6h8z"/>
+<path class="ln" d="M25 1008V1181H34"/>
+<path class="ln" d="M491 1140V1150"/><path class="ah" d="M491 1156l-4 -6h8z"/>
+<path class="ln" d="M25 1008V1247H34"/>
+<path class="ln" d="M949 1115H960V1247H955"/><path class="ah" d="M949 1247l6 -4v8z"/>
+<rect class="band" x="8" y="1372" width="961" height="187" rx="8"/>
+<text class="t" x="18" y="1391">데이터와 네트워크</text>
+<text class="s" x="18" y="1408">세션이 사용</text>
+<g id="vfolder"><rect class="box exists" x="16" y="1418" width="462" height="67" rx="7"/><text class="t" x="26" y="1439">vfolder</text><text class="s" x="26" y="1456">외부에 생성: 볼륨의 디렉터리</text></g>
+<g id="network"><rect class="box exists" x="486" y="1418" width="462" height="67" rx="7"/><text class="t" x="496" y="1439">네트워크</text><text class="s" x="496" y="1456">세션 사이 통신</text><text class="s" x="496" y="1473">외부에 생성: Service, NetworkPolicy</text></g>
+<g id="mount_policy"><rect class="box exists" x="34" y="1501" width="444" height="50" rx="0"/><text class="t" x="44" y="1522">마운트 정책</text><text class="s" x="44" y="1539">사용자마다 마운트하는 방식</text></g>
+<rect class="box exists" x="112" y="1571" width="22" height="14" rx="3"/><text x="142" y="1582">있음</text>
+<rect class="box partial" x="212" y="1571" width="22" height="14" rx="3"/><text x="242" y="1582">일부</text>
+<rect class="box planned" x="312" y="1571" width="22" height="14" rx="3"/><text x="342" y="1582">예정</text>
+<path class="ln" d="M418 1571v8"/><path class="ah" d="M418 1585l-4 -6h8z"/><text x="432" y="1582">의존함</text>
+<rect class="exists" x="112" y="1595" width="22" height="14" rx="7"/><text x="142" y="1606">엔티티</text>
+<rect class="exists" x="212" y="1595" width="22" height="14" rx="0"/><text x="242" y="1606">field</text>
+<rect class="exists" x="312" y="1595" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1595" width="4" height="14"/><text x="342" y="1606">dangling field. 엔티티가 삭제돼도 남음</text>
+<rect class="exists" x="567" y="1595" width="22" height="14" rx="0"/><rect class="ln" x="570" y="1598" width="16" height="8"/><text x="597" y="1606">연결</text>
 </svg>
