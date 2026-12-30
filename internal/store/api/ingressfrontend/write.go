@@ -107,7 +107,7 @@ func (w createWrite) checkFirstPort(ctx context.Context, tx pgx.Tx, serving []de
 	}
 	const msg = "the port is the first port of the active revision, which already has an address in the ingress group"
 	return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
-		Wrap(entityext.FieldErrors{{Path: "targetPort", Rule: "in_use", Msg: msg}})
+		Wrap(entityext.FieldErrors{{Path: "target_port", Rule: "in_use", Msg: msg}})
 }
 
 // revisionPorts reads the ports of the revisions of ids that are set.

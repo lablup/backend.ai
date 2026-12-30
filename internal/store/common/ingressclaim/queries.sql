@@ -122,19 +122,29 @@ SELECT EXISTS (
 -- expression reads the row before the update.
 UPDATE ingress_frontends
 SET ingress_group_id = @ingress_group_id::uuid,
+    subdomain = @subdomain::text,
+    port = @port::integer,
     previous_ingress_group_id = CASE
         WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
         ELSE previous_ingress_group_id END,
     previous_subdomain = CASE
         WHEN previous_ingress_group_id IS NULL THEN subdomain
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
         ELSE previous_subdomain END,
     previous_port = CASE
         WHEN previous_ingress_group_id IS NULL THEN port
-        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = @subdomain::text AND previous_port = @port::integer THEN NULL
         ELSE previous_port END,
     state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = @id::uuid;
+
+-- name: ReleaseClaimFrontend :exec
+UPDATE ingress_frontends
+SET state = 'releasing',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()

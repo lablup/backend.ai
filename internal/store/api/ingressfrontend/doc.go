@@ -4,6 +4,10 @@
 // lock of the deployment: deployment, group, backend, frontend, the order of the writes of the
 // deployment store.
 //
+// UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its deployment.
+// A caller that may not read the deployment gets the same InvalidInput as for a missing row, and
+// one that only reads it gets Forbidden. They take the frontends of deployments, not of sessions.
+//
 // A frontend is a field of the session or the deployment of its backend, and every read asks the
 // READ of that target:
 //

@@ -548,27 +548,31 @@ func (q *Queries) LockClaimSessionFrontends(ctx context.Context, db DBTX, sessio
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_group_id = $1::uuid,
+    subdomain = $2::text,
+    port = $3::integer,
     previous_ingress_group_id = CASE
         WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_ingress_group_id END,
     previous_subdomain = CASE
         WHEN previous_ingress_group_id IS NULL THEN subdomain
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_subdomain END,
     previous_port = CASE
         WHEN previous_ingress_group_id IS NULL THEN port
-        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        WHEN previous_ingress_group_id = $1::uuid AND previous_subdomain = $2::text AND previous_port = $3::integer THEN NULL
         ELSE previous_port END,
     state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE id = $2::uuid
+WHERE id = $4::uuid
 `
 
 type MoveClaimFrontendParams struct {
 	IngressGroupID uuid.UUID
+	Subdomain      string
+	Port           int32
 	ID             uuid.UUID
 }
 
@@ -576,7 +580,12 @@ type MoveClaimFrontendParams struct {
 // cleared by a move back to it. The url stays, open until the worker writes the new one. Every
 // expression reads the row before the update.
 func (q *Queries) MoveClaimFrontend(ctx context.Context, db DBTX, arg MoveClaimFrontendParams) error {
-	_, err := db.Exec(ctx, moveClaimFrontend, arg.IngressGroupID, arg.ID)
+	_, err := db.Exec(ctx, moveClaimFrontend,
+		arg.IngressGroupID,
+		arg.Subdomain,
+		arg.Port,
+		arg.ID,
+	)
 	return err
 }
 
@@ -646,6 +655,20 @@ type PendClaimTargetFrontendsParams struct {
 // their ids, as every write of several frontends locks them.
 func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	return err
+}
+
+const releaseClaimFrontend = `-- name: ReleaseClaimFrontend :exec
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = $1::uuid
+`
+
+func (q *Queries) ReleaseClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, releaseClaimFrontend, id)
 	return err
 }
 
