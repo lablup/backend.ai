@@ -122,7 +122,7 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	}
 	require.Equal(t, "failed", second["state"])
 	require.Equal(t, "no ingress gateway in the cluster", second["failure_reason"])
-	require.ElementsMatch(t, strings.Fields(`id entity_type entity_id app_name target_port ingress_gateway_group_id ingress_gateway_group_name
+	require.ElementsMatch(t, strings.Fields(`id ingress_id entity_type entity_id app_name target_port ingress_gateway_group_id ingress_gateway_group_name
 		ingress_gateway_group_purpose ingress_gateway_group_network subdomain port url state failure_reason changed_at created_at updated_at`),
 		keys(first))
 

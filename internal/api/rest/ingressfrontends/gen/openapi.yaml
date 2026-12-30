@@ -92,8 +92,41 @@ components:
         - field
         - rule
       type: object
+    Ingress:
+      description: One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
+      properties:
+        app_name:
+          description: The app of a session. null for a deployment.
+          nullable: true
+          type: string
+        frontends:
+          description: The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
+          items:
+            $ref: '#/components/schemas/IngressFrontend'
+          type: array
+        id:
+          description: UUID of the ingress.
+          format: uuid
+          type: string
+        target_entity_id:
+          description: UUID of the session or the deployment.
+          format: uuid
+          type: string
+        target_entity_type:
+          description: 'Type of the target the requests go to: `session` or `deployment`.'
+          type: string
+        target_port:
+          description: The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+          nullable: true
+          type: integer
+      required:
+        - frontends
+        - id
+        - target_entity_id
+        - target_entity_type
+      type: object
     IngressFrontend:
-      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.'
+      description: 'One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.'
       properties:
         app_name:
           description: The app of a session. null for a deployment.
@@ -135,6 +168,10 @@ components:
         ingress_gateway_group_purpose:
           $ref: '#/components/schemas/IngressGatewayGroupPurpose'
           description: How the requests of the apps of the ingress gateway group are admitted.
+        ingress_id:
+          description: UUID of the ingress.
+          format: uuid
+          type: string
         port:
           description: Port of the address.
           type: integer
@@ -166,6 +203,7 @@ components:
         - ingress_gateway_group_name
         - ingress_gateway_group_network
         - ingress_gateway_group_purpose
+        - ingress_id
         - port
         - state
         - subdomain
@@ -931,6 +969,38 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the ingress gateway group, or it does not exist.
       summary: Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+      tags:
+        - ingress-frontends
+  /v2/ingresses/{ingress_id}:
+    get:
+      operationId: getIngress
+      parameters:
+        - in: path
+          name: ingress_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingress'
+          description: The ingress.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the read permission on the ingress.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No ingress of this id.
+      summary: Get an ingress. The caller needs the read permission on the ingress.
       tags:
         - ingress-frontends
   /v2/projects/{project_id}/ingress-frontends/search:

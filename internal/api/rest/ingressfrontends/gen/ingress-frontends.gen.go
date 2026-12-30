@@ -157,7 +157,28 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+// Ingress One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
+type Ingress struct {
+	// AppName The app of a session. null for a deployment.
+	AppName *string `json:"app_name"`
+
+	// Frontends The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
+	Frontends []IngressFrontend `json:"frontends"`
+
+	// Id UUID of the ingress.
+	Id openapi_types.UUID `json:"id"`
+
+	// TargetEntityId UUID of the session or the deployment.
+	TargetEntityId openapi_types.UUID `json:"target_entity_id"`
+
+	// TargetEntityType Type of the target the requests go to: `session` or `deployment`.
+	TargetEntityType string `json:"target_entity_type"`
+
+	// TargetPort The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+	TargetPort *int `json:"target_port"`
+}
+
+// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 type IngressFrontend struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`
@@ -191,6 +212,9 @@ type IngressFrontend struct {
 
 	// IngressGatewayGroupPurpose How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
 	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingress_gateway_group_purpose"`
+
+	// IngressId UUID of the ingress.
+	IngressId openapi_types.UUID `json:"ingress_id"`
 
 	// Port Port of the address.
 	Port int `json:"port"`
@@ -567,6 +591,9 @@ type ServerInterface interface {
 	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request, ingressGatewayGroupId openapi_types.UUID)
+	// GetIngress Get an ingress. The caller needs the read permission on the ingress.
+	// (GET /v2/ingresses/{ingress_id})
+	GetIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
@@ -731,6 +758,32 @@ func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfIngressGatewayGroup(w
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SearchIngressFrontendsOfIngressGatewayGroup(w, r, ingressGatewayGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIngress operation middleware
+func (siw *ServerInterfaceWrapper) GetIngress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIngress(w, r, ingressId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -918,6 +971,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}", wrapper.UpdateIngressFrontend)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}/purge", wrapper.PurgeIngressFrontend)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfIngressGatewayGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingresses/{ingress_id}", wrapper.GetIngress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfSession)
 
@@ -1298,6 +1352,56 @@ func (response SearchIngressFrontendsOfIngressGatewayGroup403ApplicationProblemP
 	return err
 }
 
+type GetIngressRequestObject struct {
+	IngressId openapi_types.UUID `json:"ingress_id"`
+}
+
+type GetIngressResponseObject interface {
+	VisitGetIngressResponse(w http.ResponseWriter) error
+}
+
+type GetIngress200JSONResponse Ingress
+
+func (response GetIngress200JSONResponse) VisitGetIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIngress403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIngress403ApplicationProblemPlusJSONResponse) VisitGetIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIngress404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIngress404ApplicationProblemPlusJSONResponse) VisitGetIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchIngressFrontendsOfProjectRequestObject struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 	Body      *SearchIngressFrontendsOfProjectJSONRequestBody
@@ -1420,6 +1524,9 @@ type StrictServerInterface interface {
 	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfIngressGatewayGroup(ctx context.Context, request SearchIngressFrontendsOfIngressGatewayGroupRequestObject) (SearchIngressFrontendsOfIngressGatewayGroupResponseObject, error)
+	// GetIngress Get an ingress. The caller needs the read permission on the ingress.
+	// (GET /v2/ingresses/{ingress_id})
+	GetIngress(ctx context.Context, request GetIngressRequestObject) (GetIngressResponseObject, error)
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(ctx context.Context, request SearchIngressFrontendsOfProjectRequestObject) (SearchIngressFrontendsOfProjectResponseObject, error)
@@ -1647,6 +1754,32 @@ func (sh *strictHandler) SearchIngressFrontendsOfIngressGatewayGroup(w http.Resp
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchIngressFrontendsOfIngressGatewayGroupResponseObject); ok {
 		if err := validResponse.VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIngress operation middleware
+func (sh *strictHandler) GetIngress(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
+	var request GetIngressRequestObject
+
+	request.IngressId = ingressId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIngress(ctx, request.(GetIngressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIngress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIngressResponseObject); ok {
+		if err := validResponse.VisitGetIngressResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

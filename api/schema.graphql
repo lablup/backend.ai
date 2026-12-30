@@ -13150,6 +13150,40 @@ type IncludeSessionIdleChecksPayload {
 }
 
 """
+Added in 27.01.0. One app of a session or one port of a deployment, opened through its ingress frontends. Reading it needs the read permission on the ingress. The ingress of a terminated deployment is read, its addresses releasing, until they are released and it is deleted.
+"""
+type Ingress implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress.
+  """
+  entityId: UUID!
+  """
+  Type of the target the requests go to: `session` or `deployment`.
+  """
+  targetEntityType: String!
+  """
+  UUID of the session or the deployment.
+  """
+  targetEntityId: UUID!
+  """
+  The app of a session. null for a deployment.
+  """
+  appName: String
+  """
+  The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
+  """
+  targetPort: Int
+  """
+  The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
+  """
+  frontends: [IngressFrontend!]!
+}
+
+"""
 Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
 """
 type IngressAccessToken {
@@ -13206,13 +13240,17 @@ type IngressAccessTokenPage {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
   """
   UUID of the ingress frontend.
   """
   fieldId: UUID!
+  """
+  UUID of the ingress.
+  """
+  ingressId: UUID!
   """
   Type of the target the requests go to: `session` or `deployment`.
   """
@@ -34454,7 +34492,7 @@ extend type ExecutionEnvironment {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
@@ -37208,6 +37246,13 @@ extend type Query {
   Added in 27.01.0. Search all ingress gateways (a superadmin, a monitor, or a role with the global read of ingress gateways). With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   adminIngressGateways(filter: AdminIngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
+  """
+  ingress(id: UUID!): Ingress
 }
 
 extend type Query {

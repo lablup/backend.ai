@@ -25,13 +25,17 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 """
 type IngressFrontend {
   """
   UUID of the ingress frontend.
   """
   fieldId: UUID!
+  """
+  UUID of the ingress.
+  """
+  ingressId: UUID!
   """
   Type of the target the requests go to: `session` or `deployment`.
   """

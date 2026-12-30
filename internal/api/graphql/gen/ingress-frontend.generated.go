@@ -89,6 +89,29 @@ func (ec *executionContext) fieldContext_IngressFrontend_fieldId(_ context.Conte
 	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _IngressFrontend_ingressId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontend_ingressId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontend_ingressId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _IngressFrontend_entityType(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -924,6 +947,11 @@ func (ec *executionContext) _IngressFrontend(ctx context.Context, sel ast.Select
 			out.Values[i] = graphql.MarshalString("IngressFrontend")
 		case "fieldId":
 			out.Values[i] = ec._IngressFrontend_fieldId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "ingressId":
+			out.Values[i] = ec._IngressFrontend_ingressId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
