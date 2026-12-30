@@ -28,8 +28,14 @@ type stopCase struct {
 
 // checkStops adds the value of each case to the data of every area, runs the migrations and checks
 // that the migration of the case stops and says what the case wants.
+//
+// The test is skipped under -race: a case applies SQL files in one goroutine, and the cases made
+// the package run into its time limit. The test-db job of CI runs them.
 func checkStops(t *testing.T, cases map[string]stopCase) {
 	t.Helper()
+	if raceDetector {
+		t.Skip("skipped under -race: the migrations run in one goroutine")
+	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
