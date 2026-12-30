@@ -71,7 +71,7 @@ WHERE id = @id;
 UPDATE deployment_revisions SET startup_command = NULL WHERE id = @id;
 
 -- name: MarkRouteChanged :exec
--- The route of the deployment is put again with the ports just filled.
+-- The time the ports of a revision of the deployment were filled.
 UPDATE deployments
 SET route_changed_at = clock_timestamp()
 WHERE id = @id;
