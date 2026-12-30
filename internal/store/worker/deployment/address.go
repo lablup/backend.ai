@@ -109,11 +109,13 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 // whose plan is no longer the one written is left pending, one another writer had applied too,
 // so that it is written again. An applied one gives up its previous address, which is closed by
 // then, with the name and port held for it. A cluster that could not be asked writes the failure row of the
-// deployment. A change of the URL the deployment shows wakes the deployment group Machine. While a
-// deployment of the state, this one too, has a frontend not tried yet, it wakes the deployment Machine,
-// so that the ones past the limit of a scan do not wait for the poll.
+// deployment. Once no frontend of the deployment is pending, the time the present ratio was applied
+// is recorded, and a rollout under way is woken. A change of the URL the deployment shows wakes the
+// deployment group Machine. While a deployment of the state, this one too, has a frontend not tried
+// yet, it wakes the deployment Machine, so that the ones past the limit of a scan do not wait for
+// the poll.
 func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id entity.DeploymentID, writes []appaddress.Write) error {
-	moved, more := false, false
+	moved, more, pending := false, false, false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The deployment comes before its frontends, as in every write that pends them.
 		if err := s.q.LockAddressDeployment(ctx, tx, id); err != nil {
@@ -157,6 +159,9 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 				unreached = w.Reason
 			}
 		}
+		if err := s.q.RecordTrafficApplied(ctx, tx, id.UUID()); err != nil {
+			return fmt.Errorf("record the time the ratio was applied: %w", err)
+		}
 		key := phaseKey{string(state), deployment.PhaseWriteAddress}
 		if unreached != "" {
 			err := s.history.Record(ctx, tx, history.Changes{Failures: []history.Failure{
@@ -166,6 +171,9 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			}
 		} else if err := s.recordCompletions(ctx, tx, []entity.RuntimeID{id.Runtime()}, key); err != nil {
 			return err
+		}
+		if pending, err = s.q.HasPendingFrontends(ctx, tx, id.UUID()); err != nil {
+			return fmt.Errorf("find the pending frontends: %w", err)
 		}
 		after, err := s.shownURL(ctx, tx, id)
 		if err != nil {
@@ -186,6 +194,10 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 	}
 	if more {
 		s.notify(deploymentType())
+	}
+	// The next step of a rollout and the end of a dropped group wait for the frontends.
+	if !pending && state != deployment.StateReady {
+		s.notify(deploymentType(), groupType())
 	}
 	return nil
 }

@@ -27,6 +27,8 @@
 //     port. An address whose values changed during the write is written again. A
 //     request that fails is tried again after the backoff, a failed frontend when it is pending
 //     again, and one that is held or not answered for when it is pended or after the recheck time
-//     of the store. It runs only when Options has Addresses.
+//     of the store. A written route the cluster has not answered for is first read again in the
+//     same Apply, after waits that double (Options.AddressRereadAfter and AddressRereadFor). It
+//     runs only when Options has Addresses.
 //   - auto_scale runs only when the store has a metric source.
 package deploymentmachine
