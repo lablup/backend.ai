@@ -80,7 +80,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `history` | 전이 기록 쓰기. 전이하지 못한 시도의 같은 실패가 반복되면 대상의 마지막 state 변경 이후 그 phase 의 마지막 실패 row 의 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
 | `runtimeobject` | 대상의 외부 객체 등록, 보고 기록(`observed_at` 이 새로운 때만 최신 값, state 가 바뀔 때만 이력 row), 대상으로 읽기, purge 때 삭제, 보고를 남기지 않는 작업(사용량 계산)이 끝나면 key 로 삭제 | 보고 기록, 객체의 첫 보고 등록 | 등록, 보고 기록(놓친 보고 비교), 읽기, purge, key 로 삭제 |
 | `devicecount` | agent 의 장치와 커널이 잡은 GPU 읽기(BEP-1105). entity store 가 `domain/gpufit` 으로 셈. 묶음도 장치도 기록이 없는 GPU 커널이 있는 agent 는 남은 수 0, GPU 를 배치하지 않음 | 배치 계산, 자원 그룹의 장치 수 | 배치 |
-| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, 이름과 포트 변경, 해제, deployment backend 의 포트 변경, 대상의 frontend 삭제, 끝난 세션의 frontend 해제, 사용 허용 확인, 새 주소가 반영된 frontend 의 이전 주소 비우기도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김. ingress 에 주소를 추가하는 생성(`ToIngress`)은 같은 group 의 두 번째 frontend 를 `ingress_gateway_group_id` 로 거부. backend 의 ingress 를 만들고 대상의 ingress 를 삭제하며, 그 graph row 는 `row` 로 씀 | 생성 | 생성 |
+| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, 이름과 포트 변경, 해제, deployment backend 의 포트 변경, 대상의 frontend 삭제, 끝난 세션의 frontend 해제, 사용 허용 확인, 새 주소가 반영된 frontend 의 이전 주소 비우기도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김. ingress 에 주소를 추가하는 생성(`IngressID`)은 그 ingress 의 backend 만 쓰고 아무것도 새로 만들지 않으며, 같은 group 의 두 번째 frontend 를 `ingress_gateway_group_id` 로 거부. backend 의 ingress 를 만들고 대상의 ingress 를 삭제하며, 그 graph row 는 `row` 로 씀 | 생성 | 생성 |
 | `ingressaddress` | 공개 주소 규칙(`ingressfrontend.PublicAddressOf`)을 위해 deployment 의 ingress frontend 를 읽음. 여러 개를 문장 하나로 읽음. `domain/<entity>` 를 import 하지 않아 row 는 호출한 쪽이 규칙에 넘김 | 조회 | 조회 |
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |
@@ -239,7 +239,7 @@ type Writer[T any] interface {
 | `RelationRequirement` | relation 의 양 끝 |
 | `MembershipRequirement` | 프로젝트의 `user` 타입 비트. `pipeline.Join`, `pipeline.Leave` 만 받는다 |
 | `FieldRequirement` | 소유 entity 전부의 READ. 하나라도 거부되면 field row 의 전역 READ. `Global` 이 zero 값이면 대신 판단하는 것이 없음 |
-| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 수정과 해제). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
+| `FieldOwnerRequirement` | id 만 받는 field row 의 소유 entity 에 대한 비트. 소유 entity 는 gate 전에 `FieldOwnerResolver` 가 읽음. 없는 row 와 거부된 소유 entity 는 같은 `InvalidInput`. `Read` 를 지정하면 거부된 소유 entity 를 모두 읽을 수 있는 호출자는 `Forbidden`. 이때는 row 가 있다는 것이 드러남(ingress 접근 토큰의 발급과 purge, ingress frontend 의 추가, 수정, 해제). `SelfOnly` 연산은 소유자 본인과 superadmin 만 통과(metric chart) |
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |

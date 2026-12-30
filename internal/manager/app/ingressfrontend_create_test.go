@@ -217,3 +217,83 @@ func TestACreateOfAnIngressFrontendAndAWriteOfTheDeploymentDoNotDeadlock(t *test
 	require.NoError(t, tx.Commit(ctx))
 	wantStatus(t, "create", <-created, http.StatusCreated)
 }
+
+// An add that waited for a change of the route port goes to the ingress it names, with the port
+// of the ingress after the change.
+func TestAnAddDuringAChangeOfTheRoutePortGoesToTheNamedIngress(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		f := newIngressFrontendFixture(t)
+		f.allowWeb()
+		f.serve(f.theirs.UUID, 9000, 9001)
+		app := f.ingress(f.theirs, new(9000))
+		ctx := t.Context()
+		tx, err := f.pool.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		_, err = tx.Exec(ctx, `SELECT FROM deployments WHERE id = $1 FOR UPDATE`, f.theirs.UUID)
+		require.NoError(t, err)
+		added := make(chan reply, 1)
+		go func() { added <- f.create("admin", app, map[string]any{"ingress_gateway_group_id": f.web}) }()
+		require.Eventually(t, func() bool {
+			var waiting bool
+			err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting)
+			return err == nil && waiting
+		}, 10*time.Second, 10*time.Millisecond)
+		_, err = tx.Exec(ctx, `UPDATE ingress_backends SET port = 9001 WHERE ingress_id = $1`, app)
+		require.NoError(t, err)
+		if taken {
+			// Another ingress has the port the named one had.
+			_, err = tx.Exec(ctx, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id)
+				INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 9000, id FROM i`, f.theirs.UUID)
+			require.NoError(t, err)
+		}
+		require.NoError(t, tx.Commit(ctx))
+
+		got := <-added
+		wantStatus(t, "add", got, http.StatusCreated)
+		require.Equal(t, app.String(), got.body["ingress_id"], "another ingress has the old port: %v", taken)
+		require.EqualValues(t, 9001, got.body["target_port"])
+		var ingresses, want int
+		require.NoError(t, f.pool.QueryRow(ctx, `SELECT count(*) FROM ingresses WHERE entity_id = $1`, f.theirs.UUID).Scan(&ingresses))
+		// The one of the hidden frontend and the named one, and the one on the old port.
+		want = 2
+		if taken {
+			want = 3
+		}
+		require.Equal(t, want, ingresses, "another ingress has the old port: %v", taken)
+	}
+}
+
+// An ingress with no port takes no address while the first port of an active revision is not
+// HTTP or the revision has no port, as openToPublic and routePort refuse it.
+func TestServerRefusesAnAddressOfAFirstPortThatCannotTakeIt(t *testing.T) {
+	for what, ports := range map[string][]int{"a TCP first port": {5900}, "a revision with no port": nil} {
+		f := newIngressFrontendFixture(t)
+		f.allowWeb()
+		f.serve(f.theirs.UUID, ports...)
+		_, err := f.pool.Exec(t.Context(), `UPDATE deployment_revision_ports SET protocol = 'tcp'`)
+		require.NoError(t, err)
+		unset := f.ingress(f.theirs, nil)
+
+		r := f.create("admin", unset, map[string]any{"ingress_gateway_group_id": f.web})
+		wantStatus(t, what, r, http.StatusBadRequest)
+		gql := f.gql("admin", addFrontendMutation, map[string]any{"id": unset, "input": map[string]any{"ingressGatewayGroupId": f.web}})
+		require.Equal(t, r.body["error_code"], gqlExtensions(t, gql)["code"], what)
+	}
+}
+
+// With no active revision an address is taken, and the audit entry of the add names the ingress.
+func TestServerAddsAnAddressWithNoActiveRevision(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.allowWeb()
+	for _, port := range []*int{nil, new(9000)} {
+		of := f.ingress(f.theirs, port)
+		input := map[string]any{"ingress_gateway_group_id": f.web}
+		r := f.create("admin", of, input)
+		wantStatus(t, "add", r, http.StatusCreated)
+		var entries int
+		require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_logs
+			WHERE action_name = 'create_ingress_frontend' AND status = 'success' AND entity_type = 'ingress' AND entity_id = $1`, of).Scan(&entries))
+		require.Equal(t, 1, entries)
+	}
+}

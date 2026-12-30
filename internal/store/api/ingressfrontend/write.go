@@ -24,8 +24,8 @@ import (
 
 // CreateFrontend adds a frontend to an ingress of a deployment with the UPDATE of the ingress,
 // pending and with no URL. A group the domain and the project of the deployment do not both
-// allow, a port of the ingress the active revisions do not have and an ingress of a session are
-// invalid input. A terminating deployment, an ingress whose deletion is wanted, a name or a
+// allow, a port of the ingress the active revisions do not have as an HTTP port, an active revision
+// with no ports for an ingress with no port and an ingress of a session are invalid input. A terminating deployment, an ingress whose deletion is wanted, a name or a
 // strict port in use and a second frontend of the port in the group are a conflict. A frontend
 // of the first port of an active revision and one of the ingress with no port count as the same
 // port.
@@ -61,7 +61,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	id, err := w.s.claim.Create(ctx, tx, ingressclaim.Input{
 		Target: backend.target, TargetPort: backend.port, Group: w.in.GroupID.Runtime(),
 		Protocol: ingressclaim.ProtocolHTTP, Subdomain: w.in.Subdomain, Port: w.in.Port,
-		Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement), ToIngress: true,
+		Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement), IngressID: w.in.IngressID.UUID(),
 	})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
@@ -100,7 +100,8 @@ func (s *Store) backendOfIngress(ctx context.Context, tx pgx.Tx, id ingress.Ingr
 }
 
 // lockIngress locks the deployment and then the ingress and checks that the ingress can take a
-// frontend in the group.
+// frontend in the group. The backend it returns is read under the locks: a change of the route
+// port of the deployment changes the port of the backend.
 func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngress, error) {
 	typ, op := deployment.Type(), errcode.Create
 	backend, err := w.s.backendOfIngress(ctx, tx, w.in.IngressID)
@@ -124,6 +125,11 @@ func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngre
 		return backend, db.TranslateError(err, ingress.Kind{}.Type(), op)
 	case purged:
 		return backend, errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.Conflict).WithMsg("the ingress is being deleted")
+	}
+	// The first read named the target, which does not change; the port may have.
+	backend, err = w.s.backendOfIngress(ctx, tx, w.in.IngressID)
+	if err != nil {
+		return backend, err
 	}
 	serving, err := w.s.revisionPorts(ctx, tx, []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID})
 	if err != nil {
@@ -149,6 +155,13 @@ func (w createWrite) checkPort(ctx context.Context, tx pgx.Tx, backend backendOf
 			others = []pgtype.Int4{{}}
 		}
 	} else {
+		// The refusals of openToPublic and routePort for the first port.
+		if err := deployment.CheckRouteRequest(op, deployment.RouteSettings{OpenToPublic: true}, serving); err != nil {
+			return err
+		}
+		if err := deployment.CheckAddressedPort(op, nil, serving); err != nil {
+			return err
+		}
 		for _, r := range serving {
 			if len(r.Ports) > 0 {
 				others = append(others, pgtype.Int4{Int32: r.Ports[0].Port, Valid: true})

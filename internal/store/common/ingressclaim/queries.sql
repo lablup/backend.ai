@@ -34,6 +34,15 @@ WHERE entity_type = @entity_type AND entity_id = @entity_id::uuid
   AND port IS NOT DISTINCT FROM sqlc.narg(port)::integer
 FOR NO KEY UPDATE;
 
+-- name: LockClaimIngressBackend :one
+SELECT id::uuid AS id
+FROM ingress_backends
+WHERE ingress_id = @ingress_id::uuid
+  AND entity_type = @entity_type AND entity_id = @entity_id::uuid
+  AND app_name IS NOT DISTINCT FROM sqlc.narg(app_name)::text
+  AND port IS NOT DISTINCT FROM sqlc.narg(port)::integer
+FOR NO KEY UPDATE;
+
 -- name: InsertClaimIngress :one
 INSERT INTO ingresses (entity_type, entity_id)
 VALUES (@entity_type, @entity_id::uuid)
