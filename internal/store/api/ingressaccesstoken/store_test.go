@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -492,4 +493,41 @@ func TestTokenOrderIndexes(t *testing.T) {
 	pool := dbtest.ReadOnly(t)
 	s := newUnconnected(t)
 	searchtest.CheckOrderIndexes(t, pool, s.spec, s.orders)
+}
+
+func TestIssueMyToken(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionRead, rbac.PermissionUpdate)
+	in := ingressfrontend.IssueTokenInput{IngressID: e.ingress}
+
+	// A request that runs as another user is refused, whoever the requester and the acting
+	// user are, and so is a context with no acting user.
+	acting := requestctx.ActorUser{ID: e.userID, Role: rbac.Superadmin}
+	other := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: rbac.Superadmin}
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		want error
+	}{
+		"as another user": {requestctx.WithActor(e.user, requestctx.UserActor(other, acting)), errcode.Forbidden},
+		"worker":          {requestctx.WithActor(e.user, requestctx.WorkerActor()), errcode.Unauthorized},
+		"no actor":        {t.Context(), errcode.Unauthorized},
+	} {
+		if _, err := e.store.IssueMyToken(c.ctx, in); !errors.Is(err, c.want) {
+			t.Errorf("%s: got %v, want %v", name, err, c.want)
+		}
+	}
+	if n := e.count(t); n != 0 {
+		t.Fatalf("%d tokens after the refused issues", n)
+	}
+	if got := strings.Join(e.audit.entries, "\n"); !strings.Contains(got, "create_my_ingress_access_token") || !strings.Contains(got, fmt.Sprintf("Result:%d", audit.Refused)) {
+		t.Error("no audit record of the refusal")
+	}
+
+	res, err := e.store.IssueMyToken(e.user, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.AccessToken.UserID; got == nil || *got != e.userID {
+		t.Errorf("user of the token: %v, want %v", got, e.userID)
+	}
 }

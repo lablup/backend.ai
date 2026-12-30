@@ -40,7 +40,7 @@ func (a namedAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
 }
 
-const accessTokenFields = `fieldId ingressId expiresAt createdAt`
+const accessTokenFields = `fieldId ingressId userId expiresAt createdAt`
 
 // accessTokenFixture holds ingresses of a deployment and of a session in a project, and one of
 // a deployment in another project.
@@ -59,6 +59,8 @@ type accessTokenFixture struct {
 	group   uuid.UUID
 	project entity.ProjectID
 	admin   entity.UserID
+	users   map[string]entity.UserID
+	auth    namedAuth
 	// secrets are the secret parts of the issued tokens and answers the bodies of every
 	// answer that is not an issue.
 	secrets []string
@@ -203,7 +205,7 @@ func ids(t *testing.T, a answer) []string {
 
 // restToken is a GraphQL token in the names of REST.
 func restToken(m map[string]any) map[string]any {
-	return map[string]any{"id": m["fieldId"], "ingress_id": m["ingressId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
+	return map[string]any{"id": m["fieldId"], "ingress_id": m["ingressId"], "user_id": m["userId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
 }
 
 func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
@@ -236,7 +238,7 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 	// targeter has every permission on the targets and none on the ingresses.
 	grants("targeter", []entity.Type{entity.DeploymentKind{}.Type(), entity.SessionKind{}.Type()},
 		rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionHardDelete)
-	f := &accessTokenFixture{t: t, logs: logs, project: project, admin: users["admin"], rows: ingressFrontendRows{t: t, pool: pool}}
+	f := &accessTokenFixture{t: t, logs: logs, project: project, admin: users["admin"], users: users, auth: auth, rows: ingressFrontendRows{t: t, pool: pool}}
 	f.root = startedServerAs(t, pool, auth)
 	f.base = f.root + app.APIPrefix
 
