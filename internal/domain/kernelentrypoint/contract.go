@@ -94,6 +94,8 @@ type Mount struct {
 type Result struct {
 	Success bool   `json:"success"`
 	Reason  string `json:"reason,omitempty"`
+	// Apps is the answer of the list of apps.
+	Apps []RunningApp `json:"apps,omitempty"`
 }
 
 // Config is what the variables of the contract say.
