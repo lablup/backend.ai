@@ -262,7 +262,9 @@ WHERE required AND enabled
 ORDER BY rank;
 
 -- name: GetCreateImage :one
-SELECT id, name, architecture, state
+-- service_ports is the label an administrator set, or else the scanned one.
+SELECT id, name, architecture, state,
+    COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
 FROM images
 WHERE id = @id;
 
@@ -380,6 +382,12 @@ WHERE k.session_id = ANY(@session_ids::uuid[]) AND k.is_current
 GROUP BY k.session_id, t.slot_name
 ORDER BY k.session_id, t.slot_name;
 
+-- name: ListSessionApps :many
+SELECT session_id, name, protocol, port
+FROM session_apps
+WHERE session_id = ANY(@session_ids::uuid[])
+ORDER BY session_id, port, name;
+
 -- name: ListSessionAgentRelations :many
 SELECT session_id, agent_id
 FROM session_agent_relations
@@ -479,3 +487,8 @@ SELECT kd.id, kd.kernel_id, k.session_id
 FROM kernel_devices kd
 JOIN kernels k ON k.id = kd.kernel_id
 WHERE kd.id = ANY(@ids::uuid[]);
+
+-- name: CreateSessionApps :exec
+INSERT INTO session_apps (session_id, name, protocol, port)
+SELECT @session_id, (@names::text[])[i], (@protocols::text[])[i], (@ports::integer[])[i]
+FROM generate_series(1, cardinality(@names::text[])) AS i;

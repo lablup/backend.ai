@@ -154,6 +154,24 @@ type DateTimeFilter struct {
 	NotEquals *time.Time `json:"not_equals,omitempty"`
 }
 
+// DomainIngressGroup A domain that may use an ingress group. The pair of both ends identifies it.
+type DomainIngressGroup struct {
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id"`
+
+	// IngressGroupId UUID of the ingress group.
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+}
+
+// DomainIngressGroupPairInput One domain and one ingress group, the two ends of a relation.
+type DomainIngressGroupPairInput struct {
+	// DomainId UUID of the domain.
+	DomainId openapi_types.UUID `json:"domain_id" validate:"required"`
+
+	// IngressGroupId UUID of the ingress group.
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id" validate:"required"`
+}
+
 // FieldError An input field that broke a rule.
 type FieldError struct {
 	// Field The path of the field in the request body. Keys are the JSON names; a list element is `[index]`, for example `parts[0].label`.
@@ -294,6 +312,24 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// ProjectIngressGroup A project that may use an ingress group. The pair of both ends identifies it.
+type ProjectIngressGroup struct {
+	// IngressGroupId UUID of the ingress group.
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+
+	// ProjectId UUID of the project.
+	ProjectId openapi_types.UUID `json:"project_id"`
+}
+
+// ProjectIngressGroupPairInput One project and one ingress group, the two ends of a relation.
+type ProjectIngressGroupPairInput struct {
+	// IngressGroupId UUID of the ingress group.
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id" validate:"required"`
+
+	// ProjectId UUID of the project.
+	ProjectId openapi_types.UUID `json:"project_id" validate:"required"`
+}
+
 // SearchUsableIngressGroupsOfProjectInput The filter, the order and the page of the search of the ingress groups the project may use. The page arguments are those of PageInput.
 type SearchUsableIngressGroupsOfProjectInput struct {
 	// Filter Filter on the fields of an ingress group. The conditions that are set apply together.
@@ -400,6 +436,12 @@ type UpdateIngressGroupInput struct {
 	WildcardDomain patch.Value[string] `json:"wildcard_domain,omitzero" validate:"omitnil,max=189"`
 }
 
+// LinkDomainIngressGroupJSONRequestBody defines body for LinkDomainIngressGroup for application/json ContentType.
+type LinkDomainIngressGroupJSONRequestBody = DomainIngressGroupPairInput
+
+// UnlinkDomainIngressGroupJSONRequestBody defines body for UnlinkDomainIngressGroup for application/json ContentType.
+type UnlinkDomainIngressGroupJSONRequestBody = DomainIngressGroupPairInput
+
 // AdminCreateIngressGroupJSONRequestBody defines body for AdminCreateIngressGroup for application/json ContentType.
 type AdminCreateIngressGroupJSONRequestBody = CreateIngressGroupInput
 
@@ -409,11 +451,23 @@ type AdminSearchIngressGroupsJSONRequestBody = AdminSearchIngressGroupsInput
 // UpdateIngressGroupJSONRequestBody defines body for UpdateIngressGroup for application/json ContentType.
 type UpdateIngressGroupJSONRequestBody = UpdateIngressGroupInput
 
+// LinkProjectIngressGroupJSONRequestBody defines body for LinkProjectIngressGroup for application/json ContentType.
+type LinkProjectIngressGroupJSONRequestBody = ProjectIngressGroupPairInput
+
+// UnlinkProjectIngressGroupJSONRequestBody defines body for UnlinkProjectIngressGroup for application/json ContentType.
+type UnlinkProjectIngressGroupJSONRequestBody = ProjectIngressGroupPairInput
+
 // SearchUsableIngressGroupsOfProjectJSONRequestBody defines body for SearchUsableIngressGroupsOfProject for application/json ContentType.
 type SearchUsableIngressGroupsOfProjectJSONRequestBody = SearchUsableIngressGroupsOfProjectInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// LinkDomainIngressGroup Allow a domain to use an ingress group. A pair that is linked already succeeds and changes nothing.
+	// (POST /v2/domain-ingress-groups/link)
+	LinkDomainIngressGroup(w http.ResponseWriter, r *http.Request)
+	// UnlinkDomainIngressGroup Stop a domain from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more.
+	// (POST /v2/domain-ingress-groups/unlink)
+	UnlinkDomainIngressGroup(w http.ResponseWriter, r *http.Request)
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(w http.ResponseWriter, r *http.Request)
@@ -429,6 +483,12 @@ type ServerInterface interface {
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// LinkProjectIngressGroup Allow a project to use an ingress group. A pair that is linked already succeeds and changes nothing.
+	// (POST /v2/project-ingress-groups/link)
+	LinkProjectIngressGroup(w http.ResponseWriter, r *http.Request)
+	// UnlinkProjectIngressGroup Stop a project from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more.
+	// (POST /v2/project-ingress-groups/unlink)
+	UnlinkProjectIngressGroup(w http.ResponseWriter, r *http.Request)
 	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
 	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
 	SearchUsableIngressGroupsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
@@ -442,6 +502,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// LinkDomainIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) LinkDomainIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkDomainIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkDomainIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkDomainIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkDomainIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // AdminCreateIngressGroup operation middleware
 func (siw *ServerInterfaceWrapper) AdminCreateIngressGroup(w http.ResponseWriter, r *http.Request) {
@@ -540,6 +628,34 @@ func (siw *ServerInterfaceWrapper) PurgeIngressGroup(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PurgeIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkProjectIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) LinkProjectIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkProjectIngressGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkProjectIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkProjectIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkProjectIngressGroup(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -695,14 +811,174 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-ingress-groups/link", wrapper.LinkDomainIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/domain-ingress-groups/unlink", wrapper.UnlinkDomainIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups", wrapper.AdminCreateIngressGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.GetIngressGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.UpdateIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/purge", wrapper.PurgeIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/search", wrapper.AdminSearchIngressGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-ingress-groups/link", wrapper.LinkProjectIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-ingress-groups/unlink", wrapper.UnlinkProjectIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/usable-ingress-groups/search", wrapper.SearchUsableIngressGroupsOfProject)
 
 	return m
+}
+
+type LinkDomainIngressGroupRequestObject struct {
+	Body *LinkDomainIngressGroupJSONRequestBody
+}
+
+type LinkDomainIngressGroupResponseObject interface {
+	VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type LinkDomainIngressGroup200JSONResponse DomainIngressGroup
+
+func (response LinkDomainIngressGroup200JSONResponse) VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainIngressGroup400ApplicationProblemPlusJSONResponse) VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainIngressGroup403ApplicationProblemPlusJSONResponse) VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainIngressGroup404ApplicationProblemPlusJSONResponse) VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDomainIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDomainIngressGroup409ApplicationProblemPlusJSONResponse) VisitLinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainIngressGroupRequestObject struct {
+	Body *UnlinkDomainIngressGroupJSONRequestBody
+}
+
+type UnlinkDomainIngressGroupResponseObject interface {
+	VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type UnlinkDomainIngressGroup200JSONResponse DomainIngressGroup
+
+func (response UnlinkDomainIngressGroup200JSONResponse) VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainIngressGroup400ApplicationProblemPlusJSONResponse) VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainIngressGroup403ApplicationProblemPlusJSONResponse) VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainIngressGroup404ApplicationProblemPlusJSONResponse) VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDomainIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDomainIngressGroup409ApplicationProblemPlusJSONResponse) VisitUnlinkDomainIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type AdminCreateIngressGroupRequestObject struct {
@@ -1012,6 +1288,162 @@ func (response PurgeIngressGroup409ApplicationProblemPlusJSONResponse) VisitPurg
 	return err
 }
 
+type LinkProjectIngressGroupRequestObject struct {
+	Body *LinkProjectIngressGroupJSONRequestBody
+}
+
+type LinkProjectIngressGroupResponseObject interface {
+	VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type LinkProjectIngressGroup200JSONResponse ProjectIngressGroup
+
+func (response LinkProjectIngressGroup200JSONResponse) VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkProjectIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkProjectIngressGroup400ApplicationProblemPlusJSONResponse) VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkProjectIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkProjectIngressGroup403ApplicationProblemPlusJSONResponse) VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkProjectIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkProjectIngressGroup404ApplicationProblemPlusJSONResponse) VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkProjectIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkProjectIngressGroup409ApplicationProblemPlusJSONResponse) VisitLinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkProjectIngressGroupRequestObject struct {
+	Body *UnlinkProjectIngressGroupJSONRequestBody
+}
+
+type UnlinkProjectIngressGroupResponseObject interface {
+	VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type UnlinkProjectIngressGroup200JSONResponse ProjectIngressGroup
+
+func (response UnlinkProjectIngressGroup200JSONResponse) VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkProjectIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkProjectIngressGroup400ApplicationProblemPlusJSONResponse) VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkProjectIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkProjectIngressGroup403ApplicationProblemPlusJSONResponse) VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkProjectIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkProjectIngressGroup404ApplicationProblemPlusJSONResponse) VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkProjectIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkProjectIngressGroup409ApplicationProblemPlusJSONResponse) VisitUnlinkProjectIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchUsableIngressGroupsOfProjectRequestObject struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 	Body      *SearchUsableIngressGroupsOfProjectJSONRequestBody
@@ -1065,6 +1497,12 @@ func (response SearchUsableIngressGroupsOfProject403ApplicationProblemPlusJSONRe
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// LinkDomainIngressGroup Allow a domain to use an ingress group. A pair that is linked already succeeds and changes nothing.
+	// (POST /v2/domain-ingress-groups/link)
+	LinkDomainIngressGroup(ctx context.Context, request LinkDomainIngressGroupRequestObject) (LinkDomainIngressGroupResponseObject, error)
+	// UnlinkDomainIngressGroup Stop a domain from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more.
+	// (POST /v2/domain-ingress-groups/unlink)
+	UnlinkDomainIngressGroup(ctx context.Context, request UnlinkDomainIngressGroupRequestObject) (UnlinkDomainIngressGroupResponseObject, error)
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
 	// (POST /v2/ingress-groups)
 	AdminCreateIngressGroup(ctx context.Context, request AdminCreateIngressGroupRequestObject) (AdminCreateIngressGroupResponseObject, error)
@@ -1080,6 +1518,12 @@ type StrictServerInterface interface {
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(ctx context.Context, request PurgeIngressGroupRequestObject) (PurgeIngressGroupResponseObject, error)
+	// LinkProjectIngressGroup Allow a project to use an ingress group. A pair that is linked already succeeds and changes nothing.
+	// (POST /v2/project-ingress-groups/link)
+	LinkProjectIngressGroup(ctx context.Context, request LinkProjectIngressGroupRequestObject) (LinkProjectIngressGroupResponseObject, error)
+	// UnlinkProjectIngressGroup Stop a project from using an ingress group. The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more.
+	// (POST /v2/project-ingress-groups/unlink)
+	UnlinkProjectIngressGroup(ctx context.Context, request UnlinkProjectIngressGroupRequestObject) (UnlinkProjectIngressGroupResponseObject, error)
 	// SearchUsableIngressGroupsOfProject Search the ingress groups the project may use, those allowed to both the project and its domain. A get by id also reads a group allowed to only one of them. The caller needs the read permission of the project. With no limit the page has 10 ingress groups.
 	// (POST /v2/projects/{project_id}/usable-ingress-groups/search)
 	SearchUsableIngressGroupsOfProject(ctx context.Context, request SearchUsableIngressGroupsOfProjectRequestObject) (SearchUsableIngressGroupsOfProjectResponseObject, error)
@@ -1125,6 +1569,68 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// LinkDomainIngressGroup operation middleware
+func (sh *strictHandler) LinkDomainIngressGroup(w http.ResponseWriter, r *http.Request) {
+	var request LinkDomainIngressGroupRequestObject
+
+	var body LinkDomainIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkDomainIngressGroup(ctx, request.(LinkDomainIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkDomainIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkDomainIngressGroupResponseObject); ok {
+		if err := validResponse.VisitLinkDomainIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkDomainIngressGroup operation middleware
+func (sh *strictHandler) UnlinkDomainIngressGroup(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkDomainIngressGroupRequestObject
+
+	var body UnlinkDomainIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkDomainIngressGroup(ctx, request.(UnlinkDomainIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkDomainIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkDomainIngressGroupResponseObject); ok {
+		if err := validResponse.VisitUnlinkDomainIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // AdminCreateIngressGroup operation middleware
@@ -1267,6 +1773,68 @@ func (sh *strictHandler) PurgeIngressGroup(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PurgeIngressGroupResponseObject); ok {
 		if err := validResponse.VisitPurgeIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkProjectIngressGroup operation middleware
+func (sh *strictHandler) LinkProjectIngressGroup(w http.ResponseWriter, r *http.Request) {
+	var request LinkProjectIngressGroupRequestObject
+
+	var body LinkProjectIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkProjectIngressGroup(ctx, request.(LinkProjectIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkProjectIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkProjectIngressGroupResponseObject); ok {
+		if err := validResponse.VisitLinkProjectIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkProjectIngressGroup operation middleware
+func (sh *strictHandler) UnlinkProjectIngressGroup(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkProjectIngressGroupRequestObject
+
+	var body UnlinkProjectIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkProjectIngressGroup(ctx, request.(UnlinkProjectIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkProjectIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkProjectIngressGroupResponseObject); ok {
+		if err := validResponse.VisitUnlinkProjectIngressGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

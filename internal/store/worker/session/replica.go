@@ -15,6 +15,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/image"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/resourceopts"
@@ -404,7 +405,7 @@ func (r *ReplicaSessions) settleImages(ctx context.Context, tx pgx.Tx, c *settle
 		if _, ok := c.images[g.ImageID]; ok {
 			continue
 		}
-		img, found, err := db.Optional(r.q.GetReplicaImage(ctx, tx, g.ImageID))
+		img, found, err := db.Optional(r.q.GetReplicaImage(ctx, tx, sqlgen.GetReplicaImageParams{Label: image.LabelServicePorts, ID: g.ImageID}))
 		if err != nil {
 			return "", fmt.Errorf("read the image: %w", err)
 		}
@@ -528,6 +529,9 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 	if err := w.insertGroups(ctx, tx, id); err != nil {
 		return id, err
 	}
+	if err := w.insertApps(ctx, tx, id); err != nil {
+		return id, err
+	}
 	if err := w.recordUserDirectories(ctx, tx, id); err != nil {
 		return id, err
 	}
@@ -541,6 +545,26 @@ func (w replicaCreate) Insert(ctx context.Context, tx pgx.Tx) (entity.SessionID,
 		}
 	}
 	return id, nil
+}
+
+// insertApps keeps the apps of the image of the main kernel group, as the session create of
+// the API server does.
+func (w replicaCreate) insertApps(ctx context.Context, tx pgx.Tx, id entity.SessionID) error {
+	main := w.c.plan.MainGroup()
+	var declared []session.App
+	for _, p := range image.ServicePorts(w.c.images[main.ImageID].ServicePorts) {
+		declared = append(declared, session.ImageApp(p.Name, p.Protocol, p.Port))
+	}
+	params := sqlgen.CreateSessionAppsParams{SessionID: id}
+	for _, a := range session.Apps(main.PreopenPorts, declared) {
+		params.Names = append(params.Names, a.Name)
+		params.Protocols = append(params.Protocols, string(a.Protocol))
+		params.Ports = append(params.Ports, a.Port)
+	}
+	if err := w.r.q.CreateSessionApps(ctx, tx, params); err != nil {
+		return fmt.Errorf("insert the apps of the session: %w", err)
+	}
+	return nil
 }
 
 // insertGroups writes the kernel groups of the plan with their environment, slots and mounts,

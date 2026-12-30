@@ -2,6 +2,7 @@ package image
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"unicode"
@@ -80,29 +81,91 @@ func CheckServicePorts(value string) error {
 	used := map[int]struct{}{}
 	rest := value
 	for rest != "" {
-		name, after, ok := strings.Cut(rest, ":")
-		if !ok || !isWord(name) {
-			return fmt.Errorf("invalid service-ports format")
-		}
-		proto, after, ok := strings.Cut(after, ":")
-		if !ok || !isWord(proto) {
-			return fmt.Errorf("invalid service-ports format")
-		}
-		cut, err := cutPorts(after)
+		e, err := cutServicePort(rest)
 		if err != nil {
 			return err
 		}
-		rest = cut.rest
-		if proto == "pty" {
+		rest = e.rest
+		if err := e.check(used); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// maxServicePortName is the longest name of an app, in bytes. It is a key of session_apps, and a
+// PostgreSQL index row holds about 2700 bytes.
+const maxServicePortName = 255
+
+// ServicePort is an app of the label `ai.backend.service-ports`, with the first port of its
+// entry.
+type ServicePort struct {
+	Name     string
+	Protocol string
+	Port     int32
+}
+
+// ServicePorts returns the apps of the value of the label `ai.backend.service-ports` by the
+// rules of CheckServicePorts. Unlike it, an entry that breaks a rule is left out and the rest is
+// read, so a wrong label of a stored image does not fail its use. A pty entry and a name longer
+// than maxServicePortName bytes, which a session cannot keep, are left out too.
+func ServicePorts(value string) []ServicePort {
+	out := []ServicePort{}
+	used := map[int]struct{}{}
+	rest := value
+	for rest != "" {
+		e, err := cutServicePort(rest)
+		if err != nil {
+			rest = skipServicePort(rest)
 			continue
 		}
-		if !servicePortProtocol(proto) {
-			return fmt.Errorf("unsupported service port protocol: %s", proto)
+		rest = e.rest
+		// A refused entry takes none of its ports.
+		taken := maps.Clone(used)
+		if e.protocol == "pty" || len(e.name) > maxServicePortName || e.check(taken) != nil {
+			continue
 		}
-		for _, p := range cut.ports {
-			if err := checkServicePort(p, used); err != nil {
-				return err
-			}
+		used = taken
+		out = append(out, ServicePort{Name: e.name, Protocol: e.protocol, Port: int32(e.ports[0])})
+	}
+	return out
+}
+
+// skipServicePort returns the list after its first entry, which has a wrong format. The commas in
+// a closed bracket of the entry do not end it; a bracket that is not closed ends at its first comma.
+func skipServicePort(list string) string {
+	head, rest, _ := strings.Cut(list, ",")
+	if !strings.Contains(head, "[") || strings.Contains(head, "]") {
+		return rest
+	}
+	inside, after, closed := strings.Cut(rest, "]")
+	if !closed || strings.Contains(inside, "[") {
+		return rest
+	}
+	_, rest, _ = strings.Cut(after, ",")
+	return rest
+}
+
+// serviceEntry is one service port of the list and the rest of the list after the comma that
+// ends it.
+type serviceEntry struct {
+	name     string
+	protocol string
+	ports    []int
+	rest     string
+}
+
+// check checks the protocol and the ports of the entry, and adds its ports to used.
+func (e serviceEntry) check(used map[int]struct{}) error {
+	if e.protocol == "pty" {
+		return nil
+	}
+	if !servicePortProtocol(e.protocol) {
+		return fmt.Errorf("unsupported service port protocol: %s", e.protocol)
+	}
+	for _, p := range e.ports {
+		if err := checkServicePort(p, used); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -124,36 +187,37 @@ func checkServicePort(p int, used map[int]struct{}) error {
 	return nil
 }
 
-// portCut is the ports of one service port and the rest of the list after the comma that
-// ends it.
-type portCut struct {
-	ports []int
-	rest  string
-}
-
-// cutPorts reads the ports of one service port from the start of s.
-func cutPorts(s string) (portCut, error) {
+// cutServicePort reads one service port from the start of s.
+func cutServicePort(s string) (serviceEntry, error) {
 	errFormat := fmt.Errorf("invalid service-ports format")
+	name, after, ok := strings.Cut(s, ":")
+	if !ok || !isWord(name) {
+		return serviceEntry{}, errFormat
+	}
+	protocol, after, ok := strings.Cut(after, ":")
+	if !ok || !isWord(protocol) {
+		return serviceEntry{}, errFormat
+	}
 	var list, rest string
-	if strings.HasPrefix(s, "[") {
-		inner, after, ok := strings.Cut(s[1:], "]")
+	if strings.HasPrefix(after, "[") {
+		inner, tail, ok := strings.Cut(after[1:], "]")
 		if !ok {
-			return portCut{}, errFormat
+			return serviceEntry{}, errFormat
 		}
-		list, rest = inner, after
+		list, rest = inner, tail
 	} else {
-		i := strings.IndexByte(s, ',')
+		i := strings.IndexByte(after, ',')
 		if i < 0 {
-			list, rest = s, ""
+			list, rest = after, ""
 		} else {
-			list, rest = s[:i], s[i:]
+			list, rest = after[:i], after[i:]
 		}
 	}
 	var ports []int
 	for p := range strings.SplitSeq(list, ",") {
 		n, err := strconv.Atoi(p)
 		if err != nil || n < 0 || p == "" || p[0] == '+' || p[0] == '-' {
-			return portCut{}, errFormat
+			return serviceEntry{}, errFormat
 		}
 		ports = append(ports, n)
 	}
@@ -162,9 +226,9 @@ func cutPorts(s string) (portCut, error) {
 	case rest[0] == ',':
 		rest = rest[1:]
 	default:
-		return portCut{}, errFormat
+		return serviceEntry{}, errFormat
 	}
-	return portCut{ports: ports, rest: rest}, nil
+	return serviceEntry{name: name, protocol: protocol, ports: ports, rest: rest}, nil
 }
 
 func isWord(s string) bool {

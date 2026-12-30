@@ -129,3 +129,11 @@ func (r *Resolver) ingressGroupNodes(ctx context.Context, keys []nodeKey) ([]gen
 	}
 	return out, nil
 }
+
+func domainIngressGroup(in gen.DomainIngressGroupPairInput) ingressgroup.DomainRelation {
+	return ingressgroup.DomainRelation{HolderID: domainID(in.DomainID), IngressGroupID: ingressGroupID(in.IngressGroupID)}
+}
+
+func projectIngressGroup(in gen.ProjectIngressGroupPairInput) ingressgroup.ProjectRelation {
+	return ingressgroup.ProjectRelation{HolderID: projectID(in.ProjectID), IngressGroupID: ingressGroupID(in.IngressGroupID)}
+}

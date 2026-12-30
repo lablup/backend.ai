@@ -3,6 +3,11 @@ Session:
   properties:
     agent_selection_policy:
       $ref: '#/components/schemas/AgentSelectionPolicy'
+    apps:
+      description: The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+      items:
+        $ref: '#/components/schemas/SessionApp'
+      type: array
     batch:
       allOf:
       - $ref: '#/components/schemas/SessionBatch'
@@ -149,6 +154,7 @@ Session:
       type: array
   required:
   - id
+  - apps
   - name
   - session_type
   - tier

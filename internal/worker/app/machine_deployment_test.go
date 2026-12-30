@@ -49,18 +49,12 @@ func (noMetrics) Value(context.Context, metricpreset.MetricPreset, entity.Deploy
 	return deployment.MetricReading{}
 }
 
-type noRoutes struct{}
-
-func (noRoutes) Put(context.Context, deployment.Route) (string, error) { return "", nil }
-
-func (noRoutes) Delete(context.Context, entity.DeploymentID) error { return nil }
-
 func TestTheThreeMachinesOfADeploymentRegister(t *testing.T) {
 	registerDeployment(t, workerdeployment.Collaborators{Sessions: noSessions{}})
 }
 
-func TestTheMachinesRegisterWithTheMetricsAndTheRoutes(t *testing.T) {
-	registerDeployment(t, workerdeployment.Collaborators{Sessions: noSessions{}, Metrics: noMetrics{}, Routes: noRoutes{}})
+func TestTheMachinesRegisterWithTheMetrics(t *testing.T) {
+	registerDeployment(t, workerdeployment.Collaborators{Sessions: noSessions{}, Metrics: noMetrics{}})
 }
 
 // registerDeployment registers the Machines on a store whose pool never connects: the

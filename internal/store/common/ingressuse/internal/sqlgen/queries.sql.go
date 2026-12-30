@@ -11,6 +11,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteRelation = `-- name: DeleteRelation :execrows
+DELETE FROM entity_ingress_group_relations
+WHERE ingress_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid
+`
+
+type DeleteRelationParams struct {
+	IngressGroupID uuid.UUID
+	EntityType     string
+	EntityID       uuid.UUID
+}
+
+func (q *Queries) DeleteRelation(ctx context.Context, db DBTX, arg DeleteRelationParams) (int64, error) {
+	result, err := db.Exec(ctx, deleteRelation, arg.IngressGroupID, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getDefaultGroup = `-- name: GetDefaultGroup :one
 SELECT id::uuid AS id
 FROM ingress_groups
@@ -22,6 +41,25 @@ func (q *Queries) GetDefaultGroup(ctx context.Context, db DBTX, purpose string) 
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const hasRelation = `-- name: HasRelation :one
+SELECT EXISTS (
+    SELECT 1 FROM entity_ingress_group_relations
+    WHERE ingress_group_id = $1::uuid AND entity_type = $2 AND entity_id = $3::uuid) AS found
+`
+
+type HasRelationParams struct {
+	IngressGroupID uuid.UUID
+	EntityType     string
+	EntityID       uuid.UUID
+}
+
+func (q *Queries) HasRelation(ctx context.Context, db DBTX, arg HasRelationParams) (bool, error) {
+	row := db.QueryRow(ctx, hasRelation, arg.IngressGroupID, arg.EntityType, arg.EntityID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const insertRelation = `-- name: InsertRelation :execrows
@@ -60,4 +98,20 @@ SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))
 func (q *Queries) LockDefaultShared(ctx context.Context, db DBTX, key string) error {
 	_, err := db.Exec(ctx, lockDefaultShared, key)
 	return err
+}
+
+const lockRelationGroup = `-- name: LockRelationGroup :one
+SELECT id::uuid AS id
+FROM ingress_groups
+WHERE id = $1::uuid
+FOR NO KEY UPDATE
+`
+
+// It waits for the frontend creates and moves that hold the group FOR SHARE, and one that comes
+// later waits for it and reads the relations it committed.
+func (q *Queries) LockRelationGroup(ctx context.Context, db DBTX, id uuid.UUID) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, lockRelationGroup, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }

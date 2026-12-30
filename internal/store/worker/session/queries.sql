@@ -1405,7 +1405,9 @@ WHERE required AND enabled
 ORDER BY rank;
 
 -- name: GetReplicaImage :one
-SELECT id, name, architecture, state
+-- service_ports is the label an administrator set, or else the scanned one.
+SELECT id, name, architecture, state,
+    COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
 FROM images
 WHERE id = @id;
 
@@ -1582,3 +1584,8 @@ FROM filled f
 WHERE k.id = f.kernel_id
     AND (k.state NOT IN ('terminated', 'cancelled') OR (k.device_model_id IS NULL AND k.device_memory IS NULL))
     AND (k.device_model_id, k.device_memory) IS DISTINCT FROM (f.device_model_id, f.memory);
+
+-- name: CreateSessionApps :exec
+INSERT INTO session_apps (session_id, name, protocol, port)
+SELECT @session_id, (@names::text[])[i], (@protocols::text[])[i], (@ports::integer[])[i]
+FROM generate_series(1, cardinality(@names::text[])) AS i;

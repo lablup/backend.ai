@@ -96,6 +96,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
   1. As a superadmin, set the wildcard domain of each of the two groups (GraphQL `updateIngressGroup`, REST `PATCH /v2/ingress-groups/{id}`). The search of ingress groups by the default mark answers their ids (GraphQL `adminIngressGroups` with the filter `isDefault`, REST `POST /v2/ingress-groups/search` with `is_default`).
   2. Point a wildcard DNS record of each domain at the ingress of its group. A group with ingresses in several clusters needs a DNS record for each hostname instead.
   3. Register the ingress of each group on each cluster (GraphQL `adminCreateIngress`, REST `POST /v2/ingresses`).
+- `0125`: a session created before it has no apps, and no step fills them. Create the session again to have them.
 - `0124`: a new project, a personal project included, may use the default authenticated ingress group. A public deployment with an HTTP port is invalid input there. After the default authenticated mark moves to another group, every new deployment with an HTTP port is invalid input in a project that may not use that group.
 - `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. Opening it to the public takes a first port or a `routePort` that is HTTP in the active revision (invalid input otherwise).
 - `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends, not from its columns.

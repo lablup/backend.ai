@@ -82,6 +82,7 @@ func sessionNode(s session.Session, d session.Detail) *gen.Session {
 		ResourceAllocation:   allocationNode(d.Allocation),
 		RecipeSource:         d.Recipe,
 		RecipeChangedFields:  recipeapi.ChangedFields(d.Recipe),
+		Apps:                 sessionAppNodes(d.Apps),
 	}
 	if s.NetworkType != nil {
 		t := gen.SessionNetworkType(strings.ToUpper(string(*s.NetworkType)))
@@ -119,6 +120,14 @@ func allocationNode(totals []session.SlotTotal) *gen.SessionResourceAllocation {
 		if t.Used != "" {
 			out.Used = append(out.Used, &gen.ResourceSlotQuantity{SlotName: t.SlotName, Quantity: scalar.Decimal(t.Used)})
 		}
+	}
+	return out
+}
+
+func sessionAppNodes(apps []session.App) []*gen.SessionApp {
+	out := make([]*gen.SessionApp, len(apps))
+	for i, a := range apps {
+		out[i] = &gen.SessionApp{Name: a.Name, Protocol: gen.SessionAppProtocol(strings.ToUpper(string(a.Protocol))), Port: int(a.Port)}
 	}
 	return out
 }

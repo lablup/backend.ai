@@ -206,6 +206,24 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
+// Defines values for SessionAppProtocol.
+const (
+	Http SessionAppProtocol = "http"
+	Tcp  SessionAppProtocol = "tcp"
+)
+
+// Valid indicates whether the value is a known member of the SessionAppProtocol enum.
+func (e SessionAppProtocol) Valid() bool {
+	switch e {
+	case Http:
+		return true
+	case Tcp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionDesiredState.
 const (
 	SessionDesiredStateRunning    SessionDesiredState = "running"
@@ -1553,6 +1571,9 @@ type Session struct {
 	// AgentSelectionPolicy Whether the agents a session names are a hard condition: `STRICT` or `PREFERRED`.
 	AgentSelectionPolicy AgentSelectionPolicy `json:"agent_selection_policy"`
 
+	// Apps The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+	Apps []SessionApp `json:"apps"`
+
 	// Batch Batch settings. `null` for a session that is not `BATCH`.
 	Batch *SessionBatch `json:"batch"`
 
@@ -1661,6 +1682,21 @@ type Session struct {
 	// UserId UUID of the user.
 	UserId *openapi_types.UUID `json:"user_id"`
 }
+
+// SessionApp An app of the main kernel of a session.
+type SessionApp struct {
+	// Name Name of the app. The name of a preopen port is its number.
+	Name string `json:"name"`
+
+	// Port Port the app listens on.
+	Port int `json:"port"`
+
+	// Protocol The protocol of an app of a session.
+	Protocol SessionAppProtocol `json:"protocol"`
+}
+
+// SessionAppProtocol The protocol of an app of a session.
+type SessionAppProtocol string
 
 // SessionBatch The batch settings of a `BATCH` session.
 type SessionBatch struct {

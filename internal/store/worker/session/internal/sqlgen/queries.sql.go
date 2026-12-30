@@ -830,6 +830,29 @@ func (q *Queries) CreateSessionAgentRelations(ctx context.Context, db DBTX, arg 
 	return err
 }
 
+const createSessionApps = `-- name: CreateSessionApps :exec
+INSERT INTO session_apps (session_id, name, protocol, port)
+SELECT $1, ($2::text[])[i], ($3::text[])[i], ($4::integer[])[i]
+FROM generate_series(1, cardinality($2::text[])) AS i
+`
+
+type CreateSessionAppsParams struct {
+	SessionID entity.SessionID
+	Names     []string
+	Protocols []string
+	Ports     []int32
+}
+
+func (q *Queries) CreateSessionApps(ctx context.Context, db DBTX, arg CreateSessionAppsParams) error {
+	_, err := db.Exec(ctx, createSessionApps,
+		arg.SessionID,
+		arg.Names,
+		arg.Protocols,
+		arg.Ports,
+	)
+	return err
+}
+
 const current = `-- name: Current :many
 SELECT s.id, s.state, s.desired_state
 FROM sessions s
@@ -1448,26 +1471,35 @@ func (q *Queries) GetReplicaDomainAssignment(ctx context.Context, db DBTX, arg G
 }
 
 const getReplicaImage = `-- name: GetReplicaImage :one
-SELECT id, name, architecture, state
+SELECT id, name, architecture, state,
+    COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
 FROM images
-WHERE id = $1
+WHERE id = $2
 `
+
+type GetReplicaImageParams struct {
+	Label string
+	ID    entity.ImageID
+}
 
 type GetReplicaImageRow struct {
 	ID           entity.ImageID
 	Name         string
 	Architecture string
 	State        string
+	ServicePorts string
 }
 
-func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, id entity.ImageID) (GetReplicaImageRow, error) {
-	row := db.QueryRow(ctx, getReplicaImage, id)
+// service_ports is the label an administrator set, or else the scanned one.
+func (q *Queries) GetReplicaImage(ctx context.Context, db DBTX, arg GetReplicaImageParams) (GetReplicaImageRow, error) {
+	row := db.QueryRow(ctx, getReplicaImage, arg.Label, arg.ID)
 	var i GetReplicaImageRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Architecture,
 		&i.State,
+		&i.ServicePorts,
 	)
 	return i, err
 }

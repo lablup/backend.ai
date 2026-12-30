@@ -6532,6 +6532,22 @@ type DomainIdleCheckerPairInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 }
 
+// Added in 27.01.0. A domain that may use an ingress group.
+type DomainIngressGroup struct {
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+}
+
+// Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+type DomainIngressGroupPairInput struct {
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId" validate:"required"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+}
+
 // Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name"`
@@ -12284,6 +12300,22 @@ type ProjectIdleCheckerPairInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 }
 
+// Added in 27.01.0. A project that may use an ingress group.
+type ProjectIngressGroup struct {
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+}
+
+// Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+type ProjectIngressGroupPairInput struct {
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId" validate:"required"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+}
+
 // Added in 27.01.0. Result of a join or a leave. A user outside the domain of the project, or not changed, is not in the list.
 type ProjectMembershipPayload struct {
 	// UUIDs of the users the request changed. Compare it with the request to find the users left out.
@@ -16163,6 +16195,8 @@ type Session struct {
 	DependencyIds []uuid.UUID `json:"dependencyIds"`
 	// The kernel group with the role `main`.
 	MainKernelGroup *KernelGroup `json:"mainKernelGroup,omitempty"`
+	// Added in 27.01.0. The apps of the main kernel, in the order of the port, as the image and the preopen ports gave them when the session was created. Empty for a session created before the server kept them.
+	Apps []*SessionApp `json:"apps"`
 	// The kernel groups of the session.
 	KernelGroups *KernelGroupPage `json:"kernelGroups"`
 	// The kernels of the session. Without a condition on `state`, only the current kernels are returned.
@@ -16227,6 +16261,16 @@ type SessionAggregateScope struct {
 type SessionAggregateValues struct {
 	// Number of sessions. It equals the `totalCount` of the search with the same filter.
 	Count int `json:"count"`
+}
+
+// Added in 27.01.0. An app of the main kernel of a session.
+type SessionApp struct {
+	// Name of the app. The name of a preopen port is its number.
+	Name string `json:"name"`
+	// Protocol of the app.
+	Protocol SessionAppProtocol `json:"protocol"`
+	// Port the app listens on.
+	Port int `json:"port"`
 }
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.
@@ -24959,6 +25003,62 @@ func (e *RouteHealthStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e RouteHealthStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The protocol of an app of a session.
+type SessionAppProtocol string
+
+const (
+	SessionAppProtocolHTTP SessionAppProtocol = "HTTP"
+	SessionAppProtocolTCP  SessionAppProtocol = "TCP"
+)
+
+var AllSessionAppProtocol = []SessionAppProtocol{
+	SessionAppProtocolHTTP,
+	SessionAppProtocolTCP,
+}
+
+func (e SessionAppProtocol) IsValid() bool {
+	switch e {
+	case SessionAppProtocolHTTP, SessionAppProtocolTCP:
+		return true
+	}
+	return false
+}
+
+func (e SessionAppProtocol) String() string {
+	return string(e)
+}
+
+func (e *SessionAppProtocol) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionAppProtocol(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionAppProtocol", str)
+	}
+	return nil
+}
+
+func (e SessionAppProtocol) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionAppProtocol) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionAppProtocol) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

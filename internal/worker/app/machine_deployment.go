@@ -29,8 +29,7 @@ func (deploymentSlot) fieldTypes() []entity.Type {
 }
 
 func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
-	// The route collaborator is not set, so its Actions are not registered. The metric
-	// collaborator always is: with no default metric data source the auto scaling reads fail as
+	// The metric collaborator is always set: with no default metric data source the auto scaling reads fail as
 	// not configured.
 	collab := workerdeployment.Collaborators{Sessions: workersession.NewReplicaSessions()}
 	metrics, err := metricpresetservice.NewDeploymentMetrics(d.metricStore, metricpresetservice.Options{})
