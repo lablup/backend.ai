@@ -132,6 +132,35 @@ func sessionAppNodes(apps []session.App) []*gen.SessionApp {
 	return out
 }
 
+func startAppInput(in gen.StartSessionAppInput) session.StartAppInput {
+	out := session.StartAppInput{Name: in.Name}
+	for _, a := range in.Arguments {
+		out.Arguments = append(out.Arguments, session.AppArgument{Name: a.Name, Values: a.Values})
+	}
+	for _, e := range in.Environ {
+		out.Environ = append(out.Environ, session.EnvironInput{Key: e.Key, Value: e.Value})
+	}
+	return out
+}
+
+// sessionAppRequestNode converts a request without the values of its arguments and environment
+// variables.
+func sessionAppRequestNode(v session.AppRequest) *gen.SessionAppRequest {
+	return &gen.SessionAppRequest{
+		FieldID:       v.ID.UUID(),
+		SessionID:     v.SessionID.UUID(),
+		KernelID:      v.KernelID.UUID(),
+		AppName:       v.AppName,
+		Operation:     gen.SessionAppOperation(strings.ToUpper(string(v.Operation))),
+		Status:        gen.SessionAppRequestStatus(strings.ToUpper(string(v.Status))),
+		ArgumentNames: v.ArgumentNames(),
+		EnvironNames:  v.EnvironNames(),
+		ErrorMessage:  v.ErrorMessage,
+		CreatedAt:     v.CreatedAt,
+		UpdatedAt:     v.UpdatedAt,
+	}
+}
+
 // sessionNodeOf reads the allocation of a session and converts it.
 func (r *Resolver) sessionNodeOf(ctx context.Context, ops sessionapi.Ops, s session.Session) (*gen.Session, error) {
 	out, err := r.sessionNodes(ctx, ops, []session.Session{s})
