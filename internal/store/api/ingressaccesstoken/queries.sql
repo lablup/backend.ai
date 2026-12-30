@@ -31,18 +31,21 @@ FOR SHARE;
 -- name: CreateIngressAccessToken :one
 INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
 VALUES (@ingress_id, @token_hash, @expires_at, sqlc.narg(user_id))
-RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at;
+RETURNING id, ingress_id, expires_at, user_id, created_at;
 
 -- name: GetIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = @id;
 
 -- name: LockIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = @id
 FOR UPDATE;
+
+-- name: IngressAccessTokenReferred :one
+SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE access_token_id = @id::uuid) AS found;
 
 -- name: PurgeIngressAccessToken :execrows
 DELETE FROM ingress_access_tokens

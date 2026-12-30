@@ -1,0 +1,315 @@
+package migrate_test
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/lablup/backend.ai/internal/dbtest"
+)
+
+const deploymentTokensStep = "deployment_tokens_ingress"
+
+// deploymentTokens is a database before the step, where a row names no target that exists.
+type deploymentTokens struct {
+	t       *testing.T
+	db      *sql.DB
+	notices *[]string
+}
+
+func openDeploymentTokens(t *testing.T) deploymentTokens {
+	t.Helper()
+	pool := dbtest.NewFrom(t, migrationFiles(t, deploymentTokensStep, false))
+	notices := new([]string)
+	cfg := pool.Config().ConnConfig.Copy()
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { *notices = append(*notices, n.Message) }
+	db := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = db.Close() })
+	// One connection for the session setting.
+	db.SetMaxOpenConns(1)
+	mustExec(t, db, `SET session_replication_role = replica`)
+	mustExec(t, db, `INSERT INTO public.ingress_gateway_groups (name, purpose, network)
+		VALUES ('other-public', 'public', 'external'), ('other-authenticated', 'authenticated', 'external')`)
+	return deploymentTokens{t: t, db: db, notices: notices}
+}
+
+// up applies the step with the checks of the database on.
+func (d deploymentTokens) up() error {
+	d.t.Helper()
+	mustExec(d.t, d.db, `SET session_replication_role = origin`)
+	return upThrough(d.t, d.db, deploymentTokensStep)
+}
+
+func (d deploymentTokens) mustUp() {
+	d.t.Helper()
+	if err := d.up(); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+// deployment adds a deployment whose served revision has the ports 8000 and 8001 and the
+// frontends, and returns its id and the ingress of each frontend. Frontends of one port are of one
+// ingress, and an earlier one has a lower id.
+func (d deploymentTokens) deployment(frontends ...tokenFrontend) (string, []string) {
+	d.t.Helper()
+	id := queryID(d.t, d.db, `INSERT INTO public.deployments (id, name, owner_id, project_id, domain_id, resource_group_id,
+			state, desired_state, state_changed_at, updated_at, replica_count, primary_replica_group_id)
+		VALUES (public.uuid_generate_v7(), 'd' || gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+			gen_random_uuid(), 'ready', 'ready', now(), now(), 1, public.uuid_generate_v7()) RETURNING id`)
+	revision := queryID(d.t, d.db, `SELECT public.uuid_generate_v7()`)
+	mustExec(d.t, d.db, `INSERT INTO public.replica_groups (id, deployment_id, current_revision_id, session_group_id, state, state_changed_at)
+		SELECT primary_replica_group_id, id, $2, gen_random_uuid(), 'ready', now() FROM public.deployments WHERE id = $1`, id, revision)
+	mustExec(d.t, d.db, `INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
+		VALUES ($1, 0, 8000, 'http'), ($1, 1, 8001, 'http')`, revision)
+	ids := make([]string, len(frontends))
+	for i := range ids {
+		ids[i] = queryID(d.t, d.db, `SELECT public.uuid_generate_v7()`)
+	}
+	slices.Sort(ids)
+	backends := map[int]string{}
+	ingresses := make([]string, len(frontends))
+	for i, f := range frontends {
+		key := 0
+		if f.port != nil {
+			key = *f.port
+		}
+		if backends[key] == "" {
+			backends[key] = queryID(d.t, d.db, `INSERT INTO public.ingresses (entity_type, entity_id)
+				VALUES ('deployment', $1) RETURNING id`, id)
+			mustExec(d.t, d.db, `INSERT INTO public.ingress_backends (entity_type, entity_id, port, ingress_id)
+				VALUES ('deployment', $1, $2, $3)`, id, f.port, backends[key])
+		}
+		ingresses[i] = backends[key]
+		state := "applied"
+		if f.releasing {
+			state = "releasing"
+		}
+		var url *string
+		if f.url {
+			url = new("https://" + ids[i])
+		}
+		mustExec(d.t, d.db, `INSERT INTO public.ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url, state)
+			SELECT $1, $2, id, $3, 443, $4, $5 FROM public.ingress_gateway_groups WHERE name = $6`,
+			ids[i], ingresses[i], strings.ReplaceAll(ids[i], "-", ""), url, state, f.group)
+	}
+	return id, ingresses
+}
+
+// token adds a deployment token with the hash of name. expires is an SQL expression.
+func (d deploymentTokens) token(deployment, name, expires string) string {
+	d.t.Helper()
+	hash := sha256.Sum256([]byte(name))
+	return queryID(d.t, d.db, `INSERT INTO public.deployment_access_tokens (deployment_id, token_hash, expires_at, created_at)
+		VALUES ($1, $2, `+expires+`, '2025-01-02T03:04:05Z') RETURNING id`, deployment, hash[:])
+}
+
+// dependency adds a dependency that refers to the token.
+func (d deploymentTokens) dependency(token string) string {
+	d.t.Helper()
+	return queryID(d.t, d.db, `INSERT INTO public.deployment_group_dependencies (component_id, depends_on_component_id, access_token_id, token)
+		VALUES (public.uuid_generate_v7(), public.uuid_generate_v7(), $1, 'ciphertext') RETURNING id`, token)
+}
+
+// noHash fails when a text holds the hash of one of the names.
+func noHash(t *testing.T, texts []string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		sum := sha256.Sum256([]byte(name))
+		if slices.ContainsFunc(texts, func(s string) bool { return strings.Contains(s, hex.EncodeToString(sum[:])) }) {
+			t.Errorf("a message holds the hash of %s", name)
+		}
+	}
+}
+
+// A token moves with its id, hash, expiry and creation time, one longer than 365 days too, and
+// its deployment row stays.
+func TestDeploymentTokenMigrationKeepsIDHashAndExpiry(t *testing.T) {
+	t.Parallel()
+	d := openDeploymentTokens(t)
+	dep, ingresses := d.deployment(tokenFrontend{group: "default-authenticated"})
+	d.token(dep, "soon", `now() + interval '1 day'`)
+	d.token(dep, "far", `'2100-01-01T00:00:00Z'`)
+	referred := d.token(dep, "referred", `NULL`)
+	dependency := d.dependency(referred)
+	const row = `concat_ws(' ', id, encode(token_hash, 'hex'), coalesce(expires_at::text, 'never'), created_at)`
+	before := queryText(t, d.db, `SELECT string_agg(`+row+`, ',' ORDER BY id) FROM public.deployment_access_tokens`)
+
+	d.mustUp()
+
+	wantText(t, d.db, before, `SELECT string_agg(`+row+`, ',' ORDER BY id) FROM public.ingress_access_tokens`)
+	wantText(t, d.db, "3", `SELECT count(*)::text FROM public.ingress_access_tokens WHERE user_id IS NULL AND ingress_id = '`+ingresses[0]+`'`)
+	wantText(t, d.db, before, `SELECT string_agg(`+row+`, ',' ORDER BY id) FROM public.deployment_access_tokens`)
+	wantText(t, d.db, referred+" ciphertext", `SELECT concat_ws(' ', access_token_id, token) FROM public.deployment_group_dependencies WHERE id = '`+dependency+`'`)
+}
+
+// The token goes to the ingress of the frontend the url of the deployment is of: the order of
+// ingressfrontend.PublicFrontendOf.
+func TestDeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
+	t.Parallel()
+	d := openDeploymentTokens(t)
+	const pub, auth = "default-public", "default-authenticated"
+	first, second, other := new(8000), new(8001), new(7000)
+	cases := []struct {
+		name      string
+		frontends []tokenFrontend
+		want      int
+	}{
+		{name: "the backend of no port", frontends: []tokenFrontend{{group: auth, port: first, url: true}, {group: pub, url: true}}, want: 1},
+		{name: "the earliest port of the revision", frontends: []tokenFrontend{{group: auth, port: second, url: true}, {group: auth, port: first}}, want: 1},
+		{name: "a port of the revision before another", frontends: []tokenFrontend{{group: auth, port: other, url: true}, {group: auth, port: second}}, want: 1},
+		{name: "authenticated before public", frontends: []tokenFrontend{{group: pub, port: first, url: true}, {group: auth, port: first, url: true}}, want: 1},
+		{name: "an address not written yet", frontends: []tokenFrontend{{group: auth}}, want: 0},
+		{name: "a releasing one is left out", frontends: []tokenFrontend{{group: auth, port: first, url: true, releasing: true}, {group: auth, port: second}}, want: 1},
+	}
+	want := make([]string, len(cases))
+	for i, c := range cases {
+		dep, ingresses := d.deployment(c.frontends...)
+		d.token(dep, c.name, `now() + interval '1 day'`)
+		want[i] = ingresses[c.want]
+	}
+
+	d.mustUp()
+
+	for i, c := range cases {
+		hash := sha256.Sum256([]byte(c.name))
+		got := queryText(t, d.db, fmt.Sprintf(`SELECT string_agg(ingress_id::text, ',') FROM public.ingress_access_tokens
+			WHERE token_hash = '\x%x'`, hash))
+		if got != want[i] {
+			t.Errorf("%s: ingress = %q, want %q", c.name, got, want[i])
+		}
+	}
+}
+
+// A token without an expiry keeps none only when a dependency refers to it, and else gets 365
+// days, an ingress access token too.
+func TestDeploymentTokenMigrationSetsExpiry(t *testing.T) {
+	t.Parallel()
+	d := openDeploymentTokens(t)
+	dep, ingresses := d.deployment(tokenFrontend{group: "default-authenticated"})
+	referred := d.token(dep, "referred", `NULL`)
+	d.dependency(referred)
+	unused := d.token(dep, "unused", `NULL`)
+	// A token a group issued on an ingress, which no dependency refers to.
+	ofGroup := queryID(t, d.db, `INSERT INTO public.ingress_access_tokens (ingress_id, token_hash, deployment_group_id)
+		VALUES ($1, sha256('of-group'), gen_random_uuid()) RETURNING id`, ingresses[0])
+
+	d.mustUp()
+
+	wantText(t, d.db, referred, `SELECT string_agg(id::text, ',') FROM public.ingress_access_tokens WHERE expires_at IS NULL`)
+	wantText(t, d.db, "2", `SELECT count(*)::text FROM public.ingress_access_tokens WHERE id IN ('`+unused+`', '`+ofGroup+`')
+		AND expires_at BETWEEN now() + interval '8759 hours' AND now() + interval '8760 hours'`)
+	wantNotices(t, *d.notices,
+		"moved 2 access tokens of deployments to ingresses, 1 of them given an expiry of 365 days",
+		"gave 1 ingress access tokens without an expiry one of 365 days",
+	)
+}
+
+// An expired token and one of a deployment with no frontend that is not releasing are counted
+// and left out, and the dependency that referred to one loses its token.
+func TestDeploymentTokenMigrationLeavesOut(t *testing.T) {
+	t.Parallel()
+	d := openDeploymentTokens(t)
+	served, _ := d.deployment(tokenFrontend{group: "default-authenticated", url: true})
+	bare, _ := d.deployment()
+	released, _ := d.deployment(tokenFrontend{group: "default-public", releasing: true})
+	expired := d.token(served, "expired", `now() - interval '1 second'`)
+	d.token(bare, "bare", `now() + interval '1 day'`)
+	d.token(released, "released", `NULL`)
+	lost := []string{d.dependency(d.token(bare, "of-a-dependency", `NULL`)), d.dependency(expired)}
+
+	d.mustUp()
+
+	wantText(t, d.db, "0", `SELECT count(*)::text FROM public.ingress_access_tokens`)
+	wantText(t, d.db, "4", `SELECT count(*)::text FROM public.deployment_access_tokens`)
+	wantText(t, d.db, "2", `SELECT count(*)::text FROM public.deployment_group_dependencies
+		WHERE id IN ('`+lost[0]+`', '`+lost[1]+`') AND access_token_id IS NULL AND token IS NULL`)
+	wantNotices(t, *d.notices,
+		"moved 0 access tokens of deployments to ingresses, 0 of them given an expiry of 365 days",
+		"left out 1 expired access tokens of deployments",
+		"left out 3 access tokens of deployments without an ingress frontend",
+		"removed the access token of 2 dependencies of deployment groups",
+	)
+	noHash(t, *d.notices, "expired", "bare", "released", "of-a-dependency")
+}
+
+// An ingress access token with the hash of a token to move on its ingress, or with its id, stops
+// the run, which changes nothing. The message names token ids and no hash.
+func TestDeploymentTokenMigrationStopsOnARepeatedHash(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ id, hash string }{
+		"the hash": {id: "public.uuid_generate_v7()", hash: "sha256('one')"},
+		"the id":   {id: "$2", hash: "sha256('two')"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := openDeploymentTokens(t)
+			dep, ingresses := d.deployment(tokenFrontend{group: "default-authenticated"})
+			token := d.token(dep, "one", `now() + interval '1 day'`)
+			args := []any{ingresses[0]}
+			if c.id == "$2" {
+				args = append(args, token)
+			}
+			mustExec(t, d.db, `INSERT INTO public.ingress_access_tokens (ingress_id, id, token_hash, expires_at)
+				VALUES ($1, `+c.id+`, `+c.hash+`, now() + interval '1 day')`, args...)
+
+			err := d.up()
+
+			wantError(t, err, "deployment access tokens whose id or hash an ingress access token has: "+token)
+			noHash(t, []string{err.Error()}, "one", "two")
+			wantText(t, d.db, "1", `SELECT count(*)::text FROM public.ingress_access_tokens`)
+			wantText(t, d.db, "0", `SELECT count(deployment_group_id)::text FROM public.ingress_access_tokens`)
+		})
+	}
+}
+
+// After the step a token without an expiry is committed only while a dependency refers to it.
+func TestUnexpiringTokenNeedsADependency(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	db.SetMaxOpenConns(1)
+	mustExec(t, db, `SET session_replication_role = replica`)
+	ingress := queryID(t, db, `INSERT INTO public.ingresses (entity_type, entity_id) VALUES ('deployment', gen_random_uuid()) RETURNING id`)
+	dependency := queryID(t, db, `INSERT INTO public.deployment_group_dependencies (component_id, depends_on_component_id)
+		VALUES (public.uuid_generate_v7(), public.uuid_generate_v7()) RETURNING id`)
+	mustExec(t, db, `SET session_replication_role = origin`)
+	const unexpiring = "fk_ingress_access_tokens_unexpiring_id"
+	const insert = `INSERT INTO public.ingress_access_tokens (id, ingress_id, token_hash) VALUES ($1, $2, sha256($3::text::bytea))`
+	first := queryID(t, db, `SELECT public.uuid_generate_v7()`)
+
+	wantError(t, execError(t, db, insert, first, ingress, "first"), unexpiring)
+	// The token and then the reference, as the worker writes them.
+	refer := func(token, hash string) {
+		t.Helper()
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(t.Context(), insert, token, ingress, hash); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(t.Context(), `UPDATE public.deployment_group_dependencies SET access_token_id = $1 WHERE id = $2`, token, dependency); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refer(first, "first")
+	wantError(t, execError(t, db, `DELETE FROM public.deployment_group_dependencies WHERE id = $1`, dependency), unexpiring)
+	wantError(t, execError(t, db, `UPDATE public.deployment_group_dependencies SET access_token_id = NULL WHERE id = $1`, dependency), unexpiring)
+
+	// The delete of the ingress takes the token and clears the reference.
+	mustExec(t, db, `DELETE FROM public.ingresses WHERE id = $1`, ingress)
+	wantText(t, db, "0 1", `SELECT concat_ws(' ', (SELECT count(*) FROM public.ingress_access_tokens),
+		(SELECT count(*) FROM public.deployment_group_dependencies WHERE access_token_id IS NULL))`)
+}

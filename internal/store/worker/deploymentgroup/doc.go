@@ -25,8 +25,11 @@
 //     order is the reverse of the creation. The states of its components change when the group
 //     becomes `terminated`; `terminating` marks a component the API removed, which is deleted
 //     with its access tokens once its deployment ended.
-//   - An access token is "<row id>.<secret>" with no expiry: the token row holds the SHA-256
-//     of the secret, the dependency the token encrypted with its row id for the session store.
+//   - An access token is "<row id>.<secret>" with no expiry, of the ingress of the public
+//     address of the deployment depended on: the token row holds the SHA-256 of the secret, the
+//     dependency the token encrypted with its row id for the session store. The deployments
+//     depended on and then their ingresses are locked before the tokens are made; a component
+//     whose dependency has no address is not made and is tried again, with no failure row.
 //   - A component not made writes a failure row of the group (component_rejected for a
 //     refusal, component_error for an error) and is tried again until it times out. The
 //     backoff is of the group and of each phase: one that becomes due later waits too.
