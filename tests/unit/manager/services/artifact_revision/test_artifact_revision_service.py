@@ -29,6 +29,7 @@ from ai.backend.common.data.entity.vfolder import VFolderUUID
 from ai.backend.common.data.permission.types import Permission
 from ai.backend.common.data.storage.types import ArtifactStorageType
 from ai.backend.common.data.user.types import UserData, UserRole
+from ai.backend.common.dto.storage.request import VFSDeleteFileReq
 from ai.backend.common.exception import StorageNamespaceNotFoundError
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
@@ -1981,7 +1982,7 @@ class TestCleanupArtifactRevisionAction:
         mock_storage_manager: MagicMock,
         mock_config_provider: MagicMock,
     ) -> None:
-        """tries object_storage first then vfs_storage fallback"""
+        """VFS storage is used when no object storage matches, and its files are deleted"""
         now = datetime.now(UTC)
         revision_id = uuid.uuid4()
         artifact_id = uuid.uuid4()
@@ -2052,6 +2053,7 @@ class TestCleanupArtifactRevisionAction:
 
         storage_proxy_client = MagicMock()
         storage_proxy_client.delete_s3_object = AsyncMock()
+        storage_proxy_client.delete_vfs_file = AsyncMock()
         mock_storage_manager.get_manager_facing_client.return_value = storage_proxy_client
 
         action = CleanupArtifactRevisionAction(artifact_revision_id=ArtifactRevisionID(revision_id))
@@ -2059,6 +2061,10 @@ class TestCleanupArtifactRevisionAction:
 
         assert result.result == revision
         mock_vfs_storage_repository.get_by_name.assert_called_once()
+        storage_proxy_client.delete_vfs_file.assert_awaited_once_with(
+            "test-storage", VFSDeleteFileReq(filepath="test-model/v1/")
+        )
+        storage_proxy_client.delete_s3_object.assert_not_called()
 
 
 class TestGetDownloadProgressAction:
