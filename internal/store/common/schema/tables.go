@@ -648,6 +648,7 @@ const (
 	DeploymentsTargetReplicaGroupID                                 Col[uuid.UUID]                                 = "deployments.target_replica_group_id"
 	DeploymentsTargetRevisionID                                     Col[uuid.UUID]                                 = "deployments.target_revision_id"
 	DeploymentsTerminatedAt                                         Col[time.Time]                                 = "deployments.terminated_at"
+	DeploymentsTrafficAppliedAt                                     Col[time.Time]                                 = "deployments.traffic_applied_at"
 	DeploymentsUpdatedAt                                            Col[time.Time]                                 = "deployments.updated_at"
 	DeviceModelNamesCreatedAt                                       Col[time.Time]                                 = "device_model_names.created_at"
 	DeviceModelNamesDeviceModelID                                   Col[devicemodel.DeviceModelID]                 = "device_model_names.device_model_id"
