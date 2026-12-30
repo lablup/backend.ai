@@ -111,18 +111,18 @@ def do_set(args):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-f", "--file", default="-")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-f", "--file", default="-", help="toml file to read (default: stdin)")
     parser.set_defaults(func=None)
     subparsers = parser.add_subparsers()
 
     parser_set = subparsers.add_parser("set", help="set a toml key")
-    parser_set.add_argument("key")
-    parser_set.add_argument("value")
+    parser_set.add_argument("key", help="dotted key path (e.g., GLOBAL.pants_version)")
+    parser_set.add_argument("value", help="value to write")
     parser_set.set_defaults(func=do_set)
 
     parser_get = subparsers.add_parser("get", help="get a toml key")
-    parser_get.add_argument("key")
+    parser_get.add_argument("key", help="dotted key path (e.g., GLOBAL.pants_version)")
     parser_get.set_defaults(func=do_get)
 
     args = parser.parse_args()

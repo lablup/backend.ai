@@ -21,7 +21,10 @@ SUFFIX_ALPHABET = string.ascii_lowercase + string.digits
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("type", help="Fragment type, a `directory` of `[[tool.towncrier.type]]`")
     parser.add_argument("sentence", help="Single-line English sentence")
     parser.add_argument("--issue", help="Issue key (`BA-N` or `BAI-N`)")
