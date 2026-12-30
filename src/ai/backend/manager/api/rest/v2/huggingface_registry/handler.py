@@ -61,10 +61,12 @@ class V2HuggingFaceRegistryHandler:
 
     async def update(
         self,
+        path: PathParam[RegistryIdPathParam],
         body: BodyParam[UpdateHuggingFaceRegistryInput],
     ) -> APIResponse:
-        """Update an existing HuggingFace registry."""
-        result = await self._adapter.update(body.parsed)
+        """Update an existing HuggingFace registry. The path ID wins over the ID in the body."""
+        merged = body.parsed.model_copy(update={"id": path.parsed.registry_id})
+        result = await self._adapter.update(merged)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=result)
 
     async def purge(
