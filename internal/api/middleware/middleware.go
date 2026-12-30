@@ -100,7 +100,10 @@ func Log(next http.Handler) http.Handler {
 // Recover turns a panic of the handler into a 500 problem response and logs it with
 // the panic value and the stack. The response has neither. A panic with
 // http.ErrAbortHandler is passed on.
-func Recover(next http.Handler) http.Handler {
+func Recover(next http.Handler) http.Handler { return recoverWith(problem.Write, next) }
+
+// recoverWith is Recover that answers a panic with answer.
+func recoverWith(answer func(http.ResponseWriter, *http.Request, error), next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			v := recover()
@@ -112,7 +115,7 @@ func Recover(next http.Handler) http.Handler {
 			}
 			err := fmt.Errorf("panic: %v", v)
 			slog.ErrorContext(r.Context(), "handler panicked", "error", err, "stack", string(debug.Stack()))
-			problem.Write(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(err))
+			answer(w, r, errcode.NewSystem("server", "handle", errcode.Internal).Wrap(err))
 		}()
 		next.ServeHTTP(w, r)
 	})

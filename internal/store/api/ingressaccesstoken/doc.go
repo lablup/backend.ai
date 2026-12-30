@@ -6,7 +6,11 @@
 //     the database holds the SHA-256 of its secret part. A releasing frontend is a conflict: the
 //     frontend row is locked against a concurrent release.
 //   - GetToken and SearchTokens need the READ of the target. Expired tokens are answered too.
-//     The token hash column is read by no query.
+//     They do not read the token hash.
 //   - PurgeToken needs the HARD_DELETE of the target. A token of a deployment group is a
 //     conflict.
+//   - LookupAppFrontend and LookupAppCredential read, with no gate (pipeline.ReadPublic), what
+//     judges an app request by the keys of the request, and CheckUse decides the USE of the user
+//     of a personal token on the target. All read the primary, so a purge and a revoke apply to
+//     the next request.
 package ingressaccesstokenstore

@@ -82,7 +82,7 @@ type serving struct {
 }
 
 // newHandler builds the handler of the server from the stores that are ready: the /api
-// routes behind the middleware, mounted on the root mux.
+// routes behind the middleware, mounted on the root mux, and the ext_authz path before it.
 func newHandler(st stores, auth middleware.Authenticator, sv serving, opts resolver.Options) (http.Handler, error) {
 	if err := st.check(); err != nil {
 		return nil, fmt.Errorf("build the routes: %w", err)
@@ -114,7 +114,7 @@ func newHandler(st stores, auth middleware.Authenticator, sv serving, opts resol
 	mux := http.NewServeMux()
 	mux.Handle(apiPrefix, api)
 	mux.Handle(apiPrefix+"/", api)
-	return mux, nil
+	return withExtAuthz(st.slots, mux), nil
 }
 
 // check fails when open paths have no authenticate to honor them: they would be dropped and
