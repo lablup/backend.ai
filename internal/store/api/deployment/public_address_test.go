@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
@@ -145,12 +146,10 @@ func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
 	}
 	t.Run("open to the public", func(t *testing.T) {
 		e, id := orphan(t, &gone)
-		got, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if shownOf(got) != (shown{open: true}) || e.frontends(t, id) != "public:first" {
-			t.Errorf("updated = %+v, frontends = %q", shownOf(got), e.frontends(t, id))
+		_, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)})
+		wantKind(t, err, errcode.Conflict)
+		if got := e.frontends(t, id); got != "" {
+			t.Errorf("frontends = %q", got)
 		}
 	})
 }

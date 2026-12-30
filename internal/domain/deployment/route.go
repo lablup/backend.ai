@@ -73,6 +73,18 @@ func CheckAddressedPort(op errcode.Operation, port *int32, serving []RevisionPor
 	return nil
 }
 
+// CheckFrontendPort refuses as invalid input the port a new ingress frontend would send to when
+// a revision of serving, the active ones, does not have it as an HTTP port. With no active
+// revision every port is taken.
+func CheckFrontendPort(op errcode.Operation, port int32, serving []RevisionPorts) error {
+	for _, r := range serving {
+		if !r.Has(port) {
+			return invalid(op, fmt.Sprintf("targetPort %d is not a port of the active revision", port))
+		}
+	}
+	return CheckAddressedPort(op, &port, serving)
+}
+
 // RouteSettings are the settings of a deployment that need a port.
 type RouteSettings struct {
 	OpenToPublic bool

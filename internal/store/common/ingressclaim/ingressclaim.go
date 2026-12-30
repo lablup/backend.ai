@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
@@ -116,7 +117,8 @@ func (in Input) operation() errcode.Operation {
 // A group the domain and the project of the target do not both allow, a value that breaks
 // Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
 // strict port another frontend holds, a pool with no free port and a second frontend of the
-// backend in the group are a conflict.
+// backend in the group are a conflict. The conflict of a name or a port given carries its
+// entityext.FieldErrors, `subdomain` or `port`.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
 	if err := w.checkInput(in); err != nil {
 		return uuid.Nil, err
@@ -302,7 +304,7 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 			return row.ID, nil
 		}
 		if f.in.Subdomain != nil {
-			return uuid.Nil, refuse(f.in, errcode.Conflict, "the name is in use in the ingress group")
+			return uuid.Nil, inUse(f.in, "subdomain", "the name is in use in the ingress group")
 		}
 		if err := w.q.DeleteClaimFrontend(ctx, tx, row.ID); err != nil {
 			return uuid.Nil, translate(err, f.in)
@@ -328,7 +330,7 @@ func (w *Writer) claimPort(ctx context.Context, tx pgx.Tx, c portClaim) error {
 			return err
 		}
 		if c.in.Enforcement != PortPreferred {
-			return refuse(c.in, errcode.Conflict, "the port is in use in the ingress group")
+			return inUse(c.in, "port", "the port is in use in the ingress group")
 		}
 	}
 	after := int32(0)
@@ -370,6 +372,12 @@ func (w *Writer) holdPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, er
 
 func refuse(in Input, kind errcode.Kind, msg string) error {
 	return errcode.NewField(in.Target.Type, field, in.operation(), kind).WithMsg(msg)
+}
+
+// inUse is the conflict of a value of the input another frontend holds, with the field of it.
+func inUse(in Input, path, msg string) error {
+	return errcode.NewField(in.Target.Type, field, in.operation(), errcode.Conflict).WithMsg(msg).
+		Wrap(entityext.FieldErrors{{Path: path, Rule: "in_use", Msg: msg}})
 }
 
 func translate(err error, in Input) error {
