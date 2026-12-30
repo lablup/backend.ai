@@ -107,7 +107,7 @@ WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_names
 -- name: DeleteOldComponentTokens :execrows
 -- The tokens of an ingress other than the one its Gateway has had applied for applied_for. None
 -- is deleted while the ingress has a record of another Gateway, or while another Gateway of the
--- execution environment is not applied: either may still send one.
+-- execution environment has not been applied for applied_for: either may still send one.
 DELETE FROM ingress_component_tokens t
 USING ingresses i, ingress_gateway_auths r
 WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environment_id
@@ -121,5 +121,31 @@ WHERE i.id = t.ingress_id AND r.execution_environment_id = i.execution_environme
                 <> (r.execution_environment_id, r.gateway_namespace, r.gateway_name))
     AND NOT EXISTS (
         SELECT 1 FROM ingress_gateway_auths p
-        WHERE p.execution_environment_id = r.execution_environment_id AND p.state <> 'applied'
+        WHERE p.execution_environment_id = r.execution_environment_id
+            AND (p.state <> 'applied' OR p.changed_at > now() - @applied_for::interval)
             AND (p.gateway_namespace, p.gateway_name) <> (r.gateway_namespace, r.gateway_name));
+
+-- name: ListPublicFrontends :many
+-- The frontends of the public group whose ingress is the Gateway.
+SELECT f.id
+FROM ingresses i
+JOIN ingress_groups g ON g.id = i.ingress_group_id
+JOIN ingress_frontends f ON f.ingress_group_id = i.ingress_group_id
+WHERE i.execution_environment_id = @execution_environment_id AND i.gateway_namespace = @gateway_namespace::text
+    AND i.gateway_name = @gateway_name::text AND i.kind = 'kubernetes' AND g.purpose = 'public'
+ORDER BY f.id;
+
+-- name: IsGatewayAuthDeletable :one
+-- Whether the Gateway is still unused and the holder still holds the lease.
+SELECT (EXISTS (
+    SELECT 1 FROM ingress_gateway_auths r
+    WHERE r.execution_environment_id = @execution_environment_id AND r.gateway_namespace = @gateway_namespace
+        AND r.gateway_name = @gateway_name AND r.unused_since IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM ingresses i
+            JOIN ingress_groups g ON g.id = i.ingress_group_id
+            WHERE i.execution_environment_id = r.execution_environment_id AND i.gateway_namespace = r.gateway_namespace
+                AND i.gateway_name = r.gateway_name AND i.kind = 'kubernetes' AND g.purpose = 'authenticated'))
+    AND EXISTS (
+        SELECT 1 FROM leases l WHERE l.name = @lease AND l.holder = @holder AND l.expires_at > now())
+)::boolean AS deletable;
