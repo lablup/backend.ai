@@ -200,7 +200,7 @@ func (e *gatewayAuthEnv) authenticatedOf(group, gateway string) ingressgateway.I
 }
 
 // publicFrontend adds a frontend of the default public group and its route on the Gateway.
-func (e *gatewayAuthEnv) publicFrontend(gateway string) {
+func (e *gatewayAuthEnv) publicFrontend(gateway string) uuid.UUID {
 	e.t.Helper()
 	target := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
@@ -220,6 +220,7 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) {
 	if err != nil || reply.Rejected {
 		e.t.Fatalf("apply the address: %+v, %v", reply, err)
 	}
+	return frontend
 }
 
 // record is the saved state and reason of the Gateway, empty with no record.
@@ -482,6 +483,47 @@ func TestAGatewayTakenByAPublicIngressGatewayLosesItsSettings(t *testing.T) {
 		t.Fatal("deleted without the lease")
 	}
 	e.exec(`UPDATE leases SET holder = $1`, gatewayAuthHolder)
+	e.pass()
+	if e.cluster.written("apps") {
+		t.Fatal("the settings are left")
+	}
+}
+
+// Two ingress gateway groups swap their Gateways, the settings of the new Gateway of the
+// authenticated one fail and a frontend of it moves to the public group. Its route still has the
+// authenticated host on the Gateway the public group took, so the settings stay until the previous
+// address is closed.
+func TestAPreviousAuthenticatedAddressKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
+	e := newGatewayAuthEnv(t)
+	authenticated := e.applied()
+	public := e.ingressGateway("public", "open")
+	// The frontend is made public at once; its previous address is that of the authenticated group.
+	frontend := e.publicFrontend("apps")
+	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'authenticated' AND is_default),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, 'app', $1 FROM g),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 443, $1 FROM g)
+		UPDATE ingress_frontends f SET previous_ingress_gateway_group_id = g.id, previous_subdomain = 'app', previous_port = 443,
+			url = 'https://app.example.com'
+		FROM g WHERE f.id = $1`, frontend)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'swapping' WHERE id = $1`, authenticated)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'apps' WHERE id = $1`, public)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'open' WHERE id = $1`, authenticated)
+
+	e.pass()
+	e.age()
+	e.exec(`UPDATE ingress_gateway_auths SET unused_since = now() - interval '2 minutes' WHERE unused_since IS NOT NULL`)
+	e.pass()
+	e.pass()
+	if !e.cluster.written("apps") {
+		t.Fatal("the settings of the previous address are deleted")
+	}
+	if state, reason := e.record("apps"); state != "pending" || !strings.Contains(reason, frontend.String()) {
+		t.Errorf("record = %s %q", state, reason)
+	}
+
+	// The current address is applied, which closes the previous one.
+	e.exec(`UPDATE ingress_frontends SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL
+		WHERE id = $1`, frontend)
 	e.pass()
 	if e.cluster.written("apps") {
 		t.Fatal("the settings are left")
