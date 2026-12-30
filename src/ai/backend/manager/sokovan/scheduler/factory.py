@@ -57,6 +57,9 @@ from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.release_reserved_se
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.reschedule_sessions import (
     RescheduleSessionsLifecycleHandler,
 )
+from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.reschedule_stalled_creating_sessions import (
+    RescheduleStalledCreatingSessionsLifecycleHandler,
+)
 from ai.backend.manager.sokovan.scheduler.handlers.lifecycle.schedule_sessions import (
     ScheduleSessionsLifecycleHandler,
 )
@@ -278,6 +281,9 @@ def _create_lifecycle_handlers(
         ScheduleType.RESCHEDULING: RescheduleSessionsLifecycleHandler(
             args.terminator,
             args.scheduler_repository,
+            args.scheduling_controller,
+        ),
+        ScheduleType.CHECK_CREATING_TIMEOUT: RescheduleStalledCreatingSessionsLifecycleHandler(
             args.scheduling_controller,
         ),
         ScheduleType.SWEEP: SweepSessionsLifecycleHandler(
