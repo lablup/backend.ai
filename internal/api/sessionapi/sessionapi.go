@@ -37,6 +37,10 @@ type Ops interface {
 	Stop(ctx context.Context, id entity.SessionID) (session.Session, error)
 	// Start requests the start of a stopped interactive session.
 	Start(ctx context.Context, id entity.SessionID) (session.Session, error)
+	// StartApp records a request to start an app of a running session.
+	StartApp(ctx context.Context, id entity.SessionID, in session.StartAppInput) (session.AppRequest, error)
+	// StopApp records a request to stop an app of a running session.
+	StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error)
 	capability.GlobalAggregator[session.AggregateInput]
 	// ScopedAggregates answers the aggregate for each scope, in request order; a scope that
 	// cannot be answered has its reason in Err.

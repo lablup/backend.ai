@@ -59,6 +59,9 @@ type machineDeps struct {
 	// storageProxy asks the Storage Proxies for the folders of the vfolder Machine. Nil is the fake
 	// one.
 	storageProxy vfoldermachine.StorageProxy
+	// labels writes the traffic labels of the Pods of the replicas. Nil is a worker with no
+	// execution environment.
+	labels replicamachine.Labels
 	// kernels and networks are the runtimes of the session and network Machines. Nil leaves
 	// the Machine with no Actions.
 	kernels  sessionmachine.Runtime

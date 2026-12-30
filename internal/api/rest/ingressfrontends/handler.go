@@ -107,6 +107,23 @@ func (h *Handler) SearchIngressFrontendsOfDeployment(ctx context.Context, req ge
 	return gen.SearchIngressFrontendsOfDeployment200JSONResponse(page(res)), nil
 }
 
+// SearchIngressFrontendsOfSession reads one page of the ingress frontends of a session.
+func (h *Handler) SearchIngressFrontendsOfSession(ctx context.Context, req gen.SearchIngressFrontendsOfSessionRequestObject) (gen.SearchIngressFrontendsOfSessionResponseObject, error) {
+	var body searchBody
+	if req.Body != nil {
+		body = searchBody(*req.Body)
+	}
+	in, err := searchInput(body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchOfTarget(ctx, sessionTarget(req.SessionId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressFrontendsOfSession200JSONResponse(page(res)), nil
+}
+
 // SearchIngressFrontendsOfProject reads one page of the ingress frontends of a project.
 func (h *Handler) SearchIngressFrontendsOfProject(ctx context.Context, req gen.SearchIngressFrontendsOfProjectRequestObject) (gen.SearchIngressFrontendsOfProjectResponseObject, error) {
 	var body searchBody
@@ -144,6 +161,10 @@ func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req 
 
 func deploymentTarget(id uuid.UUID) entity.RuntimeID {
 	return entity.NewID[entity.DeploymentKind](id).Runtime()
+}
+
+func sessionTarget(id uuid.UUID) entity.RuntimeID {
+	return entity.NewID[entity.SessionKind](id).Runtime()
 }
 
 // searchBody is the body of the searches.

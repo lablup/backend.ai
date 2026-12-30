@@ -338,7 +338,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating, getting, searching, updating and deleting an ingress gateway group, linking and unlinking a domain or a project with an ingress gateway group, reading the ingress gateway groups allowed to a domain or a project, searching the domains and projects allowed to an ingress gateway group, creating, getting, searching, updating and deleting an ingress gateway, creating, updating and releasing an ingress frontend of a deployment, reading ingress frontends, and creating, reading and purging ingress access tokens are in the API. Writing a deployment also makes and removes its ingress frontend. No API makes one of a session app yet, and there is no ingress entity yet. The rest of this structure is planned. BEPs decide the details.
+Creating, getting, searching, updating and deleting an ingress gateway group, linking and unlinking a domain or a project with an ingress gateway group, reading the ingress gateway groups allowed to a domain or a project, searching the domains and projects allowed to an ingress gateway group, creating, getting, searching, updating and deleting an ingress gateway, creating, updating and releasing an ingress frontend of a deployment, reading ingress frontends, and creating, reading and purging ingress access tokens are in the API. Writing a deployment also makes and removes its ingress frontend. When a session ends, the worker deletes its ingress frontends or marks them releasing. No API makes one of a session app yet, and there is no ingress entity yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
@@ -346,6 +346,8 @@ Creating, getting, searching, updating and deleting an ingress gateway group, li
 | ingress gateway group | Resources | The ingress gateways of one purpose, such as public or internal. The access of a domain and a project is a relation to it |
 | ingress | Workloads | The unit that opens one app of a session or a deployment. It has one backend that receives requests and several frontends, its addresses |
 | egress policy | Organization | Where the sessions of a domain, a project or a user may connect to outside |
+
+The API records the start and stop of a session app as requests, and no worker passes them to the kernel yet.
 
 - A cluster can have several ingress gateways. An ingress gateway group has at most one ingress gateway in each cluster, so the cluster of the resource group and the ingress gateway group decide the ingress gateway.
 - The name of an implementation (Envoy, Cilium) is not the name of an entity.

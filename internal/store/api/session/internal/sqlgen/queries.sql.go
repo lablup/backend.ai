@@ -479,6 +479,47 @@ func (q *Queries) CreateSessionAgentRelations(ctx context.Context, db DBTX, arg 
 	return err
 }
 
+const createSessionAppRequest = `-- name: CreateSessionAppRequest :one
+INSERT INTO session_app_requests (session_id, kernel_id, app_name, operation, arguments, environ)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at
+`
+
+type CreateSessionAppRequestParams struct {
+	SessionID entity.SessionID
+	KernelID  entity.KernelID
+	AppName   string
+	Operation string
+	Arguments []byte
+	Environ   []byte
+}
+
+func (q *Queries) CreateSessionAppRequest(ctx context.Context, db DBTX, arg CreateSessionAppRequestParams) (SessionAppRequest, error) {
+	row := db.QueryRow(ctx, createSessionAppRequest,
+		arg.SessionID,
+		arg.KernelID,
+		arg.AppName,
+		arg.Operation,
+		arg.Arguments,
+		arg.Environ,
+	)
+	var i SessionAppRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.KernelID,
+		&i.AppName,
+		&i.Operation,
+		&i.Arguments,
+		&i.Environ,
+		&i.Status,
+		&i.ErrorMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createSessionApps = `-- name: CreateSessionApps :exec
 INSERT INTO session_apps (session_id, name, protocol, port)
 SELECT $1, ($2::text[])[i], ($3::text[])[i], ($4::integer[])[i]
@@ -756,6 +797,22 @@ func (q *Queries) GetDomainGroupProfile(ctx context.Context, db DBTX, arg GetDom
 	var i GetDomainGroupProfileRow
 	err := row.Scan(&i.SessionProfileID, &i.ResourcePolicyID)
 	return i, err
+}
+
+const getMainKernel = `-- name: GetMainKernel :one
+SELECT k.id
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = $1 AND g.role = 'main' AND k.is_current
+ORDER BY k.local_rank
+LIMIT 1
+`
+
+func (q *Queries) GetMainKernel(ctx context.Context, db DBTX, sessionID entity.SessionID) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, getMainKernel, sessionID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getProjectGroupProfile = `-- name: GetProjectGroupProfile :one
@@ -2396,6 +2453,23 @@ func (q *Queries) SumCurrentAllocationsOfSessions(ctx context.Context, db DBTX, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const supersedeSessionAppRequests = `-- name: SupersedeSessionAppRequests :exec
+UPDATE session_app_requests
+SET status = 'superseded', updated_at = now()
+WHERE kernel_id = $1 AND app_name = $2 AND status = 'pending'
+`
+
+type SupersedeSessionAppRequestsParams struct {
+	KernelID entity.KernelID
+	AppName  string
+}
+
+// Only a pending request: the worker is handling a running one.
+func (q *Queries) SupersedeSessionAppRequests(ctx context.Context, db DBTX, arg SupersedeSessionAppRequestsParams) error {
+	_, err := db.Exec(ctx, supersedeSessionAppRequests, arg.KernelID, arg.AppName)
+	return err
 }
 
 const updateSession = `-- name: UpdateSession :one

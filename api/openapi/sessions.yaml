@@ -878,6 +878,119 @@ components:
       required:
       - count
       type: object
+    SessionAppArgumentInput:
+      description: One option of the command of an app.
+      properties:
+        name:
+          description: Name of the option, 1 to 256 characters without `=`. A value goes in `values`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        values:
+          description: Values that follow the name, at most 64. Left out passes the name alone.
+          items:
+            type: string
+          maxItems: 64
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64
+      required:
+      - name
+      type: object
+    SessionAppEnvironInput:
+      description: One environment variable of an app.
+      properties:
+        key:
+          description: 'Name of the variable: a letter or `_` followed by letters, digits and `_`, 1 to 256 characters. The variables of the kernel entrypoint are rejected.'
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+        value:
+          description: Value of the variable, at most 4096 characters.
+          maxLength: 4096
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: max=4096
+      required:
+      - key
+      - value
+      type: object
+    SessionAppOperation:
+      description: What a request asks of an app.
+      enum:
+      - start
+      - stop
+      type: string
+    SessionAppRequest:
+      description: A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
+      properties:
+        id:
+          description: UUID of the request.
+          format: uuid
+          type: string
+        session_id:
+          description: UUID of the session.
+          format: uuid
+          type: string
+        kernel_id:
+          description: UUID of the main kernel the request is for. A kernel made later does not get the request.
+          format: uuid
+          type: string
+        app_name:
+          description: Name of the app.
+          type: string
+        operation:
+          $ref: '#/components/schemas/SessionAppOperation'
+          description: Whether the request starts or stops the app.
+        status:
+          $ref: '#/components/schemas/SessionAppRequestStatus'
+          description: How far the request is.
+        argument_names:
+          description: Names of the arguments, in the order of the request.
+          items:
+            type: string
+          type: array
+        environ_names:
+          description: Names of the environment variables, sorted.
+          items:
+            type: string
+          type: array
+        error_message:
+          description: Why a failed request failed.
+          type: string
+        created_at:
+          description: Time the request was made.
+          format: date-time
+          type: string
+        updated_at:
+          description: Time the status last changed.
+          format: date-time
+          type: string
+      required:
+      - id
+      - session_id
+      - kernel_id
+      - app_name
+      - operation
+      - status
+      - argument_names
+      - environ_names
+      - created_at
+      - updated_at
+      type: object
+    SessionAppRequestStatus:
+      description: How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
+      enum:
+      - pending
+      - running
+      - succeeded
+      - failed
+      - superseded
+      type: string
     SessionBatchInput:
       description: The batch settings of a `BATCH` session.
       properties:
@@ -1038,6 +1151,48 @@ components:
       required:
       - type
       - id
+      type: object
+    StartSessionAppInput:
+      description: Input for starting an app of a session. The names and values of `arguments` and `environ` together are at most 65536 bytes.
+      properties:
+        arguments:
+          description: Arguments of the command, at most 64 with distinct names.
+          items:
+            $ref: '#/components/schemas/SessionAppArgumentInput'
+          maxItems: 64
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64,unique=Name,dive
+        environ:
+          description: Environment variables of the app, at most 64 with distinct names.
+          items:
+            $ref: '#/components/schemas/SessionAppEnvironInput'
+          maxItems: 64
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=64,unique=Key,dive
+        name:
+          description: Name of an app of the session (`apps` of the session). 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+      required:
+      - name
+      type: object
+    StopSessionAppInput:
+      description: Input for stopping an app of a session.
+      properties:
+        name:
+          description: Name of an app of the session (`apps` of the session). 1 to 256 characters.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=256
+      required:
+      - name
       type: object
     TerminateSessionInput:
       description: Input for terminating a session.
@@ -1607,6 +1762,106 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The state of the entity does not allow the request.
       summary: Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/apps/start:
+    post:
+      operationId: startSessionApp
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSessionAppInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionAppRequest'
+          description: The pending request.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The session has no app of the name, or the input is invalid.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The session is not running, or is asked to stop or terminate.
+      summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.'
+      tags:
+      - sessions
+  /v2/sessions/{session_id}/apps/stop:
+    post:
+      operationId: stopSessionApp
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StopSessionAppInput'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionAppRequest'
+          description: The pending request.
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The session has no app of the name, or the input is invalid.
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such entity.
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The session is not running, or is asked to stop or terminate.
+      summary: 'Request to stop an app of a running session. The rules are those of the start of an app.'
       tags:
       - sessions
   /v2/sessions/{session_id}/idle-checks/search:

@@ -671,6 +671,8 @@ models:
       RecipeSource:
         type: github.com/lablup/backend.ai/internal/domain/entity/recipe.Source
     fields:
+      ingressFrontends:
+        resolver: true
       recipe:
         resolver: true
       recipeRevision:

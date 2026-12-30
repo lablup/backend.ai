@@ -37,7 +37,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 		return err
 	}
 	collab.Metrics = metrics
-	store, err := workerdeployment.New(d.pool, d.wake, collab)
+	store, err := workerdeployment.New(d.pool, d.wake, collab, workerdeployment.Options{})
 	if err != nil {
 		return err
 	}
@@ -49,7 +49,7 @@ func (deploymentSlot) register(w *reconcile.Worker, d machineDeps) error {
 	if err != nil {
 		return err
 	}
-	replicas, err := replicamachine.New(store, d.health)
+	replicas, err := replicamachine.New(store, d.health, d.labels)
 	if err != nil {
 		return err
 	}

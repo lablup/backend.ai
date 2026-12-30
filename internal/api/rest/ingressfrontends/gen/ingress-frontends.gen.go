@@ -418,6 +418,21 @@ type SearchIngressFrontendsOfProjectInput struct {
 	OrderBy *[]IngressFrontendOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// SearchIngressFrontendsOfSessionInput The filter, the order and the page of the search of the ingress frontends of the session. The page arguments are those of PageInput.
+type SearchIngressFrontendsOfSessionInput struct {
+	// Filter Filter on the fields of an ingress frontend. The conditions that are set apply together.
+	Filter *IngressFrontendFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+	OrderBy *[]IngressFrontendOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // StringFilter Comprehensive string field filter supporting multiple match operations.
 //
 // Provides flexible string matching with four operation types (equals, contains,
@@ -529,6 +544,9 @@ type SearchIngressFrontendsOfIngressGroupJSONRequestBody = SearchIngressFrontend
 // SearchIngressFrontendsOfProjectJSONRequestBody defines body for SearchIngressFrontendsOfProject for application/json ContentType.
 type SearchIngressFrontendsOfProjectJSONRequestBody = SearchIngressFrontendsOfProjectInput
 
+// SearchIngressFrontendsOfSessionJSONRequestBody defines body for SearchIngressFrontendsOfSession for application/json ContentType.
+type SearchIngressFrontendsOfSessionJSONRequestBody = SearchIngressFrontendsOfSessionInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// CreateIngressFrontend Create an ingress frontend of a deployment. The caller needs the update permission of the deployment.
@@ -552,6 +570,9 @@ type ServerInterface interface {
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
+	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session.
+	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
+	SearchIngressFrontendsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -745,6 +766,32 @@ func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfProject(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// SearchIngressFrontendsOfSession operation middleware
+func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchIngressFrontendsOfSession(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -872,6 +919,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}/purge", wrapper.PurgeIngressFrontend)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfProject)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfSession)
 
 	return m
 }
@@ -1301,6 +1349,57 @@ func (response SearchIngressFrontendsOfProject403ApplicationProblemPlusJSONRespo
 	return err
 }
 
+type SearchIngressFrontendsOfSessionRequestObject struct {
+	SessionId openapi_types.UUID `json:"session_id"`
+	Body      *SearchIngressFrontendsOfSessionJSONRequestBody
+}
+
+type SearchIngressFrontendsOfSessionResponseObject interface {
+	VisitSearchIngressFrontendsOfSessionResponse(w http.ResponseWriter) error
+}
+
+type SearchIngressFrontendsOfSession200JSONResponse IngressFrontendPage
+
+func (response SearchIngressFrontendsOfSession200JSONResponse) VisitSearchIngressFrontendsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressFrontendsOfSession400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressFrontendsOfSession400ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressFrontendsOfSession403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressFrontendsOfSession403ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateIngressFrontend Create an ingress frontend of a deployment. The caller needs the update permission of the deployment.
@@ -1324,6 +1423,9 @@ type StrictServerInterface interface {
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(ctx context.Context, request SearchIngressFrontendsOfProjectRequestObject) (SearchIngressFrontendsOfProjectResponseObject, error)
+	// SearchIngressFrontendsOfSession Search the ingress frontends of a session. The caller needs the read permission of the session.
+	// (POST /v2/sessions/{session_id}/ingress-frontends/search)
+	SearchIngressFrontendsOfSession(ctx context.Context, request SearchIngressFrontendsOfSessionRequestObject) (SearchIngressFrontendsOfSessionResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1578,6 +1680,39 @@ func (sh *strictHandler) SearchIngressFrontendsOfProject(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchIngressFrontendsOfProjectResponseObject); ok {
 		if err := validResponse.VisitSearchIngressFrontendsOfProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchIngressFrontendsOfSession operation middleware
+func (sh *strictHandler) SearchIngressFrontendsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID) {
+	var request SearchIngressFrontendsOfSessionRequestObject
+
+	request.SessionId = sessionId
+
+	var body SearchIngressFrontendsOfSessionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchIngressFrontendsOfSession(ctx, request.(SearchIngressFrontendsOfSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchIngressFrontendsOfSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchIngressFrontendsOfSessionResponseObject); ok {
+		if err := validResponse.VisitSearchIngressFrontendsOfSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

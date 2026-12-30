@@ -221,7 +221,8 @@ FROM public.transition_history h JOIN public.`
 			checkQuery(t, pool, "f creating running success provisioning 메시지 31 1 t t, "+
 				"0 creating terminated failure provisioning 메시지 32 1 t t, "+
 				"1 not_checked healthy success health-check 메시지 33 1 t t", rows+"route_history"+on+"'replica'")
-			checkQuery(t, pool, "failed_to_start", `SELECT string_agg(error_code, ',') FROM public.transition_history WHERE target_type = 'replica'`)
+			checkQuery(t, pool, "failed_to_start", `SELECT string_agg(h.error_code, ',')
+FROM public.transition_history h JOIN public.route_history o ON o.id = h.id WHERE h.target_type = 'replica'`)
 			checkQuery(t, pool, "deployment_history:2, kernel_scheduling_history:0, route_history:2, session_scheduling_history:2",
 				`SELECT string_agg(source || ':' || skipped, ', ' ORDER BY source) FROM public.transition_history_imports`)
 		})

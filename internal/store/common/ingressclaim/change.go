@@ -18,11 +18,19 @@ import (
 // stateReleasing is the state of a frontend that is being removed.
 const stateReleasing = "releasing"
 
+// The finished states of a session.
+const (
+	sessionTerminated = "terminated"
+	sessionCancelled  = "cancelled"
+)
+
 // The changes below take the locks in the order of Create: the groups of the frontends, their
 // current, previous and new ones, FOR SHARE in the order of their ids, then the backend, then the
 // frontends. A writer of a group locks it and then its frontends, so the groups come first. The
 // caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
-// it locks only the frontends, and its caller needs no lock of the target.
+// it locks only the frontends, and its caller needs no lock of the target. ReleaseSessionFrontends
+// deletes the backends after the frontends: the one other writer of a backend of a session is
+// Create, and the row lock of the session orders the two.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {
@@ -430,6 +438,44 @@ func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.Runt
 		return false, db.TranslateError(err, target.Type, errcode.Read)
 	}
 	return len(groups) > 0, nil
+}
+
+// ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
+// no external object registered for it in runtime_objects, under the target ingress_frontend and
+// its id, is deleted with its names, ports, tokens and logins, and a backend left with no
+// frontend goes with it. A registered one becomes releasing and keeps its address until it is
+// removed outside; a releasing one stays as it is. The caller holds the row locks of the
+// sessions, and the writer of an external object registers it under the same locks.
+func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
+	ids := make([]uuid.UUID, len(sessions))
+	for i, s := range sessions {
+		ids[i] = s.UUID()
+	}
+	typ := entity.SessionKind{}.Type()
+	groups, err := w.q.ListClaimSessionGroups(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	frontends, err := w.q.LockClaimSessionFrontends(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.DeleteUnwrittenClaimFrontends(ctx, tx, frontends); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.ReleaseClaimFrontends(ctx, tx, frontends); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.DeleteEmptyClaimSessionBackends(ctx, tx, ids); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	return nil
 }
 
 // Frontend is a frontend of a target and its group.

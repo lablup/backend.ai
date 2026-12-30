@@ -218,3 +218,49 @@ SET state = 'pending',
     changed_at = now(),
     updated_at = now()
 WHERE id IN (SELECT id FROM locked);
+
+-- name: LockClaimSession :one
+-- The share lock makes the move of the session to a finished state wait for the claim to commit,
+-- and the claim wait for the move and read the state it wrote.
+SELECT state
+FROM sessions
+WHERE id = @id::uuid
+FOR SHARE;
+
+-- name: ListClaimSessionGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND g.id IS NOT NULL;
+
+-- name: LockClaimSessionFrontends :many
+-- The frontends of the sessions that are not being released, locked in the order of their ids.
+SELECT f.id::uuid AS id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND f.state <> 'releasing'
+ORDER BY f.id
+FOR UPDATE OF f;
+
+-- name: DeleteUnwrittenClaimFrontends :exec
+-- A frontend is written outside once an external object is registered for it in
+-- runtime_objects. The names, ports, tokens and logins go with the row.
+DELETE FROM ingress_frontends f
+WHERE f.id = ANY(@ids::uuid[])
+  AND NOT EXISTS (
+      SELECT 1 FROM runtime_objects o
+      WHERE o.target_type = 'ingress_frontend' AND o.target_id = f.id);
+
+-- name: ReleaseClaimFrontends :exec
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeleteEmptyClaimSessionBackends :exec
+DELETE FROM ingress_backends b
+WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id);

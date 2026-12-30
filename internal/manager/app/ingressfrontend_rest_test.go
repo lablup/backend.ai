@@ -264,6 +264,38 @@ func TestServerSearchesIngressFrontendsOfAProject(t *testing.T) {
 		r.body["data"].(map[string]any)["project"].(map[string]any)["ingressFrontends"])
 }
 
+func (f ingressFrontendFixture) searchSession(token string, id uuid.UUID, body string) reply {
+	f.t.Helper()
+	return as(f.t, token).do(http.MethodPost, f.base+"/v2/sessions/"+id.String()+"/ingress-frontends/search", body)
+}
+
+func TestServerSearchesIngressFrontendsOfASession(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	const byPort = `{"order_by":[{"port":"asc"}]}`
+
+	page := f.searchSession("user", f.session.UUID, byPort)
+	wantStatus(t, "search of a session", page, http.StatusOK)
+	require.Equal(t, []string{f.ofSession}, restIDs(page))
+	require.EqualValues(t, 1, page.body["total_count"])
+	item := page.body["items"].([]any)[0].(map[string]any)
+	require.Equal(t, "applied", item["state"])
+	require.Equal(t, f.vpn.String(), item["ingress_group_id"])
+	require.Equal(t, "jupyter", item["app_name"])
+	require.Equal(t, f.graphqlNodes("user", "session", f.session.UUID), page.body["items"].([]any))
+
+	// Without the READ of the session the search answers as for a missing id, with no id or count.
+	refused := f.searchSession("user", f.theirSession.UUID, byPort)
+	wantStatus(t, "search of an unreadable session", refused, http.StatusForbidden)
+	require.Equal(t, refused, f.searchSession("user", uuid.Must(uuid.NewV7()), byPort))
+	require.NotContains(t, refused.body, "total_count")
+	require.NotContains(t, refused.body, "items")
+	body := `{"query":"{ session(id: \"` + f.theirSession.UUID.String() + `\") { ingressFrontends { totalCount items { fieldId } } } }"}`
+	r := as(t, "user").do(http.MethodPost, f.base+"/admin/gql", body)
+	wantStatus(t, "query of an unreadable session", r, http.StatusOK)
+	require.NotNil(t, r.body["errors"], "%v", r.body)
+	require.Equal(t, map[string]any{"session": nil}, r.body["data"])
+}
+
 func keys(m map[string]any) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
