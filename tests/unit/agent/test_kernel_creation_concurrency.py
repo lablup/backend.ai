@@ -227,21 +227,28 @@ class TestCreateForARegisteredKernel:
         agent.init_kernel_context = AsyncMock(side_effect=_CreateWentAhead)
         return agent
 
-    async def _create(self, agent: MagicMock, kernel_id: KernelId, *, restarting: bool) -> None:
+    async def _create(
+        self,
+        agent: MagicMock,
+        kernel_id: KernelId,
+        *,
+        restarting: bool,
+        public_key: str = "request-key",
+    ) -> None:
         ownership_data = MagicMock(kernel_id=kernel_id, session_id=SessionId(uuid.uuid4()))
         await AbstractAgent.create_kernel(
             agent,
             ownership_data,
             MagicMock(),
             cast(Any, {}),
-            cast(Any, {}),
+            cast(Any, {"ssh_keypair": {"public_key": public_key}}),
             restarting=restarting,
         )
 
     async def test_a_retried_create_keeps_the_live_kernel_and_its_runner(
         self, agent: MagicMock, kernel_id: KernelId
     ) -> None:
-        live_kernel = MagicMock()
+        live_kernel = MagicMock(data={"cluster_ssh_public_key": "request-key"})
         agent.kernel_registry[kernel_id] = live_kernel
 
         with pytest.raises(KernelAlreadyCreated):
@@ -249,6 +256,21 @@ class TestCreateForARegisteredKernel:
 
         assert agent.kernel_registry[kernel_id] is live_kernel
         agent.init_kernel_context.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "data",
+        [{"cluster_ssh_public_key": "older-key"}, {}],
+        ids=["another-key", "no-key"],
+    )
+    async def test_a_kernel_without_the_requested_key_is_a_resource_error(
+        self, agent: MagicMock, kernel_id: KernelId, data: dict[str, str]
+    ) -> None:
+        agent.kernel_registry[kernel_id] = MagicMock(data=data)
+
+        with pytest.raises(ResourceError) as exc_info:
+            await self._create(agent, kernel_id, restarting=False)
+
+        assert not isinstance(exc_info.value, KernelAlreadyCreated)
 
     async def test_a_create_for_a_kernel_being_created_raises_creation_in_progress(
         self, agent: MagicMock, kernel_id: KernelId

@@ -485,7 +485,7 @@ class DefaultSessionOptions(_OptionsBaseModel):
 class SessionClusterSSH(_OptionsBaseModel):
     """Cluster SSH setup shared by every start attempt of one scheduling of a session.
 
-    Deleted when the session returns to ``PENDING``. Never expose it through an API.
+    Deleted when the session returns to ``PENDING``, runs or ends. Never expose it through an API.
     """
 
     public_key: str

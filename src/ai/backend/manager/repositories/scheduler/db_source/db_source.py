@@ -168,7 +168,10 @@ from ai.backend.manager.models.session.row import (
 )
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionInfoSearcher, SessionSearcher
-from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
+from ai.backend.manager.models.session.updaters import (
+    SessionStatusBatchUpdater,
+    options_without_cluster_ssh,
+)
 from ai.backend.manager.models.session_designated_agent.creators import (
     SessionDesignatedAgentCreator,
 )
@@ -1560,6 +1563,7 @@ class ScheduleDBSource:
             .update(SessionRow)
             .values(
                 status=SessionStatus.CANCELLED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -1748,6 +1752,7 @@ class ScheduleDBSource:
             .update(SessionRow)
             .values(
                 status=SessionStatus.TERMINATED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -3885,6 +3890,7 @@ class ScheduleDBSource:
                 .where(cancellable)
                 .values(
                     status=SessionStatus.CANCELLED,
+                    options=options_without_cluster_ssh(),
                     status_info="All kernels cancelled",
                     terminated_at=now,
                     status_history=sql_json_merge(
@@ -4145,6 +4151,7 @@ class ScheduleDBSource:
                 .where(SessionRow.id == session_id)
                 .values(
                     status=SessionStatus.CANCELLED,
+                    options=options_without_cluster_ssh(),
                     status_info=reason,
                     status_data=error_info,  # Store ErrorStatusInfo as status_data in DB
                     status_history=sql_json_merge(

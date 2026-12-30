@@ -22,6 +22,13 @@ from ai.backend.manager.models.utils import sql_json_merge
 from ai.backend.manager.types import OptionalState, TriState
 
 
+def options_without_cluster_ssh() -> sa.ColumnElement[Any]:
+    """The ``sessions.options`` value with the cluster SSH setup, private key included, deleted."""
+    return sa.type_coerce(SessionRow.__table__.c.options, JSONB).op("-")(
+        sa.literal("cluster_ssh", sa.Text)
+    )
+
+
 @dataclass
 class SessionUpdater(DataUpdater[SessionRow, SessionEntityData]):
     """Rename a session, re-rank it or replace its tag.
@@ -124,10 +131,14 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
         elif self.to_status == SessionStatus.PENDING:
             # Queued afresh: the previous run's start time must not survive.
             values["starts_at"] = None
-            # The next scheduling makes a new cluster SSH setup.
-            values["options"] = sa.type_coerce(SessionRow.__table__.c.options, JSONB).op("-")(
-                sa.literal("cluster_ssh", sa.Text)
-            )
+
+        # A requeued session gets a new cluster SSH setup, and the private key of a started or
+        # ended one has no further use.
+        if (
+            self.to_status in (SessionStatus.PENDING, SessionStatus.RUNNING)
+            or self.to_status in SessionStatus.terminal_statuses()
+        ):
+            values["options"] = options_without_cluster_ssh()
 
         return values
 

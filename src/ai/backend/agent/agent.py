@@ -2873,11 +2873,15 @@ class AbstractAgent[
             if not should_proceed:
                 log.debug("kernel creation already in progress")
                 raise KernelCreationInProgress("Kernel creation already in progress")
-            if not restarting and kernel_id in self.kernel_registry:
+            keypair = cluster_info.get("ssh_keypair")
+            if not restarting and (live := self.kernel_registry.get(kernel_id)) is not None:
                 # Replacing the registered object would orphan its runner, which keeps
                 # reconnecting to the address and steals the replies of whoever gets it next.
                 log.debug("kernel already created")
-                raise KernelAlreadyCreated("Kernel already created")
+                # The manager counts it as started only when it has the key of this request.
+                if keypair and live.data.get("cluster_ssh_public_key") == keypair["public_key"]:
+                    raise KernelAlreadyCreated("Kernel already created")
+                raise ResourceError("Kernel already created")
 
             if throttle_sema is None:
                 # make a local semaphore
@@ -3281,6 +3285,8 @@ class AbstractAgent[
                     )
                     log.debug("kernel container prepared")
                     kernel_obj.session_type = kernel_config["session_type"]
+                    if keypair:
+                        kernel_obj.data["cluster_ssh_public_key"] = keypair["public_key"]
                     async with self.registry_lock:
                         self._stop_if_destroyed(kernel_id, restarting)
                         self.kernel_registry[kernel_id] = kernel_obj

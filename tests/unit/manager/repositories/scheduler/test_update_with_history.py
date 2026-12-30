@@ -505,6 +505,52 @@ class TestUpdateWithHistory:
             )
         assert options == SessionStoredOptions()
 
+    @pytest.mark.parametrize(
+        ("to_status", "kept"),
+        [
+            (SessionStatus.CREATING, True),
+            (SessionStatus.TERMINATING, True),
+            (SessionStatus.PENDING, False),
+            (SessionStatus.RUNNING, False),
+            (SessionStatus.TERMINATED, False),
+            (SessionStatus.CANCELLED, False),
+            (SessionStatus.ERROR, False),
+        ],
+    )
+    async def test_status_change_keeps_or_deletes_cluster_ssh_setup(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+        to_status: SessionStatus,
+        kept: bool,
+    ) -> None:
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.PREPARED)
+            )
+        await db_source.store_session_cluster_ssh(
+            test_session_id, SessionClusterSSH(public_key="public", private_key="private")
+        )
+
+        await db_source.update_with_history(
+            SessionStatusBatchUpdater(
+                session_ids=[test_session_id],
+                to_status=to_status,
+                status_changed_at=datetime.now(tzutc()),
+            ),
+            [],
+        )
+
+        assert (await db_source.get_session_cluster_ssh(test_session_id) is not None) is kept
+
     async def test_update_with_history_success(
         self,
         db_with_cleanup: ExtendedAsyncSAEngine,
