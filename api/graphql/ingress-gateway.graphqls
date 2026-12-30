@@ -1,0 +1,240 @@
+"""
+Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress gateway of the kind `kubernetes` is.
+"""
+type KubernetesGateway {
+  """
+  Namespace of the Gateway.
+  """
+  namespace: String!
+  """
+  Name of the Gateway.
+  """
+  name: String!
+}
+
+"""
+Added in 27.01.0. Whether the Gateway of an authenticated ingress gateway checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+"""
+enum IngressGatewayAuthState {
+  PENDING
+  APPLIED
+  FAILED
+}
+
+"""
+Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+"""
+type IngressGateway implements Node {
+  """
+  The Globally Unique ID of this object
+  """
+  id: ID!
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  The settings of the kind, a JSON object.
+  """
+  settings: JSON!
+  """
+  The Gateway of an ingress gateway of the kind `kubernetes`. null for a kind without one.
+  """
+  gateway: KubernetesGateway
+  """
+  Whether the Gateway checks every request with ext_authz. null for an ingress gateway of a public ingress gateway group.
+  """
+  authState: IngressGatewayAuthState
+  """
+  Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+  """
+  authFailureReason: String
+  """
+  Time the ingress gateway was created.
+  """
+  createdAt: DateTime!
+  """
+  Time the ingress gateway was last updated.
+  """
+  updatedAt: DateTime!
+  """
+  The ingress gateway group of the ingress gateway. `null` where the caller may not read it.
+  """
+  ingressGatewayGroup: IngressGatewayGroup
+  """
+  The execution environment of the ingress gateway. `null` where the caller may not read it.
+  """
+  executionEnvironment: ExecutionEnvironment
+}
+
+"""
+Added in 27.01.0. The Gateway the installation prepared for an ingress gateway of the kind `kubernetes`.
+"""
+input KubernetesGatewayInput {
+  """
+  Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+  """
+  namespace: String! @goTag(key: "validate", value: "min=1,max=63")
+  """
+  Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress gateway of the cluster using it answers a conflict.
+  """
+  name: String! @goTag(key: "validate", value: "min=1,max=253")
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress gateway. An ingress gateway group has one ingress gateway in a cluster; a second one answers a conflict.
+"""
+input CreateIngressGatewayInput {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the entity extension that runs the ingress gateway: `kubernetes`.
+  """
+  kind: String! @goTag(key: "validate", value: "min=1,max=64")
+  """
+  The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
+  """
+  settings: JSON = null
+  """
+  The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
+  """
+  gateway: KubernetesGatewayInput = null
+}
+
+"""
+Added in 27.01.0. Input for updating an ingress gateway. A field left out stays as it is. The ingress gateway group and the execution environment do not change.
+"""
+input UpdateIngressGatewayInput {
+  """
+  Name of the entity extension that runs the ingress gateway: `kubernetes`.
+  """
+  kind: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+  """
+  settings: JSON = null
+  """
+  The Gateway. It is the namespace of the execution environment, and another ingress gateway of the cluster using it answers a conflict.
+  """
+  gateway: KubernetesGatewayInput = null
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Get an ingress gateway by its UUID. The caller needs the read permission on the ingress gateway.
+  """
+  ingressGateway(id: UUID!): IngressGateway
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress gateway (a superadmin, or a role with the global create permission).
+  """
+  adminCreateIngressGateway(input: CreateIngressGatewayInput!): IngressGateway!
+  """
+  Added in 27.01.0. Update an ingress gateway. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress gateway group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress gateway.
+  """
+  updateIngressGateway(id: UUID!, input: UpdateIngressGatewayInput!): IngressGateway!
+  """
+  Added in 27.01.0. Delete an ingress gateway for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress gateway group runs in the execution environment. The caller needs the hard delete permission on the ingress gateway.
+  """
+  purgeIngressGateway(id: UUID!): IngressGateway!
+}
+
+"""
+Added in 27.01.0. One page of ingress gateways.
+"""
+type IngressGatewayPage {
+  """
+  The ingress gateways of the page.
+  """
+  items: [IngressGateway!]!
+  """
+  Number of ingress gateways that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress gateway. The conditions that are set apply together.
+"""
+input IngressGatewayFilter {
+  ingressGatewayGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress gateway without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminIngressGatewayFilter {
+  ingressGatewayGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress gateway without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressGatewayFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressGatewayFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressGatewayFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ingress gateway search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressGatewayOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+extend type IngressGatewayGroup {
+  """
+  Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+
+extend type ExecutionEnvironment {
+  """
+  Added in 27.01.0. The ingress gateways of the execution environment. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search all ingress gateways (a superadmin, a monitor, or a role with the global read of ingress gateways). With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  adminIngressGateways(filter: AdminIngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}

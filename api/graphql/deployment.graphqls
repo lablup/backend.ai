@@ -146,9 +146,9 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
   """
-  openToPublic: Boolean! @deprecated(reason: "Use `ingressGroupPurpose` of `ingressFrontends`.")
+  openToPublic: Boolean! @deprecated(reason: "Use `ingressGatewayGroupPurpose` of `ingressFrontends`.")
   """
   The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
   """
@@ -1112,7 +1112,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """
@@ -1158,7 +1158,7 @@ input UpdateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean = null
   """

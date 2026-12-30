@@ -22,7 +22,7 @@ type DomainResolver interface {
 	ContainerRegistries(ctx context.Context, obj *Domain, filter *DomainContainerRegistryFilter, limit *int, offset *int) (*DomainContainerRegistryPage, error)
 	IdleCheckers(ctx context.Context, obj *Domain, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) (*IdleCheckerBindingPage, error)
 	EntityLabels(ctx context.Context, obj *Domain, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
-	AllowedIngressGroups(ctx context.Context, obj *Domain, filter *IngressGroupFilter, orderBy []*IngressGroupOrderBy, limit *int, offset *int) (*IngressGroupPage, error)
+	AllowedIngressGatewayGroups(ctx context.Context, obj *Domain, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
 }
 type MutationResolver interface {
 	AdminCreateDomain(ctx context.Context, input CreateDomainInput) (*Domain, error)
@@ -228,16 +228,16 @@ type MutationResolver interface {
 	CreateIngressFrontend(ctx context.Context, deploymentID uuid.UUID, input CreateIngressFrontendInput) (*IngressFrontend, error)
 	UpdateIngressFrontend(ctx context.Context, id uuid.UUID, input UpdateIngressFrontendInput) (*IngressFrontend, error)
 	PurgeIngressFrontend(ctx context.Context, id uuid.UUID) (*IngressFrontend, error)
-	AdminCreateIngressGroup(ctx context.Context, input CreateIngressGroupInput) (*IngressGroup, error)
-	UpdateIngressGroup(ctx context.Context, id uuid.UUID, input UpdateIngressGroupInput) (*IngressGroup, error)
-	PurgeIngressGroup(ctx context.Context, id uuid.UUID) (*IngressGroup, error)
-	LinkDomainIngressGroup(ctx context.Context, input DomainIngressGroupPairInput) (*DomainIngressGroup, error)
-	UnlinkDomainIngressGroup(ctx context.Context, input DomainIngressGroupPairInput) (*DomainIngressGroup, error)
-	LinkProjectIngressGroup(ctx context.Context, input ProjectIngressGroupPairInput) (*ProjectIngressGroup, error)
-	UnlinkProjectIngressGroup(ctx context.Context, input ProjectIngressGroupPairInput) (*ProjectIngressGroup, error)
-	AdminCreateIngress(ctx context.Context, input CreateIngressInput) (*Ingress, error)
-	UpdateIngress(ctx context.Context, id uuid.UUID, input UpdateIngressInput) (*Ingress, error)
-	PurgeIngress(ctx context.Context, id uuid.UUID) (*Ingress, error)
+	AdminCreateIngressGatewayGroup(ctx context.Context, input CreateIngressGatewayGroupInput) (*IngressGatewayGroup, error)
+	UpdateIngressGatewayGroup(ctx context.Context, id uuid.UUID, input UpdateIngressGatewayGroupInput) (*IngressGatewayGroup, error)
+	PurgeIngressGatewayGroup(ctx context.Context, id uuid.UUID) (*IngressGatewayGroup, error)
+	LinkDomainIngressGatewayGroup(ctx context.Context, input DomainIngressGatewayGroupPairInput) (*DomainIngressGatewayGroup, error)
+	UnlinkDomainIngressGatewayGroup(ctx context.Context, input DomainIngressGatewayGroupPairInput) (*DomainIngressGatewayGroup, error)
+	LinkProjectIngressGatewayGroup(ctx context.Context, input ProjectIngressGatewayGroupPairInput) (*ProjectIngressGatewayGroup, error)
+	UnlinkProjectIngressGatewayGroup(ctx context.Context, input ProjectIngressGatewayGroupPairInput) (*ProjectIngressGatewayGroup, error)
+	AdminCreateIngressGateway(ctx context.Context, input CreateIngressGatewayInput) (*IngressGateway, error)
+	UpdateIngressGateway(ctx context.Context, id uuid.UUID, input UpdateIngressGatewayInput) (*IngressGateway, error)
+	PurgeIngressGateway(ctx context.Context, id uuid.UUID) (*IngressGateway, error)
 	AdminCreateLoginClientType(ctx context.Context, input CreateLoginClientTypeInput) (*LoginClientType, error)
 	UpdateLoginClientType(ctx context.Context, id uuid.UUID, input UpdateLoginClientTypeInput) (*LoginClientType, error)
 	PartialBulkUpdateLoginClientType(ctx context.Context, input PartialBulkUpdateLoginClientTypeInput) (*PartialBulkLoginClientTypePayload, error)
@@ -522,20 +522,20 @@ type MutationResolver interface {
 
 // region    ***************************** args.gotpl *****************************
 
-func (ec *executionContext) field_Domain_allowedIngressGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Domain_allowedIngressGatewayGroups_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*IngressGroupFilter, error) {
-			return ec.unmarshalOIngressGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupFilter(ctx, v)
+		func(ctx context.Context, v any) (*IngressGatewayGroupFilter, error) {
+			return ec.unmarshalOIngressGatewayGroupFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupFilter(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["filter"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*IngressGroupOrderBy, error) {
-			return ec.unmarshalOIngressGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupOrderByᚄ(ctx, v)
+		func(ctx context.Context, v any) ([]*IngressGatewayGroupOrderBy, error) {
+			return ec.unmarshalOIngressGatewayGroupOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -1052,12 +1052,12 @@ func (ec *executionContext) field_Mutation_adminCreateIdleChecker_args(ctx conte
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_adminCreateIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_adminCreateIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (CreateIngressGroupInput, error) {
-			return ec.unmarshalNCreateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressGroupInput(ctx, v)
+		func(ctx context.Context, v any) (CreateIngressGatewayGroupInput, error) {
+			return ec.unmarshalNCreateIngressGatewayGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressGatewayGroupInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -1066,12 +1066,12 @@ func (ec *executionContext) field_Mutation_adminCreateIngressGroup_args(ctx cont
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_adminCreateIngress_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_adminCreateIngressGateway_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (CreateIngressInput, error) {
-			return ec.unmarshalNCreateIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressInput(ctx, v)
+		func(ctx context.Context, v any) (CreateIngressGatewayInput, error) {
+			return ec.unmarshalNCreateIngressGatewayInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressGatewayInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2604,12 +2604,12 @@ func (ec *executionContext) field_Mutation_linkDomainIdleChecker_args(ctx contex
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_linkDomainIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_linkDomainIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (DomainIngressGroupPairInput, error) {
-			return ec.unmarshalNDomainIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroupPairInput(ctx, v)
+		func(ctx context.Context, v any) (DomainIngressGatewayGroupPairInput, error) {
+			return ec.unmarshalNDomainIngressGatewayGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGatewayGroupPairInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2668,12 +2668,12 @@ func (ec *executionContext) field_Mutation_linkProjectIdleChecker_args(ctx conte
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_linkProjectIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_linkProjectIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (ProjectIngressGroupPairInput, error) {
-			return ec.unmarshalNProjectIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroupPairInput(ctx, v)
+		func(ctx context.Context, v any) (ProjectIngressGatewayGroupPairInput, error) {
+			return ec.unmarshalNProjectIngressGatewayGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGatewayGroupPairInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -5436,7 +5436,7 @@ func (ec *executionContext) field_Mutation_purgeIngressFrontend_args(ctx context
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_purgeIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_purgeIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -5450,7 +5450,7 @@ func (ec *executionContext) field_Mutation_purgeIngressGroup_args(ctx context.Co
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_purgeIngress_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_purgeIngressGateway_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -6778,12 +6778,12 @@ func (ec *executionContext) field_Mutation_unlinkDomainIdleChecker_args(ctx cont
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_unlinkDomainIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_unlinkDomainIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (DomainIngressGroupPairInput, error) {
-			return ec.unmarshalNDomainIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroupPairInput(ctx, v)
+		func(ctx context.Context, v any) (DomainIngressGatewayGroupPairInput, error) {
+			return ec.unmarshalNDomainIngressGatewayGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGatewayGroupPairInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -6842,12 +6842,12 @@ func (ec *executionContext) field_Mutation_unlinkProjectIdleChecker_args(ctx con
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_unlinkProjectIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_unlinkProjectIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (ProjectIngressGroupPairInput, error) {
-			return ec.unmarshalNProjectIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroupPairInput(ctx, v)
+		func(ctx context.Context, v any) (ProjectIngressGatewayGroupPairInput, error) {
+			return ec.unmarshalNProjectIngressGatewayGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGatewayGroupPairInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -7520,7 +7520,7 @@ func (ec *executionContext) field_Mutation_updateIngressFrontend_args(ctx contex
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_updateIngressGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_updateIngressGatewayGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -7532,8 +7532,8 @@ func (ec *executionContext) field_Mutation_updateIngressGroup_args(ctx context.C
 	}
 	args["id"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (UpdateIngressGroupInput, error) {
-			return ec.unmarshalNUpdateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressGroupInput(ctx, v)
+		func(ctx context.Context, v any) (UpdateIngressGatewayGroupInput, error) {
+			return ec.unmarshalNUpdateIngressGatewayGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressGatewayGroupInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -7542,7 +7542,7 @@ func (ec *executionContext) field_Mutation_updateIngressGroup_args(ctx context.C
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_updateIngress_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_updateIngressGateway_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
@@ -7554,8 +7554,8 @@ func (ec *executionContext) field_Mutation_updateIngress_args(ctx context.Contex
 	}
 	args["id"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (UpdateIngressInput, error) {
-			return ec.unmarshalNUpdateIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressInput(ctx, v)
+		func(ctx context.Context, v any) (UpdateIngressGatewayInput, error) {
+			return ec.unmarshalNUpdateIngressGatewayInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressGatewayInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -8922,34 +8922,34 @@ func (ec *executionContext) fieldContext_Domain_entityLabels(ctx context.Context
 	return fc, nil
 }
 
-func (ec *executionContext) _Domain_allowedIngressGroups(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
+func (ec *executionContext) _Domain_allowedIngressGatewayGroups(ctx context.Context, field graphql.CollectedField, obj *Domain) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Domain_allowedIngressGroups(ctx, field)
+			return ec.fieldContext_Domain_allowedIngressGatewayGroups(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Domain().AllowedIngressGroups(ctx, obj, fc.Args["filter"].(*IngressGroupFilter), fc.Args["orderBy"].([]*IngressGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+			return ec.Resolvers.Domain().AllowedIngressGatewayGroups(ctx, obj, fc.Args["filter"].(*IngressGatewayGroupFilter), fc.Args["orderBy"].([]*IngressGatewayGroupOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroupPage) graphql.Marshaler {
-			return ec.marshalNIngressGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPage(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroupPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPage(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Domain_allowedIngressGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Domain_allowedIngressGatewayGroups(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Domain",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroupPage(ctx, field)
+			return ec.childFields_IngressGatewayGroupPage(ctx, field)
 		},
 	}
 	defer func() {
@@ -8959,7 +8959,7 @@ func (ec *executionContext) fieldContext_Domain_allowedIngressGroups(ctx context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Domain_allowedIngressGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Domain_allowedIngressGatewayGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -18572,34 +18572,34 @@ func (ec *executionContext) fieldContext_Mutation_purgeIngressFrontend(ctx conte
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_adminCreateIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_adminCreateIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_adminCreateIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_adminCreateIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AdminCreateIngressGroup(ctx, fc.Args["input"].(CreateIngressGroupInput))
+			return ec.Resolvers.Mutation().AdminCreateIngressGatewayGroup(ctx, fc.Args["input"].(CreateIngressGatewayGroupInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
-			return ec.marshalNIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_adminCreateIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_adminCreateIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroup(ctx, field)
+			return ec.childFields_IngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18609,41 +18609,41 @@ func (ec *executionContext) fieldContext_Mutation_adminCreateIngressGroup(ctx co
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_adminCreateIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_adminCreateIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_updateIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_updateIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_updateIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_updateIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateIngressGroup(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(UpdateIngressGroupInput))
+			return ec.Resolvers.Mutation().UpdateIngressGatewayGroup(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(UpdateIngressGatewayGroupInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
-			return ec.marshalNIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_updateIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_updateIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroup(ctx, field)
+			return ec.childFields_IngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18653,41 +18653,41 @@ func (ec *executionContext) fieldContext_Mutation_updateIngressGroup(ctx context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_updateIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_updateIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_purgeIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_purgeIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_purgeIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_purgeIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PurgeIngressGroup(ctx, fc.Args["id"].(uuid.UUID))
+			return ec.Resolvers.Mutation().PurgeIngressGatewayGroup(ctx, fc.Args["id"].(uuid.UUID))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
-			return ec.marshalNIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_purgeIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_purgeIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGroup(ctx, field)
+			return ec.childFields_IngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18697,41 +18697,41 @@ func (ec *executionContext) fieldContext_Mutation_purgeIngressGroup(ctx context.
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_purgeIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_purgeIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_linkDomainIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_linkDomainIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_linkDomainIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_linkDomainIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().LinkDomainIngressGroup(ctx, fc.Args["input"].(DomainIngressGroupPairInput))
+			return ec.Resolvers.Mutation().LinkDomainIngressGatewayGroup(ctx, fc.Args["input"].(DomainIngressGatewayGroupPairInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *DomainIngressGroup) graphql.Marshaler {
-			return ec.marshalNDomainIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *DomainIngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNDomainIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_linkDomainIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_linkDomainIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DomainIngressGroup(ctx, field)
+			return ec.childFields_DomainIngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18741,41 +18741,41 @@ func (ec *executionContext) fieldContext_Mutation_linkDomainIngressGroup(ctx con
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_linkDomainIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_linkDomainIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_unlinkDomainIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_unlinkDomainIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_unlinkDomainIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_unlinkDomainIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnlinkDomainIngressGroup(ctx, fc.Args["input"].(DomainIngressGroupPairInput))
+			return ec.Resolvers.Mutation().UnlinkDomainIngressGatewayGroup(ctx, fc.Args["input"].(DomainIngressGatewayGroupPairInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *DomainIngressGroup) graphql.Marshaler {
-			return ec.marshalNDomainIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *DomainIngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNDomainIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_unlinkDomainIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_unlinkDomainIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DomainIngressGroup(ctx, field)
+			return ec.childFields_DomainIngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18785,41 +18785,41 @@ func (ec *executionContext) fieldContext_Mutation_unlinkDomainIngressGroup(ctx c
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_unlinkDomainIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_unlinkDomainIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_linkProjectIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_linkProjectIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_linkProjectIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_linkProjectIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().LinkProjectIngressGroup(ctx, fc.Args["input"].(ProjectIngressGroupPairInput))
+			return ec.Resolvers.Mutation().LinkProjectIngressGatewayGroup(ctx, fc.Args["input"].(ProjectIngressGatewayGroupPairInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *ProjectIngressGroup) graphql.Marshaler {
-			return ec.marshalNProjectIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectIngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNProjectIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_linkProjectIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_linkProjectIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ProjectIngressGroup(ctx, field)
+			return ec.childFields_ProjectIngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18829,41 +18829,41 @@ func (ec *executionContext) fieldContext_Mutation_linkProjectIngressGroup(ctx co
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_linkProjectIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_linkProjectIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_unlinkProjectIngressGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_unlinkProjectIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_unlinkProjectIngressGroup(ctx, field)
+			return ec.fieldContext_Mutation_unlinkProjectIngressGatewayGroup(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnlinkProjectIngressGroup(ctx, fc.Args["input"].(ProjectIngressGroupPairInput))
+			return ec.Resolvers.Mutation().UnlinkProjectIngressGatewayGroup(ctx, fc.Args["input"].(ProjectIngressGatewayGroupPairInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *ProjectIngressGroup) graphql.Marshaler {
-			return ec.marshalNProjectIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroup(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectIngressGatewayGroup) graphql.Marshaler {
+			return ec.marshalNProjectIngressGatewayGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGatewayGroup(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_unlinkProjectIngressGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_unlinkProjectIngressGatewayGroup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ProjectIngressGroup(ctx, field)
+			return ec.childFields_ProjectIngressGatewayGroup(ctx, field)
 		},
 	}
 	defer func() {
@@ -18873,41 +18873,41 @@ func (ec *executionContext) fieldContext_Mutation_unlinkProjectIngressGroup(ctx 
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_unlinkProjectIngressGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_unlinkProjectIngressGatewayGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_adminCreateIngress(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_adminCreateIngressGateway(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_adminCreateIngress(ctx, field)
+			return ec.fieldContext_Mutation_adminCreateIngressGateway(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AdminCreateIngress(ctx, fc.Args["input"].(CreateIngressInput))
+			return ec.Resolvers.Mutation().AdminCreateIngressGateway(ctx, fc.Args["input"].(CreateIngressGatewayInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *Ingress) graphql.Marshaler {
-			return ec.marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
+			return ec.marshalNIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_adminCreateIngress(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_adminCreateIngressGateway(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Ingress(ctx, field)
+			return ec.childFields_IngressGateway(ctx, field)
 		},
 	}
 	defer func() {
@@ -18917,41 +18917,41 @@ func (ec *executionContext) fieldContext_Mutation_adminCreateIngress(ctx context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_adminCreateIngress_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_adminCreateIngressGateway_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_updateIngress(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_updateIngressGateway(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_updateIngress(ctx, field)
+			return ec.fieldContext_Mutation_updateIngressGateway(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateIngress(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(UpdateIngressInput))
+			return ec.Resolvers.Mutation().UpdateIngressGateway(ctx, fc.Args["id"].(uuid.UUID), fc.Args["input"].(UpdateIngressGatewayInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *Ingress) graphql.Marshaler {
-			return ec.marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
+			return ec.marshalNIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_updateIngress(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_updateIngressGateway(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Ingress(ctx, field)
+			return ec.childFields_IngressGateway(ctx, field)
 		},
 	}
 	defer func() {
@@ -18961,41 +18961,41 @@ func (ec *executionContext) fieldContext_Mutation_updateIngress(ctx context.Cont
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_updateIngress_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_updateIngressGateway_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_purgeIngress(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_purgeIngressGateway(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_purgeIngress(ctx, field)
+			return ec.fieldContext_Mutation_purgeIngressGateway(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PurgeIngress(ctx, fc.Args["id"].(uuid.UUID))
+			return ec.Resolvers.Mutation().PurgeIngressGateway(ctx, fc.Args["id"].(uuid.UUID))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *Ingress) graphql.Marshaler {
-			return ec.marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
+			return ec.marshalNIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_purgeIngress(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_purgeIngressGateway(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Ingress(ctx, field)
+			return ec.childFields_IngressGateway(ctx, field)
 		},
 	}
 	defer func() {
@@ -19005,7 +19005,7 @@ func (ec *executionContext) fieldContext_Mutation_purgeIngress(ctx context.Conte
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_purgeIngress_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_purgeIngressGateway_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -32798,11 +32798,11 @@ func (ec *executionContext) _Domain(ctx context.Context, sel ast.SelectionSet, o
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Domain_entityLabels(ctx, field, obj)
 				})
-		case "allowedIngressGroups":
+		case "allowedIngressGatewayGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._Domain_allowedIngressGroups(ctx, field, obj)
+					return ec._Domain_allowedIngressGatewayGroups(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -34610,72 +34610,72 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "adminCreateIngressGroup":
+		case "adminCreateIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_adminCreateIngressGroup(ctx, field)
+				return ec._Mutation_adminCreateIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "updateIngressGroup":
+		case "updateIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_updateIngressGroup(ctx, field)
+				return ec._Mutation_updateIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "purgeIngressGroup":
+		case "purgeIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_purgeIngressGroup(ctx, field)
+				return ec._Mutation_purgeIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "linkDomainIngressGroup":
+		case "linkDomainIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_linkDomainIngressGroup(ctx, field)
+				return ec._Mutation_linkDomainIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "unlinkDomainIngressGroup":
+		case "unlinkDomainIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_unlinkDomainIngressGroup(ctx, field)
+				return ec._Mutation_unlinkDomainIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "linkProjectIngressGroup":
+		case "linkProjectIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_linkProjectIngressGroup(ctx, field)
+				return ec._Mutation_linkProjectIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "unlinkProjectIngressGroup":
+		case "unlinkProjectIngressGatewayGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_unlinkProjectIngressGroup(ctx, field)
+				return ec._Mutation_unlinkProjectIngressGatewayGroup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "adminCreateIngress":
+		case "adminCreateIngressGateway":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_adminCreateIngress(ctx, field)
+				return ec._Mutation_adminCreateIngressGateway(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "updateIngress":
+		case "updateIngressGateway":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_updateIngress(ctx, field)
+				return ec._Mutation_updateIngressGateway(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "purgeIngress":
+		case "purgeIngressGateway":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_purgeIngress(ctx, field)
+				return ec._Mutation_purgeIngressGateway(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

@@ -25,7 +25,7 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
   """
@@ -49,23 +49,23 @@ type IngressFrontend {
   """
   targetPort: Int
   """
-  UUID of the ingress group.
+  UUID of the ingress gateway group.
   """
-  ingressGroupId: UUID!
+  ingressGatewayGroupId: UUID!
   """
-  Name of the ingress group.
+  Name of the ingress gateway group.
   """
-  ingressGroupName: String!
+  ingressGatewayGroupName: String!
   """
-  How the requests of the apps of the ingress group are admitted.
+  How the requests of the apps of the ingress gateway group are admitted.
   """
-  ingressGroupPurpose: IngressGroupPurpose!
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
   """
-  The network the addresses of the ingress group are reached from.
+  The network the addresses of the ingress gateway group are reached from.
   """
-  ingressGroupNetwork: IngressGroupNetwork!
+  ingressGatewayGroupNetwork: IngressGatewayGroupNetwork!
   """
-  Name of the address under the domain of the ingress group.
+  Name of the address under the domain of the ingress gateway group.
   """
   subdomain: String!
   """
@@ -117,7 +117,7 @@ Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions th
 """
 input IngressFrontendFilter {
   fieldId: UUIDFilter = null
-  ingressGroupId: UUIDFilter = null
+  ingressGatewayGroupId: UUIDFilter = null
   state: IngressFrontendStateEnumFilter = null
   subdomain: StringFilter = null
   port: IntFilter = null
@@ -127,9 +127,9 @@ input IngressFrontendFilter {
   """
   entityType: StringFilter = null
   """
-  Purpose of the ingress group.
+  Purpose of the ingress gateway group.
   """
-  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurposeEnumFilter = null
 }
 
 """
@@ -143,9 +143,9 @@ input IngressFrontendOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress group.
+Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress gateway group.
 """
-enum IngressPortEnforcement {
+enum IngressGatewayPortEnforcement {
   STRICT
   PREFERRED
 }
@@ -155,9 +155,9 @@ Added in 27.01.0. Input for creating an ingress frontend of a deployment.
 """
 input CreateIngressFrontendInput {
   """
-  UUID of the ingress group. The domain and the project of the deployment both allow it.
+  UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
   """
-  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
   """
   The port of the deployment that takes the requests: an HTTP port of its active revision.
   """
@@ -167,13 +167,13 @@ input CreateIngressFrontendInput {
   """
   subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
   """
   port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
   `STRICT` when left out.
   """
-  portEnforcement: IngressPortEnforcement = null
+  portEnforcement: IngressGatewayPortEnforcement = null
 }
 
 """
@@ -185,22 +185,22 @@ input UpdateIngressFrontendInput {
   """
   subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
-  Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+  Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
   """
   port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
-  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
+  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress gateway group still has it.
   """
-  portEnforcement: IngressPortEnforcement = null
+  portEnforcement: IngressGatewayPortEnforcement = null
 }
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
+  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress gateway group and an ingress gateway group that is not allowed answer a bad request.
   """
   createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
   """
-  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
   """
@@ -223,9 +223,9 @@ extend type Session {
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
-extend type IngressGroup {
+extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }

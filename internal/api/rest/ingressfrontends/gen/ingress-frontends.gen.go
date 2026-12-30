@@ -40,14 +40,14 @@ func (e IngressFrontendState) Valid() bool {
 	}
 }
 
-// Defines values for IngressGroupNetwork.
+// Defines values for IngressGatewayGroupNetwork.
 const (
-	External IngressGroupNetwork = "external"
-	Internal IngressGroupNetwork = "internal"
+	External IngressGatewayGroupNetwork = "external"
+	Internal IngressGatewayGroupNetwork = "internal"
 )
 
-// Valid indicates whether the value is a known member of the IngressGroupNetwork enum.
-func (e IngressGroupNetwork) Valid() bool {
+// Valid indicates whether the value is a known member of the IngressGatewayGroupNetwork enum.
+func (e IngressGatewayGroupNetwork) Valid() bool {
 	switch e {
 	case External:
 		return true
@@ -58,14 +58,14 @@ func (e IngressGroupNetwork) Valid() bool {
 	}
 }
 
-// Defines values for IngressGroupPurpose.
+// Defines values for IngressGatewayGroupPurpose.
 const (
-	Authenticated IngressGroupPurpose = "authenticated"
-	Public        IngressGroupPurpose = "public"
+	Authenticated IngressGatewayGroupPurpose = "authenticated"
+	Public        IngressGatewayGroupPurpose = "public"
 )
 
-// Valid indicates whether the value is a known member of the IngressGroupPurpose enum.
-func (e IngressGroupPurpose) Valid() bool {
+// Valid indicates whether the value is a known member of the IngressGatewayGroupPurpose enum.
+func (e IngressGatewayGroupPurpose) Valid() bool {
 	switch e {
 	case Authenticated:
 		return true
@@ -76,14 +76,14 @@ func (e IngressGroupPurpose) Valid() bool {
 	}
 }
 
-// Defines values for IngressPortEnforcement.
+// Defines values for IngressGatewayPortEnforcement.
 const (
-	Preferred IngressPortEnforcement = "preferred"
-	Strict    IngressPortEnforcement = "strict"
+	Preferred IngressGatewayPortEnforcement = "preferred"
+	Strict    IngressGatewayPortEnforcement = "strict"
 )
 
-// Valid indicates whether the value is a known member of the IngressPortEnforcement enum.
-func (e IngressPortEnforcement) Valid() bool {
+// Valid indicates whether the value is a known member of the IngressGatewayPortEnforcement enum.
+func (e IngressGatewayPortEnforcement) Valid() bool {
 	switch e {
 	case Preferred:
 		return true
@@ -114,14 +114,14 @@ func (e OrderDirection) Valid() bool {
 
 // CreateIngressFrontendInput Input for creating an ingress frontend of a deployment.
 type CreateIngressFrontendInput struct {
-	// IngressGroupId UUID of the ingress group. The domain and the project of the deployment both allow it.
-	IngressGroupId openapi_types.UUID `json:"ingress_group_id" validate:"required"`
+	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id" validate:"required"`
 
-	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
 	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
 
-	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress group.
-	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
+	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+	PortEnforcement *IngressGatewayPortEnforcement `json:"port_enforcement,omitempty"`
 
 	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
@@ -157,7 +157,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+// IngressFrontend One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
 type IngressFrontend struct {
 	// AppName The app of a session. null for a deployment.
 	AppName *string `json:"app_name"`
@@ -180,17 +180,17 @@ type IngressFrontend struct {
 	// Id UUID of the ingress frontend.
 	Id openapi_types.UUID `json:"id"`
 
-	// IngressGroupId UUID of the ingress group.
-	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+	// IngressGatewayGroupId UUID of the ingress gateway group.
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
 
-	// IngressGroupName Name of the ingress group.
-	IngressGroupName string `json:"ingress_group_name"`
+	// IngressGatewayGroupName Name of the ingress gateway group.
+	IngressGatewayGroupName string `json:"ingress_gateway_group_name"`
 
-	// IngressGroupNetwork The network the addresses of an ingress group are reached from.
-	IngressGroupNetwork IngressGroupNetwork `json:"ingress_group_network"`
+	// IngressGatewayGroupNetwork The network the addresses of an ingress gateway group are reached from.
+	IngressGatewayGroupNetwork IngressGatewayGroupNetwork `json:"ingress_gateway_group_network"`
 
-	// IngressGroupPurpose How the requests of the apps of an ingress group are admitted. It does not change after the create.
-	IngressGroupPurpose IngressGroupPurpose `json:"ingress_group_purpose"`
+	// IngressGatewayGroupPurpose How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingress_gateway_group_purpose"`
 
 	// Port Port of the address.
 	Port int `json:"port"`
@@ -198,7 +198,7 @@ type IngressFrontend struct {
 	// State How far the address of an ingress frontend is written: `pending` waits to be applied, `applied` is open, `failed` could not be written, and `releasing` waits to be removed and is still open.
 	State IngressFrontendState `json:"state"`
 
-	// Subdomain Name of the address under the domain of the ingress group.
+	// Subdomain Name of the address under the domain of the ingress gateway group.
 	Subdomain string `json:"subdomain"`
 
 	// TargetPort The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
@@ -228,13 +228,13 @@ type IngressFrontendFilter struct {
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
 	Id *UUIDFilter `json:"id,omitempty"`
 
-	// IngressGroupId Filter for UUID fields supporting equality and set operations.
+	// IngressGatewayGroupId Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
-	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
+	IngressGatewayGroupId *UUIDFilter `json:"ingress_gateway_group_id,omitempty"`
 
-	// IngressGroupPurpose Filter for IngressGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
-	IngressGroupPurpose *IngressGroupPurposeEnumFilter `json:"ingress_group_purpose,omitempty"`
+	// IngressGatewayGroupPurpose Filter for IngressGatewayGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
+	IngressGatewayGroupPurpose *IngressGatewayGroupPurposeEnumFilter `json:"ingress_gateway_group_purpose,omitempty"`
 
 	// Port Filter for integer fields supporting equality and comparison operations.
 	Port *IntFilter `json:"port,omitempty"`
@@ -292,29 +292,29 @@ type IngressFrontendStateEnumFilter struct {
 	NotIn *[]IngressFrontendState `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// IngressGroupNetwork The network the addresses of an ingress group are reached from.
-type IngressGroupNetwork string
+// IngressGatewayGroupNetwork The network the addresses of an ingress gateway group are reached from.
+type IngressGatewayGroupNetwork string
 
-// IngressGroupPurpose How the requests of the apps of an ingress group are admitted. It does not change after the create.
-type IngressGroupPurpose string
+// IngressGatewayGroupPurpose How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+type IngressGatewayGroupPurpose string
 
-// IngressGroupPurposeEnumFilter Filter for IngressGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
-type IngressGroupPurposeEnumFilter struct {
-	// Equals How the requests of the apps of an ingress group are admitted. It does not change after the create.
-	Equals *IngressGroupPurpose `json:"equals,omitempty"`
+// IngressGatewayGroupPurposeEnumFilter Filter for IngressGatewayGroupPurpose: equals, in, not_equals and not_in. The operators that are set apply together.
+type IngressGatewayGroupPurposeEnumFilter struct {
+	// Equals How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+	Equals *IngressGatewayGroupPurpose `json:"equals,omitempty"`
 
 	// In At least one value.
-	In *[]IngressGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
+	In *[]IngressGatewayGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
 
-	// NotEquals How the requests of the apps of an ingress group are admitted. It does not change after the create.
-	NotEquals *IngressGroupPurpose `json:"not_equals,omitempty"`
+	// NotEquals How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+	NotEquals *IngressGatewayGroupPurpose `json:"not_equals,omitempty"`
 
 	// NotIn At least one value.
-	NotIn *[]IngressGroupPurpose `json:"not_in,omitempty" validate:"omitnil,min=1"`
+	NotIn *[]IngressGatewayGroupPurpose `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// IngressPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress group.
-type IngressPortEnforcement string
+// IngressGatewayPortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+type IngressGatewayPortEnforcement string
 
 // IntFilter Filter for integer fields supporting equality and comparison operations.
 type IntFilter struct {
@@ -388,8 +388,8 @@ type SearchIngressFrontendsOfDeploymentInput struct {
 	OrderBy *[]IngressFrontendOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// SearchIngressFrontendsOfIngressGroupInput The filter, the order and the page of the search of the ingress frontends of the ingress group. The page arguments are those of PageInput.
-type SearchIngressFrontendsOfIngressGroupInput struct {
+// SearchIngressFrontendsOfIngressGatewayGroupInput The filter, the order and the page of the search of the ingress frontends of the ingress gateway group. The page arguments are those of PageInput.
+type SearchIngressFrontendsOfIngressGatewayGroupInput struct {
 	// Filter Filter on the fields of an ingress frontend. The conditions that are set apply together.
 	Filter *IngressFrontendFilter `json:"filter,omitempty"`
 
@@ -519,11 +519,11 @@ type UUIDFilter struct {
 
 // UpdateIngressFrontendInput Input for updating an ingress frontend of a deployment. A property left out keeps its value.
 type UpdateIngressFrontendInput struct {
-	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+	// Port Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
 	Port *int `json:"port" validate:"omitnil,min=1,max=65535"`
 
-	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress group.
-	PortEnforcement *IngressPortEnforcement `json:"port_enforcement,omitempty"`
+	// PortEnforcement What a write does when another ingress frontend holds the port asked for: `strict` answers a conflict, and `preferred` takes a free port of the pool of the ingress gateway group.
+	PortEnforcement *IngressGatewayPortEnforcement `json:"port_enforcement,omitempty"`
 
 	// Subdomain Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
 	Subdomain *string `json:"subdomain" validate:"omitnil,min=1,max=63"`
@@ -538,8 +538,8 @@ type SearchIngressFrontendsOfDeploymentJSONRequestBody = SearchIngressFrontendsO
 // UpdateIngressFrontendJSONRequestBody defines body for UpdateIngressFrontend for application/json ContentType.
 type UpdateIngressFrontendJSONRequestBody = UpdateIngressFrontendInput
 
-// SearchIngressFrontendsOfIngressGroupJSONRequestBody defines body for SearchIngressFrontendsOfIngressGroup for application/json ContentType.
-type SearchIngressFrontendsOfIngressGroupJSONRequestBody = SearchIngressFrontendsOfIngressGroupInput
+// SearchIngressFrontendsOfIngressGatewayGroupJSONRequestBody defines body for SearchIngressFrontendsOfIngressGatewayGroup for application/json ContentType.
+type SearchIngressFrontendsOfIngressGatewayGroupJSONRequestBody = SearchIngressFrontendsOfIngressGatewayGroupInput
 
 // SearchIngressFrontendsOfProjectJSONRequestBody defines body for SearchIngressFrontendsOfProject for application/json ContentType.
 type SearchIngressFrontendsOfProjectJSONRequestBody = SearchIngressFrontendsOfProjectInput
@@ -564,9 +564,9 @@ type ServerInterface interface {
 	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the deployment.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// SearchIngressFrontendsOfIngressGroup Search the ingress frontends of an ingress group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
-	// (POST /v2/ingress-groups/{ingress_group_id}/ingress-frontends/search)
-	SearchIngressFrontendsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
+	SearchIngressFrontendsOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request, ingressGatewayGroupId openapi_types.UUID)
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
@@ -714,23 +714,23 @@ func (siw *ServerInterfaceWrapper) PurgeIngressFrontend(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
-// SearchIngressFrontendsOfIngressGroup operation middleware
-func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfIngressGroup(w http.ResponseWriter, r *http.Request) {
+// SearchIngressFrontendsOfIngressGatewayGroup operation middleware
+func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
-	// ------------- Path parameter "ingress_group_id" -------------
-	var ingressGroupId openapi_types.UUID
+	// ------------- Path parameter "ingress_gateway_group_id" -------------
+	var ingressGatewayGroupId openapi_types.UUID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_gateway_group_id", r.PathValue("ingress_gateway_group_id"), &ingressGatewayGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_gateway_group_id", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SearchIngressFrontendsOfIngressGroup(w, r, ingressGroupId)
+		siw.Handler.SearchIngressFrontendsOfIngressGatewayGroup(w, r, ingressGatewayGroupId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -917,7 +917,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}", wrapper.GetIngressFrontend)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}", wrapper.UpdateIngressFrontend)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}/purge", wrapper.PurgeIngressFrontend)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfIngressGatewayGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfSession)
 
@@ -1247,18 +1247,18 @@ func (response PurgeIngressFrontend409ApplicationProblemPlusJSONResponse) VisitP
 	return err
 }
 
-type SearchIngressFrontendsOfIngressGroupRequestObject struct {
-	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
-	Body           *SearchIngressFrontendsOfIngressGroupJSONRequestBody
+type SearchIngressFrontendsOfIngressGatewayGroupRequestObject struct {
+	IngressGatewayGroupId openapi_types.UUID `json:"ingress_gateway_group_id"`
+	Body                  *SearchIngressFrontendsOfIngressGatewayGroupJSONRequestBody
 }
 
-type SearchIngressFrontendsOfIngressGroupResponseObject interface {
-	VisitSearchIngressFrontendsOfIngressGroupResponse(w http.ResponseWriter) error
+type SearchIngressFrontendsOfIngressGatewayGroupResponseObject interface {
+	VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w http.ResponseWriter) error
 }
 
-type SearchIngressFrontendsOfIngressGroup200JSONResponse IngressFrontendPage
+type SearchIngressFrontendsOfIngressGatewayGroup200JSONResponse IngressFrontendPage
 
-func (response SearchIngressFrontendsOfIngressGroup200JSONResponse) VisitSearchIngressFrontendsOfIngressGroupResponse(w http.ResponseWriter) error {
+func (response SearchIngressFrontendsOfIngressGatewayGroup200JSONResponse) VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1270,9 +1270,9 @@ func (response SearchIngressFrontendsOfIngressGroup200JSONResponse) VisitSearchI
 	return err
 }
 
-type SearchIngressFrontendsOfIngressGroup400ApplicationProblemPlusJSONResponse Problem
+type SearchIngressFrontendsOfIngressGatewayGroup400ApplicationProblemPlusJSONResponse Problem
 
-func (response SearchIngressFrontendsOfIngressGroup400ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfIngressGroupResponse(w http.ResponseWriter) error {
+func (response SearchIngressFrontendsOfIngressGatewayGroup400ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1284,9 +1284,9 @@ func (response SearchIngressFrontendsOfIngressGroup400ApplicationProblemPlusJSON
 	return err
 }
 
-type SearchIngressFrontendsOfIngressGroup403ApplicationProblemPlusJSONResponse Problem
+type SearchIngressFrontendsOfIngressGatewayGroup403ApplicationProblemPlusJSONResponse Problem
 
-func (response SearchIngressFrontendsOfIngressGroup403ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfIngressGroupResponse(w http.ResponseWriter) error {
+func (response SearchIngressFrontendsOfIngressGatewayGroup403ApplicationProblemPlusJSONResponse) VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -1417,9 +1417,9 @@ type StrictServerInterface interface {
 	// PurgeIngressFrontend Release an ingress frontend of a deployment. The caller needs the update permission of the deployment.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/purge)
 	PurgeIngressFrontend(ctx context.Context, request PurgeIngressFrontendRequestObject) (PurgeIngressFrontendResponseObject, error)
-	// SearchIngressFrontendsOfIngressGroup Search the ingress frontends of an ingress group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
-	// (POST /v2/ingress-groups/{ingress_group_id}/ingress-frontends/search)
-	SearchIngressFrontendsOfIngressGroup(ctx context.Context, request SearchIngressFrontendsOfIngressGroupRequestObject) (SearchIngressFrontendsOfIngressGroupResponseObject, error)
+	// SearchIngressFrontendsOfIngressGatewayGroup Search the ingress frontends of an ingress gateway group. The caller needs the read permission of the group; a frontend whose session or deployment the caller may not read is left out of the page and the total.
+	// (POST /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-frontends/search)
+	SearchIngressFrontendsOfIngressGatewayGroup(ctx context.Context, request SearchIngressFrontendsOfIngressGatewayGroupRequestObject) (SearchIngressFrontendsOfIngressGatewayGroupResponseObject, error)
 	// SearchIngressFrontendsOfProject Search the ingress frontends of the sessions and deployments of a project. The caller needs the read permission of the project; a frontend whose session or deployment the caller may not read is left out of the page and the total.
 	// (POST /v2/projects/{project_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfProject(ctx context.Context, request SearchIngressFrontendsOfProjectRequestObject) (SearchIngressFrontendsOfProjectResponseObject, error)
@@ -1621,13 +1621,13 @@ func (sh *strictHandler) PurgeIngressFrontend(w http.ResponseWriter, r *http.Req
 	}
 }
 
-// SearchIngressFrontendsOfIngressGroup operation middleware
-func (sh *strictHandler) SearchIngressFrontendsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
-	var request SearchIngressFrontendsOfIngressGroupRequestObject
+// SearchIngressFrontendsOfIngressGatewayGroup operation middleware
+func (sh *strictHandler) SearchIngressFrontendsOfIngressGatewayGroup(w http.ResponseWriter, r *http.Request, ingressGatewayGroupId openapi_types.UUID) {
+	var request SearchIngressFrontendsOfIngressGatewayGroupRequestObject
 
-	request.IngressGroupId = ingressGroupId
+	request.IngressGatewayGroupId = ingressGatewayGroupId
 
-	var body SearchIngressFrontendsOfIngressGroupJSONRequestBody
+	var body SearchIngressFrontendsOfIngressGatewayGroupJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -1635,18 +1635,18 @@ func (sh *strictHandler) SearchIngressFrontendsOfIngressGroup(w http.ResponseWri
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.SearchIngressFrontendsOfIngressGroup(ctx, request.(SearchIngressFrontendsOfIngressGroupRequestObject))
+		return sh.ssi.SearchIngressFrontendsOfIngressGatewayGroup(ctx, request.(SearchIngressFrontendsOfIngressGatewayGroupRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SearchIngressFrontendsOfIngressGroup")
+		handler = middleware(handler, "SearchIngressFrontendsOfIngressGatewayGroup")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SearchIngressFrontendsOfIngressGroupResponseObject); ok {
-		if err := validResponse.VisitSearchIngressFrontendsOfIngressGroupResponse(w); err != nil {
+	} else if validResponse, ok := response.(SearchIngressFrontendsOfIngressGatewayGroupResponseObject); ok {
+		if err := validResponse.VisitSearchIngressFrontendsOfIngressGatewayGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

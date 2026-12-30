@@ -18,27 +18,27 @@ import (
 
 type ExecutionEnvironmentResolver interface {
 	Credential(ctx context.Context, obj *ExecutionEnvironment) (*Credential, error)
-	Ingresses(ctx context.Context, obj *ExecutionEnvironment, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) (*IngressPage, error)
+	IngressGateways(ctx context.Context, obj *ExecutionEnvironment, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) (*IngressGatewayPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
 
-func (ec *executionContext) field_ExecutionEnvironment_ingresses_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_ExecutionEnvironment_ingressGateways_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
-		func(ctx context.Context, v any) (*IngressFilter, error) {
-			return ec.unmarshalOIngressFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFilter(ctx, v)
+		func(ctx context.Context, v any) (*IngressGatewayFilter, error) {
+			return ec.unmarshalOIngressGatewayFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayFilter(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["filter"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
-		func(ctx context.Context, v any) ([]*IngressOrderBy, error) {
-			return ec.unmarshalOIngressOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressOrderByᚄ(ctx, v)
+		func(ctx context.Context, v any) ([]*IngressGatewayOrderBy, error) {
+			return ec.unmarshalOIngressGatewayOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -697,34 +697,34 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_credential(_ conte
 	return fc, nil
 }
 
-func (ec *executionContext) _ExecutionEnvironment_ingresses(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
+func (ec *executionContext) _ExecutionEnvironment_ingressGateways(ctx context.Context, field graphql.CollectedField, obj *ExecutionEnvironment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ExecutionEnvironment_ingresses(ctx, field)
+			return ec.fieldContext_ExecutionEnvironment_ingressGateways(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.ExecutionEnvironment().Ingresses(ctx, obj, fc.Args["filter"].(*IngressFilter), fc.Args["orderBy"].([]*IngressOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+			return ec.Resolvers.ExecutionEnvironment().IngressGateways(ctx, obj, fc.Args["filter"].(*IngressGatewayFilter), fc.Args["orderBy"].([]*IngressGatewayOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressPage) graphql.Marshaler {
-			return ec.marshalNIngressPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPage(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPage(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_ExecutionEnvironment_ingresses(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ExecutionEnvironment_ingressGateways(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "ExecutionEnvironment",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressPage(ctx, field)
+			return ec.childFields_IngressGatewayPage(ctx, field)
 		},
 	}
 	defer func() {
@@ -734,7 +734,7 @@ func (ec *executionContext) fieldContext_ExecutionEnvironment_ingresses(ctx cont
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_ExecutionEnvironment_ingresses_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_ExecutionEnvironment_ingressGateways_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -1550,11 +1550,11 @@ func (ec *executionContext) _ExecutionEnvironment(ctx context.Context, sel ast.S
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._ExecutionEnvironment_credential(ctx, field, obj)
 				})
-		case "ingresses":
+		case "ingressGateways":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
-					return ec._ExecutionEnvironment_ingresses(ctx, field, obj)
+					return ec._ExecutionEnvironment_ingressGateways(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

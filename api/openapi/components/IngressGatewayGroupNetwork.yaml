@@ -1,0 +1,6 @@
+IngressGatewayGroupNetwork:
+  description: "The network the addresses of an ingress gateway group are reached from."
+  enum:
+  - external
+  - internal
+  type: string

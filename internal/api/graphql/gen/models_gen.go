@@ -778,33 +778,33 @@ type AdminImageFilter struct {
 	Not []*AdminImageFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter` and `AND`, `OR`, `NOT`.
-type AdminIngressFilter struct {
-	IngressGroupID         *UUIDFilter `json:"ingressGroupId,omitempty"`
+// Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
+type AdminIngressGatewayFilter struct {
+	IngressGatewayGroupID  *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
 	ExecutionEnvironmentID *UUIDFilter `json:"executionEnvironmentId,omitempty"`
-	// Name of the Gateway. An ingress without a Gateway has no name.
+	// Name of the Gateway. An ingress gateway without a Gateway has no name.
 	GatewayName *StringFilter   `json:"gatewayName,omitempty"`
 	CreatedAt   *DateTimeFilter `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
-	And []*AdminIngressFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	And []*AdminIngressGatewayFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
-	Or []*AdminIngressFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	Or []*AdminIngressGatewayFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
-	Not []*AdminIngressFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+	Not []*AdminIngressGatewayFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
-// Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
-type AdminIngressGroupFilter struct {
-	Name      *StringFilter                  `json:"name,omitempty"`
-	Purpose   *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
-	IsDefault *bool                          `json:"isDefault,omitempty"`
-	CreatedAt *DateTimeFilter                `json:"createdAt,omitempty"`
+// Added in 27.01.0. Filter for the search of all ingress gateway groups: the fields of `IngressGatewayGroupFilter` and `AND`, `OR`, `NOT`.
+type AdminIngressGatewayGroupFilter struct {
+	Name      *StringFilter                         `json:"name,omitempty"`
+	Purpose   *IngressGatewayGroupPurposeEnumFilter `json:"purpose,omitempty"`
+	IsDefault *bool                                 `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter                       `json:"createdAt,omitempty"`
 	// All of these conditions apply. At least one condition.
-	And []*AdminIngressGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	And []*AdminIngressGatewayGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
 	// At least one of these conditions applies. At least one condition.
-	Or []*AdminIngressGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	Or []*AdminIngressGatewayGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
 	// None of these conditions applies. At least one condition.
-	Not []*AdminIngressGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+	Not []*AdminIngressGatewayGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
 // Added in 27.01.0. Filter for the top-level search of a kernel: the fields of `KernelFilter`, the relations, and `AND`, `OR`, `NOT`.
@@ -4306,7 +4306,7 @@ type CreateDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -4480,26 +4480,26 @@ type CreateIngressAccessTokenPayload struct {
 
 // Added in 27.01.0. Input for creating an ingress frontend of a deployment.
 type CreateIngressFrontendInput struct {
-	// UUID of the ingress group. The domain and the project of the deployment both allow it.
-	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// The port of the deployment that takes the requests: an HTTP port of its active revision.
 	TargetPort int `json:"targetPort" validate:"min=1,max=65535"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
-	// Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
 	// `STRICT` when left out.
-	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+	PortEnforcement *IngressGatewayPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating an ingress group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
-type CreateIngressGroupInput struct {
+// Added in 27.01.0. Input for creating an ingress gateway group. `httpsPorts` and `tcpPorts` are the port pool: a port is 1 to 65535 and named once, 443 is not a TCP port, and the two hold at most 64 ports, 63 when 443 is not one of them.
+type CreateIngressGatewayGroupInput struct {
 	// Name, 1 to 64 characters, unique. A taken name answers a conflict.
 	Name string `json:"name" validate:"min=1,max=64"`
 	// How the requests of the apps of the group are admitted.
-	Purpose IngressGroupPurpose `json:"purpose"`
+	Purpose IngressGatewayGroupPurpose `json:"purpose"`
 	// The network the addresses of the group are reached from.
-	Network IngressGroupNetwork `json:"network"`
+	Network IngressGatewayGroupNetwork `json:"network"`
 	// The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. The domain of another group answers a conflict.
 	WildcardDomain *string `json:"wildcardDomain,omitempty" validate:"omitnil,max=189"`
 	// The ports of the pool whose listener takes HTTPS. Left out, none.
@@ -4512,13 +4512,13 @@ type CreateIngressGroupInput struct {
 	IsDefault bool `json:"isDefault"`
 }
 
-// Added in 27.01.0. Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
-type CreateIngressInput struct {
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
-	// UUID of the execution environment, the cluster of the ingress.
+// Added in 27.01.0. Input for creating an ingress gateway. An ingress gateway group has one ingress gateway in a cluster; a second one answers a conflict.
+type CreateIngressGatewayInput struct {
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// UUID of the execution environment, the cluster of the ingress gateway.
 	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId" validate:"required"`
-	// Name of the entity extension that runs the ingress: `kubernetes`.
+	// Name of the entity extension that runs the ingress gateway: `kubernetes`.
 	Kind string `json:"kind" validate:"min=1,max=64"`
 	// The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
 	Settings any `json:"settings,omitempty"`
@@ -4632,7 +4632,7 @@ type CreateModelDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the model definition. `null` chooses none.
 	RoutePort *int `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -5560,7 +5560,7 @@ type Deployment struct {
 	ReplicaCount int `json:"replicaCount"`
 	// Number of replicas auto scaling wants. `null` is `replicaCount`.
 	DesiredReplicaCount *int `json:"desiredReplicaCount,omitempty"`
-	// Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether an ingress frontend of the deployment is in an ingress gateway group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress gateway group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic bool `json:"openToPublic"`
 	// The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
 	RoutePort *int `json:"routePort,omitempty"`
@@ -6319,8 +6319,8 @@ type Domain struct {
 	IdleCheckers *IdleCheckerBindingPage `json:"idleCheckers"`
 	// Added in 27.01.0. The labels of the domain. `filter` selects labels; with no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
-	// Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGroups`). Without the read permission on ingress groups in the domain the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
-	AllowedIngressGroups *IngressGroupPage `json:"allowedIngressGroups"`
+	// Added in 27.01.0. The ingress gateway groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGatewayGroups`). Without the read permission on ingress gateway groups in the domain the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
 }
 
 func (Domain) IsNode() {}
@@ -6550,34 +6550,34 @@ type DomainIdleCheckerPairInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 }
 
-// Added in 27.01.0. A domain that may use an ingress group.
-type DomainIngressGroup struct {
+// Added in 27.01.0. A domain that may use an ingress gateway group.
+type DomainIngressGatewayGroup struct {
 	// UUID of the domain.
 	DomainID uuid.UUID `json:"domainId"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
 }
 
-// Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress group. The conditions that are set apply together.
-type DomainIngressGroupFilter struct {
-	DomainID       *UUIDFilter `json:"domainId,omitempty"`
-	IngressGroupID *UUIDFilter `json:"ingressGroupId,omitempty"`
+// Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress gateway group. The conditions that are set apply together.
+type DomainIngressGatewayGroupFilter struct {
+	DomainID              *UUIDFilter `json:"domainId,omitempty"`
+	IngressGatewayGroupID *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
 }
 
-// Added in 27.01.0. One page of relations between domains and ingress groups.
-type DomainIngressGroupPage struct {
-	// The relations between domains and ingress groups of the page.
-	Items []*DomainIngressGroup `json:"items"`
-	// Number of relations between domains and ingress groups that match the filter, not only those of the page.
+// Added in 27.01.0. One page of relations between domains and ingress gateway groups.
+type DomainIngressGatewayGroupPage struct {
+	// The relations between domains and ingress gateway groups of the page.
+	Items []*DomainIngressGatewayGroup `json:"items"`
+	// Number of relations between domains and ingress gateway groups that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
-// Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
-type DomainIngressGroupPairInput struct {
+// Added in 27.01.0. One domain and one ingress gateway group, the two ends of a relation.
+type DomainIngressGatewayGroupPairInput struct {
 	// UUID of the domain.
 	DomainID uuid.UUID `json:"domainId" validate:"required"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 }
 
 // Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
@@ -7224,8 +7224,8 @@ type ExecutionEnvironment struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// The credential that holds the token of the cluster. `null` where the environment has none or the caller may not read it. No secret value is returned.
 	Credential *Credential `json:"credential,omitempty"`
-	// Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
-	Ingresses *IngressPage `json:"ingresses"`
+	// Added in 27.01.0. The ingress gateways of the execution environment. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressGateways *IngressGatewayPage `json:"ingressGateways"`
 }
 
 func (ExecutionEnvironment) IsNode() {}
@@ -7764,41 +7764,6 @@ type IncludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
-// Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
-type Ingress struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
-	// UUID of the ingress.
-	EntityID uuid.UUID `json:"entityId"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId"`
-	// UUID of the execution environment, the cluster of the ingress.
-	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId"`
-	// Name of the entity extension that runs the ingress.
-	Kind string `json:"kind"`
-	// The settings of the kind, a JSON object.
-	Settings any `json:"settings"`
-	// The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
-	Gateway *KubernetesGateway `json:"gateway,omitempty"`
-	// Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
-	AuthState *IngressAuthState `json:"authState,omitempty"`
-	// Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
-	AuthFailureReason *string `json:"authFailureReason,omitempty"`
-	// Time the ingress was created.
-	CreatedAt time.Time `json:"createdAt"`
-	// Time the ingress was last updated.
-	UpdatedAt time.Time `json:"updatedAt"`
-	// The ingress group of the ingress. `null` where the caller may not read it.
-	IngressGroup *IngressGroup `json:"ingressGroup,omitempty"`
-	// The execution environment of the ingress. `null` where the caller may not read it.
-	ExecutionEnvironment *ExecutionEnvironment `json:"executionEnvironment,omitempty"`
-}
-
-func (Ingress) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this Ingress) GetID() string { return this.ID }
-
 // Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
 type IngressAccessToken struct {
 	// UUID of the access token.
@@ -7833,16 +7798,7 @@ type IngressAccessTokenPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
-// Added in 27.01.0. Filter on the fields of an ingress. The conditions that are set apply together.
-type IngressFilter struct {
-	IngressGroupID         *UUIDFilter `json:"ingressGroupId,omitempty"`
-	ExecutionEnvironmentID *UUIDFilter `json:"executionEnvironmentId,omitempty"`
-	// Name of the Gateway. An ingress without a Gateway has no name.
-	GatewayName *StringFilter   `json:"gatewayName,omitempty"`
-	CreatedAt   *DateTimeFilter `json:"createdAt,omitempty"`
-}
-
-// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
+// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
 	FieldID uuid.UUID `json:"fieldId"`
@@ -7854,15 +7810,15 @@ type IngressFrontend struct {
 	AppName *string `json:"appName,omitempty"`
 	// The port of a deployment that takes the requests. null is the first port of the revision, and it is null for a session.
 	TargetPort *int `json:"targetPort,omitempty"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId"`
-	// Name of the ingress group.
-	IngressGroupName string `json:"ingressGroupName"`
-	// How the requests of the apps of the ingress group are admitted.
-	IngressGroupPurpose IngressGroupPurpose `json:"ingressGroupPurpose"`
-	// The network the addresses of the ingress group are reached from.
-	IngressGroupNetwork IngressGroupNetwork `json:"ingressGroupNetwork"`
-	// Name of the address under the domain of the ingress group.
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
+	// Name of the ingress gateway group.
+	IngressGatewayGroupName string `json:"ingressGatewayGroupName"`
+	// How the requests of the apps of the ingress gateway group are admitted.
+	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingressGatewayGroupPurpose"`
+	// The network the addresses of the ingress gateway group are reached from.
+	IngressGatewayGroupNetwork IngressGatewayGroupNetwork `json:"ingressGatewayGroupNetwork"`
+	// Name of the address under the domain of the ingress gateway group.
 	Subdomain string `json:"subdomain"`
 	// Port of the address.
 	Port int `json:"port"`
@@ -7884,16 +7840,16 @@ type IngressFrontend struct {
 
 // Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
 type IngressFrontendFilter struct {
-	FieldID        *UUIDFilter                     `json:"fieldId,omitempty"`
-	IngressGroupID *UUIDFilter                     `json:"ingressGroupId,omitempty"`
-	State          *IngressFrontendStateEnumFilter `json:"state,omitempty"`
-	Subdomain      *StringFilter                   `json:"subdomain,omitempty"`
-	Port           *IntFilter                      `json:"port,omitempty"`
-	CreatedAt      *DateTimeFilter                 `json:"createdAt,omitempty"`
+	FieldID               *UUIDFilter                     `json:"fieldId,omitempty"`
+	IngressGatewayGroupID *UUIDFilter                     `json:"ingressGatewayGroupId,omitempty"`
+	State                 *IngressFrontendStateEnumFilter `json:"state,omitempty"`
+	Subdomain             *StringFilter                   `json:"subdomain,omitempty"`
+	Port                  *IntFilter                      `json:"port,omitempty"`
+	CreatedAt             *DateTimeFilter                 `json:"createdAt,omitempty"`
 	// Type of the target: `session` or `deployment`.
 	EntityType *StringFilter `json:"entityType,omitempty"`
-	// Purpose of the ingress group.
-	IngressGroupPurpose *IngressGroupPurposeEnumFilter `json:"ingressGroupPurpose,omitempty"`
+	// Purpose of the ingress gateway group.
+	IngressGatewayGroupPurpose *IngressGatewayGroupPurposeEnumFilter `json:"ingressGatewayGroupPurpose,omitempty"`
 }
 
 // Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
@@ -7922,18 +7878,62 @@ type IngressFrontendStateEnumFilter struct {
 	NotIn []IngressFrontendState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
-type IngressGroup struct {
+// Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+type IngressGateway struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
-	// UUID of the ingress group.
+	// UUID of the ingress gateway.
+	EntityID uuid.UUID `json:"entityId"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
+	// UUID of the execution environment, the cluster of the ingress gateway.
+	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId"`
+	// Name of the entity extension that runs the ingress gateway.
+	Kind string `json:"kind"`
+	// The settings of the kind, a JSON object.
+	Settings any `json:"settings"`
+	// The Gateway of an ingress gateway of the kind `kubernetes`. null for a kind without one.
+	Gateway *KubernetesGateway `json:"gateway,omitempty"`
+	// Whether the Gateway checks every request with ext_authz. null for an ingress gateway of a public ingress gateway group.
+	AuthState *IngressGatewayAuthState `json:"authState,omitempty"`
+	// Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+	AuthFailureReason *string `json:"authFailureReason,omitempty"`
+	// Time the ingress gateway was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the ingress gateway was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// The ingress gateway group of the ingress gateway. `null` where the caller may not read it.
+	IngressGatewayGroup *IngressGatewayGroup `json:"ingressGatewayGroup,omitempty"`
+	// The execution environment of the ingress gateway. `null` where the caller may not read it.
+	ExecutionEnvironment *ExecutionEnvironment `json:"executionEnvironment,omitempty"`
+}
+
+func (IngressGateway) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this IngressGateway) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter on the fields of an ingress gateway. The conditions that are set apply together.
+type IngressGatewayFilter struct {
+	IngressGatewayGroupID  *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
+	ExecutionEnvironmentID *UUIDFilter `json:"executionEnvironmentId,omitempty"`
+	// Name of the Gateway. An ingress gateway without a Gateway has no name.
+	GatewayName *StringFilter   `json:"gatewayName,omitempty"`
+	CreatedAt   *DateTimeFilter `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. The ingress gateways of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
+type IngressGatewayGroup struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the ingress gateway group.
 	EntityID uuid.UUID `json:"entityId"`
 	// Name, 1 to 64 characters, unique.
 	Name string `json:"name"`
 	// How the requests of the apps of the group are admitted.
-	Purpose IngressGroupPurpose `json:"purpose"`
+	Purpose IngressGatewayGroupPurpose `json:"purpose"`
 	// The network the addresses of the group are reached from.
-	Network IngressGroupNetwork `json:"network"`
+	Network IngressGatewayGroupNetwork `json:"network"`
 	// The domain the addresses of the group are under, without `*.`. null until it is set, and no address is made while it is.
 	WildcardDomain *string `json:"wildcardDomain,omitempty"`
 	// The ports of the pool whose listener takes HTTPS.
@@ -7944,67 +7944,67 @@ type IngressGroup struct {
 	AllowedClientIps []string `json:"allowedClientIps"`
 	// Whether the group is the default of its purpose. A new deployment with an HTTP port answers invalid input in a project that may not use the default group of its setting.
 	IsDefault bool `json:"isDefault"`
-	// Time the ingress group was created.
+	// Time the ingress gateway group was created.
 	CreatedAt time.Time `json:"createdAt"`
-	// Time the ingress group was last updated.
+	// Time the ingress gateway group was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	// Added in 27.01.0. The domains that may use the ingress group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
-	Domains *DomainIngressGroupPage `json:"domains"`
-	// Added in 27.01.0. The projects that may use the ingress group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
-	Projects *ProjectIngressGroupPage `json:"projects"`
-	// Added in 27.01.0. The ingresses of the ingress group. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
-	Ingresses *IngressPage `json:"ingresses"`
+	// Added in 27.01.0. The domains that may use the ingress gateway group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+	Domains *DomainIngressGatewayGroupPage `json:"domains"`
+	// Added in 27.01.0. The projects that may use the ingress gateway group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+	Projects *ProjectIngressGatewayGroupPage `json:"projects"`
+	// Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressGateways *IngressGatewayPage `json:"ingressGateways"`
 }
 
-func (IngressGroup) IsNode() {}
+func (IngressGatewayGroup) IsNode() {}
 
 // The Globally Unique ID of this object
-func (this IngressGroup) GetID() string { return this.ID }
+func (this IngressGatewayGroup) GetID() string { return this.ID }
 
-// Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
-type IngressGroupFilter struct {
-	Name      *StringFilter                  `json:"name,omitempty"`
-	Purpose   *IngressGroupPurposeEnumFilter `json:"purpose,omitempty"`
-	IsDefault *bool                          `json:"isDefault,omitempty"`
-	CreatedAt *DateTimeFilter                `json:"createdAt,omitempty"`
+// Added in 27.01.0. Filter on the fields of an ingress gateway group. The conditions that are set apply together.
+type IngressGatewayGroupFilter struct {
+	Name      *StringFilter                         `json:"name,omitempty"`
+	Purpose   *IngressGatewayGroupPurposeEnumFilter `json:"purpose,omitempty"`
+	IsDefault *bool                                 `json:"isDefault,omitempty"`
+	CreatedAt *DateTimeFilter                       `json:"createdAt,omitempty"`
 }
 
-// Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
-type IngressGroupOrderBy struct {
+// Added in 27.01.0. Order of the ingress gateway group search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressGatewayGroupOrderBy struct {
 	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name,excluded_with=Name"`
 }
 
-// Added in 27.01.0. One page of ingress groups.
-type IngressGroupPage struct {
-	// The ingress groups of the page.
-	Items []*IngressGroup `json:"items"`
-	// Number of ingress groups that match the filter, not only those of the page.
+// Added in 27.01.0. One page of ingress gateway groups.
+type IngressGatewayGroupPage struct {
+	// The ingress gateway groups of the page.
+	Items []*IngressGatewayGroup `json:"items"`
+	// Number of ingress gateway groups that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
-// Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
-type IngressGroupPurposeEnumFilter struct {
-	Equals *IngressGroupPurpose `json:"equals,omitempty"`
+// Added in 27.01.0. Filter for `IngressGatewayGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type IngressGatewayGroupPurposeEnumFilter struct {
+	Equals *IngressGatewayGroupPurpose `json:"equals,omitempty"`
 	// At least one value.
-	In        []IngressGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
-	NotEquals *IngressGroupPurpose  `json:"notEquals,omitempty"`
+	In        []IngressGatewayGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *IngressGatewayGroupPurpose  `json:"notEquals,omitempty"`
 	// At least one value.
-	NotIn []IngressGroupPurpose `json:"notIn,omitempty" validate:"omitnil,min=1"`
+	NotIn []IngressGatewayGroupPurpose `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
-type IngressOrderBy struct {
+// Added in 27.01.0. Order of the ingress gateway search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressGatewayOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
 }
 
-// Added in 27.01.0. One page of ingresses.
-type IngressPage struct {
-	// The ingresses of the page.
-	Items []*Ingress `json:"items"`
-	// Number of ingresses that match the filter, not only those of the page.
+// Added in 27.01.0. One page of ingress gateways.
+type IngressGatewayPage struct {
+	// The ingress gateways of the page.
+	Items []*IngressGateway `json:"items"`
+	// Number of ingress gateways that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
@@ -8494,7 +8494,7 @@ type KernelStateEnumFilter struct {
 	NotIn []KernelState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+// Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress gateway of the kind `kubernetes` is.
 type KubernetesGateway struct {
 	// Namespace of the Gateway.
 	Namespace string `json:"namespace"`
@@ -8502,11 +8502,11 @@ type KubernetesGateway struct {
 	Name string `json:"name"`
 }
 
-// Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+// Added in 27.01.0. The Gateway the installation prepared for an ingress gateway of the kind `kubernetes`.
 type KubernetesGatewayInput struct {
 	// Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
 	Namespace string `json:"namespace" validate:"min=1,max=63"`
-	// Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+	// Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress gateway of the cluster using it answers a conflict.
 	Name string `json:"name" validate:"min=1,max=253"`
 }
 
@@ -12081,10 +12081,10 @@ type Project struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	// Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGroups`. Without the read permission on ingress groups in the project the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
-	AllowedIngressGroups *IngressGroupPage `json:"allowedIngressGroups"`
-	// Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
-	UsableIngressGroups *IngressGroupPage `json:"usableIngressGroups"`
+	// Added in 27.01.0. The ingress gateway groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGatewayGroups`. Without the read permission on ingress gateway groups in the project the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
+	// Added in 27.01.0. The ingress gateway groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGatewayGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	UsableIngressGatewayGroups *IngressGatewayGroupPage `json:"usableIngressGatewayGroups"`
 }
 
 func (Project) IsNode() {}
@@ -12344,34 +12344,34 @@ type ProjectIdleCheckerPairInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 }
 
-// Added in 27.01.0. A project that may use an ingress group.
-type ProjectIngressGroup struct {
+// Added in 27.01.0. A project that may use an ingress gateway group.
+type ProjectIngressGatewayGroup struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
 }
 
-// Added in 27.01.0. Filter on the fields of a relation between a project and an ingress group. The conditions that are set apply together.
-type ProjectIngressGroupFilter struct {
-	ProjectID      *UUIDFilter `json:"projectId,omitempty"`
-	IngressGroupID *UUIDFilter `json:"ingressGroupId,omitempty"`
+// Added in 27.01.0. Filter on the fields of a relation between a project and an ingress gateway group. The conditions that are set apply together.
+type ProjectIngressGatewayGroupFilter struct {
+	ProjectID             *UUIDFilter `json:"projectId,omitempty"`
+	IngressGatewayGroupID *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
 }
 
-// Added in 27.01.0. One page of relations between projects and ingress groups.
-type ProjectIngressGroupPage struct {
-	// The relations between projects and ingress groups of the page.
-	Items []*ProjectIngressGroup `json:"items"`
-	// Number of relations between projects and ingress groups that match the filter, not only those of the page.
+// Added in 27.01.0. One page of relations between projects and ingress gateway groups.
+type ProjectIngressGatewayGroupPage struct {
+	// The relations between projects and ingress gateway groups of the page.
+	Items []*ProjectIngressGatewayGroup `json:"items"`
+	// Number of relations between projects and ingress gateway groups that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
-// Added in 27.01.0. One project and one ingress group, the two ends of a relation.
-type ProjectIngressGroupPairInput struct {
+// Added in 27.01.0. One project and one ingress gateway group, the two ends of a relation.
+type ProjectIngressGatewayGroupPairInput struct {
 	// UUID of the project.
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
-	// UUID of the ingress group.
-	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 }
 
 // Added in 27.01.0. Result of a join or a leave. A user outside the domain of the project, or not changed, is not in the list.
@@ -18336,7 +18336,7 @@ type UpdateDeploymentInput struct {
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+	// Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress gateway group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
 	OpenToPublic *bool `json:"openToPublic,omitempty"`
 	// The port the route opens, one of the ports of the active revision. `null` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
 	RoutePort graphql.Omittable[*int] `json:"routePort,omitempty" validate:"omitnil,min=1,max=65535"`
@@ -18486,18 +18486,18 @@ type UpdateImageInput struct {
 type UpdateIngressFrontendInput struct {
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
-	// Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.
 	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
-	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
-	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress gateway group still has it.
+	PortEnforcement *IngressGatewayPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
-// Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
-type UpdateIngressGroupInput struct {
+// Added in 27.01.0. Input for updating an ingress gateway group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
+type UpdateIngressGatewayGroupInput struct {
 	// New name, 1 to 64 characters. The name of another group answers a conflict.
 	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
 	// The network the addresses of the group are reached from.
-	Network *IngressGroupNetwork `json:"network,omitempty"`
+	Network *IngressGatewayGroupNetwork `json:"network,omitempty"`
 	// The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. `null` clears it. The domain of another group answers a conflict. A changed domain makes every ingress frontend of the group that is not releasing pending.
 	WildcardDomain graphql.Omittable[*string] `json:"wildcardDomain,omitempty" validate:"omitnil,max=189"`
 	// The ports of the pool whose listener takes HTTPS. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
@@ -18510,13 +18510,13 @@ type UpdateIngressGroupInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
-// Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
-type UpdateIngressInput struct {
-	// Name of the entity extension that runs the ingress: `kubernetes`.
+// Added in 27.01.0. Input for updating an ingress gateway. A field left out stays as it is. The ingress gateway group and the execution environment do not change.
+type UpdateIngressGatewayInput struct {
+	// Name of the entity extension that runs the ingress gateway: `kubernetes`.
 	Kind *string `json:"kind,omitempty" validate:"omitnil,min=1,max=64"`
 	// The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
 	Settings any `json:"settings,omitempty"`
-	// The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+	// The Gateway. It is the namespace of the execution environment, and another ingress gateway of the cluster using it answers a conflict.
 	Gateway *KubernetesGatewayInput `json:"gateway,omitempty"`
 }
 
@@ -22669,64 +22669,6 @@ func (e ImageType) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
-type IngressAuthState string
-
-const (
-	IngressAuthStatePending IngressAuthState = "PENDING"
-	IngressAuthStateApplied IngressAuthState = "APPLIED"
-	IngressAuthStateFailed  IngressAuthState = "FAILED"
-)
-
-var AllIngressAuthState = []IngressAuthState{
-	IngressAuthStatePending,
-	IngressAuthStateApplied,
-	IngressAuthStateFailed,
-}
-
-func (e IngressAuthState) IsValid() bool {
-	switch e {
-	case IngressAuthStatePending, IngressAuthStateApplied, IngressAuthStateFailed:
-		return true
-	}
-	return false
-}
-
-func (e IngressAuthState) String() string {
-	return string(e)
-}
-
-func (e *IngressAuthState) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-
-	*e = IngressAuthState(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IngressAuthState", str)
-	}
-	return nil
-}
-
-func (e IngressAuthState) MarshalGQL(w io.Writer) {
-	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
-}
-
-func (e *IngressAuthState) UnmarshalJSON(b []byte) error {
-	s, err := strconv.Unquote(string(b))
-	if err != nil {
-		return err
-	}
-	return e.UnmarshalGQL(s)
-}
-
-func (e IngressAuthState) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	e.MarshalGQL(&buf)
-	return buf.Bytes(), nil
-}
-
 // Added in 27.01.0. How far the address of an ingress frontend is written: `PENDING` waits to be applied, `APPLIED` is open, `FAILED` could not be written, and `RELEASING` waits to be removed and is still open.
 type IngressFrontendState string
 
@@ -22787,49 +22729,51 @@ func (e IngressFrontendState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. The network the addresses of an ingress group are reached from.
-type IngressGroupNetwork string
+// Added in 27.01.0. Whether the Gateway of an authenticated ingress gateway checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+type IngressGatewayAuthState string
 
 const (
-	IngressGroupNetworkExternal IngressGroupNetwork = "EXTERNAL"
-	IngressGroupNetworkInternal IngressGroupNetwork = "INTERNAL"
+	IngressGatewayAuthStatePending IngressGatewayAuthState = "PENDING"
+	IngressGatewayAuthStateApplied IngressGatewayAuthState = "APPLIED"
+	IngressGatewayAuthStateFailed  IngressGatewayAuthState = "FAILED"
 )
 
-var AllIngressGroupNetwork = []IngressGroupNetwork{
-	IngressGroupNetworkExternal,
-	IngressGroupNetworkInternal,
+var AllIngressGatewayAuthState = []IngressGatewayAuthState{
+	IngressGatewayAuthStatePending,
+	IngressGatewayAuthStateApplied,
+	IngressGatewayAuthStateFailed,
 }
 
-func (e IngressGroupNetwork) IsValid() bool {
+func (e IngressGatewayAuthState) IsValid() bool {
 	switch e {
-	case IngressGroupNetworkExternal, IngressGroupNetworkInternal:
+	case IngressGatewayAuthStatePending, IngressGatewayAuthStateApplied, IngressGatewayAuthStateFailed:
 		return true
 	}
 	return false
 }
 
-func (e IngressGroupNetwork) String() string {
+func (e IngressGatewayAuthState) String() string {
 	return string(e)
 }
 
-func (e *IngressGroupNetwork) UnmarshalGQL(v any) error {
+func (e *IngressGatewayAuthState) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = IngressGroupNetwork(str)
+	*e = IngressGatewayAuthState(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IngressGroupNetwork", str)
+		return fmt.Errorf("%s is not a valid IngressGatewayAuthState", str)
 	}
 	return nil
 }
 
-func (e IngressGroupNetwork) MarshalGQL(w io.Writer) {
+func (e IngressGatewayAuthState) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *IngressGroupNetwork) UnmarshalJSON(b []byte) error {
+func (e *IngressGatewayAuthState) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -22837,55 +22781,55 @@ func (e *IngressGroupNetwork) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e IngressGroupNetwork) MarshalJSON() ([]byte, error) {
+func (e IngressGatewayAuthState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. How the requests of the apps of an ingress group are admitted. It does not change after the create.
-type IngressGroupPurpose string
+// Added in 27.01.0. The network the addresses of an ingress gateway group are reached from.
+type IngressGatewayGroupNetwork string
 
 const (
-	IngressGroupPurposePublic        IngressGroupPurpose = "PUBLIC"
-	IngressGroupPurposeAuthenticated IngressGroupPurpose = "AUTHENTICATED"
+	IngressGatewayGroupNetworkExternal IngressGatewayGroupNetwork = "EXTERNAL"
+	IngressGatewayGroupNetworkInternal IngressGatewayGroupNetwork = "INTERNAL"
 )
 
-var AllIngressGroupPurpose = []IngressGroupPurpose{
-	IngressGroupPurposePublic,
-	IngressGroupPurposeAuthenticated,
+var AllIngressGatewayGroupNetwork = []IngressGatewayGroupNetwork{
+	IngressGatewayGroupNetworkExternal,
+	IngressGatewayGroupNetworkInternal,
 }
 
-func (e IngressGroupPurpose) IsValid() bool {
+func (e IngressGatewayGroupNetwork) IsValid() bool {
 	switch e {
-	case IngressGroupPurposePublic, IngressGroupPurposeAuthenticated:
+	case IngressGatewayGroupNetworkExternal, IngressGatewayGroupNetworkInternal:
 		return true
 	}
 	return false
 }
 
-func (e IngressGroupPurpose) String() string {
+func (e IngressGatewayGroupNetwork) String() string {
 	return string(e)
 }
 
-func (e *IngressGroupPurpose) UnmarshalGQL(v any) error {
+func (e *IngressGatewayGroupNetwork) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = IngressGroupPurpose(str)
+	*e = IngressGatewayGroupNetwork(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IngressGroupPurpose", str)
+		return fmt.Errorf("%s is not a valid IngressGatewayGroupNetwork", str)
 	}
 	return nil
 }
 
-func (e IngressGroupPurpose) MarshalGQL(w io.Writer) {
+func (e IngressGatewayGroupNetwork) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *IngressGroupPurpose) UnmarshalJSON(b []byte) error {
+func (e *IngressGatewayGroupNetwork) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -22893,55 +22837,55 @@ func (e *IngressGroupPurpose) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e IngressGroupPurpose) MarshalJSON() ([]byte, error) {
+func (e IngressGatewayGroupNetwork) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
 }
 
-// Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress group.
-type IngressPortEnforcement string
+// Added in 27.01.0. How the requests of the apps of an ingress gateway group are admitted. It does not change after the create.
+type IngressGatewayGroupPurpose string
 
 const (
-	IngressPortEnforcementStrict    IngressPortEnforcement = "STRICT"
-	IngressPortEnforcementPreferred IngressPortEnforcement = "PREFERRED"
+	IngressGatewayGroupPurposePublic        IngressGatewayGroupPurpose = "PUBLIC"
+	IngressGatewayGroupPurposeAuthenticated IngressGatewayGroupPurpose = "AUTHENTICATED"
 )
 
-var AllIngressPortEnforcement = []IngressPortEnforcement{
-	IngressPortEnforcementStrict,
-	IngressPortEnforcementPreferred,
+var AllIngressGatewayGroupPurpose = []IngressGatewayGroupPurpose{
+	IngressGatewayGroupPurposePublic,
+	IngressGatewayGroupPurposeAuthenticated,
 }
 
-func (e IngressPortEnforcement) IsValid() bool {
+func (e IngressGatewayGroupPurpose) IsValid() bool {
 	switch e {
-	case IngressPortEnforcementStrict, IngressPortEnforcementPreferred:
+	case IngressGatewayGroupPurposePublic, IngressGatewayGroupPurposeAuthenticated:
 		return true
 	}
 	return false
 }
 
-func (e IngressPortEnforcement) String() string {
+func (e IngressGatewayGroupPurpose) String() string {
 	return string(e)
 }
 
-func (e *IngressPortEnforcement) UnmarshalGQL(v any) error {
+func (e *IngressGatewayGroupPurpose) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = IngressPortEnforcement(str)
+	*e = IngressGatewayGroupPurpose(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid IngressPortEnforcement", str)
+		return fmt.Errorf("%s is not a valid IngressGatewayGroupPurpose", str)
 	}
 	return nil
 }
 
-func (e IngressPortEnforcement) MarshalGQL(w io.Writer) {
+func (e IngressGatewayGroupPurpose) MarshalGQL(w io.Writer) {
 	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *IngressPortEnforcement) UnmarshalJSON(b []byte) error {
+func (e *IngressGatewayGroupPurpose) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -22949,7 +22893,63 @@ func (e *IngressPortEnforcement) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e IngressPortEnforcement) MarshalJSON() ([]byte, error) {
+func (e IngressGatewayGroupPurpose) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: `STRICT` answers a conflict, and `PREFERRED` takes a free port of the pool of the ingress gateway group.
+type IngressGatewayPortEnforcement string
+
+const (
+	IngressGatewayPortEnforcementStrict    IngressGatewayPortEnforcement = "STRICT"
+	IngressGatewayPortEnforcementPreferred IngressGatewayPortEnforcement = "PREFERRED"
+)
+
+var AllIngressGatewayPortEnforcement = []IngressGatewayPortEnforcement{
+	IngressGatewayPortEnforcementStrict,
+	IngressGatewayPortEnforcementPreferred,
+}
+
+func (e IngressGatewayPortEnforcement) IsValid() bool {
+	switch e {
+	case IngressGatewayPortEnforcementStrict, IngressGatewayPortEnforcementPreferred:
+		return true
+	}
+	return false
+}
+
+func (e IngressGatewayPortEnforcement) String() string {
+	return string(e)
+}
+
+func (e *IngressGatewayPortEnforcement) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressGatewayPortEnforcement(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressGatewayPortEnforcement", str)
+	}
+	return nil
+}
+
+func (e IngressGatewayPortEnforcement) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressGatewayPortEnforcement) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressGatewayPortEnforcement) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

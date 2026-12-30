@@ -1,13 +1,13 @@
 components:
   schemas:
-    AdminIngressFilter:
+    AdminIngressGatewayFilter:
       allOf:
-      - $ref: "#/components/schemas/IngressFilter"
+      - $ref: "#/components/schemas/IngressGatewayFilter"
       - properties:
           AND:
             description: "All of these conditions apply. At least one condition."
             items:
-              $ref: "#/components/schemas/AdminIngressFilter"
+              $ref: "#/components/schemas/AdminIngressGatewayFilter"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
@@ -15,7 +15,7 @@ components:
           NOT:
             description: "None of these conditions applies. At least one condition."
             items:
-              $ref: "#/components/schemas/AdminIngressFilter"
+              $ref: "#/components/schemas/AdminIngressGatewayFilter"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
@@ -23,31 +23,31 @@ components:
           OR:
             description: "At least one of these conditions applies. At least one condition."
             items:
-              $ref: "#/components/schemas/AdminIngressFilter"
+              $ref: "#/components/schemas/AdminIngressGatewayFilter"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
               validate: "omitnil,min=1,dive"
         type: object
-      description: "Filter for the search of all ingresses: the fields of IngressFilter and AND, OR, NOT."
-    AdminSearchIngressesInput:
+      description: "Filter for the search of all ingress gateways: the fields of IngressGatewayFilter and AND, OR, NOT."
+    AdminSearchIngressGatewaysInput:
       allOf:
       - $ref: "#/components/schemas/PageInput"
       - properties:
           filter:
-            $ref: "#/components/schemas/AdminIngressFilter"
+            $ref: "#/components/schemas/AdminIngressGatewayFilter"
           order_by:
             description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending."
             items:
-              $ref: "#/components/schemas/IngressOrderBy"
+              $ref: "#/components/schemas/IngressGatewayOrderBy"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
               validate: "omitnil,min=1,dive"
         type: object
-      description: "The filter, the order and the page of the search of all ingresses. The page arguments are those of PageInput."
-    IngressFilter:
-      description: "Filter on the fields of an ingress. The conditions that are set apply together."
+      description: "The filter, the order and the page of the search of all ingress gateways. The page arguments are those of PageInput."
+    IngressGatewayFilter:
+      description: "Filter on the fields of an ingress gateway. The conditions that are set apply together."
       properties:
         created_at:
           $ref: "#/components/schemas/DateTimeFilter"
@@ -55,12 +55,12 @@ components:
           $ref: "#/components/schemas/UUIDFilter"
         gateway_name:
           $ref: "#/components/schemas/StringFilter"
-          description: "Name of the Gateway. An ingress without a Gateway has no name."
-        ingress_group_id:
+          description: "Name of the Gateway. An ingress gateway without a Gateway has no name."
+        ingress_gateway_group_id:
           $ref: "#/components/schemas/UUIDFilter"
       type: object
-    IngressOrderBy:
-      description: "Order of the ingress search. Set exactly one property. In a list of these, the list order is the priority."
+    IngressGatewayOrderBy:
+      description: "Order of the ingress gateway search. Set exactly one property. In a list of these, the list order is the priority."
       maxProperties: 1
       minProperties: 1
       properties:
@@ -69,58 +69,58 @@ components:
           x-oapi-codegen-extra-tags:
             validate: "required"
       type: object
-    IngressPage:
-      description: "One page of ingresses."
+    IngressGatewayPage:
+      description: "One page of ingress gateways."
       properties:
         items:
-          description: "The ingresses of the page."
+          description: "The ingress gateways of the page."
           items:
-            $ref: "#/components/schemas/Ingress"
+            $ref: "#/components/schemas/IngressGateway"
           type: array
         total_count:
-          description: "Number of ingresses that match the filter, not only those of the page."
+          description: "Number of ingress gateways that match the filter, not only those of the page."
           type: integer
       required:
       - items
       - total_count
       type: object
-    SearchIngressesOfExecutionEnvironmentInput:
+    SearchIngressGatewaysOfExecutionEnvironmentInput:
       allOf:
       - $ref: "#/components/schemas/PageInput"
       - properties:
           filter:
-            $ref: "#/components/schemas/IngressFilter"
+            $ref: "#/components/schemas/IngressGatewayFilter"
           order_by:
             description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending."
             items:
-              $ref: "#/components/schemas/IngressOrderBy"
+              $ref: "#/components/schemas/IngressGatewayOrderBy"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
               validate: "omitnil,min=1,dive"
         type: object
-      description: "The filter, the order and the page of the search of the ingresses of an execution environment. The page arguments are those of PageInput."
-    SearchIngressesOfIngressGroupInput:
+      description: "The filter, the order and the page of the search of the ingress gateways of an execution environment. The page arguments are those of PageInput."
+    SearchIngressGatewaysOfIngressGatewayGroupInput:
       allOf:
       - $ref: "#/components/schemas/PageInput"
       - properties:
           filter:
-            $ref: "#/components/schemas/IngressFilter"
+            $ref: "#/components/schemas/IngressGatewayFilter"
           order_by:
             description: "Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending."
             items:
-              $ref: "#/components/schemas/IngressOrderBy"
+              $ref: "#/components/schemas/IngressGatewayOrderBy"
             minItems: 1
             type: array
             x-oapi-codegen-extra-tags:
               validate: "omitnil,min=1,dive"
         type: object
-      description: "The filter, the order and the page of the search of the ingresses of an ingress group. The page arguments are those of PageInput."
-    CreateIngressInput:
-      description: "Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict."
+      description: "The filter, the order and the page of the search of the ingress gateways of an ingress gateway group. The page arguments are those of PageInput."
+    CreateIngressGatewayInput:
+      description: "Input for creating an ingress gateway. An ingress gateway group has one ingress gateway in a cluster; a second one answers a conflict."
       properties:
         execution_environment_id:
-          description: "UUID of the execution environment, the cluster of the ingress."
+          description: "UUID of the execution environment, the cluster of the ingress gateway."
           format: uuid
           type: string
           x-oapi-codegen-extra-tags:
@@ -128,14 +128,14 @@ components:
         gateway:
           $ref: "#/components/schemas/KubernetesGatewayInput"
           description: "The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime."
-        ingress_group_id:
-          description: "UUID of the ingress group."
+        ingress_gateway_group_id:
+          description: "UUID of the ingress gateway group."
           format: uuid
           type: string
           x-oapi-codegen-extra-tags:
             validate: required
         kind:
-          description: "Name of the entity extension that runs the ingress: `kubernetes`."
+          description: "Name of the entity extension that runs the ingress gateway: `kubernetes`."
           maxLength: 64
           minLength: 1
           type: string
@@ -150,11 +150,11 @@ components:
             path: encoding/json
       required:
       - execution_environment_id
-      - ingress_group_id
+      - ingress_gateway_group_id
       - kind
       type: object
-    Ingress:
-      description: "The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it."
+    IngressGateway:
+      description: "The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it."
       properties:
         auth_failure_reason:
           description: "Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give."
@@ -162,32 +162,32 @@ components:
           type: string
         auth_state:
           allOf:
-          - $ref: "#/components/schemas/IngressAuthState"
-          description: "Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group."
+          - $ref: "#/components/schemas/IngressGatewayAuthState"
+          description: "Whether the Gateway checks every request with ext_authz. null for an ingress gateway of a public ingress gateway group."
           nullable: true
         created_at:
-          description: "Time the ingress was created."
+          description: "Time the ingress gateway was created."
           format: date-time
           type: string
         execution_environment_id:
-          description: "UUID of the execution environment, the cluster of the ingress."
+          description: "UUID of the execution environment, the cluster of the ingress gateway."
           format: uuid
           type: string
         gateway:
           allOf:
           - $ref: "#/components/schemas/KubernetesGateway"
-          description: "The Gateway of an ingress of the kind `kubernetes`. null for a kind without one."
+          description: "The Gateway of an ingress gateway of the kind `kubernetes`. null for a kind without one."
           nullable: true
         id:
-          description: "UUID of the ingress."
+          description: "UUID of the ingress gateway."
           format: uuid
           type: string
-        ingress_group_id:
-          description: "UUID of the ingress group."
+        ingress_gateway_group_id:
+          description: "UUID of the ingress gateway group."
           format: uuid
           type: string
         kind:
-          description: "Name of the entity extension that runs the ingress."
+          description: "Name of the entity extension that runs the ingress gateway."
           type: string
         settings:
           description: "The settings of the kind, a JSON object."
@@ -197,27 +197,27 @@ components:
           x-go-type-import:
             path: encoding/json
         updated_at:
-          description: "Time the ingress was last updated."
+          description: "Time the ingress gateway was last updated."
           format: date-time
           type: string
       required:
       - created_at
       - execution_environment_id
       - id
-      - ingress_group_id
+      - ingress_gateway_group_id
       - kind
       - settings
       - updated_at
       type: object
-    IngressAuthState:
-      description: "Whether the Gateway of an authenticated ingress checks every request with ext_authz: `pending` is not applied yet, `applied` is checked, and `failed` could not be written."
+    IngressGatewayAuthState:
+      description: "Whether the Gateway of an authenticated ingress gateway checks every request with ext_authz: `pending` is not applied yet, `applied` is checked, and `failed` could not be written."
       enum:
       - pending
       - applied
       - failed
       type: string
     KubernetesGateway:
-      description: "The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is."
+      description: "The Gateway of a Kubernetes cluster that an ingress gateway of the kind `kubernetes` is."
       properties:
         name:
           description: "Name of the Gateway."
@@ -230,10 +230,10 @@ components:
       - namespace
       type: object
     KubernetesGatewayInput:
-      description: "The Gateway the installation prepared for an ingress of the kind `kubernetes`."
+      description: "The Gateway the installation prepared for an ingress gateway of the kind `kubernetes`."
       properties:
         name:
-          description: "Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict."
+          description: "Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress gateway of the cluster using it answers a conflict."
           maxLength: 253
           minLength: 1
           type: string
@@ -250,14 +250,14 @@ components:
       - name
       - namespace
       type: object
-    UpdateIngressInput:
-      description: "Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400."
+    UpdateIngressGatewayInput:
+      description: "Input for updating an ingress gateway. A field left out stays as it is. The ingress gateway group and the execution environment do not change: a body with `ingress_gateway_group_id` or `execution_environment_id` is rejected with 400."
       properties:
         gateway:
           $ref: "#/components/schemas/KubernetesGatewayInput"
-          description: "The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict."
+          description: "The Gateway. It is the namespace of the execution environment, and another ingress gateway of the cluster using it answers a conflict."
         kind:
-          description: "Name of the entity extension that runs the ingress: `kubernetes`."
+          description: "Name of the entity extension that runs the ingress gateway: `kubernetes`."
           maxLength: 64
           minLength: 1
           type: string
@@ -272,28 +272,28 @@ components:
             path: encoding/json
       type: object
 paths:
-  /v2/ingresses:
+  /v2/ingress-gateways:
     post:
-      operationId: adminCreateIngress
+      operationId: adminCreateIngressGateway
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateIngressInput"
+              $ref: "#/components/schemas/CreateIngressGatewayInput"
         required: true
       responses:
         "201":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ingress"
-          description: "The new ingress."
+                $ref: "#/components/schemas/IngressGateway"
+          description: "The new ingress gateway."
         "400":
           content:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "A field broke an input rule, the ingress group or the execution environment does not exist, or the execution environment does not take the ingress."
+          description: "A field broke an input rule, the ingress gateway group or the execution environment does not exist, or the execution environment does not take the ingress gateway."
         "403":
           content:
             "application/problem+json":
@@ -305,16 +305,16 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "The ingress group has an ingress in the cluster, or another ingress uses the Gateway."
-      summary: "Create an ingress (a superadmin, or a role with the global create permission)."
+          description: "The ingress gateway group has an ingress gateway in the cluster, or another ingress gateway uses the Gateway."
+      summary: "Create an ingress gateway (a superadmin, or a role with the global create permission)."
       tags:
-      - ingresses
-  "/v2/ingresses/{ingress_id}":
+      - ingress-gateways
+  "/v2/ingress-gateways/{ingress_gateway_id}":
     get:
-      operationId: getIngress
+      operationId: getIngressGateway
       parameters:
       - in: path
-        name: ingress_id
+        name: ingress_gateway_id
         required: true
         schema:
           format: uuid
@@ -324,8 +324,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ingress"
-          description: "The ingress."
+                $ref: "#/components/schemas/IngressGateway"
+          description: "The ingress gateway."
         "403":
           content:
             "application/problem+json":
@@ -338,14 +338,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "No such row."
-      summary: "Get an ingress."
+      summary: "Get an ingress gateway."
       tags:
-      - ingresses
+      - ingress-gateways
     patch:
-      operationId: updateIngress
+      operationId: updateIngressGateway
       parameters:
       - in: path
-        name: ingress_id
+        name: ingress_gateway_id
         required: true
         schema:
           format: uuid
@@ -354,21 +354,21 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateIngressInput"
+              $ref: "#/components/schemas/UpdateIngressGatewayInput"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ingress"
-          description: "The updated ingress."
+                $ref: "#/components/schemas/IngressGateway"
+          description: "The updated ingress gateway."
         "400":
           content:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "A field broke an input rule, the body has `ingress_group_id` or `execution_environment_id`, or the execution environment does not take the ingress."
+          description: "A field broke an input rule, the body has `ingress_gateway_group_id` or `execution_environment_id`, or the execution environment does not take the ingress gateway."
         "403":
           content:
             "application/problem+json":
@@ -386,16 +386,16 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "Another ingress of the cluster uses the Gateway."
-      summary: "Update an ingress. A field left out stays as it is."
+          description: "Another ingress gateway of the cluster uses the Gateway."
+      summary: "Update an ingress gateway. A field left out stays as it is."
       tags:
-      - ingresses
-  "/v2/ingresses/{ingress_id}/purge":
+      - ingress-gateways
+  "/v2/ingress-gateways/{ingress_gateway_id}/purge":
     post:
-      operationId: purgeIngress
+      operationId: purgeIngressGateway
       parameters:
       - in: path
-        name: ingress_id
+        name: ingress_gateway_id
         required: true
         schema:
           format: uuid
@@ -405,8 +405,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ingress"
-          description: "The ingress just before it was removed."
+                $ref: "#/components/schemas/IngressGateway"
+          description: "The ingress gateway just before it was removed."
         "403":
           content:
             "application/problem+json":
@@ -424,26 +424,26 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "An ingress frontend of the ingress group runs in the execution environment."
-      summary: "Delete an ingress for good."
+          description: "An ingress frontend of the ingress gateway group runs in the execution environment."
+      summary: "Delete an ingress gateway for good."
       tags:
-      - ingresses
-  /v2/ingresses/search:
+      - ingress-gateways
+  /v2/ingress-gateways/search:
     post:
-      operationId: adminSearchIngresses
+      operationId: adminSearchIngressGateways
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AdminSearchIngressesInput"
+              $ref: "#/components/schemas/AdminSearchIngressGatewaysInput"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IngressPage"
-          description: "A page of ingresses."
+                $ref: "#/components/schemas/IngressGatewayPage"
+          description: "A page of ingress gateways."
         "400":
           content:
             "application/problem+json":
@@ -456,15 +456,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "The caller lacks the permission."
-      summary: "Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no limit the page has 10 ingresses."
+      summary: "Search all ingress gateways (a superadmin, a monitor, or a role with the global read of ingress gateways). With no limit the page has 10 ingress gateways."
       tags:
-      - ingresses
-  "/v2/ingress-groups/{ingress_group_id}/ingresses/search":
+      - ingress-gateways
+  "/v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingress-gateways/search":
     post:
-      operationId: searchIngressesOfIngressGroup
+      operationId: searchIngressGatewaysOfIngressGatewayGroup
       parameters:
       - in: path
-        name: ingress_group_id
+        name: ingress_gateway_group_id
         required: true
         schema:
           format: uuid
@@ -473,15 +473,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SearchIngressesOfIngressGroupInput"
+              $ref: "#/components/schemas/SearchIngressGatewaysOfIngressGatewayGroupInput"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IngressPage"
-          description: "A page of ingresses."
+                $ref: "#/components/schemas/IngressGatewayPage"
+          description: "A page of ingress gateways."
         "400":
           content:
             "application/problem+json":
@@ -494,12 +494,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "The caller lacks the permission."
-      summary: "Search the ingresses of an ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the ingress group; a group that does not exist has an empty page. With no limit the page has 10 ingresses."
+      summary: "Search the ingress gateways of an ingress gateway group (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the ingress gateway group; a group that does not exist has an empty page. With no limit the page has 10 ingress gateways."
       tags:
-      - ingresses
-  "/v2/execution-environments/{execution_environment_id}/ingresses/search":
+      - ingress-gateways
+  "/v2/execution-environments/{execution_environment_id}/ingress-gateways/search":
     post:
-      operationId: searchIngressesOfExecutionEnvironment
+      operationId: searchIngressGatewaysOfExecutionEnvironment
       parameters:
       - in: path
         name: execution_environment_id
@@ -511,15 +511,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SearchIngressesOfExecutionEnvironmentInput"
+              $ref: "#/components/schemas/SearchIngressGatewaysOfExecutionEnvironmentInput"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IngressPage"
-          description: "A page of ingresses."
+                $ref: "#/components/schemas/IngressGatewayPage"
+          description: "A page of ingress gateways."
         "400":
           content:
             "application/problem+json":
@@ -532,6 +532,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: "The caller lacks the permission."
-      summary: "Search the ingresses of an execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingresses."
+      summary: "Search the ingress gateways of an execution environment (a superadmin, a monitor, or a role with the global read of ingress gateways). Another caller is refused even where it reads the execution environment; an environment that does not exist has an empty page. With no limit the page has 10 ingress gateways."
       tags:
-      - ingresses
+      - ingress-gateways
