@@ -47,6 +47,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | `ReportFromEnvironment` locks the environment `FOR KEY SHARE` and then the group it puts the agent in `FOR SHARE`, only while the group belongs to the environment | tests |
 | A first `Report` of an agent locks its resource group `FOR SHARE` and rejects a group with a cluster | tests |
 | A change of the cluster of a resource group locks the previous and the new cluster in the order of their ids (`groupcluster.LockClusters`), then the group | tests |
+| A claim of an ingress frontend locks the resource group of its target `FOR SHARE`, after the target and before the ingress gateway groups. A change of where its routes go locks the group and then counts the frontends | tests |
 | A device report locks the device models of the device rows it writes `FOR KEY SHARE` in the order of their ids, before it locks an agent, capacity or device row, and reads them again after the lock | tests |
 | `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 
@@ -79,7 +80,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `runtimeobject` (`runtime_objects`, `runtime_observations`) is called by the worker (registration, comparison of missed reports, purge) and by the API server (reports, the first report of an object) | tests |
 | A `runtimeobject` report overwrites the latest values only when `observed_at` is newer and adds a history row only when the state changes | tests |
 | `wakeup.Notifier` sends after the commit, on its own connection of the primary pool | tests |
-| `ingressclaim` writes `ingresses`, `ingress_backends`, `ingress_frontends` and their name and port rows in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
+| `ingressclaim` writes `ingresses`, `ingress_backends`, `ingress_frontends` and their name and port rows, and `deployments.traffic_applied_at`, in the transaction of the caller, and imports no `domain/<entity>`: its caller passes the format rules | depguard, tests |
 | `ingressclaim` creates an ingress with its backend and writes its graph node through `row` (`row.Graph`). A purge of a session or a deployment calls `DeleteIngresses` before it removes the node of the target | tests |
 | `ingressclaim` locks the ingress gateway group (`FOR SHARE`), then the backend, then writes the frontend, its name row and its port row | tests |
 | A change of a frontend in `ingressclaim` locks the current, previous and new groups of the frontends of the backend `FOR SHARE` in the order of their ids, then the backend, then the frontends, and is rejected when a frontend has a group it did not lock | tests |

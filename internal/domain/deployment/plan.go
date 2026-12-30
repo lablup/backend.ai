@@ -144,8 +144,8 @@ type TrafficInput struct {
 	Weight int32
 	// ReadyFor is the time since the target group became ready.
 	ReadyFor time.Duration
-	// SinceChange is the time since the weight of the target group last changed, or since it
-	// became ready when it has not.
+	// SinceChange is the time since the weight of the target group was applied to the addresses
+	// of the deployment, or since it became ready when the weight has not changed.
 	SinceChange time.Duration
 }
 

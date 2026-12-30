@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/executionenvironment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
 
@@ -139,11 +140,13 @@ func (c createSpec) CreatedIn(executionenvironment.ExecutionEnvironment) []entit
 func (createSpec) Preconditions() []row.Precondition { return nil }
 
 // updateSpec is the row.Updater of the fields a user edits. A change of the node label key whose
-// values resource groups select is a conflict.
+// values resource groups select is a conflict, and so is a change of the namespace while their
+// sessions or deployments have ingress frontends.
 type updateSpec struct {
-	q  *sqlgen.Queries
-	id entity.ExecutionEnvironmentID
-	in executionenvironment.UpdateInput
+	q      *sqlgen.Queries
+	groups *groupcluster.Writer
+	id     entity.ExecutionEnvironmentID
+	in     executionenvironment.UpdateInput
 }
 
 func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executionenvironment.ExecutionEnvironment], error) {
@@ -167,6 +170,11 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 	if err := setSettings(&p, in.SettingsUpdate); err != nil {
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 	}
+	if in.Namespace != nil {
+		if err := u.checkNamespace(ctx, tx, *in.Namespace); err != nil {
+			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
+		}
+	}
 	if !in.NodeLabelKey.IsOmitted() {
 		if err := u.setNodeLabelKey(ctx, tx, &p); err != nil {
 			return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
@@ -184,6 +192,33 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[executio
 		return row.Updated[executionenvironment.ExecutionEnvironment]{}, err
 	}
 	return row.Updated[executionenvironment.ExecutionEnvironment]{Value: v, Change: row.Changed}, nil
+}
+
+// checkNamespace refuses another namespace while a session or a deployment of the environment has
+// an ingress frontend: its routes are looked for in the current namespace alone. It locks the
+// environment, so that no group joins it, and then its groups, so that no address is claimed in
+// one. An environment that does not exist is left to the update.
+func (u updateSpec) checkNamespace(ctx context.Context, tx pgx.Tx, namespace string) error {
+	current, found, err := db.Optional(u.q.LockExecutionEnvironmentCluster(ctx, tx, u.id))
+	if err != nil {
+		return db.TranslateError(err, executionenvironment.Type(), errcode.Update)
+	}
+	if !found || current.Namespace.Valid && current.Namespace.String == namespace {
+		return nil
+	}
+	groups, err := u.groups.LockGroups(ctx, tx, u.id, errcode.Update)
+	if err != nil {
+		return err
+	}
+	addressed, err := u.groups.HaveIngressFrontends(ctx, tx, groups, errcode.Update)
+	if err != nil {
+		return err
+	}
+	if addressed {
+		return errcode.NewEntity(executionenvironment.Type(), errcode.Update, errcode.Conflict).
+			WithMsg("the namespace of an execution environment whose sessions or deployments have ingress frontends cannot change")
+	}
+	return nil
 }
 
 // setNodeLabelKey locks the environment, as a write of the values of a resource group does, and

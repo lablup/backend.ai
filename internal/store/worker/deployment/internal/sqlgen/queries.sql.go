@@ -1105,7 +1105,12 @@ FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
 WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text
     AND (d.state IN ('terminating', 'terminated')
-        OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id))
+        -- A group the rollout dropped keeps its replicas while an ingress frontend waits to
+        -- apply the ratio that took its requests.
+        OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id
+            AND NOT EXISTS (
+                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)))
     AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -1460,6 +1465,22 @@ func (q *Queries) GroupsOfReplicas(ctx context.Context, db DBTX, ids []uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const hasPendingFrontends = `-- name: HasPendingFrontends :one
+SELECT EXISTS (
+    SELECT 1
+    FROM ingress_backends b
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
+)
+`
+
+func (q *Queries) HasPendingFrontends(ctx context.Context, db DBTX, deploymentID uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, hasPendingFrontends, deploymentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const hasUntriedAddresses = `-- name: HasUntriedAddresses :one
@@ -3580,7 +3601,7 @@ func (q *Queries) SetGroupCounts(ctx context.Context, db DBTX, arg SetGroupCount
 
 const setGroupWeight = `-- name: SetGroupWeight :exec
 UPDATE replica_groups
-SET traffic_weight = $1::int, traffic_weight_changed_at = now(), updated_at = now()
+SET traffic_weight = $1::int, traffic_weight_changed_at = clock_timestamp(), updated_at = now()
 WHERE id = $2
 `
 
@@ -3589,6 +3610,8 @@ type SetGroupWeightParams struct {
 	ID     uuid.UUID
 }
 
+// The time is that of this statement, after the lock of the deployment: the start of the
+// transaction is older than a time the ratio before was recorded applied while this one waited.
 func (q *Queries) SetGroupWeight(ctx context.Context, db DBTX, arg SetGroupWeightParams) error {
 	_, err := db.Exec(ctx, setGroupWeight, arg.Weight, arg.ID)
 	return err
@@ -4201,18 +4224,33 @@ func (q *Queries) TouchAutoScaleRule(ctx context.Context, db DBTX, id uuid.UUID)
 const trafficTargets = `-- name: TrafficTargets :many
 SELECT d.id, d.strategy, d.strategy_settings, pg.id AS primary_group_id, tg.id AS target_group_id, tg.traffic_weight,
     extract(epoch FROM now() - tg.state_changed_at)::float8 AS ready_seconds,
-    extract(epoch FROM now() - COALESCE(tg.traffic_weight_changed_at, tg.state_changed_at))::float8 AS change_seconds
+    extract(epoch FROM now() - since.at)::float8 AS change_seconds
 FROM deployments d
 JOIN replica_groups tg ON tg.id = d.target_replica_group_id
 LEFT JOIN replica_groups pg ON pg.id = d.primary_replica_group_id
+CROSS JOIN LATERAL (
+    -- When the present ratio was applied, the start of the ratio 0 of a new group. A ratio with
+    -- no recorded time, since no write of an address was left to record it, counts from its write
+    -- or from the last change of the state of a frontend, a release included.
+    SELECT (CASE
+        WHEN tg.traffic_weight_changed_at IS NULL THEN tg.state_changed_at
+        WHEN d.traffic_applied_at >= tg.traffic_weight_changed_at THEN d.traffic_applied_at
+        ELSE GREATEST(tg.traffic_weight_changed_at, (
+            SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+            WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+    END)::timestamptz AS at
+) since
 WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
     AND (tg.traffic_weight = 100
-        OR (d.strategy = 'canary'
-            AND COALESCE(tg.traffic_weight_changed_at, tg.state_changed_at)
-                + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
-        OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
-            AND tg.state_changed_at
-                + make_interval(secs => COALESCE((d.strategy_settings ->> 'promote_delay_seconds')::int, 0)) <= now()))
+        -- The ratio does not move on while an ingress frontend waits to apply.
+        OR (NOT EXISTS (
+                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+                WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+            AND ((d.strategy = 'canary'
+                    AND since.at + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())
+                OR (d.strategy = 'blue_green' AND COALESCE(d.strategy_settings ->> 'auto_promote', 'false') = 'true'
+                    AND tg.state_changed_at
+                        + make_interval(secs => COALESCE((d.strategy_settings ->> 'promote_delay_seconds')::int, 0)) <= now()))))
     AND ($1::uuid[] IS NULL OR d.id = ANY($1::uuid[]))
     AND ($2::uuid[] IS NULL OR NOT d.id = ANY($2::uuid[]))
     AND NOT EXISTS (

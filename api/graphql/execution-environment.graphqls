@@ -282,7 +282,7 @@ input UpdateExecutionEnvironmentInput {
   """
   credentialId: UUID = null
   """
-  Kubernetes namespace of the kernels, a DNS label.
+  Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """

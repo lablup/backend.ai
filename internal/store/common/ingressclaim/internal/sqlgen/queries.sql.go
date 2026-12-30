@@ -758,6 +758,23 @@ func (q *Queries) LockClaimTargetFrontends(ctx context.Context, db DBTX, arg Loc
 	return err
 }
 
+const lockClaimTargetResourceGroup = `-- name: LockClaimTargetResourceGroup :exec
+SELECT id
+FROM resource_groups
+WHERE id IN (
+    SELECT d.resource_group_id FROM deployments d WHERE d.id = $1::uuid
+    UNION ALL
+    SELECT s.resource_group_id FROM sessions s WHERE s.id = $1::uuid)
+FOR SHARE
+`
+
+// The share lock makes a change of where the routes of the group go wait for the claim, and the
+// claim wait for the change.
+func (q *Queries) LockClaimTargetResourceGroup(ctx context.Context, db DBTX, target uuid.UUID) error {
+	_, err := db.Exec(ctx, lockClaimTargetResourceGroup, target)
+	return err
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
@@ -869,6 +886,28 @@ type PendClaimTargetFrontendsParams struct {
 // their ids, as every write of several frontends locks them.
 func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	return err
+}
+
+const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
+UPDATE deployments d
+SET traffic_applied_at = GREATEST(w.at, (
+    SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+    WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = $1::uuid) w
+WHERE d.id = $1::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
+`
+
+// Records once for the present ratio of the deployment, when no ingress frontend of it waits to
+// apply, when that began: the later of the write of the ratio and the last change of the state of
+// a frontend, a release included. The write of a ratio calls it too, after it pends the
+// frontends, so a ratio no frontend waits for is recorded at its write. The caller holds the lock
+// of the deployment, which every writer of a ratio takes.
+func (q *Queries) RecordTrafficApplied(ctx context.Context, db DBTX, id uuid.UUID) error {
+	_, err := db.Exec(ctx, recordTrafficApplied, id)
 	return err
 }
 

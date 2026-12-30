@@ -8,6 +8,7 @@ package sqlgen
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
@@ -69,6 +70,31 @@ func (q *Queries) DeleteGroupLabelValues(ctx context.Context, db DBTX, resourceG
 	return err
 }
 
+const groupsHaveIngressFrontends = `-- name: GroupsHaveIngressFrontends :one
+SELECT EXISTS (
+    SELECT 1
+    FROM deployments d
+    JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+    WHERE d.resource_group_id = ANY($1::uuid[])
+    UNION ALL
+    SELECT 1
+    FROM sessions s
+    JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+    WHERE s.resource_group_id = ANY($1::uuid[])
+) AS found
+`
+
+// Whether a deployment or a session of the groups has an ingress frontend, a releasing one
+// included.
+func (q *Queries) GroupsHaveIngressFrontends(ctx context.Context, db DBTX, groupIds []uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, groupsHaveIngressFrontends, groupIds)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const insertGroupLabelValues = `-- name: InsertGroupLabelValues :exec
 INSERT INTO resource_group_node_label_values (resource_group_id, execution_environment_id, value, position)
 SELECT $1, $2, v.value, v.position
@@ -84,6 +110,36 @@ type InsertGroupLabelValuesParams struct {
 func (q *Queries) InsertGroupLabelValues(ctx context.Context, db DBTX, arg InsertGroupLabelValuesParams) error {
 	_, err := db.Exec(ctx, insertGroupLabelValues, arg.ResourceGroupID, arg.ExecutionEnvironmentID, arg.LabelValues)
 	return err
+}
+
+const lockClusterGroups = `-- name: LockClusterGroups :many
+SELECT id
+FROM resource_groups
+WHERE execution_environment_id = $1
+ORDER BY id
+FOR NO KEY UPDATE
+`
+
+// The groups of the cluster, locked in the order of their ids. A claim of an address of one holds
+// it FOR SHARE; the foreign key check of a new row that names one is not blocked.
+func (q *Queries) LockClusterGroups(ctx context.Context, db DBTX, executionEnvironmentID *entity.ExecutionEnvironmentID) ([]entity.ResourceGroupID, error) {
+	rows, err := db.Query(ctx, lockClusterGroups, executionEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.ResourceGroupID{}
+	for rows.Next() {
+		var id entity.ResourceGroupID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockClusterNodeLabelKey = `-- name: LockClusterNodeLabelKey :one

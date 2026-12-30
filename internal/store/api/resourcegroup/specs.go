@@ -185,6 +185,14 @@ func (u updateSpec) setCluster(ctx context.Context, tx pgx.Tx) error {
 			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
 				WithMsg("the execution environment of a resource group with agents cannot change")
 		}
+		addressed, err := u.groups.HaveIngressFrontends(ctx, tx, []entity.ResourceGroupID{u.id}, errcode.Update)
+		if err != nil {
+			return err
+		}
+		if addressed {
+			return errcode.NewEntity(resourcegroup.Type(), errcode.Update, errcode.Conflict).
+				WithMsg("the execution environment of a resource group whose sessions or deployments have ingress frontends cannot change")
+		}
 		if held != none {
 			if err := u.groups.Leave(ctx, tx, groupcluster.Selection{Group: u.id, Cluster: held}, errcode.Update); err != nil {
 				return err

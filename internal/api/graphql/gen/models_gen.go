@@ -18422,7 +18422,7 @@ type UpdateExecutionEnvironmentInput struct {
 	CaBundle graphql.Omittable[*string] `json:"caBundle,omitempty"`
 	// UUID of the credential that holds the token of the cluster.
 	CredentialID *uuid.UUID `json:"credentialId,omitempty"`
-	// Kubernetes namespace of the kernels, a DNS label.
+	// Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
 	// Group id of the files of the vfolders on the cluster, 0 to 2147483647. `null` clears it.
 	DataGid graphql.Omittable[*int] `json:"dataGid,omitempty"`
@@ -18750,7 +18750,7 @@ type UpdateResourceGroupInput struct {
 	SessionProfileID graphql.Omittable[*uuid.UUID] `json:"sessionProfileId,omitempty"`
 	// The session types the group takes: `INTERACTIVE`, `BATCH` or `INFERENCE`. At least one.
 	AllowedSessionTypes []SessionType `json:"allowedSessionTypes,omitempty" validate:"omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE"`
-	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict).
+	// UUID of the execution environment (cluster) of the group. Needs the read permission on it. `null` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict). Another cluster, or none, answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included.
 	ExecutionEnvironmentID graphql.Omittable[*uuid.UUID] `json:"executionEnvironmentId,omitempty"`
 	// Replaces the node label values of the cluster the group selects, in order, each once. Left out or `null` keeps them while the cluster stays. A value another group selected answers a conflict. An agent of a value left out takes no new sessions.
 	NodeLabelValues []string `json:"nodeLabelValues,omitempty" validate:"omitnil,max=100"`

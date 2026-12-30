@@ -373,13 +373,14 @@ func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t
 	}
 }
 
-// A deployment that lost a backend has its other frontends written again, so that the Services
-// stop naming it. One that kept the backend has nothing to write.
+// A deployment that lost a backend with its ingress has its other frontends written again, so that
+// the Services stop naming it. One that kept the backend has nothing to write.
 func TestARemovedBackendPendsTheOtherFrontendsOfItsDeployment(t *testing.T) {
 	e := newReleasedEnv(t)
 	dep := e.target("deployment")
 	lost, kept := e.backendOfPort(dep, 8000), e.backendOfPort(dep, 8001)
-	e.frontend(lost, "public", "releasing")
+	bare := e.backendOfPort(dep, 8002)
+	e.exec(`UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, e.ingressOf(lost))
 	other := e.frontend(kept, "public", "applied")
 	state := func() (out string) {
 		if err := e.pool.QueryRow(t.Context(), `SELECT state FROM ingress_frontends WHERE id = $1`, other.UUID()).Scan(&out); err != nil {
@@ -390,6 +391,13 @@ func TestARemovedBackendPendsTheOtherFrontendsOfItsDeployment(t *testing.T) {
 
 	shared := e.frontend(kept, "authenticated", "releasing")
 	e.refused = shared
+	e.frontend(bare, "public", "releasing")
+	e.pass()
+	if state() != "applied" || e.woken != 0 {
+		t.Fatalf("state = %s, %d wake-ups with the ingress kept; want applied and none", state(), e.woken)
+	}
+
+	e.frontend(lost, "public", "releasing")
 	e.pass()
 	if state() != "pending" || e.woken != 1 {
 		t.Fatalf("state = %s, %d wake-ups after the backend went; want pending and one", state(), e.woken)

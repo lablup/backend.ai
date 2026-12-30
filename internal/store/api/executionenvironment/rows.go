@@ -65,7 +65,7 @@ func (executionEnvironmentRows) Updatable(executionenvironment.ExecutionEnvironm
 }
 
 func (r executionEnvironmentRows) UpdateRow(id entity.ExecutionEnvironmentID, in executionenvironment.UpdateInput) row.Updater[executionenvironment.ExecutionEnvironment] {
-	return updateSpec{q: r.s.q, id: id, in: in}
+	return updateSpec{q: r.s.q, groups: r.s.groups, id: id, in: in}
 }
 
 func (executionEnvironmentRows) SearchOp() rbac.GlobalOp {

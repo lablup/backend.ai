@@ -37552,7 +37552,7 @@ components:
           nullable: true
           type: string
         namespace:
-          description: Kubernetes namespace of the kernels, a DNS label.
+          description: Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
           maxLength: 63
           minLength: 1
           type: string
@@ -38097,7 +38097,7 @@ components:
           nullable: true
           type: string
         execution_environment_id:
-          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent.
+          description: UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent. Another cluster, or none, answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included.
           format: uuid
           nullable: true
           type: string
