@@ -146,7 +146,7 @@ func TestALabelThatFailsIsTriedAgainAndHoldsTheReplica(t *testing.T) {
 	l.stop(0)
 	l.env.AppAddress.FailNext(errors.New("unreachable"))
 	l.pass()
-	l.wantLabel(0, true, "receiving")
+	l.wantLabel(0, true, "writing_not_receiving")
 	l.pass()
 	if l.ended(0) {
 		t.Fatal("a replica that is still labelled ended")
@@ -240,4 +240,40 @@ func TestAnUnconfirmedWriteHoldsAStoppedReplicaUntilItTimesOut(t *testing.T) {
 	l.exec(`UPDATE runtime_objects SET observed_at = now() - interval '1 minute' WHERE external_kind = 'traffic_label' AND observed_state = 'writing'`)
 	l.pass()
 	l.wantLabel(0, false, "not_receiving")
+}
+
+// A worker that stops between a write and its record leaves the label of the Pod apart from the
+// record. The traffic returns to what it was before the write, and the Pod is labelled again.
+func TestALabelWrittenAndNotRecordedIsWrittenAgainWhenTheTrafficReturns(t *testing.T) {
+	for name, before := range map[string]bool{"receiving again": true, "not receiving again": false} {
+		t.Run(name, func(t *testing.T) {
+			l := newLabelled(t)
+			traffic := func(receiving bool) {
+				l.exec(`UPDATE replicas SET traffic = CASE WHEN $2 THEN 'active' ELSE 'inactive' END WHERE id = $1`, l.replicas[0], receiving)
+			}
+			record := map[bool]string{true: "receiving", false: "not_receiving"}
+			traffic(before)
+			l.pass()
+			l.wantLabel(0, before, record[before])
+
+			traffic(!before)
+			id := entity.NewID[deployment.ReplicaKind](l.replicas[0])
+			label, ok, err := l.store.BeginLabel(l.ctx, deployment.ReplicaRunning, id)
+			if err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+			write := appaddress.Replica{Kernel: label.Kernel, Group: label.GroupID, Receiving: label.Receiving}
+			if _, err := l.LabelReplica(l.ctx, label.EnvironmentID, write); err != nil {
+				t.Fatal(err)
+			}
+			traffic(before)
+			l.pass()
+			if got, _ := l.receiving(0); got == before {
+				t.Fatal("the label was written while the other write may still reach the Pod")
+			}
+			l.exec(`UPDATE runtime_objects SET observed_at = now() - interval '1 minute' WHERE external_kind = 'traffic_label' AND external_id = $1::text`, l.replicas[0])
+			l.pass()
+			l.wantLabel(0, before, record[before])
+		})
+	}
 }
