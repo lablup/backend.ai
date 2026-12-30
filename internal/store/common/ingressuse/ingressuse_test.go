@@ -105,6 +105,33 @@ func TestACreateDuringAMoveOfTheDefaultGetsTheNewOne(t *testing.T) {
 	}
 }
 
+// A create does not wait for another create that has not committed. One that does ends in the
+// deadline of ctx.
+func TestCreatesDoNotWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	first := seed.NewDomain(t, pool, seed.Domain{}).Runtime()
+	second := seed.NewDomain(t, pool, seed.Domain{}).Runtime()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	open, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = open.Rollback(context.Background()) }()
+	relation, found, err := ingressuse.New().DefaultFor(ctx, open, first)
+	if err != nil || !found {
+		t.Fatalf("DefaultFor = %v, %v, want the default", found, err)
+	}
+	if _, err := row.CreateRelation(ctx, graph.New(), open, relation); err != nil {
+		t.Fatal(err)
+	}
+
+	if found, err := link(ctx, pool, second); err != nil || !found {
+		t.Fatalf("link = %v, %v, want it to end while the first create is open", found, err)
+	}
+}
+
 // waitForLock returns once a session of the database waits for an advisory lock. A create that
 // does not wait ends in the deadline of ctx.
 func waitForLock(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
