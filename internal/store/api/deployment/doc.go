@@ -75,6 +75,8 @@
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
 //     left on a port that is not HTTP included, takes such a revision. Purge removes the
 //     frontend.
+//   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
+//     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

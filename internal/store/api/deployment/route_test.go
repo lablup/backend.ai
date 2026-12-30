@@ -112,7 +112,7 @@ func TestAModelRevisionWithNoPortYetIsOpenedAndActivated(t *testing.T) {
 	}
 }
 
-// Opening or closing a deployment puts its route again; sending the value it has does not.
+// Opening or closing a deployment sets route_changed_at; sending the value it has does not.
 func TestAChangeOfOpenToPublicMarksTheRoute(t *testing.T) {
 	e := newEnv(t)
 	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})

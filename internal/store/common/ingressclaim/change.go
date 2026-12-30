@@ -175,6 +175,23 @@ func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) er
 	return nil
 }
 
+// Pend makes the frontends of the deployments pending, the releasing ones left as they are, so
+// that the worker writes their addresses again. A change of the replica groups, their ratio or
+// their receiving replicas calls it. It locks the frontends alone, after every lock of the caller
+// on a deployment and its replica groups: call it once in a transaction, with every deployment
+// the transaction changes.
+func (w *Writer) Pend(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) error {
+	if len(deployments) == 0 {
+		return nil
+	}
+	typ := (entity.DeploymentKind{}).Type()
+	err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: deployments})
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	return nil
+}
+
 // lockedBackend is a backend and its frontends under their locks.
 type lockedBackend struct {
 	backend uuid.UUID

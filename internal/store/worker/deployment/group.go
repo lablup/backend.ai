@@ -80,6 +80,11 @@ func (s *Store) MoveGroups(ctx context.Context, step deployment.GroupStep, ids [
 			return err
 		}
 		moved = groupIDs(done)
+		if step.Phase == deployment.PhaseBeginTerminating {
+			if err := s.pendGroupFrontends(ctx, tx, done); err != nil {
+				return err
+			}
+		}
 		changes := make([]history.StateChange, 0, len(done))
 		for _, id := range moved {
 			changes = append(changes, stateChange(id.Runtime(), string(step.From), string(step.To)))
@@ -121,6 +126,16 @@ func (s *Store) applyGroupMove(ctx context.Context, tx pgx.Tx, step deployment.G
 		return nil, fmt.Errorf("move the replica groups of %s: %d of %d moved after the check", step.Phase, len(moved), len(met))
 	}
 	return moved, nil
+}
+
+// pendGroupFrontends makes pending the frontends of the deployments of the replica groups ids,
+// whose ratio changed.
+func (s *Store) pendGroupFrontends(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
+	deployments, err := s.q.DeploymentsOfGroups(ctx, tx, ids)
+	if err != nil {
+		return fmt.Errorf("read the deployments of the replica groups: %w", err)
+	}
+	return s.claim.Pend(ctx, tx, deploymentUUIDs(deployments))
 }
 
 // finishGroups ends the terminating groups and soft deletes their session groups.

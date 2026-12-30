@@ -765,6 +765,18 @@ WHERE r.replica_group_id = @group_id AND r.state IN ('creating', 'running')
 ORDER BY (r.state = 'running' AND r.traffic = 'active'), r.created_at, r.id
 LIMIT @lim;
 
+-- name: RolloutDeploymentsOfReplicas :many
+-- The deployments of the replicas of ids that move their traffic to a target replica group.
+SELECT DISTINCT d.id
+FROM replicas r
+JOIN deployments d ON d.id = r.deployment_id
+WHERE r.id = ANY(@ids::uuid[]) AND d.target_replica_group_id IS NOT NULL;
+
+-- name: DeploymentsOfGroups :many
+SELECT DISTINCT deployment_id
+FROM replica_groups
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: StopReplicas :many
 WITH old AS (
     SELECT r.id, r.state
