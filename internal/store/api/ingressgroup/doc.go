@@ -20,6 +20,9 @@
 //   - SearchAllowed reads the groups linked to one domain or project itself, with
 //     pipeline.ReadUnder: a parent in which the acting user lacks the READ of ingress groups has
 //     an empty page.
+//   - SearchDomains and SearchProjects read the domains or the projects linked to one group, with
+//     pipeline.ReadUnder in the global scope: a user without the global READ of domains or
+//     projects has an empty page. The order is the id of the domain or project.
 //   - LinkDomain, UnlinkDomain, LinkProject and UnlinkProject write the relation that lets a domain
 //     or a project use a group. The gate is the global CREATE or SOFT_DELETE of ingress groups,
 //     not a permission on the ends. They lock the group (FOR NO KEY UPDATE), which a frontend

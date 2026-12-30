@@ -10,7 +10,7 @@
 <text class="t" x="95" y="39" text-anchor="middle">브라우저</text>
 <path class="ln" stroke-dasharray="3 4" d="M280 52 L280 480"/>
 <rect class="acc" x="215.0" y="16" width="130" height="36" rx="10"/>
-<text class="t" x="280" y="39" text-anchor="middle">ingress(Envoy)</text>
+<text class="t" x="280" y="39" text-anchor="middle">ingress gateway</text>
 <path class="ln" stroke-dasharray="3 4" d="M465 52 L465 480"/>
 <rect class="acc" x="400.0" y="16" width="130" height="36" rx="10"/>
 <text class="t" x="465" y="39" text-anchor="middle">Manager api</text>
@@ -56,7 +56,7 @@
 <path class="ac" d="M280 380 L465 380"/>
 <polygon class="ah" points="458,374 458,386 465,380"/>
 <rect class="bg" x="310" y="361" width="125" height="16"/>
-<text class="s" x="372.5" y="373" text-anchor="middle">7. 로그인 세션, USE</text>
+<text class="s" x="372.5" y="373" text-anchor="middle">7. 로그인 세션, 권한</text>
 <path class="ln" stroke-dasharray="5 4" d="M465 408 L280 408"/>
 <polygon class="al" points="287,402 287,414 280,408"/>
 <rect class="bg" x="357" y="389" width="31" height="16"/>

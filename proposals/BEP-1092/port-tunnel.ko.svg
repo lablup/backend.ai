@@ -15,7 +15,7 @@
 <text class="t" x="555.0" y="50.0" text-anchor="middle">앱 요청</text>
 <text class="s" x="555.0" y="68.0" text-anchor="middle">HTTP, WebSocket</text>
 <rect class="acc" x="30" y="130" width="620" height="56" rx="10"/>
-<text class="t" x="340.0" y="153.0" text-anchor="middle">ingress(Envoy)</text>
+<text class="t" x="340.0" y="153.0" text-anchor="middle">ingress gateway(Envoy)</text>
 <text class="s" x="340.0" y="171.0" text-anchor="middle">TCP listener, CONNECT, HTTP listener</text>
 <path class="ln" d="M125 90 L125 130"/>
 <polygon class="al" points="119,123 131,123 125,130"/>

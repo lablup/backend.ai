@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" width="1180" height="820" viewBox="0 0 1180 820">
+<title>세션</title>
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#777"/></marker><marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f5fd0"/></marker></defs>
+<rect width="1180" height="820" fill="#fff"/>
+<path d="M780,74 H795 V775 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V715 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V639 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V563 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V487 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V447 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V407 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V347 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V287 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V247 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,74 H795 V187 H828" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M780,64 H815 V107 H828" fill="none" stroke="#2f5fd0" stroke-width="2.5" marker-end="url(#s)"/>
+<path d="M780,64 H815 V67 H828" fill="none" stroke="#2f5fd0" stroke-width="2.5" marker-end="url(#s)"/>
+<path d="M350,191 H385 V74 H398" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<path d="M350,131 H385 V74 H398" fill="none" stroke="#777" stroke-dasharray="6 4" marker-end="url(#h)"/>
+<text x="20" y="34" font-size="12" fill="#2f5fd0" font-weight="600">이 엔티티에 생성됨 (created_in)</text>
+<text x="20" y="66" font-size="12" fill="#888">없음</text>
+<text x="20" y="98" font-size="12" fill="#666">이 엔티티를 참조</text>
+<rect x="20" y="116" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0" stroke-dasharray="5 4"/>
+<text x="32" y="136" font-size="13" fill="#222" font-weight="600">ingress</text>
+<text x="32" y="153" font-size="11" fill="#555">ingress → 세션 (대상)</text>
+<rect x="20" y="176" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="32" y="196" font-size="13" fill="#222" font-weight="600">네트워크</text>
+<text x="32" y="213" font-size="11" fill="#555">네트워크 → 세션 (소유 세션)</text>
+<text x="830" y="34" font-size="12" fill="#2f5fd0" font-weight="600">생성된 범위 (created_in)</text>
+<rect x="830" y="52" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="72" font-size="13" fill="#222" font-weight="600">프로젝트</text>
+<rect x="830" y="92" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="112" font-size="13" fill="#222" font-weight="600">사용자</text>
+<text x="830" y="154" font-size="12" fill="#666">이 엔티티가 참조</text>
+<rect x="830" y="172" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="192" font-size="13" fill="#222" font-weight="600">idle checker</text>
+<text x="842" y="209" font-size="11" fill="#555">세션 → idle checker (세션별 판정)</text>
+<rect x="830" y="232" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="252" font-size="13" fill="#222" font-weight="600">세션 그룹</text>
+<rect x="830" y="272" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="292" font-size="13" fill="#222" font-weight="600">배포</text>
+<text x="842" y="309" font-size="11" fill="#555">세션 → 복제본</text>
+<rect x="830" y="332" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="352" font-size="13" fill="#222" font-weight="600">vfolder</text>
+<text x="842" y="369" font-size="11" fill="#555">커널 그룹 → vfolder</text>
+<rect x="830" y="392" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="412" font-size="13" fill="#222" font-weight="600">네트워크</text>
+<rect x="830" y="432" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="452" font-size="13" fill="#222" font-weight="600">자원 그룹</text>
+<rect x="830" y="472" width="330" height="66" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="492" font-size="13" fill="#222" font-weight="600">자원 종류</text>
+<text x="842" y="509" font-size="11" fill="#555">자원 할당 → 자원 종류</text>
+<text x="842" y="525" font-size="11" fill="#555">커널 그룹 → 자원 종류</text>
+<rect x="830" y="548" width="330" height="66" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="568" font-size="13" fill="#222" font-weight="600">장치 종류</text>
+<text x="842" y="585" font-size="11" fill="#555">커널 → 장치 종류</text>
+<text x="842" y="601" font-size="11" fill="#555">커널 그룹 → 장치 종류</text>
+<rect x="830" y="624" width="330" height="66" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="644" font-size="13" fill="#222" font-weight="600">agent</text>
+<text x="842" y="661" font-size="11" fill="#555">커널 → agent</text>
+<text x="842" y="677" font-size="11" fill="#555">커널이 받은 장치 → 노드의 장치</text>
+<rect x="830" y="700" width="330" height="50" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="720" font-size="13" fill="#222" font-weight="600">이미지</text>
+<text x="842" y="737" font-size="11" fill="#555">커널 그룹 → 이미지</text>
+<rect x="830" y="760" width="330" height="30" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="842" y="780" font-size="13" fill="#222" font-weight="600">레시피</text>
+<g class="node" data-id="session"><title>Session</title><rect x="400" y="52" width="380" height="246" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/><text x="412" y="72" font-size="13" fill="#222" font-weight="600">세션</text></g><g class="node" data-id="kernel_group"><title>KernelGroup</title><rect x="410" y="82" width="360" height="30" rx="0" fill="#fff4e0" stroke="#b36b00"/><text x="422" y="102" font-size="13" fill="#222">커널 그룹</text></g><g class="node" data-id="kernel"><title>Kernel</title><rect x="410" y="118" width="360" height="30" rx="0" fill="#fff4e0" stroke="#b36b00"/><text x="422" y="138" font-size="13" fill="#222">커널</text></g><g class="node" data-id="kernel_device"><title>KernelDevice</title><rect x="410" y="154" width="360" height="30" rx="0" fill="#fff4e0" stroke="#b36b00"/><text x="422" y="174" font-size="13" fill="#222">커널이 받은 장치</text></g><g class="node" data-id="allocation"><title>ResourceAllocation</title><rect x="410" y="190" width="360" height="30" rx="0" fill="#fff4e0" stroke="#b36b00"/><text x="422" y="210" font-size="13" fill="#222">자원 할당</text></g><g class="node" data-id="session_metric"><title>SessionMetricResult</title><rect x="410" y="226" width="360" height="28" rx="0" fill="#e8f6ee" stroke="#1f8a4c"/><rect x="410" y="226" width="5" height="28" fill="#1f8a4c"/><text x="422" y="245" font-size="12" fill="#222">세션 지표 (일부)</text></g><g class="node" data-id="session_log"><title>session_log</title><rect x="410" y="260" width="360" height="28" rx="0" fill="#e8f6ee" stroke="#1f8a4c"/><rect x="410" y="260" width="5" height="28" fill="#1f8a4c"/><text x="422" y="279" font-size="12" fill="#222">세션 로그 (예정)</text></g>
+</svg>

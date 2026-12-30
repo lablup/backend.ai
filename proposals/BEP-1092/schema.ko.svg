@@ -10,13 +10,13 @@
 <text class="t" x="34" y="42">domains, projects</text>
 <text class="h" x="34" y="62">대상이 속한 곳</text>
 <rect class="box" x="500" y="20" width="250" height="106" rx="10"/>
-<text class="t" x="514" y="42">entity_ingress_group_relations</text>
+<text class="t" x="514" y="42" style="font-size:11.5px">entity_ingress_gateway_group_relations</text>
 <text class="h" x="514" y="62">group 의 사용 허용</text>
-<text class="s" x="514" y="80">ingress_group_id</text>
+<text class="s" x="514" y="80">ingress_gateway_group_id</text>
 <text class="s" x="514" y="98">entity_type, entity_id</text>
 <text class="s" x="514" y="116">(domain, project)</text>
 <rect class="acc" x="800" y="20" width="250" height="106" rx="10"/>
-<text class="t" x="814" y="42">ingress_groups</text>
+<text class="t" x="814" y="42">ingress_gateway_groups</text>
 <text class="h" x="814" y="62">어떤 방식의 접근인지</text>
 <text class="s" x="814" y="80">용도(공개, 인증), 망</text>
 <text class="s" x="814" y="98">와일드카드 도메인, 포트 pool</text>
@@ -32,22 +32,22 @@
 <text class="t" x="34" y="292">deployments</text>
 <text class="h" x="34" y="312">replica 를 관리</text>
 <rect class="acc" x="240" y="190" width="220" height="106" rx="10"/>
-<text class="t" x="254" y="212">ingress_backends</text>
-<text class="h" x="254" y="232">요청을 받을 backend</text>
+<text class="t" x="254" y="212">ingresses</text>
+<text class="h" x="254" y="232">앱 하나를 여는 단위</text>
 <text class="s" x="254" y="250">entity_type, entity_id</text>
 <text class="s" x="254" y="268">(session, deployment)</text>
-<text class="s" x="254" y="286">앱 이름, port</text>
+<text class="s" x="254" y="286">project, user, gateway 에 created_in</text>
 <rect class="acc" x="500" y="190" width="250" height="124" rx="10"/>
 <text class="t" x="514" y="212">ingress_frontends</text>
 <text class="h" x="514" y="232">사용자가 접근할 주소</text>
-<text class="s" x="514" y="250">ingress_backend_id, ingress_group_id</text>
+<text class="s" x="514" y="250">ingress_id, group 의 id</text>
 <text class="s" x="514" y="268">subdomain, port(지정 가능)</text>
 <text class="s" x="514" y="286">url, 상태, 실패 이유</text>
 <text class="s" x="514" y="304">(group, 이름), (group, 443 외 포트) 고유</text>
 <rect class="acc" x="800" y="190" width="250" height="124" rx="10"/>
-<text class="t" x="814" y="212">ingresses</text>
+<text class="t" x="814" y="212">ingress_gateways</text>
 <text class="h" x="814" y="232">클러스터의 실제 입구</text>
-<text class="s" x="814" y="250">ingress_group_id</text>
+<text class="s" x="814" y="250">ingress_gateway_group_id</text>
 <text class="s" x="814" y="268">execution_environment_id</text>
 <text class="s" x="814" y="286">종류, 설정, Gateway</text>
 <text class="s" x="814" y="304">(group, 클러스터) 고유</text>
@@ -78,31 +78,38 @@
 <polygon class="al" points="13,419 13,431 20,425"/>
 <path class="ln" d="M200 410 L220 410 L220 362 L775 362 L775 410 L800 410"/>
 <polygon class="al" points="793,404 793,416 800,410"/>
-<rect class="acc" x="500" y="390" width="250" height="124" rx="10"/>
+<rect class="acc" x="500" y="390" width="250" height="106" rx="10"/>
 <text class="t" x="514" y="412">ingress_access_tokens</text>
 <text class="h" x="514" y="432">프로그램의 접근</text>
-<text class="s" x="514" y="450">ingress_frontend_id</text>
+<text class="s" x="514" y="450">ingress_id</text>
 <text class="s" x="514" y="468">SHA-256 hash, 만료</text>
 <text class="s" x="514" y="486">user_id(본인용)</text>
-<text class="s" x="514" y="504">deployment_group_id</text>
-<path class="ac" d="M640 390 L640 314"/>
-<polygon class="ah" points="634,321 646,321 640,314"/>
+<path class="ac" d="M500 430 L480 430 L480 275 L460 275"/>
+<polygon class="ah" points="467,269 467,281 460,275"/>
 <rect class="acc" x="500" y="540" width="250" height="88" rx="10"/>
 <text class="t" x="514" y="562">ingress_access_logins</text>
 <text class="h" x="514" y="582">브라우저의 접근</text>
-<text class="s" x="514" y="600">ingress_frontend_id, login_session_id</text>
-<text class="s" x="514" y="618">코드, state, 앱 쿠키의 hash</text>
-<path class="ac" d="M500 570 L480 570 L480 290 L500 290"/>
-<polygon class="ah" points="493,284 493,296 500,290"/>
+<text class="s" x="514" y="600">ingress_id, login_session_id</text>
+<text class="s" x="514" y="618">로그인한 frontend, 코드와 쿠키의 hash</text>
+<path class="ac" d="M500 570 L480 570 L480 275 L460 275"/>
+<polygon class="ah" points="467,269 467,281 460,275"/>
 <rect class="ext" x="800" y="470" width="250" height="52" rx="10"/>
-<text class="t" x="814" y="492">users, deployment_groups</text>
-<text class="h" x="814" y="512">토큰을 발급한 주체</text>
-<path class="ln" d="M750 496 L800 496"/>
-<polygon class="al" points="793,490 793,502 800,496"/>
+<text class="t" x="814" y="492">users</text>
+<text class="h" x="814" y="512">본인용 토큰의 사용자</text>
+<path class="ln" d="M750 484 L800 484"/>
+<polygon class="al" points="793,478 793,490 800,484"/>
 <rect class="ext" x="800" y="560" width="250" height="52" rx="10"/>
 <text class="t" x="814" y="582">login_sessions</text>
 <text class="h" x="814" y="602">로그인 상태</text>
 <path class="ln" d="M750 586 L800 586"/>
 <polygon class="al" points="793,580 793,592 800,586"/>
-<text class="s" x="20" y="672">흰 점선 상자는 기존 table. 실선은 FK(entity_type, entity_id 는 virtual_entities 의 복합 FK). 점선은 FK 없이 frontend 의 group 과 대상의 클러스터로 ingress 를 찾는 관계</text>
+<text class="s" x="20" y="672">흰 점선 상자는 기존 table. 실선은 FK(entity_type, entity_id 는 virtual_entities 의 복합 FK). 점선은 FK 없이 frontend 의 group 과 대상의 클러스터로 ingress gateway 를 찾는 관계</text>
+<rect class="acc" x="240" y="390" width="220" height="106" rx="10"/>
+<text class="t" x="254" y="412">ingress_backends</text>
+<text class="h" x="254" y="432">요청을 받을 쪽</text>
+<text class="s" x="254" y="450">ingress_id</text>
+<text class="s" x="254" y="468">entity_type, entity_id</text>
+<text class="s" x="254" y="486">앱 이름, port</text>
+<path class="ac" d="M350 390 L350 296"/>
+<polygon class="ah" points="344,303 356,303 350,296"/>
 </svg>

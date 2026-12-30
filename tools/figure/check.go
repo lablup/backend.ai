@@ -171,8 +171,17 @@ func (c *checker) add(format string, args ...string) {
 func (f *figure) check(s schema) []string {
 	c := &checker{schema: s, ids: make(map[string]bool)}
 	c.text("title", f.Title)
-	if (len(f.Panels) == 0) == (len(f.Steps) == 0) {
-		c.add("a figure has either panels or steps")
+	parts := 0
+	for _, has := range []bool{len(f.Panels) > 0, len(f.Steps) > 0, f.Sketch != nil} {
+		if has {
+			parts++
+		}
+	}
+	if parts != 1 {
+		c.add("a figure has one of panels, steps and a sketch")
+	}
+	if f.Sketch != nil {
+		c.sketch(f.Sketch)
 	}
 	c.panels(f.Panels)
 	c.around(f)
@@ -244,7 +253,7 @@ func (c *checker) panels(panels []panel) {
 			if b.Owner != "" && (b.Kind == "" || !slices.ContainsFunc(p.Boxes[:i], func(o box) bool { return o.ID == b.Owner })) {
 				c.add("%s: the owner %q is not above it, or it is an entity", b.ID, b.Owner)
 			}
-			c.kind(p, b)
+			c.kind(b)
 			if b.In != "" {
 				c.contained(p, i)
 			}
@@ -286,8 +295,8 @@ func (c *checker) panels(panels []panel) {
 	}
 }
 
-// kind checks that a field names what it belongs to, and that only the records are dangling.
-func (c *checker) kind(p panel, b box) {
+// kind checks that a field names what it belongs to.
+func (c *checker) kind(b box) {
 	switch b.Kind {
 	case "", kindRelation:
 		if len(b.Of) > 0 {
@@ -296,9 +305,6 @@ func (c *checker) kind(p panel, b box) {
 	case kindField, kindDangling:
 		if (b.Owner == "") == (len(b.Of) == 0) {
 			c.add("%s: a field has either an owner or of", b.ID)
-		}
-		if b.Kind == kindDangling && p.Group != groupRecord {
-			c.add("%s: a dangling field is in the group %s", b.ID, groupRecord)
 		}
 	default:
 		c.add("%s: unknown kind %q", b.ID, b.Kind)

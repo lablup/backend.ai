@@ -13338,6 +13338,29 @@ components:
         - domain_id
         - ingress_group_id
       type: object
+    DomainIngressGroupFilter:
+      description: Filter on the properties of a relation between a domain and an ingress group. The conditions that are set apply together.
+      properties:
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        ingress_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DomainIngressGroupPage:
+      description: One page of relations between domains and ingress groups.
+      properties:
+        items:
+          description: The relations between domains and ingress groups of the page.
+          items:
+            $ref: '#/components/schemas/DomainIngressGroup'
+          type: array
+        total_count:
+          description: Number of relations between domains and ingress groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     DomainIngressGroupPairInput:
       description: One domain and one ingress group, the two ends of a relation.
       properties:
@@ -24913,6 +24936,29 @@ components:
         - project_id
         - ingress_group_id
       type: object
+    ProjectIngressGroupFilter:
+      description: Filter on the properties of a relation between a project and an ingress group. The conditions that are set apply together.
+      properties:
+        ingress_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ProjectIngressGroupPage:
+      description: One page of relations between projects and ingress groups.
+      properties:
+        items:
+          description: The relations between projects and ingress groups of the page.
+          items:
+            $ref: '#/components/schemas/ProjectIngressGroup'
+          type: array
+        total_count:
+          description: Number of relations between projects and ingress groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     ProjectIngressGroupPairInput:
       description: One project and one ingress group, the two ends of a relation.
       properties:
@@ -32652,6 +32698,14 @@ components:
               $ref: '#/components/schemas/AgentDeviceFilter'
           type: object
       description: The filter and the page of the search of the devices of the node of the agent. The page arguments are those of PageInput.
+    SearchDomainsOfIngressGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/DomainIngressGroupFilter'
+          type: object
+      description: The filter and the page of the search of the domains allowed to use an ingress group. The page arguments are those of PageInput.
     SearchImageInstalledAgentsInput:
       description: The page of the agents that have an image.
       properties:
@@ -32873,6 +32927,14 @@ components:
         - $ref: '#/components/schemas/PageInput'
         - type: object
       description: The page of the model revisions of one model deployment. The page arguments are those of PageInput.
+    SearchProjectsOfIngressGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ProjectIngressGroupFilter'
+          type: object
+      description: The filter and the page of the search of the projects allowed to use an ingress group. The page arguments are those of PageInput.
     SearchRecipeRevisionsOfRecipeInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -52787,6 +52849,38 @@ paths:
       summary: Update an ingress group. A field left out stays as it is.
       tags:
         - ingress-groups
+  /v2/ingress-groups/{ingress_group_id}/domains/search:
+    post:
+      operationId: searchDomainsOfIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDomainsOfIngressGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainIngressGroupPage'
+          description: A page of the domains allowed to use the ingress group, in the order of their ids. It is empty without the read permission on domains in the global scope.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the domains allowed to use the ingress group. With no limit the page has 10 rows.
+      tags:
+        - ingress-groups
   /v2/ingress-groups/{ingress_group_id}/ingress-frontends/search:
     post:
       operationId: searchIngressFrontendsOfIngressGroup
@@ -52863,6 +52957,38 @@ paths:
       summary: Search the ingresses of an ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused even where it reads the ingress group; a group that does not exist has an empty page. With no limit the page has 10 ingresses.
       tags:
         - ingresses
+  /v2/ingress-groups/{ingress_group_id}/projects/search:
+    post:
+      operationId: searchProjectsOfIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchProjectsOfIngressGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectIngressGroupPage'
+          description: A page of the projects allowed to use the ingress group, in the order of their ids. It is empty without the read permission on projects in the global scope.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the projects allowed to use the ingress group. With no limit the page has 10 rows.
+      tags:
+        - ingress-groups
   /v2/ingress-groups/{ingress_group_id}/purge:
     post:
       operationId: purgeIngressGroup

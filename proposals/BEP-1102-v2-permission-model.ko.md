@@ -6,7 +6,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| dangling field 의 판단 | 감사 기록, transition history, 지표는 권한 타입이 없고 상위 entity 의 READ 로 조회됨(`internal/domain/permission/matrix.go`). 세션, 노드 로그 조회는 아직 없음(BEP-1103) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | BAI-2617 |
+| dangling field 의 판단 | label 은 붙은 entity 의 비트를 따름. 감사 기록, transition history, 지표는 권한 타입이 없고 상위 entity 의 READ 로 조회됨(`internal/domain/permission/matrix.go`). 세션, 노드 로그 조회는 아직 없음(BEP-1103) | 권한 타입 목록에 없음. label 은 붙은 entity 의 비트를 따르고, 기록은 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | BAI-2617 |
 
 ## 목표가 아닌 것
 
@@ -38,15 +38,15 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 ![entity, field, 권한 타입의 구분](BEP-1102/fields.ko.svg)
 
-entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. owner 가 있는 field 는 owner 의 비트로(`metric_chart` 는 예외), dangling field 는 상위 entity 의 READ 로 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
+entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. field 는 상위 entity 의 비트로(`metric_chart` 는 예외), dangling field 는 row 의 상위 entity 로(label 은 그 비트, 기록은 READ) 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | owner 있는 field(보고한 사용자, 붙은 entity, 세션, 만든 사용자) | 없음 | owner 의 비트. `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin |
-| `audit_log`, `transition_history` | dangling field(기록한 entity) | 없음 | 후보 owner 의 entity 종류의 READ |
+| `entity_label` | dangling field(label 이 붙은 entity) | 없음 | label 이 붙은 entity 의 비트 |
+| `error_log`, `kernel_group`, `metric_chart` | field(상위 entity: 보고한 사용자, 세션, 만든 사용자) | 없음 | 상위 entity 의 비트. `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin |
+| `audit_log`, `transition_history` | dangling field(기록한 entity) | 없음 | 후보 상위 entity 의 READ |
 | `session_metric`, `session_log` | dangling field(session, BEP-1097, BEP-1103) | 없음 | session READ. agent, resource group, global scope 는 superadmin, monitor |
-| `agent_metric` | dangling field(agent, BEP-1097) | 없음 | agent READ |
-| `agent_log` | dangling field(agent, BEP-1103) | 없음 | superadmin, monitor(global 연산과 같음) |
+| `agent_metric`, `agent_log` | dangling field(agent, BEP-1097, BEP-1103) | 없음 | `agent_metric`: agent READ. `agent_log`: superadmin, monitor(global 연산과 같음) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | field 도 entity 도 아님(global 연산, BEP-1097) | 없음 | superadmin 이 관리. 목록 READ 는 `entity_extension` 은 monitor 도, 그 밖은 인증한 사용자 |
 | `scope_admin` | 권한 전용 타입(entity 도 field 도 아님) | UPDATE | 관리자 표식 |
 

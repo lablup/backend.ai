@@ -1,0 +1,185 @@
+# What an ingress is created in, refers to and has as fields, and how a request that opens an app is decided. `go generate ./tools/figure` draws it.
+title: {en: "Structure of an ingress and the decision that opens an app", ko: "ingress 의 구조와 앱을 여는 판정"}
+sketch:
+  height: 616
+  boxes:
+    - id: project_user
+      kind: entity
+      x: 20
+      y: 44
+      w: 270
+      h: 62
+      label: {en: "Project, user", ko: "프로젝트, 사용자"}
+      notes:
+        - {en: "The scope a role applies to", ko: "역할이 적용되는 범위"}
+    - id: ingress
+      kind: entity
+      x: 345
+      y: 44
+      w: 270
+      h: 62
+      label: {en: "Ingress", ko: "ingress"}
+      notes:
+        - {en: "Opens an app of its target", ko: "세션이나 deployment 의 앱 하나를 엶"}
+    - id: ingress_gateway
+      kind: entity
+      x: 670
+      y: 44
+      w: 270
+      h: 62
+      label: {en: "Ingress gateway", ko: "ingress gateway"}
+      notes:
+        - {en: "The shared entrance of a cluster", ko: "클러스터의 공용 입구"}
+    - id: session_deployment
+      kind: entity
+      x: 20
+      y: 150
+      w: 270
+      h: 62
+      label: {en: "Session, deployment", ko: "세션, deployment"}
+      notes:
+        - {en: "The target of requests", ko: "요청을 받는 대상"}
+    - id: cluster
+      kind: entity
+      x: 670
+      y: 150
+      w: 270
+      h: 62
+      label: {en: "Cluster", ko: "클러스터"}
+      notes:
+        - {en: "execution environment", ko: "execution environment"}
+    - id: ingress_backend
+      kind: field
+      x: 400
+      y: 150
+      w: 215
+      h: 58
+      label: {en: "Ingress backend", ko: "ingress backend"}
+      notes:
+        - {en: "The app or port. One", ko: "요청을 받을 앱이나 포트. 하나"}
+    - id: ingress_frontend
+      kind: field
+      x: 400
+      y: 222
+      w: 215
+      h: 58
+      label: {en: "Ingress frontend", ko: "ingress frontend"}
+      notes:
+        - {en: "Address. At most one per group", ko: "주소. group 마다 하나까지"}
+    - id: access_token
+      kind: field
+      x: 400
+      y: 294
+      w: 215
+      h: 58
+      label: {en: "Access token", ko: "접근 토큰"}
+      notes:
+        - {en: "For programs. Every address", ko: "프로그램용. 모든 주소에 적용"}
+    - id: access_login
+      kind: field
+      x: 400
+      y: 366
+      w: 215
+      h: 58
+      label: {en: "Access login", ko: "접근 로그인"}
+      notes:
+        - {en: "For browsers, with address", ko: "브라우저용. 로그인한 주소를 기록"}
+    - id: ingress_gateway_group
+      kind: entity
+      x: 670
+      y: 222
+      w: 270
+      h: 58
+      label: {en: "Ingress gateway group", ko: "ingress gateway group"}
+      notes:
+        - {en: "Purpose, domain, ports", ko: "용도, 도메인, 포트"}
+    - id: user
+      kind: entity
+      x: 670
+      y: 294
+      w: 270
+      h: 58
+      label: {en: "User", ko: "사용자"}
+      notes:
+        - {en: "Personal tokens only", ko: "본인용 토큰만"}
+    - id: login_session
+      kind: entity
+      x: 670
+      y: 366
+      w: 270
+      h: 58
+      label: {en: "Login session", ko: "로그인 세션"}
+      notes:
+        - {en: "The login of the WebUI", ko: "WebUI 의 로그인"}
+    - id: dependency_of_a_deployment
+      kind: field
+      x: 20
+      y: 294
+      w: 270
+      h: 58
+      label: {en: "Dependency of a deployment group", ko: "배포 그룹의 의존 관계"}
+      notes:
+        - {en: "Access between components", ko: "구성 요소끼리의 접근"}
+    - id: open_the_address
+      kind: note
+      x: 20
+      y: 498
+      w: 215
+      h: 98
+      label: {en: "1. Open the address", ko: "1. 주소를 엶"}
+      notes:
+        - {en: "Address of an ingress frontend", ko: "ingress frontend 의 주소"}
+    - id: find_the_ingress
+      kind: note
+      x: 255
+      y: 498
+      w: 215
+      h: 98
+      label: {en: "2. Find the ingress", ko: "2. ingress 를 찾음"}
+      notes:
+        - {en: "The frontend belongs to it", ko: "frontend 가 소속된 ingress"}
+    - id: check_the_permission
+      kind: note
+      x: 490
+      y: 498
+      w: 215
+      h: 98
+      label: {en: "3. Check the permission", ko: "3. 권한을 확인"}
+      notes:
+        - {en: "Browser: UPDATE of the ingress", ko: "브라우저: ingress 의 UPDATE"}
+        - {en: "Program: access token", ko: "프로그램: 접근 토큰"}
+        - {en: "Public, TCP: not checked", ko: "공개 group, TCP 앱: 확인하지 않음"}
+    - id: forward_to_the_app
+      kind: note
+      x: 725
+      y: 498
+      w: 215
+      h: 98
+      label: {en: "4. Forward to the app", ko: "4. 앱에 전달"}
+      notes:
+        - {en: "App or port of the backend", ko: "ingress backend 의 앱이나 포트"}
+        - {en: "No permission of the session", ko: "세션, deployment 의 권한은"}
+        - {en: "or deployment is checked", ko: "보지 않음"}
+  lines:
+    - {kind: created, path: "M345 75 H294"}
+    - {kind: created, path: "M615 75 H666"}
+    - {kind: created, path: "M155 150 V110"}
+    - {kind: refers, path: "M380 106 V128 H320 V181 H294"}
+    - {kind: refers, path: "M805 106 V146"}
+    - {kind: belongs, path: "M600 106 V128 H385 V395 H400 M385 179 H400 M385 251 H400 M385 323 H400"}
+    - {kind: refers, path: "M615 251 H666"}
+    - {kind: refers, path: "M615 323 H666"}
+    - {kind: refers, path: "M615 395 H666"}
+    - {kind: refers, path: "M290 323 H396"}
+    - {kind: created, path: "M20 392 H60"}
+    - {kind: refers, path: "M20 414 H60"}
+    - {kind: belongs, path: "M20 436 H60"}
+    - {kind: next, path: "M235 547 H251"}
+    - {kind: next, path: "M470 547 H486"}
+    - {kind: next, path: "M705 547 H721"}
+  texts:
+    - {x: 20, y: 28, title: true, label: {en: "Structure", ko: "구조"}}
+    - {x: 70, y: 396, label: {en: "created_in. Permissions apply", ko: "created_in. 권한이 적용됨"}}
+    - {x: 70, y: 418, label: {en: "Refers to. No permission applies", ko: "참조. 권한이 적용되지 않음"}}
+    - {x: 70, y: 440, label: {en: "Field belongs to", ko: "field 의 소속"}}
+    - {x: 20, y: 482, title: true, label: {en: "Deciding a request that opens an app", ko: "앱을 여는 판정"}}
