@@ -91,8 +91,12 @@ const (
 )
 
 // DueGroups returns at most limit replica groups whose app Service is to be deleted: those
-// terminating or terminated for grace or longer that no route sends to, and the purged ones.
+// terminating or terminated for grace or longer that no route sends to, and the purged ones. It
+// first drops the records of the purged ones whose execution environment is deleted.
 func (s *Store) DueGroups(ctx context.Context, grace time.Duration, limit int) ([]ingressrules.EndedGroup, error) {
+	if err := s.q.DeleteLostServiceRecords(ctx, s.pool, serviceKind); err != nil {
+		return nil, fmt.Errorf("drop the records of the deleted execution environments: %w", err)
+	}
 	rows, err := s.q.ListEndedGroups(ctx, s.pool, sqlgen.ListEndedGroupsParams{
 		Kind: serviceKind, Deleted: serviceDelete,
 		Grace: pgtype.Interval{Microseconds: grace.Microseconds(), Valid: true}, Lim: int32(limit),
@@ -102,17 +106,22 @@ func (s *Store) DueGroups(ctx context.Context, grace time.Duration, limit int) (
 	}
 	out := make([]ingressrules.EndedGroup, len(rows))
 	for i, r := range rows {
-		out[i] = ingressrules.EndedGroup{ID: r.ID, EnvironmentID: r.ExecutionEnvironmentID, Purged: r.Purged}
+		out[i] = ingressrules.EndedGroup{ID: r.ID, EnvironmentID: r.ExecutionEnvironmentID}
 	}
 	return out, nil
 }
 
 // RecordGroup records whether the app Service of the group was deleted. The record of a purged
-// group goes once it is.
+// group goes once it is, also of one purged while it was deleted.
 func (s *Store) RecordGroup(ctx context.Context, group ingressrules.EndedGroup, deleted bool) error {
 	key := runtimeobject.ObjectKey{Kind: serviceKind, ID: group.ID.String()}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if deleted && group.Purged {
+		// Locked before the record: a purge takes the group first too.
+		found, err := s.q.LockServiceGroup(ctx, tx, group.ID)
+		if err != nil {
+			return err
+		}
+		if deleted && len(found) == 0 {
 			return s.objects.Delete(ctx, tx, key)
 		}
 		target := entity.RuntimeID{Type: deployment.ReplicaGroupKind{}.Type(), UUID: group.ID}

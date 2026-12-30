@@ -19,6 +19,4 @@ type EndedGroup struct {
 	ID uuid.UUID
 	// EnvironmentID is where its Service is, nil for the default one.
 	EnvironmentID *entity.ExecutionEnvironmentID
-	// Purged is whether the row of the group is gone.
-	Purged bool
 }

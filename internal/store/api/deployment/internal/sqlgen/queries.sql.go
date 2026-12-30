@@ -2678,6 +2678,21 @@ func (q *Queries) LockProjectForDeployment(ctx context.Context, db DBTX, id enti
 	return i, err
 }
 
+const lockPurgedGroups = `-- name: LockPurgedGroups :exec
+SELECT g.id
+FROM deployments d
+JOIN replica_groups g ON g.deployment_id = d.id
+WHERE d.id = $1::uuid
+ORDER BY g.id
+FOR UPDATE
+`
+
+// Waits for the worker to commit the record of an app Service, so that KeepGroupServices reads it.
+func (q *Queries) LockPurgedGroups(ctx context.Context, db DBTX, deploymentID uuid.UUID) error {
+	_, err := db.Exec(ctx, lockPurgedGroups, deploymentID)
+	return err
+}
+
 const lockReplicaGroupForWeight = `-- name: LockReplicaGroupForWeight :one
 SELECT g.id, g.state, g.traffic_weight, d.strategy, d.strategy_settings, d.target_replica_group_id, d.primary_replica_group_id, d.desired_state, d.id AS deployment_id
 FROM replica_groups g

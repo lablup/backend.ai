@@ -25,10 +25,23 @@ func (q *Queries) DeferReleasedFrontend(ctx context.Context, db DBTX, id ingress
 	return err
 }
 
+const deleteLostServiceRecords = `-- name: DeleteLostServiceRecords :exec
+DELETE FROM runtime_objects o
+WHERE o.external_kind = $1::text AND o.observed->>'execution_environment_id' IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id')
+    AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id)
+`
+
+// The records of purged groups whose execution environment is deleted: there is no cluster to ask.
+func (q *Queries) DeleteLostServiceRecords(ctx context.Context, db DBTX, kind string) error {
+	_, err := db.Exec(ctx, deleteLostServiceRecords, kind)
+	return err
+}
+
 const listEndedGroups = `-- name: ListEndedGroups :many
-SELECT e.id, e.execution_environment_id, e.purged
+SELECT e.id, e.execution_environment_id
 FROM (
-    SELECT g.id, rg.execution_environment_id, false AS purged, o.observed_at
+    SELECT g.id, rg.execution_environment_id, o.observed_at
     FROM replica_groups g
     JOIN deployments d ON d.id = g.deployment_id
     LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -43,7 +56,7 @@ FROM (
                 AND (f.state <> 'applied' OR d.desired_state = 'terminated')
         )
     UNION ALL
-    SELECT o.target_id, (o.observed->>'execution_environment_id')::uuid, true, o.observed_at
+    SELECT o.target_id, (o.observed->>'execution_environment_id')::uuid, o.observed_at
     FROM runtime_objects o
     WHERE o.external_kind = $1::text AND o.observed_state IS DISTINCT FROM $3::text
         AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id)
@@ -62,7 +75,6 @@ type ListEndedGroupsParams struct {
 type ListEndedGroupsRow struct {
 	ID                     uuid.UUID
 	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
-	Purged                 bool
 }
 
 // The replica groups whose Service is not recorded as deleted: the terminating and terminated
@@ -83,7 +95,7 @@ func (q *Queries) ListEndedGroups(ctx context.Context, db DBTX, arg ListEndedGro
 	items := []ListEndedGroupsRow{}
 	for rows.Next() {
 		var i ListEndedGroupsRow
-		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID, &i.Purged); err != nil {
+		if err := rows.Scan(&i.ID, &i.ExecutionEnvironmentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -131,6 +143,35 @@ func (q *Queries) ListReleasedFrontends(ctx context.Context, db DBTX, arg ListRe
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockServiceGroup = `-- name: LockServiceGroup :many
+SELECT g.id
+FROM replica_groups g
+WHERE g.id = $1
+FOR KEY SHARE
+`
+
+// Holds off a purge of the group until the record of its Service is committed. No row is a purged
+// group.
+func (q *Queries) LockServiceGroup(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lockServiceGroup, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -326,6 +326,8 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 | The same job deletes the Service of each terminating or terminated replica group, 1 minute after it took that state and once every frontend of the deployment is `applied` (a deployment to be terminated has to have none). A terminating group is never used again. The result is recorded in `runtime_objects` (kind `app_service`); a failure is tried again, and the deletion of an absent Service is success | `internal/store/worker/releasedfrontend` |
 | Before the purge of a deployment deletes the group rows, it keeps in `runtime_objects` the execution environment of each Service not recorded as deleted. The job deletes that row once it has deleted the Service | `KeepGroupServices` (`internal/store/api/deployment/queries.sql`) |
 | Limit: the Services of a deployment purged before this record existed stay. When the execution environment of the resource group changes after a group ended and before its Service is deleted, the Service stays in the previous cluster | `internal/store/worker/releasedfrontend` |
+| Limit of a late write: an address write read before the group ended that reaches the cluster after the Service is deleted makes the Service again, and it stays | `internal/worker/machines/deployment/address.go` |
+| The record of a purged group whose execution environment is deleted is dropped without asking a cluster, so the Services of that cluster stay. A registered environment that cannot be reached is tried again | `internal/store/worker/releasedfrontend` |
 
 ## A periodic job of the worker keeps the ext_authz settings of the Gateways
 

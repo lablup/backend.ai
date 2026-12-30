@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	deploymentstoretest "github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
@@ -25,8 +26,10 @@ type serviceCluster struct {
 	releasedRoutes
 	a *addressed
 	// fail fails the next delete of Services.
-	fail  bool
-	asked []uuid.UUID
+	fail bool
+	// during runs inside the next delete of Services.
+	during func()
+	asked  []uuid.UUID
 }
 
 func (c *serviceCluster) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
@@ -35,6 +38,10 @@ func (c *serviceCluster) DeleteAppServices(ctx context.Context, env *entity.Exec
 		at = env.UUID()
 	}
 	c.asked = append(c.asked, at)
+	if f := c.during; f != nil {
+		c.during = nil
+		f()
+	}
 	if c.fail {
 		c.fail = false
 		return errors.New("no answer")
@@ -136,9 +143,18 @@ func TestTheServiceOfAnEndedGroupGoesOnceItsFrontendsApply(t *testing.T) {
 	}
 }
 
-// A purge that comes before the job keeps where each Service is, and the record goes with the
-// Service.
-func TestTheServiceOfAPurgedDeploymentIsDeleted(t *testing.T) {
+// endedDeployment is an addressed deployment that was forced to end, its frontends released and
+// due.
+type endedDeployment struct {
+	*addressed
+	group uuid.UUID
+	store *deploymentstore.Store
+	admin context.Context
+	id    entity.DeploymentID
+}
+
+func newEndedDeployment(t *testing.T) endedDeployment {
+	t.Helper()
 	a := newAddressed(t)
 	frontend, gateway := a.publish("public", "apps.example.com")
 	a.ingressGateway(gateway)
@@ -146,34 +162,79 @@ func TestTheServiceOfAPurgedDeploymentIsDeleted(t *testing.T) {
 	a.pass()
 	a.wantService(group, true, "written")
 
-	user := a.scan(`SELECT id FROM users WHERE id = $1`, a.owner)
-	actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](user), Role: rbac.Superadmin}
+	actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](a.owner), Role: rbac.Superadmin}
 	admin := requestctx.WithClientIP(requestctx.WithRequestID(context.Background(), "request-1"), netip.MustParseAddr("192.0.2.1"))
-	admin = requestctx.WithActor(admin, requestctx.UserActor(actor, actor))
-	store := deploymentstoretest.New(t, a.pool)
-	id := entity.NewID[entity.DeploymentKind](a.dep)
-	if _, err := store.Terminate(admin, id, deployment.TerminateInput{Force: true}); err != nil {
+	e := endedDeployment{
+		addressed: a, group: group, store: deploymentstoretest.New(t, a.pool),
+		admin: requestctx.WithActor(admin, requestctx.UserActor(actor, actor)), id: entity.NewID[entity.DeploymentKind](a.dep),
+	}
+	if _, err := e.store.Terminate(e.admin, e.id, deployment.TerminateInput{Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	a.pass()
 	a.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 minutes' WHERE id = $1`, frontend)
-	cluster, run := a.serviceJob()
+	return e
+}
+
+func (e endedDeployment) purge() {
+	e.t.Helper()
+	if _, err := e.store.Purge(e.admin, e.id); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (a *addressed) wantNoRecord() {
+	a.t.Helper()
+	if n := a.text(`SELECT count(*)::text FROM runtime_objects WHERE external_kind = 'app_service'`); n != "0" {
+		a.t.Fatalf("records left = %s", n)
+	}
+}
+
+// A purge that comes before the job keeps where each Service is, and the record goes with the
+// Service.
+func TestTheServiceOfAPurgedDeploymentIsDeleted(t *testing.T) {
+	e := newEndedDeployment(t)
+	e.exec(`INSERT INTO execution_environments (id, name, kind) VALUES ($1, 'purged', 'fake')`, e.cluster)
+	cluster, run := e.serviceJob()
 	// The group ended within the grace: the frontends go and its Service stays.
 	run()
-	a.wantService(group, true, "within the grace")
-	if _, err := store.Purge(admin, id); err != nil {
-		t.Fatal(err)
-	}
+	e.wantService(e.group, true, "within the grace")
+	e.purge()
 
 	cluster.fail = true
 	run()
-	a.wantService(group, true, "no answer")
+	e.wantService(e.group, true, "no answer")
 	run()
-	a.wantService(group, false, "after the purge")
-	if len(cluster.asked) != 2 || cluster.asked[1] != a.cluster {
-		t.Fatalf("asked in %v, want %s", cluster.asked, a.cluster)
+	e.wantService(e.group, false, "after the purge")
+	if len(cluster.asked) != 2 || cluster.asked[1] != e.cluster {
+		t.Fatalf("asked in %v, want %s", cluster.asked, e.cluster)
 	}
-	if n := a.text(`SELECT count(*)::text FROM runtime_objects WHERE external_kind = 'app_service'`); n != "0" {
-		t.Fatalf("records left = %s", n)
+	e.wantNoRecord()
+}
+
+// A purge that comes between the read of a group and the record of its delete leaves no record.
+func TestAPurgeDuringTheDeleteOfAServiceLeavesNoRecord(t *testing.T) {
+	e := newEndedDeployment(t)
+	cluster, run := e.serviceJob()
+	run()
+	e.age(e.group)
+	cluster.during = e.purge
+	run()
+	e.wantService(e.group, false, "deleted")
+	e.wantNoRecord()
+}
+
+// The record of a purged group goes when its execution environment is deleted, and the cluster is
+// not asked.
+func TestTheRecordOfAServiceGoesWithItsDeletedEnvironment(t *testing.T) {
+	e := newEndedDeployment(t)
+	cluster, run := e.serviceJob()
+	run()
+	// The harness skips the foreign keys, so the environment of the resource group has no row.
+	e.purge()
+	run()
+	if len(cluster.asked) != 0 {
+		t.Fatalf("asked in %v", cluster.asked)
 	}
+	e.wantNoRecord()
 }

@@ -269,6 +269,8 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 같은 작업이 terminating, terminated replica group 의 Service 를 삭제한다. 그 state 가 된 지 1분이 지나고, deployment 의 frontend 가 모두 `applied` 여야 한다(종료할 deployment 는 frontend 가 없어야 한다). terminating 인 group 은 다시 사용되지 않는다. 결과는 `runtime_objects`(종류 `app_service`)에 기록하고, 실패는 다시 시도하며 없는 Service 의 삭제는 성공이다 | `internal/store/worker/releasedfrontend` |
 | deployment 의 purge 는 group row 를 삭제하기 전에 삭제가 기록되지 않은 Service 의 실행 환경을 `runtime_objects` 에 남긴다. 작업이 삭제한 뒤 그 row 도 삭제한다 | `KeepGroupServices` (`internal/store/api/deployment/queries.sql`) |
 | 한계: 이 기록이 생기기 전에 purge 된 deployment 의 Service 는 남는다. group 이 끝난 뒤 삭제하기 전에 자원 그룹의 실행 환경이 변경되면 이전 클러스터의 Service 는 남는다 | `internal/store/worker/releasedfrontend` |
+| 늦은 쓰기의 한계: group 이 끝나기 전에 읽은 값으로 시작한 주소 쓰기가 Service 삭제보다 늦게 클러스터에 도착하면 Service 가 다시 생겨 남는다 | `internal/worker/machines/deployment/address.go` |
+| 실행 환경이 삭제된 purge 된 group 의 기록은 클러스터를 호출하지 않고 삭제한다. 그 클러스터의 Service 는 남는다. 등록돼 있고 접근할 수 없는 환경은 계속 재시도한다 | `internal/store/worker/releasedfrontend` |
 
 ## Gateway 의 ext_authz 설정은 worker 의 주기 작업이 유지한다
 
