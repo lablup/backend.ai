@@ -15,6 +15,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
 from ai.backend.common.meta import BackendAIConfigMeta, CompositeType, ConfigExample
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 from ai.backend.common.types import BackendAISchema
 
 from .errors import (
@@ -176,6 +177,27 @@ class RedisConfig(BaseSchema):
             description="Configuration for Redis helper library.",
             added_version="25.13.0",
             composite=CompositeType.FIELD,
+        ),
+    ]
+    use_tls: Annotated[
+        bool,
+        Field(default=False),
+        BackendAIConfigMeta(
+            description="Whether to use TLS for Redis connections.",
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="false", prod="false"),
+        ),
+    ]
+    tls_skip_verify: Annotated[
+        bool,
+        Field(default=False),
+        BackendAIConfigMeta(
+            description=(
+                "Whether to skip TLS certificate verification. "
+                "Set to True for self-signed certificates or development environments."
+            ),
+            added_version=NEXT_RELEASE_VERSION,
+            example=ConfigExample(local="true", prod="false"),
         ),
     ]
 
