@@ -112,6 +112,9 @@ const (
 	CodeReplicaSessionEnded = "session_ended"
 	// CodeTrafficLabelFailed is the code of a replica whose traffic label could not be written.
 	CodeTrafficLabelFailed = "traffic_label_failed"
+	// CodeAddressUnreached is the code of a deployment whose cluster could not be asked to
+	// write an address.
+	CodeAddressUnreached = "address_unreached"
 )
 
 // Slot is a requested quantity of a resource slot of a replica session.
@@ -179,6 +182,8 @@ const (
 	PhaseTerminateSession = "terminate_session"
 	PhaseObserveHealth    = "observe_health"
 	PhaseLabelTraffic     = "label_traffic"
+	// PhaseWriteAddress is the phase of the deployment Action that writes its addresses.
+	PhaseWriteAddress = "write_address"
 )
 
 // SessionResult is what the session creation function returns for one replica: the id of the

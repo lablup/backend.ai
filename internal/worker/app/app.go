@@ -449,7 +449,8 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		router := environment.NewSessionRouter(c.environments.registry)
 		deps.kernels, deps.health = router, router
 		deps.networks = environment.NewNetworkRouter(c.environments.registry)
-		deps.labels = environment.NewAppAddressRouter(c.environments.registry)
+		addresses := environment.NewAppAddressRouter(c.environments.registry)
+		deps.labels, deps.addresses, deps.webUIOrigins = addresses, addresses, c.gatewayConfig.WebUIOrigins
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
 		err = registerGatewayAuth(rec, gatewayAuthDeps{pool: pool, leases: leases, runtimes: envRegistry, config: c.gatewayConfig, opts: c.gatewayAuth, holder: c.reconcile.Holder})

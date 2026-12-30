@@ -120,7 +120,7 @@ func newHarnessCollab(t *testing.T, collab workerdeployment.Collaborators) *harn
 	if err != nil {
 		t.Fatal(err)
 	}
-	deployments, err := deploymentmachine.New(store)
+	deployments, err := deploymentmachine.New(store, deploymentmachine.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
