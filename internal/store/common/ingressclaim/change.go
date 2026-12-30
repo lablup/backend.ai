@@ -30,7 +30,9 @@ const (
 // caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
 // it locks only the frontends, and its caller needs no lock of the target. ReleaseSessionFrontends
 // deletes the backends after the frontends: the one other writer of a backend of a session is
-// Create, and the row lock of the session orders the two.
+// Create, and the row lock of the session orders the two. RemoveReleased locks no row of the target:
+// it locks the groups and the backend, then the frontends of the target in the order of their
+// ids, and deletes the backend left with no frontend.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {
@@ -448,6 +450,60 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 		return translate(err, claim)
 	}
 	return nil
+}
+
+// RemoveReleased removes a releasing frontend whose address is closed, with its names, ports,
+// tokens and logins, and the ingress of a backend left with no frontend. A frontend that is gone
+// or not releasing stays as it is.
+//
+// A deployment that lost a backend has its other frontends made pending, as a write of one has to
+// follow (appaddress.Address.Backends), and the call reports true: wake the deployment Machine
+// after the commit.
+func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) (bool, error) {
+	claim := Input{op: errcode.Purge}
+	of, found, err := db.Optional(w.q.GetClaimFrontendBackend(ctx, tx, frontend))
+	if err != nil {
+		return false, translate(err, claim)
+	}
+	if !found {
+		return false, nil
+	}
+	claim.Target = entity.RuntimeID{Type: entity.Type(of.EntityType), UUID: of.EntityID}
+	groups, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
+	if err != nil {
+		return false, translate(err, claim)
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return false, translate(err, claim)
+	}
+	// The lock makes a create on the backend wait, so that it is not taken from under it.
+	if _, _, err := db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID)); err != nil {
+		return false, translate(err, claim)
+	}
+	// Pend below updates the other frontends, which are locked with this one in the order of their
+	// ids before it is deleted.
+	target := sqlgen.LockClaimTargetFrontendsParams{EntityType: of.EntityType, EntityID: of.EntityID}
+	if err := w.q.LockClaimTargetFrontends(ctx, tx, target); err != nil {
+		return false, translate(err, claim)
+	}
+	n, err := w.q.DeleteReleasedClaimFrontend(ctx, tx, frontend)
+	if err != nil {
+		return false, translate(err, claim)
+	}
+	if n == 0 {
+		return false, nil
+	}
+	empty, err := w.q.ListEmptyClaimBackendIngresses(ctx, tx, of.BackendID)
+	if err != nil {
+		return false, translate(err, claim)
+	}
+	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+		return false, err
+	}
+	if len(empty) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {
+		return false, nil
+	}
+	return true, w.Pend(ctx, tx, []uuid.UUID{of.EntityID})
 }
 
 // HasFrontends reports whether the target has a frontend, a releasing one included.

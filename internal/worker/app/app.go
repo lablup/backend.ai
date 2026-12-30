@@ -32,6 +32,7 @@ import (
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
+	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 	sessionappjob "github.com/lablup/backend.ai/internal/worker/periodic/sessionapp"
 	retentionjob "github.com/lablup/backend.ai/internal/worker/retention"
 	revisionportsjob "github.com/lablup/backend.ai/internal/worker/revisionports"
@@ -163,6 +164,9 @@ type Options struct {
 	// (the requests at a time, how long one is tried); a zero field takes the default of
 	// sessionappjob. It runs only with Environments.
 	AppRequests sessionappjob.Options
+	// ReleasedFrontends tunes the routine that closes the addresses of released ingress
+	// frontends; zero takes the default of releasedfrontendjob. It runs only with Environments.
+	ReleasedFrontends releasedfrontendjob.Options
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -198,6 +202,7 @@ type Completed struct {
 	gatewayAuth     gatewayauthjob.Options
 	gatewayConfig   GatewayAuthConfig
 	appRequests     sessionappjob.Options
+	released        releasedfrontendjob.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -307,6 +312,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	released, err := o.ReleasedFrontends.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	envs, err := o.Environments.complete()
 	if err != nil {
 		return Completed{}, err
@@ -316,6 +325,7 @@ func (o Options) Complete() (Completed, error) {
 		gatewayAuth:     gatewayAuth,
 		gatewayConfig:   o.GatewayAuthConfig,
 		appRequests:     appRequests,
+		released:        released,
 		metricBootstrap: metricBootstrap,
 		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
@@ -464,6 +474,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.labels, deps.addresses, deps.webUIOrigins = addresses, addresses, c.gatewayConfig.WebUIOrigins
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
+		if err := registerReleasedFrontends(rec, releasedFrontendDeps{pool: pool, runtimes: envRegistry, wake: wake, opts: c.released}); err != nil {
+			return nil, err
+		}
 		if err := registerSessionApps(rec, pool, environment.NewAppRouter(envRegistry), c.appRequests); err != nil {
 			return nil, err
 		}
