@@ -1909,13 +1909,15 @@ class TestCleanupArtifactRevisionAction:
         with pytest.raises(ArtifactRevisionDeletionBadRequestError):
             await service.cleanup(action)
 
-    async def test_pulling_state_raises_bad_request(
+    @pytest.mark.parametrize("status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_importing_state_raises_bad_request(
         self,
+        status: ArtifactStatus,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
         mock_revision_ops: MagicMock,
     ) -> None:
-        """PULLING state raises ArtifactRevisionDeletionBadRequestError"""
+        """A revision being imported raises ArtifactRevisionDeletionBadRequestError"""
         now = datetime.now(UTC)
         revision = ArtifactRevisionData(
             id=ArtifactRevisionID(uuid.uuid4()),
@@ -1923,7 +1925,7 @@ class TestCleanupArtifactRevisionAction:
             version="v1",
             readme="",
             size=100,
-            status=ArtifactStatus.PULLING,
+            status=status,
             remote_status=None,
             created_at=now,
             updated_at=now,
@@ -1936,6 +1938,8 @@ class TestCleanupArtifactRevisionAction:
 
         with pytest.raises(ArtifactRevisionDeletionBadRequestError):
             await service.cleanup(action)
+
+        mock_artifact_repository.reset_artifact_revision_status.assert_not_called()
 
     async def test_unregistered_bucket_is_reported_as_the_missing_namespace(
         self,
