@@ -70,3 +70,109 @@ LIMIT 1;
 UPDATE ingress_frontends
 SET port = @port
 WHERE id = @id::uuid;
+
+-- name: GetClaimFrontendBackend :one
+SELECT b.id::uuid AS backend_id, b.entity_type, b.entity_id::uuid AS entity_id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE f.id = @id::uuid;
+
+-- name: ListClaimBackendGroups :many
+-- The current and previous groups of the frontends of the backend.
+SELECT g.id::uuid AS id
+FROM ingress_frontends f
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE f.ingress_backend_id = @ingress_backend_id::uuid AND g.id IS NOT NULL;
+
+-- name: ListClaimTargetGroups :many
+SELECT g.id::uuid AS id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+CROSS JOIN LATERAL unnest(ARRAY[f.ingress_group_id, f.previous_ingress_group_id]) AS g(id)
+WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND g.id IS NOT NULL;
+
+-- name: LockClaimBackend :one
+SELECT port
+FROM ingress_backends
+WHERE id = @id::uuid
+FOR UPDATE;
+
+-- name: LockClaimFrontends :many
+SELECT id::uuid AS id, ingress_group_id::uuid AS ingress_group_id, subdomain, port, state
+FROM ingress_frontends
+WHERE ingress_backend_id = @ingress_backend_id::uuid
+ORDER BY id
+FOR UPDATE;
+
+-- name: HasSubdomainClaim :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_subdomains
+    WHERE ingress_group_id = @ingress_group_id::uuid AND subdomain = @subdomain
+      AND ingress_frontend_id = @ingress_frontend_id::uuid) AS found;
+
+-- name: HasPortClaim :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_frontend_ports
+    WHERE ingress_group_id = @ingress_group_id::uuid AND port = @port
+      AND ingress_frontend_id = @ingress_frontend_id::uuid) AS found;
+
+-- name: MoveClaimFrontend :exec
+-- The previous address is the first one: it is set when there is none, kept by a later move and
+-- cleared by a move back to it. The url stays, open until the worker writes the new one. Every
+-- expression reads the row before the update.
+UPDATE ingress_frontends
+SET ingress_group_id = @ingress_group_id::uuid,
+    previous_ingress_group_id = CASE
+        WHEN previous_ingress_group_id IS NULL THEN ingress_group_id
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_ingress_group_id END,
+    previous_subdomain = CASE
+        WHEN previous_ingress_group_id IS NULL THEN subdomain
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_subdomain END,
+    previous_port = CASE
+        WHEN previous_ingress_group_id IS NULL THEN port
+        WHEN previous_ingress_group_id = @ingress_group_id::uuid AND previous_subdomain = subdomain AND previous_port = port THEN NULL
+        ELSE previous_port END,
+    state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id = @id::uuid;
+
+-- name: DeleteUnusedSubdomainClaims :exec
+-- The names the frontend holds that are neither its current nor its previous one.
+DELETE FROM ingress_frontend_subdomains c
+WHERE c.ingress_frontend_id = @ingress_frontend_id::uuid
+  AND NOT EXISTS (
+      SELECT 1 FROM ingress_frontends f
+      WHERE f.id = @ingress_frontend_id::uuid
+        AND ((f.ingress_group_id = c.ingress_group_id AND f.subdomain = c.subdomain)
+          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_subdomain = c.subdomain)));
+
+-- name: DeleteUnusedPortClaims :exec
+DELETE FROM ingress_frontend_ports c
+WHERE c.ingress_frontend_id = @ingress_frontend_id::uuid
+  AND NOT EXISTS (
+      SELECT 1 FROM ingress_frontends f
+      WHERE f.id = @ingress_frontend_id::uuid
+        AND ((f.ingress_group_id = c.ingress_group_id AND f.port = c.port)
+          OR (f.previous_ingress_group_id = c.ingress_group_id AND f.previous_port = c.port)));
+
+-- name: SetClaimBackendPort :exec
+UPDATE ingress_backends
+SET port = sqlc.narg(port)
+WHERE id = @id::uuid;
+
+-- name: PendClaimBackendFrontends :exec
+UPDATE ingress_frontends
+SET state = 'pending',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE ingress_backend_id = @ingress_backend_id::uuid AND state <> 'releasing';
+
+-- name: DeleteClaimTargetFrontends :exec
+DELETE FROM ingress_frontends
+WHERE ingress_backend_id IN (
+    SELECT id FROM ingress_backends WHERE entity_type = @entity_type AND entity_id = @entity_id::uuid);
