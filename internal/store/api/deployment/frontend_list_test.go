@@ -290,3 +290,28 @@ func TestCreateWithIngressFrontendsLocksTheProjectFirst(t *testing.T) {
 		t.Errorf("create = %v", created)
 	}
 }
+
+// A preferred port in use is replaced with a free one only after the strict items of the group
+// have their ports, so it does not take one of them.
+func TestCreateClaimsTheStrictPortsBeforeThePreferredOnes(t *testing.T) {
+	e := newEnv(t)
+	group := e.ingressGroup(t, "authenticated", true)
+	e.exec(t, `UPDATE ingress_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, group.UUID())
+	taken, strict := 8443, 8444
+	if _, err := e.createWithFrontends(t, "holder", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000, Port: &taken}}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.createWithFrontends(t, "both", []deployment.FrontendInput{
+		{GroupID: group, TargetPort: 8000, Port: &taken, Enforcement: deployment.PortPreferred},
+		{GroupID: group, TargetPort: 9000, Port: &strict},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ target, port int }{{8000, 8445}, {9000, 8444}} {
+		if n := e.count(t, `SELECT count(*) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+				WHERE b.entity_id = $1 AND b.port = $2 AND f.port = $3`, d.ID.UUID(), c.target, c.port); n != 1 {
+			t.Errorf("the frontend of %d is not on %d: %s", c.target, c.port, e.addresses(t, d.ID))
+		}
+	}
+}

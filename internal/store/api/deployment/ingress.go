@@ -72,6 +72,8 @@ type listedFrontends struct {
 // They are claimed in the order of their group ids, the order a write of two groups locks them,
 // so that neither such a write nor a create with the same items in another order deadlocks
 // with this one.
+// Two creates that cross names and ports, `(a, 443), (b, 8443)` and `(b, 443), (a, 8443)`, can
+// still deadlock, which the run of the write again by pipeline ends.
 func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) error {
 	for i, f := range l.items {
 		if err := deployment.CheckFrontendPort(errcode.Create, int32(f.TargetPort), l.serving); err != nil {
@@ -93,8 +95,9 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 	return nil
 }
 
-// claimOrder is the indexes of items by group id, then port of the address, name and target
-// port.
+// claimOrder is the indexes of items by group id, then the strict ones before the preferred
+// ones, port of the address, name and target port. A preferred item whose port is in use takes a
+// free one, which must not be the port of a strict item of the same create.
 func claimOrder(items []deployment.FrontendInput) []int {
 	order := make([]int, len(items))
 	for i := range order {
@@ -105,12 +108,21 @@ func claimOrder(items []deployment.FrontendInput) []int {
 		g, h := x.GroupID.UUID(), y.GroupID.UUID()
 		return cmp.Or(
 			bytes.Compare(g[:], h[:]),
+			cmp.Compare(claimRank(x), claimRank(y)),
 			cmp.Compare(valueOr(x.Port, ingressfrontend.DefaultHTTPSPort), valueOr(y.Port, ingressfrontend.DefaultHTTPSPort)),
 			cmp.Compare(valueOr(x.Subdomain, ""), valueOr(y.Subdomain, "")),
 			cmp.Compare(x.TargetPort, y.TargetPort),
 		)
 	})
 	return order
+}
+
+// claimRank puts the items that may take a free port after those that keep theirs.
+func claimRank(f deployment.FrontendInput) int {
+	if f.Enforcement == deployment.PortPreferred {
+		return 1
+	}
+	return 0
 }
 
 func valueOr[T any](p *T, otherwise T) T {

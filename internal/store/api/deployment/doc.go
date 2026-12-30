@@ -81,7 +81,8 @@
 //     in the transaction of the create, none for an empty list, and reads neither open_to_public
 //     (the preset included) nor route_port: the row keeps false and no port. Each target port is
 //     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
-//     their group ids (ingressclaim.Writer.Create), after the lock of the project, and a refusal
+//     their group ids, in a group the strict ports before the preferred ones
+//     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
 //     names the place of its item in the list (`ingress_frontends[1].subdomain`). A component of
 //     a deployment group takes no list.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
