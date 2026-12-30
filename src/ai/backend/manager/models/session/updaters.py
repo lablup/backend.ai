@@ -17,12 +17,12 @@ from ai.backend.manager.models.session.searchable_fields import SessionSearchabl
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
 from ai.backend.manager.models.specs.updater import DataBatchUpdater, DataUpdater
 from ai.backend.manager.models.utils import sql_json_merge
-from ai.backend.manager.types import OptionalState
+from ai.backend.manager.types import OptionalState, TriState
 
 
 @dataclass
 class SessionUpdater(DataUpdater[SessionRow, SessionEntityData]):
-    """Rename a session or re-rank it.
+    """Rename a session, re-rank it or replace its tag.
 
     A rename also names every kernel of the session, which the caller carries out
     beside this update.
@@ -31,6 +31,7 @@ class SessionUpdater(DataUpdater[SessionRow, SessionEntityData]):
     session_id: SessionID
     name: OptionalState[str] = field(default_factory=OptionalState[str].nop)
     priority: OptionalState[int] = field(default_factory=OptionalState[int].nop)
+    tag: TriState[str] = field(default_factory=TriState[str].nop)
 
     @property
     @override
@@ -55,6 +56,7 @@ class SessionUpdater(DataUpdater[SessionRow, SessionEntityData]):
         to_update: dict[str, Any] = {}
         self.name.update_dict(to_update, "name")
         self.priority.update_dict(to_update, "priority")
+        self.tag.update_dict(to_update, "tag")
         return to_update
 
     @override
