@@ -58,3 +58,40 @@ func TestTargetPlan(t *testing.T) {
 		})
 	}
 }
+
+func TestTargetPlanOfThePreviousAddress(t *testing.T) {
+	group := uuid.Must(uuid.NewV7())
+	for name, c := range map[string]struct {
+		change  func(*appaddress.Target)
+		written bool
+	}{
+		"public":              {func(*appaddress.Target) {}, true},
+		"new without domain":  {func(t *appaddress.Target) { t.Domain = "" }, true},
+		"no previous":         {func(t *appaddress.Target) { t.Previous = nil }, false},
+		"no ingress gateway":  {func(t *appaddress.Target) { t.Previous.HasIngressGateway = false }, false},
+		"no domain":           {func(t *appaddress.Target) { t.Previous.Domain = "" }, false},
+		"no replica group":    {func(t *appaddress.Target) { t.Groups = nil }, false},
+		"no ext_authz":        {func(t *appaddress.Target) { t.Previous.Authenticated = true }, false},
+		"ext_authz applied":   {func(t *appaddress.Target) { t.Previous.Authenticated, t.Previous.ExtAuthzApplied = true, true }, true},
+		"new one has applied": {func(t *appaddress.Target) { t.Previous.Authenticated, t.ExtAuthzApplied = true, true }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target := appaddress.Target{Subdomain: "new", Domain: "open.example.com", Port: 443, HasIngressGateway: true,
+				GatewayName: "open", Groups: []appaddress.TargetGroup{{ID: group, Weight: 100}},
+				Previous: &appaddress.PreviousTarget{Subdomain: "old", Domain: "auth.example.com", Port: 8443,
+					HasIngressGateway: true, GatewayName: "auth"}}
+			c.change(&target)
+			p := target.Plan()
+			if (p.Previous != nil) != c.written {
+				t.Fatalf("previous = %+v, want one: %t", p.Previous, c.written)
+			}
+			if p.Previous == nil {
+				return
+			}
+			if got := p.Previous; !got.Previous || got.Hostname != "old.auth.example.com" || got.Gateway.Name != "auth" ||
+				got.Gateway.Port != 8443 || len(got.Groups) != 1 {
+				t.Fatalf("previous = %+v", got)
+			}
+		})
+	}
+}
