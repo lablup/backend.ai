@@ -150,10 +150,17 @@ func (u updateSpec) next(held locked) (ingress.Ingress, error) {
 	}
 	// An environment whose namespace changed after the create does not refuse an update that
 	// keeps the kind and the Gateway.
-	if u.in.Gateway == nil && next.Kind == cur.Kind {
+	if next.Kind == cur.Kind && sameGateway(cur.Gateway, next.Gateway) {
 		return next, nil
 	}
 	return next, held.cluster.Check(errcode.Update, next.Kind, next.Gateway)
+}
+
+func sameGateway(a, b *ingress.Gateway) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // write reports false when the row holds the values of v already.

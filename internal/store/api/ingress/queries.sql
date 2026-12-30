@@ -20,8 +20,8 @@ FROM execution_environments
 WHERE id = @id
 FOR SHARE;
 
--- The lock order of the ingress writes is the ingress group, then the ingress, then the ingress
--- frontends.
+-- The lock order of the ingress writes is the ingress group, then the execution environment, then
+-- the ingress, then the ingress frontends.
 
 -- name: LockIngressGroupOfWrite :exec
 -- The lock of a create and of an update. It blocks an update and a purge of the ingress group.

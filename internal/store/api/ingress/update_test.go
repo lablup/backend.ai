@@ -211,6 +211,26 @@ func TestCreateAndUpdatePendFrontends(t *testing.T) {
 	e.wantPended(t, "update", s)
 }
 
+func TestUpdateKeepsTheGatewayAfterTheNamespaceChanged(t *testing.T) {
+	e := newEnv(t)
+	to := target{group: e.group(t, "web"), cluster: e.cluster(t, "cluster-a", "backend-ai")}
+	created, err := e.store.Create(e.admin, input(to, "apps"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE execution_environments SET namespace = 'moved'`)
+	same, err := e.store.Update(e.admin, created.ID, ingress.UpdateInput{Gateway: &ingress.Gateway{Namespace: "backend-ai", Name: "apps"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(same, created) {
+		t.Errorf("an update of the same Gateway = %+v, want %+v", same, created)
+	}
+	if _, err := e.store.Update(e.admin, created.ID, ingress.UpdateInput{Gateway: &ingress.Gateway{Namespace: "backend-ai", Name: "apps-2"}}); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("another Gateway of the previous namespace = %v, want InvalidInput", err)
+	}
+}
+
 func TestUpdateRefused(t *testing.T) {
 	e := newEnv(t)
 	to := target{group: e.group(t, "web"), cluster: e.cluster(t, "cluster-a", "backend-ai")}

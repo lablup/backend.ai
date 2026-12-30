@@ -223,8 +223,8 @@ WHERE id = $1
 FOR SHARE
 `
 
-// The lock order of the ingress writes is the ingress group, then the ingress, then the ingress
-// frontends.
+// The lock order of the ingress writes is the ingress group, then the execution environment, then
+// the ingress, then the ingress frontends.
 // The lock of a create and of an update. It blocks an update and a purge of the ingress group.
 func (q *Queries) LockIngressGroupOfWrite(ctx context.Context, db DBTX, id ingressgroup.IngressGroupID) error {
 	_, err := db.Exec(ctx, lockIngressGroupOfWrite, id)

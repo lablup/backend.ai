@@ -13,8 +13,9 @@
 //     run in the execution environment pending, except the releasing ones. A frontend runs in
 //     the environment of the resource group of its target.
 //   - A purge is refused while such a frontend exists, in any state.
-//   - The lock order is the ingress group, then the ingress, then the ingress frontends. A purge
-//     locks the group FOR NO KEY UPDATE, which a claim of an address (FOR SHARE) waits for.
+//   - The lock order is the ingress group, then the execution environment, then the ingress, then
+//     the ingress frontends. A purge locks the group FOR NO KEY UPDATE, which a claim of an
+//     address (FOR SHARE) waits for.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     ingressRows. The gate is the READ of the ingress.
 package ingressstore
