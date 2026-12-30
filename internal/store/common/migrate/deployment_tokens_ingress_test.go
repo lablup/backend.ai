@@ -186,22 +186,24 @@ func TestDeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
 	}
 }
 
-// revisionKinds change the revision of a deployment the helper made: the ports 8001 and 8000 in
+// revisionKinds changes the revision of a deployment the helper made: the ports 8001 and 8000 in
 // that order, so it is not that of the port numbers, as the served revision with a target one in
 // the other order, as the target of a deployment that serves none, or no revision.
-var revisionKinds = [][]string{
-	{
-		`UPDATE public.deployments SET target_revision_id = public.uuid_generate_v7() WHERE id = $1`,
-		`INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
-			SELECT d.target_revision_id, p.position, p.port, 'http' FROM public.deployments d,
-			(VALUES (0, 8000), (1, 8001)) AS p (position, port) WHERE d.id = $1`,
-	},
-	{
-		`UPDATE public.deployments d SET target_revision_id = r.current_revision_id FROM public.replica_groups r
-			WHERE r.id = d.primary_replica_group_id AND d.id = $1`,
-		`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`,
-	},
-	{`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`},
+func revisionKinds() [][]string {
+	return [][]string{
+		{
+			`UPDATE public.deployments SET target_revision_id = public.uuid_generate_v7() WHERE id = $1`,
+			`INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
+				SELECT d.target_revision_id, p.position, p.port, 'http' FROM public.deployments d,
+				(VALUES (0, 8000), (1, 8001)) AS p (position, port) WHERE d.id = $1`,
+		},
+		{
+			`UPDATE public.deployments d SET target_revision_id = r.current_revision_id FROM public.replica_groups r
+				WHERE r.id = d.primary_replica_group_id AND d.id = $1`,
+			`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`,
+		},
+		{`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`},
+	}
 }
 
 // The SQL of the step picks the ingress of the frontend ingressfrontend.PublicFrontendOf picks,
@@ -231,7 +233,7 @@ func TestDeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) 
 		}
 	}
 	var deployments []uuid.UUID
-	for _, revision := range revisionKinds {
+	for _, revision := range revisionKinds() {
 		for _, frontends := range cases {
 			id, _ := d.deployment(frontends...)
 			mustExec(t, d.db, `DELETE FROM public.deployment_revision_ports WHERE deployment_revision_id =
@@ -249,27 +251,7 @@ func TestDeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) 
 
 	d.mustUp()
 
-	moved := map[uuid.UUID]uuid.UUID{}
-	rows, err := d.db.QueryContext(t.Context(), `SELECT t.deployment_id, a.ingress_id
-		FROM public.ingress_access_tokens a JOIN public.deployment_access_tokens t ON t.id = a.id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var deployment, ingress uuid.UUID
-		if err := rows.Scan(&deployment, &ingress); err != nil {
-			t.Fatal(err)
-		}
-		moved[deployment] = ingress
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	// The one connection is free for the pool of the read.
-	if err := rows.Close(); err != nil {
-		t.Fatal(err)
-	}
+	moved := d.movedIngresses()
 	read, err := ingressaddress.New().Frontends(t.Context(), d.pool, deployments)
 	if err != nil {
 		t.Fatal(err)
@@ -284,6 +266,29 @@ func TestDeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) 
 			t.Fatalf("frontends %+v: the migration picks the ingress %v, the rule %v", read[id], got, want)
 		}
 	}
+}
+
+// movedIngresses is the ingress of the moved token of each deployment.
+func (d deploymentTokens) movedIngresses() map[uuid.UUID]uuid.UUID {
+	d.t.Helper()
+	rows, err := d.db.QueryContext(d.t.Context(), `SELECT t.deployment_id, a.ingress_id
+		FROM public.ingress_access_tokens a JOIN public.deployment_access_tokens t ON t.id = a.id`)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[uuid.UUID]uuid.UUID{}
+	for rows.Next() {
+		var deployment, ingress uuid.UUID
+		if err := rows.Scan(&deployment, &ingress); err != nil {
+			d.t.Fatal(err)
+		}
+		out[deployment] = ingress
+	}
+	if err := rows.Err(); err != nil {
+		d.t.Fatal(err)
+	}
+	return out
 }
 
 // portOf is the port of the backend of the frontend, 0 for the one with no port.
