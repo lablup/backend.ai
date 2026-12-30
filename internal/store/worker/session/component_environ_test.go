@@ -22,7 +22,9 @@ import (
 )
 
 // KernelRequests of a replica of a component carry the URL and the token of each component it
-// depends on, and nothing keeps the token.
+// depends on, and nothing keeps the token. The URL is the public one of the ingress frontends of
+// the dependency: the authenticated one before the public one, never a releasing one nor
+// `deployments.url`.
 func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 	e := sessiontest.New(t, dbtest.New(t))
 	id, kernel := e.AddSession(e.GroupA, "component")
@@ -49,8 +51,16 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 	group, from, to := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	e.Tx(func(tx pgx.Tx) {
 		e.Exec(tx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count, strategy, strategy_settings, url)
-			VALUES (@id, 'db', @owner, @project, @domain, @rg, false, 'ready', 'ready', now(), now(), 1, 'rolling', '{}', 'http://db.example.com')`,
+			VALUES (@id, 'db', @owner, @project, @domain, @rg, false, 'ready', 'ready', now(), now(), 1, 'rolling', '{}', 'http://column.example.com')`,
 			pgx.NamedArgs{"id": target, "owner": e.User, "project": e.Project, "domain": e.Domain, "rg": e.GroupA})
+		e.Exec(tx, `INSERT INTO ingress_groups (name, purpose, network) VALUES ('retired', 'authenticated', 'internal')`, nil)
+		backend := pgx.NamedArgs{"backend": uuid.Must(uuid.NewV7()), "target": target}
+		e.Exec(tx, `INSERT INTO ingress_backends (id, entity_type, entity_id) VALUES (@backend, 'deployment', @target)`, backend)
+		e.Exec(tx, `INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port, state, url)
+			SELECT @backend, g.id, f.subdomain, 443, f.state, 'https://' || f.subdomain
+			FROM (VALUES ('public', true, 'public', 'applied'), ('authenticated', true, 'authenticated', 'applied'),
+				('authenticated', false, 'releasing', 'releasing')) AS f(purpose, is_default, subdomain, state)
+			JOIN ingress_groups g ON g.purpose = f.purpose AND g.is_default = f.is_default`, backend)
 		e.Exec(tx, `INSERT INTO deployment_group_components (id, deployment_group_id, name, kind, deployment_id, spec, state)
 			VALUES (@from, @group, 'web', 'deployment', @dep, '{}', 'created'), (@to, @group, 'main-db', 'deployment', @target, '{}', 'created')`,
 			pgx.NamedArgs{"from": from, "to": to, "group": group, "dep": dep, "target": target})
@@ -79,7 +89,7 @@ func TestKernelRequestsCarryTheEnvironOfTheDependencies(t *testing.T) {
 		t.Fatalf("requests = %+v, %v, want one", got, err)
 	}
 	environ := got[0].Environ
-	if environ["BACKENDAI_COMPONENT_MAIN_DB_URL"] != "http://db.example.com" || environ["BACKENDAI_COMPONENT_MAIN_DB_TOKEN"] != "plain-access-token" {
+	if environ["BACKENDAI_COMPONENT_MAIN_DB_URL"] != "https://authenticated" || environ["BACKENDAI_COMPONENT_MAIN_DB_TOKEN"] != "plain-access-token" {
 		t.Fatalf("environ = %v", environ)
 	}
 	var kept int
