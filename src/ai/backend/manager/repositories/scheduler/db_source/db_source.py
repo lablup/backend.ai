@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from ai.backend.manager.data.session.spec import SessionSpec
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
@@ -84,7 +85,7 @@ from ai.backend.manager.data.session.creation import (
     ImageInfo,
     ResourceGroupNetworkInfo,
 )
-from ai.backend.manager.data.session.options import DefaultSessionOptions
+from ai.backend.manager.data.session.options import DefaultSessionOptions, SessionClusterSSH
 from ai.backend.manager.data.session.types import (
     SchedulingResult,
     SessionInfo,
@@ -97,7 +98,7 @@ from ai.backend.manager.errors.agent import AgentNotFound
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceGroup
 from ai.backend.manager.errors.image import ImageNotFound
-from ai.backend.manager.errors.kernel import IncompleteSessionSpec
+from ai.backend.manager.errors.kernel import ClusterSSHSetupNotStored, IncompleteSessionSpec
 from ai.backend.manager.errors.network import NetworkNotFound
 from ai.backend.manager.errors.resource import (
     DomainNotFound,
@@ -4177,6 +4178,49 @@ class ScheduleDBSource:
             # Free the kernels' allocations and release their reserved/used hold on
             # agent_resources (decrements per used_at), not just set free_at.
             await self._free_allocations_and_release(db_sess, cancelled_kernel_ids, now)
+
+    async def get_session_cluster_ssh(self, session_id: SessionId) -> SessionClusterSSH | None:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            options = await db_sess.scalar(
+                sa.select(SessionRow.options).where(SessionRow.id == session_id)
+            )
+            return options.cluster_ssh if options else None
+
+    async def store_session_cluster_ssh(
+        self, session_id: SessionId, cluster_ssh: SessionClusterSSH
+    ) -> SessionClusterSSH:
+        """
+        Store the cluster SSH setup of a starting session unless it already has one.
+
+        :return: The stored setup, which every overlapping start attempt has to use
+        :raises ClusterSSHSetupNotStored: the session is no longer starting, or the write failed
+        """
+        options = sa.type_coerce(SessionRow.__table__.c.options, JSONB)
+        entry = sa.literal({"cluster_ssh": cluster_ssh.model_dump(mode="json")}, JSONB)
+        stmt = (
+            sa
+            .update(SessionRow)
+            .where(
+                SessionRow.id == session_id,
+                SessionRow.status.in_([SessionStatus.PREPARED, SessionStatus.CREATING]),
+            )
+            .values(
+                options=sa.case(
+                    (options["cluster_ssh"].astext.is_(None), options.concat(entry)),
+                    else_=options,
+                )
+            )
+            .returning(SessionRow.options)
+        )
+        try:
+            async with self._db.begin_session_read_committed() as db_sess:
+                stored = await db_sess.scalar(stmt)
+        except sa.exc.SQLAlchemyError as e:
+            # The error text holds the statement parameters, so neither it nor its cause is kept.
+            raise ClusterSSHSetupNotStored(type(e).__name__) from None
+        if stored is None or stored.cluster_ssh is None:
+            raise ClusterSSHSetupNotStored("The session is no longer starting.")
+        return stored.cluster_ssh
 
     async def update_session_error_info(
         self, session_id: SessionId, error_info: ErrorStatusInfo

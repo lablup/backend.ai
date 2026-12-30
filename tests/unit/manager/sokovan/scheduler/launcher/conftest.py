@@ -76,6 +76,10 @@ def mock_repository() -> AsyncMock:
     repository = AsyncMock()
     repository.update_session_error_info = AsyncMock(return_value=None)
     repository.update_session_network_id = AsyncMock(return_value=None)
+    repository.get_session_cluster_ssh = AsyncMock(return_value=None)
+    repository.store_session_cluster_ssh = AsyncMock(
+        side_effect=lambda session_id, cluster_ssh: cluster_ssh
+    )
 
     persistent_network = NetworkData(
         id=_PERSISTENT_NETWORK_ID,
@@ -100,7 +104,7 @@ def mock_agent_client_pool() -> MagicMock:
 
     mock_client = AsyncMock()
     mock_client.check_and_pull = AsyncMock(return_value={})
-    mock_client.create_kernels = AsyncMock(return_value=None)
+    mock_client.create_kernels = AsyncMock(return_value=[])
     mock_client.create_local_network = AsyncMock(return_value=None)
     mock_client.assign_port = AsyncMock(return_value=22000)
 

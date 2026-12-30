@@ -27,6 +27,7 @@ from ai.backend.common.types import (
     ClusterSSHKeyPair,
     ClusterSSHPortMapping,
     ImageConfig,
+    KernelCreationState,
     KernelId,
     SessionId,
 )
@@ -34,6 +35,7 @@ from ai.backend.logging.structured import StructuredLogger, with_log_context
 from ai.backend.manager.clients.agent.pool import AgentClientPool
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.dotfile.types import normalize_newlines
+from ai.backend.manager.data.session.options import SessionClusterSSH
 from ai.backend.manager.defs import START_SESSION_TIMEOUT_SEC
 from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.exceptions import convert_to_status_data
@@ -302,8 +304,13 @@ class SessionLauncher:
             idle_timeout = 600  # Default timeout in seconds
 
             # Setup network configuration
-            network_setup = await self._setup_network_configuration(session)
-            log.debug("ssh connection info mapping: {}", network_setup.cluster_ssh_port_mapping)
+            # Retries and overlapping attempts reuse the cluster SSH setup stored first.
+            cluster_ssh = await self._scheduler_repository.get_session_cluster_ssh(
+                session.session_id
+            )
+            network_setup = await self._setup_network_configuration(
+                session, assign_ssh_ports=cluster_ssh is None
+            )
 
             # Setup environment variables - similar to registry.py
             # Group kernels by cluster role for replica counting
@@ -323,8 +330,31 @@ class SessionLauncher:
                 if kernel.agent_id:
                     kernels_by_agent[kernel.agent_id].append(kernel)
 
-            # Create SSH keypair for cluster
-            ssh_keypair = await self._create_cluster_ssh_keypair()
+            # Stored before any agent is asked to create a kernel
+            if cluster_ssh is None:
+                generated = await self._create_cluster_ssh_keypair()
+                cluster_ssh = await self._scheduler_repository.store_session_cluster_ssh(
+                    session.session_id,
+                    SessionClusterSSH(
+                        public_key=generated["public_key"],
+                        private_key=generated["private_key"],
+                        port_mapping=(
+                            dict(network_setup.cluster_ssh_port_mapping)
+                            if network_setup.cluster_ssh_port_mapping is not None
+                            else None
+                        ),
+                    ),
+                )
+            ssh_keypair = ClusterSSHKeyPair(
+                public_key=cluster_ssh.public_key,
+                private_key=cluster_ssh.private_key,
+            )
+            cluster_ssh_port_mapping = (
+                ClusterSSHPortMapping(cluster_ssh.port_mapping)
+                if cluster_ssh.port_mapping is not None
+                else None
+            )
+            log.debug("ssh connection info mapping: {}", cluster_ssh_port_mapping)
 
             # Convert ImageConfigData to ImageConfig format for agents
             # Build a mapping from image ID to agent-compatible ImageConfig
@@ -438,18 +468,27 @@ class SessionLauncher:
                     "replicas": replicas,
                     "network_config": network_setup.network_config,
                     "ssh_keypair": ssh_keypair,
-                    "cluster_ssh_port_mapping": network_setup.cluster_ssh_port_mapping,
+                    "cluster_ssh_port_mapping": cluster_ssh_port_mapping,
+                    "report_kernel_creation_states": True,
                 }
 
                 # Create the kernels using connection pool
                 async with self._agent_client_pool.acquire(agent_id) as client:
-                    await client.create_kernels(
+                    results = await client.create_kernels(
                         session.session_id,
                         kernel_ids,
                         kernel_configs,
                         cluster_info,
                         kernel_image_refs,
                     )
+                for result in results:
+                    if state := result.get("creation_state"):
+                        log.debug(
+                            "kernel creation skipped by agent",
+                            agent_id=agent_id,
+                            kernel_id=result["id"],
+                            creation_state=KernelCreationState(state),
+                        )
 
             agent_ids_ordered: list[AgentId] = []
             create_tasks: list[Awaitable[None]] = []
@@ -519,11 +558,14 @@ class SessionLauncher:
     async def _setup_network_configuration(
         self,
         session: SessionDataForStart,
+        *,
+        assign_ssh_ports: bool,
     ) -> NetworkSetup:
         """
         Setup network configuration based on session network type.
 
         :param session: Session data containing network type and configuration
+        :param assign_ssh_ports: ``False`` when the session already has its SSH port mapping
         :return: NetworkSetup with network config and SSH port mapping
         """
         network_name: str | None = None
@@ -591,7 +633,7 @@ class SessionLauncher:
             network_name = "host"
 
             # Setup SSH port mapping for multi-kernel sessions in host mode
-            if len(session.kernels) > 1:
+            if assign_ssh_ports and len(session.kernels) > 1:
                 port_mapping: dict[str, tuple[str, int]] = {}
                 for kernel in session.kernels:
                     if not kernel.agent_id:

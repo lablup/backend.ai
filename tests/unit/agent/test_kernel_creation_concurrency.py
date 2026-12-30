@@ -12,9 +12,13 @@ from callosum.rpc import RPCMessage
 from callosum.rpc.message import RPCMessageTypes
 
 from ai.backend.agent.agent import AbstractAgent
-from ai.backend.agent.errors.resources import KernelCreationInProgress, ResourceError
+from ai.backend.agent.errors.resources import (
+    KernelAlreadyCreated,
+    KernelCreationInProgress,
+    ResourceError,
+)
 from ai.backend.agent.server import AgentRPCServer
-from ai.backend.common.types import AgentId, KernelId, SessionId
+from ai.backend.common.types import AgentId, KernelCreationState, KernelId, SessionId
 
 
 class _CreationTracker:
@@ -80,7 +84,9 @@ def _server(agent: MagicMock) -> AgentRPCServer:
     return cast(AgentRPCServer, server)
 
 
-async def _create_kernels(server: AgentRPCServer, num_kernels: int) -> Any:
+async def _create_kernels(
+    server: AgentRPCServer, num_kernels: int, cluster_info: dict[str, Any] | None = None
+) -> Any:
     kernel_ids = [uuid.uuid4() for _ in range(num_kernels)]
     image_ref = MagicMock()
     image_ref.canonical = "cr.backend.ai/stable/python:latest"
@@ -88,7 +94,7 @@ async def _create_kernels(server: AgentRPCServer, num_kernels: int) -> Any:
         str(uuid.uuid4()),
         [str(k) for k in kernel_ids],
         [{} for _ in kernel_ids],
-        {},
+        cluster_info or {},
         dict.fromkeys(kernel_ids, image_ref),
     )
     request = RPCMessage(
@@ -166,6 +172,42 @@ class TestCreateKernelsErrors:
             await _create_kernels(server, 2)
 
 
+class TestCreateKernelsReportingStates:
+    _CLUSTER_INFO = {"report_kernel_creation_states": True}
+
+    async def test_skipped_kernels_are_answered_one_by_one(self) -> None:
+        server = _server(
+            _agent_rejecting_with(
+                KernelAlreadyCreated("Kernel already created"),
+                KernelCreationInProgress("Kernel creation already in progress"),
+            )
+        )
+
+        results = await _create_kernels(server, 2, self._CLUSTER_INFO)
+
+        assert [r["creation_state"] for r in results] == [
+            KernelCreationState.ALREADY_CREATED,
+            KernelCreationState.IN_PROGRESS,
+        ]
+
+    async def test_a_failure_beside_a_skipped_kernel_is_raised(self) -> None:
+        server = _server(
+            _agent_rejecting_with(
+                KernelAlreadyCreated("Kernel already created"),
+                ResourceError("insufficient"),
+            )
+        )
+
+        with pytest.raises(ResourceError, match="insufficient"):
+            await _create_kernels(server, 2, self._CLUSTER_INFO)
+
+    async def test_a_manager_that_does_not_ask_gets_an_error(self) -> None:
+        server = _server(_agent_rejecting_with(KernelAlreadyCreated("Kernel already created")))
+
+        with pytest.raises(KernelAlreadyCreated):
+            await _create_kernels(server, 1)
+
+
 class _CreateWentAhead(Exception):
     """Raised by the first step past the guard, so a test stops there."""
 
@@ -202,7 +244,7 @@ class TestCreateForARegisteredKernel:
         live_kernel = MagicMock()
         agent.kernel_registry[kernel_id] = live_kernel
 
-        with pytest.raises(ResourceError):
+        with pytest.raises(KernelAlreadyCreated):
             await self._create(agent, kernel_id, restarting=False)
 
         assert agent.kernel_registry[kernel_id] is live_kernel

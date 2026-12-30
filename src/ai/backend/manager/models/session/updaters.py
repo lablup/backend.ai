@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, override
 
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.session import SessionID
@@ -122,6 +124,10 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
         elif self.to_status == SessionStatus.PENDING:
             # Queued afresh: the previous run's start time must not survive.
             values["starts_at"] = None
+            # The next scheduling makes a new cluster SSH setup.
+            values["options"] = sa.type_coerce(SessionRow.__table__.c.options, JSONB).op("-")(
+                sa.literal("cluster_ssh", sa.Text)
+            )
 
         return values
 
