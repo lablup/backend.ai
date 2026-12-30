@@ -724,9 +724,10 @@
       ## manager-secret-key = "MANAGER_SECRET_KEY"
       # API version to use when communicating with Backend.AI Manager for VFS-
       # backed Reservoir. Ensures compatibility between storage-proxy and
-      # Manager versions. Example: 'v8' for API version 8.
+      # Manager versions. Use the full version including the revision date, such
+      # as 'v9.20250722'.
       # Added in 25.12.0
-      ## manager-api-version = "v8"
+      ## manager-api-version = "v9.20250722"
       # Name of the storage configuration to use with the Reservoir registry.
       # References a storage defined elsewhere in the configuration. Required
       # when using VFS-backed Reservoir to identify the target storage.

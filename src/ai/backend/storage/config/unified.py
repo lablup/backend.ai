@@ -1350,10 +1350,10 @@ class ReservoirConfig(BaseConfigSchema):
             description=(
                 "API version to use when communicating with Backend.AI Manager for VFS-backed "
                 "Reservoir. Ensures compatibility between storage-proxy and Manager versions. "
-                "Example: 'v8' for API version 8."
+                "Use the full version including the revision date, such as 'v9.20250722'."
             ),
             added_version="25.12.0",
-            example=ConfigExample(local="v8", prod="v8"),
+            example=ConfigExample(local="v9.20250722", prod="v9.20250722"),
         ),
     ]
     storage_name: Annotated[
