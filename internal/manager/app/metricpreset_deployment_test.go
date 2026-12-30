@@ -19,7 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/service/metricpreset/metricpresettest"
 )
 
-func sessionPreset() metricpreset.MetricPreset {
+func sessionMetricPreset() metricpreset.MetricPreset {
 	target := metricpreset.TargetSession
 	return metricpreset.MetricPreset{QueryTemplate: `avg(utilization)`, TargetType: &target}
 }
@@ -37,8 +37,8 @@ func newDeploymentID() entity.DeploymentID {
 	return entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
 }
 
-// httpStore is the source of the prometheus plugin that queries address.
-func httpStore(t *testing.T, o datasourceprometheus.Options, address string) metricpresetservice.MetricStore {
+// prometheusMetricStore is the source of the prometheus plugin that queries address.
+func prometheusMetricStore(t *testing.T, o datasourceprometheus.Options, address string) metricpresetservice.MetricStore {
 	t.Helper()
 	provider, err := datasourceprometheus.NewProvider(o)
 	if err != nil {
@@ -80,8 +80,8 @@ func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(c.handler)
 			t.Cleanup(server.Close)
-			prometheus := httpStore(t, datasourceprometheus.Options{MaxResponseBytes: 1024}, server.URL)
-			got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+			prometheus := prometheusMetricStore(t, datasourceprometheus.Options{MaxResponseBytes: 1024}, server.URL)
+			got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionMetricPreset(), newDeploymentID())
 			if got.Failure == nil || got.Failure.StoreDown != c.down {
 				t.Fatalf("failure = %+v, want StoreDown %v", got.Failure, c.down)
 			}
@@ -92,8 +92,8 @@ func TestOnlyAConnectionFailureOrA5xxMarksTheStoreDown(t *testing.T) {
 		defer closed.Close()
 		return closed.URL
 	}()
-	prometheus := httpStore(t, datasourceprometheus.Options{}, url)
-	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+	prometheus := prometheusMetricStore(t, datasourceprometheus.Options{}, url)
+	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionMetricPreset(), newDeploymentID())
 	if got.Failure == nil || !got.Failure.StoreDown || strings.Contains(got.Failure.Reason, "127.0.0.1") {
 		t.Fatalf("a refused connection: %+v", got.Failure)
 	}
@@ -105,8 +105,8 @@ func TestALongRefusalOfTheMetricStoreIsCut(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"error","error":"` + strings.Repeat("x", 5000) + `"}`))
 	}))
 	t.Cleanup(server.Close)
-	prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
-	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionPreset(), newDeploymentID())
+	prometheus := prometheusMetricStore(t, datasourceprometheus.Options{}, server.URL)
+	got := newDeploymentMetrics(t, prometheus).Value(t.Context(), sessionMetricPreset(), newDeploymentID())
 	if got.Failure == nil || len(got.Failure.Reason) > metricpresetservice.MaxReasonLength {
 		t.Fatalf("failure = %+v", got.Failure)
 	}
@@ -120,9 +120,9 @@ func TestDeploymentMetricsReadsAnHTTPMetricStore(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1700000000,"95"]}]}}`))
 	}))
 	t.Cleanup(server.Close)
-	prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
+	prometheus := prometheusMetricStore(t, datasourceprometheus.Options{}, server.URL)
 	id := entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7()))
-	got := newDeploymentMetrics(t, prometheus).Value(context.Background(), sessionPreset(), id)
+	got := newDeploymentMetrics(t, prometheus).Value(context.Background(), sessionMetricPreset(), id)
 	if got.Failure != nil || !got.Found || got.Value != 95 {
 		t.Fatalf("Value = %+v; want 95 found", got)
 	}
@@ -135,7 +135,7 @@ func TestAStoreDownErrorIsAnsweredAsAnUpstreamErrorAndNoStoreAs503(t *testing.T)
 	status := func(handler http.HandlerFunc) (int, string) {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)
-		prometheus := httpStore(t, datasourceprometheus.Options{}, server.URL)
+		prometheus := prometheusMetricStore(t, datasourceprometheus.Options{}, server.URL)
 		_, err := prometheus.Instant(t.Context(), "up", time.Now())
 		code, body := problem.Of(err)
 		return code, body.ErrorCode

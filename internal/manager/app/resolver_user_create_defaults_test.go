@@ -32,16 +32,9 @@ type createdUser struct {
 
 // userOpsFake makes the user the way the store does: the values left nil take the defaults of
 // user.CreateInput.WithDefaults.
-type userOpsFake struct {
-	userapi.Ops
-	// received is the input the API passed, before the defaults.
-	received *user.CreateInput
-}
+type userOpsFake struct{ userapi.Ops }
 
-func (f userOpsFake) Create(_ context.Context, in user.CreateInput) (user.User, error) {
-	if f.received != nil {
-		*f.received = in
-	}
+func (userOpsFake) Create(_ context.Context, in user.CreateInput) (user.User, error) {
 	in = in.WithDefaults()
 	return user.User{
 		ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Username: in.Username, Email: in.Email,
@@ -85,10 +78,10 @@ func createUserByREST(t *testing.T, body string) createdUser {
 	return createdUser{strings.ToLower(out.Role), out.IsActive, out.EmailVerified, out.Password.ChangeRequired}
 }
 
-func createUserByGraphQL(t *testing.T, input string, received *user.CreateInput) createdUser {
+func createUserByGraphQL(t *testing.T, input string) createdUser {
 	t.Helper()
 	root := &resolver.Resolver{}
-	root.UseUsers(userOpsFake{received: received})
+	root.UseUsers(userOpsFake{})
 	h := resolver.NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
 	body, err := json.Marshal(map[string]any{
 		"query": `mutation { createUser(input: ` + input + `) { role isActive emailVerified password { changeRequired } } }`,
@@ -145,7 +138,7 @@ func TestCreateUserTakesTheSameValuesThroughRESTAndGraphQL(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rest, gql := createUserByREST(t, c.rest), createUserByGraphQL(t, c.gql, nil)
+			rest, gql := createUserByREST(t, c.rest), createUserByGraphQL(t, c.gql)
 			if rest != gql {
 				t.Errorf("REST made %+v, GraphQL made %+v", rest, gql)
 			}
