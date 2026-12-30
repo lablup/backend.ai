@@ -373,6 +373,17 @@ func (q *Queries) CurrentReplicas(ctx context.Context, db DBTX, ids []uuid.UUID)
 	return items, nil
 }
 
+const databaseClock = `-- name: DatabaseClock :one
+SELECT clock_timestamp()::timestamptz AS at
+`
+
+func (q *Queries) DatabaseClock(ctx context.Context, db DBTX) (pgtype.Timestamptz, error) {
+	row := db.QueryRow(ctx, databaseClock)
+	var at pgtype.Timestamptz
+	err := row.Scan(&at)
+	return at, err
+}
+
 const deploymentsOfGroups = `-- name: DeploymentsOfGroups :many
 SELECT DISTINCT deployment_id
 FROM replica_groups
@@ -1781,6 +1792,39 @@ func (q *Queries) LockSessionCreateOwners(ctx context.Context, db DBTX, ownerIds
 	return err
 }
 
+const lockUnfinishedReplicas = `-- name: LockUnfinishedReplicas :many
+SELECT r.id, r.state
+FROM replicas r
+WHERE r.id = ANY($1::uuid[]) AND r.state <> 'terminated'
+ORDER BY r.id
+FOR NO KEY UPDATE
+`
+
+type LockUnfinishedReplicasRow struct {
+	ID    uuid.UUID
+	State string
+}
+
+func (q *Queries) LockUnfinishedReplicas(ctx context.Context, db DBTX, ids []uuid.UUID) ([]LockUnfinishedReplicasRow, error) {
+	rows, err := db.Query(ctx, lockUnfinishedReplicas, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockUnfinishedReplicasRow{}
+	for rows.Next() {
+		var i LockUnfinishedReplicasRow
+		if err := rows.Scan(&i.ID, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveDeployments = `-- name: MoveDeployments :many
 UPDATE deployments d
 SET state = $1::text,
@@ -2303,6 +2347,122 @@ func (q *Queries) ReplicaHealthTargets(ctx context.Context, db DBTX, ids []uuid.
 	return items, nil
 }
 
+const replicaLabelCandidates = `-- name: ReplicaLabelCandidates :many
+SELECT r.id
+FROM replicas r
+LEFT JOIN runtime_objects o ON o.external_kind = $1::text AND o.external_id = r.id::text
+WHERE r.state IN ('running', 'terminating') AND r.state = $2::text
+    AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
+    AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
+    AND ($3::uuid[] IS NULL OR NOT r.id = ANY($3::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'label_traffic')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST($4::float8 * power(2, LEAST(l.attempts - 1, $5::int)), $6::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT $7
+`
+
+type ReplicaLabelCandidatesParams struct {
+	LabelKind   string
+	FromState   string
+	Skip        []uuid.UUID
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The replicas of the state with a live session whose Pod is not recorded to have the label of
+// their traffic. The values are deployment.TrafficLabelReceiving and TrafficLabelNotReceiving.
+func (q *Queries) ReplicaLabelCandidates(ctx context.Context, db DBTX, arg ReplicaLabelCandidatesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, replicaLabelCandidates,
+		arg.LabelKind,
+		arg.FromState,
+		arg.Skip,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replicaLabelTargets = `-- name: ReplicaLabelTargets :many
+SELECT r.id, r.replica_group_id, (r.state = 'running' AND r.traffic = 'active')::boolean AS receiving,
+    k.id AS kernel_id, a.execution_environment_id
+FROM replicas r
+JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
+LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0 AND k.agent_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
+LEFT JOIN agents a ON a.id = k.agent_id
+WHERE r.id = ANY($1::uuid[]) AND r.state = $2::text
+`
+
+type ReplicaLabelTargetsParams struct {
+	Ids       []uuid.UUID
+	FromState string
+}
+
+type ReplicaLabelTargetsRow struct {
+	ID                     uuid.UUID
+	ReplicaGroupID         uuid.UUID
+	Receiving              bool
+	KernelID               uuid.NullUUID
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+}
+
+// The main kernel of the live session of each replica of ids, when it has one on an agent.
+func (q *Queries) ReplicaLabelTargets(ctx context.Context, db DBTX, arg ReplicaLabelTargetsParams) ([]ReplicaLabelTargetsRow, error) {
+	rows, err := db.Query(ctx, replicaLabelTargets, arg.Ids, arg.FromState)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReplicaLabelTargetsRow{}
+	for rows.Next() {
+		var i ReplicaLabelTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReplicaGroupID,
+			&i.Receiving,
+			&i.KernelID,
+			&i.ExecutionEnvironmentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replicaStepBeginRunning = `-- name: ReplicaStepBeginRunning :many
 SELECT r.id
 FROM replicas r
@@ -2546,15 +2706,34 @@ LEFT JOIN deployment_revisions v ON v.id = r.revision_id
 WHERE r.state = 'terminating'
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND (
-        r.state_changed_at + make_interval(secs => COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        -- The grace period counts from the write that stopped the requests to the Pod.
+        EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = $1::text AND o.external_id = r.id::text AND o.observed_state = 'not_receiving'
+                AND GREATEST(r.state_changed_at, o.observed_at) + make_interval(secs => COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        )
+        -- A label that has failed for the give up time stops holding the replica.
+        OR EXISTS (
+            SELECT 1
+            FROM (
+                SELECT h.from_state, h.to_state, h.result, h.created_at
+                FROM transition_history h
+                WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'label_traffic')
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1
+            ) f
+            WHERE f.result = 'failure' AND f.from_state = r.state AND f.to_state = r.state
+                AND f.created_at + make_interval(secs => $2::float8 + COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        )
         OR EXISTS (
             SELECT 1 FROM transition_history h
             WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
                 AND h.from_state = 'creating' AND h.to_state = 'terminating'
         )
     )
-    AND ($1::uuid[] IS NULL OR r.id = ANY($1::uuid[]))
-    AND ($2::uuid[] IS NULL OR NOT r.id = ANY($2::uuid[]))
+    AND ($3::uuid[] IS NULL OR r.id = ANY($3::uuid[]))
+    AND ($4::uuid[] IS NULL OR NOT r.id = ANY($4::uuid[]))
     AND NOT EXISTS (
         SELECT 1
         FROM (
@@ -2566,23 +2745,27 @@ WHERE r.state = 'terminating'
             LIMIT 1
         ) l
         WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
-            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+            AND l.updated_at + LEAST($5::float8 * power(2, LEAST(l.attempts - 1, $6::int)), $7::float8) * interval '1 second' > now()
     )
 ORDER BY r.id
-LIMIT $6
+LIMIT $8
 `
 
 type ReplicaTerminateTargetsParams struct {
-	Ids         []uuid.UUID
-	Skip        []uuid.UUID
-	BaseSeconds float64
-	MaxExponent int32
-	MaxSeconds  float64
-	Lim         int32
+	LabelKind     string
+	GiveUpSeconds float64
+	Ids           []uuid.UUID
+	Skip          []uuid.UUID
+	BaseSeconds   float64
+	MaxExponent   int32
+	MaxSeconds    float64
+	Lim           int32
 }
 
 func (q *Queries) ReplicaTerminateTargets(ctx context.Context, db DBTX, arg ReplicaTerminateTargetsParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, replicaTerminateTargets,
+		arg.LabelKind,
+		arg.GiveUpSeconds,
 		arg.Ids,
 		arg.Skip,
 		arg.BaseSeconds,

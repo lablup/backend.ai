@@ -965,6 +965,53 @@ JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
 JOIN agents a ON a.id = k.agent_id
 WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running';
 
+-- name: ReplicaLabelCandidates :many
+-- The replicas of the state with a live session whose Pod is not recorded to have the label of
+-- their traffic. The values are deployment.TrafficLabelReceiving and TrafficLabelNotReceiving.
+SELECT r.id
+FROM replicas r
+LEFT JOIN runtime_objects o ON o.external_kind = @label_kind::text AND o.external_id = r.id::text
+WHERE r.state IN ('running', 'terminating') AND r.state = @from_state::text
+    AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
+    AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
+    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT r.id = ANY(sqlc.narg(skip)::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'label_traffic')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = r.state AND l.to_state = r.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+ORDER BY r.id
+LIMIT @lim;
+
+-- name: ReplicaLabelTargets :many
+-- The main kernel of the live session of each replica of ids, when it has one on an agent.
+SELECT r.id, r.replica_group_id, (r.state = 'running' AND r.traffic = 'active')::boolean AS receiving,
+    k.id AS kernel_id, a.execution_environment_id
+FROM replicas r
+JOIN sessions s ON s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled')
+LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0 AND k.agent_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
+LEFT JOIN agents a ON a.id = k.agent_id
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = @from_state::text;
+
+-- name: LockUnfinishedReplicas :many
+SELECT r.id, r.state
+FROM replicas r
+WHERE r.id = ANY(@ids::uuid[]) AND r.state <> 'terminated'
+ORDER BY r.id
+FOR NO KEY UPDATE;
+
+-- name: DatabaseClock :one
+SELECT clock_timestamp()::timestamptz AS at;
+
 -- name: ReplicaHealthRecorded :many
 -- The health state each replica of ids has, empty before the first report. A replica with no
 -- health check object has no row.
@@ -1021,7 +1068,26 @@ LEFT JOIN deployment_revisions v ON v.id = r.revision_id
 WHERE r.state = 'terminating'
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND (
-        r.state_changed_at + make_interval(secs => COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        -- The grace period counts from the write that stopped the requests to the Pod.
+        EXISTS (
+            SELECT 1 FROM runtime_objects o
+            WHERE o.external_kind = @label_kind::text AND o.external_id = r.id::text AND o.observed_state = 'not_receiving'
+                AND GREATEST(r.state_changed_at, o.observed_at) + make_interval(secs => COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        )
+        -- A label that has failed for the give up time stops holding the replica.
+        OR EXISTS (
+            SELECT 1
+            FROM (
+                SELECT h.from_state, h.to_state, h.result, h.created_at
+                FROM transition_history h
+                WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
+                    AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'label_traffic')
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1
+            ) f
+            WHERE f.result = 'failure' AND f.from_state = r.state AND f.to_state = r.state
+                AND f.created_at + make_interval(secs => sqlc.arg(give_up_seconds)::float8 + COALESCE(v.termination_grace_period, 0)::float8) <= now()
+        )
         OR EXISTS (
             SELECT 1 FROM transition_history h
             WHERE h.target_id = r.id AND h.target_type = 'replica' AND h.category = 'state'
