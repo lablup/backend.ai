@@ -11,9 +11,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pytest
+import sqlalchemy as sa
 
-from ai.backend.common.data.artifact.types import ArtifactRegistryType
+from ai.backend.common.data.artifact.types import (
+    ArtifactRegistryType,
+    VerificationStepResult,
+    VerifierResult,
+)
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
+from ai.backend.common.data.storage.registries.types import ModelData
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactRevisionData,
@@ -883,6 +889,62 @@ class TestArtifactRevisionRepository:
             ArtifactRevisionQuerier(revision_id=ArtifactRevisionID(sample_revision_id))
         )
         assert revision.status == ArtifactStatus.SCANNED
+
+    async def test_huggingface_rescan_keeps_the_verification_result(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        artifact_repository: ArtifactRepository,
+        test_registry_id: uuid.UUID,
+        sample_revision_id: uuid.UUID,
+    ) -> None:
+        """A scan does not change the stored files, so what was verified still holds"""
+        verification_result = VerificationStepResult(
+            verifiers={
+                "clamav": VerifierResult(
+                    success=True,
+                    infected_count=0,
+                    scanned_at=datetime.now(UTC),
+                    scan_time=1.0,
+                    scanned_count=3,
+                    metadata={},
+                )
+            }
+        )
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(ArtifactRevisionRow)
+                .where(ArtifactRevisionRow.id == sample_revision_id)
+                .values(
+                    digest="abc123",
+                    verification_result=verification_result.model_dump(mode="json"),
+                )
+            )
+
+        [artifact] = await artifact_repository.upsert_huggingface_model_artifacts(
+            [
+                ModelData(
+                    id="microsoft/DialoGPT-medium",
+                    name="DialoGPT-medium",
+                    author=None,
+                    revision="main",
+                    tags=[],
+                    created_at=None,
+                    modified_at=None,
+                    size=None,
+                    readme="# Updated",
+                    extra=None,
+                    sha=None,
+                )
+            ],
+            test_registry_id,
+        )
+
+        [revision] = artifact.revisions
+        assert revision.id == sample_revision_id
+        assert revision.readme == "# Updated"
+        assert revision.digest == "abc123"
+        assert revision.verification_result == verification_result
 
     async def test_get_artifact_revision_readme(
         self,
