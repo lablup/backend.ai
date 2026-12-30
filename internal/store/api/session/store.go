@@ -50,6 +50,10 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[session.Session]
 	orders   search.OrderMap[session.OrderField]
+
+	appRequestSpec     *search.Spec
+	appRequestSearcher *search.Searcher[session.AppRequest]
+	appRequestOrders   search.OrderMap[session.AppRequestOrderField]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -83,17 +87,32 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	appRequestSpec, err := search.NewSpec(search.SpecOptions{
+		Table:     schema.SessionAppRequests,
+		Entity:    session.Type(),
+		ID:        schema.SessionAppRequestsID,
+		CreatedAt: schema.SessionAppRequestsCreatedAt,
+		Scopes:    map[entity.Type]schema.AnyCol{session.Type(): schema.SessionAppRequestsSessionID},
+	})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		gate:     d.Gate,
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
-		graph:    d.Graph,
-		history:  d.History,
-		objects:  runtimeobject.New(),
-		devices:  devicecount.New(),
-		q:        sqlgen.New(),
-		spec:     spec,
-		searcher: search.New(spec, sessionScanner{}),
+		gate:               d.Gate,
+		std:                standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		graph:              d.Graph,
+		history:            d.History,
+		objects:            runtimeobject.New(),
+		devices:            devicecount.New(),
+		q:                  sqlgen.New(),
+		spec:               spec,
+		searcher:           search.New(spec, sessionScanner{}),
+		appRequestSpec:     appRequestSpec,
+		appRequestSearcher: search.New(appRequestSpec, appRequestScanner{}),
+		appRequestOrders: search.OrderMap[session.AppRequestOrderField]{
+			session.AppRequestOrderCreatedAt: search.Col(schema.SessionAppRequestsCreatedAt),
+		},
 		orders: search.OrderMap[session.OrderField]{
 			session.OrderCreatedAt:         search.Col(schema.SessionsCreatedAt),
 			session.OrderUpdatedAt:         search.Col(schema.SessionsUpdatedAt),

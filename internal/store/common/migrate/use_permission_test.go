@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/rolepreset"
-	"github.com/lablup/backend.ai/internal/manager/roleseed"
 	"github.com/lablup/backend.ai/migrations"
 )
 
@@ -120,7 +119,7 @@ func TestUseIsAddedToWhatHasUpdate(t *testing.T) {
 // A database upgraded from presets without USE holds the bits the seed files give a new one.
 func TestUpgradedDefaultRolesMatchTheSeeds(t *testing.T) {
 	t.Parallel()
-	presets, err := roleseed.Read("../../../../seeds/manager/role_preset")
+	presets, err := ruletest.RolePresets("../../../../seeds/manager/role_preset")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,9 +127,11 @@ func TestUpgradedDefaultRolesMatchTheSeeds(t *testing.T) {
 	var want []string
 	for i, p := range presets {
 		id := fmt.Sprintf("0192a1b2-1170-7000-8000-%012d", i+1)
-		if !slices.ContainsFunc(p.Permissions, func(it rolepreset.PermissionItem) bool {
-			return it.EntityType == "session" || it.EntityType == "deployment"
-		}) {
+		held := false
+		for _, item := range p.Permissions {
+			held = held || item.EntityType == "session" || item.EntityType == "deployment"
+		}
+		if !held {
 			continue
 		}
 		mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, string(p.ScopeType), id)

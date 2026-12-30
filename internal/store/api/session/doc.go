@@ -24,6 +24,9 @@
 //   - StartApp and StopApp write a pending row of `session_app_requests` for the main kernel of a
 //     running session and supersede the pending one of the same app, under the lock of the session
 //     row. They need the UPDATE of the session.
+//   - ListAppRequests searches those rows of one session with pipeline.ReadUnder, and
+//     GetAppRequest reads one by id. Both need the READ of the session: the search of a session
+//     the caller may not read has an empty page, and the get is refused.
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
 //   - ListUnder reads the sessions of one parent, the list field under a parent, with pipeline.ReadUnder.

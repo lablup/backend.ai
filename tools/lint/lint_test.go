@@ -26,18 +26,20 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// The Kubernetes modules are replaced with the stubs of fixtureFiles, so no module is downloaded.
+// The pgx and Kubernetes modules are replaced with the stubs of fixtureFiles, so no module is downloaded.
 const fixtureMod = `module github.com/lablup/backend.ai
 
 go 1.27
 
 require (
 	github.com/google/uuid v1.6.0
+	github.com/jackc/pgx/v5 v5.0.0
 	k8s.io/stub v0.0.0
 	sigs.k8s.io/stub v0.0.0
 )
 
 replace (
+	github.com/jackc/pgx/v5 => ./stubs/pgx
 	k8s.io/stub => ./stubs/k8s
 	sigs.k8s.io/stub => ./stubs/sigs
 )
@@ -80,6 +82,18 @@ import (
 )
 
 func K8s() { stub.F(); sigs.F() }
+`
+
+// workerSrc imports a store, the DB driver and database/sql on lines 4, 5 and 6.
+const workerSrc = `package p
+
+import (
+	"database/sql"
+	"github.com/jackc/pgx/v5"
+	graph "github.com/lablup/backend.ai/internal/store/common/graph"
+)
+
+func W(*sql.DB) { pgx.F(); graph.F(nil) }
 `
 
 // poolsSrc declares the pools of the database package.
@@ -209,6 +223,20 @@ func fixtureFiles() map[string]string {
 		"internal/runtime/kubernetes/sub/k.go": kubernetesSrc,
 		"internal/service/k/k_test.go":         strings.Replace(kubernetesSrc, "func K8s(", "func L(", 1),
 
+		// A worker package imports no store and no DB driver; app, historyimport and a test file do.
+		"stubs/pgx/go.mod":                         "module github.com/jackc/pgx/v5\n\ngo 1.27\n",
+		"stubs/pgx/stub.go":                        "package pgx\n\nfunc F() {}\n",
+		"internal/worker/newpackage/w.go":          markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/periodic/thing/w.go":      markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/routines/thing/w.go":      markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/machines/thing/w.go":      markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/storageproxyclient/w.go":  markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/environment/w.go":         markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/kubernetesenv/w.go":       markDepguard(workerSrc, 4, 5, 6),
+		"internal/worker/app/w.go":                 workerSrc,
+		"internal/worker/historyimport/w.go":       workerSrc,
+		"internal/worker/periodic/thing/w_test.go": strings.Replace(workerSrc, "func W(", "func X(", 1),
+
 		// func init
 		"internal/service/x/init.go":      "package p\n\nfunc init() {} // want gochecknoinits\n",
 		"internal/service/x/init_test.go": "package p\n\nfunc init() {} // want gochecknoinits\n",
@@ -224,13 +252,16 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:bai // the analyzer reports a variable of a fixture\n",
 		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 
-		// pipeline, search and standard import no entity package and no entity store, in test files too.
+		// The shared stores import no entity package and their tests no entity store.
 		"internal/domain/widget/x.go":            "package widget\n\nconst N = 1\n",
 		"internal/store/api/audit/x.go":          "package audit\n\nconst N = 1\n",
 		"internal/store/api/pipeline/x_test.go":  sharedTest(),
 		"internal/store/api/search/x_test.go":    sharedTest(),
 		"internal/store/api/standard/x_test.go":  sharedTest(),
-		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\"\n\nconst W = widget.N\n",
+		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\" // want depguard\n\nconst W = widget.N\n",
+		"internal/store/api/rbac/x_test.go":      sharedTest(),
+		"internal/store/api/audit/x_test.go":     strings.Replace(sharedTest(), "package p", "package audit_test", 1),
+		"internal/store/api/writepos/x_test.go":  sharedTest(),
 	}
 }
 

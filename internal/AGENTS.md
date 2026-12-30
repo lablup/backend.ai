@@ -2,7 +2,7 @@
 
 The manager and the worker are built from the layers below. A request flows from the top layer to the bottom one (api, store, domain), and every layer exchanges `domain` types. The import rules are enforced by golangci-lint `depguard` (`.golangci.yml`).
 
-A test file is outside them, except in `store/api/{pipeline,search,standard}`, which import no entity package in tests either.
+A test file is outside them, except in the shared stores: `store/common` and `store/api/{pipeline,search,standard,rbac,audit,writepos}` (`store/AGENTS.md`).
 
 ## Layers
 
@@ -70,6 +70,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 - The `worker/machines/<entity>` packages do not import each other (the `bai` analyzer `siblingimport`). Each imports only `reconcile` and `domain` (depguard).
 - Signing lives in `domain/storageproxy`, not in `service/`: the request and state signatures are pure functions of bytes, keys and time, and both the Manager worker and the Storage Proxy binaries import it.
 - Only the `app` packages, the reconcile and runtime base packages, `worker/environment` and `worker/kubernetesenv` import `internal/routine`.
+- No package under `worker/` imports a store or the DB driver (depguard rule `worker`), except `worker/app` and the deprecated `worker/historyimport`.
 - `worker/environment` and `worker/kubernetesenv` never import a store, a machine or the DB driver (`depguard` rules `worker-environment` and `worker-kubernetesenv` list what each may import).
 - A service layer exists only for a synchronous call to an outside system or a signature with a key the server holds. What each `service/<entity>` does is in its `doc.go`.
 - `service/<entity>` imports only `domain` and the library of the call, and reaches the database through a store interface it defines (`depguard` rule `service`).

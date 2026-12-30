@@ -2,7 +2,10 @@
 //
 // The process runs in two stages with the same pid:
 //
-//   - As root: it writes the user and the groups to /etc/passwd and /etc/group, makes
+//   - As root: it first checks each mounted directory, following no link at its path: the root
+//     of a vfolder has the data gid and mode 2775, a user directory the user's uid and mode 0700.
+//     At a mismatch it writes a termination message with the kind and the path and ends with 1.
+//     Then it writes the user and the groups to /etc/passwd and /etc/group, makes
 //     /home/work and the sudoers file, sources /opt/container/bootstrap.sh of the image, drops
 //     to the user and executes itself again as `resident`. It never continues as root. It first
 //     takes the variables of the user out of its own environment, and it follows no link below

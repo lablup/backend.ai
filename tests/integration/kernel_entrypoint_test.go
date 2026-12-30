@@ -260,3 +260,40 @@ func TestKernelEntrypointCommandInContainer(t *testing.T) {
 	waitLog(t, deaf, "deaf\n")
 	stopped(t, deaf)
 }
+
+// The mounted directories are checked before a script runs.
+func TestKernelEntrypointChecksMountsInContainer(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not on the PATH")
+	}
+	dir := buildEntrypoint(t, map[string]string{"image/bootstrap.sh": "echo script-of-the-image\n", "user/none": ""})
+	mounts := []string{
+		"-e", "BACKENDAI_USER_ENVIRON_NAMES=", "-e", "BACKENDAI_UID=1234", "-e", "BACKENDAI_DATA_GID=3456",
+		"-e", `BACKENDAI_MOUNTS=[{"path":"/mnt/shared","kind":"vfolder"},{"path":"/mnt/own","kind":"user-directory"}]`,
+		"--tmpfs", "/mnt/shared:uid=0,gid=3456,mode=2775",
+	}
+	good := startKernel(t, dir, "image", slices.Concat(mounts, []string{"--tmpfs", "/mnt/own:uid=1234,gid=3456,mode=0700"})...)
+	waitLog(t, good, "the kernel is ready")
+
+	// kubelet mounts the file of the termination message.
+	message := filepath.Join(dir, "termination-log")
+	if err := os.WriteFile(message, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	rooted := startKernel(t, dir, "image", slices.Concat(mounts, []string{
+		"--tmpfs", "/mnt/own:uid=0,gid=0,mode=0755", "-v", message + ":/dev/termination-log",
+	})...)
+	if code := strings.TrimSpace(docker(t, "wait", rooted)); code != "1" {
+		t.Errorf("exit code = %s", code)
+	}
+	if log := docker(t, "logs", rooted); strings.Contains(log, "script-of-the-image") {
+		t.Errorf("a script ran: %s", log)
+	}
+	text, err := os.ReadFile(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "mount-mismatch user-directory /mnt/own: "; !strings.HasPrefix(string(text), want) {
+		t.Errorf("termination message = %q, want it to begin with %q", text, want)
+	}
+}

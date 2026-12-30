@@ -396,8 +396,8 @@ linters:
             - ${base-path}/internal/store/api/standard/**
             - ${base-path}/internal/store/api/audit/**
             - ${base-path}/internal/store/api/writepos/**
-            # The test files of pipeline, search, standard, audit and writepos are under the rule too.
-            - "!${base-path}/internal/store/common/**_test.go"
+            # The test files of the shared stores are under the rule too.
+            - ${base-path}/internal/store/api/rbac/**
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
             - github.com/lablup/backend.ai/internal/domain/query$
@@ -420,6 +420,10 @@ linters:
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
             - ${base-path}/internal/store/api/standard/**
+            # The tests of the other shared stores: their code imports their own sqlc packages.
+            - ${base-path}/internal/store/api/audit/**_test.go
+            - ${base-path}/internal/store/api/rbac/**_test.go
+            - ${base-path}/internal/store/api/writepos/**_test.go
           allow:
             - github.com/lablup/backend.ai/internal/store/api/audit$
             - github.com/lablup/backend.ai/internal/store/api/pipeline$
@@ -431,7 +435,7 @@ linters:
             - github.com/lablup/backend.ai/internal/store/api/writepos$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/store/api
-              desc: pipeline, search and standard, their tests included, import no entity store
+              desc: pipeline, search and standard, their tests included, and the tests of audit, rbac and writepos import no entity store
         store-common-graph:
           files:
             - ${base-path}/internal/store/common/**
@@ -444,7 +448,6 @@ linters:
         store-common:
           files:
             - ${base-path}/internal/store/common/**
-            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/store/api
               desc: store/common is used by both servers and imports neither server store
@@ -480,6 +483,22 @@ linters:
               desc: reconcile does not import the DB driver
             - pkg: database/sql
               desc: reconcile does not import the SQL packages
+        # No package of the worker imports a store or the DB driver. `app` is the assembly, which
+        # builds the stores. `historyimport` is deprecated and goes away with the history
+        # migration; it reads store/worker/historyimport until then.
+        worker:
+          files:
+            - ${base-path}/internal/worker/**
+            - "!${base-path}/internal/worker/app/**"
+            - "!${base-path}/internal/worker/historyimport/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: a worker package reaches the database through an interface it defines
+            - pkg: github.com/jackc/pgx
+              desc: a worker package does not import the DB driver
+            - pkg: database/sql
+              desc: a worker package does not import the SQL packages
         worker-machines:
           list-mode: lax
           files:
@@ -491,26 +510,16 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: a machine imports only reconcile and domain; it calls its store through an interface it defines
-            - pkg: github.com/jackc/pgx
-              desc: a machine does not import the DB driver
-            - pkg: database/sql
-              desc: a machine does not import the SQL packages
         worker-storageproxyclient:
           list-mode: lax
           files:
             - ${base-path}/internal/worker/storageproxyclient/**
             - "!$test"
           deny:
-            - pkg: github.com/lablup/backend.ai/internal/store
-              desc: the Storage Proxy client reads the worker keys through the key source interface it defines
             - pkg: github.com/lablup/backend.ai/internal/reconcile
               desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
             - pkg: github.com/lablup/backend.ai/internal/worker/machines
               desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
-            - pkg: github.com/jackc/pgx
-              desc: the Storage Proxy client does not import the DB driver
-            - pkg: database/sql
-              desc: the Storage Proxy client does not import the SQL packages
         worker-environment:
           list-mode: lax
           files:
@@ -524,10 +533,6 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: worker/environment imports only domain, reconcile, routine and the fake runtime; it reaches the stores through the interfaces it defines
-            - pkg: github.com/jackc/pgx
-              desc: worker/environment does not import the DB driver
-            - pkg: database/sql
-              desc: worker/environment does not import the SQL packages
         worker-kubernetesenv:
           list-mode: lax
           files:
@@ -541,10 +546,6 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: worker/kubernetesenv imports only domain, routine, the Kubernetes runtime and worker/environment; it reaches the stores through the interfaces it defines
-            - pkg: github.com/jackc/pgx
-              desc: worker/kubernetesenv does not import the DB driver
-            - pkg: database/sql
-              desc: worker/kubernetesenv does not import the SQL packages
         authplugin:
           list-mode: original
           files:

@@ -78,7 +78,7 @@ func (s *Store) Delete(ctx context.Context, p retentionpolicy.Policy, limit int)
 		n, err = s.q.DeleteKernelUsageRecords(ctx, s.pool, sqlgen.DeleteKernelUsageRecordsParams{PolicyID: b.id, Lim: b.lim})
 		res = retentionsweep.Result{Deleted: int(n), More: n >= int64(b.lim), Complete: true}
 	case retentionpolicy.CategorySessions:
-		res, err = s.deleteSessions(ctx, b)
+		res, err = s.deleteSessionRecords(ctx, b)
 	case retentionpolicy.CategoryTransitionHistory, retentionpolicy.CategoryRuntimeObservations,
 		retentionpolicy.CategoryRolesInvitations, retentionpolicy.CategoryDeployments,
 		retentionpolicy.CategoryUsageBuckets, retentionpolicy.CategoryProjects:
@@ -130,6 +130,20 @@ func (s *Store) deleteLogin(ctx context.Context, b batch) (retentionsweep.Result
 		return retentionsweep.Result{Deleted: int(history)}, err
 	}
 	return retentionsweep.Result{Deleted: int(history + sessions), More: sessions >= int64(rest), Complete: true}, nil
+}
+
+// deleteSessionRecords deletes the finished app requests and then the finished sessions.
+func (s *Store) deleteSessionRecords(ctx context.Context, b batch) (retentionsweep.Result, error) {
+	requests, err := s.q.DeleteSessionAppRequests(ctx, s.pool, sqlgen.DeleteSessionAppRequestsParams{PolicyID: b.id, Lim: b.lim})
+	if err != nil {
+		return retentionsweep.Result{}, err
+	}
+	if requests >= int64(b.lim) {
+		return retentionsweep.Result{Deleted: int(requests), More: true, Complete: true}, nil
+	}
+	res, err := s.deleteSessions(ctx, batch{id: b.id, lim: b.lim - int32(requests)})
+	res.Deleted += int(requests)
+	return res, err
 }
 
 // within keeps the first of ids whose rows, a session and its kernels each, add up to at most

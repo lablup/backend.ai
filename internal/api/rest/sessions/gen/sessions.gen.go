@@ -1651,6 +1651,21 @@ type SearchKernelsOfSessionInput struct {
 	OrderBy *[]KernelOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// SearchSessionAppRequestsOfSessionInput The filter, the order and the page of the search of the requests of the apps of the session, the newest first. The page arguments are those of PageInput.
+type SearchSessionAppRequestsOfSessionInput struct {
+	// Filter Filter on the fields of a request of an app. The conditions that are set apply together.
+	Filter *SessionAppRequestFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+
+	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+	OrderBy *[]SessionAppRequestOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // SearchSessionIdleChecksOfSessionInput The filter, the order and the page of the search of the idle check results of the session. The page arguments are those of PageInput.
 type SearchSessionIdleChecksOfSessionInput struct {
 	// Limit The number of rows of the page.
@@ -1894,6 +1909,21 @@ type SessionAppEnvironInput struct {
 // SessionAppOperation What a request asks of an app.
 type SessionAppOperation string
 
+// SessionAppOperationEnumFilter Filter for SessionAppOperation: equals, in, not_equals and not_in. The operators that are set apply together.
+type SessionAppOperationEnumFilter struct {
+	// Equals What a request asks of an app.
+	Equals *SessionAppOperation `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]SessionAppOperation `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals What a request asks of an app.
+	NotEquals *SessionAppOperation `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]SessionAppOperation `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
+
 // SessionAppProtocol The protocol of an app of a session.
 type SessionAppProtocol string
 
@@ -1933,8 +1963,54 @@ type SessionAppRequest struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// SessionAppRequestFilter Filter on the fields of a request of an app. The conditions that are set apply together.
+type SessionAppRequestFilter struct {
+	// AppName Comprehensive string field filter supporting multiple match operations.
+	//
+	// Provides flexible string matching with four operation types (equals, contains,
+	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
+	// and negated variants for complete filtering control.
+	AppName *StringFilter `json:"app_name,omitempty"`
+
+	// Operation Filter for SessionAppOperation: equals, in, not_equals and not_in. The operators that are set apply together.
+	Operation *SessionAppOperationEnumFilter `json:"operation,omitempty"`
+
+	// Status Filter for SessionAppRequestStatus: equals, in, not_equals and not_in. The operators that are set apply together.
+	Status *SessionAppRequestStatusEnumFilter `json:"status,omitempty"`
+}
+
+// SessionAppRequestOrderBy Order of the requests of an app. Set exactly one property.
+type SessionAppRequestOrderBy struct {
+	// CreatedAt Order direction for sorting.
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required"`
+}
+
+// SessionAppRequestPage One page of the requests of apps.
+type SessionAppRequestPage struct {
+	// Items The requests of the page.
+	Items []SessionAppRequest `json:"items"`
+
+	// TotalCount Number of requests that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // SessionAppRequestStatus How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
 type SessionAppRequestStatus string
+
+// SessionAppRequestStatusEnumFilter Filter for SessionAppRequestStatus: equals, in, not_equals and not_in. The operators that are set apply together.
+type SessionAppRequestStatusEnumFilter struct {
+	// Equals How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
+	Equals *SessionAppRequestStatus `json:"equals,omitempty"`
+
+	// In At least one value.
+	In *[]SessionAppRequestStatus `json:"in,omitempty" validate:"omitnil,min=1"`
+
+	// NotEquals How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
+	NotEquals *SessionAppRequestStatus `json:"not_equals,omitempty"`
+
+	// NotIn At least one value.
+	NotIn *[]SessionAppRequestStatus `json:"not_in,omitempty" validate:"omitnil,min=1"`
+}
 
 // SessionBatch The batch settings of a `BATCH` session.
 type SessionBatch struct {
@@ -2447,6 +2523,9 @@ type AdminSearchSessionsJSONRequestBody = AdminSearchSessionsInput
 // UpdateSessionJSONRequestBody defines body for UpdateSession for application/json ContentType.
 type UpdateSessionJSONRequestBody = UpdateSessionInput
 
+// SearchSessionAppRequestsOfSessionJSONRequestBody defines body for SearchSessionAppRequestsOfSession for application/json ContentType.
+type SearchSessionAppRequestsOfSessionJSONRequestBody = SearchSessionAppRequestsOfSessionInput
+
 // StartSessionAppJSONRequestBody defines body for StartSessionApp for application/json ContentType.
 type StartSessionAppJSONRequestBody = StartSessionAppInput
 
@@ -2467,6 +2546,9 @@ type TerminateSessionJSONRequestBody = TerminateSessionInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetSessionAppRequest Get a request to start or stop an app. The caller needs the read permission of its session.
+	// (GET /v2/session-app-requests/{session_app_request_id})
+	GetSessionAppRequest(w http.ResponseWriter, r *http.Request, sessionAppRequestId openapi_types.UUID)
 	// CreateSession Create a session. The worker places and starts it.
 	// (POST /v2/sessions)
 	CreateSession(w http.ResponseWriter, r *http.Request)
@@ -2509,6 +2591,9 @@ type ServerInterface interface {
 	// UpdateSession Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
 	// (PATCH /v2/sessions/{session_id})
 	UpdateSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
+	// SearchSessionAppRequestsOfSession Search the requests to start and stop the apps of the session. The caller needs the read permission of the session.
+	// (POST /v2/sessions/{session_id}/apps/requests/search)
+	SearchSessionAppRequestsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
 	// (POST /v2/sessions/{session_id}/apps/start)
 	StartSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
@@ -2543,6 +2628,32 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetSessionAppRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetSessionAppRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_app_request_id" -------------
+	var sessionAppRequestId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_app_request_id", r.PathValue("session_app_request_id"), &sessionAppRequestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_app_request_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSessionAppRequest(w, r, sessionAppRequestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // CreateSession operation middleware
 func (siw *ServerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.Request) {
@@ -2755,6 +2866,32 @@ func (siw *ServerInterfaceWrapper) UpdateSession(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSession(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchSessionAppRequestsOfSession operation middleware
+func (siw *ServerInterfaceWrapper) SearchSessionAppRequestsOfSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchSessionAppRequestsOfSession(w, r, sessionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3092,9 +3229,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/session-app-requests/{session_app_request_id}", wrapper.GetSessionAppRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions", wrapper.CreateSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/sessions/{session_id}", wrapper.GetSession)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/sessions/{session_id}", wrapper.UpdateSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/apps/requests/search", wrapper.SearchSessionAppRequestsOfSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/apps/start", wrapper.StartSessionApp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/apps/stop", wrapper.StopSessionApp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/idle-checks/search", wrapper.SearchSessionIdleChecksOfSession)
@@ -3116,6 +3255,70 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/search", wrapper.AdminSearchSessions)
 
 	return m
+}
+
+type GetSessionAppRequestRequestObject struct {
+	SessionAppRequestId openapi_types.UUID `json:"session_app_request_id"`
+}
+
+type GetSessionAppRequestResponseObject interface {
+	VisitGetSessionAppRequestResponse(w http.ResponseWriter) error
+}
+
+type GetSessionAppRequest200JSONResponse SessionAppRequest
+
+func (response GetSessionAppRequest200JSONResponse) VisitGetSessionAppRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSessionAppRequest400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSessionAppRequest400ApplicationProblemPlusJSONResponse) VisitGetSessionAppRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSessionAppRequest403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSessionAppRequest403ApplicationProblemPlusJSONResponse) VisitGetSessionAppRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSessionAppRequest404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSessionAppRequest404ApplicationProblemPlusJSONResponse) VisitGetSessionAppRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type CreateSessionRequestObject struct {
@@ -3977,6 +4180,71 @@ func (response UpdateSession409ApplicationProblemPlusJSONResponse) VisitUpdateSe
 	return err
 }
 
+type SearchSessionAppRequestsOfSessionRequestObject struct {
+	SessionId openapi_types.UUID `json:"session_id"`
+	Body      *SearchSessionAppRequestsOfSessionJSONRequestBody
+}
+
+type SearchSessionAppRequestsOfSessionResponseObject interface {
+	VisitSearchSessionAppRequestsOfSessionResponse(w http.ResponseWriter) error
+}
+
+type SearchSessionAppRequestsOfSession200JSONResponse SessionAppRequestPage
+
+func (response SearchSessionAppRequestsOfSession200JSONResponse) VisitSearchSessionAppRequestsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchSessionAppRequestsOfSession400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchSessionAppRequestsOfSession400ApplicationProblemPlusJSONResponse) VisitSearchSessionAppRequestsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchSessionAppRequestsOfSession403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchSessionAppRequestsOfSession403ApplicationProblemPlusJSONResponse) VisitSearchSessionAppRequestsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchSessionAppRequestsOfSession404ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchSessionAppRequestsOfSession404ApplicationProblemPlusJSONResponse) VisitSearchSessionAppRequestsOfSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartSessionAppRequestObject struct {
 	SessionId openapi_types.UUID `json:"session_id"`
 	Body      *StartSessionAppJSONRequestBody
@@ -4511,6 +4779,9 @@ func (response TerminateSession404ApplicationProblemPlusJSONResponse) VisitTermi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetSessionAppRequest Get a request to start or stop an app. The caller needs the read permission of its session.
+	// (GET /v2/session-app-requests/{session_app_request_id})
+	GetSessionAppRequest(ctx context.Context, request GetSessionAppRequestRequestObject) (GetSessionAppRequestResponseObject, error)
 	// CreateSession Create a session. The worker places and starts it.
 	// (POST /v2/sessions)
 	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
@@ -4553,6 +4824,9 @@ type StrictServerInterface interface {
 	// UpdateSession Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
 	// (PATCH /v2/sessions/{session_id})
 	UpdateSession(ctx context.Context, request UpdateSessionRequestObject) (UpdateSessionResponseObject, error)
+	// SearchSessionAppRequestsOfSession Search the requests to start and stop the apps of the session. The caller needs the read permission of the session.
+	// (POST /v2/sessions/{session_id}/apps/requests/search)
+	SearchSessionAppRequestsOfSession(ctx context.Context, request SearchSessionAppRequestsOfSessionRequestObject) (SearchSessionAppRequestsOfSessionResponseObject, error)
 	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
 	// (POST /v2/sessions/{session_id}/apps/start)
 	StartSessionApp(ctx context.Context, request StartSessionAppRequestObject) (StartSessionAppResponseObject, error)
@@ -4619,6 +4893,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetSessionAppRequest operation middleware
+func (sh *strictHandler) GetSessionAppRequest(w http.ResponseWriter, r *http.Request, sessionAppRequestId openapi_types.UUID) {
+	var request GetSessionAppRequestRequestObject
+
+	request.SessionAppRequestId = sessionAppRequestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSessionAppRequest(ctx, request.(GetSessionAppRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSessionAppRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSessionAppRequestResponseObject); ok {
+		if err := validResponse.VisitGetSessionAppRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // CreateSession operation middleware
@@ -5045,6 +5345,39 @@ func (sh *strictHandler) UpdateSession(w http.ResponseWriter, r *http.Request, s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSessionResponseObject); ok {
 		if err := validResponse.VisitUpdateSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchSessionAppRequestsOfSession operation middleware
+func (sh *strictHandler) SearchSessionAppRequestsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID) {
+	var request SearchSessionAppRequestsOfSessionRequestObject
+
+	request.SessionId = sessionId
+
+	var body SearchSessionAppRequestsOfSessionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchSessionAppRequestsOfSession(ctx, request.(SearchSessionAppRequestsOfSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchSessionAppRequestsOfSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchSessionAppRequestsOfSessionResponseObject); ok {
+		if err := validResponse.VisitSearchSessionAppRequestsOfSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

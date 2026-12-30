@@ -82,6 +82,17 @@ func StopAppOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "stop_session_app", errcode.Update)}
 }
 
+// ListAppRequestsOperation is the search of the requests of the apps of a session, under the
+// session as a scope.
+func ListAppRequestsOperation() rbac.ScopeOp {
+	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "search_session_app_requests", errcode.Search)}
+}
+
+// GetAppRequestOperation is the get of one request of an app, under the READ of its session.
+func GetAppRequestOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "get_session_app_request", errcode.Read)}
+}
+
 // TerminateOperation is the terminate request of one session. It needs the permission of the
 // purge.
 func TerminateOperation() rbac.SingleOp {

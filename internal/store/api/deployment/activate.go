@@ -84,7 +84,7 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	}
 	changed := !cur.TargetRevisionID.Valid || cur.TargetRevisionID.UUID != in.RevisionID.UUID()
 	if changed {
-		route, err := s.publishedRoute(ctx, tx, op, in.DeploymentID)
+		route, err := s.activationRoute(ctx, tx, op, in.DeploymentID)
 		if err != nil {
 			return activated{}, err
 		}

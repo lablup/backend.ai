@@ -11,6 +11,7 @@
 //
 // The categories swept: logs (audit_logs, error_logs; not whole, the deliveries of the
 // notifications have no index on updated_at), login (login_history, invalidated login_sessions),
-// sessions (a terminated or cancelled session with its kernels and its permission graph node)
-// and usage_records (kernel_usage_records).
+// sessions (a terminated or cancelled session with its kernels and its permission graph node,
+// and a finished request of an app of any session, counted from its updated_at) and
+// usage_records (kernel_usage_records).
 package workerretention

@@ -9,9 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/domain/entity"
-	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 )
 
@@ -121,16 +119,9 @@ func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range deployments {
-		publications := make([]ingressfrontend.Publication, len(read[id]))
-		for j, f := range read[id] {
-			publications[j] = ingressfrontend.Publication{
-				ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
-				Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
-			}
-		}
-		want, ok := ingressfrontend.PublicFrontendOf(publications)
-		if got := moved[id]; !ok || got != want.ID.UUID() {
-			t.Fatalf("frontends %+v: the migration picks %v, the rule %v", publications, got, want.ID.UUID())
+		want, ok := ruletest.PublicFrontend(read[id])
+		if got := moved[id]; !ok || got != want {
+			t.Fatalf("frontends %+v: the migration picks %v, the rule %v", read[id], got, want)
 		}
 	}
 }

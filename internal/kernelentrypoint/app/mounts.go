@@ -42,5 +42,5 @@ func refuseMountedSocketDir(root string, folders []kernelentrypoint.Mount) error
 
 // holds reports whether below is dir or under it.
 func holds(dir, below string) bool {
-	return below == dir || strings.HasPrefix(below, dir+"/")
+	return below == dir || strings.HasPrefix(below, strings.TrimSuffix(dir, "/")+"/")
 }
