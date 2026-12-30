@@ -26,5 +26,5 @@ func ReadableSQL(r ReadableRefs) string {
  LEFT JOIN entity_membership_caps AS pc ON pc.membership_id = pem.id AND pc.permission = pp.permission AND pc.all_fields
  WHERE pn.entity_type = %[2]s AND pn.entity_id = %[1]s AND pur.user_id = %[3]s AND pr.state = 'ready'
  AND (NOT pem.capped OR (pc.id IS NOT NULL AND psb.scope_entity_id = psb.virtual_entity_id))
- AND pp.permission & COALESCE(psb.permission_cap, 63::smallint) & %[4]s <> 0)`, r.ID, r.Type, r.User, r.Bit)
+ AND pp.permission & COALESCE(psb.permission_cap, 31::smallint) & %[4]s <> 0)`, r.ID, r.Type, r.User, r.Bit)
 }

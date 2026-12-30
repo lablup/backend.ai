@@ -393,7 +393,6 @@ components:
         - create
         - soft_delete
         - hard_delete
-        - use
       type: string
     PermissionBitEnumFilter:
       description: 'Filter for PermissionBit: equals, in, notEquals and notIn. The operators that are set apply together.'

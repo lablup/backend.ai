@@ -42,7 +42,7 @@ func entityShareID(id uuid.UUID) entity.EntityShareID {
 	return entity.NewID[entity.EntityShareKind](id)
 }
 
-func entityShareNode(v entityshare.EntityShare) *gen.EntityShare {
+func entityShareNode(v entityshare.EntityShare) (*gen.EntityShare, error) {
 	out := &gen.EntityShare{
 		ID: compat.EncodeID(entityShareTypeName, v.ID), EntityID: v.ID.UUID(),
 		TargetEntityType: string(v.Target.Type), TargetEntityID: v.Target.UUID, TargetName: v.TargetName,
@@ -58,17 +58,25 @@ func entityShareNode(v entityshare.EntityShare) *gen.EntityShare {
 		out.RecipientEntityType, out.RecipientEntityID = &t, &id
 	}
 	for _, b := range v.Permissions() {
-		out.Permissions = append(out.Permissions, gen.PermissionBit(strings.ToUpper(entityshare.BitName(b))))
+		name, err := permissionBitName(int(b))
+		if err != nil {
+			return nil, err
+		}
+		out.Permissions = append(out.Permissions, name)
 	}
-	return out
+	return out, nil
 }
 
-func entitySharePage(res query.Result[entityshare.EntityShare]) *gen.EntitySharePage {
+func entitySharePage(res query.Result[entityshare.EntityShare]) (*gen.EntitySharePage, error) {
 	out := &gen.EntitySharePage{Items: make([]*gen.EntityShare, 0, len(res.Items)), TotalCount: res.Total}
 	for _, v := range res.Items {
-		out.Items = append(out.Items, entityShareNode(v))
+		node, err := entityShareNode(v)
+		if err != nil {
+			return nil, err
+		}
+		out.Items = append(out.Items, node)
 	}
-	return out
+	return out, nil
 }
 
 func entityShareOrders(keys []*gen.EntityShareOrderBy) []query.Order[entityshare.OrderField] {
@@ -183,7 +191,11 @@ func (r *Resolver) entityShareNodes(ctx context.Context, keys []nodeKey) ([]gen.
 		v, err := r.EntityShares.Get(ctx, entityShareID(k.First))
 		switch kind, _ := errcode.KindOf(err); {
 		case err == nil:
-			out[i] = entityShareNode(v)
+			node, err := entityShareNode(v)
+			if err != nil {
+				return nil, []error{err}
+			}
+			out[i] = node
 		case kind == errcode.NotFound, kind == errcode.Forbidden, kind == errcode.InvalidInput:
 		default:
 			return nil, []error{err}

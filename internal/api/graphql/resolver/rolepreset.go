@@ -130,44 +130,69 @@ func adminRolePresetFilter(f gen.AdminRolePresetFilter) rolepreset.Filter {
 	return out
 }
 
-func permissionPresetNode(p rolepreset.PermissionPreset) *gen.RolePermissionPreset {
+func permissionPresetNode(p rolepreset.PermissionPreset) (*gen.RolePermissionPreset, error) {
+	bit, err := permissionBitName(int(p.Bit))
+	if err != nil {
+		return nil, err
+	}
 	return &gen.RolePermissionPreset{
 		ID:           compat.EncodeRelayID("RolePermissionPreset", p.ID),
 		FieldID:      p.ID,
 		RolePresetID: p.RolePresetID.UUID(),
 		EntityType:   p.EntityType,
-		Permission:   permissionBitName(int(p.Bit)),
+		Permission:   bit,
 		CreatedAt:    p.CreatedAt,
-	}
+	}, nil
 }
 
-func permissionPresetFailures(failed []rolepreset.Failure) []*gen.PartialBulkPermissionPresetFailure {
+func permissionPresetNodes(ps []rolepreset.PermissionPreset) ([]*gen.RolePermissionPreset, error) {
+	out := make([]*gen.RolePermissionPreset, len(ps))
+	for i, p := range ps {
+		node, err := permissionPresetNode(p)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = node
+	}
+	return out, nil
+}
+
+func permissionPresetFailures(failed []rolepreset.Failure) ([]*gen.PartialBulkPermissionPresetFailure, error) {
 	out := make([]*gen.PartialBulkPermissionPresetFailure, 0, len(failed))
 	for _, f := range failed {
-		et, bit := f.EntityType, permissionBitName(int(f.Bit))
+		bit, err := permissionBitName(int(f.Bit))
+		if err != nil {
+			return nil, err
+		}
+		et := f.EntityType
 		out = append(out, &gen.PartialBulkPermissionPresetFailure{EntityType: &et, Permission: &bit, Message: rolepresetapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
 }
 
-func permissionPresetAddPayload(res rolepreset.AddResult) *gen.PartialBulkRolePresetPermissionPayload {
-	out := &gen.PartialBulkRolePresetPermissionPayload{Successes: make([]*gen.RolePermissionPreset, len(res.Successes)), Failed: permissionPresetFailures(res.Failed)}
-	for i, p := range res.Successes {
-		out.Successes[i] = permissionPresetNode(p)
+func permissionPresetAddPayload(res rolepreset.AddResult) (*gen.PartialBulkRolePresetPermissionPayload, error) {
+	successes, err := permissionPresetNodes(res.Successes)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	failed, err := permissionPresetFailures(res.Failed)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PartialBulkRolePresetPermissionPayload{Successes: successes, Failed: failed}, nil
 }
 
-func permissionPresetRemovePayload(res rolepreset.RemoveResult) *gen.PartialBulkRolePresetPermissionPayload {
-	out := &gen.PartialBulkRolePresetPermissionPayload{Successes: make([]*gen.RolePermissionPreset, len(res.Successes)), Failed: make([]*gen.PartialBulkPermissionPresetFailure, 0, len(res.Failed))}
-	for i, p := range res.Successes {
-		out.Successes[i] = permissionPresetNode(p)
+func permissionPresetRemovePayload(res rolepreset.RemoveResult) (*gen.PartialBulkRolePresetPermissionPayload, error) {
+	successes, err := permissionPresetNodes(res.Successes)
+	if err != nil {
+		return nil, err
 	}
+	out := &gen.PartialBulkRolePresetPermissionPayload{Successes: successes, Failed: make([]*gen.PartialBulkPermissionPresetFailure, 0, len(res.Failed))}
 	for _, f := range res.Failed {
 		id := f.ID
 		out.Failed = append(out.Failed, &gen.PartialBulkPermissionPresetFailure{PermissionPresetID: &id, Message: rolepresetapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
 }
 
 func permissionPresetFilter(f *gen.RolePermissionPresetFilter) rolepreset.PermissionFilter {

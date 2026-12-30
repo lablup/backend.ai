@@ -18,8 +18,8 @@ const (
 	User
 )
 
-// Permission is a bitmask of operations. The bit values up to PermissionHardDelete are those
-// of ai.backend.common.data.permission.types.Permission.
+// Permission is a bitmask of operations. The bit values are those of
+// ai.backend.common.data.permission.types.Permission.
 type Permission uint16
 
 // The permission bits.
@@ -30,14 +30,11 @@ const (
 	PermissionCreate     Permission = 1 << 2
 	PermissionSoftDelete Permission = 1 << 3
 	PermissionHardDelete Permission = 1 << 4
-	// PermissionUse is the use of the apps of an entity. It is apart from UPDATE and only some
-	// entity types have it (permission.BitsOf).
-	PermissionUse Permission = 1 << 5
 )
 
-// PermissionFull returns every operation, the ones an entity type does not have included.
+// PermissionFull returns every operation.
 func PermissionFull() Permission {
-	return PermissionRead | PermissionUpdate | PermissionCreate | PermissionSoftDelete | PermissionHardDelete | PermissionUse
+	return PermissionRead | PermissionUpdate | PermissionCreate | PermissionSoftDelete | PermissionHardDelete
 }
 
 // Covers reports whether p holds every bit of required.

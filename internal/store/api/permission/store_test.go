@@ -149,7 +149,7 @@ func TestHeldPermissionsOfASuperadminAndAMonitorFollowTheGate(t *testing.T) {
 	for _, c := range []struct {
 		role rbac.SystemRole
 		want int
-	}{{rbac.Superadmin, len(permission.BitsOf("session"))}, {rbac.Monitor, 1}} {
+	}{{rbac.Superadmin, len(permission.Bits())}, {rbac.Monitor, 1}} {
 		actor := requestctx.ActorUser{ID: entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())), Role: c.role}
 		got, err := permissionstore.HeldOf(t.Context(), s, pool, permissionstore.HeldAs{Actor: actor, Queries: ask})
 		if err != nil {

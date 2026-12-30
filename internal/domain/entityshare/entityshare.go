@@ -62,12 +62,17 @@ func (s EntityShare) Expired(now time.Time) bool {
 	return s.Status == StatusPending && s.ExpiresAt != nil && !s.ExpiresAt.After(now)
 }
 
-// Permissions lists the operations the share allows; an empty list is every operation.
+// Permissions lists the operations the share allows; an empty list is every operation. A stored
+// bit that is no operation is listed as it is, so that a share is not read as allowing other ones.
 func (s EntityShare) Permissions() []rbac.Permission {
 	if s.Cap == nil {
 		return nil
 	}
-	return Bits(*s.Cap)
+	out := Bits(*s.Cap)
+	if rest := *s.Cap &^ rbac.PermissionFull(); rest != 0 {
+		out = append(out, rest)
+	}
+	return out
 }
 
 type bitName struct {
@@ -82,11 +87,10 @@ func bitNames() []bitName {
 		{rbac.PermissionCreate, "create"},
 		{rbac.PermissionSoftDelete, "soft_delete"},
 		{rbac.PermissionHardDelete, "hard_delete"},
-		{rbac.PermissionUse, "use"},
 	}
 }
 
-// Bits splits a mask into its bits, in the order read, update, create, soft delete, hard delete, use.
+// Bits splits a mask into its bits, in the order read, update, create, soft delete, hard delete.
 func Bits(mask rbac.Permission) []rbac.Permission {
 	var out []rbac.Permission
 	for _, b := range bitNames() {
@@ -95,16 +99,6 @@ func Bits(mask rbac.Permission) []rbac.Permission {
 		}
 	}
 	return out
-}
-
-// BitName is the lower case name of a permission bit, or "" for a mask that is not one bit.
-func BitName(bit rbac.Permission) string {
-	for _, b := range bitNames() {
-		if b.bit == bit {
-			return b.name
-		}
-	}
-	return ""
 }
 
 // CapOf joins the names of the permission bits, in either case, into a mask. No name is nil,

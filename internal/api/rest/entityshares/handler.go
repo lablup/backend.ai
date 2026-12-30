@@ -3,12 +3,12 @@ package entitysharesrest
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/permissionapi"
 	"github.com/lablup/backend.ai/internal/api/rest/entityshares/gen"
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
@@ -70,7 +70,11 @@ func (h *Handler) CreateEntityShare(ctx context.Context, req gen.CreateEntitySha
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateEntityShare201JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateEntityShare201JSONResponse(out), nil
 }
 
 // GetEntityShare reads one share.
@@ -79,7 +83,11 @@ func (h *Handler) GetEntityShare(ctx context.Context, req gen.GetEntityShareRequ
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetEntityShare200JSONResponse(out), nil
 }
 
 // AcceptEntityShare accepts an offer.
@@ -88,7 +96,11 @@ func (h *Handler) AcceptEntityShare(ctx context.Context, req gen.AcceptEntitySha
 	if err != nil {
 		return nil, err
 	}
-	return gen.AcceptEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AcceptEntityShare200JSONResponse(out), nil
 }
 
 // RejectEntityShare rejects an offer.
@@ -97,7 +109,11 @@ func (h *Handler) RejectEntityShare(ctx context.Context, req gen.RejectEntitySha
 	if err != nil {
 		return nil, err
 	}
-	return gen.RejectEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RejectEntityShare200JSONResponse(out), nil
 }
 
 // LeaveEntityShare gives an accepted share back.
@@ -106,7 +122,11 @@ func (h *Handler) LeaveEntityShare(ctx context.Context, req gen.LeaveEntityShare
 	if err != nil {
 		return nil, err
 	}
-	return gen.LeaveEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.LeaveEntityShare200JSONResponse(out), nil
 }
 
 // CancelEntityShare cancels a pending offer.
@@ -115,7 +135,11 @@ func (h *Handler) CancelEntityShare(ctx context.Context, req gen.CancelEntitySha
 	if err != nil {
 		return nil, err
 	}
-	return gen.CancelEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CancelEntityShare200JSONResponse(out), nil
 }
 
 // RevokeEntityShare takes an accepted share back.
@@ -124,7 +148,11 @@ func (h *Handler) RevokeEntityShare(ctx context.Context, req gen.RevokeEntitySha
 	if err != nil {
 		return nil, err
 	}
-	return gen.RevokeEntityShare200JSONResponse(response(v)), nil
+	out, err := response(v)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RevokeEntityShare200JSONResponse(out), nil
 }
 
 // ScopedSearchEntityShares reads one page of the shares of the scope.
@@ -138,7 +166,11 @@ func (h *Handler) ScopedSearchEntityShares(ctx context.Context, req gen.ScopedSe
 	if err != nil {
 		return nil, err
 	}
-	return gen.ScopedSearchEntityShares200JSONResponse(page(res)), nil
+	out, err := page(res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ScopedSearchEntityShares200JSONResponse(out), nil
 }
 
 // MySearchEntityShares reads one page of the shares the caller offered or received.
@@ -158,7 +190,11 @@ func (h *Handler) MySearchEntityShares(ctx context.Context, req gen.MySearchEnti
 	if err != nil {
 		return nil, err
 	}
-	return gen.MySearchEntityShares200JSONResponse(page(res)), nil
+	out, err := page(res)
+	if err != nil {
+		return nil, err
+	}
+	return gen.MySearchEntityShares200JSONResponse(out), nil
 }
 
 func scopeOf(s gen.EntityShareScope) entityshare.Scope {
@@ -205,7 +241,7 @@ func searchInput(limit, offset *int, order *[]gen.EntityShareOrderBy, filter *ge
 	return in, nil
 }
 
-func response(v entityshare.EntityShare) gen.EntityShare {
+func response(v entityshare.EntityShare) (gen.EntityShare, error) {
 	out := gen.EntityShare{
 		Id: v.ID.UUID(), TargetEntityType: string(v.Target.Type), TargetEntityId: v.Target.UUID,
 		TargetName: v.TargetName, RecipientEmail: v.RecipientEmail, Status: gen.EntityShareStatus(v.Status), ExpiresAt: v.ExpiresAt,
@@ -220,17 +256,25 @@ func response(v entityshare.EntityShare) gen.EntityShare {
 		out.RecipientEntityType, out.RecipientEntityId = &t, &id
 	}
 	for _, b := range v.Permissions() {
-		out.Permissions = append(out.Permissions, gen.PermissionBit(strings.ToLower(entityshare.BitName(b))))
+		name, err := permissionapi.BitName(b)
+		if err != nil {
+			return gen.EntityShare{}, err
+		}
+		out.Permissions = append(out.Permissions, gen.PermissionBit(name))
 	}
-	return out
+	return out, nil
 }
 
-func page(res query.Result[entityshare.EntityShare]) gen.EntitySharePage {
+func page(res query.Result[entityshare.EntityShare]) (gen.EntitySharePage, error) {
 	out := gen.EntitySharePage{Items: make([]gen.EntityShare, 0, len(res.Items)), TotalCount: res.Total}
 	for _, v := range res.Items {
-		out.Items = append(out.Items, response(v))
+		item, err := response(v)
+		if err != nil {
+			return gen.EntitySharePage{}, err
+		}
+		out.Items = append(out.Items, item)
 	}
-	return out
+	return out, nil
 }
 
 func orders(keys []gen.EntityShareOrderBy) ([]query.Order[entityshare.OrderField], error) {

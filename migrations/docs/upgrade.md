@@ -66,8 +66,9 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 ## Before the run
 
+- A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -88,7 +89,6 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0112`: stop the manager and the worker. An old worker mounts the model folder from the column and from the new mount, so twice. Start only the new ones after the run.
 - `0114`: stop the manager and the worker. An old one decides a model deployment by the `model_deployment` node and makes that node for a new one. Start only the new ones after the run.
 - `0116`: stop the worker. An old worker does not write `replicas.ports_declared`, and it stops the replicas a replacement adds over the replica count. Start only the new one after the run.
-- `0119`: stop the manager. An old one gives UPDATE with no USE and reports a USE permission as READ. Start only the new manager after the run.
 - `0120`: stop the manager and the worker. An old one reads the columns that `0120` drops. Start only the new ones after the run.
 - `0122`: stop the manager. An old one creates a domain, a project or a user whose domain or project may use no ingress gateway group. Start only the new manager after the run. If an old one created any after `0122`, run the statements of the `Up` part of the file again in one transaction, after `0131` with the names `0131` gives: they link only those that may use no group.
 - `0124`: stop the manager and the worker. An old one creates, changes or activates a deployment without its ingress frontend, and its purge of a deployment with one fails. Start only the new ones after the run.
@@ -233,7 +233,7 @@ For `0079`, do one of these and run it again:
 
 `0139` gives some roles more than they could do before:
 
-- A project admin and a domain admin open the session apps of other users in their scope. `0119` gave them no USE on a session.
+- A project admin and a domain admin open the session apps of other users in their scope.
 - A role made by hand with the UPDATE of `session` or of `deployment` only opens the apps of the other type too.
 - The default admin and user presets (`domain_admin`, `project_admin`, `user_owner`) and their roles get every operation on `ingress`, also after an UPDATE was removed from them.
 
@@ -409,7 +409,6 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0114` | The permissions of `deployment` and `model_deployment` in a role or a role preset are merged as a union, so a role or a preset may become wider (`NOTICE`) |
 | `0114` | A `deployment` label whose key the model deployment holds too is dropped (`NOTICE`) |
 | `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
-| `0119` | UPDATE on `session` or `deployment` in a role, a role preset, a live entity share or the permission graph gets USE. The presets `domain_admin` and `project_admin` and their roles get none on `session`, and neither does an UPDATE limited to some fields (`NOTICE` with the numbers) |
 | `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
 | `0122` | A domain or a project that may use no ingress gateway group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 | `0124` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, gets an ingress frontend in the default group of its public setting, whether or not its domain and project may use the group. One whose route port is not HTTP gets none (`NOTICE` with both numbers) |
