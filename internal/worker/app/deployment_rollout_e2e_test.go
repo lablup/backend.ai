@@ -332,7 +332,11 @@ func TestAStepIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if _, err := record.Exec(h.ctx, `UPDATE deployments SET traffic_applied_at = clock_timestamp() WHERE id = $1`, d.id); err != nil {
+	// The step records its own ratio applied, with no frontend to wait for, so the time of the
+	// ratio before is kept here.
+	var recorded time.Time
+	if err := record.QueryRow(h.ctx, `UPDATE deployments SET traffic_applied_at = clock_timestamp() WHERE id = $1
+		RETURNING traffic_applied_at`, d.id).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
 	if err := record.Commit(h.ctx); err != nil {
@@ -341,8 +345,7 @@ func TestAStepIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
 	if err := <-shifted; err != nil {
 		t.Fatal(err)
 	}
-	if n := h.count(`SELECT count(*) FROM replica_groups g JOIN deployments d ON d.id = g.deployment_id
-		WHERE g.id = $1 AND g.traffic_weight_changed_at > d.traffic_applied_at`, target); n != 1 {
+	if n := h.count(`SELECT count(*) FROM replica_groups WHERE id = $1 AND traffic_weight_changed_at > $2`, target, recorded); n != 1 {
 		t.Fatal("the new ratio reads as applied")
 	}
 }

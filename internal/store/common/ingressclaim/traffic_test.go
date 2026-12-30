@@ -78,19 +78,60 @@ func TestAFrontendReleasedBeforeTheRatioDoesNotDelayIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.exec(`UPDATE ingress_frontends SET state = 'applied', changed_at = clock_timestamp() + interval '1 hour' WHERE id = $1`, added)
+	e.apply(in.Target.UUID, added)
+	e.wantAppliedAt(in.Target.UUID, `SELECT max(traffic_weight_changed_at) FROM replica_groups WHERE deployment_id = $1`, in.Target.UUID)
+}
+
+// A frontend added after the ratio waits for it too, so the release and removal of the one that
+// waited at the write leave the added one to be waited for.
+func TestAFrontendAddedAfterTheRatioIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	in := e.input(e.group("web"))
+	first, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.writeRatio(in.Target.UUID)
+	in.Group = e.group("vpn")
+	added, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
-		return e.writer.RecordTrafficApplied(t.Context(), tx, in.Target.UUID)
+		if err := e.writer.ReleaseFrontend(t.Context(), tx, in.Target, first); err != nil {
+			return err
+		}
+		_, err := e.writer.RemoveReleased(t.Context(), tx, first)
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(`SELECT count(*) FROM deployments d JOIN replica_groups g ON g.deployment_id = d.id
-		WHERE d.id = $1 AND d.traffic_applied_at = g.traffic_weight_changed_at`, in.Target.UUID); n != 1 {
-		t.Fatal("the applied time is not that of the write of the ratio")
+	e.apply(in.Target.UUID, added)
+	e.wantAppliedAt(in.Target.UUID, `SELECT changed_at FROM ingress_frontends WHERE id = $1`, added)
+}
+
+// apply records the frontend of the deployment applied, an hour from now.
+func (e *env) apply(deployment, frontend uuid.UUID) {
+	e.t.Helper()
+	e.exec(`UPDATE ingress_frontends SET state = 'applied', changed_at = clock_timestamp() + interval '1 hour' WHERE id = $1`, frontend)
+	if err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
+		return e.writer.RecordTrafficApplied(e.t.Context(), tx, deployment)
+	}); err != nil {
+		e.t.Fatal(err)
 	}
 }
 
-// writeRatio inserts the replica group of the deployment with a ratio written now.
+func (e *env) wantAppliedAt(deployment uuid.UUID, of string, arg uuid.UUID) {
+	e.t.Helper()
+	want := e.text(`SELECT (`+of+`)::text`, arg)
+	if got := e.text(`SELECT coalesce(traffic_applied_at::text, 'none') FROM deployments WHERE id = $1`, deployment); got != want {
+		e.t.Fatalf("applied time = %s, want %s", got, want)
+	}
+}
+
+// writeRatio inserts the replica group of the deployment with a ratio written now, as the writers
+// of a ratio do.
 func (e *env) writeRatio(deployment uuid.UUID) {
 	e.t.Helper()
 	if err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
@@ -99,7 +140,10 @@ func (e *env) writeRatio(deployment uuid.UUID) {
 		}
 		_, err := tx.Exec(e.t.Context(), `INSERT INTO replica_groups (id, deployment_id, current_revision_id, session_group_id, state, state_changed_at, traffic_weight_changed_at)
 			VALUES (gen_random_uuid(), $1, gen_random_uuid(), gen_random_uuid(), 'ready', now(), clock_timestamp())`, deployment)
-		return err
+		if err != nil {
+			return err
+		}
+		return e.writer.PendRatio(e.t.Context(), tx, []uuid.UUID{deployment})
 	}); err != nil {
 		e.t.Fatal(err)
 	}

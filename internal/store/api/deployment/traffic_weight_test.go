@@ -54,3 +54,22 @@ func TestAGroupWeightIsWrittenAtTheTimeAfterTheLock(t *testing.T) {
 		t.Fatal("the new ratio reads as applied")
 	}
 }
+
+// A ratio no frontend waits for is recorded applied at its write.
+func TestAGroupWeightWithNoFrontendIsAppliedAtOnce(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "no-port"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := e.replicaGroup(t, d.ID, e.revision(t, d.ID, 2))
+	e.exec(t, `UPDATE replica_groups SET traffic_weight = 0 WHERE id = $1`, target)
+	e.exec(t, `UPDATE deployments SET strategy = 'blue_green', strategy_settings = '{}', target_replica_group_id = $2 WHERE id = $1`, d.ID.UUID(), target)
+	if _, err := e.store.UpdateGroupWeight(e.admin, entity.NewID[deployment.ReplicaGroupKind](target), 40); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM replica_groups g JOIN deployments d ON d.id = g.deployment_id
+		WHERE g.id = $1 AND d.traffic_applied_at = (SELECT max(o.traffic_weight_changed_at) FROM replica_groups o WHERE o.deployment_id = d.id)`, target); n != 1 {
+		t.Fatal("the ratio is not recorded applied at its write")
+	}
+}

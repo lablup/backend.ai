@@ -224,6 +224,21 @@ func (w *Writer) ReleaseFrontend(ctx context.Context, tx pgx.Tx, target entity.R
 	return w.RecordTrafficApplied(ctx, tx, target.UUID)
 }
 
+// PendRatio is Pend for the deployments whose traffic ratio the transaction wrote. One with no
+// frontend to wait for has the ratio recorded applied at once, so that a frontend added later
+// does not move that time. The caller holds the locks of the deployments.
+func (w *Writer) PendRatio(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) error {
+	if err := w.Pend(ctx, tx, deployments); err != nil {
+		return err
+	}
+	for _, deployment := range deployments {
+		if err := w.RecordTrafficApplied(ctx, tx, deployment); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RecordTrafficApplied records, once for the present ratio of the deployment, since when no
 // ingress frontend of it waits to apply. It records nothing while one does. The caller holds the
 // lock of the deployment.
