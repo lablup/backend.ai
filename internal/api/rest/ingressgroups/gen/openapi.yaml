@@ -144,6 +144,29 @@ components:
         - domain_id
         - ingress_group_id
       type: object
+    DomainIngressGroupFilter:
+      description: Filter on the properties of a relation between a domain and an ingress group. The conditions that are set apply together.
+      properties:
+        domain_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        ingress_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    DomainIngressGroupPage:
+      description: One page of relations between domains and ingress groups.
+      properties:
+        items:
+          description: The relations between domains and ingress groups of the page.
+          items:
+            $ref: '#/components/schemas/DomainIngressGroup'
+          type: array
+        total_count:
+          description: Number of relations between domains and ingress groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     DomainIngressGroupPairInput:
       description: One domain and one ingress group, the two ends of a relation.
       properties:
@@ -379,6 +402,29 @@ components:
         - project_id
         - ingress_group_id
       type: object
+    ProjectIngressGroupFilter:
+      description: Filter on the properties of a relation between a project and an ingress group. The conditions that are set apply together.
+      properties:
+        ingress_group_id:
+          $ref: '#/components/schemas/UUIDFilter'
+        project_id:
+          $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    ProjectIngressGroupPage:
+      description: One page of relations between projects and ingress groups.
+      properties:
+        items:
+          description: The relations between projects and ingress groups of the page.
+          items:
+            $ref: '#/components/schemas/ProjectIngressGroup'
+          type: array
+        total_count:
+          description: Number of relations between projects and ingress groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
     ProjectIngressGroupPairInput:
       description: One project and one ingress group, the two ends of a relation.
       properties:
@@ -414,6 +460,22 @@ components:
                 validate: omitnil,min=1,dive
           type: object
       description: The filter, the order and the page of the search of the ingress groups linked to a domain or a project. The page arguments are those of PageInput.
+    SearchDomainsOfIngressGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/DomainIngressGroupFilter'
+          type: object
+      description: The filter and the page of the search of the domains allowed to use an ingress group. The page arguments are those of PageInput.
+    SearchProjectsOfIngressGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ProjectIngressGroupFilter'
+          type: object
+      description: The filter and the page of the search of the projects allowed to use an ingress group. The page arguments are those of PageInput.
     SearchUsableIngressGroupsOfProjectInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -587,6 +649,50 @@ components:
           description: Starts with (case-sensitive)
           title: Starts With
       title: StringFilter
+      type: object
+    UUIDFilter:
+      description: |-
+        Filter for UUID fields supporting equality and set operations.
+
+        Provides UUID matching with equals/not_equals and in/not_in operations.
+      properties:
+        equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Exact UUID match
+          title: Equals
+        in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is in list
+          title: In
+        not_equals:
+          anyOf:
+            - format: uuid
+              type: string
+            - type: "null"
+          default: null
+          description: Not equals UUID
+          title: Not Equals
+        not_in:
+          anyOf:
+            - items:
+                format: uuid
+                type: string
+              type: array
+            - type: "null"
+          default: null
+          description: UUID is not in list
+          title: Not In
+      title: UUIDFilter
       type: object
     UpdateIngressGroupInput:
       description: 'Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change: a body with `purpose` is rejected with 400.'
@@ -871,6 +977,70 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The name or the wildcard domain is taken, the default is unset, a port an ingress frontend uses is removed, or the client networks are emptied while an ingress frontend uses a TCP port.
       summary: Update an ingress group. A field left out stays as it is.
+      tags:
+        - ingress-groups
+  /v2/ingress-groups/{ingress_group_id}/domains/search:
+    post:
+      operationId: searchDomainsOfIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchDomainsOfIngressGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainIngressGroupPage'
+          description: A page of the domains allowed to use the ingress group, in the order of their ids. It is empty without the read permission on domains in the global scope.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the domains allowed to use the ingress group. With no limit the page has 10 rows.
+      tags:
+        - ingress-groups
+  /v2/ingress-groups/{ingress_group_id}/projects/search:
+    post:
+      operationId: searchProjectsOfIngressGroup
+      parameters:
+        - in: path
+          name: ingress_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchProjectsOfIngressGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectIngressGroupPage'
+          description: A page of the projects allowed to use the ingress group, in the order of their ids. It is empty without the read permission on projects in the global scope.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the projects allowed to use the ingress group. With no limit the page has 10 rows.
       tags:
         - ingress-groups
   /v2/ingress-groups/{ingress_group_id}/purge:

@@ -163,6 +163,28 @@ type DomainIngressGroup struct {
 	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
 }
 
+// DomainIngressGroupFilter Filter on the properties of a relation between a domain and an ingress group. The conditions that are set apply together.
+type DomainIngressGroupFilter struct {
+	// DomainId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	DomainId *UUIDFilter `json:"domain_id,omitempty"`
+
+	// IngressGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
+}
+
+// DomainIngressGroupPage One page of relations between domains and ingress groups.
+type DomainIngressGroupPage struct {
+	// Items The relations between domains and ingress groups of the page.
+	Items []DomainIngressGroup `json:"items"`
+
+	// TotalCount Number of relations between domains and ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // DomainIngressGroupPairInput One domain and one ingress group, the two ends of a relation.
 type DomainIngressGroupPairInput struct {
 	// DomainId UUID of the domain.
@@ -321,6 +343,28 @@ type ProjectIngressGroup struct {
 	ProjectId openapi_types.UUID `json:"project_id"`
 }
 
+// ProjectIngressGroupFilter Filter on the properties of a relation between a project and an ingress group. The conditions that are set apply together.
+type ProjectIngressGroupFilter struct {
+	// IngressGroupId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
+
+	// ProjectId Filter for UUID fields supporting equality and set operations.
+	//
+	// Provides UUID matching with equals/not_equals and in/not_in operations.
+	ProjectId *UUIDFilter `json:"project_id,omitempty"`
+}
+
+// ProjectIngressGroupPage One page of relations between projects and ingress groups.
+type ProjectIngressGroupPage struct {
+	// Items The relations between projects and ingress groups of the page.
+	Items []ProjectIngressGroup `json:"items"`
+
+	// TotalCount Number of relations between projects and ingress groups that match the filter, not only those of the page.
+	TotalCount int `json:"total_count"`
+}
+
 // ProjectIngressGroupPairInput One project and one ingress group, the two ends of a relation.
 type ProjectIngressGroupPairInput struct {
 	// IngressGroupId UUID of the ingress group.
@@ -343,6 +387,30 @@ type SearchAllowedIngressGroupsInput struct {
 
 	// OrderBy Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
 	OrderBy *[]IngressGroupOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
+}
+
+// SearchDomainsOfIngressGroupInput The filter and the page of the search of the domains allowed to use an ingress group. The page arguments are those of PageInput.
+type SearchDomainsOfIngressGroupInput struct {
+	// Filter Filter on the properties of a relation between a domain and an ingress group. The conditions that are set apply together.
+	Filter *DomainIngressGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
+}
+
+// SearchProjectsOfIngressGroupInput The filter and the page of the search of the projects allowed to use an ingress group. The page arguments are those of PageInput.
+type SearchProjectsOfIngressGroupInput struct {
+	// Filter Filter on the properties of a relation between a project and an ingress group. The conditions that are set apply together.
+	Filter *ProjectIngressGroupFilter `json:"filter,omitempty"`
+
+	// Limit The number of rows of the page.
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset The number of rows to skip.
+	Offset *int `json:"offset,omitempty"`
 }
 
 // SearchUsableIngressGroupsOfProjectInput The filter, the order and the page of the search of the ingress groups the project may use. The page arguments are those of PageInput.
@@ -427,6 +495,23 @@ type StringFilter struct {
 	StartsWith *string `json:"starts_with,omitempty"`
 }
 
+// UUIDFilter Filter for UUID fields supporting equality and set operations.
+//
+// Provides UUID matching with equals/not_equals and in/not_in operations.
+type UUIDFilter struct {
+	// Equals Exact UUID match
+	Equals *openapi_types.UUID `json:"equals,omitempty"`
+
+	// In UUID is in list
+	In *[]openapi_types.UUID `json:"in,omitempty"`
+
+	// NotEquals Not equals UUID
+	NotEquals *openapi_types.UUID `json:"not_equals,omitempty"`
+
+	// NotIn UUID is not in list
+	NotIn *[]openapi_types.UUID `json:"not_in,omitempty"`
+}
+
 // UpdateIngressGroupInput Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change: a body with `purpose` is rejected with 400.
 type UpdateIngressGroupInput struct {
 	// AllowedClientIps The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. An empty list admits every address, and answers a conflict while an ingress frontend uses a TCP port. A changed list makes the ingress frontends of TCP ports pending.
@@ -469,6 +554,12 @@ type AdminSearchIngressGroupsJSONRequestBody = AdminSearchIngressGroupsInput
 // UpdateIngressGroupJSONRequestBody defines body for UpdateIngressGroup for application/json ContentType.
 type UpdateIngressGroupJSONRequestBody = UpdateIngressGroupInput
 
+// SearchDomainsOfIngressGroupJSONRequestBody defines body for SearchDomainsOfIngressGroup for application/json ContentType.
+type SearchDomainsOfIngressGroupJSONRequestBody = SearchDomainsOfIngressGroupInput
+
+// SearchProjectsOfIngressGroupJSONRequestBody defines body for SearchProjectsOfIngressGroup for application/json ContentType.
+type SearchProjectsOfIngressGroupJSONRequestBody = SearchProjectsOfIngressGroupInput
+
 // LinkProjectIngressGroupJSONRequestBody defines body for LinkProjectIngressGroup for application/json ContentType.
 type LinkProjectIngressGroupJSONRequestBody = ProjectIngressGroupPairInput
 
@@ -504,6 +595,12 @@ type ServerInterface interface {
 	// UpdateIngressGroup Update an ingress group. A field left out stays as it is.
 	// (PATCH /v2/ingress-groups/{ingress_group_id})
 	UpdateIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// SearchDomainsOfIngressGroup Search the domains allowed to use the ingress group. With no limit the page has 10 rows.
+	// (POST /v2/ingress-groups/{ingress_group_id}/domains/search)
+	SearchDomainsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// SearchProjectsOfIngressGroup Search the projects allowed to use the ingress group. With no limit the page has 10 rows.
+	// (POST /v2/ingress-groups/{ingress_group_id}/projects/search)
+	SearchProjectsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
@@ -655,6 +752,58 @@ func (siw *ServerInterfaceWrapper) UpdateIngressGroup(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchDomainsOfIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) SearchDomainsOfIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_group_id" -------------
+	var ingressGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchDomainsOfIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchProjectsOfIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) SearchProjectsOfIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_group_id" -------------
+	var ingressGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchProjectsOfIngressGroup(w, r, ingressGroupId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -896,6 +1045,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups", wrapper.AdminCreateIngressGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.GetIngressGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.UpdateIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/domains/search", wrapper.SearchDomainsOfIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/projects/search", wrapper.SearchProjectsOfIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/purge", wrapper.PurgeIngressGroup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/search", wrapper.AdminSearchIngressGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/project-ingress-groups/link", wrapper.LinkProjectIngressGroup)
@@ -1342,6 +1493,80 @@ func (response UpdateIngressGroup409ApplicationProblemPlusJSONResponse) VisitUpd
 	return err
 }
 
+type SearchDomainsOfIngressGroupRequestObject struct {
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+	Body           *SearchDomainsOfIngressGroupJSONRequestBody
+}
+
+type SearchDomainsOfIngressGroupResponseObject interface {
+	VisitSearchDomainsOfIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type SearchDomainsOfIngressGroup200JSONResponse DomainIngressGroupPage
+
+func (response SearchDomainsOfIngressGroup200JSONResponse) VisitSearchDomainsOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchDomainsOfIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchDomainsOfIngressGroup400ApplicationProblemPlusJSONResponse) VisitSearchDomainsOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchProjectsOfIngressGroupRequestObject struct {
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+	Body           *SearchProjectsOfIngressGroupJSONRequestBody
+}
+
+type SearchProjectsOfIngressGroupResponseObject interface {
+	VisitSearchProjectsOfIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type SearchProjectsOfIngressGroup200JSONResponse ProjectIngressGroupPage
+
+func (response SearchProjectsOfIngressGroup200JSONResponse) VisitSearchProjectsOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchProjectsOfIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchProjectsOfIngressGroup400ApplicationProblemPlusJSONResponse) VisitSearchProjectsOfIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PurgeIngressGroupRequestObject struct {
 	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
 }
@@ -1673,6 +1898,12 @@ type StrictServerInterface interface {
 	// UpdateIngressGroup Update an ingress group. A field left out stays as it is.
 	// (PATCH /v2/ingress-groups/{ingress_group_id})
 	UpdateIngressGroup(ctx context.Context, request UpdateIngressGroupRequestObject) (UpdateIngressGroupResponseObject, error)
+	// SearchDomainsOfIngressGroup Search the domains allowed to use the ingress group. With no limit the page has 10 rows.
+	// (POST /v2/ingress-groups/{ingress_group_id}/domains/search)
+	SearchDomainsOfIngressGroup(ctx context.Context, request SearchDomainsOfIngressGroupRequestObject) (SearchDomainsOfIngressGroupResponseObject, error)
+	// SearchProjectsOfIngressGroup Search the projects allowed to use the ingress group. With no limit the page has 10 rows.
+	// (POST /v2/ingress-groups/{ingress_group_id}/projects/search)
+	SearchProjectsOfIngressGroup(ctx context.Context, request SearchProjectsOfIngressGroupRequestObject) (SearchProjectsOfIngressGroupResponseObject, error)
 	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
 	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
 	PurgeIngressGroup(ctx context.Context, request PurgeIngressGroupRequestObject) (PurgeIngressGroupResponseObject, error)
@@ -1941,6 +2172,72 @@ func (sh *strictHandler) UpdateIngressGroup(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIngressGroupResponseObject); ok {
 		if err := validResponse.VisitUpdateIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchDomainsOfIngressGroup operation middleware
+func (sh *strictHandler) SearchDomainsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
+	var request SearchDomainsOfIngressGroupRequestObject
+
+	request.IngressGroupId = ingressGroupId
+
+	var body SearchDomainsOfIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchDomainsOfIngressGroup(ctx, request.(SearchDomainsOfIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchDomainsOfIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchDomainsOfIngressGroupResponseObject); ok {
+		if err := validResponse.VisitSearchDomainsOfIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchProjectsOfIngressGroup operation middleware
+func (sh *strictHandler) SearchProjectsOfIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
+	var request SearchProjectsOfIngressGroupRequestObject
+
+	request.IngressGroupId = ingressGroupId
+
+	var body SearchProjectsOfIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchProjectsOfIngressGroup(ctx, request.(SearchProjectsOfIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchProjectsOfIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchProjectsOfIngressGroupResponseObject); ok {
+		if err := validResponse.VisitSearchProjectsOfIngressGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

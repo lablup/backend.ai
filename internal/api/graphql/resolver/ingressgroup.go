@@ -15,6 +15,7 @@ import (
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
 // ingressGroupTypeName is the GraphQL type name of an ingress group, the type name of its Relay id.
@@ -151,4 +152,27 @@ func (r *Resolver) allowedIngressGroups(ctx context.Context, scope ingressgroup.
 		return nil, err
 	}
 	return ingressGroupPage(res), nil
+}
+
+// ingressGroupHolderSearch is the input of the search of the domains or the projects allowed to
+// use an ingress group, without the filter.
+func ingressGroupHolderSearch(ctx context.Context, args pageinput.Args) (ingressgroup.RelationSearchInput, error) {
+	page, err := args.Page()
+	return ingressgroup.RelationSearchInput{Page: page, Skip: pageSkip(ctx)}, err
+}
+
+func domainIngressGroupPage(res query.Result[ingressgroup.DomainRelation]) *gen.DomainIngressGroupPage {
+	out := &gen.DomainIngressGroupPage{Items: make([]*gen.DomainIngressGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, &gen.DomainIngressGroup{DomainID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()})
+	}
+	return out
+}
+
+func projectIngressGroupPage(res query.Result[ingressgroup.ProjectRelation]) *gen.ProjectIngressGroupPage {
+	out := &gen.ProjectIngressGroupPage{Items: make([]*gen.ProjectIngressGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, &gen.ProjectIngressGroup{ProjectID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()})
+	}
+	return out
 }

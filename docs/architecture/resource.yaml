@@ -36,12 +36,12 @@ panels:
         note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
       - id: ingress_access
         type: DomainIngressGroup
-        state: partial
+        state: exists
         kind: relation
         with: [ProjectIngressGroup]
         tables: [entity_ingress_group_relations]
         label: {en: Ingress gateway access, ko: ingress gateway 허용}
-        note: {en: "Per domain or project. No search yet", ko: "도메인, 프로젝트별. 검색은 아직 없음"}
+        note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
       - id: group_assignment
         type: DomainResourceGroupAssignment
         state: exists
