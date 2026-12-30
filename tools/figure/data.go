@@ -94,7 +94,7 @@ type exception struct {
 	Why   text   `yaml:"why"`
 }
 
-// figure is one data file. It has panels or steps, not both.
+// figure is one data file. It has one of panels, steps and a sketch.
 type figure struct {
 	Title  text    `yaml:"title"`
 	Panels []panel `yaml:"panels"`
@@ -108,6 +108,8 @@ type figure struct {
 	// Enum is the GraphQL enum the Result of a step is a value of.
 	Enum  string `yaml:"enum"`
 	Steps []step `yaml:"steps"`
+	// Sketch is a figure of an idea, with the place of each part (sketch.go).
+	Sketch *sketch `yaml:"sketch"`
 }
 
 // start is the user at the top of a figure and the panels the user works with.

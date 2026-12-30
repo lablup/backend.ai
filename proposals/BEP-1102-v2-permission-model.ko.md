@@ -42,11 +42,11 @@ entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 �
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | field(상위 entity: 보고한 사용자, 붙은 entity, 세션, 만든 사용자) | 없음 | 상위 entity 의 비트. `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin |
+| `entity_label` | dangling field(label 이 붙은 entity) | 없음 | label 이 붙은 entity 의 비트 |
+| `error_log`, `kernel_group`, `metric_chart` | field(상위 entity: 보고한 사용자, 세션, 만든 사용자) | 없음 | 상위 entity 의 비트. `metric_chart` 의 조회, 수정, 삭제는 만든 사용자 본인과 superadmin |
 | `audit_log`, `transition_history` | dangling field(기록한 entity) | 없음 | 후보 상위 entity 의 READ |
 | `session_metric`, `session_log` | dangling field(session, BEP-1097, BEP-1103) | 없음 | session READ. agent, resource group, global scope 는 superadmin, monitor |
-| `agent_metric` | dangling field(agent, BEP-1097) | 없음 | agent READ |
-| `agent_log` | dangling field(agent, BEP-1103) | 없음 | superadmin, monitor(global 연산과 같음) |
+| `agent_metric`, `agent_log` | dangling field(agent, BEP-1097, BEP-1103) | 없음 | `agent_metric`: agent READ. `agent_log`: superadmin, monitor(global 연산과 같음) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | field 도 entity 도 아님(global 연산, BEP-1097) | 없음 | superadmin 이 관리. 목록 READ 는 `entity_extension` 은 monitor 도, 그 밖은 인증한 사용자 |
 | `scope_admin` | 권한 전용 타입(entity 도 field 도 아님) | UPDATE | 관리자 표식 |
 

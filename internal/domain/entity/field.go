@@ -10,8 +10,9 @@ import (
 type FieldKind interface{ FieldType() Type }
 
 // DanglingFieldKind is a field kind whose table holds the fields of several entity types: a row
-// records its one parent entity, and the permission of that entity decides. The kinds that
-// implement it now are records, which stay after the parent entity is purged.
+// records its one parent entity, and the permission of that entity decides. Whether
+// a row stays after the parent entity is purged is not part of the kind: a record stays, and a
+// label is deleted.
 type DanglingFieldKind interface {
 	FieldKind
 	Dangling()

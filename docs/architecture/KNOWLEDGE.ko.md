@@ -372,6 +372,7 @@ kernel entrypoint 를 위해 이미지의 service-def 를 읽는 `internal/servi
 | 엔티티가 판단하는 질문과 맞지 않는 묶음에 있음 | 리뷰에서 위의 질문과 대조 |
 | dangling field 를 다른 종류로 그림 | 리뷰에서 위의 종류 표와 대조 |
 | 상자의 table 이 migration 에 없음 | `go run ./tools/figure` 가 실패 |
+| `sketch` 의 글자가 상자보다 넓거나, 일부가 그림 밖에 있음 | `go run ./tools/figure` 가 실패 |
 | `api/operations.yaml` 의 연산이 스키마에 없거나, 이름 규칙의 결과와 같음 | `go run ./tools/figure` 가 실패 |
 | 데이터만 변경하고 이미 커밋한 그림을 다시 만들지 않음 | CI 의 `go generate` 뒤 차이 검사가 실패 |
 | 새 그림의 SVG 를 커밋하지 않았거나, 없앤 그림의 SVG 가 남음 | 리뷰에서 PR 의 파일을 확인 |

@@ -51,11 +51,11 @@ The entity list (`entityTypes`) holds only the entity types declared in the enti
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field (parent entity: reporting user, labeled entity, session, creating user) | None | Bit of the parent entity. Read, update and delete of `metric_chart`: the creating user and superadmin |
+| `entity_label` | Dangling field (the labeled entity) | None | Bit of the labeled entity |
+| `error_log`, `kernel_group`, `metric_chart` | Field (parent entity: reporting user, session, creating user) | None | Bit of the parent entity. Read, update and delete of `metric_chart`: the creating user and superadmin |
 | `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on a candidate parent entity |
 | `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ. superadmin, monitor in agent, resource group and global scopes |
-| `agent_metric` | Dangling field (agent, BEP-1097) | None | agent READ |
-| `agent_log` | Dangling field (agent, BEP-1103) | None | superadmin, monitor (as a global operation) |
+| `agent_metric`, `agent_log` | Dangling field (agent, BEP-1097, BEP-1103) | None | `agent_metric`: agent READ. `agent_log`: superadmin, monitor (as a global operation) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | Neither field nor entity (global operation, BEP-1097) | None | Managed by superadmin. List READ: monitor too for `entity_extension`, authenticated users for the others |
 | `scope_admin` | Permission-only type (neither entity nor field) | UPDATE | The administrator mark |
 

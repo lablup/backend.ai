@@ -1,0 +1,86 @@
+# What a field belongs to and how a request that opens an app is decided. `go generate ./tools/figure` draws it.
+title: {en: "How the permission of a field is decided", ko: "field 의 권한 판정"}
+sketch:
+  height: 400
+  boxes:
+    - id: ingress
+      kind: entity
+      x: 20
+      y: 45
+      w: 400
+      h: 66
+      label: {en: "Ingress", ko: "ingress"}
+      notes:
+        - {en: "Entity. A role or a share gives the permission", ko: "엔티티. 역할과 공유로 권한을 부여"}
+    - id: ingress_backend_ingress_frontend
+      kind: field
+      x: 50
+      y: 140
+      w: 370
+      h: 66
+      label: {en: "Ingress backend, ingress frontend", ko: "ingress backend, frontend"}
+      notes:
+        - {en: "Fields. The app that receives requests, and the address", ko: "field. 요청을 받을 앱과 주소"}
+    - id: ingress_access_token
+      kind: field
+      x: 50
+      y: 235
+      w: 370
+      h: 60
+      label: {en: "Ingress access token", ko: "ingress 접근 토큰"}
+      notes:
+        - {en: "Field. Access of a program", ko: "field. 프로그램의 접근"}
+    - id: ingress_access_login
+      kind: field
+      x: 50
+      y: 320
+      w: 370
+      h: 60
+      label: {en: "Ingress access login", ko: "ingress 접근 로그인"}
+      notes:
+        - {en: "Field. Access of a browser", ko: "field. 브라우저의 접근"}
+    - id: a_user_opens_the
+      kind: note
+      x: 520
+      y: 320
+      w: 420
+      h: 60
+      label: {en: "1. A user opens the app", ko: "1. 사용자가 앱을 엶"}
+      notes:
+        - {en: "There is no access login row yet", ko: "접근 로그인 row 는 아직 없음"}
+    - id: find_the_parent_entity
+      kind: note
+      x: 520
+      y: 235
+      w: 420
+      h: 60
+      label: {en: "2. Find the parent entity", ko: "2. 상위 엔티티를 찾음"}
+      notes:
+        - {en: "The ingress the frontend of the address belongs to", ko: "주소의 frontend 가 소속된 ingress"}
+    - id: check_update_on_that
+      kind: note
+      x: 520
+      y: 140
+      w: 420
+      h: 66
+      label: {en: "3. Check UPDATE on that entity", ko: "3. 그 엔티티의 UPDATE 를 확인"}
+      notes:
+        - {en: "Bits of roles and shares. The code checks USE now", ko: "역할과 공유의 비트. 지금 코드는 대상의 USE 를 확인"}
+    - id: check_the_field_path
+      kind: note
+      x: 520
+      y: 45
+      w: 420
+      h: 66
+      label: {en: "4. Check the field path (planned)", ko: "4. field 경로를 확인 (예정)"}
+      notes:
+        - {en: "With no path, every field passes.", ko: "경로가 없으면 모든 field,"}
+        - {en: "With paths, only when ingress_access_login is one", ko: "있으면 ingress_access_login 이 있을 때만 통과"}
+  lines:
+    - {kind: belongs, path: "M35 111 V350 H50 M35 173 H50 M35 265 H50"}
+    - {kind: next, path: "M730 320 V297"}
+    - {kind: next, path: "M730 235 V208"}
+    - {kind: next, path: "M730 140 V113"}
+  texts:
+    - {x: 20, y: 28, title: true, label: {en: "What a field belongs to", ko: "field 의 소속"}}
+    - {x: 520, y: 28, title: true, label: {en: "Deciding a request that opens an app", ko: "앱을 여는 요청의 판정"}}

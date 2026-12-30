@@ -199,7 +199,7 @@ func TestDrawIsValidXMLAndRepeatable(t *testing.T) {
 	contain(contained)
 	surrounded := testPanels()
 	surround(surrounded)
-	for _, f := range []*figure{testPanels(), contained, surrounded, testFlow()} {
+	for _, f := range []*figure{testPanels(), contained, surrounded, testFlow(), testSketch()} {
 		for _, l := range []language{english, korean} {
 			svg := f.draw(l, nil)
 			if svg != f.draw(l, nil) {
@@ -250,5 +250,51 @@ func TestAFieldOfAnEntityWithoutATypeMarksNoOtherBox(t *testing.T) {
 	}}}}
 	if got := belongings([]*figure{f}); len(got) != 0 {
 		t.Errorf("belongings = %v, want none", got)
+	}
+}
+
+func testSketch() *figure {
+	name := text{EN: "a & b", KO: "가"}
+	return &figure{Title: name, Sketch: &sketch{
+		Height: 200,
+		Boxes: []sketchBox{
+			{ID: "one", Kind: kindEntity, X: 10, Y: 10, W: 200, H: 60, Label: name, Notes: []text{name}},
+			{ID: "two", Kind: kindDangling, X: 10, Y: 100, W: 200, H: 60, Label: name},
+		},
+		Lines: []sketchPath{{Kind: lineRefers, Path: "M100 100 V74"}},
+		Texts: []sketchText{{X: 10, Y: 190, Title: true, Label: name}},
+	}}
+}
+
+func TestCheckReportsWhatASketchCannotDraw(t *testing.T) {
+	if got := testSketch().check(testSchema()); len(got) != 0 {
+		t.Fatalf("problems of a right sketch: %v", got)
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(*sketch)
+		want   string
+	}{
+		{"an unknown kind", func(s *sketch) { s.Boxes[0].Kind = "other" }, `one: unknown kind "other"`},
+		{"a box outside", func(s *sketch) { s.Boxes[0].X = width }, "one: the box is outside the figure"},
+		{"a box too low", func(s *sketch) { s.Boxes[0].H = 30 }, "one: the box is too low for its notes"},
+		{"a text too wide", func(s *sketch) { s.Boxes[1].Label.EN = strings.Repeat("w", 60) }, "wider than the box"},
+		{"an id used twice", func(s *sketch) { s.Boxes[1].ID = "one" }, `the id "one" is empty or used twice`},
+		{"an unknown line", func(s *sketch) { s.Lines[0].Kind = "other" }, `unknown kind of line "other"`},
+		{"a path that is no path", func(s *sketch) { s.Lines[0].Path = "M1 1 L2 2" }, `the path "M1 1 L2 2" is not of M, H and V`},
+		{"a text of one language", func(s *sketch) { s.Texts[0].Label.KO = "" }, "10,190: a text has only one language"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := testSketch()
+			tt.change(f.Sketch)
+			if got := strings.Join(f.check(testSchema()), "; "); !strings.Contains(got, tt.want) {
+				t.Errorf("problems = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	both := testFlow()
+	both.Sketch = testSketch().Sketch
+	if got := strings.Join(both.check(testSchema()), "; "); !strings.Contains(got, "one of panels, steps and a sketch") {
+		t.Errorf("problems of steps with a sketch = %q", got)
 	}
 }

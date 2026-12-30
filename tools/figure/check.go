@@ -171,8 +171,17 @@ func (c *checker) add(format string, args ...string) {
 func (f *figure) check(s schema) []string {
 	c := &checker{schema: s, ids: make(map[string]bool)}
 	c.text("title", f.Title)
-	if (len(f.Panels) == 0) == (len(f.Steps) == 0) {
-		c.add("a figure has either panels or steps")
+	parts := 0
+	for _, has := range []bool{len(f.Panels) > 0, len(f.Steps) > 0, f.Sketch != nil} {
+		if has {
+			parts++
+		}
+	}
+	if parts != 1 {
+		c.add("a figure has one of panels, steps and a sketch")
+	}
+	if f.Sketch != nil {
+		c.sketch(f.Sketch)
 	}
 	c.panels(f.Panels)
 	c.around(f)

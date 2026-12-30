@@ -84,7 +84,8 @@
 <text class="s" x="514" y="450">ingress_id</text>
 <text class="s" x="514" y="468">SHA-256 hash, expiry</text>
 <text class="s" x="514" y="486">user_id (personal)</text>
-<path class="ac" d="M500 430 L480 430"/>
+<path class="ac" d="M500 430 L480 430 L480 275 L460 275"/>
+<polygon class="ah" points="467,269 467,281 460,275"/>
 <rect class="acc" x="500" y="540" width="250" height="88" rx="10"/>
 <text class="t" x="514" y="562">ingress_access_logins</text>
 <text class="h" x="514" y="582">access by browsers</text>
