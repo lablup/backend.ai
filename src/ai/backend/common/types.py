@@ -2052,6 +2052,8 @@ class ValkeyProfileTarget:
         sentinel_password: str | None = None,
         request_timeout: int | None = None,
         override_targets: Mapping[str, ValkeyTarget] | None = None,
+        use_tls: bool = False,
+        tls_skip_verify: bool = False,
     ) -> None:
         self._base_target = ValkeyTarget(
             addr=addr,
@@ -2060,6 +2062,8 @@ class ValkeyProfileTarget:
             password=password,
             sentinel_password=sentinel_password,
             request_timeout=request_timeout,
+            use_tls=use_tls,
+            tls_skip_verify=tls_skip_verify,
         )
         self._override_targets = override_targets
 
@@ -2147,6 +2151,8 @@ class RedisProfileTarget:
             sentinel_password=data.get("sentinel_password"),
             redis_helper_config=data.get("redis_helper_config"),
             override_targets=override_targets,
+            use_tls=data.get("use_tls", False),
+            tls_skip_verify=data.get("tls_skip_verify", False),
         )
 
 
