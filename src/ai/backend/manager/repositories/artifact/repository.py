@@ -259,7 +259,11 @@ class ArtifactRepository:
                             created_at=revision.created_at,
                             updated_at=model.modified_at,
                             digest=revision.digest,
-                            verification_result=None,
+                            verification_result=(
+                                revision.verification_result.model_dump(mode="json")
+                                if revision.verification_result is not None
+                                else None
+                            ),
                             remote_status=revision.remote_status,
                         )
                     )
