@@ -24,6 +24,8 @@ type AppCookies struct {
 	// App holds the values that may authenticate: those of the cookies named exactly
 	// AppCookieName at the start of a pair.
 	App []string
+	// State holds the values of the cookies named exactly StateCookieName, by the rule of App.
+	State []string
 	// Rest is the header without the cookies of the login, empty when no other cookie is left. The
 	// other cookies keep their order and their text.
 	Rest string
@@ -49,8 +51,13 @@ func SplitAppCookies(values []string) AppCookies {
 		var parts []string
 		for i, part := range strings.Split(pair, ",") {
 			name, value, _ := strings.Cut(part, "=")
-			if i == 0 && strings.Trim(name, " \t") == AppCookieName {
-				out.App = append(out.App, strings.Trim(value, " \t"))
+			if i == 0 {
+				switch strings.Trim(name, " \t") {
+				case AppCookieName:
+					out.App = append(out.App, strings.Trim(value, " \t"))
+				case StateCookieName:
+					out.State = append(out.State, strings.Trim(value, " \t"))
+				}
 			}
 			switch strings.TrimSpace(name) {
 			case AppCookieName, StateCookieName:

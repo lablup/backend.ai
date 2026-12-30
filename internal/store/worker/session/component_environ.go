@@ -15,8 +15,9 @@ import (
 )
 
 // addComponentEnviron adds to the kernels of the replicas of a component of a deployment group
-// the public URL and the access token of each component it depends on; a dependency with no
-// URL gives neither. The values are in the answer
+// the access token of each component it depends on and the URL of the ingress of that token,
+// which the worker made on the ingress of the public address at that time. A dependency with no
+// token, or whose ingress has no URL, gives neither. The values are in the answer
 // only: no row, log or error holds a token. A kernel whose token cannot be decrypted is left
 // out.
 func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, requests []session.KernelRequest) ([]session.KernelRequest, error) {
@@ -37,14 +38,14 @@ func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, request
 	for i, r := range rows {
 		targets[i] = r.TargetDeploymentID.UUID()
 	}
-	urls, err := s.publicURLs(ctx, db, targets)
+	urls, err := s.ingressURLs(ctx, db, targets)
 	if err != nil {
 		return nil, err
 	}
 	environ := map[entity.DeploymentID]map[string]string{}
 	broken := map[entity.DeploymentID]bool{}
 	for _, r := range rows {
-		url, ok := urls[r.TargetDeploymentID.UUID()]
+		url, ok := urls[r.IngressID.UUID()]
 		if !ok {
 			continue
 		}
@@ -74,6 +75,47 @@ func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, request
 			}
 		}
 		out = append(out, r)
+	}
+	return out, nil
+}
+
+// omittedAddress is a dependency whose component gets no variable, as the ingress of its token
+// has no URL.
+type omittedAddress struct {
+	dependency uuid.UUID
+	ingress    uuid.UUID
+}
+
+// omittedAddresses returns those of the components the sessions are replicas of.
+func (s *Store) omittedAddresses(ctx context.Context, db sqlgen.DBTX, sessions []entity.SessionID) ([]omittedAddress, error) {
+	deployments, err := s.q.SessionDeployments(ctx, db, sessionUUIDs(sessions))
+	if err != nil {
+		return nil, fmt.Errorf("read the deployments of the sessions: %w", err)
+	}
+	if len(deployments) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, len(deployments))
+	for i, d := range deployments {
+		ids[i] = d.UUID()
+	}
+	rows, err := s.q.ComponentEnviron(ctx, db, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the environment of the components: %w", err)
+	}
+	targets := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		targets[i] = r.TargetDeploymentID.UUID()
+	}
+	urls, err := s.ingressURLs(ctx, db, targets)
+	if err != nil {
+		return nil, err
+	}
+	var out []omittedAddress
+	for _, r := range rows {
+		if _, ok := urls[r.IngressID.UUID()]; !ok {
+			out = append(out, omittedAddress{dependency: r.DependencyID, ingress: r.IngressID.UUID()})
+		}
 	}
 	return out, nil
 }

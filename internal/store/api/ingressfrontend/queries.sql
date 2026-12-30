@@ -1,5 +1,5 @@
 -- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id
+SELECT f.ingress_id, b.entity_type, b.entity_id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = @id;
@@ -62,13 +62,21 @@ FROM deployment_revision_ports p
 WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY p.deployment_revision_id, p.position;
 
--- name: HasFirstPortFrontend :one
--- Whether the backend of the first port of the deployment has a frontend in the group.
+-- name: HasFrontendOfPort :one
+-- Whether the backend of the port of the deployment, null for the first port, has a frontend in
+-- the group.
 SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
     JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND b.port IS NULL
+    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND b.port IS NOT DISTINCT FROM sqlc.narg(port)::integer
       AND f.ingress_gateway_group_id = @ingress_gateway_group_id) AS found;
+
+-- name: LockIngressOfFrontend :one
+-- The row lock of an ingress an address is added to, and whether its deletion is wanted.
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
+FROM ingresses
+WHERE id = @id::uuid
+FOR SHARE;
 
 -- name: ListIngressesByID :many
 SELECT ingress_id, entity_type, entity_id, app_name, port AS target_port

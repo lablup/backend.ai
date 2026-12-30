@@ -128,7 +128,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 ![field 의 권한 판정](field-permission.ko.svg)
 
 - field 의 조회는 상위 엔티티의 READ 입니다. field 의 생성, 수정, 삭제는 상위 엔티티를 수정하는 일이므로 UPDATE 입니다. 지금 다르게 판정하는 동작은 다음과 같습니다.
-  - deployment 접근 토큰과 auto scaling rule 의 삭제: 상위 엔티티의 HARD_DELETE
+  - auto scaling rule 의 삭제: 상위 엔티티의 HARD_DELETE
   - 이미지 별칭의 추가와 삭제: 이미지 타입의 전역 UPDATE
   - 시작 스크립트의 id 조회와 리비전 조회: 사용자의 UPDATE
   - 세션과 deployment 의 앱 사용: ingress 의 UPDATE
@@ -189,7 +189,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 도메인, 프로젝트, ingress gateway group 의 ingress gateway 목록 | 그 범위의 ingress gateway READ | 도메인과 프로젝트의 목록에서 제외됨 |
 | ingress gateway 의 Gateway 와 설정 | ingress gateway READ | 다른 경로의 READ 가 없으면 조회되지 않음 |
 
-이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. frontend 를 직접 조회, 검색, 변경하는 API 는 세션이나 deployment 의 권한으로 판정합니다.
+이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. ingress 에 주소를 추가하고 변경, 해제하는 API 는 ingress 의 UPDATE 로 판정하고, frontend 를 직접 조회, 검색하는 API 는 세션이나 deployment 의 권한으로 판정합니다. 주소의 추가, 변경, 해제 API 는 deployment 의 ingress 에만 있습니다. deployment 를 생성한 뒤에 ingress 를 생성하는 API 는 아직 없습니다.
 
 | 이 문서의 이름 | 지금 API 의 타입 | 지금 테이블 | 변경할 테이블 |
 |---|---|---|---|
@@ -305,6 +305,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
 | Manager worker 의 주기 작업이 인증 용도 ingress gateway 의 ext_authz 설정을 관측해 유지합니다. 컴포넌트 토큰의 hash 를 DB 에 먼저 저장한 뒤 클러스터에 작성하고, 설정을 삭제하기 직전에 lease 를 확인합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/gatewayauth` |
+| Manager worker 의 주기 작업이 앱 쿠키가 되지 않고 코드가 만료된 접근 로그인과 끝난 로그인 세션의 접근 로그인을 삭제합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/accesslogin` |
 | 배포 앱의 주소(route 와 Service)와 replica 의 label 은 실행 환경의 앱 주소 런타임으로 씁니다. Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다

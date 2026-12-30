@@ -1,12 +1,14 @@
 // Package ingressfrontendstore is the API server store of the ingress frontends (BEP-1092).
 //
-// CreateFrontend asks the UPDATE of the deployment and writes through ingressclaim under the row
-// lock of the deployment: deployment, group, backend, frontend, the order of the writes of the
-// deployment store.
+// CreateFrontend adds a frontend to an ingress of a deployment. It asks the UPDATE of the ingress
+// and writes through ingressclaim. The locks are taken in the order deployment, ingress,
+// resource group, ingress gateway group, backend, frontend.
 //
-// UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its deployment.
-// A caller that may not read the deployment gets the same InvalidInput as for a missing row, and
-// one that only reads it gets Forbidden. They take the frontends of deployments, not of sessions.
+// UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its ingress. They
+// lock the deployment first. They take the frontends of deployments, not of sessions.
+//
+// The three writes answer a caller that may not read the ingress the same InvalidInput as for a
+// missing row, and one that only reads it Forbidden.
 //
 // A frontend is a field of the session or the deployment of its backend, and every read asks the
 // READ of that target:

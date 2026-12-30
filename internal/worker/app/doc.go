@@ -25,6 +25,8 @@
 // to their kernels (`worker/periodic/sessionapp`) also runs under its own lease.
 // So does the routine that closes the addresses of released ingress frontends
 // (`worker/periodic/releasedfrontend`).
+// With or without them the routine that deletes the access logins of the apps that can no longer
+// be used (`worker/periodic/accesslogin`) runs under its own lease.
 // `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).

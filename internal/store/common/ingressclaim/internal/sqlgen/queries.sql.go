@@ -713,6 +713,37 @@ func (q *Queries) LockClaimGroup(ctx context.Context, db DBTX, id uuid.UUID) (Lo
 	return i, err
 }
 
+const lockClaimIngressBackend = `-- name: LockClaimIngressBackend :one
+SELECT id::uuid AS id
+FROM ingress_backends
+WHERE ingress_id = $1::uuid
+  AND entity_type = $2 AND entity_id = $3::uuid
+  AND app_name IS NOT DISTINCT FROM $4::text
+  AND port IS NOT DISTINCT FROM $5::integer
+FOR NO KEY UPDATE
+`
+
+type LockClaimIngressBackendParams struct {
+	IngressID  uuid.UUID
+	EntityType string
+	EntityID   uuid.UUID
+	AppName    pgtype.Text
+	Port       pgtype.Int4
+}
+
+func (q *Queries) LockClaimIngressBackend(ctx context.Context, db DBTX, arg LockClaimIngressBackendParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, lockClaimIngressBackend,
+		arg.IngressID,
+		arg.EntityType,
+		arg.EntityID,
+		arg.AppName,
+		arg.Port,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockClaimSession = `-- name: LockClaimSession :one
 SELECT state
 FROM sessions

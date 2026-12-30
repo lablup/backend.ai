@@ -16,17 +16,6 @@ import (
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
-const accessTokenIssuedByGroup = `-- name: AccessTokenIssuedByGroup :one
-SELECT EXISTS (SELECT 1 FROM deployment_access_tokens WHERE id = $1 AND deployment_group_id IS NOT NULL) AS found
-`
-
-func (q *Queries) AccessTokenIssuedByGroup(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
-	row := db.QueryRow(ctx, accessTokenIssuedByGroup, id)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const accessTokenOwners = `-- name: AccessTokenOwners :many
 SELECT t.id, t.deployment_id
 FROM deployment_access_tokens t
@@ -316,31 +305,6 @@ func (q *Queries) CreateRevision(ctx context.Context, db DBTX, arg CreateRevisio
 	return id, err
 }
 
-const deleteAccessToken = `-- name: DeleteAccessToken :one
-DELETE FROM deployment_access_tokens
-WHERE id = $1
-RETURNING id, deployment_id, expires_at, created_at
-`
-
-type DeleteAccessTokenRow struct {
-	ID           uuid.UUID
-	DeploymentID entity.DeploymentID
-	ExpiresAt    pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-}
-
-func (q *Queries) DeleteAccessToken(ctx context.Context, db DBTX, id uuid.UUID) (DeleteAccessTokenRow, error) {
-	row := db.QueryRow(ctx, deleteAccessToken, id)
-	var i DeleteAccessTokenRow
-	err := row.Scan(
-		&i.ID,
-		&i.DeploymentID,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const deleteAutoScalingRule = `-- name: DeleteAutoScalingRule :one
 DELETE FROM deployment_auto_scaling_rules
 WHERE id = $1
@@ -573,31 +537,6 @@ func (q *Queries) DeviceModelOfResourceGroup(ctx context.Context, db DBTX, arg D
 	var found bool
 	err := row.Scan(&found)
 	return found, err
-}
-
-const getAccessToken = `-- name: GetAccessToken :one
-SELECT t.id, t.deployment_id, t.expires_at, t.created_at
-FROM deployment_access_tokens t
-WHERE t.id = $1
-`
-
-type GetAccessTokenRow struct {
-	ID           uuid.UUID
-	DeploymentID entity.DeploymentID
-	ExpiresAt    pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-}
-
-func (q *Queries) GetAccessToken(ctx context.Context, db DBTX, id uuid.UUID) (GetAccessTokenRow, error) {
-	row := db.QueryRow(ctx, getAccessToken, id)
-	var i GetAccessTokenRow
-	err := row.Scan(
-		&i.ID,
-		&i.DeploymentID,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
 }
 
 const getAutoScalingRule = `-- name: GetAutoScalingRule :one
@@ -1219,43 +1158,6 @@ func (q *Queries) ImageExists(ctx context.Context, db DBTX, id entity.ImageID) (
 	var found bool
 	err := row.Scan(&found)
 	return found, err
-}
-
-const insertAccessToken = `-- name: InsertAccessToken :one
-INSERT INTO deployment_access_tokens (id, deployment_id, token_hash, expires_at)
-VALUES ($1, $2, $3, $4::timestamptz)
-RETURNING id, deployment_id, expires_at, created_at
-`
-
-type InsertAccessTokenParams struct {
-	ID           uuid.UUID
-	DeploymentID entity.DeploymentID
-	TokenHash    []byte
-	ExpiresAt    pgtype.Timestamptz
-}
-
-type InsertAccessTokenRow struct {
-	ID           uuid.UUID
-	DeploymentID entity.DeploymentID
-	ExpiresAt    pgtype.Timestamptz
-	CreatedAt    pgtype.Timestamptz
-}
-
-func (q *Queries) InsertAccessToken(ctx context.Context, db DBTX, arg InsertAccessTokenParams) (InsertAccessTokenRow, error) {
-	row := db.QueryRow(ctx, insertAccessToken,
-		arg.ID,
-		arg.DeploymentID,
-		arg.TokenHash,
-		arg.ExpiresAt,
-	)
-	var i InsertAccessTokenRow
-	err := row.Scan(
-		&i.ID,
-		&i.DeploymentID,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-	)
-	return i, err
 }
 
 const insertAutoScalingRule = `-- name: InsertAutoScalingRule :one

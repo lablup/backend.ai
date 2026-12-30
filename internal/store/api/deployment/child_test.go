@@ -1,10 +1,7 @@
 package deploymentstore_test
 
 import (
-	"crypto/sha256"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -41,39 +38,16 @@ func TestChildOrdersAreServedByAnIndex(t *testing.T) {
 	})
 }
 
-func TestCreateTokenReturnsThePlaintextOnceAndStoresTheHash(t *testing.T) {
+// The read of the old tokens of a deployment answers the rows of the table, which no API
+// writes.
+func TestDeploymentTokensAreSearched(t *testing.T) {
 	e := newEnv(t)
 	id := e.insert(t, fixture{name: "web"})
-	created, err := e.store.CreateToken(e.admin, id, deployment.AccessTokenInput{ExpiresAt: after(time.Hour)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created.Token == "" {
-		t.Fatal("the create response has the plaintext")
-	}
-	var stored []byte
-	if err := e.pool.QueryRow(t.Context(), `SELECT token_hash FROM deployment_access_tokens WHERE id = $1`, created.AccessToken.ID.UUID()).Scan(&stored); err != nil {
-		t.Fatal(err)
-	}
-	prefix := created.AccessToken.ID.UUID().String() + "."
-	if !strings.HasPrefix(created.Token, prefix) {
-		t.Fatalf("token = %q, want the row id and a dot first", created.Token)
-	}
-	want := sha256.Sum256([]byte(strings.TrimPrefix(created.Token, prefix)))
-	if string(stored) != string(want[:]) {
-		t.Fatal("the stored value is the SHA-256 of the secret")
-	}
+	token := e.scan(t, `INSERT INTO deployment_access_tokens (deployment_id, token_hash) VALUES ($1, sha256('old')) RETURNING id`, id.UUID())
 	res, err := e.store.SearchTokens(e.admin, id, deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]{})
-	if err != nil || len(res.Items) != 1 {
-		t.Fatalf("tokens = %d, err = %v, want 1", len(res.Items), err)
+	if err != nil || len(res.Items) != 1 || res.Items[0].ID.UUID() != token || res.Items[0].ExpiresAt != nil {
+		t.Fatalf("tokens = %+v, %v", res, err)
 	}
-}
-
-func TestCreateTokenWithAPastExpiryIsInvalid(t *testing.T) {
-	e := newEnv(t)
-	id := e.insert(t, fixture{name: "web"})
-	_, err := e.store.CreateToken(e.admin, id, deployment.AccessTokenInput{ExpiresAt: after(-time.Hour)})
-	wantKind(t, err, errcode.InvalidInput)
 }
 
 func TestUpdateGroupWeightOfANonTargetGroupIsAConflict(t *testing.T) {
@@ -85,9 +59,4 @@ func TestUpdateGroupWeightOfANonTargetGroupIsAConflict(t *testing.T) {
 	if e.wake.n.Load() != 0 {
 		t.Fatal("a refused change does not wake the worker")
 	}
-}
-
-func after(d time.Duration) *time.Time {
-	v := time.Now().Add(d)
-	return &v
 }

@@ -23,4 +23,7 @@
 //   - LookupAuthenticatedFrontend reads, with no gate, the frontend of the address of a login
 //     check. CreateAccessLogin saves the hashes of the code and the state of that check with the
 //     UPDATE of the ingress.
+//   - LookupAppCode reads, with no gate, the login session of a code. ExchangeAppCode takes the
+//     code once, with the UPDATE of the ingress: one statement checks it and replaces it with the
+//     hash of the app cookie.
 package ingressaccesstokenstore

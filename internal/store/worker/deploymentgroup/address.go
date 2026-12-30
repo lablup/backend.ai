@@ -14,9 +14,9 @@ import (
 )
 
 // publicURLs returns the public URL of each deployment of ids that has one, the url the API
-// shows (ingressfrontend.PublicAddressOf). The readiness of a dependency
-// (store/worker/deploymentgroup) and the environment of its dependents (store/worker/session)
-// follow the same rule: keep the two the same.
+// shows (ingressfrontend.PublicAddressOf). A dependency is addressed by it, and the token of a
+// dependent is made on the ingress of that address; the environment of the dependent takes the
+// URL of the ingress of the token (store/worker/session).
 func (s *Store) publicURLs(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	out := map[uuid.UUID]string{}
 	if len(ids) == 0 {

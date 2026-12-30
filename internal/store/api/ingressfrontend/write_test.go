@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -17,7 +18,7 @@ import (
 
 // writable makes the row of the deployment mine with a revision of the ports 8000 and 9000, and
 // lets its domain and project use the public group.
-func (e *env) writable() entity.DeploymentID {
+func (e *env) writable() {
 	args := pgx.NamedArgs{"id": e.mine.UUID, "project": e.project.UUID(), "owner": e.userID.UUID(), "group": e.public.UUID()}
 	e.exec(`WITH p AS (INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id),
 		rg AS (INSERT INTO resource_groups (name, scheduling_profile_id) SELECT 'rg', id FROM p RETURNING id)
@@ -31,68 +32,120 @@ func (e *env) writable() entity.DeploymentID {
 	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 		SELECT @group, s.type, s.id FROM deployments d
 		CROSS JOIN LATERAL (VALUES ('domain', d.domain_id), ('project', d.project_id)) AS s(type, id) WHERE d.id = @id`, args)
-	return entity.NewID[entity.DeploymentKind](e.mine.UUID)
 }
 
-func (e *env) allowUpdate() {
-	e.f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionUpdate)
+// ingressNode puts the ingress of the backend in the permission graph of the project and returns
+// its id.
+func (e *env) ingressNode(backend ingressfrontendid.BackendID) ingress.IngressID {
+	var id ingress.IngressID
+	if err := e.pool.QueryRow(e.f.T.Context(), `SELECT ingress_id FROM ingress_backends WHERE id = $1`, backend.UUID()).Scan(&id); err != nil {
+		e.f.T.Fatal(err)
+	}
+	e.f.Provision(id.Runtime(), e.project.Runtime())
+	return id
+}
+
+// ingressOf is ingressNode of the backend of a frontend.
+func (e *env) ingressOf(frontend ingressfrontendid.FrontendID) ingress.IngressID {
+	var backend ingressfrontendid.BackendID
+	if err := e.pool.QueryRow(e.f.T.Context(), `SELECT b.id FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+		WHERE f.id = $1`, frontend.UUID()).Scan(&backend); err != nil {
+		e.f.T.Fatal(err)
+	}
+	return e.ingressNode(backend)
+}
+
+// allow gives the user the permission on the ingresses of the project.
+func (e *env) allow(perm rbac.Permission) {
+	e.f.Grant(e.userID, e.project.Runtime(), ingress.Kind{}.Type(), perm)
 }
 
 func TestCreateFrontend(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	in := ingressfrontend.CreateInput{DeploymentID: e.writable(), GroupID: e.public, TargetPort: 9000}
+	e.writable()
+	// The UPDATE of the deployment does not decide an address.
+	e.f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionUpdate)
+	in := ingressfrontend.CreateInput{IngressID: e.ingressNode(e.backend(e.mine, 9000)), GroupID: e.public}
+	absent := in
+	absent.IngressID = entity.NewID[ingress.Kind](uuid.Must(uuid.NewV7()))
+	_, refused := e.store.CreateFrontend(e.user, in)
+	_, miss := e.store.CreateFrontend(e.user, absent)
+	if !errors.Is(refused, errcode.InvalidInput) || !errors.Is(miss, errcode.InvalidInput) || refused.Error() != miss.Error() {
+		t.Fatalf("CreateFrontend unreadable = %v, missing = %v; want the same invalid input", refused, miss)
+	}
+	if _, err := e.store.CreateFrontend(e.admin, absent); !errors.Is(err, errcode.NotFound) {
+		t.Fatalf("CreateFrontend of a missing ingress as a superadmin = %v, want not found", err)
+	}
+	e.allow(rbac.PermissionRead)
 	if _, err := e.store.CreateFrontend(e.user, in); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("CreateFrontend with the READ alone = %v, want forbidden", err)
 	}
-	e.allowUpdate()
+	e.allow(rbac.PermissionUpdate)
 	got, err := e.store.CreateFrontend(e.user, in)
-	if err != nil || got.State != ingressfrontend.StatePending || got.Port != 443 || got.URL != nil || got.Subdomain == "" || got.Target != e.mine {
-		t.Fatalf("CreateFrontend = %+v, %v; want a pending frontend on 443 with an assigned name", got, err)
+	if err != nil || got.State != ingressfrontend.StatePending || got.Port != 443 || got.URL != nil || got.Subdomain == "" || got.Target != e.mine || got.IngressID != in.IngressID {
+		t.Fatalf("CreateFrontend = %+v, %v; want a pending frontend of the ingress on 443 with an assigned name", got, err)
 	}
 	vpn, outside, name := in, in, in
-	vpn.GroupID, vpn.TargetPort = e.private, 8000
-	outside.TargetPort = 9999
-	name.TargetPort, name.Subdomain = 8000, &got.Subdomain
+	vpn.GroupID = e.private
+	outside.IngressID = e.ingressNode(e.backend(e.mine, 9999))
+	name.GroupID, name.Subdomain = e.private, &got.Subdomain
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
+		SELECT @group, entity_type, entity_id FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = @public`,
+		pgx.NamedArgs{"group": e.private.UUID(), "public": e.public.UUID()})
 	for what, c := range map[string]struct {
 		in   ingressfrontend.CreateInput
 		want errcode.Kind
 	}{
-		"a group not allowed":               {vpn, errcode.InvalidInput},
 		"a port the revision does not have": {outside, errcode.InvalidInput},
-		"a name in use":                     {name, errcode.Conflict},
 		"a second frontend of the port":     {in, errcode.Conflict},
 	} {
 		if _, err := e.store.CreateFrontend(e.user, c.in); !errors.Is(err, c.want) {
 			t.Errorf("CreateFrontend of %s = %v, want %v", what, err, c.want)
 		}
 	}
+	if _, err := e.store.CreateFrontend(e.user, vpn); err != nil {
+		t.Fatalf("CreateFrontend in another group = %v", err)
+	}
+	name.IngressID = e.ingressNode(e.backend(e.mine, 8001))
+	name.GroupID = e.public
+	e.exec(`INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+		SELECT id, 2, 8001, 'http' FROM deployment_revisions WHERE deployment_id = @id`, pgx.NamedArgs{"id": e.mine.UUID})
+	if _, err := e.store.CreateFrontend(e.user, name); !errors.Is(err, errcode.Conflict) {
+		t.Errorf("CreateFrontend of a name in use = %v, want conflict", err)
+	}
 }
 
-func TestUpdateAndPurgeAskTheUpdateOfTheDeployment(t *testing.T) {
+func TestUpdateAndPurgeAskTheUpdateOfTheIngress(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writable()
 	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 		SELECT @group, entity_type, entity_id FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = @public`,
 		pgx.NamedArgs{"group": e.private.UUID(), "public": e.public.UUID()})
+	e.f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionUpdate)
+	e.ingressOf(e.pending)
 	name := "renamed"
 	change := func(id ingressfrontendid.FrontendID) ingressfrontend.UpdateInput {
 		return ingressfrontend.UpdateInput{ID: id, Subdomain: &name}
 	}
+	absent := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
+	for what, id := range map[string]ingressfrontendid.FrontendID{"of an unreadable ingress": e.pending, "of another project": e.other, "missing": absent} {
+		if _, err := e.store.UpdateFrontend(e.user, change(id)); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("UpdateFrontend of a frontend %s = %v, want invalid input", what, err)
+		}
+		if _, err := e.store.PurgeFrontend(e.user, id); !errors.Is(err, errcode.InvalidInput) {
+			t.Errorf("PurgeFrontend of a frontend %s = %v, want invalid input", what, err)
+		}
+	}
+	e.allow(rbac.PermissionRead)
 	if _, err := e.store.UpdateFrontend(e.user, change(e.pending)); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("UpdateFrontend with the READ alone = %v, want forbidden", err)
 	}
 	if _, err := e.store.PurgeFrontend(e.user, e.pending); !errors.Is(err, errcode.Forbidden) {
 		t.Fatalf("PurgeFrontend with the READ alone = %v, want forbidden", err)
 	}
-	absent := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
-	for what, id := range map[string]ingressfrontendid.FrontendID{"unreadable": e.other, "missing": absent} {
-		if _, err := e.store.PurgeFrontend(e.user, id); !errors.Is(err, errcode.InvalidInput) {
-			t.Errorf("PurgeFrontend of a %s frontend = %v, want invalid input", what, err)
-		}
-	}
-	e.allowUpdate()
+	e.allow(rbac.PermissionUpdate)
 	got, err := e.store.UpdateFrontend(e.user, change(e.failed))
 	if err != nil || got.ID != e.failed || got.Subdomain != name || got.State != ingressfrontend.StatePending || got.FailureReason != nil {
 		t.Fatalf("UpdateFrontend = %+v, %v; want the renamed pending frontend", got, err)

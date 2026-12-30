@@ -544,7 +544,7 @@ func (ec *executionContext) unmarshalInputCreateIngressFrontendInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"ingressGatewayGroupId", "targetPort", "subdomain", "port", "portEnforcement"}
+	fieldsInOrder := [...]string{"ingressGatewayGroupId", "subdomain", "port", "portEnforcement"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -558,13 +558,6 @@ func (ec *executionContext) unmarshalInputCreateIngressFrontendInput(ctx context
 				return it, err
 			}
 			it.IngressGatewayGroupID = data
-		case "targetPort":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetPort"))
-			data, err := ec.unmarshalNInt2int(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.TargetPort = data
 		case "subdomain":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("subdomain"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)

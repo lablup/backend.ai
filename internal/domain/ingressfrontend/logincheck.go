@@ -4,6 +4,7 @@ package ingressfrontend
 
 import (
 	"net/url"
+	"path"
 	"strings"
 	"time"
 	"unicode"
@@ -85,6 +86,29 @@ func (a AppAddress) Host() string { return strings.TrimPrefix(a.Origin(), "https
 // CallbackURL is the address that takes the code at the app of the address.
 func (a AppAddress) CallbackURL(code, state string) string {
 	return a.Origin() + CallbackPath + "?" + url.Values{"code": {code}, "state": {state}}.Encode()
+}
+
+// ReturnAddress is the absolute address the callback sends the browser to. It is `/` of the app
+// for a path IsReturnPath refuses and for the callback itself.
+func (a AppAddress) ReturnAddress(returnPath string) string {
+	u, err := url.Parse(returnPath)
+	// path.Clean also finds the callback behind `.` and `..` segments, which a browser resolves.
+	if !IsReturnPath(returnPath) || err != nil || path.Clean(u.Path) == CallbackPath {
+		returnPath = "/"
+	}
+	return a.Origin() + returnPath
+}
+
+// CodeExchange is what the callback gives to turn the code of a login check into the app cookie.
+// It holds no text of the code, the state or the cookie.
+type CodeExchange struct {
+	Frontend   AppFrontend
+	SessionID  entity.LoginSessionID
+	CodeHash   []byte
+	StateHash  []byte
+	CookieHash []byte
+	// Now is the clock of the expiry of the code.
+	Now time.Time
 }
 
 // AccessLogin is the row a login check makes: what ties the code to the frontend, the login

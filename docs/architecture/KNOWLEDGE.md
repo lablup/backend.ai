@@ -158,7 +158,7 @@ These do not make an entity either:
 ![How the permission of a field is decided](field-permission.svg)
 
 - A read of a field needs the READ of the parent entity. Creating, updating and deleting a field changes the parent entity, so it needs the UPDATE. These operations differ now:
-  - Deleting a deployment access token and an auto scaling rule: HARD_DELETE of the parent entity
+  - Deleting an auto scaling rule: HARD_DELETE of the parent entity
   - Adding and removing an image alias: global UPDATE of the image type
   - Reading a startup script by id and reading its revisions: UPDATE of the user
   - Using the apps of a session or a deployment: UPDATE of the ingress
@@ -219,7 +219,7 @@ Ingresses are read in the scope of a session, a deployment, a project, an ingres
 | Ingress gateway list of a domain, a project or an ingress gateway group | Ingress gateway READ in that scope | Left out of the list of the domain or the project |
 | Gateway and settings of an ingress gateway | Ingress gateway READ | Not read, unless another path gives the READ |
 
-This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too. The read of one ingress decides the READ of the ingress and answers its addresses. The APIs that issue, read and purge access tokens decide the permission of the ingress too, and a personal issue records the requester; the APIs that get, search or change a frontend directly decide the permission of the session or the deployment.
+This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too. The read of one ingress decides the READ of the ingress and answers its addresses. The APIs that issue, read and purge access tokens decide the permission of the ingress too, and a personal issue records the requester; the APIs that add an address to an ingress and change or release one decide the UPDATE of the ingress, and those that get or search a frontend directly decide the permission of the session or the deployment. An address is added, changed and released on the ingresses of deployments only. No API creates an ingress after the deployment is created yet.
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|
@@ -335,6 +335,7 @@ Agree in a BEP before a PR breaks one of these.
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
 | A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingress gateways. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
+| A periodic job of the Manager worker deletes the access logins whose code expired without becoming an app cookie and those of ended login sessions | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/accesslogin` |
 | The address of a deployment app (a route and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies

@@ -17,13 +17,14 @@ import (
 )
 
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id
+SELECT f.ingress_id, b.entity_type, b.entity_id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = $1
 `
 
 type GetIngressFrontendTargetRow struct {
+	IngressID  ingress.IngressID
 	EntityType string
 	EntityID   uuid.UUID
 }
@@ -31,26 +32,28 @@ type GetIngressFrontendTargetRow struct {
 func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) (GetIngressFrontendTargetRow, error) {
 	row := db.QueryRow(ctx, getIngressFrontendTarget, id)
 	var i GetIngressFrontendTargetRow
-	err := row.Scan(&i.EntityType, &i.EntityID)
+	err := row.Scan(&i.IngressID, &i.EntityType, &i.EntityID)
 	return i, err
 }
 
-const hasFirstPortFrontend = `-- name: HasFirstPortFrontend :one
+const hasFrontendOfPort = `-- name: HasFrontendOfPort :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
     JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
-    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND b.port IS NULL
-      AND f.ingress_gateway_group_id = $2) AS found
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND b.port IS NOT DISTINCT FROM $2::integer
+      AND f.ingress_gateway_group_id = $3) AS found
 `
 
-type HasFirstPortFrontendParams struct {
+type HasFrontendOfPortParams struct {
 	DeploymentID          uuid.UUID
+	Port                  pgtype.Int4
 	IngressGatewayGroupID ingressgatewaygroup.IngressGatewayGroupID
 }
 
-// Whether the backend of the first port of the deployment has a frontend in the group.
-func (q *Queries) HasFirstPortFrontend(ctx context.Context, db DBTX, arg HasFirstPortFrontendParams) (bool, error) {
-	row := db.QueryRow(ctx, hasFirstPortFrontend, arg.DeploymentID, arg.IngressGatewayGroupID)
+// Whether the backend of the port of the deployment, null for the first port, has a frontend in
+// the group.
+func (q *Queries) HasFrontendOfPort(ctx context.Context, db DBTX, arg HasFrontendOfPortParams) (bool, error) {
+	row := db.QueryRow(ctx, hasFrontendOfPort, arg.DeploymentID, arg.Port, arg.IngressGatewayGroupID)
 	var found bool
 	err := row.Scan(&found)
 	return found, err
@@ -413,4 +416,19 @@ func (q *Queries) LockDeploymentOfFrontend(ctx context.Context, db DBTX, id enti
 	var i LockDeploymentOfFrontendRow
 	err := row.Scan(&i.DesiredState, &i.TargetRevisionID, &i.CurrentRevisionID)
 	return i, err
+}
+
+const lockIngressOfFrontend = `-- name: LockIngressOfFrontend :one
+SELECT (desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
+FROM ingresses
+WHERE id = $1::uuid
+FOR SHARE
+`
+
+// The row lock of an ingress an address is added to, and whether its deletion is wanted.
+func (q *Queries) LockIngressOfFrontend(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, lockIngressOfFrontend, id)
+	var purged bool
+	err := row.Scan(&purged)
+	return purged, err
 }

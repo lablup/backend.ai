@@ -11,8 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
-// What the API of a component and of its access tokens refuses while a deployment group holds
-// them (BEP-1104).
+// What the API of a component refuses while a deployment group holds it (BEP-1104).
 
 // inDeploymentGroup is the conflict of a request that ends the deployment of a component of a
 // group that is not terminated.
@@ -42,19 +41,6 @@ func (s *Store) checkNotInDeploymentGroup(ctx context.Context, tx pgx.Tx, id ent
 		return err
 	case found:
 		return c.Err()
-	}
-	return nil
-}
-
-// checkTokenNotOfDeploymentGroup returns the conflict of the purge of an access token a group
-// issued.
-func (s *Store) checkTokenNotOfDeploymentGroup(ctx context.Context, tx pgx.Tx, id deployment.AccessTokenID) error {
-	found, err := s.q.AccessTokenIssuedByGroup(ctx, tx, id.UUID())
-	switch {
-	case err != nil:
-		return db.TranslateError(err, deployment.Type(), errcode.Purge)
-	case found:
-		return deployment.Conflict(errcode.Purge, "a deployment group issued the token: remove the component that uses it from the group")
 	}
 	return nil
 }

@@ -103,3 +103,19 @@ LIMIT 1;
 -- name: CreateIngressAccessLogin :exec
 INSERT INTO ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, code_hash, code_expires_at, state_hash, return_path)
 VALUES (@ingress_frontend_id, @ingress_id, @login_session_id, @code_hash, @code_expires_at, @state_hash, @return_path);
+
+-- The login session of a code. ExchangeAppCode decides whether the code is taken.
+-- name: LookupAppCode :many
+SELECT login_session_id
+FROM ingress_access_logins
+WHERE code_hash = @code_hash;
+
+-- Takes a code once: a second request waits for the row and no longer finds the code. The code
+-- and its expiry are removed together.
+-- name: ExchangeAppCode :one
+UPDATE ingress_access_logins
+SET code_hash = NULL, code_expires_at = NULL, cookie_hash = @cookie_hash
+WHERE code_hash = @code_hash AND state_hash = @state_hash
+  AND ingress_frontend_id = @ingress_frontend_id AND login_session_id = @login_session_id
+  AND code_expires_at > @now
+RETURNING return_path;

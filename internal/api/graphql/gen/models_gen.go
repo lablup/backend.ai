@@ -4279,20 +4279,6 @@ type CreateDataSourceInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating an access token.
-type CreateDeploymentAccessTokenInput struct {
-	// Time the token expires. Leave it out for no expiry.
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-}
-
-// Added in 27.01.0. The new access token and its token text.
-type CreateDeploymentAccessTokenPayload struct {
-	// The access token.
-	AccessToken *DeploymentAccessToken `json:"accessToken"`
-	// The token text. It is shown once.
-	Token string `json:"token"`
-}
-
 // Added in 27.01.0. Input for creating an auto scaling rule. At least one of `minThreshold` and `maxThreshold` is needed, and `minReplicas` is at most `maxReplicas`.
 type CreateDeploymentAutoScalingRuleInput struct {
 	// UUID of the metric preset. It has to target sessions.
@@ -4495,12 +4481,10 @@ type CreateIngressAccessTokenPayload struct {
 	Token string `json:"token"`
 }
 
-// Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a deployment.
 type CreateIngressFrontendInput struct {
 	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
-	// The port of the deployment that takes the requests: an HTTP port of its active revision.
-	TargetPort int `json:"targetPort" validate:"min=1,max=65535"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
 	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
@@ -5623,7 +5607,7 @@ type Deployment struct {
 	ReplicaGroups *ReplicaGroupPage `json:"replicaGroups"`
 	// The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Replicas *ReplicaPage `json:"replicas"`
-	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first.
+	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
 	AccessTokens *DeploymentAccessTokenPage `json:"accessTokens"`
 	// The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
 	AutoScalingRules *DeploymentAutoScalingRulePage `json:"autoScalingRules"`
@@ -5640,7 +5624,7 @@ func (Deployment) IsNode() {}
 // The Globally Unique ID of this object
 func (this Deployment) GetID() string { return this.ID }
 
-// Added in 27.01.0. An access token of a deployment. The token text is shown once, when the token is created.
+// Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
 type DeploymentAccessToken struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -5648,7 +5632,7 @@ type DeploymentAccessToken struct {
 	FieldID uuid.UUID `json:"fieldId"`
 	// UUID of the deployment.
 	DeploymentID uuid.UUID `json:"deploymentId"`
-	// Time the token expires. `null` is no expiry.
+	// Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.
 	CreatedAt time.Time `json:"createdAt"`
@@ -6982,7 +6966,7 @@ type EntityShare struct {
 	TargetEntityType string `json:"targetEntityType"`
 	// UUID of the shared entity.
 	TargetEntityID uuid.UUID `json:"targetEntityId"`
-	// Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount.
+	// Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by `:` and the app or the port; it is the name alone for the first port of a deployment, and `null` once the deletion of the ingress is wanted.
 	TargetName *string `json:"targetName,omitempty"`
 	// UUID of the user who offered the share. `null` after the user is purged.
 	SharerUserID *uuid.UUID `json:"sharerUserId,omitempty"`
@@ -10096,14 +10080,6 @@ type PartialBulkDeleteVFolderInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
-// Added in 27.01.0. Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
-type PartialBulkDeploymentAccessTokenPayload struct {
-	// The access tokens this request removed, as they were before the purge.
-	Successes []*DeploymentAccessToken `json:"successes"`
-	// The items not processed, each with the reason.
-	Failed []*PartialBulkFailure `json:"failed"`
-}
-
 // Added in 27.01.0. Result of a partial bulk operation on auto scaling rules. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkDeploymentAutoScalingRulePayload struct {
 	// The rules processed, as they stand after the request.
@@ -10603,12 +10579,6 @@ type PartialBulkPurgeContainerRegistryNamespaceInput struct {
 // Added in 27.01.0. Input for requesting the permanent deletion of several credentials, each answered for separately.
 type PartialBulkPurgeCredentialInput struct {
 	// UUIDs of the credentials to purge. At least one and at most 100, and one at most once.
-	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
-}
-
-// Added in 27.01.0. Input for purge several access tokens, each answered for separately.
-type PartialBulkPurgeDeploymentAccessTokenInput struct {
-	// UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 

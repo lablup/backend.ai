@@ -34,3 +34,27 @@ func TestLoginCheckReadsItsOwnAddress(t *testing.T) {
 	require.Equal(t, "a.web.example.com:8443", got.Address.Host())
 	require.Equal(t, "https://a.web.example.com:8443/.backendai/callback?code=c%26d&state=s", got.Address.CallbackURL("c&d", "s"))
 }
+
+func TestCallbackReturnsInsideTheApp(t *testing.T) {
+	address := ingressfrontend.AppAddress{Subdomain: "a", Domain: "web.example.com", Port: 8443}
+	for path, want := range map[string]string{
+		"/":              "/",
+		"/lab?x=%2F&y=1": "/lab?x=%2F&y=1",
+		// The origin is in front, so these stay paths of the app.
+		"/.//evil.example":                  "/.//evil.example",
+		"/%2F%2Fevil.example":               "/%2F%2Fevil.example",
+		"//evil.example":                    "/",
+		`/\evil.example`:                    "/",
+		"https://evil.example":              "/",
+		"/%zz":                              "/",
+		"":                                  "/",
+		ingressfrontend.CallbackPath:        "/",
+		"/.backendai/callback?code=a":       "/",
+		"/x/../.backendai/callback":         "/",
+		"/%2Ebackendai/callback#a":          "/",
+		"/.backendai/callback/of-the-app":   "/.backendai/callback/of-the-app",
+		"/next?to=/.backendai/callback&a=1": "/next?to=/.backendai/callback&a=1",
+	} {
+		require.Equal(t, "https://a.web.example.com:8443"+want, address.ReturnAddress(path), "%q", path)
+	}
+}

@@ -14,11 +14,12 @@ func TestSplitAppCookies(t *testing.T) {
 		app     []string
 		rest    string
 		removed bool
+		state   []string
 	}{
 		"no header":            {},
 		"cookies of the app":   {values: []string{`a="x y"; a=2;b=%3D`}, rest: `a="x y"; a=2;b=%3D`},
 		"only the app cookie":  {values: []string{app + "=v"}, app: []string{"v"}, removed: true},
-		"both and a semicolon": {values: []string{app + "=v; " + state + "=s;"}, app: []string{"v"}, removed: true},
+		"both and a semicolon": {values: []string{app + "=v; " + state + "=s;"}, app: []string{"v"}, removed: true, state: []string{"s"}},
 		"first":                {values: []string{app + "=v; a=1; b=\"q,r\""}, app: []string{"v"}, rest: `a=1; b="q,r"`, removed: true},
 		"twice":                {values: []string{app + "=v; a=1; " + app + "=w"}, app: []string{"v", "w"}, rest: "a=1", removed: true},
 		"joined with a comma":  {values: []string{"a=1," + app + "=v; b=2"}, rest: "a=1; b=2", removed: true},
@@ -27,10 +28,12 @@ func TestSplitAppCookies(t *testing.T) {
 		"in a quoted value":    {values: []string{`a="x,` + app + `=w"; ` + app + "=v"}, app: []string{"v"}, rest: `a="x`, removed: true},
 		"spaces and tabs":      {values: []string{" \t" + app + " = v "}, app: []string{"v"}, removed: true},
 		"two header values":    {values: []string{"a=1", state + "=s"}, rest: "a=1", removed: true},
+		"two state cookies":    {values: []string{state + "=s; " + state + " = t "}, removed: true, state: []string{"s", "t"}},
+		"a longer state name":  {values: []string{state + "x=s"}, rest: state + "x=s"},
 		"a longer name":        {values: []string{app + "x=v"}, rest: app + "x=v"},
 	} {
 		got := ingressfrontend.SplitAppCookies(tc.values)
-		if !slices.Equal(got.App, tc.app) || got.Rest != tc.rest || got.Removed != tc.removed {
+		if !slices.Equal(got.App, tc.app) || got.Rest != tc.rest || got.Removed != tc.removed || !slices.Equal(got.State, tc.state) {
 			t.Errorf("%s: rest %q, removed %v, %d app cookies", name, got.Rest, got.Removed, len(got.App))
 		}
 	}

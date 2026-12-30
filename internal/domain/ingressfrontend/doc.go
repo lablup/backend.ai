@@ -11,5 +11,6 @@
 //
 // A page no credential allows goes to the login check. LoginCheck is its address, IsReturnPath
 // keeps the path to return to on the app address, and AccessLogin is the row of the one-time code
-// (AccessLoginOperation).
+// (AccessLoginOperation). The callback takes the code once (CodeExchange) and sends the browser to
+// AppAddress.ReturnAddress.
 package ingressfrontend

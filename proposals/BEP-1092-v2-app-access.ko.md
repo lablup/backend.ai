@@ -8,7 +8,7 @@
 |---|---|---|---|
 | ingress gateway 와 사용 허용 | 일부. 옛 이름으로 등록, 연결, 조회가 있음(`migrations/0113_ingress_groups.sql`) | 허용된 ingress gateway group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
 | 앱 접근 | 일부. deployment 는 worker 가 HTTPRoute(k8s) 를 쓰고 세션은 아직 없음(`internal/worker/machines/deployment/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
-| 로그인으로 접근 | 일부. ext_authz 의 판정은 있고 코드의 교환이 없음(`internal/api/middleware/extauthz.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
+| 로그인으로 접근 | 일부. ext_authz 의 판정, 로그인 확인, 코드의 교환, 끝난 접근 로그인의 삭제가 있고 앱 주소에서 온 로그인 뒤 로그인 확인으로 돌아가는 것은 없음(`internal/api/middleware/appcallback.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
 | 접근 토큰 | 일부. 토큰이 ingress 에 소속됨(`migrations/0138_ingress_access_ingress.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
 | 접근 정보 조회 | 일부. deployment 는 worker 가 주소, 상태, 실패 이유를 기록하고 세션은 아직 없음(`internal/store/worker/deployment/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
 | 포트 지정과 CLI 터널 | 아직 없음. TCP listener 와 HTTP CONNECT 터널이 없음(`internal/`) | 지정한 포트의 주소로 앱에 접속하고 CLI 터널로 SSH, VNC, RDP 에 접속 | BAI-1730 |
@@ -65,8 +65,8 @@ ingress gateway 와 ingress gateway group 은 관리자가 등록하고, ingress
 | 요청(위에서부터 적용) | 판정 |
 |---|---|
 | 공개 용도 group 의 주소, TCP 앱의 주소(모든 group) | ext_authz 없이 통과. 토큰을 붙여도 확인하지 않고 앱에 그대로 전달. TCP 앱은 권한과 토큰을 확인하지 않고 IP 허용 목록과 앱 자체 인증으로 제한 |
-| 인증 group, CORS preflight(`Origin`, `Access-Control-Request-Method` 가 있는 `OPTIONS`) | WebUI 출처의 preflight 는 ingress gateway 가 응답하고 그 밖의 preflight 는 인증 없이 통과 |
 | 인증 group, `/.backendai/callback?code=<코드>&state=<state>` | 코드와 state 쿠키를 확인하고, 앱 쿠키를 생성하면서 처음 요청한 경로로 redirect. 앱에 전달하지 않음 |
+| 인증 group, CORS preflight(`Origin`, `Access-Control-Request-Method` 가 있는 `OPTIONS`) | WebUI 출처의 preflight 는 ingress gateway 가 응답하고 그 밖의 preflight 는 인증 없이 통과 |
 | 인증 group, `Authorization: Bearer <접근 토큰>` | 주소(교체 중에 닫지 않은 이전 주소 포함)의 frontend 가 소속된 ingress 의 만료되지 않은 토큰이면 허용. 본인용 토큰은 발급한 사용자의 ingress UPDATE 도 확인. 허용되지 않으면 아래의 쿠키로 판정 |
 | 인증 group, 앱 쿠키 | 묶인 로그인 세션이 유효하고, 그 사용자가 ingress 의 UPDATE 를 가지고, 같은 출처의 요청이면 허용. 로그인 세션의 사용으로 기록 |
 | 인증 group, 페이지를 여는 `GET`(`Sec-Fetch-Mode: navigate`) | state 쿠키를 생성하면서 api 의 로그인 확인 주소로 redirect |
@@ -110,7 +110,7 @@ Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 ingress 의 �
 | `deployments` 의 칼럼, 프리셋과 component 의 `openToPublic` | `route_port` 는 backend 로, `route_changed_at` 은 frontend 로 옮기고 `open_to_public`, `url` 은 삭제. 프리셋과 component 의 값은 기본 공개 group 이나 기본 인증 group 으로 변환 |
 | 권한 타입의 이름, ingress 의 권한 | 새 `ingress` 를 추가하기 전에 권한, 역할 프리셋, 공유, 권한 그래프, label, 기록의 `ingress` 를 `ingress_gateway` 로, `ingress_group` 을 `ingress_gateway_group` 으로 변경. 순서가 반대면 ingress gateway 에 준 권한이 새 `ingress` 에 적용됨. 기존 backend 마다 ingress 를 생성해 대상의 프로젝트와 사용자, 사용하는 ingress gateway 에 created_in. 역할과 공유의 USE 를 삭제. 기본 역할에 `ingress` 를 추가하며 프로젝트 관리자, 도메인 관리자, 사용자 본인은 모든 권한, 프로젝트 멤버는 CREATE. 기본 역할을 포함한 모든 역할과 역할 프리셋은 USE 와 관계없이, 세션이나 deployment 의 모든 field 에 UPDATE 를 가지면 `ingress` 의 READ, UPDATE 를, CREATE 를 가지면 `ingress` 의 CREATE 를 추가. 대상의 공유는 cap 에 UPDATE 가 있거나 cap 이 없으면 그때 있는 ingress 마다 받는 쪽, 만료, 상태(대기, 수락)를 유지해 READ, UPDATE 의 공유를 생성하고, 수락한 공유는 권한 그래프의 연결과 cap 도 생성. 받는 쪽(사용자나 프로젝트, 둘 다 없으면 email)에 그 ingress 의 대기나 수락 공유가 이미 있으면 새로 만들지 않고, email 만 같은 공유가 있으면 새 공유의 email 을 비움. 끝난 공유와 만료가 지난 대기 공유는 옮기지 않음. ingress 가 없는 대상의 공유는 옮기지 않고 개수를 알림. 이관 뒤에 생성한 ingress 에는 대상의 공유를 적용하지 않음 |
 
-group 의 도메인은 와일드카드 DNS 로 ingress gateway 를 참조하고, ingress gateway 가 여러 클러스터에 있는 group 은 설치가 hostname 마다 DNS 레코드를 생성합니다(external-dns 등). deployment group 이 넣는 `BACKENDAI_COMPONENT_<이름>_URL` 과 `_TOKEN`(BEP-1104)은 의존 대상의 첫 포트의 주소와 접근 토큰이고 인증 group 이 먼저이며, 둘은 같은 ingress 의 값입니다. 주소가 없으면 의존하는 component 를 생성하지 않고 기다리며, 대기 시간을 넘으면 BEP-1104 의 실패 규칙을 따릅니다.
+group 의 도메인은 와일드카드 DNS 로 ingress gateway 를 참조하고, ingress gateway 가 여러 클러스터에 있는 group 은 설치가 hostname 마다 DNS 레코드를 생성합니다(external-dns 등). deployment group 이 넣는 `BACKENDAI_COMPONENT_<이름>_URL` 과 `_TOKEN`(BEP-1104)은 의존 대상의 ingress 하나의 주소와 접근 토큰이고, 토큰은 발급 때 첫 포트의 ingress 에 만들며 주소는 첫 포트가 바뀌어도 그 토큰의 ingress 에서 인증 group 먼저 고릅니다. 토큰이 없거나 그 ingress 에 주소가 없으면 둘 다 넣지 않고, 첫 포트의 주소가 없으면 의존하는 component 를 생성하지 않고 기다리며, 대기 시간을 넘으면 BEP-1104 의 실패 규칙을 따릅니다.
 
 기각한 대안: 이름 없이 포트만으로 HTTP 앱을 구분하면 쿠키가 포트를 구분하지 않아 같은 host 의 다른 앱에 전달됩니다. 경로(`<도메인>/<이름>/`)나 헤더로 ingress frontend 를 구분하면 경로는 절대 경로를 쓰는 앱이 깨지고, 헤더는 브라우저와 bare-metal 에서 맞추기 어렵습니다.
 

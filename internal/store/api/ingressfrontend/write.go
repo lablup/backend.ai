@@ -6,9 +6,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -20,11 +22,13 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// CreateFrontend makes a frontend of a deployment with the UPDATE of it, pending and with no
-// URL. A group the domain and the project of the deployment do not both allow and a port the
-// active revisions do not have are invalid input. A terminating deployment, a name or a strict
-// port in use and a second frontend of the port in the group are a conflict, the one of the
-// first port of an active revision included.
+// CreateFrontend adds a frontend to an ingress of a deployment with the UPDATE of the ingress,
+// pending and with no URL. A group the domain and the project of the deployment do not both
+// allow, a port of the ingress the active revisions do not have as an HTTP port, an active revision
+// with no ports for an ingress with no port and an ingress of a session are invalid input. A terminating deployment, an ingress whose deletion is wanted, a name or a
+// strict port in use and a second frontend of the port in the group are a conflict. A frontend
+// of the first port of an active revision and one of the ingress with no port count as the same
+// port.
 func (s *Store) CreateFrontend(ctx context.Context, in ingressfrontend.CreateInput) (ingressfrontend.FrontendInfo, error) {
 	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
 }
@@ -34,18 +38,30 @@ type createWrite struct {
 	in ingressfrontend.CreateInput
 }
 
-func (w createWrite) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: ingressfrontend.CreateOperation(), ID: w.in.DeploymentID.Runtime()}
+func (createWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.CreateOperation(), Read: ingressfrontend.GetIngressOperation()}
+}
+
+func (w createWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	if _, err := w.s.backendOfIngress(ctx, tx, w.in.IngressID); err != nil {
+		return nil, err
+	}
+	return []entity.RuntimeID{w.in.IngressID.Runtime()}, nil
+}
+
+func (w createWrite) AuditDetail() string {
+	return "ingress frontend of ingress " + w.in.IngressID.String()
 }
 
 func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
-	if err := w.checkDeployment(ctx, tx); err != nil {
+	backend, err := w.lockIngress(ctx, tx)
+	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
 	}
 	id, err := w.s.claim.Create(ctx, tx, ingressclaim.Input{
-		Target: w.in.DeploymentID.Runtime(), TargetPort: &w.in.TargetPort, Group: w.in.GroupID.Runtime(),
+		Target: backend.target, TargetPort: backend.port, Group: w.in.GroupID.Runtime(),
 		Protocol: ingressclaim.ProtocolHTTP, Subdomain: w.in.Subdomain, Port: w.in.Port,
-		Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
+		Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement), IngressID: w.in.IngressID.UUID(),
 	})
 	if err != nil {
 		return ingressfrontend.FrontendInfo{}, err
@@ -60,54 +76,112 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	return items[0], nil
 }
 
-// checkDeployment locks the deployment and checks that it can take a frontend of the port.
-func (w createWrite) checkDeployment(ctx context.Context, tx pgx.Tx) error {
-	typ, op := deployment.Type(), errcode.Create
-	cur, err := w.s.q.LockDeploymentOfFrontend(ctx, tx, w.in.DeploymentID)
+// backendOfIngress is the target and the target port of an ingress.
+type backendOfIngress struct {
+	target entity.RuntimeID
+	// port is nil for the first port of the revision, and for a session.
+	port *int
+}
+
+func (s *Store) backendOfIngress(ctx context.Context, tx pgx.Tx, id ingress.IngressID) (backendOfIngress, error) {
+	typ, op := ingressfrontendid.Kind{}.FieldType(), errcode.Create
+	rows, err := s.q.ListIngressesByID(ctx, tx, []uuid.UUID{id.UUID()})
 	if err != nil {
-		return db.TranslateError(err, typ, op)
+		return backendOfIngress{}, db.TranslateError(err, typ, op)
+	}
+	if len(rows) == 0 {
+		return backendOfIngress{}, errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.NotFound)
+	}
+	out := backendOfIngress{target: entity.RuntimeID{Type: entity.Type(rows[0].EntityType), UUID: rows[0].EntityID}}
+	if rows[0].TargetPort.Valid {
+		out.port = new(int(rows[0].TargetPort.Int32))
+	}
+	return out, nil
+}
+
+// lockIngress locks the deployment and then the ingress and checks that the ingress can take a
+// frontend in the group. The backend it returns is read under the locks: a change of the route
+// port of the deployment changes the port of the backend.
+func (w createWrite) lockIngress(ctx context.Context, tx pgx.Tx) (backendOfIngress, error) {
+	typ, op := deployment.Type(), errcode.Create
+	backend, err := w.s.backendOfIngress(ctx, tx, w.in.IngressID)
+	if err != nil {
+		return backend, err
+	}
+	if backend.target.Type != typ {
+		return backend, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), op, errcode.InvalidInput).
+			WithMsg("the ingress is not one of a deployment")
+	}
+	cur, err := w.s.q.LockDeploymentOfFrontend(ctx, tx, entity.NewID[entity.DeploymentKind](backend.target.UUID))
+	if err != nil {
+		return backend, db.TranslateError(err, typ, op)
 	}
 	if err := deployment.CheckUpdatable(deployment.DesiredState(cur.DesiredState)); err != nil {
-		return err
+		return backend, err
 	}
-	// The claim checks the range of the port, which an int32 holds.
-	if err := ingressfrontend.CheckTargetPort(typ, op, w.in.TargetPort); err != nil {
-		return err
+	purged, err := w.s.q.LockIngressOfFrontend(ctx, tx, w.in.IngressID.UUID())
+	switch {
+	case err != nil:
+		return backend, db.TranslateError(err, ingress.Kind{}.Type(), op)
+	case purged:
+		return backend, errcode.NewEntity(ingress.Kind{}.Type(), op, errcode.Conflict).WithMsg("the ingress is being deleted")
+	}
+	// The first read named the target, which does not change; the port may have.
+	backend, err = w.s.backendOfIngress(ctx, tx, w.in.IngressID)
+	if err != nil {
+		return backend, err
 	}
 	serving, err := w.s.revisionPorts(ctx, tx, []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID})
 	if err != nil {
-		return err
+		return backend, err
 	}
-	port := int32(w.in.TargetPort)
-	if err := deployment.CheckFrontendPort(op, port, serving); err != nil {
-		return err
-	}
-	return w.checkFirstPort(ctx, tx, serving)
+	return backend, w.checkPort(ctx, tx, backend, serving)
 }
 
-// checkFirstPort is the conflict of a port that is the first one of an active revision while the
-// group has the frontend of the first port. That frontend is on a backend of its own, which
-// follows the first port of each revision, so the claim does not see it.
-func (w createWrite) checkFirstPort(ctx context.Context, tx pgx.Tx, serving []deployment.RevisionPorts) error {
-	first := func(r deployment.RevisionPorts) bool {
-		return len(r.Ports) > 0 && int(r.Ports[0].Port) == w.in.TargetPort
-	}
-	if !slices.ContainsFunc(serving, first) {
-		return nil
-	}
+// checkPort checks the port of the ingress against the active revisions. The first port of a
+// revision has two forms, the ingress with no port and the one with its number, and each is on a
+// backend of its own, so the claim does not see a frontend of the other one in the group.
+func (w createWrite) checkPort(ctx context.Context, tx pgx.Tx, backend backendOfIngress, serving []deployment.RevisionPorts) error {
 	typ, op := deployment.Type(), errcode.Create
-	found, err := w.s.q.HasFirstPortFrontend(ctx, tx, sqlgen.HasFirstPortFrontendParams{
-		DeploymentID: w.in.DeploymentID.UUID(), IngressGatewayGroupID: w.in.GroupID,
-	})
-	if err != nil {
-		return db.TranslateError(err, typ, op)
+	var others []pgtype.Int4
+	if backend.port != nil {
+		if err := deployment.CheckFrontendPort(op, int32(*backend.port), serving); err != nil {
+			return err
+		}
+		first := func(r deployment.RevisionPorts) bool {
+			return len(r.Ports) > 0 && int(r.Ports[0].Port) == *backend.port
+		}
+		if slices.ContainsFunc(serving, first) {
+			others = []pgtype.Int4{{}}
+		}
+	} else {
+		// The refusals of openToPublic and routePort for the first port.
+		if err := deployment.CheckRouteRequest(op, deployment.RouteSettings{OpenToPublic: true}, serving); err != nil {
+			return err
+		}
+		if err := deployment.CheckAddressedPort(op, nil, serving); err != nil {
+			return err
+		}
+		for _, r := range serving {
+			if len(r.Ports) > 0 {
+				others = append(others, pgtype.Int4{Int32: r.Ports[0].Port, Valid: true})
+			}
+		}
 	}
-	if !found {
-		return nil
+	for _, port := range others {
+		found, err := w.s.q.HasFrontendOfPort(ctx, tx, sqlgen.HasFrontendOfPortParams{
+			DeploymentID: backend.target.UUID, Port: port, IngressGatewayGroupID: w.in.GroupID,
+		})
+		if err != nil {
+			return db.TranslateError(err, typ, op)
+		}
+		if found {
+			const msg = "the port already has an address in the ingress gateway group"
+			return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
+				Wrap(entityext.FieldErrors{{Path: "ingress_gateway_group_id", Rule: "in_use", Msg: msg}})
+		}
 	}
-	const msg = "the port is the first port of the active revision, which already has an address in the ingress gateway group"
-	return errcode.NewField(typ, "ingress_frontend", op, errcode.Conflict).WithMsg(msg).
-		Wrap(entityext.FieldErrors{{Path: "target_port", Rule: "in_use", Msg: msg}})
+	return nil
 }
 
 // revisionPorts reads the ports of the revisions of ids that are set.

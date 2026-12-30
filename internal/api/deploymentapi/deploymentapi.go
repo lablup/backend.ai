@@ -96,11 +96,8 @@ type Revisions interface {
 
 // Tokens is the access tokens of a deployment.
 type Tokens interface {
-	CreateToken(ctx context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error)
 	SearchTokens(ctx context.Context, id entity.DeploymentID, in deployment.Search[deployment.AccessTokenFilter, deployment.AccessTokenOrder]) (query.Result[deployment.AccessToken], error)
-	PurgeToken(ctx context.Context, id deployment.AccessTokenID) (deployment.AccessToken, error)
 	BulkGetToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error)
-	PartialBulkPurgeToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error)
 }
 
 // Rules is the auto scaling rules of a deployment.

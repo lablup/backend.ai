@@ -2,6 +2,7 @@ package entityshare
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,19 @@ const (
 	StatusRevoked  Status = "revoked"
 )
 
+// IngressTargetName is the target name of a share of an ingress: the name of its session or
+// deployment, then the app, or the port when there is no app. With neither, which is the first
+// port of a deployment, it is the name alone.
+func IngressTargetName(target string, app *string, port *int32) string {
+	switch {
+	case app != nil:
+		return target + ":" + *app
+	case port != nil:
+		return target + ":" + strconv.Itoa(int(*port))
+	}
+	return target
+}
+
 // Type is the entity type of a share.
 func Type() entity.Type { return entity.EntityShareKind{}.Type() }
 
@@ -40,7 +54,8 @@ type EntityShare struct {
 	// Target is the shared entity.
 	Target entity.RuntimeID
 	// TargetName is the name of the target, set by the store. nil when the target is deleted or
-	// its type has no name.
+	// its type has no name. That of an ingress is IngressTargetName, nil once its deletion is
+	// wanted.
 	TargetName *string
 	// SharerUserID is nil after the sharer is purged.
 	SharerUserID *entity.UserID

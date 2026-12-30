@@ -6,7 +6,8 @@
 // picks the bearer or the session by the Authorization header. OriginCheck rejects a write request of
 // a browser from another origin when it has no Authorization header, and RequireJSON a body that is
 // not application/json. ExtAuthz answers the Envoy ext_authz request of an app request by its
-// access token or its app cookie (BEP-1092), and sends a page it does not allow to the login check;
+// access token or its app cookie (BEP-1092), sends a page it does not allow to the login check, and
+// takes the code of that check at the callback of the app address;
 // its path is outside /api and this chain. AppLogin is that login check under /api: a browser opens
 // it, it authenticates the session cookie itself and its store decides the UPDATE of the ingress.
 // None of the others decides an operation. A failure answers through rest/problem. It imports internal/domain/entity (and
