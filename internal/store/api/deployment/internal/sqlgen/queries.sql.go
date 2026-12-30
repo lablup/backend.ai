@@ -1028,7 +1028,7 @@ SELECT v.id, v.deployment_id, v.revision_number, v.image_id, v.resource_group_id
     v.callback_url, v.termination_grace_period, v.health_check_port, v.health_check_path,
     v.health_check_interval, v.health_check_max_retries, v.health_check_initial_delay, v.health_check_max_wait_time,
     v.health_check_expected_status_code, v.metrics_port, v.metrics_path, v.device_model_id, v.created_at,
-    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices
+    v.recipe_revision_id, v.recipe_configuration_id, v.recipe_changed_fields, v.cuda_devices, v.activated_at
 FROM deployment_revisions v
 WHERE v.id = $1
 `
@@ -1062,6 +1062,7 @@ type GetRevisionRow struct {
 	RecipeConfigurationID         *recipe.ConfigurationID
 	RecipeChangedFields           []string
 	CudaDevices                   int32
+	ActivatedAt                   pgtype.Timestamptz
 }
 
 func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRevisionRow, error) {
@@ -1096,6 +1097,7 @@ func (q *Queries) GetRevision(ctx context.Context, db DBTX, id uuid.UUID) (GetRe
 		&i.RecipeConfigurationID,
 		&i.RecipeChangedFields,
 		&i.CudaDevices,
+		&i.ActivatedAt,
 	)
 	return i, err
 }
@@ -2064,6 +2066,38 @@ func (q *Queries) ListResourceSlotTypesByName(ctx context.Context, db DBTX, name
 	for rows.Next() {
 		var i ListResourceSlotTypesByNameRow
 		if err := rows.Scan(&i.ID, &i.SlotName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRevisionActivations = `-- name: ListRevisionActivations :many
+SELECT v.id, v.activated_at
+FROM deployment_revisions v
+WHERE v.id = ANY($1::uuid[]) AND v.activated_at IS NOT NULL
+`
+
+type ListRevisionActivationsRow struct {
+	ID          uuid.UUID
+	ActivatedAt pgtype.Timestamptz
+}
+
+// The time each revision became the current revision of its deployment, for its model revision.
+func (q *Queries) ListRevisionActivations(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListRevisionActivationsRow, error) {
+	rows, err := db.Query(ctx, listRevisionActivations, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRevisionActivationsRow{}
+	for rows.Next() {
+		var i ListRevisionActivationsRow
+		if err := rows.Scan(&i.ID, &i.ActivatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

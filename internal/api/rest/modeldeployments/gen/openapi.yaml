@@ -929,6 +929,11 @@ components:
     ModelRevision:
       description: A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.
       properties:
+        activated_at:
+          description: Time the deployment revision made from it last became the current revision of the deployment. `null` for a model revision that was never the current one, for one that became it before this time was recorded, and after the revision history limit removed that deployment revision.
+          format: date-time
+          nullable: true
+          type: string
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
         cluster_size:

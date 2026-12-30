@@ -2134,6 +2134,35 @@ func (q *Queries) LockUnfinishedReplicas(ctx context.Context, db DBTX, ids []uui
 	return items, nil
 }
 
+const markGroupRevisionsCurrent = `-- name: MarkGroupRevisionsCurrent :exec
+UPDATE deployment_revisions v
+SET activated_at = now()
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+WHERE g.id = ANY($1::uuid[]) AND g.state = 'deploying' AND d.primary_replica_group_id = g.id
+    AND v.id = g.target_revision_id
+`
+
+// The target revision of a deploying primary replica group becomes the current revision of its deployment.
+func (q *Queries) MarkGroupRevisionsCurrent(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, markGroupRevisionsCurrent, ids)
+	return err
+}
+
+const markTargetGroupRevisionCurrent = `-- name: MarkTargetGroupRevisionCurrent :exec
+UPDATE deployment_revisions v
+SET activated_at = now()
+FROM deployments d
+JOIN replica_groups tg ON tg.id = d.target_replica_group_id
+WHERE d.id = $1 AND v.id = tg.current_revision_id
+`
+
+// The revision of the target replica group becomes the current revision of the deployment at the switch.
+func (q *Queries) MarkTargetGroupRevisionCurrent(ctx context.Context, db DBTX, id entity.DeploymentID) error {
+	_, err := db.Exec(ctx, markTargetGroupRevisionCurrent, id)
+	return err
+}
+
 const moveDeployments = `-- name: MoveDeployments :many
 UPDATE deployments d
 SET state = $1::text,

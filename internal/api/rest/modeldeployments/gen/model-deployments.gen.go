@@ -880,6 +880,9 @@ type ModelMountConfigInput struct {
 
 // ModelRevision A numbered, unchanging record of the model inputs of a model deployment. Its values are those after the revision preset filled what the request left out.
 type ModelRevision struct {
+	// ActivatedAt Time the deployment revision made from it last became the current revision of the deployment. `null` for a model revision that was never the current one, for one that became it before this time was recorded, and after the revision history limit removed that deployment revision.
+	ActivatedAt *time.Time `json:"activated_at"`
+
 	// ClusterMode How the kernels of a session are placed: `SINGLE_NODE` (on one agent) or `MULTI_NODE`.
 	ClusterMode ClusterMode `json:"cluster_mode"`
 

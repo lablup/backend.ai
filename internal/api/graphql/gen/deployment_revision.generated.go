@@ -828,6 +828,29 @@ func (ec *executionContext) fieldContext_DeploymentRevision_createdAt(_ context.
 	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _DeploymentRevision_activatedAt(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeploymentRevision_activatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ActivatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalODateTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeploymentRevision_activatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeploymentRevision", field, false, false, "DateTime")
+}
+
 func (ec *executionContext) _DeploymentRevision_deployment(ctx context.Context, field graphql.CollectedField, obj *DeploymentRevision) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2683,6 +2706,11 @@ func (ec *executionContext) _DeploymentRevision(ctx context.Context, sel ast.Sel
 		case "createdAt":
 			out.Values[i] = ec._DeploymentRevision_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "activatedAt":
+			out.Values[i] = ec._DeploymentRevision_activatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deployment":

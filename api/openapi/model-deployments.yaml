@@ -1154,6 +1154,11 @@ components:
           description: 'Time the model revision was created.'
           format: date-time
           type: string
+        activated_at:
+          description: 'Time the deployment revision made from it last became the current revision of the deployment. `null` for a model revision that was never the current one, for one that became it before this time was recorded, and after the revision history limit removed that deployment revision.'
+          format: date-time
+          nullable: true
+          type: string
         deployment_revision_id:
           description: 'UUID of the deployment revision made from it. `null` after the revision history limit removed that revision.'
           format: uuid

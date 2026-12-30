@@ -5992,6 +5992,8 @@ type DeploymentRevision struct {
 	MetricsEndpoint *DeploymentMetricsEndpoint `json:"metricsEndpoint,omitempty"`
 	// Time the revision was created.
 	CreatedAt time.Time `json:"createdAt"`
+	// Added in 27.01.0. Time the revision last became the current revision of its deployment. `null` for a revision that was never the current revision, and for one that became it before this time was recorded.
+	ActivatedAt *time.Time `json:"activatedAt,omitempty"`
 	// The deployment of the revision.
 	Deployment *Deployment `json:"deployment,omitempty"`
 	// The image. `null` when the image is purged or the caller may not read it.
@@ -9351,6 +9353,8 @@ type ModelRevision struct {
 	RevisionPresetID *uuid.UUID `json:"revisionPresetId,omitempty"`
 	// Time the model revision was created.
 	CreatedAt time.Time `json:"createdAt"`
+	// Added in 27.01.0. Time the deployment revision made from it last became the current revision of the deployment. `null` for a model revision that was never the current one, for one that became it before this time was recorded, and after the revision history limit removed that deployment revision.
+	ActivatedAt *time.Time `json:"activatedAt,omitempty"`
 	// The deployment revision made from it.
 	DeploymentRevision *DeploymentRevision `json:"deploymentRevision,omitempty"`
 	// The image.
