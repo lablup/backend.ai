@@ -58,7 +58,7 @@ func TestFilterColumns(t *testing.T) {
 		},
 		"EntityType": {
 			Filter: ingressfrontend.Filter{EntityType: &query.StringFilter{Equals: &entityType}},
-			Want: search.Reach([]search.Link{{Child: schema.IngressBackendsID, Parent: schema.IngressFrontendsIngressBackendID}},
+			Want: search.Reach([]search.Link{{Child: schema.IngressBackendsIngressID, Parent: schema.IngressFrontendsIngressID}},
 				search.Match(schema.IngressBackendsEntityType, query.StringFilter{Equals: &entityType})),
 		},
 		"IngressGatewayGroupPurpose": {

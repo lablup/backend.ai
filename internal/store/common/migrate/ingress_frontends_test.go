@@ -70,8 +70,8 @@ func insertFrontend(t *testing.T, pool *pgxpool.Pool, r frontendRow) (uuid.UUID,
 	backend := insertBackend(t, pool, sessionNode(t, pool))
 	return dbtest.InTxValue(t, pool, func(tx pgx.Tx) (uuid.UUID, error) {
 		var id uuid.UUID
-		if err := tx.QueryRow(t.Context(), `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-			VALUES ($1, $2, $3, $4) RETURNING id`, backend, r.group, r.name, r.port).Scan(&id); err != nil {
+		if err := tx.QueryRow(t.Context(), `INSERT INTO public.ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+			VALUES ((SELECT ingress_id FROM public.ingress_backends WHERE id = $1), $2, $3, $4) RETURNING id`, backend, r.group, r.name, r.port).Scan(&id); err != nil {
 			return id, err
 		}
 		if _, err := tx.Exec(t.Context(), `INSERT INTO public.ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
@@ -202,7 +202,7 @@ func TestIngressFrontendClaimsAreChecked(t *testing.T) {
 	}
 
 	backend := insertBackend(t, pool, sessionNode(t, pool))
-	wantViolation(t, exec(`INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port) VALUES ($1, $2, 'c', 443)`, backend, group),
+	wantViolation(t, exec(`INSERT INTO public.ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port) VALUES ((SELECT ingress_id FROM public.ingress_backends WHERE id = $1), $2, 'c', 443)`, backend, group),
 		"fk_ingress_frontends_subdomain")
 	wantViolation(t, exec(`UPDATE public.ingress_frontends SET subdomain = 'b' WHERE id = $1`, first), "fk_ingress_frontends_subdomain")
 	wantViolation(t, exec(`UPDATE public.ingress_frontends SET port = 9443 WHERE id = $1`, first), "fk_ingress_frontends_port")
@@ -241,7 +241,7 @@ func TestIngressFrontendDeletes(t *testing.T) {
 	frontend := mustInsertFrontend(t, pool, frontendRow{group, "a", 443})
 	var backend, target uuid.UUID
 	if err := pool.QueryRow(t.Context(), `SELECT b.id, b.entity_id FROM public.ingress_backends b
-		JOIN public.ingress_frontends f ON f.ingress_backend_id = b.id WHERE f.id = $1`, frontend).Scan(&backend, &target); err != nil {
+		JOIN public.ingress_frontends f ON f.ingress_id = b.ingress_id WHERE f.id = $1`, frontend).Scan(&backend, &target); err != nil {
 		t.Fatal(err)
 	}
 	hash := bytes.Repeat([]byte{1}, 32)
@@ -281,8 +281,9 @@ func TestIngressFrontendDeletes(t *testing.T) {
 	poolExec(t, pool, `INSERT INTO public.ingress_access_logins (ingress_frontend_id, login_session_id, state_hash, return_path)
 		VALUES ($1, $2, $3, '/')`, frontend, session, hash)
 
-	_, err = pool.Exec(t.Context(), `DELETE FROM public.ingress_backends WHERE id = $1`, backend)
-	wantViolation(t, err, "fk_ingress_frontends_ingress_backend_id_ingress_backends")
+	// An ingress with a frontend is not deleted.
+	_, err = pool.Exec(t.Context(), `DELETE FROM public.ingresses WHERE entity_id = $1`, target)
+	wantViolation(t, err, "fk_ingress_frontends_ingress_id_ingresses")
 	teardown := func() error {
 		return dbtest.InTx(t, pool, func(tx pgx.Tx) error {
 			// The ingresses of the target go before its node.
@@ -292,7 +293,7 @@ func TestIngressFrontendDeletes(t *testing.T) {
 			return graph.New().TeardownAll(t.Context(), tx, []entity.RuntimeID{{Type: "session", UUID: target}})
 		})
 	}
-	wantViolation(t, teardown(), "fk_ingress_frontends_ingress_backend_id_ingress_backends")
+	wantViolation(t, teardown(), "fk_ingress_frontends_ingress_id_ingresses")
 
 	poolExec(t, pool, `DELETE FROM public.ingress_frontends WHERE id = $1`, frontend)
 	for _, table := range []string{"ingress_frontend_subdomains", "ingress_frontend_ports", "ingress_access_tokens", "ingress_access_logins"} {
@@ -326,8 +327,8 @@ func TestIngressBackendAndAccessConstraints(t *testing.T) {
 	refused("uq_ingress_backends_entity_app_port", backend, session.UUID, "jupyter", nil)
 	refused("ck_ingress_backends_app_name", backend, session.UUID, nil, nil)
 	refused("ck_ingress_backends_port", backend, session.UUID, "vscode", 80)
-	refused("uq_ingress_frontends_backend_id_ingress_gateway_group_id", `INSERT INTO public.ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-		SELECT ingress_backend_id, ingress_gateway_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
+	refused("uq_ingress_frontends_ingress_id_ingress_gateway_group_id", `INSERT INTO public.ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+		SELECT ingress_id, ingress_gateway_group_id, 'b', 443 FROM public.ingress_frontends WHERE id = $1`, frontend)
 
 	hash := bytes.Repeat([]byte{1}, 32)
 	const token = `INSERT INTO public.ingress_access_tokens (ingress_frontend_id, token_hash, expires_at, user_id, deployment_group_id)

@@ -51,8 +51,8 @@ func (a *addressed) wantState(frontend uuid.UUID, state string) {
 func (r *rollout) another() uuid.UUID {
 	group := r.addressed.group("public", "z"+tail()+".example.com")
 	r.ingressGateway(group)
-	return r.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-		SELECT ingress_backend_id, $2, $3, 443 FROM ingress_frontends WHERE id = $1 RETURNING id`, r.frontend, group, "z"+tail())
+	return r.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+		SELECT ingress_id, $2, $3, 443 FROM ingress_frontends WHERE id = $1 RETURNING id`, r.frontend, group, "z"+tail())
 }
 
 // promote moves all the traffic to the target group, as the API does.
@@ -243,8 +243,8 @@ func TestTheAppliedRatioWaitsForEveryFrontend(t *testing.T) {
 	r.exec(`UPDATE ingress_frontends SET state = 'releasing', changed_at = now() WHERE id = $1`, second)
 	r.round(true)
 	r.wantWeight(25, "within the interval from the release")
-	r.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE ingress_backend_id IN
-		(SELECT id FROM ingress_backends WHERE entity_id = $1)`, r.dep)
+	r.exec(`UPDATE ingress_frontends SET changed_at = now() - interval '2 hours' WHERE ingress_id IN
+		(SELECT ingress_id FROM ingress_backends WHERE entity_id = $1)`, r.dep)
 	r.accept = false
 	r.round(true)
 	r.wantWeight(50, "after the interval from the release")

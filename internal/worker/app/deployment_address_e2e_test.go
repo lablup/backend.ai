@@ -577,13 +577,13 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 		return a.text(`SELECT updated_at::text FROM ingress_frontends WHERE id = $1`, waiting)
 	}
 	before := read()
-	backend := a.scan(`SELECT ingress_backend_id FROM ingress_frontends WHERE id = $1`, waiting)
+	ingress := a.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, waiting)
 	// A backend has one frontend in a group.
 	second := a.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
 		VALUES ($1, 'public', 'external', 'r.example.com') RETURNING id`, "g"+tail())
 	a.ingressGateway(second)
-	other := a.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-		VALUES ($1, $2, $3, 443) RETURNING id`, backend, second, "a"+tail())
+	other := a.scan(`INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port)
+		VALUES ($1, $2, $3, 443) RETURNING id`, ingress, second, "a"+tail())
 
 	a.pass()
 	if n := a.calls(other); n != 1 {

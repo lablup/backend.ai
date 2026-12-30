@@ -70,7 +70,7 @@ func entityTypeCond(f *query.StringFilter) search.Cond {
 	if f == nil {
 		return search.Cond{}
 	}
-	return search.Reach([]search.Link{{Child: schema.IngressBackendsID, Parent: schema.IngressFrontendsIngressBackendID}},
+	return search.Reach([]search.Link{{Child: schema.IngressBackendsIngressID, Parent: schema.IngressFrontendsIngressID}},
 		search.Match(schema.IngressBackendsEntityType, *f))
 }
 

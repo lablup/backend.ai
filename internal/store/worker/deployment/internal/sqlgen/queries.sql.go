@@ -51,7 +51,7 @@ const addressCandidates = `-- name: AddressCandidates :many
 SELECT d.id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = $1::text
         OR f.updated_at <= now() - make_interval(secs => $2::float8))
 WHERE d.state = $3::text
@@ -175,7 +175,7 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
             AND a.gateway_name = pi.gateway_name AND a.ingress_gateway_id = pi.id AND a.state = 'applied' AND a.unused_since IS NULL
     )::boolean AS previous_ext_authz_applied
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'deployment'
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -1109,7 +1109,7 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text
         -- apply the ratio that took its requests.
         OR (g.id IS DISTINCT FROM d.primary_replica_group_id AND g.id IS DISTINCT FROM d.target_replica_group_id
             AND NOT EXISTS (
-                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
                 WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)))
     AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
     AND NOT EXISTS (
@@ -1471,7 +1471,7 @@ const hasPendingFrontends = `-- name: HasPendingFrontends :one
 SELECT EXISTS (
     SELECT 1
     FROM ingress_backends b
-    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
     WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
 )
 `
@@ -1488,7 +1488,7 @@ SELECT EXISTS (
     SELECT 1
     FROM deployments d
     JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending' AND f.failure_reason IS NULL
     WHERE d.state = $1::text
 )
 `
@@ -2454,7 +2454,7 @@ func (q *Queries) MoveReplicasToTerminating(ctx context.Context, db DBTX, arg Mo
 const pendingAddressFrontends = `-- name: PendingAddressFrontends :many
 SELECT f.id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = $2::text
         OR f.updated_at <= now() - make_interval(secs => $3::float8))
@@ -2588,13 +2588,13 @@ const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
 UPDATE deployments d
 SET traffic_applied_at = CASE
     WHEN EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
         WHERE b.entity_type = 'deployment' AND b.entity_id = d.id AND f.created_at <= w.at)
     THEN clock_timestamp() ELSE w.at END
 FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = $1::uuid) w
 WHERE d.id = $1::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
     AND NOT EXISTS (
-        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
         WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
 `
 
@@ -4256,7 +4256,7 @@ CROSS JOIN LATERAL (
         WHEN tg.traffic_weight_changed_at IS NULL THEN tg.state_changed_at
         WHEN d.traffic_applied_at >= tg.traffic_weight_changed_at THEN d.traffic_applied_at
         ELSE GREATEST(tg.traffic_weight_changed_at, (
-            SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+            SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
             WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
     END)::timestamptz AS at
 ) since
@@ -4264,7 +4264,7 @@ WHERE d.state = 'deploying' AND d.desired_state = 'ready' AND tg.state = 'ready'
     AND (tg.traffic_weight = 100
         -- The ratio does not move on while an ingress frontend waits to apply.
         OR (NOT EXISTS (
-                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+                SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
                 WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
             AND ((d.strategy = 'canary'
                     AND since.at + make_interval(secs => COALESCE((d.strategy_settings ->> 'step_interval_seconds')::int, 0)) <= now())

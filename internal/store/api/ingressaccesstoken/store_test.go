@@ -119,10 +119,10 @@ func (e *env) newFrontend(r frontendRow) ingressfrontendid.FrontendID {
 	}
 	e.exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES (@type, @entity) RETURNING id, entity_type, entity_id),
 		b AS (
-			INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, @app::text, id FROM i RETURNING id),
+			INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, @app::text, id FROM i RETURNING ingress_id),
 		f AS (
-			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-			SELECT @id, id, @group, @subdomain, 443 FROM b RETURNING id),
+			INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+			SELECT @id, ingress_id, @group, @subdomain, 443 FROM b RETURNING id),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, 443, id FROM f`,
 		pgx.NamedArgs{"id": id.UUID(), "type": string(r.target.Type), "entity": r.target.UUID, "app": app, "group": r.group, "subdomain": r.subdomain})

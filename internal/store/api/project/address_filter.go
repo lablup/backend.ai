@@ -38,6 +38,6 @@ func frontendLinks() []search.Link {
 	return []search.Link{
 		{Child: schema.IngressBackendsEntityID, Parent: schema.DeploymentsID,
 			Where: search.Eq(schema.IngressBackendsEntityType, string(entity.DeploymentKind{}.Type()))},
-		{Child: schema.IngressFrontendsIngressBackendID, Parent: schema.IngressBackendsID},
+		{Child: schema.IngressFrontendsIngressID, Parent: schema.IngressBackendsIngressID},
 	}
 }

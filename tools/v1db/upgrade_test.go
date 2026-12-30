@@ -182,7 +182,7 @@ WHERE p.scope_id IS NULL AND p.name IN ('domain_admin', 'project_admin', 'projec
 FROM public.deployments d
 WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	FROM public.ingress_backends b
-	JOIN public.ingress_frontends f ON f.ingress_backend_id = b.id
+	JOIN public.ingress_frontends f ON f.ingress_id = b.ingress_id
 	JOIN public.ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 	WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
 	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' OR (d.target_revision_id IS NULL AND NOT EXISTS (
@@ -194,6 +194,10 @@ WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 FULL JOIN public.ingresses i ON i.id = b.ingress_id AND i.entity_type = b.entity_type AND i.entity_id = b.entity_id
 LEFT JOIN public.virtual_entities v ON v.entity_type = 'ingress' AND v.entity_id = i.id
 WHERE b.id IS NULL OR i.id IS NULL OR v.id IS NULL`)
+	// Each ingress frontend refers to the ingress of a backend.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_frontends f
+LEFT JOIN public.ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE b.id IS NULL`)
 	// The project and the user of the deployment own and govern its ingress.
 	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingresses i
 JOIN public.deployments d ON d.id = i.entity_id

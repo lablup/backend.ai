@@ -74,7 +74,7 @@ const deleteClaimTargetFrontends = `-- name: DeleteClaimTargetFrontends :exec
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
     ORDER BY f.id
     FOR UPDATE OF f)
@@ -142,7 +142,7 @@ func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, id
 const getClaimFrontendBackend = `-- name: GetClaimFrontendBackend :one
 SELECT b.id::uuid AS backend_id, b.entity_type, b.entity_id::uuid AS entity_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = $1::uuid
 `
 
@@ -241,18 +241,19 @@ func (q *Queries) HasSubdomainClaim(ctx context.Context, db DBTX, arg HasSubdoma
 }
 
 const insertClaimFrontend = `-- name: InsertClaimFrontend :one
-INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-SELECT n.id, $1::uuid, $2::uuid,
-       COALESCE($3::text, replace(n.id::text, '-', '')), $4::integer
+INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+SELECT n.id, b.ingress_id, $1::uuid,
+       COALESCE($2::text, replace(n.id::text, '-', '')), $3::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
+JOIN ingress_backends b ON b.id = $4::uuid
 RETURNING id::uuid AS id, subdomain
 `
 
 type InsertClaimFrontendParams struct {
-	IngressBackendID      uuid.UUID
 	IngressGatewayGroupID uuid.UUID
 	Subdomain             pgtype.Text
 	Port                  int32
+	IngressBackendID      uuid.UUID
 }
 
 type InsertClaimFrontendRow struct {
@@ -263,10 +264,10 @@ type InsertClaimFrontendRow struct {
 // A frontend with no name takes its id without `-`.
 func (q *Queries) InsertClaimFrontend(ctx context.Context, db DBTX, arg InsertClaimFrontendParams) (InsertClaimFrontendRow, error) {
 	row := db.QueryRow(ctx, insertClaimFrontend,
-		arg.IngressBackendID,
 		arg.IngressGatewayGroupID,
 		arg.Subdomain,
 		arg.Port,
+		arg.IngressBackendID,
 	)
 	var i InsertClaimFrontendRow
 	err := row.Scan(&i.ID, &i.Subdomain)
@@ -333,9 +334,10 @@ func (q *Queries) InsertSubdomainClaim(ctx context.Context, db DBTX, arg InsertS
 
 const listClaimBackendGroups = `-- name: ListClaimBackendGroups :many
 SELECT g.id::uuid AS id
-FROM ingress_frontends f
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
-WHERE f.ingress_backend_id = $1::uuid AND g.id IS NOT NULL
+WHERE b.id = $1::uuid AND g.id IS NOT NULL
 `
 
 // The current and previous groups of the frontends of the backend.
@@ -362,7 +364,7 @@ func (q *Queries) ListClaimBackendGroups(ctx context.Context, db DBTX, ingressBa
 const listClaimSessionGroups = `-- name: ListClaimSessionGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[]) AND g.id IS NOT NULL
 `
@@ -390,7 +392,7 @@ func (q *Queries) ListClaimSessionGroups(ctx context.Context, db DBTX, sessionId
 const listClaimTargetFrontends = `-- name: ListClaimTargetFrontends :many
 SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND f.state <> 'releasing'
 ORDER BY f.id
 `
@@ -429,7 +431,7 @@ func (q *Queries) ListClaimTargetFrontends(ctx context.Context, db DBTX, arg Lis
 const listClaimTargetGroups = `-- name: ListClaimTargetGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND g.id IS NOT NULL
 `
@@ -497,7 +499,7 @@ const listEmptyClaimSessionIngresses = `-- name: ListEmptyClaimSessionIngresses 
 SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
 WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
 ORDER BY b.ingress_id
 `
 
@@ -537,11 +539,12 @@ func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (
 }
 
 const lockClaimFrontends = `-- name: LockClaimFrontends :many
-SELECT id::uuid AS id, ingress_gateway_group_id::uuid AS ingress_gateway_group_id, subdomain, port, state
-FROM ingress_frontends
-WHERE ingress_backend_id = $1::uuid
-ORDER BY id
-FOR UPDATE
+SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id, f.subdomain, f.port, f.state
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE b.id = $1::uuid
+ORDER BY f.id
+FOR UPDATE OF f
 `
 
 type LockClaimFrontendsRow struct {
@@ -619,7 +622,7 @@ func (q *Queries) LockClaimSession(ctx context.Context, db DBTX, id uuid.UUID) (
 const lockClaimSessionFrontends = `-- name: LockClaimSessionFrontends :many
 SELECT f.id::uuid AS id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[]) AND f.state <> 'releasing'
 ORDER BY f.id
 FOR UPDATE OF f
@@ -746,12 +749,13 @@ func (q *Queries) NextFreePort(ctx context.Context, db DBTX, arg NextFreePortPar
 }
 
 const pendClaimBackendFrontends = `-- name: PendClaimBackendFrontends :exec
-UPDATE ingress_frontends
+UPDATE ingress_frontends f
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE ingress_backend_id = $1::uuid AND state <> 'releasing'
+FROM ingress_backends b
+WHERE b.id = $1::uuid AND f.ingress_id = b.ingress_id AND f.state <> 'releasing'
 `
 
 func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingressBackendID uuid.UUID) error {
@@ -763,7 +767,7 @@ const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :exec
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE b.entity_type = $1 AND b.entity_id = ANY($2::uuid[]) AND f.state <> 'releasing'
     ORDER BY f.id
     FOR NO KEY UPDATE OF f)

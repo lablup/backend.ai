@@ -37,14 +37,14 @@ func TestSearchDeploymentsShowsTheIngressFrontends(t *testing.T) {
 	insert("bare")
 	scan(`WITH v AS (INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('deployment', $1) ON CONFLICT DO NOTHING),
 		i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
-		b AS (INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 8000, id FROM i RETURNING id),
+		b AS (INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) SELECT entity_type, entity_id, 8000, id FROM i RETURNING ingress_id),
 		n AS (SELECT uuid_generate_v7() AS id),
 		g AS (SELECT id FROM ingress_gateway_groups WHERE name = 'default-public'),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
 			SELECT g.id, replace(n.id::text, '-', ''), n.id FROM g, n),
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT g.id, 443, n.id FROM g, n)
-		INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, url, state)
-		SELECT n.id, b.id, g.id, replace(n.id::text, '-', ''), 443, 'https://web', 'applied' FROM b, n, g RETURNING id`, web)
+		INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url, state)
+		SELECT n.id, b.ingress_id, g.id, replace(n.id::text, '-', ''), 443, 'https://web', 'applied' FROM b, n, g RETURNING id`, web)
 	ctx := e.actorOfProject(t, d, projectID, "deployment")
 
 	search := func(f deployment.Filter) ([]string, int) {

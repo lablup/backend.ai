@@ -159,7 +159,7 @@ const getIngressAccessTokenTarget = `-- name: GetIngressAccessTokenTarget :one
 SELECT b.entity_type, b.entity_id
 FROM ingress_access_tokens t
 JOIN ingress_frontends f ON f.id = t.ingress_frontend_id
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE t.id = $1
 `
 
@@ -178,7 +178,7 @@ func (q *Queries) GetIngressAccessTokenTarget(ctx context.Context, db DBTX, id i
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
 SELECT b.entity_type, b.entity_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = $1
 `
 
@@ -289,7 +289,7 @@ JOIN ingress_component_tokens c ON c.ingress_gateway_id = i.id
 JOIN ingress_frontend_subdomains s ON s.ingress_gateway_group_id = g.id
 JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_gateway_group_id = g.id
 JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE g.wildcard_domain = $1::text AND g.purpose = 'authenticated'
   AND c.token_hash = $2
   AND s.subdomain = $3 AND p.port = $4

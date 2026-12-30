@@ -215,7 +215,7 @@ func TestSetTargetPort(t *testing.T) {
 	if err := e.setTargetPort(change); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(`SELECT b.port FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_backend_id = b.id WHERE f.id = $1`, id); n != nine {
+	if n := e.count(`SELECT b.port FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id WHERE f.id = $1`, id); n != nine {
 		t.Fatalf("target port = %d, want %d", n, nine)
 	}
 	if got, gone := e.address(id).state, e.address(releasing).state; got != "pending" || gone != "releasing" {
