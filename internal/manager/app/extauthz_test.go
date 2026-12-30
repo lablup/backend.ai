@@ -63,13 +63,13 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 		VALUES ('d', $1, $2, $3, $4, 'ready', 'ready', now(), 1, false, now()) RETURNING id`, domain.UUID(), project.UUID(), resourceGroup, owner.UUID())}
 	rows.provision(deployment, project)
 
-	// group makes an ingress group with its ingress and the component tokens of it.
+	// group makes an ingress gateway group with its ingress gateway and the component tokens of it.
 	group := func(name, purpose string, components ...string) uuid.UUID {
-		id := rows.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain) VALUES ($1::text, $2, 'external', $1::text || '.example.com') RETURNING id`, name, purpose)
-		ingress := rows.scan(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, id, environment)
+		id := rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain) VALUES ($1::text, $2, 'external', $1::text || '.example.com') RETURNING id`, name, purpose)
+		ingressGateway := rows.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, id, environment)
 		for _, c := range components {
 			hash := sha256.Sum256([]byte(c))
-			exec(`INSERT INTO ingress_component_tokens (ingress_id, token_hash) VALUES ($1, $2)`, ingress, hash[:])
+			exec(`INSERT INTO ingress_component_tokens (ingress_gateway_id, token_hash) VALUES ($1, $2)`, ingressGateway, hash[:])
 		}
 		return id
 	}
@@ -85,9 +85,9 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	third := 8002
 	c := rows.add(ingressFrontendRow{target: deployment, port: &third, group: open, subdomain: "c", listen: 443, state: "applied"})
 	// The frontend a is being changed from old:8443.
-	exec(`WITH s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) VALUES ($1, 'old', $2)),
-		p AS (INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) VALUES ($1, 8443, $2))
-		UPDATE ingress_frontends SET previous_ingress_group_id = $1, previous_subdomain = 'old', previous_port = 8443 WHERE id = $2`, web, a)
+	exec(`WITH s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) VALUES ($1, 'old', $2)),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) VALUES ($1, 8443, $2))
+		UPDATE ingress_frontends SET previous_ingress_gateway_group_id = $1, previous_subdomain = 'old', previous_port = 8443 WHERE id = $2`, web, a)
 
 	var secrets []string
 	// token adds a token of the frontend and returns its Authorization value.
@@ -177,7 +177,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("an unknown port", request(func(in *appRequest) { in.host = host + ":9443" }))
 	refused("no component token", request(func(in *appRequest) { in.component = "" }))
 	refused("a wrong component token", request(func(in *appRequest) { in.component = "from-the-client" }))
-	refused("the component token of another ingress", request(func(in *appRequest) { in.component = ofOther }))
+	refused("the component token of another ingress gateway", request(func(in *appRequest) { in.component = ofOther }))
 	exec(`DELETE FROM role_user_relations WHERE role_id = $1`, role.UUID())
 	refused("the token of a user that lost USE", auth(personal))
 

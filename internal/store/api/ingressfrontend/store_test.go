@@ -14,7 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -31,7 +31,7 @@ type noAudit struct{}
 func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 // env is a store over two deployments of two projects. The user reads the deployments of the
-// first project only, and has no READ of the ingress group. The first deployment has a pending
+// first project only, and has no READ of the ingress gateway group. The first deployment has a pending
 // frontend and a failed one in two groups, the second a pending one in the first group.
 type env struct {
 	pool   *pgxpool.Pool
@@ -44,8 +44,8 @@ type env struct {
 	project entity.ProjectID
 	mine    entity.RuntimeID
 	theirs  entity.RuntimeID
-	public  ingressgroup.IngressGroupID
-	private ingressgroup.IngressGroupID
+	public  ingressgatewaygroup.IngressGatewayGroupID
+	private ingressgatewaygroup.IngressGatewayGroupID
 
 	pending, failed, other ingressfrontendid.FrontendID
 }
@@ -65,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	e.private = e.group("vpn", "authenticated", "internal")
 	mine := e.backend(e.mine, 8000)
 	e.pending = e.frontend(frontendRow{backend: mine, group: e.public, subdomain: "a", port: 443, state: "pending"})
-	e.failed = e.frontend(frontendRow{backend: mine, group: e.private, subdomain: "b", port: 8443, state: "failed", reason: new("no ingress in the cluster")})
+	e.failed = e.frontend(frontendRow{backend: mine, group: e.private, subdomain: "b", port: 8443, state: "failed", reason: new("no ingress gateway in the cluster")})
 	e.other = e.frontend(frontendRow{backend: e.backend(e.theirs, 8000), group: e.public, subdomain: "c", port: 443, state: "pending"})
 	f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionRead)
 	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
@@ -86,8 +86,8 @@ func (e *env) exec(sql string, args pgx.NamedArgs) {
 }
 
 // allowGroup gives the user the READ of the group.
-func (e *env) allowGroup(group ingressgroup.IngressGroupID) {
-	e.f.Grant(e.userID, group.Runtime(), ingressgroup.Kind{}.Type(), rbac.PermissionRead)
+func (e *env) allowGroup(group ingressgatewaygroup.IngressGatewayGroupID) {
+	e.f.Grant(e.userID, group.Runtime(), ingressgatewaygroup.Kind{}.Type(), rbac.PermissionRead)
 	e.f.Share(group.Runtime(), e.userID, rbac.PermissionRead)
 }
 
@@ -99,9 +99,9 @@ func (e *env) deployment(project entity.ProjectID) entity.RuntimeID {
 	return id
 }
 
-func (e *env) group(name, purpose, network string) ingressgroup.IngressGroupID {
-	id := entity.NewID[ingressgroup.Kind](uuid.Must(uuid.NewV7()))
-	e.exec(`INSERT INTO ingress_groups (id, name, purpose, network) VALUES (@id, @name, @purpose, @network)`,
+func (e *env) group(name, purpose, network string) ingressgatewaygroup.IngressGatewayGroupID {
+	id := entity.NewID[ingressgatewaygroup.Kind](uuid.Must(uuid.NewV7()))
+	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network) VALUES (@id, @name, @purpose, @network)`,
 		pgx.NamedArgs{"id": id.UUID(), "name": name, "purpose": purpose, "network": network})
 	e.f.Provision(id.Runtime())
 	return id
@@ -116,7 +116,7 @@ func (e *env) backend(target entity.RuntimeID, port int) ingressfrontendid.Backe
 
 type frontendRow struct {
 	backend   ingressfrontendid.BackendID
-	group     ingressgroup.IngressGroupID
+	group     ingressgatewaygroup.IngressGatewayGroupID
 	subdomain string
 	port      int
 	state     string
@@ -127,10 +127,10 @@ type frontendRow struct {
 func (e *env) frontend(r frontendRow) ingressfrontendid.FrontendID {
 	id := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
 	e.exec(`WITH f AS (
-			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port, state, failure_reason)
+			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
 			VALUES (@id, @backend, @group, @subdomain, @port, @state, @reason) RETURNING id),
-		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
-		INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT @group, @port, id FROM f`,
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
+		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, @port, id FROM f`,
 		pgx.NamedArgs{"id": id.UUID(), "backend": r.backend.UUID(), "group": r.group.UUID(), "subdomain": r.subdomain, "port": r.port, "state": r.state, "reason": r.reason})
 	return id
 }
@@ -163,7 +163,7 @@ func TestReadsOfTheTarget(t *testing.T) {
 		t.Fatalf("pending frontend = %+v; want the address of the backend of the deployment", first)
 	}
 	got, err := e.store.GetFrontend(e.user, e.failed)
-	if err != nil || got.State != ingressfrontend.StateFailed || got.FailureReason == nil || *got.FailureReason != "no ingress in the cluster" {
+	if err != nil || got.State != ingressfrontend.StateFailed || got.FailureReason == nil || *got.FailureReason != "no ingress gateway in the cluster" {
 		t.Fatalf("GetFrontend of the failed frontend = %+v, %v; want the reason", got, err)
 	}
 	state := ingressfrontend.StateFailed
@@ -204,8 +204,8 @@ func TestSearchOfGroup(t *testing.T) {
 	}
 	// The use of the group is allowed to the project and then stopped: the frontend stays.
 	relation := pgx.NamedArgs{"group": e.public.UUID(), "project": e.project.UUID()}
-	e.exec(`INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id) VALUES (@group, 'project', @project)`, relation)
-	e.exec(`DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = @group AND entity_id = @project`, relation)
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id) VALUES (@group, 'project', @project)`, relation)
+	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = @group AND entity_id = @project`, relation)
 	res, err := e.store.SearchOfGroup(e.admin, e.public, ingressfrontend.SearchInput{Order: []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.other {
 		t.Fatalf("SearchOfGroup as a superadmin = %v, %v; want both deployments", ids(res), err)
@@ -366,7 +366,7 @@ func TestSearchOfProject(t *testing.T) {
 		return ingressfrontend.Filter{EntityType: &query.StringFilter{Equals: name}}
 	}
 	purpose := func(p *ingressfrontend.GroupPurpose) ingressfrontend.Filter {
-		return ingressfrontend.Filter{IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: p}}
+		return ingressfrontend.Filter{IngressGatewayGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: p}}
 	}
 	all := []ingressfrontendid.FrontendID{e.pending, e.failed, ofShared, ofHidden}
 	for name, c := range map[string]struct {
@@ -381,9 +381,9 @@ func TestSearchOfProject(t *testing.T) {
 		"public groups":    {ctx: e.admin, filter: purpose(&public), want: []ingressfrontendid.FrontendID{e.pending, ofShared}},
 		"not public":       {ctx: e.admin, filter: ingressfrontend.Filter{Not: []ingressfrontend.Filter{purpose(&public)}}, want: []ingressfrontendid.FrontendID{e.failed, ofHidden}},
 		"three filters": {ctx: e.admin, filter: ingressfrontend.Filter{
-			EntityType:          &query.StringFilter{Equals: &deploymentType},
-			IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &authenticated},
-			State:               &query.EnumFilter[ingressfrontend.State]{Equals: &failed},
+			EntityType:                 &query.StringFilter{Equals: &deploymentType},
+			IngressGatewayGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &authenticated},
+			State:                      &query.EnumFilter[ingressfrontend.State]{Equals: &failed},
 		}, want: []ingressfrontendid.FrontendID{e.failed}},
 	} {
 		res, err := e.store.SearchOfProject(c.ctx, e.project, ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain()})

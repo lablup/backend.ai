@@ -73,7 +73,7 @@ func newEnv(t *testing.T) *env {
 	f.Provision(deployment, e.project.Runtime())
 	f.Provision(session, f.Project(domain).Runtime())
 	group := uuid.Must(uuid.NewV7())
-	e.exec(`INSERT INTO ingress_groups (id, name, purpose, network) VALUES (@id, 'web', 'authenticated', 'external')`, pgx.NamedArgs{"id": group})
+	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network) VALUES (@id, 'web', 'authenticated', 'external')`, pgx.NamedArgs{"id": group})
 	e.frontend = e.newFrontend(frontendRow{group: group, target: deployment, subdomain: "a"})
 	e.ofOthers = e.newFrontend(frontendRow{group: group, target: session, subdomain: "b"})
 	s, err := New(Deps{
@@ -120,10 +120,10 @@ func (e *env) newFrontend(r frontendRow) ingressfrontendid.FrontendID {
 	e.exec(`WITH b AS (
 			INSERT INTO ingress_backends (entity_type, entity_id, app_name) VALUES (@type, @entity, @app) RETURNING id),
 		f AS (
-			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_group_id, subdomain, port)
+			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 			SELECT @id, id, @group, @subdomain, 443 FROM b RETURNING id),
-		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
-		INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT @group, 443, id FROM f`,
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
+		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, 443, id FROM f`,
 		pgx.NamedArgs{"id": id.UUID(), "type": string(r.target.Type), "entity": r.target.UUID, "app": app, "group": r.group, "subdomain": r.subdomain})
 	return id
 }

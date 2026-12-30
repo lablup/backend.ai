@@ -11,24 +11,24 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	ingressgroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// ingressGroup adds a group with the port 8443 in its pool, allowed to the domain and the
+// ingressGatewayGroup adds a group with the port 8443 in its pool, allowed to the domain and the
 // project when allowed.
-func (e *env) ingressGroup(t *testing.T, purpose string, allowed bool) ingressgroupentity.IngressGroupID {
+func (e *env) ingressGatewayGroup(t *testing.T, purpose string, allowed bool) ingressgatewaygroupentity.IngressGatewayGroupID {
 	t.Helper()
-	id := e.scan(t, `INSERT INTO ingress_groups (name, purpose, network, https_ports)
+	id := e.scan(t, `INSERT INTO ingress_gateway_groups (name, purpose, network, https_ports)
 		VALUES ($1, $2, 'external', '{8443}') RETURNING id`, "ig"+suffix(), purpose)
 	if allowed {
-		e.exec(t, `INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
+		e.exec(t, `INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 			VALUES ($1, 'domain', $2), ($1, 'project', $3)`, id, e.domain, e.project)
 	}
-	return entity.NewID[ingressgroupentity.Kind](id)
+	return entity.NewID[ingressgatewaygroupentity.Kind](id)
 }
 
 func (e *env) createWithFrontends(t *testing.T, name string, frontends []deployment.FrontendInput) (deployment.Deployment, error) {
@@ -46,8 +46,8 @@ func (e *env) createWithFrontends(t *testing.T, name string, frontends []deploym
 func (e *env) addresses(t *testing.T, id entity.DeploymentID) string {
 	t.Helper()
 	var out string
-	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(f.ingress_group_id::text || ':' || f.subdomain || ':' || f.port || ':' || b.port,
-			',' ORDER BY f.ingress_group_id), '')
+	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(f.ingress_gateway_group_id::text || ':' || f.subdomain || ':' || f.port || ':' || b.port,
+			',' ORDER BY f.ingress_gateway_group_id), '')
 		FROM ingress_backends b
 		JOIN ingress_frontends f ON f.ingress_backend_id = b.id
 		WHERE b.entity_type = 'deployment' AND b.entity_id = $1`, id.UUID()).Scan(&out)
@@ -59,7 +59,7 @@ func (e *env) addresses(t *testing.T, id entity.DeploymentID) string {
 
 func TestCreateWithIngressFrontends(t *testing.T) {
 	e := newEnv(t)
-	first, second := e.ingressGroup(t, "authenticated", true), e.ingressGroup(t, "public", true)
+	first, second := e.ingressGatewayGroup(t, "authenticated", true), e.ingressGatewayGroup(t, "public", true)
 	name, port := "chosen", 8443
 
 	// The public setting and the route port of the request are not read with a list.
@@ -115,8 +115,8 @@ func TestCreateWithIngressFrontendsDoesNotReadThePreset(t *testing.T) {
 
 func TestCreateRefusesAnIngressFrontend(t *testing.T) {
 	e := newEnv(t)
-	group, denied := e.ingressGroup(t, "authenticated", true), e.ingressGroup(t, "authenticated", false)
-	empty := e.ingressGroup(t, "authenticated", true)
+	group, denied := e.ingressGatewayGroup(t, "authenticated", true), e.ingressGatewayGroup(t, "authenticated", false)
+	empty := e.ingressGatewayGroup(t, "authenticated", true)
 	taken, free, again := "taken", "free", "again"
 	pooled, outside := 8443, 9443
 	if _, err := e.createWithFrontends(t, "holder", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000, Subdomain: &taken, Port: &pooled}}); err != nil {
@@ -171,7 +171,7 @@ func TestCreateRefusesAnIngressFrontend(t *testing.T) {
 // A refusal names the place of the item in the list, not the order of the claims.
 func TestCreateNamesThePlaceOfTheItemInTheList(t *testing.T) {
 	e := newEnv(t)
-	low, high := e.ingressGroup(t, "authenticated", true), e.ingressGroup(t, "authenticated", true)
+	low, high := e.ingressGatewayGroup(t, "authenticated", true), e.ingressGatewayGroup(t, "authenticated", true)
 	if low.UUID().String() > high.UUID().String() {
 		low, high = high, low
 	}
@@ -206,7 +206,7 @@ END $$`)
 // transaction that claims in that order does not deadlock with it.
 func TestCreateClaimsInTheOrderOfTheGroups(t *testing.T) {
 	e := newEnv(t)
-	low, high := e.ingressGroup(t, "authenticated", true), e.ingressGroup(t, "authenticated", true)
+	low, high := e.ingressGatewayGroup(t, "authenticated", true), e.ingressGatewayGroup(t, "authenticated", true)
 	if low.UUID().String() > high.UUID().String() {
 		low, high = high, low
 	}
@@ -221,7 +221,7 @@ func TestCreateClaimsInTheOrderOfTheGroups(t *testing.T) {
 	name, target := "same", 8000
 	take := func(ctx context.Context, tx pgx.Tx, group uuid.UUID) error {
 		_, err := claim.Create(ctx, tx, ingressclaim.Input{
-			Target: other.ID.Runtime(), TargetPort: &target, Group: entity.NewID[ingressgroupentity.Kind](group).Runtime(),
+			Target: other.ID.Runtime(), TargetPort: &target, Group: entity.NewID[ingressgatewaygroupentity.Kind](group).Runtime(),
 			Protocol: ingressclaim.ProtocolHTTP, Subdomain: &name,
 		})
 		return err
@@ -263,7 +263,7 @@ func TestCreateClaimsInTheOrderOfTheGroups(t *testing.T) {
 // a group.
 func TestCreateWithIngressFrontendsLocksTheProjectFirst(t *testing.T) {
 	e := newEnv(t)
-	group := e.ingressGroup(t, "authenticated", true)
+	group := e.ingressGatewayGroup(t, "authenticated", true)
 	tx, err := e.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestCreateWithIngressFrontendsLocksTheProjectFirst(t *testing.T) {
 		_, created = e.createWithFrontends(t, "linked", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000}})
 	})
 	e.waitForALock(t)
-	_, locked := tx.Exec(t.Context(), `SELECT FROM ingress_groups WHERE id = $1 FOR NO KEY UPDATE`, group.UUID())
+	_, locked := tx.Exec(t.Context(), `SELECT FROM ingress_gateway_groups WHERE id = $1 FOR NO KEY UPDATE`, group.UUID())
 	if err := errors.Join(locked, tx.Commit(t.Context())); err != nil {
 		t.Errorf("the lock of the group = %v", err)
 	}
@@ -295,8 +295,8 @@ func TestCreateWithIngressFrontendsLocksTheProjectFirst(t *testing.T) {
 // have their ports, so it does not take one of them.
 func TestCreateClaimsTheStrictPortsBeforeThePreferredOnes(t *testing.T) {
 	e := newEnv(t)
-	group := e.ingressGroup(t, "authenticated", true)
-	e.exec(t, `UPDATE ingress_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, group.UUID())
+	group := e.ingressGatewayGroup(t, "authenticated", true)
+	e.exec(t, `UPDATE ingress_gateway_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, group.UUID())
 	taken, strict := 8443, 8444
 	if _, err := e.createWithFrontends(t, "holder", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000, Port: &taken}}); err != nil {
 		t.Fatal(err)

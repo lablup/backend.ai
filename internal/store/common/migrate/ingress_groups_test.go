@@ -15,13 +15,13 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
 
-const ingressGroupsStep = "ingress_groups"
+const ingressGatewayGroupsStep = "ingress_groups"
 
 // The domains and projects that exist, a soft-deleted and a node-less one included, may use both
 // default groups, and the scope governs each group under READ.
-func TestIngressGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T) {
+func TestIngressGatewayGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T) {
 	t.Parallel()
-	db := openBefore(t, ingressGroupsStep)
+	db := openBefore(t, ingressGatewayGroupsStep)
 	domain := queryID(t, db, `INSERT INTO public.domains (name, state) VALUES ('d1', 'ready') RETURNING id`)
 	queryID(t, db, `INSERT INTO public.domains (name, state, deleted_at) VALUES ('d2', 'deleted', now()) RETURNING id`)
 	mustExec(t, db, `INSERT INTO public.project_resource_policies (name, max_vfolder_count, max_quota_scope_size, max_network_count) VALUES ('pp', 0, 0, 0)`)
@@ -29,7 +29,7 @@ func TestIngressGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T)
 		VALUES ('p1', '{}', '{}', 'pp', 'general', $1)`, domain)
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', $1)`, domain)
 
-	mustUpThrough(t, db, ingressGroupsStep)
+	mustUpThrough(t, db, ingressGatewayGroupsStep)
 
 	wantText(t, db, "default-authenticated:authenticated:external:true,default-public:public:external:true",
 		`SELECT string_agg(name || ':' || purpose || ':' || network || ':' || is_default, ',' ORDER BY name) FROM public.ingress_groups
@@ -80,11 +80,11 @@ func TestIngressGroupsMigrationAllowsTheExistingDomainsAndProjects(t *testing.T)
 	}
 }
 
-// An installed database takes from the migration the bits of `ingress_group` that the seed files
+// An installed database takes from the migration the bits of `ingress_gateway_group` that the seed files
 // give a new database, on the presets and on the roles made from them.
-func TestIngressGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
+func TestIngressGatewayGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 	t.Parallel()
-	db := openBefore(t, ingressGroupsStep)
+	db := openBefore(t, ingressGatewayGroupsStep)
 	const domainID = "0192a1b2-1120-7000-8000-0000000000d1"
 	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ('domain', $1)`, domainID)
 	var want []string
@@ -97,13 +97,13 @@ func TestIngressGroupBitsOfTheMigrationAreThoseOfTheSeed(t *testing.T) {
 		// The migration reads the preset of a role, not the scope of the role.
 		mustExec(t, db, `INSERT INTO public.roles (name, source, scope_type, scope_id, role_preset_id, updated_at)
 			VALUES ($1, 'system', 'domain', $2, $3, now())`, preset.Name, domainID, id)
-		if bits := permissionBits(t, preset.Permissions["ingress_group"]); bits != 0 {
+		if bits := permissionBits(t, preset.Permissions["ingress_gateway_group"]); bits != 0 {
 			want = append(want, preset.Name+" "+itoa(bits))
 		}
 	}
 	slices.Sort(want)
 
-	mustUpThrough(t, db, ingressGroupsStep)
+	mustUpThrough(t, db, ingressGatewayGroupsStep)
 
 	for _, q := range []string{
 		`SELECT p.name || ' ' || sum(x.permission) FROM public.role_presets p
@@ -137,65 +137,65 @@ func insertID(t *testing.T, pool *pgxpool.Pool, query string, args ...any) uuid.
 
 func defaultGroup(t *testing.T, pool *pgxpool.Pool, purpose string) uuid.UUID {
 	t.Helper()
-	return insertID(t, pool, `SELECT id FROM public.ingress_groups WHERE purpose = $1 AND is_default`, purpose)
+	return insertID(t, pool, `SELECT id FROM public.ingress_gateway_groups WHERE purpose = $1 AND is_default`, purpose)
 }
 
-// ingressRow is the values of an insert into ingresses; a nil Gateway column is NULL.
-type ingressRow struct {
+// ingressGatewayRow is the values of an insert into ingress gateways; a nil Gateway column is NULL.
+type ingressGatewayRow struct {
 	group, env      uuid.UUID
 	kind            string
 	namespace, name any
 }
 
-func insertIngress(t *testing.T, pool *pgxpool.Pool, r ingressRow) error {
+func insertIngressGateway(t *testing.T, pool *pgxpool.Pool, r ingressGatewayRow) error {
 	t.Helper()
-	_, err := pool.Exec(t.Context(), `INSERT INTO public.ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+	_, err := pool.Exec(t.Context(), `INSERT INTO public.ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ($1, $2, $3, $4, $5)`, r.group, r.env, r.kind, r.namespace, r.name)
 	return err
 }
 
-func TestIngressConstraints(t *testing.T) {
+func TestIngressGatewayConstraints(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	public, authenticated := defaultGroup(t, pool, "public"), defaultGroup(t, pool, "authenticated")
 	env := insertID(t, pool, `INSERT INTO public.execution_environments (name, kind) VALUES ('e1', 'fake') RETURNING id`)
 	other := insertID(t, pool, `INSERT INTO public.execution_environments (name, kind) VALUES ('e2', 'fake') RETURNING id`)
-	first := ingressRow{group: public, env: env, kind: "kubernetes", namespace: "ns", name: "gw"}
-	if err := insertIngress(t, pool, first); err != nil {
+	first := ingressGatewayRow{group: public, env: env, kind: "kubernetes", namespace: "ns", name: "gw"}
+	if err := insertIngressGateway(t, pool, first); err != nil {
 		t.Fatal(err)
 	}
 
 	refused := []struct {
 		constraint string
-		row        ingressRow
+		row        ingressGatewayRow
 	}{
-		{"uq_ingresses_ingress_group_id_execution_environment_id", ingressRow{public, env, "kubernetes", "ns", "another"}},
-		{"uq_ingresses_gateway", ingressRow{authenticated, env, "kubernetes", "ns", "gw"}},
-		{"ck_ingresses_kubernetes_gateway", ingressRow{authenticated, env, "kubernetes", nil, "gw2"}},
-		{"ck_ingresses_kubernetes_gateway", ingressRow{authenticated, env, "kubernetes", "ns", nil}},
-		{"ck_ingresses_gateway_namespace", ingressRow{authenticated, env, "kubernetes", "", "gw2"}},
-		{"ck_ingresses_gateway_name", ingressRow{authenticated, env, "kubernetes", "ns", ""}},
+		{"uq_ingress_gateways_ingress_gateway_group_id_execution_environment_id", ingressGatewayRow{public, env, "kubernetes", "ns", "another"}},
+		{"uq_ingress_gateways_gateway", ingressGatewayRow{authenticated, env, "kubernetes", "ns", "gw"}},
+		{"ck_ingress_gateways_kubernetes_gateway", ingressGatewayRow{authenticated, env, "kubernetes", nil, "gw2"}},
+		{"ck_ingress_gateways_kubernetes_gateway", ingressGatewayRow{authenticated, env, "kubernetes", "ns", nil}},
+		{"ck_ingress_gateways_gateway_namespace", ingressGatewayRow{authenticated, env, "kubernetes", "", "gw2"}},
+		{"ck_ingress_gateways_gateway_name", ingressGatewayRow{authenticated, env, "kubernetes", "ns", ""}},
 	}
 	for _, c := range refused {
-		wantViolation(t, insertIngress(t, pool, c.row), c.constraint)
+		wantViolation(t, insertIngressGateway(t, pool, c.row), c.constraint)
 	}
-	accepted := []ingressRow{
+	accepted := []ingressGatewayRow{
 		{authenticated, env, "kubernetes", "ns2", "gw"},
 		{authenticated, other, "kubernetes", "ns", "gw"},
 		// A kind with no Gateway leaves the columns NULL, which are not compared.
 		{public, other, "another", nil, nil},
 	}
 	for _, r := range accepted {
-		if err := insertIngress(t, pool, r); err != nil {
+		if err := insertIngressGateway(t, pool, r); err != nil {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
 }
 
-func TestIngressGroupConstraints(t *testing.T) {
+func TestIngressGatewayGroupConstraints(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
-	const insert = `INSERT INTO public.ingress_groups (name, purpose, network, wildcard_domain, https_ports, tcp_ports, is_default)
+	const insert = `INSERT INTO public.ingress_gateway_groups (name, purpose, network, wildcard_domain, https_ports, tcp_ports, is_default)
 		VALUES ($1, 'public', 'external', $2, $3, $4, $5)`
 	if _, err := pool.Exec(t.Context(), insert, "a", "apps.example.com", []int32{443, 8443}, []int32{22}, false); err != nil {
 		t.Fatal(err)
@@ -206,21 +206,21 @@ func TestIngressGroupConstraints(t *testing.T) {
 		_, err := pool.Exec(t.Context(), insert, args...)
 		wantViolation(t, err, constraint)
 	}
-	refused("uq_ingress_groups_name", "a", nil, none, none, false)
-	refused("uq_ingress_groups_wildcard_domain", "b", "apps.example.com", none, none, false)
-	refused("uq_ingress_groups_default_purpose", "b", nil, none, none, true)
-	refused("ck_ingress_groups_wildcard_domain", "b", "Apps.example.com", none, none, false)
-	refused("ck_ingress_groups_https_ports", "b", nil, []int32{0}, none, false)
-	refused("ck_ingress_groups_tcp_ports", "b", nil, none, []int32{443}, false)
-	refused("ck_ingress_groups_ports_disjoint", "b", nil, []int32{80}, []int32{80}, false)
+	refused("uq_ingress_gateway_groups_name", "a", nil, none, none, false)
+	refused("uq_ingress_gateway_groups_wildcard_domain", "b", "apps.example.com", none, none, false)
+	refused("uq_ingress_gateway_groups_default_purpose", "b", nil, none, none, true)
+	refused("ck_ingress_gateway_groups_wildcard_domain", "b", "Apps.example.com", none, none, false)
+	refused("ck_ingress_gateway_groups_https_ports", "b", nil, []int32{0}, none, false)
+	refused("ck_ingress_gateway_groups_tcp_ports", "b", nil, none, []int32{443}, false)
+	refused("ck_ingress_gateway_groups_ports_disjoint", "b", nil, []int32{80}, []int32{80}, false)
 }
 
 // Only a domain and a project that exist may use a group, and the relations of one go with its node.
-func TestIngressGroupRelations(t *testing.T) {
+func TestIngressGatewayGroupRelations(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	group := defaultGroup(t, pool, "public")
-	const insert = `INSERT INTO public.entity_ingress_group_relations (ingress_group_id, entity_type, entity_id) VALUES ($1, $2, $3)`
+	const insert = `INSERT INTO public.entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id) VALUES ($1, $2, $3)`
 	node := func(entityType string) entity.RuntimeID {
 		id := uuid.Must(uuid.NewV7())
 		if _, err := pool.Exec(t.Context(), `INSERT INTO public.virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, entityType, id); err != nil {
@@ -230,9 +230,9 @@ func TestIngressGroupRelations(t *testing.T) {
 	}
 	session := node("session")
 	_, err := pool.Exec(t.Context(), insert, group, "session", session.UUID)
-	wantViolation(t, err, "ck_entity_ingress_group_relations_entity_type")
+	wantViolation(t, err, "ck_entity_ingress_gateway_group_relations_entity_type")
 	_, err = pool.Exec(t.Context(), insert, group, "project", uuid.Must(uuid.NewV7()))
-	wantViolation(t, err, "fk_entity_ingress_group_relations_virtual_entities")
+	wantViolation(t, err, "fk_entity_ingress_gateway_group_relations_virtual_entities")
 
 	scopes := []entity.RuntimeID{node("domain"), node("project")}
 	for _, s := range scopes {
@@ -246,7 +246,7 @@ func TestIngressGroupRelations(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.entity_ingress_group_relations`).Scan(&n); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.entity_ingress_gateway_group_relations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {

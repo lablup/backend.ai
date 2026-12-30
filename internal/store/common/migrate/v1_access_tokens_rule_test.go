@@ -114,6 +114,8 @@ func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
+	// ingressaddress reads the names the schema has after every migration.
+	mustUpThrough(t, db, "ingress_gateway_names")
 	read, err := ingressaddress.New().Frontends(t.Context(), pool, deployments)
 	if err != nil {
 		t.Fatal(err)

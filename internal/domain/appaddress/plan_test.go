@@ -12,7 +12,7 @@ import (
 func TestTargetPlan(t *testing.T) {
 	receiving, empty := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	target := func(change func(*appaddress.Target)) appaddress.Target {
-		out := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngress: true,
+		out := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngressGateway: true,
 			Groups: []appaddress.TargetGroup{{ID: receiving, Weight: 60, Receiving: true}, {ID: empty, Weight: 40}}}
 		change(&out)
 		return out
@@ -29,8 +29,8 @@ func TestTargetPlan(t *testing.T) {
 			url: "https://a.apps.example.com:8443", weights: []int32{60, 0}},
 		"no receiving replica": {change: func(t *appaddress.Target) { t.Groups[0].Receiving = false },
 			url: "https://a.apps.example.com", weights: []int32{60, 40}},
-		"no ingress": {change: func(t *appaddress.Target) { t.HasIngress, t.Domain = false, "" },
-			state: appaddress.FrontendFailed, reason: appaddress.ReasonNoIngress},
+		"no ingress gateway": {change: func(t *appaddress.Target) { t.HasIngressGateway, t.Domain = false, "" },
+			state: appaddress.FrontendFailed, reason: appaddress.ReasonNoIngressGateway},
 		"no domain": {change: func(t *appaddress.Target) { t.Domain = "" },
 			state: appaddress.FrontendFailed, reason: appaddress.ReasonNoDomain},
 		"no ext_authz": {change: func(t *appaddress.Target) { t.Authenticated = true },

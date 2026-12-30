@@ -67,7 +67,7 @@ func newRecipeStartEnv(t *testing.T) recipeStartEnv {
 		VALUES ('secret-folder', @p, '/mnt/secret', 'project:x', 'general', false, 'rw', 'ready') RETURNING id`, pgx.NamedArgs{"p": w.Project})
 	var domain uuid.UUID
 	w.Scan(t, &domain, `SELECT domain_id FROM projects WHERE id = @id`, pgx.NamedArgs{"id": w.Project})
-	deploymentstoretest.AllowDefaultIngressGroups(t, pool, domain, project.UUID())
+	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, pool, domain, project.UUID())
 	// A group the project can use and the caller cannot read.
 	hidden := w.NewGroup(t, true)
 

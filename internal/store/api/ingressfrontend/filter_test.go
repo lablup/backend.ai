@@ -8,7 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
@@ -36,9 +36,9 @@ func TestFilterColumns(t *testing.T) {
 			Filter: ingressfrontend.Filter{ID: &query.UUIDFilter{Equals: &id}},
 			Want:   search.Eq(schema.IngressFrontendsID, entity.NewFieldID[ingressfrontendid.Kind](id)),
 		},
-		"IngressGroupID": {
-			Filter: ingressfrontend.Filter{IngressGroupID: &query.UUIDFilter{Equals: &id}},
-			Want:   search.Eq(schema.IngressFrontendsIngressGroupID, entity.NewID[ingressgroup.Kind](id)),
+		"IngressGatewayGroupID": {
+			Filter: ingressfrontend.Filter{IngressGatewayGroupID: &query.UUIDFilter{Equals: &id}},
+			Want:   search.Eq(schema.IngressFrontendsIngressGatewayGroupID, entity.NewID[ingressgatewaygroup.Kind](id)),
 		},
 		"State": {
 			Filter: ingressfrontend.Filter{State: &query.EnumFilter[ingressfrontend.State]{Equals: &state}},
@@ -61,10 +61,10 @@ func TestFilterColumns(t *testing.T) {
 			Want: search.Reach([]search.Link{{Child: schema.IngressBackendsID, Parent: schema.IngressFrontendsIngressBackendID}},
 				search.Match(schema.IngressBackendsEntityType, query.StringFilter{Equals: &entityType})),
 		},
-		"IngressGroupPurpose": {
-			Filter: ingressfrontend.Filter{IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &purpose}},
-			Want: search.Reach([]search.Link{{Child: schema.IngressGroupsID, Parent: schema.IngressFrontendsIngressGroupID}},
-				search.Eq(schema.IngressGroupsPurpose, string(purpose))),
+		"IngressGatewayGroupPurpose": {
+			Filter: ingressfrontend.Filter{IngressGatewayGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &purpose}},
+			Want: search.Reach([]search.Link{{Child: schema.IngressGatewayGroupsID, Parent: schema.IngressFrontendsIngressGatewayGroupID}},
+				search.Eq(schema.IngressGatewayGroupsPurpose, string(purpose))),
 		},
 	})
 }

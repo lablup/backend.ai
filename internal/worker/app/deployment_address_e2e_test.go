@@ -99,24 +99,24 @@ func newAddressed(t *testing.T) *addressed {
 	return a
 }
 
-// publish gives the deployment a frontend in a new ingress group of the purpose and domain.
+// publish gives the deployment a frontend in a new ingress gateway group of the purpose and domain.
 func (a *addressed) publish(purpose, domain string) (uuid.UUID, uuid.UUID) {
 	frontend := a.frontend(a.dep)
-	group := a.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain)
+	group := a.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
 		VALUES ($1, $2, 'external', NULLIF($3, '')) RETURNING id`, "g"+tail(), purpose, domain)
-	a.exec(`UPDATE ingress_frontends SET ingress_group_id = $2 WHERE id = $1`, frontend, group)
+	a.exec(`UPDATE ingress_frontends SET ingress_gateway_group_id = $2 WHERE id = $1`, frontend, group)
 	return frontend, group
 }
 
-func (a *addressed) ingress(group uuid.UUID) uuid.UUID {
-	return a.scan(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+func (a *addressed) ingressGateway(group uuid.UUID) uuid.UUID {
+	return a.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
 		VALUES ($1, $2, 'kubernetes', 'bai', $3) RETURNING id`, group, a.cluster, "gw"+tail())
 }
 
-func (a *addressed) extAuthz(ingress uuid.UUID, state string) {
-	a.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_id, token_hash, state)
-		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), $2 FROM ingresses WHERE id = $1
-		ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE SET state = $2`, ingress, state)
+func (a *addressed) extAuthz(ingressGateway uuid.UUID, state string) {
+	a.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_gateway_id, token_hash, state)
+		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), $2 FROM ingress_gateways WHERE id = $1
+		ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE SET state = $2`, ingressGateway, state)
 }
 
 func (a *addressed) pend(frontend uuid.UUID) {
@@ -154,7 +154,7 @@ func (a *addressed) weights(frontend uuid.UUID) []int32 {
 func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "apps.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	name := a.text(`SELECT subdomain FROM ingress_frontends WHERE id = $1`, frontend)
 
 	a.accept = false
@@ -196,36 +196,36 @@ func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
 	}
 }
 
-func TestAnAddressWithNoIngressOrDomainFailsUntilItIsPending(t *testing.T) {
+func TestAnAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T) {
 	a := newAddressed(t)
-	noIngress, group := a.publish("public", "a.example.com")
+	noIngressGateway, group := a.publish("public", "a.example.com")
 	a.pass()
-	a.wantAddress(noIngress, "failed", "", "the cluster of the deployment has no ingress of the ingress group")
+	a.wantAddress(noIngressGateway, "failed", "", "the cluster of the deployment has no ingress gateway of the ingress gateway group")
 
-	a.ingress(group)
+	a.ingressGateway(group)
 	a.pass()
-	a.wantAddress(noIngress, "failed", "", "the cluster of the deployment has no ingress of the ingress group")
-	a.pend(noIngress)
+	a.wantAddress(noIngressGateway, "failed", "", "the cluster of the deployment has no ingress gateway of the ingress gateway group")
+	a.pend(noIngressGateway)
 	a.pass()
-	if _, ok := a.written(noIngress); !ok {
+	if _, ok := a.written(noIngressGateway); !ok {
 		t.Fatal("the address is not written after the frontend is pending again")
 	}
 
-	a.exec(`UPDATE ingress_groups SET wildcard_domain = NULL WHERE id = $1`, group)
-	url := a.text(`SELECT url FROM ingress_frontends WHERE id = $1`, noIngress)
-	a.pend(noIngress)
+	a.exec(`UPDATE ingress_gateway_groups SET wildcard_domain = NULL WHERE id = $1`, group)
+	url := a.text(`SELECT url FROM ingress_frontends WHERE id = $1`, noIngressGateway)
+	a.pend(noIngressGateway)
 	a.pass()
-	a.wantAddress(noIngress, "failed", url, "the ingress group has no domain")
+	a.wantAddress(noIngressGateway, "failed", url, "the ingress gateway group has no domain")
 }
 
 func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.publish("authenticated", "auth.example.com")
-	ingress := a.ingress(group)
-	const waiting = "the ext_authz settings of the ingress are not applied"
+	ingressGateway := a.ingressGateway(group)
+	const waiting = "the ext_authz settings of the ingress gateway are not applied"
 	for _, state := range []string{"", "pending", "failed"} {
 		if state != "" {
-			a.extAuthz(ingress, state)
+			a.extAuthz(ingressGateway, state)
 			a.due(frontend)
 		}
 		a.pass()
@@ -235,7 +235,7 @@ func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
 		}
 	}
 
-	a.extAuthz(ingress, "applied")
+	a.extAuthz(ingressGateway, "applied")
 	a.due(frontend)
 	a.pass()
 	name := a.text(`SELECT subdomain FROM ingress_frontends WHERE id = $1`, frontend)
@@ -248,7 +248,7 @@ func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
 func TestARatioThatChangesDuringAWriteIsWrittenAgain(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "b.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	// Another writer has applied the new ratio by the time the old one is recorded.
 	a.during = func() {
 		a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
@@ -270,7 +270,7 @@ func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
 	a := newAddressed(t)
 	a.retry = true
 	frontend, group := a.publish("public", "c.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 
 	a.env.AppAddress.FailNext(errors.New("connection refused"))
 	a.pass()
@@ -300,7 +300,7 @@ func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
 func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "d.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	// The worker stops between the write and its record.
 	target, ok, err := a.store.AddressTarget(a.ctx, entity.NewFieldID[ingressfrontend.Kind](frontend))
 	if err != nil || !ok {
@@ -362,7 +362,7 @@ func (a *addressed) run(batch int) chan<- worker.Notification {
 func TestAnAppliedAddressIsWrittenAgainAtOnce(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.publish("public", "e.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 
 	notes := a.run(10)
 	applied := func(weight int32) func() bool {
@@ -383,7 +383,7 @@ func TestARatioThatChangesWhileTheClusterHasNotAnsweredIsWrittenAtTheNextWakeUp(
 	a := newAddressed(t)
 	a.accept = false
 	frontend, group := a.publish("public", "f.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	written := func(weight int32) func() bool {
 		return func() bool {
 			return a.text(`SELECT coalesce(failure_reason, '') FROM ingress_frontends WHERE id = $1`, frontend) != "" &&
@@ -433,11 +433,11 @@ func TestAWakeUpReadsNoWaitingAddressAgain(t *testing.T) {
 	a := newAddressed(t)
 	a.accept = false
 	first, group := a.publish("public", "i.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	another := func(domain string) uuid.UUID {
 		a.dep = a.newDeployed(deployment.StrategyRolling, `{}`, 1).id
 		frontend, group := a.publish("public", domain)
-		a.ingress(group)
+		a.ingressGateway(group)
 		return frontend
 	}
 	waiting := []uuid.UUID{first, another("j.example.com"), another("k.example.com")}
@@ -473,7 +473,7 @@ func TestMoreDeploymentsThanAScanTakesAreWrittenWithoutThePoll(t *testing.T) {
 			a.dep = a.newDeployed(deployment.StrategyRolling, `{}`, 1).id
 		}
 		frontend, group := a.publish("public", fmt.Sprintf("n%d.example.com", i))
-		a.ingress(group)
+		a.ingressGateway(group)
 		frontends = append(frontends, frontend)
 	}
 	a.forward(a.run(2))
@@ -524,7 +524,7 @@ func (a *addressed) forward(notes chan<- worker.Notification) {
 func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 	a := newAddressed(t)
 	waiting, group := a.publish("public", "p.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	a.exec(`UPDATE ingress_frontends SET failure_reason = 'not accepted yet', updated_at = now() - interval '30 seconds'
 		WHERE id = $1`, waiting)
 	read := func() string {
@@ -533,10 +533,10 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 	before := read()
 	backend := a.scan(`SELECT ingress_backend_id FROM ingress_frontends WHERE id = $1`, waiting)
 	// A backend has one frontend in a group.
-	second := a.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain)
+	second := a.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain)
 		VALUES ($1, 'public', 'external', 'r.example.com') RETURNING id`, "g"+tail())
-	a.ingress(second)
-	other := a.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
+	a.ingressGateway(second)
+	other := a.scan(`INSERT INTO ingress_frontends (ingress_backend_id, ingress_gateway_group_id, subdomain, port)
 		VALUES ($1, $2, $3, 443) RETURNING id`, backend, second, "a"+tail())
 
 	a.pass()
@@ -551,7 +551,7 @@ func TestAWriteOfOneFrontendDoesNotPutOffTheRecheckOfAnother(t *testing.T) {
 func TestARecordThatLeavesAFrontendNotTriedWakesTheMachine(t *testing.T) {
 	a := newAddressed(t)
 	_, group := a.publish("public", "q.example.com")
-	a.ingress(group)
+	a.ingressGateway(group)
 	// The ratio changes during the write, so the record leaves the frontend not tried.
 	a.during = func() {
 		a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)

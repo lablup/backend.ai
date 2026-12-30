@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	unsetDefault = `UPDATE ingress_groups SET is_default = false WHERE is_default AND purpose = 'authenticated'`
-	addDefault   = `WITH g AS (INSERT INTO ingress_groups (name, purpose, network, is_default) VALUES ('next', 'authenticated', 'external', true) RETURNING id)
-		INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'ingress_group', id FROM g`
+	unsetDefault = `UPDATE ingress_gateway_groups SET is_default = false WHERE is_default AND purpose = 'authenticated'`
+	addDefault   = `WITH g AS (INSERT INTO ingress_gateway_groups (name, purpose, network, is_default) VALUES ('next', 'authenticated', 'external', true) RETURNING id)
+		INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'ingress_gateway_group', id FROM g`
 )
 
 // link writes the default relation of holder, as a create does, and reports whether there was
@@ -42,7 +42,7 @@ func linked(t *testing.T, pool *pgxpool.Pool, holder entity.RuntimeID) string {
 	t.Helper()
 	var out string
 	err := pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(g.name, ',' ORDER BY g.name), '')
-		FROM entity_ingress_group_relations r JOIN ingress_groups g ON g.id = r.ingress_group_id
+		FROM entity_ingress_gateway_group_relations r JOIN ingress_gateway_groups g ON g.id = r.ingress_gateway_group_id
 		WHERE r.entity_id = $1`, holder.UUID).Scan(&out)
 	if err != nil {
 		t.Fatal(err)

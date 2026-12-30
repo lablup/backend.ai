@@ -19,10 +19,10 @@ func (e *env) held(id uuid.UUID) []string {
 	e.t.Helper()
 	rows, err := e.pool.Query(e.t.Context(), `SELECT h.v FROM (
 			SELECT g.name || '/' || c.subdomain AS v FROM ingress_frontend_subdomains c
-			JOIN ingress_groups g ON g.id = c.ingress_group_id WHERE c.ingress_frontend_id = $1
+			JOIN ingress_gateway_groups g ON g.id = c.ingress_gateway_group_id WHERE c.ingress_frontend_id = $1
 			UNION ALL
 			SELECT g.name || '/' || c.port FROM ingress_frontend_ports c
-			JOIN ingress_groups g ON g.id = c.ingress_group_id WHERE c.ingress_frontend_id = $1) AS h ORDER BY h.v`, id)
+			JOIN ingress_gateway_groups g ON g.id = c.ingress_gateway_group_id WHERE c.ingress_frontend_id = $1) AS h ORDER BY h.v`, id)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -37,8 +37,8 @@ func (e *env) held(id uuid.UUID) []string {
 func (e *env) previous(id uuid.UUID) string {
 	e.t.Helper()
 	var name string
-	if err := e.pool.QueryRow(e.t.Context(), `SELECT COALESCE((SELECT g.name FROM ingress_groups g
-		WHERE g.id = f.previous_ingress_group_id), '') FROM ingress_frontends f WHERE f.id = $1`, id).Scan(&name); err != nil {
+	if err := e.pool.QueryRow(e.t.Context(), `SELECT COALESCE((SELECT g.name FROM ingress_gateway_groups g
+		WHERE g.id = f.previous_ingress_gateway_group_id), '') FROM ingress_frontends f WHERE f.id = $1`, id).Scan(&name); err != nil {
 		e.t.Fatal(err)
 	}
 	return name
@@ -110,9 +110,9 @@ func TestRegroupRefusals(t *testing.T) {
 	e := newEnv(t)
 	web, to := e.group("web"), e.group("to")
 	denied, narrow, open := e.group("denied"), e.group("narrow"), e.group("open")
-	e.exec(`DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_type = 'project'`, denied.UUID)
-	e.exec(`UPDATE ingress_groups SET https_ports = '{443}' WHERE id = $1`, narrow.UUID)
-	e.exec(`UPDATE ingress_groups SET allowed_client_ips = '{}' WHERE id = $1`, open.UUID)
+	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_type = 'project'`, denied.UUID)
+	e.exec(`UPDATE ingress_gateway_groups SET https_ports = '{443}' WHERE id = $1`, narrow.UUID)
+	e.exec(`UPDATE ingress_gateway_groups SET allowed_client_ips = '{}' WHERE id = $1`, open.UUID)
 
 	name, port, tcp := "app", 8443, 2000
 	named := e.input(web)
@@ -272,7 +272,7 @@ func TestAllowed(t *testing.T) {
 		}
 	}
 	check(true)
-	e.exec(`DELETE FROM entity_ingress_group_relations WHERE ingress_group_id = $1 AND entity_type = 'domain'`, group.UUID)
+	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_type = 'domain'`, group.UUID)
 	check(false)
 }
 
@@ -311,9 +311,9 @@ func TestRegroupWaitsForTheOldGroup(t *testing.T) {
 		}
 	}
 	err := e.race(race{
-		first:  run(`SELECT 1 FROM ingress_groups WHERE id = $1 FOR UPDATE`),
+		first:  run(`SELECT 1 FROM ingress_gateway_groups WHERE id = $1 FOR UPDATE`),
 		second: func() error { return e.regroup(move) },
-		then:   run(`UPDATE ingress_frontends SET changed_at = now() WHERE ingress_group_id = $1`),
+		then:   run(`UPDATE ingress_frontends SET changed_at = now() WHERE ingress_gateway_group_id = $1`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -362,7 +362,7 @@ func (e *env) rewrite(id uuid.UUID, through, group entity.RuntimeID) {
 	e.t.Helper()
 	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
 		for _, g := range []entity.RuntimeID{through, group} {
-			if _, err := tx.Exec(e.t.Context(), `UPDATE ingress_frontends SET ingress_group_id = $2 WHERE id = $1`, id, g.UUID); err != nil {
+			if _, err := tx.Exec(e.t.Context(), `UPDATE ingress_frontends SET ingress_gateway_group_id = $2 WHERE id = $1`, id, g.UUID); err != nil {
 				return err
 			}
 		}

@@ -28,7 +28,7 @@ func (e *env) writable() entity.DeploymentID {
 			SELECT r.id, v.n, v.port, 'http' FROM r, (VALUES (0, 8000), (1, 9000)) AS v(n, port))
 		SELECT FROM r`, args)
 	e.exec(`UPDATE deployments SET target_revision_id = (SELECT id FROM deployment_revisions WHERE deployment_id = @id) WHERE id = @id`, args)
-	e.exec(`INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
 		SELECT @group, s.type, s.id FROM deployments d
 		CROSS JOIN LATERAL (VALUES ('domain', d.domain_id), ('project', d.project_id)) AS s(type, id) WHERE d.id = @id`, args)
 	return entity.NewID[entity.DeploymentKind](e.mine.UUID)
@@ -73,8 +73,8 @@ func TestUpdateAndPurgeAskTheUpdateOfTheDeployment(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.writable()
-	e.exec(`INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
-		SELECT @group, entity_type, entity_id FROM entity_ingress_group_relations WHERE ingress_group_id = @public`,
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
+		SELECT @group, entity_type, entity_id FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = @public`,
 		pgx.NamedArgs{"group": e.private.UUID(), "public": e.public.UUID()})
 	name := "renamed"
 	change := func(id ingressfrontendid.FrontendID) ingressfrontend.UpdateInput {

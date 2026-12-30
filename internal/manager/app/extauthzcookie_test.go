@@ -54,13 +54,13 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	rows.provision(deployment, project)
 
 	const component = "component-token-current"
-	web := rows.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain) VALUES ('web', 'authenticated', 'external', 'web.example.com') RETURNING id`)
-	ingress := rows.scan(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, web, environment)
+	web := rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain) VALUES ('web', 'authenticated', 'external', 'web.example.com') RETURNING id`)
+	ingressGateway := rows.scan(`INSERT INTO ingress_gateways (ingress_gateway_group_id, execution_environment_id, kind) VALUES ($1, $2, 'fake') RETURNING id`, web, environment)
 	componentHash := sha256.Sum256([]byte(component))
-	exec(`INSERT INTO ingress_component_tokens (ingress_id, token_hash) VALUES ($1, $2)`, ingress, componentHash[:])
+	exec(`INSERT INTO ingress_component_tokens (ingress_gateway_id, token_hash) VALUES ($1, $2)`, ingressGateway, componentHash[:])
 	first, second, third := 8000, 8001, 8002
 	a := rows.add(ingressFrontendRow{target: deployment, port: &first, group: web, subdomain: "a", listen: 443, state: "applied"})
-	b := rows.add(ingressFrontendRow{target: deployment, port: &second, group: rows.scan(`INSERT INTO ingress_groups
+	b := rows.add(ingressFrontendRow{target: deployment, port: &second, group: rows.scan(`INSERT INTO ingress_gateway_groups
 		(name, purpose, network, wildcard_domain) VALUES ('vpn', 'authenticated', 'internal', 'vpn.example.com') RETURNING id`),
 		subdomain: "b", listen: 443, state: "applied"})
 	ported := rows.add(ingressFrontendRow{target: deployment, port: &third, group: web, subdomain: "p", listen: 8443, state: "releasing"})
