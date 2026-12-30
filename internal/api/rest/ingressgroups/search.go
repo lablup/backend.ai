@@ -1,0 +1,133 @@
+package ingressgroupsrest
+
+import (
+	"context"
+
+	"github.com/lablup/backend.ai/internal/api/ingressgroupapi"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/api/rest/ingressgroups/gen"
+	"github.com/lablup/backend.ai/internal/api/restfilter"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/query"
+)
+
+// AdminSearchIngressGroups reads one page of all ingress groups.
+func (h *Handler) AdminSearchIngressGroups(ctx context.Context, req gen.AdminSearchIngressGroupsRequestObject) (gen.AdminSearchIngressGroupsResponseObject, error) {
+	var in ingressgroup.SearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in, err = searchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.OrderBy); err != nil {
+			return nil, err
+		}
+		if b.Filter != nil {
+			if in.Filter, err = adminFilter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AdminSearchIngressGroups200JSONResponse(page(res)), nil
+}
+
+// SearchUsableIngressGroupsOfProject reads one page of the ingress groups the project may use.
+func (h *Handler) SearchUsableIngressGroupsOfProject(ctx context.Context, req gen.SearchUsableIngressGroupsOfProjectRequestObject) (gen.SearchUsableIngressGroupsOfProjectResponseObject, error) {
+	var in ingressgroup.SearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in, err = searchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.OrderBy); err != nil {
+			return nil, err
+		}
+		if b.Filter != nil {
+			if in.Filter, err = filter(*b.Filter); err != nil {
+				return nil, err
+			}
+		}
+	}
+	res, err := h.ops.SearchUsable(ctx, entity.NewID[entity.ProjectKind](req.ProjectId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchUsableIngressGroupsOfProject200JSONResponse(page(res)), nil
+}
+
+// searchInput is the page and the order of a search; the caller sets the filter.
+func searchInput(args pageinput.Args, orderBy *[]gen.IngressGroupOrderBy) (ingressgroup.SearchInput, error) {
+	var in ingressgroup.SearchInput
+	p, err := args.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page = p
+	if orderBy != nil {
+		in.Order, err = orders(*orderBy)
+	}
+	return in, err
+}
+
+func filter(f gen.IngressGroupFilter) (ingressgroup.Filter, error) {
+	out := ingressgroup.Filter{
+		Name:      restfilter.String((*restfilter.StringInput)(f.Name)),
+		IsDefault: f.IsDefault,
+		CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+	}
+	var err error
+	if f.Purpose != nil {
+		out.Purpose, err = restfilter.EnumFilter[gen.IngressGroupPurpose, ingressgroup.Purpose](ingressgroupapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressGroupPurpose])(f.Purpose))
+	}
+	return out, err
+}
+
+func adminFilter(f gen.AdminIngressGroupFilter) (ingressgroup.Filter, error) {
+	out, err := filter(gen.IngressGroupFilter{Name: f.Name, Purpose: f.Purpose, IsDefault: f.IsDefault, CreatedAt: f.CreatedAt})
+	if err != nil {
+		return out, err
+	}
+	for _, n := range []struct {
+		in  *[]gen.AdminIngressGroupFilter
+		out *[]ingressgroup.Filter
+	}{{f.AND, &out.And}, {f.OR, &out.Or}, {f.NOT, &out.Not}} {
+		if n.in == nil {
+			continue
+		}
+		for _, sub := range *n.in {
+			v, err := adminFilter(sub)
+			if err != nil {
+				return out, err
+			}
+			*n.out = append(*n.out, v)
+		}
+	}
+	return out, nil
+}
+
+func orders(keys []gen.IngressGroupOrderBy) ([]query.Order[ingressgroup.OrderField], error) {
+	out := make([]query.Order[ingressgroup.OrderField], 0, len(keys))
+	for _, k := range keys {
+		for _, e := range []struct {
+			field ingressgroup.OrderField
+			dir   *gen.OrderDirection
+		}{{ingressgroup.OrderName, k.Name}, {ingressgroup.OrderCreatedAt, k.CreatedAt}} {
+			if e.dir == nil {
+				continue
+			}
+			d, err := restfilter.Direction(ingressgroupapi.InvalidFilter, *e.dir)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, query.Order[ingressgroup.OrderField]{Field: e.field, Direction: d})
+		}
+	}
+	return out, nil
+}
+
+func page(res query.Result[ingressgroup.IngressGroup]) gen.IngressGroupPage {
+	out := gen.IngressGroupPage{Items: make([]gen.IngressGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, response(v))
+	}
+	return out
+}

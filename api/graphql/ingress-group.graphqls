@@ -140,7 +140,88 @@ input UpdateIngressGroupInput {
   isDefault: Boolean = null
 }
 
+"""
+Added in 27.01.0. One page of ingress groups.
+"""
+type IngressGroupPage {
+  """
+  The ingress groups of the page.
+  """
+  items: [IngressGroup!]!
+  """
+  Number of ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress group. The conditions that are set apply together.
+"""
+input IngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminIngressGroupFilter {
+  name: StringFilter = null
+  purpose: IngressGroupPurposeEnumFilter = null
+  isDefault: Boolean = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressGroupFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ingress group search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressGroupOrderBy @oneOf {
+  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt,excluded_with=CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type Query {
+  """
+  Added in 27.01.0. Search all ingress groups (a superadmin, a monitor, or a role with the global read of ingress groups). With no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  adminIngressGroups(filter: AdminIngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGroupPage!
   """
   Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
   """
