@@ -99,6 +99,32 @@ func (r *mutationResolver) StartSession(ctx context.Context, id uuid.UUID) (*gen
 	return r.sessionNodeOf(ctx, ops, s)
 }
 
+// StartSessionApp is the resolver for the startSessionApp field.
+func (r *mutationResolver) StartSessionApp(ctx context.Context, sessionID uuid.UUID, input gen.StartSessionAppInput) (*gen.SessionAppRequest, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.StartApp(ctx, entity.NewID[entity.SessionKind](sessionID), startAppInput(input))
+	if err != nil {
+		return nil, err
+	}
+	return sessionAppRequestNode(v), nil
+}
+
+// StopSessionApp is the resolver for the stopSessionApp field.
+func (r *mutationResolver) StopSessionApp(ctx context.Context, sessionID uuid.UUID, input gen.StopSessionAppInput) (*gen.SessionAppRequest, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.StopApp(ctx, entity.NewID[entity.SessionKind](sessionID), input.Name)
+	if err != nil {
+		return nil, err
+	}
+	return sessionAppRequestNode(v), nil
+}
+
 // TerminateSession is the resolver for the terminateSession field.
 func (r *mutationResolver) TerminateSession(ctx context.Context, id uuid.UUID, force *bool) (*gen.Session, error) {
 	ops, err := r.sessions()

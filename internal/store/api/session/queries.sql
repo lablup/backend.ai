@@ -492,3 +492,22 @@ WHERE kd.id = ANY(@ids::uuid[]);
 INSERT INTO session_apps (session_id, name, protocol, port)
 SELECT @session_id, (@names::text[])[i], (@protocols::text[])[i], (@ports::integer[])[i]
 FROM generate_series(1, cardinality(@names::text[])) AS i;
+
+-- name: GetMainKernel :one
+SELECT k.id
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id
+WHERE k.session_id = @session_id AND g.role = 'main' AND k.is_current
+ORDER BY k.local_rank
+LIMIT 1;
+
+-- name: SupersedeSessionAppRequests :exec
+-- Only a pending request: the worker is handling a running one.
+UPDATE session_app_requests
+SET status = 'superseded', updated_at = now()
+WHERE kernel_id = @kernel_id AND app_name = @app_name AND status = 'pending';
+
+-- name: CreateSessionAppRequest :one
+INSERT INTO session_app_requests (session_id, kernel_id, app_name, operation, arguments, environ)
+VALUES (@session_id, @kernel_id, @app_name, @operation, @arguments, @environ)
+RETURNING id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at;
