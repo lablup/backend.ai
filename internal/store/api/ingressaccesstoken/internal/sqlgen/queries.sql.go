@@ -85,6 +85,40 @@ func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg Cre
 	return i, err
 }
 
+const exchangeAppCode = `-- name: ExchangeAppCode :one
+UPDATE ingress_access_logins
+SET code_hash = NULL, code_expires_at = NULL, cookie_hash = $1
+WHERE code_hash = $2 AND state_hash = $3
+  AND ingress_frontend_id = $4 AND login_session_id = $5
+  AND code_expires_at > $6
+RETURNING return_path
+`
+
+type ExchangeAppCodeParams struct {
+	CookieHash        []byte
+	CodeHash          []byte
+	StateHash         []byte
+	IngressFrontendID ingressfrontend.FrontendID
+	LoginSessionID    uuid.UUID
+	Now               pgtype.Timestamptz
+}
+
+// Takes a code once: a second request waits for the row and no longer finds the code. The code
+// and its expiry are removed together.
+func (q *Queries) ExchangeAppCode(ctx context.Context, db DBTX, arg ExchangeAppCodeParams) (string, error) {
+	row := db.QueryRow(ctx, exchangeAppCode,
+		arg.CookieHash,
+		arg.CodeHash,
+		arg.StateHash,
+		arg.IngressFrontendID,
+		arg.LoginSessionID,
+		arg.Now,
+	)
+	var return_path string
+	err := row.Scan(&return_path)
+	return return_path, err
+}
+
 const getAppAccessToken = `-- name: GetAppAccessToken :many
 SELECT ingress_id, token_hash, expires_at, user_id
 FROM ingress_access_tokens
@@ -332,6 +366,33 @@ func (q *Queries) LookupAppAccessToken(ctx context.Context, db DBTX, arg LookupA
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupAppCode = `-- name: LookupAppCode :many
+SELECT login_session_id
+FROM ingress_access_logins
+WHERE code_hash = $1
+`
+
+// The login session of a code. ExchangeAppCode decides whether the code is taken.
+func (q *Queries) LookupAppCode(ctx context.Context, db DBTX, codeHash []byte) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lookupAppCode, codeHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var login_session_id uuid.UUID
+		if err := rows.Scan(&login_session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, login_session_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
