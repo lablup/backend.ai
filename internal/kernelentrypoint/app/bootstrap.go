@@ -131,7 +131,8 @@ func (b imageBootstrap) start(env []string, w *os.File) (<-chan syscall.WaitStat
 	// The dump follows the script, also one that replaced the EXIT trap. The trap covers a
 	// script that exits. The shell passes $0 and $1.
 	const text = `trap '"$0" dump-env' EXIT; . "$1"; __bai_status=$?; "$0" dump-env; exit $__bai_status`
-	return b.sup.start(command{argv: []string{"/bin/sh", "-c", text, b.self, b.script}, env: env, dir: "/", dump: w})
+	started, err := b.sup.start(command{argv: []string{"/bin/sh", "-c", text, b.self, b.script}, env: env, dir: "/", dump: w})
+	return started.ended, err
 }
 
 // scriptRun is what a script wrote to the pipe and how it ended.

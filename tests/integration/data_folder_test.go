@@ -302,7 +302,7 @@ func (a vfolderAPI) list(ctx context.Context, match map[string]any) ([]scenarioV
 	}
 	err := a.c.GraphQL(ctx, Operation{
 		Field:     "myVFolders",
-		Query:     `query($filter: ScopedVFolderFilter) { myVFolders(filter: $filter) { items { id: entityId name state desiredState } } }`,
+		Query:     `query($filter: ScopedVFolderFilter) { myVFolders(filter: $filter) { items { id: entityId name state desired_state: desiredState } } }`,
 		Variables: map[string]any{"filter": filter},
 	}, &page)
 	for i := range page.Items {

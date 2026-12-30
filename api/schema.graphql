@@ -38070,3 +38070,10 @@ extend type Query {
   """
   scopedVFolderAutoMounts(scope: VFolderAutoMountScope!, filter: ScopedVFolderAutoMountFilter = null, orderBy: [VFolderAutoMountOrderBy!] = null, limit: Int = null, offset: Int = null): VFolderAutoMountPage!
 }
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
+}

@@ -626,8 +626,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -659,8 +657,6 @@ type GetDeploymentRow struct {
 	TargetReplicaGroupID    uuid.NullUUID
 	ReplicaCount            int32
 	DesiredReplicaCount     pgtype.Int4
-	OpenToPublic            bool
-	RoutePort               pgtype.Int4
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -692,8 +688,6 @@ func (q *Queries) GetDeployment(ctx context.Context, db DBTX, id entity.Deployme
 		&i.TargetReplicaGroupID,
 		&i.ReplicaCount,
 		&i.DesiredReplicaCount,
-		&i.OpenToPublic,
-		&i.RoutePort,
 		&i.Strategy,
 		&i.StrategySettings,
 		&i.RevisionHistoryLimit,
@@ -764,8 +758,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -797,8 +789,6 @@ type GetDeploymentsRow struct {
 	TargetReplicaGroupID    uuid.NullUUID
 	ReplicaCount            int32
 	DesiredReplicaCount     pgtype.Int4
-	OpenToPublic            bool
-	RoutePort               pgtype.Int4
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -836,8 +826,6 @@ func (q *Queries) GetDeployments(ctx context.Context, db DBTX, ids []uuid.UUID) 
 			&i.TargetReplicaGroupID,
 			&i.ReplicaCount,
 			&i.DesiredReplicaCount,
-			&i.OpenToPublic,
-			&i.RoutePort,
 			&i.Strategy,
 			&i.StrategySettings,
 			&i.RevisionHistoryLimit,
@@ -2454,8 +2442,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -2488,8 +2474,6 @@ type LockDeploymentRow struct {
 	TargetReplicaGroupID    uuid.NullUUID
 	ReplicaCount            int32
 	DesiredReplicaCount     pgtype.Int4
-	OpenToPublic            bool
-	RoutePort               pgtype.Int4
 	Strategy                string
 	StrategySettings        []byte
 	RevisionHistoryLimit    int32
@@ -2521,8 +2505,6 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 		&i.TargetReplicaGroupID,
 		&i.ReplicaCount,
 		&i.DesiredReplicaCount,
-		&i.OpenToPublic,
-		&i.RoutePort,
 		&i.Strategy,
 		&i.StrategySettings,
 		&i.RevisionHistoryLimit,
@@ -2539,7 +2521,7 @@ func (q *Queries) LockDeployment(ctx context.Context, db DBTX, id entity.Deploym
 
 const lockDeploymentForRevision = `-- name: LockDeploymentForRevision :one
 SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
-    d.resource_group_id, d.open_to_public, d.route_port, rg.current_revision_id
+    d.resource_group_id, rg.current_revision_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = $1
@@ -2554,8 +2536,6 @@ type LockDeploymentForRevisionRow struct {
 	RevisionHistoryLimit int32
 	TargetRevisionID     uuid.NullUUID
 	ResourceGroupID      entity.ResourceGroupID
-	OpenToPublic         bool
-	RoutePort            pgtype.Int4
 	CurrentRevisionID    uuid.NullUUID
 }
 
@@ -2571,8 +2551,6 @@ func (q *Queries) LockDeploymentForRevision(ctx context.Context, db DBTX, id ent
 		&i.RevisionHistoryLimit,
 		&i.TargetRevisionID,
 		&i.ResourceGroupID,
-		&i.OpenToPublic,
-		&i.RoutePort,
 		&i.CurrentRevisionID,
 	)
 	return i, err

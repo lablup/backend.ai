@@ -71,7 +71,10 @@
 //     until CreateKernel.
 //   - CreateKernel: a Job (backoffLimit 0) for a batch kernel (a kernel of a batch session with a
 //     startup command), a Pod for another one, both named by the kernel id. A Job an earlier
-//     version made for another kernel with a startup command is kept, and no Pod is made beside it. It first marks the environ
+//     version made for another kernel with a startup command is kept, and no Pod is made beside it.
+//     With Options.EntrypointImage, a kernel that runs the command of its image and has no startup
+//     command gets `--` and that command as the arguments of its container; PrepareKernel rejects
+//     such a replica whose command is not saved or is empty. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
 //     The Secret owns the Pod or Job (ownerReference by UID): one made after a TerminateKernel or
 //     ReleaseKernel that ran during the request, which did not see it, is deleted by the garbage

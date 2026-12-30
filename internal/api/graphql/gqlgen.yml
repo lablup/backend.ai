@@ -673,6 +673,8 @@ models:
     fields:
       appRequests:
         resolver: true
+      ingressFrontends:
+        resolver: true
       recipe:
         resolver: true
       recipeRevision:

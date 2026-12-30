@@ -66,7 +66,7 @@ func (r resident) runCommand(ctx context.Context, u userCommand) int {
 	if err != nil {
 		return cannotRun(err)
 	}
-	ended, err := r.sup.start(c)
+	started, err := r.sup.start(c)
 	if err != nil {
 		// No child starts after an end signal, whose exit code the entrypoint takes.
 		if r.sup.signal() != 0 {
@@ -74,7 +74,7 @@ func (r resident) runCommand(ctx context.Context, u userCommand) int {
 		}
 		return cannotRun(err)
 	}
-	status, err := r.sup.wait(ctx, ended)
+	status, err := r.sup.wait(ctx, started.ended)
 	if err != nil {
 		slog.Error("the command did not end", "error", err)
 		return kernelentrypoint.ExitFailure

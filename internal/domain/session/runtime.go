@@ -171,6 +171,11 @@ type KernelRequest struct {
 	UseSudo         bool
 	BootstrapScript *string
 	StartupCommand  *string
+	// RunsImageCommand is true for a kernel that runs the command of its image. ImageCommand is
+	// that command as it was saved when the session was created (ImageCommand). Its values may
+	// hold secrets: do not log them or put them in an error.
+	RunsImageCommand bool
+	ImageCommand     []string
 	// Apps are the apps of the session, set for its main kernel. RuntimePath is the value of the
 	// label `ai.backend.runtime-path` of the image, empty for none.
 	Apps        []App
@@ -178,6 +183,15 @@ type KernelRequest struct {
 	// HealthCheck is the health check of the revision of a replica session, set for its main
 	// kernel. nil for a kernel with no application to check.
 	HealthCheck *HealthCheck
+}
+
+// ImageCommand returns the command of an image: its ENTRYPOINT followed by its CMD. It is nil
+// when either is not saved, and empty for an image that has neither.
+func ImageCommand(entrypoint, cmd []string) []string {
+	if entrypoint == nil || cmd == nil {
+		return nil
+	}
+	return append(append([]string{}, entrypoint...), cmd...)
 }
 
 // HealthCheck is the HTTP check of the application a kernel serves. The times are seconds.
