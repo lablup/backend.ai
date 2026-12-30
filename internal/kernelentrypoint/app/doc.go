@@ -30,8 +30,15 @@
 // start fails when the process ends first or the port does not open within 30 seconds. A stop
 // ends the process group of the app and every process with its variable, by SIGTERM and after 10
 // seconds by SIGKILL. The app of a preopen port has no process. An app the entrypoint cannot start, whose port is
-// open already, counts as served by the user. The built-in app ttyd is the binary next to
-// the entrypoint.
+// open already, counts as served by the user.
+//
+// The built-in app ttyd is the binary next to the entrypoint, also when the image has a service
+// definition of the name. Every other app is started by its service definition in the image
+// (package servicedef). Its prepare actions run in the user stage, so as the user, in the home,
+// with the environment of the kernel and the marker of the app; the arguments and the variables
+// of the request do not reach them. As in main, a command of an action that ends with a status
+// other than 0 does not fail the start, and write_file overwrites the file also with append. The
+// 30 seconds of a start cover the prepare actions.
 //
 // The supervisor is the one place that waits for children, orphans included. It passes an end
 // signal to them, and the process exits with 128 plus its number once they ended or after the stop

@@ -27,7 +27,8 @@ type appServer struct {
 	srv *http.Server
 }
 
-// appServer opens the app socket with the built-in apps next to this binary.
+// appServer opens the app socket with the apps of the image and the built-in apps next to this
+// binary.
 func (r resident) appServer() (appServer, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -37,7 +38,9 @@ func (r resident) appServer() (appServer, error) {
 	if err != nil {
 		return appServer{}, err
 	}
-	m := newApps(r.cfg, r.sup, builtinApps{dir: filepath.Dir(self), home: r.home})
+	builtin := builtinApps{dir: filepath.Dir(self), home: r.home}
+	m := newApps(r.cfg, r.sup, newImageApps(r.cfg, builtin))
+	m.home = r.home
 	return newAppServer(ln, m), nil
 }
 

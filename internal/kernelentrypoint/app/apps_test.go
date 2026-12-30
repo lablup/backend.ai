@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
 // scripts runs a shell script as the process of every app. The processes of the apps inherit
@@ -23,7 +24,7 @@ type scripts struct {
 	made   chan struct{} // one value for each process made
 }
 
-func (s scripts) command(string, int, kernelentrypoint.StartAppRequest) (command, error) {
+func (s scripts) command(appSpec, servicedef.Runner) (command, error) {
 	s.made <- struct{}{}
 	return command{argv: []string{"/bin/sh", "-c", s.script}, dir: "/", dump: s.hold}, nil
 }
@@ -312,12 +313,12 @@ func TestBuiltinTtyd(t *testing.T) {
 	}
 	writeFile(t, root+"/bin/bash", "", 0o755)
 	b := builtinApps{dir: "/entrypoint", root: root, home: "/home/work"}
-	c, err := b.command(ttydName, ttydPort, kernelentrypoint.StartAppRequest{})
+	c, err := b.command(appSpec{name: ttydName, ports: []int{ttydPort}}, nil)
 	want := []string{"/entrypoint/ttyd", "-W", "-p", "7681", "-P", "20", "/bin/bash"}
 	if err != nil || !slices.Equal(c.argv, want) || c.dir != "/home/work" {
 		t.Errorf("argv = %v, dir = %s, error = %v", c.argv, c.dir, err)
 	}
-	if _, err := b.command("jupyter", 8080, kernelentrypoint.StartAppRequest{}); err != ErrUnsupported {
+	if _, err := b.command(appSpec{name: "jupyter", ports: []int{8080}}, nil); err != ErrUnsupported {
 		t.Errorf("another app: %v", err)
 	}
 }

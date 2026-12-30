@@ -21,7 +21,7 @@ A test file is outside them, except in `store/api/{pipeline,search,standard}`, w
 | storage proxy api | `api/storageproxy`, `api/storageproxy/clientfiles` | convert the generated request body to `domain/storageproxy` types; `clientfiles` is the generated server of the client file requests | check the HMAC (it has no key), hold a business rule | none |
 | storage proxy binaries | `storageproxy/app`, `server`, `clientserver`, `executor`, `volume` | the two binaries of BEP-1100 (`storageproxy/app/doc.go`) | open a database connection, import a store, or start a goroutine outside `app` | `volume.Backend` (a CephFS or other backend implements it) |
 | service definition | `servicedef` | the command and environment variables of an app from the service definition of an image (`doc.go`) | run a process or a prepare action; import anything of `internal/` but `domain`, the DB driver or a Kubernetes package | `Runner`, which runs a prepare action |
-| kernel entrypoint | `domain/kernelentrypoint` (the contract), `kernelentrypoint/app` | the resident process of a kernel container (`kernelentrypoint/app/doc.go`) | import anything of the module but the contract and `routine` | `Config`, the variables, the result and the exit codes |
+| kernel entrypoint | `domain/kernelentrypoint` (the contract), `kernelentrypoint/app` | the resident process of a kernel container (`kernelentrypoint/app/doc.go`) | import anything of the module but the contract, `servicedef` and `routine` | `Config`, the variables, the result and the exit codes |
 
 ### HTTP
 

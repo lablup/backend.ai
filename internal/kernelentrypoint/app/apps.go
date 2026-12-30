@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
 // The refusals and failures of the app requests. They hold no value of a request.
@@ -34,9 +35,16 @@ const (
 	appMarker = "BACKENDAI_APP_PROCESS"
 )
 
-// appCommands makes the process of an app.
+// appSpec is one start of an app.
+type appSpec struct {
+	name  string
+	ports []int // never empty
+	req   kernelentrypoint.StartAppRequest
+}
+
+// appCommands makes the process of an app, after the prepare actions it runs through run.
 type appCommands interface {
-	command(name string, port int, req kernelentrypoint.StartAppRequest) (command, error)
+	command(spec appSpec, run servicedef.Runner) (command, error)
 }
 
 // appWaits are the times of the app requests.
@@ -57,7 +65,7 @@ func defaultWaits() appWaits {
 // app is an app from its start until its processes ended.
 type app struct {
 	name    string
-	port    int
+	ports   []int
 	abort   chan struct{} // closed by the one that stops the app
 	settled chan struct{} // closed once err tells how the start went
 	gone    chan struct{} // set by the one that stops the app, closed once it is removed
@@ -75,6 +83,7 @@ type apps struct {
 	preopen  []uint16
 	sup      *supervisor
 	commands appCommands
+	home     string // where the prepare actions run
 	waits    appWaits
 }
 
@@ -131,7 +140,7 @@ func (m *apps) start(name string, req kernelentrypoint.StartAppRequest) error {
 		return ErrUnknownApp
 	}
 	for {
-		a, next := m.claim(name, ports[0])
+		a, next := m.claim(name, ports)
 		switch next {
 		case stepRunning:
 			return nil
@@ -160,13 +169,13 @@ func startResult(err error) error {
 	return err
 }
 
-func (m *apps) claim(name string, port int) (*app, step) {
+func (m *apps) claim(name string, ports []int) (*app, step) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	a, ok := m.byName[name]
 	switch {
 	case !ok:
-		a = &app{name: name, port: port, abort: make(chan struct{}), settled: make(chan struct{})}
+		a = &app{name: name, ports: ports, abort: make(chan struct{}), settled: make(chan struct{})}
 		m.byName[name] = a
 		return a, stepLaunch
 	case a.gone != nil:
@@ -209,12 +218,30 @@ func (m *apps) settle(a *app, err error) {
 	}
 }
 
-// launch starts the process and waits for its port. It leaves no process of an app that failed,
-// unless the app is being stopped, which ends them.
+// launch prepares the app, starts its process and waits for its port, all within the one wait
+// for the port. It leaves no process of an app that failed, unless the app is being stopped,
+// which ends them.
 func (m *apps) launch(a *app, req kernelentrypoint.StartAppRequest) error {
-	c, err := m.commands.command(a.name, a.port, req)
+	err := m.run(a, req)
+	if err == nil || err == ErrServedByUser || err == ErrAppStopped {
+		return err
+	}
+	slog.Warn("the app did not start", "app", a.name, "reason", err)
+	if remains := m.terminate(a); remains != nil {
+		return remains
+	}
+	return err
+}
+
+func (m *apps) run(a *app, req kernelentrypoint.StartAppRequest) error {
+	prepare := &actionRunner{apps: m, app: a, deadline: m.waits.launch()}
+	c, err := m.commands.command(appSpec{name: a.name, ports: a.ports, req: req}, prepare)
+	// The error of an action that was given up wraps the reason, which is the result.
+	if prepare.cause != nil {
+		return prepare.cause
+	}
 	// Such as a preopen app of the image, which comes as an http app: the user runs its server.
-	if err == ErrUnsupported && portOpen(a.port) {
+	if err == ErrUnsupported && portOpen(a.ports[0]) {
 		return ErrServedByUser
 	}
 	if err != nil {
@@ -231,14 +258,7 @@ func (m *apps) launch(a *app, req kernelentrypoint.StartAppRequest) error {
 		return ErrUnsupported
 	}
 	m.attach(a, started)
-	err = m.waitPort(a)
-	if err != nil && err != ErrAppStopped {
-		slog.Warn("the app did not start", "app", a.name, "reason", err)
-		if remains := m.terminate(a); remains != nil {
-			return remains
-		}
-	}
-	return err
+	return m.waitPort(a, prepare.deadline)
 }
 
 func errorCause(err error) error {
@@ -266,16 +286,15 @@ func appEnviron(added []string, name string) []string {
 	return env
 }
 
-func (m *apps) waitPort(a *app) error {
-	deadline := m.waits.launch()
+func (m *apps) waitPort(a *app, deadline <-chan time.Time) error {
 	tick := time.NewTicker(m.waits.poll)
 	defer tick.Stop()
 	for {
 		if !m.alive(a) {
 			return ErrAppExited
 		}
-		if portOpen(a.port) {
-			slog.Info("the app started", "app", a.name, "pid", a.process.pid, "port", a.port)
+		if portOpen(a.ports[0]) {
+			slog.Info("the app started", "app", a.name, "pid", a.process.pid, "port", a.ports[0])
 			return nil
 		}
 		select {
@@ -364,6 +383,11 @@ func (m *apps) terminate(a *app) error {
 	if a.process.pid != 0 && m.alive(a) {
 		t.group = a.process.pid
 	}
+	return m.end(t)
+}
+
+// end ends the processes by SIGTERM, then by SIGKILL.
+func (m *apps) end(t appProcesses) error {
 	t.signal(syscall.SIGTERM)
 	if m.ended(t, m.waits.grace(), 0) {
 		return nil
@@ -371,7 +395,7 @@ func (m *apps) terminate(a *app) error {
 	if m.ended(t, m.waits.grace(), syscall.SIGKILL) {
 		return nil
 	}
-	slog.Error("processes of the app did not end", "app", a.name)
+	slog.Error("processes of the app did not end", "app", t.name)
 	return ErrAppRemains
 }
 

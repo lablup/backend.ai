@@ -217,7 +217,7 @@ linters:
           allow:
             - $gostd
             - github.com/lablup/backend.ai/internal/kernelentrypoint/app
-        # The kernel entrypoint is a static binary with the standard library alone.
+        # The kernel entrypoint is a static binary; of the module it takes the contract, routine and servicedef.
         kernel-entrypoint:
           list-mode: original
           files:
@@ -228,6 +228,7 @@ linters:
             - $gostd
             - github.com/lablup/backend.ai/internal/domain/kernelentrypoint
             - github.com/lablup/backend.ai/internal/routine
+            - github.com/lablup/backend.ai/internal/servicedef
         storage-proxy-packages:
           files:
             - ${base-path}/internal/storageproxy/server/**

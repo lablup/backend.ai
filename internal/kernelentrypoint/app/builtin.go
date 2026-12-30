@@ -4,7 +4,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
 // ttydName is the built-in terminal app.
@@ -22,8 +22,8 @@ type builtinApps struct {
 }
 
 // command takes no argument and no variable of the request, as main does for ttyd.
-func (b builtinApps) command(name string, port int, _ kernelentrypoint.StartAppRequest) (command, error) {
-	if name != ttydName {
+func (b builtinApps) command(spec appSpec, _ servicedef.Runner) (command, error) {
+	if spec.name != ttydName {
 		return command{}, ErrUnsupported
 	}
 	shell := "/bin/sh"
@@ -33,6 +33,6 @@ func (b builtinApps) command(name string, port int, _ kernelentrypoint.StartAppR
 			break
 		}
 	}
-	argv := []string{b.dir + "/ttyd", "-W", "-p", strconv.Itoa(port), "-P", ttydPing, shell}
+	argv := []string{b.dir + "/ttyd", "-W", "-p", strconv.Itoa(spec.ports[0]), "-P", ttydPing, shell}
 	return command{argv: argv, env: []string{"SHELL=" + shell}, dir: b.home}, nil
 }

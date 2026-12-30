@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,8 @@ type command struct {
 	env  []string
 	dir  string
 	dump *os.File // file descriptor dumpFD of the child; nil without one
+	// stdout and stderr replace the output of the container; nil for that output.
+	stdout, stderr *os.File
 }
 
 // child is a started child: its pid, which is its process group too, and the channel its status
@@ -159,7 +162,7 @@ func (s *supervisor) start(c command) (child, error) {
 		return child{}, fmt.Errorf("open the null device: %w", err)
 	}
 	defer func() { _ = null.Close() }()
-	files := []*os.File{null, os.Stdout, os.Stderr}
+	files := []*os.File{null, cmp.Or(c.stdout, os.Stdout), cmp.Or(c.stderr, os.Stderr)}
 	if c.dump != nil {
 		files = append(files, make([]*os.File, dumpFD-len(files))...)
 		files = append(files, c.dump)
