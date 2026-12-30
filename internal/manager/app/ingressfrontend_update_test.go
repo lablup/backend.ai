@@ -100,11 +100,15 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	require.Equal(t, []string{"port"}, fieldsInUse(t, strict.body["data"].(map[string]any)["errors"]))
 	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_groups SET https_ports = '{8443,8444,8445}' WHERE id = $1`, f.web)
 	require.NoError(t, err)
-	// preferred keeps the current port, so the same request again changes nothing.
+	// preferred keeps the current port, so the request changes nothing, the first time and again.
+	_, err = f.pool.Exec(t.Context(), `UPDATE ingress_frontends SET state = 'applied' WHERE id = $1`, id)
+	require.NoError(t, err)
 	for range 2 {
 		preferred := f.update("admin", id, map[string]any{"port": 8444, "port_enforcement": "preferred"})
 		wantStatus(t, "a preferred port in use", preferred, http.StatusOK)
 		require.EqualValues(t, 8443, preferred.body["port"])
+		require.Equal(t, "applied", preferred.body["state"])
+		require.Empty(t, f.previous(id))
 	}
 
 	gql := f.gql("admin", `mutation($id: UUID!) { updateIngressFrontend(id: $id, input: {port: 443}) { port state } }`, map[string]any{"id": id})

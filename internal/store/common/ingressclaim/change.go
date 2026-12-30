@@ -151,6 +151,10 @@ func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
 		if err != nil {
 			return err
 		}
+		// holdNewPort may keep the current port.
+		if next.Subdomain == cur.Subdomain && next.Port == cur.Port {
+			return nil
+		}
 	}
 	return w.move(ctx, tx, claim, next)
 }
