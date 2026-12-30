@@ -1,6 +1,6 @@
 # store/api/entitylabel: Guardrails
 
-A label (`entity_labels`) is a field of the entity it is attached to, not an entity. The reads take the entity type as an argument; there is no store per entity and no read of the labels of every entity.
+A label (`entity_labels`) is a dangling field of the entity it is attached to, not an entity. The reads take the entity type as an argument; there is no store per entity and no read of the labels of every entity.
 
 | Part | Rule |
 |---|---|

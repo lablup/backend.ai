@@ -18,6 +18,7 @@
 - An operation is linked to an entity and an action by its name (`tools/figure/operations.go`). Write one the rules do not link in `api/operations.yaml`, only when its entity and action are plain.
 - A box has the table of each of its types (`session_templates` for `SessionTemplate`). Otherwise set `tables` with every table of the box, `[]` for none. The check fails on a table the migrations do not have.
 - Do not write an issue number or a security defect.
+- A figure of an idea and not of the schema has `sketch` (`tools/figure/sketch.go`): boxes, lines and texts with their places. Use it only when `panels` and `steps` cannot say it.
 - One figure answers one question. Add a new figure to `KNOWLEDGE.md`, and do not draw what a table can say.
 
 ## Code structure data (`code/`)

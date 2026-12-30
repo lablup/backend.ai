@@ -65,7 +65,10 @@ func TestThePodCarriesTheScopeLabels(t *testing.T) {
 
 func TestTheJobTemplateCarriesTheScopeLabels(t *testing.T) {
 	e := newEnv(t, nil)
-	req := newKernel(e.dir.add("node-a"), withScope(true), func(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd })
+	req := newKernel(e.dir.add("node-a"), withScope(true), func(r *session.KernelRequest) {
+		cmd := "python main.py"
+		r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+	})
 	prepareAndCreate(t, e, req)
 	job, err := e.client.BatchV1().Jobs(testNamespace).Get(t.Context(), req.Kernel.String(), metav1.GetOptions{})
 	if err != nil {
@@ -111,7 +114,10 @@ func TestTheScopeFieldsAreNotInTheSpecHash(t *testing.T) {
 	scoped := plain
 	withScope(true)(&scoped)
 	scoped.ProjectID = project
-	for name, opt := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": func(r *session.KernelRequest) { cmd := "python main.py"; r.StartupCommand = &cmd }} {
+	for name, opt := range map[string]kernelOpt{"pod": func(*session.KernelRequest) {}, "job": func(r *session.KernelRequest) {
+		cmd := "python main.py"
+		r.SessionType, r.StartupCommand = session.KindBatch, &cmd
+	}} {
 		hash := func(req session.KernelRequest) string {
 			e := newEnv(t, nil)
 			req.AgentID = e.dir.add("node-a")

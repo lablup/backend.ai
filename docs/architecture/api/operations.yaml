@@ -125,6 +125,7 @@ rest:
     purge: [removeImageAlias]
   ingress_access:
     link: [unlinkDomainIngressGroup, unlinkProjectIngressGroup]
+    search: [searchDomainsOfIngressGroup, searchProjectsOfIngressGroup]
   ingress_group:
     search:
       - searchAllowedIngressGroupsOfDomain

@@ -239,6 +239,28 @@ input DomainIngressGroupPairInput {
 }
 
 """
+Added in 27.01.0. Filter on the fields of a relation between a domain and an ingress group. The conditions that are set apply together.
+"""
+input DomainIngressGroupFilter {
+  domainId: UUIDFilter = null
+  ingressGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. One page of relations between domains and ingress groups.
+"""
+type DomainIngressGroupPage {
+  """
+  The relations between domains and ingress groups of the page.
+  """
+  items: [DomainIngressGroup!]!
+  """
+  Number of relations between domains and ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. A project that may use an ingress group.
 """
 type ProjectIngressGroup {
@@ -264,6 +286,39 @@ input ProjectIngressGroupPairInput {
   UUID of the ingress group.
   """
   ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. Filter on the fields of a relation between a project and an ingress group. The conditions that are set apply together.
+"""
+input ProjectIngressGroupFilter {
+  projectId: UUIDFilter = null
+  ingressGroupId: UUIDFilter = null
+}
+
+"""
+Added in 27.01.0. One page of relations between projects and ingress groups.
+"""
+type ProjectIngressGroupPage {
+  """
+  The relations between projects and ingress groups of the page.
+  """
+  items: [ProjectIngressGroup!]!
+  """
+  Number of relations between projects and ingress groups that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+extend type IngressGroup {
+  """
+  Added in 27.01.0. The domains that may use the ingress group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  domains(filter: DomainIngressGroupFilter = null, limit: Int = null, offset: Int = null): DomainIngressGroupPage!
+  """
+  Added in 27.01.0. The projects that may use the ingress group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
+  """
+  projects(filter: ProjectIngressGroupFilter = null, limit: Int = null, offset: Int = null): ProjectIngressGroupPage!
 }
 
 extend type Domain {

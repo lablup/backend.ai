@@ -51,6 +51,9 @@ func Main(args []string) int {
 	return supervise(context.Background(), sup, func(ctx context.Context, g *routine.Group) int {
 		if stage == stageResident {
 			r := resident{cfg: cfg, sup: sup, home: homeDir, addr: fmt.Sprintf(":%d", cfg.ReadinessPort)}
+			if len(args) > 0 {
+				r.image = args[1:] // after `--`
+			}
 			return r.run(ctx, g)
 		}
 		return rootStage{cfg: cfg, sup: sup, args: args}.run(ctx, g)
@@ -161,8 +164,12 @@ type resident struct {
 	sup  *supervisor
 	home string
 	addr string
+	// image is the command of the image, empty for none.
+	image []string
 	// ready receives the address of the readiness port; nil in production.
 	ready chan<- net.Addr
+	// stays is told that the resident goes on to wait for an end signal; nil in production.
+	stays chan<- struct{}
 }
 
 func (r resident) run(ctx context.Context, g *routine.Group) int {
@@ -180,15 +187,30 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 	if r.sup.signal() != 0 {
 		return kernelentrypoint.ExitFailure
 	}
+	cmd := userCommand{startup: r.cfg.StartupCommand, image: r.image, home: r.home}
+	ends := endsWithCommand(r.cfg.SessionType)
+	if ends && cmd.none() {
+		slog.Error("no command to run: there is no startup command and no command of the image",
+			"session_type", r.cfg.SessionType)
+		return kernelentrypoint.ExitFailure
+	}
 	ln, err := listenTCP(r.addr)
 	if err != nil {
 		slog.Error("open the readiness port", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
-	g.Go(readiness{ln: ln})
+	g.Go(readiness{ln: ln, retry: acceptRetry})
 	slog.Info("the kernel is ready", "addr", ln.Addr().String())
 	if r.ready != nil {
 		r.ready <- ln.Addr()
+	}
+	if !cmd.none() {
+		if code := r.runCommand(ctx, cmd); ends {
+			return code
+		}
+	}
+	if r.stays != nil {
+		r.stays <- struct{}{}
 	}
 	select {
 	case <-r.sup.stopped:
@@ -218,8 +240,11 @@ type deadlineListener interface {
 }
 
 // readiness accepts and closes the connections of the probe, so that they do not fill the
-// backlog.
-type readiness struct{ ln deadlineListener }
+// backlog. retry is the wait after an Accept that failed.
+type readiness struct {
+	ln    deadlineListener
+	retry time.Duration
+}
 
 func (readiness) Name() string { return "readiness" }
 
@@ -238,7 +263,7 @@ func (r readiness) Run(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 				return nil
-			case <-time.After(acceptRetry):
+			case <-time.After(r.retry):
 			}
 		}
 	}

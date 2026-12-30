@@ -70,7 +70,7 @@ panels:
         state: exists
         label: {en: Session, ko: 세션}
         makes: {en: Pods and Jobs, ko: "Pod, Job"}
-        note: {en: "What runs. The volumes and the ingress have to be connected to the cluster of its resource group", ko: "실행 단위. 볼륨과 ingress 는 자원 그룹의 클러스터에 연결돼 있어야 함"}
+        note: {en: "What runs. The volumes and the ingress gateway have to be connected to the cluster of its resource group", ko: "실행 단위. 볼륨과 ingress gateway 는 자원 그룹의 클러스터에 연결돼 있어야 함"}
         refs: [{field: project, to: project}, {field: resourceGroup, to: resource_group}]
       - id: vfolder
         type: VFolder
@@ -143,7 +143,7 @@ panels:
         state: exists
         kind: relation
         label: {en: "Access", ko: "허용"}
-        note: {en: "Which resource groups, images and ingress groups a domain or a project may use", ko: "도메인과 프로젝트가 쓸 수 있는 자원 그룹, 이미지, ingress group"}
+        note: {en: "Which resource groups, images and ingress gateway groups a domain or a project may use", ko: "도메인과 프로젝트가 쓸 수 있는 자원 그룹, 이미지, ingress gateway group"}
   - id: resource
     group: resource
     label: {en: "Resources", ko: "자원"}
@@ -167,8 +167,8 @@ panels:
       - id: ingress_group
         type: IngressGroup
         state: exists
-        label: {en: Ingress group, ko: ingress group}
-        note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
+        label: {en: Ingress gateway group, ko: ingress gateway group}
+        note: {en: "Ingress gateways of one purpose, at most one per cluster", ko: "같은 용도의 ingress gateway 를 묶음. 클러스터마다 하나까지"}
   - id: outside
     group: resource
     label: {en: "External", ko: "외부"}
@@ -195,7 +195,7 @@ panels:
         type: Ingress
         state: exists
         external: true
-        label: {en: Ingress, ko: ingress}
+        label: {en: Ingress gateway, ko: ingress gateway}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
         refs: [{field: ingressGroupId, to: ingress_group, member: true}, {field: executionEnvironmentId, to: cluster, member: true}]
       - id: image
@@ -218,7 +218,7 @@ panels:
         note: {en: "Used by clusters, container registries and artifact storages", ko: "클러스터, 컨테이너 레지스트리, artifact 저장소 등이 사용"}
   - id: traces
     group: record
-    label: {en: "Dangling fields", ko: "dangling field"}
+    label: {en: "Records of the entities", ko: "엔티티의 기록"}
     note: {en: "Kept after the entity is purged. Whoever may read the entity may read them", ko: "엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회"}
     col: 1
     row: 4

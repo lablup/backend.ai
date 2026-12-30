@@ -50,6 +50,8 @@ type plan struct {
 	devices  []device
 	mounts   []mount
 	gang     bool
+	// previous makes the spec as the version before the inputs of the kernel entrypoint did.
+	previous bool
 }
 
 // pvcs returns the PVC names of the mounts, each once.

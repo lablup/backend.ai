@@ -113,6 +113,7 @@ type KernelRequest struct {
 	Kernel        entity.KernelID
 	SessionID     entity.SessionID
 	SessionName   string
+	SessionType   Kind
 	AgentID       entity.AgentID
 	EnvironmentID *entity.ExecutionEnvironmentID
 	Image         string
@@ -170,6 +171,10 @@ type KernelRequest struct {
 	UseSudo         bool
 	BootstrapScript *string
 	StartupCommand  *string
+	// Apps are the apps of the session, set for its main kernel. RuntimePath is the value of the
+	// label `ai.backend.runtime-path` of the image, empty for none.
+	Apps        []App
+	RuntimePath string
 	// HealthCheck is the health check of the revision of a replica session, set for its main
 	// kernel. nil for a kernel with no application to check.
 	HealthCheck *HealthCheck
