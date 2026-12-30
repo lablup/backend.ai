@@ -69,15 +69,16 @@ const HealthCheckObjectKind = "health_check"
 
 // TrafficLabelObjectKind is the external_kind of the runtime object of the traffic label of a
 // replica's Pod; its name (external_id) is the replica id. Its observed_state is the label the
-// worker last wrote, writing while a write of receiving is not confirmed, and there is none
-// before the first write.
+// worker last wrote, writing or writing_not_receiving while a write of it is not confirmed, and
+// there is none before the first write.
 const TrafficLabelObjectKind = "traffic_label"
 
 // The values of a traffic label.
 const (
-	TrafficLabelReceiving    = "receiving"
-	TrafficLabelNotReceiving = "not_receiving"
-	TrafficLabelWriting      = "writing"
+	TrafficLabelReceiving           = "receiving"
+	TrafficLabelNotReceiving        = "not_receiving"
+	TrafficLabelWriting             = "writing"
+	TrafficLabelWritingNotReceiving = "writing_not_receiving"
 )
 
 // TrafficLabel is what the Pod of the main kernel of a replica is to be labelled with.
@@ -92,6 +93,9 @@ type TrafficLabel struct {
 	EnvironmentID *entity.ExecutionEnvironmentID
 	// Timeout is the most the write may take.
 	Timeout time.Duration
+	// Marked is when the write was recorded as unconfirmed. Only a record that still finds that
+	// mark is kept.
+	Marked time.Time
 }
 
 // Error codes of the transitions the worker records with a failure result.

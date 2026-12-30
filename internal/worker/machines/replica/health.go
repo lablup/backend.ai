@@ -12,7 +12,7 @@ import (
 )
 
 // observeHealth reads the health of a running replica with a health check once each poll
-// interval and records it. It changes neither the state nor the traffic of the replica.
+// interval and records it. A change moves the traffic of the replica, not its state.
 type observeHealth struct {
 	store  Store
 	health Health

@@ -337,6 +337,13 @@ type work[S, D ~string] struct {
 // runMachine runs the Steps, then the Actions, of one Machine on their candidates.
 func runMachine[S, D ~string](h *harness, m actionMachine[S, D]) {
 	h.t.Helper()
+	runKeeping(h, m, nil)
+}
+
+// runKeeping is runMachine that keeps, in asked, the targets the label Actions returned Done or
+// Applied for and gives them as skip, as the loop does within the poll interval.
+func runKeeping[S, D ~string](h *harness, m actionMachine[S, D], asked map[string][]entity.RuntimeID) {
+	h.t.Helper()
 	b := reconcile.Backoff{Base: time.Second, Max: time.Minute}
 	for _, s := range m.Steps() {
 		ids, err := s.Candidates(h.ctx, b, 100)
@@ -350,12 +357,29 @@ func runMachine[S, D ~string](h *harness, m actionMachine[S, D]) {
 		})
 	}
 	for _, a := range m.Actions() {
-		ids, err := a.Candidates(h.ctx, b, nil, 100)
+		keeps := asked != nil && a.Phase() == deployment.PhaseLabelTraffic
+		var skip []entity.RuntimeID
+		if keeps {
+			skip = asked[string(a.State())]
+		}
+		ids, err := a.Candidates(h.ctx, b, skip, 100)
 		if err != nil {
 			h.t.Fatalf("candidates %s: %v", a.Phase(), err)
 		}
+		apply := a.Apply
+		if keeps {
+			apply = func(ctx context.Context, rows []worker.Row[S, D]) ([]reconcile.Result, error) {
+				results, err := a.Apply(ctx, rows)
+				for i, r := range results {
+					if r.Kind == reconcile.Done || r.Kind == reconcile.Applied {
+						asked[string(a.State())] = append(asked[string(a.State())], rows[i].ID)
+					}
+				}
+				return results, err
+			}
+		}
 		runWork(h, m, work[S, D]{
-			phase: a.Phase(), ids: ids, apply: a.Apply,
+			phase: a.Phase(), ids: ids, apply: apply,
 			match: func(row worker.Row[S, D]) bool { return row.State == a.State() },
 		})
 	}

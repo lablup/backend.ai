@@ -110,7 +110,7 @@ func (s *Store) MoveReplicas(ctx context.Context, step deployment.ReplicaStep, i
 			return err
 		}
 		moved = replicaIDs(done)
-		// The traffic of a replica changes only to and from running.
+		// A move changes the traffic of a replica only to and from running.
 		if step.To == deployment.ReplicaRunning || step.From == deployment.ReplicaRunning {
 			if err := s.pendReplicaFrontends(ctx, tx, done); err != nil {
 				return err
