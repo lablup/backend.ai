@@ -39,13 +39,13 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressfrontendapi.Ops, v *va
 	})
 }
 
-// CreateIngressFrontend makes an ingress frontend of a deployment.
+// CreateIngressFrontend adds an ingress frontend to an ingress.
 func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngressFrontendRequestObject) (gen.CreateIngressFrontendResponseObject, error) {
 	b := req.Body
 	in := ingressfrontend.CreateInput{
-		DeploymentID: entity.NewID[entity.DeploymentKind](req.DeploymentId),
-		GroupID:      entity.NewID[ingressgatewaygroupid.Kind](b.IngressGatewayGroupId),
-		TargetPort:   b.TargetPort, Subdomain: b.Subdomain, Port: b.Port,
+		IngressID: entity.NewID[ingress.Kind](req.IngressId),
+		GroupID:   entity.NewID[ingressgatewaygroupid.Kind](b.IngressGatewayGroupId),
+		Subdomain: b.Subdomain, Port: b.Port,
 	}
 	if b.PortEnforcement != nil {
 		in.Enforcement = ingressfrontend.PortEnforcement(*b.PortEnforcement)

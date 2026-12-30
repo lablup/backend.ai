@@ -227,7 +227,7 @@ type MutationResolver interface {
 	CreateIngressAccessToken(ctx context.Context, ingressID uuid.UUID, input CreateIngressAccessTokenInput) (*CreateIngressAccessTokenPayload, error)
 	CreateMyIngressAccessToken(ctx context.Context, ingressID uuid.UUID, input CreateIngressAccessTokenInput) (*CreateIngressAccessTokenPayload, error)
 	PurgeIngressAccessToken(ctx context.Context, id uuid.UUID) (*IngressAccessToken, error)
-	CreateIngressFrontend(ctx context.Context, deploymentID uuid.UUID, input CreateIngressFrontendInput) (*IngressFrontend, error)
+	CreateIngressFrontend(ctx context.Context, ingressID uuid.UUID, input CreateIngressFrontendInput) (*IngressFrontend, error)
 	UpdateIngressFrontend(ctx context.Context, id uuid.UUID, input UpdateIngressFrontendInput) (*IngressFrontend, error)
 	PurgeIngressFrontend(ctx context.Context, id uuid.UUID) (*IngressFrontend, error)
 	AdminCreateIngressGatewayGroup(ctx context.Context, input CreateIngressGatewayGroupInput) (*IngressGatewayGroup, error)
@@ -1729,14 +1729,14 @@ func (ec *executionContext) field_Mutation_createIngressAccessToken_args(ctx con
 func (ec *executionContext) field_Mutation_createIngressFrontend_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "deploymentId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "ingressId",
 		func(ctx context.Context, v any) (uuid.UUID, error) {
 			return ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["deploymentId"] = arg0
+	args["ingressId"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (CreateIngressFrontendInput, error) {
 			return ec.unmarshalNCreateIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressFrontendInput(ctx, v)
@@ -18600,7 +18600,7 @@ func (ec *executionContext) _Mutation_createIngressFrontend(ctx context.Context,
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateIngressFrontend(ctx, fc.Args["deploymentId"].(uuid.UUID), fc.Args["input"].(CreateIngressFrontendInput))
+			return ec.Resolvers.Mutation().CreateIngressFrontend(ctx, fc.Args["ingressId"].(uuid.UUID), fc.Args["input"].(CreateIngressFrontendInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *IngressFrontend) graphql.Marshaler {

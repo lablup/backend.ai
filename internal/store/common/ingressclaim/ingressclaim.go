@@ -106,6 +106,11 @@ type Input struct {
 	// Path is the field path of this address in the request of the caller, `ingress_frontends[0]`.
 	// A refusal of Create names it, or the field under it. Empty names the field alone.
 	Path string
+	// IngressID, when set, adds the address to that ingress: only its backend is taken, of
+	// Target, AppName and TargetPort, and nothing is made. One that is not there is a conflict.
+	// The request names no port, so a second frontend of the backend in the group names
+	// `ingress_gateway_group_id`.
+	IngressID uuid.UUID
 
 	// op is the operation the errors name. Empty is errcode.Create.
 	op errcode.Operation
@@ -299,6 +304,9 @@ func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, e
 	if in.TargetPort != nil {
 		p.Port = pgtype.Int4{Int32: int32(*in.TargetPort), Valid: true}
 	}
+	if in.IngressID != uuid.Nil {
+		return w.backendOfIngress(ctx, tx, in, p)
+	}
 	there, found, err := db.Optional(w.q.LockClaimTargetBackend(ctx, tx, sqlgen.LockClaimTargetBackendParams{
 		EntityType: p.EntityType, EntityID: p.EntityID, AppName: p.AppName, Port: p.Port,
 	}))
@@ -326,6 +334,20 @@ func (w *Writer) backend(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, e
 	return got.ID, nil
 }
 
+// backendOfIngress returns the backend of in.IngressID, locked, when it is the one of p.
+func (w *Writer) backendOfIngress(ctx context.Context, tx pgx.Tx, in Input, p sqlgen.UpsertClaimBackendParams) (uuid.UUID, error) {
+	id, found, err := db.Optional(w.q.LockClaimIngressBackend(ctx, tx, sqlgen.LockClaimIngressBackendParams{
+		IngressID: in.IngressID, EntityType: p.EntityType, EntityID: p.EntityID, AppName: p.AppName, Port: p.Port,
+	}))
+	if err != nil {
+		return uuid.Nil, translate(err, in)
+	}
+	if !found {
+		return uuid.Nil, refuse(in, errcode.Conflict, "the ingress has no backend of the port")
+	}
+	return id, nil
+}
+
 // newFrontend is the frontend to insert. port is 0 until a free one is picked.
 type newFrontend struct {
 	in      Input
@@ -345,6 +367,9 @@ func (w *Writer) claimName(ctx context.Context, tx pgx.Tx, f newFrontend) (uuid.
 		row, err := w.q.InsertClaimFrontend(ctx, tx, p)
 		if db.UniqueViolated(err) {
 			const msg = "the app already has an address in the ingress gateway group"
+			if f.in.IngressID != uuid.Nil {
+				return uuid.Nil, inUse(f.in, "ingress_gateway_group_id", msg)
+			}
 			if f.in.TargetPort != nil {
 				return uuid.Nil, inUse(f.in, "target_port", msg)
 			}

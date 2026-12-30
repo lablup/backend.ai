@@ -45,8 +45,8 @@ func (r *ingressGatewayGroupResolver) IngressFrontends(ctx context.Context, obj 
 }
 
 // CreateIngressFrontend is the resolver for the createIngressFrontend field.
-func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, deploymentID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
-	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(deploymentID, input))
+func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
+	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(ingressID, input))
 	if err != nil {
 		return nil, ingressFrontendInputError(err)
 	}

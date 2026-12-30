@@ -49,6 +49,14 @@ func (w ingressFrontendRows) provision(id entity.RuntimeID, project entity.Proje
 	}))
 }
 
+// provisionIn puts id in every scope.
+func (w ingressFrontendRows) provisionIn(id entity.RuntimeID, scopes ...entity.RuntimeID) {
+	w.t.Helper()
+	require.NoError(w.t, dbtest.InTx(w.t, w.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(w.t.Context(), tx, id, scopes)
+	}))
+}
+
 // provisionIngress puts the ingress of the frontend in the project, where its permissions are.
 func (w ingressFrontendRows) provisionIngress(frontend string, project entity.ProjectID) {
 	w.t.Helper()

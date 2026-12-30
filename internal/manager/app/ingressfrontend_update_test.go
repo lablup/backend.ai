@@ -54,10 +54,11 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	f.allowWeb()
 	f.serve(f.mine.UUID, 8000, 9000)
 	f.serve(f.theirs.UUID, 9000, 9001, 9002)
-	in := func(port int, name string, listen int) map[string]any {
-		return map[string]any{"ingress_gateway_group_id": f.web, "target_port": port, "subdomain": name, "port": listen}
+	in := func(name string, listen int) map[string]any {
+		return map[string]any{"ingress_gateway_group_id": f.web, "subdomain": name, "port": listen}
 	}
-	made := f.create("admin", f.mine.UUID, in(9000, "p1", 8443))
+	app, first, second := f.ingress(f.mine, new(9000)), f.ingress(f.theirs, new(9000)), f.ingress(f.theirs, new(9001))
+	made := f.create("admin", app, in("p1", 8443))
 	wantStatus(t, "create", made, http.StatusCreated)
 	id := made.body["id"].(string)
 	_, err := f.pool.Exec(t.Context(), `UPDATE ingress_frontends SET state = 'applied', url = 'https://p1.web.example.com:8443' WHERE id = $1`, id)
@@ -79,18 +80,18 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	require.Equal(t, 1, tokens)
 
 	// The previous name and port stay held, and a later update keeps the first address.
-	taken := f.create("admin", f.theirs.UUID, in(9000, "p1", 443))
+	taken := f.create("admin", first, in("p1", 443))
 	wantStatus(t, "the previous name", taken, http.StatusConflict)
 	require.Equal(t, []string{"subdomain"}, fieldsInUse(t, taken.body["data"].(map[string]any)["errors"]))
-	wantStatus(t, "the previous port", f.create("admin", f.theirs.UUID, in(9000, "q", 8443)), http.StatusConflict)
+	wantStatus(t, "the previous port", f.create("admin", first, in("q", 8443)), http.StatusConflict)
 	wantStatus(t, "a second update", f.update("admin", id, map[string]any{"subdomain": "p3"}), http.StatusOK)
 	require.Equal(t, "p1:8443", f.previous(id))
-	wantStatus(t, "the name between", f.create("admin", f.theirs.UUID, in(9000, "p2", 443)), http.StatusCreated)
+	wantStatus(t, "the name between", f.create("admin", first, in("p2", 443)), http.StatusCreated)
 	back := f.update("admin", id, map[string]any{"subdomain": "p1", "port": 8443})
 	wantStatus(t, "back to the first address", back, http.StatusOK)
 	require.Empty(t, f.previous(id))
 
-	other := f.create("admin", f.theirs.UUID, in(9001, "o", 8444))
+	other := f.create("admin", second, in("o", 8444))
 	wantStatus(t, "the freed port", other, http.StatusCreated)
 	name := f.update("admin", id, map[string]any{"subdomain": "o"})
 	wantStatus(t, "a name in use", name, http.StatusConflict)
@@ -115,8 +116,12 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	require.Nil(t, gql.body["errors"], "%v", gql.body)
 
 	wantStatus(t, "a port outside the pool", f.update("admin", id, map[string]any{"port": 9443}), http.StatusBadRequest)
-	wantStatus(t, "no update of the deployment", f.update("user", id, map[string]any{"subdomain": "u"}), http.StatusForbidden)
-	wantStatus(t, "a deployment the user cannot read", f.update("user", f.hidden, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
+	// The user reads the deployment and holds nothing on the ingress, then reads the ingress.
+	wantStatus(t, "an ingress the user cannot read", f.update("user", id, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
+	wantStatus(t, "purge of an ingress the user cannot read", f.purge("user", id), http.StatusBadRequest)
+	grantIngressRead(t, ingressFrontendRows{t: t, pool: f.pool}, f.project.Runtime(), f.member)
+	wantStatus(t, "no update of the ingress", f.update("user", id, map[string]any{"subdomain": "u"}), http.StatusForbidden)
+	wantStatus(t, "an ingress of another project", f.update("user", f.hidden, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
 	wantStatus(t, "a session", f.update("admin", f.ofSession, map[string]any{"subdomain": "u"}), http.StatusBadRequest)
 	_, err = f.pool.Exec(t.Context(), `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`, f.web)
 	require.NoError(t, err)
@@ -140,7 +145,7 @@ func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.
 	f.allowWeb()
 	f.serve(f.mine.UUID, 9000, 9001, 9002)
 	create := func(port, listen int) string {
-		r := f.create("admin", f.mine.UUID, map[string]any{"ingress_gateway_group_id": f.web, "target_port": port, "port": listen})
+		r := f.create("admin", f.ingress(f.mine, new(port)), map[string]any{"ingress_gateway_group_id": f.web, "port": listen})
 		wantStatus(t, "create", r, http.StatusCreated)
 		return r.body["id"].(string)
 	}
@@ -153,13 +158,18 @@ func TestServerKeepsThePortOfAnIngressFrontendForAPreferredPortInUse(t *testing.
 		wantStatus(t, what, r, http.StatusOK)
 		require.EqualValues(t, want, r.body["port"], what)
 	}
-	id, other := create(9000, 8443), create(9001, 8444)
+	id := create(9000, 8443)
+	made := f.create("admin", f.ingress(f.mine, new(9001)), map[string]any{"ingress_gateway_group_id": f.web, "port": 8444})
+	wantStatus(t, "create", made, http.StatusCreated)
+	other, second := made.body["id"].(string), made.body["ingress_id"].(string)
 	prefer("the current port is the one left", id, 8444, 8443)
 	prefer("a current port of 443", create(9002, 443), 8444, 443)
 	// The current port left the pool, so a free one is taken.
 	_, err := f.pool.Exec(t.Context(), `DELETE FROM ingress_frontends WHERE id = $1`, other)
 	require.NoError(t, err)
-	held := create(9001, 8444)
+	r := f.create("admin", uuid.MustParse(second), map[string]any{"ingress_gateway_group_id": f.web, "port": 8444})
+	wantStatus(t, "create", r, http.StatusCreated)
+	held := r.body["id"].(string)
 	pool("{8444,8445}")
 	prefer("the current port left the pool", id, 8444, 8445)
 	require.NotEmpty(t, held)

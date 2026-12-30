@@ -110,11 +110,11 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
   3. Register the ingress gateway of each group on each cluster (GraphQL `adminCreateIngressGateway`, REST `POST /v2/ingress-gateways`).
 - `0125`: a session created before it has no apps, and no step fills them. Create the session again to have them.
 - `0124`: a new project, a personal project included, may use the default authenticated ingress gateway group. A public deployment with an HTTP port is invalid input there. After the default authenticated mark moves to another group, every new deployment with an HTTP port is invalid input in a project that may not use that group.
-- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend, and `openToPublic: true` is invalid input while the first port of its active revision is not HTTP: make one for an HTTP port with `createIngressFrontend`.
+- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend, and `openToPublic: true` is invalid input while the first port of its active revision is not HTTP: add an address to the ingress of an HTTP port with `createIngressFrontend`. A deployment with no ingress gets none until there is an API that creates one (BAI-3545).
 - `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends; `0135` drops its columns of them.
   - A public deployment of `main` with no ingress frontend, one whose route port is not HTTP or one with no current and target revision, reads `openToPublic` false. So does a public one that was terminating or terminated on `main`.
   - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
-  - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept: the next activation may give its first HTTP port an authenticated ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, make an ingress frontend in a public ingress gateway group with `createIngressFrontend`.
+  - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept: the next activation may give its first HTTP port an authenticated ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, add an ingress frontend in a public ingress gateway group with `createIngressFrontend`, which needs an ingress of the deployment.
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
@@ -208,7 +208,7 @@ ORDER BY d.id;
 UPDATE deployments SET open_to_public = false, route_port = NULL WHERE id IN (...);
 ```
 
-3. After the upgrade, make the ingress frontends from the kept values with `createIngressFrontend`. Make none for a deployment whose address a user removed.
+3. After the upgrade, make the ingress frontends from the kept values. `createIngressFrontend` adds one to an existing ingress; a deployment with no ingress needs the API that creates one (BAI-3545). Make none for a deployment whose address a user removed.
 
 For `0140`, this query lists the ingress access tokens that have a listed id, or the hash of the listed token on an ingress of its deployment. It prints no hash.
 

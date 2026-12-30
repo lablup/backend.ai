@@ -9,15 +9,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
-// CreateOperation is the create of a frontend of a deployment: the UPDATE of the deployment.
+// CreateOperation is the add of a frontend to an ingress: the UPDATE of the ingress.
 func CreateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
-		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionUpdate,
+		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
 		ActionName: "create_ingress_frontend", CodeOperation: errcode.Create,
 	}}
 }
 
-// UpdateOperation is the change of the name and port of a frontend: the UPDATE of its target.
+// UpdateOperation is the change of the name and port of a frontend: the UPDATE of its ingress.
 func UpdateOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
 		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
@@ -25,7 +25,7 @@ func UpdateOperation() rbac.SingleOp {
 	}}
 }
 
-// PurgeOperation is the release of a frontend: the UPDATE of its target.
+// PurgeOperation is the release of a frontend: the UPDATE of its ingress.
 func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{
 		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
