@@ -159,7 +159,7 @@ func (s *Store) forceChildren(ctx context.Context, tx pgx.Tx, ids []entity.Deplo
 		replicaList = append(replicaList, r.ID)
 	}
 	if len(replicaList) > 0 {
-		if err := s.purgeHealthChecks(ctx, tx, replicaList); err != nil {
+		if err := s.purgeReplicaObjects(ctx, tx, replicaList); err != nil {
 			return nil, err
 		}
 		sessions, err := s.q.UnfinishedSessionsOfReplicas(ctx, tx, replicaList)

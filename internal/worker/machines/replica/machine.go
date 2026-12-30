@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
@@ -25,6 +26,10 @@ type Store interface {
 	TerminateCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
 	TerminateSessions(ctx context.Context, ids []deployment.ReplicaID) ([]deployment.ReplicaID, error)
 
+	LabelCandidates(ctx context.Context, state deployment.ReplicaState, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
+	BeginLabel(ctx context.Context, state deployment.ReplicaState, id deployment.ReplicaID) (deployment.TrafficLabel, bool, error)
+	RecordLabel(ctx context.Context, state deployment.ReplicaState, label deployment.TrafficLabel, failed string) (bool, error)
+
 	HealthCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error)
 	HealthTargets(ctx context.Context, ids []deployment.ReplicaID) (map[deployment.ReplicaID]session.KernelTarget, error)
 	RecordHealth(ctx context.Context, ids []deployment.ReplicaID, reports map[deployment.ReplicaID]session.KernelHealthReport) error
@@ -34,6 +39,11 @@ type Store interface {
 // report is not unhealthy: its health is not known.
 type Health interface {
 	ObserveHealth(ctx context.Context, targets []session.KernelTarget) ([]session.KernelHealthReport, error)
+}
+
+// Labels writes the traffic label of the Pod of a replica (`worker/environment`).
+type Labels interface {
+	LabelReplica(ctx context.Context, env *entity.ExecutionEnvironmentID, replica appaddress.Replica) (appaddress.Reply, error)
 }
 
 type transition = worker.Transition[deployment.ReplicaState, lifecycle.DesiredState]
@@ -63,9 +73,10 @@ func transitions() []transition {
 	}
 }
 
-// New returns the Machine on store. With a nil health, as in a worker with no execution
-// environment, the health of the replicas is not observed.
-func New(store Store, health Health) (*Machine, error) {
+// New returns the Machine on store. health and labels are nil in a worker with no execution
+// environment: the health of the replicas is not observed, a running replica gets no label, and
+// a terminating one is recorded as not receiving, since there is no Pod.
+func New(store Store, health Health, labels Labels) (*Machine, error) {
 	if store == nil {
 		return nil, errors.New("replica machine: store is required")
 	}
@@ -76,6 +87,10 @@ func New(store Store, health Health) (*Machine, error) {
 	m.actions = []reconcile.Action[deployment.ReplicaState, lifecycle.DesiredState]{terminateSession{store: store}}
 	if health != nil {
 		m.actions = append(m.actions, observeHealth{store: store, health: health})
+	}
+	m.actions = append(m.actions, labelTraffic{store: store, labels: labels, state: deployment.ReplicaTerminating})
+	if labels != nil {
+		m.actions = append(m.actions, labelTraffic{store: store, labels: labels, state: deployment.ReplicaRunning})
 	}
 	return m, nil
 }
