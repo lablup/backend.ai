@@ -53,6 +53,15 @@
 //     replicas of a deployment with a target replica group take traffic. It pends once, for every
 //     deployment it changed, after its other writes, so the frontends are the last rows it locks.
 //     A forced termination (ForceGroups) does not pend them.
+//   - A replica gets its traffic_label object (the replica id as its name) at the first record of
+//     the label of its Pod, and the transaction that moves it to terminated deletes it. The record
+//     is what was written, so a replica whose traffic differs from it is labelled again.
+//     A replica with a live session that has no record is labelled too.
+//   - The session of a terminating replica is asked to end when the grace period of its revision
+//     passed since the later of the move and the record of not_receiving, so a replica whose label
+//     is not written is not ended. A label that has failed for Options.LabelGiveUp, from the first
+//     failure, counts as written then: an execution environment that stays unreachable does not
+//     hold the replica. A replica that never ran ends at once.
 //   - A replica gets its health_check object (the replica id as its name) when its session is
 //     made, and the transaction that moves it to terminated deletes the object.
 //   - The observed_state of the object is written only when the health read differs from it; a

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -53,6 +54,16 @@ type Collaborators struct {
 	Metrics  Metrics
 }
 
+// defaultLabelGiveUp is the default of Options.LabelGiveUp.
+const defaultLabelGiveUp = 10 * time.Minute
+
+// Options tunes the Store.
+type Options struct {
+	// LabelGiveUp is how long the traffic label of a terminating replica may keep failing
+	// before the replica ends without it. Zero means 10m.
+	LabelGiveUp time.Duration
+}
+
 // Store runs the transitions of the deployments, the replica groups and the replicas. Build it
 // with New.
 type Store struct {
@@ -64,10 +75,12 @@ type Store struct {
 	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	collab  Collaborators
+	// labelGiveUp is Options.LabelGiveUp.
+	labelGiveUp time.Duration
 }
 
 // New returns a Store on the primary pool.
-func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Store, error) {
+func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators, opts Options) (*Store, error) {
 	switch {
 	case pool == nil:
 		return nil, errors.New("worker deployment store: pool is required")
@@ -75,6 +88,11 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Stor
 		return nil, errors.New("worker deployment store: wake-up notifier is required")
 	case collab.Sessions == nil:
 		return nil, errors.New("worker deployment store: the sessions collaborator is required")
+	case opts.LabelGiveUp < 0:
+		return nil, errors.New("worker deployment store: the label give up time is negative")
+	}
+	if opts.LabelGiveUp == 0 {
+		opts.LabelGiveUp = defaultLabelGiveUp
 	}
 	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
 	if err != nil {
@@ -82,7 +100,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, collab Collaborators) (*Stor
 	}
 	return &Store{
 		pool: pool, q: sqlgen.New(), graph: graph.New(), objects: runtimeobject.New(), history: history.New(), claim: claim,
-		wake: wake, collab: collab,
+		wake: wake, collab: collab, labelGiveUp: opts.LabelGiveUp,
 	}, nil
 }
 

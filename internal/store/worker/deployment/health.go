@@ -76,15 +76,15 @@ func (s *Store) RecordHealth(ctx context.Context, ids []deployment.ReplicaID, re
 	return nil
 }
 
-// purgeHealthChecks deletes the health check objects of the replicas of ids, in the
-// transaction that ends them.
-func (s *Store) purgeHealthChecks(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
+// purgeReplicaObjects deletes the runtime objects of the replicas of ids, the health checks
+// and the traffic labels, in the transaction that ends them.
+func (s *Store) purgeReplicaObjects(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
 	targets := make([]entity.RuntimeID, 0, len(ids))
 	for _, id := range replicaIDs(ids) {
 		targets = append(targets, id.Runtime())
 	}
 	if _, err := s.objects.PurgeTargets(ctx, tx, targets); err != nil {
-		return fmt.Errorf("delete the health checks of the replicas: %w", err)
+		return fmt.Errorf("delete the runtime objects of the replicas: %w", err)
 	}
 	return nil
 }
