@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
 	workersessionapp "github.com/lablup/backend.ai/internal/store/worker/sessionapp"
@@ -20,6 +21,9 @@ func registerSessionApps(w *reconcile.Worker, pool *pgxpool.Pool, apps sessionap
 	}
 	job, err := sessionappjob.New(sessionappjob.Deps{Store: store, Apps: apps, Clock: reconcile.SystemClock{}}, o)
 	if err != nil {
+		return err
+	}
+	if err := w.RegisterWake(session.AppRequestKind{}.FieldType(), job); err != nil {
 		return err
 	}
 	return w.RegisterRoutine(sessionappjob.Name, sessionApps{job: job})

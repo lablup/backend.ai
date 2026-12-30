@@ -95,11 +95,12 @@ type Job struct {
 	clock reconcile.Clock
 	opts  Options
 
-	// ready is sent by a free executor, work hands it a request, and changed wakes the
-	// dispatcher after an executor is done.
+	// ready is sent by a free executor, work hands it a request, changed wakes the
+	// dispatcher after an executor is done, and woken after a Wake.
 	ready   chan struct{}
 	work    chan task
 	changed chan struct{}
+	woken   chan struct{}
 
 	mu sync.Mutex
 	// running holds the running requests this server took.
@@ -140,9 +141,19 @@ func New(d Deps, opts Options) (*Job, error) {
 	}
 	return &Job{
 		store: d.Store, apps: d.Apps, clock: d.Clock, opts: opts,
-		ready: make(chan struct{}), work: make(chan task), changed: make(chan struct{}, 1),
+		ready: make(chan struct{}), work: make(chan task), changed: make(chan struct{}, 1), woken: make(chan struct{}, 1),
 		running: map[session.AppRequestID]*attempts{},
 	}, nil
+}
+
+// Wake makes the dispatcher read the requests now, without waiting for Options.Interval. It
+// returns at once, and wake-ups that arrive during a read merge into one. A request waiting for
+// its next attempt still waits.
+func (j *Job) Wake() {
+	select {
+	case j.woken <- struct{}{}:
+	default:
+	}
 }
 
 // Part is one loop of the Job. It returns nil when its context ends.
@@ -201,13 +212,14 @@ func (d *dispatcher) hand(ctx context.Context) {
 			}
 			return
 		}
-		wait := d.j.pause()
+		wait, woken := d.j.pause(), d.j.woken
 		if err != nil {
 			// A database that does not answer is not asked in a loop.
-			wait = d.j.opts.Interval
+			wait, woken = d.j.opts.Interval, nil
 		}
 		select {
 		case <-ctx.Done():
+		case <-woken:
 		case <-d.j.changed:
 		case <-d.j.clock.After(wait):
 		}
@@ -356,12 +368,14 @@ func (j *Job) finish(ctx context.Context, job session.AppJob, status session.App
 // clean is reason as the database takes it: valid text of at most session.MaxAppErrorSize
 // characters that holds no value of the request.
 func clean(reason string, values []string) string {
+	// The characters removed here may be what split a value, so both texts are checked.
+	stored := strings.ReplaceAll(strings.ToValidUTF8(reason, ""), "\x00", "")
 	for _, v := range values {
-		if session.HoldsAppValue(reason, v) {
+		if session.HoldsAppValue(reason, v) || session.HoldsAppValue(stored, v) {
 			return leftOut
 		}
 	}
-	reason = strings.ReplaceAll(strings.ToValidUTF8(reason, ""), "\x00", "")
+	reason = stored
 	if utf8.RuneCountInString(reason) > session.MaxAppErrorSize {
 		reason = string([]rune(reason)[:session.MaxAppErrorSize])
 	}

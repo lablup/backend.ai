@@ -1,6 +1,7 @@
 package workersessionapp_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +120,26 @@ func TestOnlyARunningRequestIsReadAndEnded(t *testing.T) {
 	job, found, err := e.store.Get(t.Context(), id)
 	if err != nil || !found || job.Running < time.Hour || !job.Replaced || job.EnvironmentID != nil {
 		t.Fatalf("Get() = %+v %v %v", job, found, err)
+	}
+}
+
+// The read of the running requests has an index of their rows.
+func TestTheRunningRequestsAreReadFromTheirIndex(t *testing.T) {
+	tx, err := dbtest.ReadOnly(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	var plan string
+	err = tx.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) SELECT id FROM session_app_requests WHERE status = 'running' ORDER BY created_at, id`).Scan(&plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "ix_session_app_requests_running") {
+		t.Errorf("plan = %s", plan)
 	}
 }
 

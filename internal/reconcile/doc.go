@@ -106,6 +106,10 @@
 //     a routine of the worker app, apart from the Worker; it sends a Connected
 //     notification each time it starts to listen, and the dispatcher wakes every scan then.
 //     A notification of a type wakes the scans of every Step of the type.
+//   - RegisterWake(t, waker) adds work with no Machine that a notification of t, or a Connected
+//     notification, wakes. Wake returns at once, also while the work does not run, so a slow one
+//     holds back no other wake-up. A notification of another type does not call it, and its poll
+//     finds the work of a lost one. Call it before Run.
 //
 // Each Step has its own scan, so the states do not wait for each other. The scan of a Step
 // splits the candidates it finds into at most Options.Workers batches whose sizes differ by

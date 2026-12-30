@@ -228,10 +228,21 @@ func once(op string) func(string) error {
 // run runs the parts of a job until the returned stop is called or the test ends.
 func run(t *testing.T, d sessionappjob.Deps, o sessionappjob.Options) (stop func()) {
 	t.Helper()
+	return start(t, newJob(t, d, o))
+}
+
+func newJob(t *testing.T, d sessionappjob.Deps, o sessionappjob.Options) *sessionappjob.Job {
+	t.Helper()
 	job, err := sessionappjob.New(d, o)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return job
+}
+
+// start runs the parts of job until the returned stop is called or the test ends.
+func start(t *testing.T, job *sessionappjob.Job) (stop func()) {
+	t.Helper()
 	r := &running{}
 	var ctx context.Context
 	ctx, r.cancel = context.WithCancel(t.Context())
@@ -265,15 +276,19 @@ func TestAnAnswerEndsTheRequest(t *testing.T) {
 		status session.AppRequestStatus
 		reason string
 	}{
-		"success":                {status: session.AppRequestSucceeded},
-		"the app failed":         {reply: session.AppReply{Failed: true, Reason: "no port"}, status: session.AppRequestFailed, reason: "no port"},
-		"rejected":               {reply: session.AppReply{Rejected: true, Code: session.AppCodeBadAnswer, Reason: "the answer of the kernel is too large"}, status: session.AppRequestFailed, reason: "the answer of the kernel is too large"},
-		"a reason with a value":  {reply: session.AppReply{Failed: true, Reason: "bad s3cr3t-\nvalue"}, status: session.AppRequestFailed, reason: "the reason is left out: it holds a value of the request"},
-		"a reason over the size": {reply: session.AppReply{Failed: true, Reason: long}, status: session.AppRequestFailed, reason: long[:session.MaxAppErrorSize]},
+		"success":               {status: session.AppRequestSucceeded},
+		"the app failed":        {reply: session.AppReply{Failed: true, Reason: "no port"}, status: session.AppRequestFailed, reason: "no port"},
+		"rejected":              {reply: session.AppReply{Rejected: true, Code: session.AppCodeBadAnswer, Reason: "the answer of the kernel is too large"}, status: session.AppRequestFailed, reason: "the answer of the kernel is too large"},
+		"a reason with a value": {reply: session.AppReply{Failed: true, Reason: "bad s3cr3t-\nvalue"}, status: session.AppRequestFailed, reason: "the reason is left out: it holds a value of the request"},
+		"a value split by NUL":  {reply: session.AppReply{Failed: true, Reason: "bad s3\x00cr"}, status: session.AppRequestFailed, reason: "the reason is left out: it holds a value of the request"},
+		"a value split by a byte that is no text": {reply: session.AppReply{Failed: true, Reason: "bad s3\xffcr"}, status: session.AppRequestFailed, reason: "the reason is left out: it holds a value of the request"},
+		"a reason over the size":                  {reply: session.AppReply{Failed: true, Reason: long}, status: session.AppRequestFailed, reason: long[:session.MaxAppErrorSize]},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newStore()
-			s.add(request("ttyd"))
+			job := request("ttyd")
+			job.Environ = map[string]string{"TOKEN": secretValue, "PIN": "s3cr"}
+			s.add(job)
 			a := newApps(func(context.Context, string) (session.AppReply, error) { return tc.reply, nil })
 			run(t, deps(s, a, &clock{}), sessionappjob.Options{})
 			got := receive(t, s.finished)
@@ -493,6 +508,28 @@ func (heldClock) Now() time.Time { return time.Unix(0, 0) }
 func (c heldClock) After(d time.Duration) <-chan time.Time {
 	c.waits <- d
 	return c.fire
+}
+
+// Wake reads a new request before the poll, and calls no request that waits to be tried again.
+func TestAWakeUpReadsTheNewRequests(t *testing.T) {
+	s := newStore()
+	c := heldClock{waits: make(chan time.Duration, 64), fire: make(chan time.Time)}
+	a := newApps(func(context.Context, string) (session.AppReply, error) {
+		return session.AppReply{}, errors.New("cannot connect")
+	})
+	job := newJob(t, deps(s, a, c), sessionappjob.Options{Interval: time.Hour})
+	start(t, job)
+	receive(t, c.waits)
+	s.add(request("ttyd"))
+	job.Wake()
+	receive(t, a.called)
+	for range 3 {
+		job.Wake()
+		receive(t, c.waits)
+	}
+	if len(a.called) != 0 {
+		t.Errorf("%d more calls before the wait passed", len(a.called))
+	}
 }
 
 // While the database fails, the dispatcher waits Options.Interval between its reads, also with a
