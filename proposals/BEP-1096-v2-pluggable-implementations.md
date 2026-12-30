@@ -89,7 +89,7 @@ A value used to filter, sort, group, keep unique or reference is a normal column
 |---|---|
 | container registry | docker, harbor, gitlab, github, ecr and others |
 | artifact registry | huggingface, reservoir |
-| storage | object storage, vfs, storage proxy volume |
+| storage, ingress gateway | object storage, vfs, storage proxy volume. The kind of an ingress gateway (BEP-1092) |
 | notification channel, idle checker | webhook, email. session lifetime, network, utilization |
 | deployment strategy | rolling, blue green |
 | authentication provider | local password, OIDC, SAML, LDAP, webhook |

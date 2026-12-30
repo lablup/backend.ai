@@ -50,7 +50,8 @@ A recipe is an entity of the catalog group, and its revisions, run configuration
 | Value | Rule |
 |---|---|
 | Settings | The fields of the create input of the kind (`createSession`, `createDeployment`, `createModelDeployment`). A save checks only the values it has. A missing required value is checked at the start |
-| Values not allowed | Values that differ per run (name, project, owner, resource group, designated agents, device model, dependencies, network, session group), values that open the workload to the outside (`openToPublic`, `callbackUrl`), and references to other templates. Writing one returns 400 |
+| Values not allowed | Values that differ per run (name, project, owner, resource group, designated agents, device model, dependencies, network, session group, the name, port and `portEnforcement` of an address), values that open the workload to the outside (`callbackUrl`), and references to other templates. Writing one returns 400 |
+| Addresses | A list of ingress gateway groups per port of a deployment or per app of a session. When absent the default of the create input applies, and an empty list gives no address (BEP-1092) |
 | Runtime variant | Only in the common settings. The image can differ per configuration |
 | Input | Name, type (text, number, boolean, choice, vfolder), whether it is required, default, target |
 | Target | One of an environment variable, the vfolder of a mount, and an option of the runtime variant. There is no substitution syntax inside a setting |
@@ -118,9 +119,9 @@ createModelDeployment(input: {
 | Chosen combination | The server does not change it to another one. An empty revision means the current revision, and other empty values take the first suggestion that matches the given ones. Returns 400 with the reason when none matches |
 | Excluded | Unsupported devices, no device, devices without a model (BEP-1105), requests larger than a whole node or than the limit itself, images that cannot be used. A lack of free GPUs or of the remaining limit is shown as waiting, not excluded. A model deployment configuration whose model definition the create rejects is neither suggested nor excluded. The model definition of a runtime variant that reads the configuration files of the model folder is not judged |
 | Inputs to choose | A combination with a required input without a value, an optional input without a value that alone fills a value the create needs, or a default vfolder without READ is not excluded and shows what to choose |
-| Unit of merging | Environment variables merge per name and mounts per target path. Any other list is replaced as a whole |
+| Unit of merging | Environment variables merge per name and mounts per target path. Any other list, addresses included, is replaced as a whole |
 | Values kept in the workload | The final values, the revision, the run configuration, and the names of the fields the user changed |
-| Adding a revision | Adding a revision to a deployment or a model deployment takes `recipe` too. The combinations are limited to its resource group, and values of the deployment itself, such as replicas, strategy and tags, are not applied |
+| Adding a revision | Adding a revision to a deployment or a model deployment takes `recipe` too. The combinations are limited to its resource group, and values of the deployment itself, such as replicas, strategy, tags and addresses, are not applied |
 | Values that cannot be sent together | A session template, a deployment preset, or a recipe of another kind. Returns 400 |
 
 Rejected: choosing the best combination again on the server at the start. The device and the settings would differ from what the user confirmed.
@@ -142,7 +143,7 @@ An entity that a recipe refers to can be purged, and a "deleted reference" stays
 
 | Deleted or merged | Change in the recipe |
 |---|---|
-| Image, runtime variant, option | Marked as a deleted reference. The configuration is left out of the suggestions and starting it returns 400. It can start when the request gives the value |
+| Image, runtime variant, option, ingress gateway group | Marked as a deleted reference. The configuration is left out of the suggestions and starting it returns 400. It can start when the request gives the value |
 | vfolder | The default of the input is emptied |
 | Purge of a device model | The supports of the device are deleted |
 | Merge of device models | Changed to the remaining model. On a conflict the status of the remaining model is kept, and named wins over unsupported |
@@ -172,6 +173,7 @@ Rejected: refusing the purge of a referenced entity with 409. One earlier revisi
 ## References
 
 - [Architecture guide](../docs/architecture/KNOWLEDGE.md): the catalog group and the direction of dependencies
+- [BEP-1092](BEP-1092-v2-app-access.md): addresses and ingress gateway groups
 - [BEP-1098](BEP-1098-v2-resource-policies.md): resource limits
 - [BEP-1102](BEP-1102-v2-permission-model.md): permission types and fields
 - [BEP-1104](BEP-1104-v2-deployment-layers.md): deployments and model deployments

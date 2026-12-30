@@ -91,8 +91,8 @@ A write request of a browser from another origin is rejected by `http.CrossOrigi
 | Origin check and login failure | Rule |
 |---|---|
 | Allowed origins and CORS | The origin of api and the WebUI origins registered in the configuration. `*` is not accepted. The login callback is excluded from the origin check and checked by the state and the login start cookie |
-| Cookie | `SameSite=Lax`, `Secure`, `HttpOnly`. Only the login start cookie that receives a POST callback is `SameSite=None`. A request that also has a token is rejected with 400 |
-| GET, GQL | GET does not change state. GQL accepts a query by POST only |
+| Cookie | `SameSite=Lax`, `Secure`, `HttpOnly`. Only the login start cookie that receives a POST callback is `SameSite=None`. A request that also has a token is rejected with 400. The domain of an ingress gateway group is outside the cookie scope of the WebUI and the api, so the login cookie does not reach app addresses |
+| GET, GQL | GET does not change state. The exception is the login check address for apps, which checks the login cookie, stores a single-use code and redirects to the app address ([BEP-1092](BEP-1092-v2-app-access.md)). GQL accepts a query by POST only |
 | Login block | Per failure key, the limit and the block time are configuration, an admin unblocks. Credentials: (instance, entered name, client IP). Second factor: (user, client IP) |
 | Failures of a user as a whole | Over a separate limit the response is delayed. Not blocked |
 | Counted failures | Credentials and TOTP. A user that does not exist gets the same response |
@@ -167,6 +167,7 @@ The migrations of a production database are applied with `manager migrate up`. C
 - [BEP-1084](BEP-1084-v2-architecture.md): v2 composition, range of credentials
 - [BEP-1086 auth frame](BEP-1086/auth.md): permission decision, claims of the file token
 - [BEP-1089 registration](BEP-1089/registration.md): component token
+- [BEP-1092](BEP-1092-v2-app-access.md): login check and access tokens of app access
 - [BEP-1094](BEP-1094-v2-database-reads.md): where authentication and the permission decision read
 - [NIST IR 8547](https://doi.org/10.6028/NIST.IR.8547): transition schedule
 - [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html): ML-DSA for JOSE

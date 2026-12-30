@@ -82,8 +82,8 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 | 출처 확인과 로그인 실패 | 규칙 |
 |---|---|
 | 허용 출처와 CORS | api 와 같은 출처, 설정에 등록한 WebUI 출처. `*` 는 받지 않음. 로그인 callback 은 출처 확인에서 제외하고 state 와 로그인 시작 쿠키로 확인 |
-| 쿠키 | `SameSite=Lax`, `Secure`, `HttpOnly`. POST callback 을 받는 로그인 시작 쿠키만 `SameSite=None`. 토큰과 함께 온 요청은 400 으로 거부 |
-| GET, GQL | GET 은 상태를 변경하지 않음. GQL 은 query 도 POST 로만 받음 |
+| 쿠키 | `SameSite=Lax`, `Secure`, `HttpOnly`. POST callback 을 받는 로그인 시작 쿠키만 `SameSite=None`. 토큰과 함께 온 요청은 400 으로 거부. ingress gateway group 의 도메인은 WebUI 와 api 의 쿠키 범위 밖이라 앱 주소에는 로그인 쿠키가 전달되지 않음 |
+| GET, GQL | GET 은 상태를 변경하지 않음. 예외는 앱의 로그인 확인 주소로, 로그인 쿠키를 확인하고 1회용 코드를 저장해 앱 주소로 redirect([BEP-1092](BEP-1092-v2-app-access.ko.md)). GQL 은 query 도 POST 로만 받음 |
 | 로그인 차단 | 실패 key 별로 한도와 차단 시간은 설정, 관리자가 해제. 자격 증명은 (인스턴스, 입력 이름, client IP), 2단계는 (사용자, client IP) |
 | 사용자 전체의 실패 | 별도 한도를 넘으면 응답을 늦춤. 차단하지 않음 |
 | 세는 실패 | 자격 증명과 TOTP. 없는 사용자도 같은 응답 |
@@ -158,6 +158,7 @@ v2 가 로그인 세션과 토큰으로 인증하고, 공개키 서명 없이 �
 - [BEP-1084](BEP-1084-v2-architecture.ko.md): v2 구성, 자격 증명의 범위
 - [BEP-1086 인증 틀](BEP-1086/auth.ko.md): 권한 판정, 파일 토큰의 claim
 - [BEP-1089 등록](BEP-1089/registration.ko.md): 컴포넌트 토큰
+- [BEP-1092](BEP-1092-v2-app-access.ko.md): 앱 접근의 로그인 확인과 접근 토큰
 - [BEP-1094](BEP-1094-v2-database-reads.ko.md): 인증과 권한 판정의 읽기 위치
 - [NIST IR 8547](https://doi.org/10.6028/NIST.IR.8547): 전환 일정
 - [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html): JOSE 의 ML-DSA
