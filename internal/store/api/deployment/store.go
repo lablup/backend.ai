@@ -181,7 +181,8 @@ func New(d Deps) (*Store, error) {
 	return s, nil
 }
 
-// toDeployment converts a row of a query.
+// toDeployment converts a row of a query. The public setting, the route port and the address
+// are left to publish.
 func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	d := deployment.Deployment{
 		ID:                   r.ID,
@@ -195,7 +196,6 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 		DesiredState:         deployment.DesiredState(r.DesiredState),
 		State:                deployment.State(r.State),
 		ReplicaCount:         r.ReplicaCount,
-		OpenToPublic:         r.OpenToPublic,
 		Strategy:             r.Strategy,
 		StrategySettings:     r.StrategySettings,
 		RevisionHistoryLimit: r.RevisionHistoryLimit,
@@ -206,9 +206,6 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	}
 	if r.ManagedBy.Valid {
 		d.ManagedBy = managerOf(&r.ManagedBy.String)
-	}
-	if r.RoutePort.Valid {
-		d.RoutePort = &r.RoutePort.Int32
 	}
 	if r.TargetRevisionID.Valid {
 		d.TargetRevisionID = &r.TargetRevisionID.UUID
