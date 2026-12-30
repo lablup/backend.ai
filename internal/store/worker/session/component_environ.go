@@ -15,7 +15,8 @@ import (
 )
 
 // addComponentEnviron adds to the kernels of the replicas of a component of a deployment group
-// the URL and the access token of each component it depends on. The values are in the answer
+// the public URL and the access token of each component it depends on; a dependency with no
+// URL gives neither. The values are in the answer
 // only: no row, log or error holds a token. A kernel whose token cannot be decrypted is left
 // out.
 func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, requests []session.KernelRequest) ([]session.KernelRequest, error) {
@@ -32,9 +33,21 @@ func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, request
 	if err != nil {
 		return nil, fmt.Errorf("read the environment of the components: %w", err)
 	}
+	targets := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		targets[i] = r.TargetDeploymentID.UUID()
+	}
+	urls, err := s.publicURLs(ctx, db, targets)
+	if err != nil {
+		return nil, err
+	}
 	environ := map[entity.DeploymentID]map[string]string{}
 	broken := map[entity.DeploymentID]bool{}
 	for _, r := range rows {
+		url, ok := urls[r.TargetDeploymentID.UUID()]
+		if !ok {
+			continue
+		}
 		token, err := s.token.DecryptFor(ctx, r.DependencyID, r.Token)
 		if err != nil {
 			slog.ErrorContext(ctx, "access token of a component cannot be decrypted", "dependency_id", r.DependencyID, "error", err)
@@ -45,7 +58,7 @@ func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, request
 			environ[r.DeploymentID] = map[string]string{}
 		}
 		urlName, tokenName := deployment.ComponentEnvironNames(r.Name)
-		environ[r.DeploymentID][urlName], environ[r.DeploymentID][tokenName] = r.Url, token
+		environ[r.DeploymentID][urlName], environ[r.DeploymentID][tokenName] = url, token
 	}
 	out := requests[:0]
 	for _, r := range requests {

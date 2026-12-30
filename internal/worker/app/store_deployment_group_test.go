@@ -313,17 +313,28 @@ func (w *groupWorker) groupState(t *testing.T, id deploymentgroup.DeploymentGrou
 }
 
 // serve makes the deployment of the component ready with a running replica of its revision
-// that passes the health check, and a URL when url is set. No code writes the URL or the
-// health of a replica yet.
+// that passes the health check, and the URL of its ingress frontend when url is set. The group
+// Machine writes neither.
 func (w *groupWorker) serve(t *testing.T, id deploymentgroup.DeploymentGroupID, name, url string) {
 	t.Helper()
 	dep := w.componentText(t, id, name, "d.id")
-	w.e.exec(t, `UPDATE deployments SET state = 'ready', url = NULLIF($2, '') WHERE id = $1`, dep, url)
+	w.e.exec(t, `UPDATE deployments SET state = 'ready' WHERE id = $1`, dep)
+	if url != "" {
+		w.e.address(t, dep, url)
+	}
 	w.e.exec(t, `UPDATE replica_groups g SET current_revision_id = d.target_revision_id FROM deployments d WHERE d.id = $1 AND g.id = d.primary_replica_group_id`, dep)
 	replica := w.e.scan(t, `INSERT INTO replicas (deployment_id, replica_group_id, revision_id, state, state_changed_at, traffic)
 		SELECT id, primary_replica_group_id, target_revision_id, 'running', now(), 'active' FROM deployments WHERE id = $1 RETURNING id`, dep)
 	w.e.exec(t, `INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed_state, observed_at)
 		VALUES ('health_check', $1, 'replica', $2, 'healthy', now())`, replica.String(), replica)
+}
+
+// address writes the URL of the ingress frontend of the deployment, as the deployment Machine
+// does.
+func (e *storeDeploymentEnv) address(t *testing.T, dep, url string) {
+	t.Helper()
+	e.exec(t, `UPDATE ingress_frontends f SET url = $2, state = 'applied' FROM ingress_backends b
+		WHERE b.id = f.ingress_backend_id AND b.entity_id = $1`, dep, url)
 }
 
 // end stands for the deployment Machine: the deployment whose termination is requested ends.
@@ -370,7 +381,15 @@ func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *
 	w.serve(t, id, "db", "")
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
-	e.exec(t, `UPDATE deployments SET url = 'http://db.example.com' WHERE id = $1`, w.componentText(t, id, "db", "d.id"))
+	db := w.componentText(t, id, "db", "d.id")
+	// Neither `deployments.url` nor the URL of a releasing frontend is the address.
+	e.exec(t, `UPDATE deployments SET url = 'http://column.example.com' WHERE id = $1`, db)
+	e.address(t, db, "http://old.example.com")
+	e.exec(t, `UPDATE ingress_frontends f SET state = 'releasing' FROM ingress_backends b
+		WHERE b.id = f.ingress_backend_id AND b.entity_id = $1`, db)
+	w.pass(t)
+	w.check(t, w.components(t, id), "db:created+ model:waiting web:waiting", "components")
+	e.address(t, db, "http://db.example.com")
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+ model:created+ web:waiting", "components")
 	w.serve(t, id, "model", "http://model.example.com")

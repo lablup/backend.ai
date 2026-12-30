@@ -131,6 +131,48 @@ func (q *Queries) DeleteIssuedTokens(ctx context.Context, db DBTX, arg DeleteIss
 	return err
 }
 
+const dependedDeployments = `-- name: DependedDeployments :many
+SELECT t.deployment_id
+FROM deployment_groups g
+JOIN deployment_group_components t ON t.deployment_group_id = g.id
+WHERE g.state = $1::text AND g.desired_state = 'ready'
+    AND ($2::uuid[] IS NULL OR g.id = ANY($2::uuid[]))
+    AND NOT g.id = ANY($3::uuid[])
+    AND (g.state = 'creating' OR (g.state = 'ready' AND EXISTS (
+        SELECT 1 FROM deployment_group_components w
+        WHERE w.deployment_group_id = g.id AND w.state IN ('waiting', 'created') AND w.ready_at IS NULL)))
+    AND EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = t.id)
+`
+
+type DependedDeploymentsParams struct {
+	State string
+	Ids   []uuid.UUID
+	Skip  []uuid.UUID
+}
+
+// The deployments of the components another one depends on, of the groups in state, not in skip,
+// ids NULL meaning any, whose readiness is read: a creating group, and a ready one with a
+// component that waits or was not ready yet.
+func (q *Queries) DependedDeployments(ctx context.Context, db DBTX, arg DependedDeploymentsParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, dependedDeployments, arg.State, arg.Ids, arg.Skip)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var deployment_id entity.DeploymentID
+		if err := rows.Scan(&deployment_id); err != nil {
+			return nil, err
+		}
+		items = append(items, deployment_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const failedPhases = `-- name: FailedPhases :many
 SELECT w.id::uuid AS id
 FROM unnest($1::uuid[]) AS w(id)
@@ -208,10 +250,10 @@ FROM (
                 'live', d.id IS NOT NULL AND d.state <> 'terminated',
                 'ending', COALESCE(d.desired_state = 'terminated', false),
                 -- Ready: the deployment is ready, a running replica of its current revision
-                -- takes traffic and passes the health check the revision has, and it has a URL
-                -- when a component depends on it.
+                -- takes traffic and passes the health check the revision has, and it has a public
+                -- URL when a component depends on it.
                 'ready', c.state = 'created' AND COALESCE(d.state = 'ready', false)
-                    AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
+                    AND (d.id = ANY($5::uuid[]) OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
                     AND EXISTS (
                         SELECT 1
                         FROM replica_groups pg
@@ -220,7 +262,7 @@ FROM (
                         WHERE pg.id = d.primary_replica_group_id AND r.state = 'running' AND r.traffic = 'active'
                             AND (v.health_check_port IS NULL OR EXISTS (
                                 SELECT 1 FROM runtime_objects o
-                                WHERE o.external_kind = $5::text AND o.external_id = r.id::text AND o.observed_state = $6::text
+                                WHERE o.external_kind = $6::text AND o.external_id = r.id::text AND o.observed_state = $7::text
                             ))
                     )
             ) ORDER BY c.id), '[]'::jsonb)
@@ -229,9 +271,9 @@ FROM (
             WHERE c.deployment_group_id = g.id
         ) AS components
     FROM deployment_groups g
-    WHERE g.state <> 'terminated' AND g.state = $7::text
-        AND ($8::uuid[] IS NULL OR g.id = ANY($8::uuid[]))
-        AND NOT g.id = ANY($9::uuid[])
+    WHERE g.state <> 'terminated' AND g.state = $8::text
+        AND ($9::uuid[] IS NULL OR g.id = ANY($9::uuid[]))
+        AND NOT g.id = ANY($10::uuid[])
         -- A ready or failed group has work only while a component waits, was not ready yet or is
         -- removed, or its termination is requested; the others are not read further.
         AND (g.desired_state = 'terminated' OR g.state NOT IN ('ready', 'failed')
@@ -244,13 +286,13 @@ FROM (
     OFFSET 0
 ) g
 WHERE CASE
-    WHEN $10::text = '' THEN true
+    WHEN $11::text = '' THEN true
     WHEN g.backed_off THEN false
-    WHEN $10::text = 'begin_terminating' THEN g.desired_state = 'terminated'
-    WHEN $10::text = 'finish_terminating' THEN NOT EXISTS (
+    WHEN $11::text = 'begin_terminating' THEN g.desired_state = 'terminated'
+    WHEN $11::text = 'finish_terminating' THEN NOT EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, live boolean)
         WHERE w.live OR w.state = 'terminating')
-    WHEN $10::text = 'end_components' THEN EXISTS (
+    WHEN $11::text = 'end_components' THEN EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(id uuid, state text, live boolean, ending boolean)
         WHERE (w.state = 'terminating' AND NOT (w.live AND w.ending))
             OR (w.state <> 'terminating' AND g.state = 'terminating' AND w.live AND NOT w.ending
@@ -258,15 +300,15 @@ WHERE CASE
                     SELECT 1 FROM jsonb_to_recordset(g.components) AS t(live boolean, depends_on jsonb)
                     WHERE t.live AND t.depends_on @> to_jsonb(w.id))))
     WHEN g.desired_state <> 'ready' THEN false
-    WHEN $10::text = 'finish_creating' THEN NOT EXISTS (
+    WHEN $11::text = 'finish_creating' THEN NOT EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, ready boolean, was_ready boolean)
         WHERE w.state NOT IN ('terminating', 'terminated') AND NOT w.ready AND NOT (w.state = 'created' AND w.was_ready))
-    WHEN $10::text = 'create_components' THEN EXISTS (
+    WHEN $11::text = 'create_components' THEN EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(state text, depends_on jsonb)
         WHERE w.state = 'waiting' AND NOT EXISTS (
             SELECT 1 FROM jsonb_to_recordset(g.components) AS t(id uuid, state text, ready boolean)
             WHERE w.depends_on @> to_jsonb(t.id) AND NOT (t.state = 'created' AND t.ready)))
-    WHEN $10::text = 'mark_ready' THEN EXISTS (
+    WHEN $11::text = 'mark_ready' THEN EXISTS (
         SELECT 1 FROM jsonb_to_recordset(g.components) AS w(ready boolean, was_ready boolean)
         WHERE w.ready AND NOT w.was_ready)
     -- fail_creating and fail_components
@@ -275,7 +317,7 @@ WHERE CASE
         WHERE w.state IN ('waiting', 'created') AND NOT w.ready AND NOT w.was_ready AND w.overdue)
 END
 ORDER BY g.id
-LIMIT $11
+LIMIT $12
 `
 
 type GroupFactsParams struct {
@@ -283,6 +325,7 @@ type GroupFactsParams struct {
 	BaseSeconds float64
 	MaxExponent int32
 	MaxSeconds  float64
+	Addressed   []uuid.UUID
 	HealthKind  string
 	Healthy     string
 	State       string
@@ -302,13 +345,15 @@ type GroupFactsRow struct {
 
 // At most lim groups in state, not in skip, with their components, ids NULL meaning any.
 // backed_off is for the failures of phase. With due set, only the groups on which that phase
-// has work, as deployment.GroupFact.Due decides again from the rows.
+// has work, as deployment.GroupFact.Due decides again from the rows. addressed are the
+// deployments of DependedDeployments that have a public URL.
 func (q *Queries) GroupFacts(ctx context.Context, db DBTX, arg GroupFactsParams) ([]GroupFactsRow, error) {
 	rows, err := db.Query(ctx, groupFacts,
 		arg.Phase,
 		arg.BaseSeconds,
 		arg.MaxExponent,
 		arg.MaxSeconds,
+		arg.Addressed,
 		arg.HealthKind,
 		arg.Healthy,
 		arg.State,
