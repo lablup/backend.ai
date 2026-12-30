@@ -128,6 +128,8 @@ rest:
   ingress_access:
     link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
     search: [searchDomainsOfIngressGatewayGroup, searchProjectsOfIngressGatewayGroup]
+  ingress_gateway:
+    search: [searchAllowedIngressGatewaysOfDomain, searchUsableIngressGatewaysOfProject]
   ingress_gateway_group:
     search:
       - searchAllowedIngressGatewayGroupsOfDomain

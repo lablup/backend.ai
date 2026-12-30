@@ -148,7 +148,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressGateway The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+// IngressGateway The point where one cluster takes the app requests of one ingress gateway group. Reading it needs the read permission on ingress gateways, which a role of a domain or a project linked to its group may hold.
 type IngressGateway struct {
 	// AuthFailureReason Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give.
 	AuthFailureReason *string `json:"auth_failure_reason"`

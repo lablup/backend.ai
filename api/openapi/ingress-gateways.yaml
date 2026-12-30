@@ -190,7 +190,7 @@ components:
       - kind
       type: object
     IngressGateway:
-      description: "The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it."
+      description: "The point where one cluster takes the app requests of one ingress gateway group. Reading it needs the read permission on ingress gateways, which a role of a domain or a project linked to its group may hold."
       properties:
         auth_failure_reason:
           description: "Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give."
