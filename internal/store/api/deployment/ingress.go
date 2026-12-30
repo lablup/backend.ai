@@ -1,7 +1,10 @@
 package deploymentstore
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/google/uuid"
@@ -9,7 +12,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
@@ -54,6 +59,65 @@ func (s *Store) createFrontend(ctx context.Context, tx pgx.Tx, r routeOf, servin
 		Target: r.dep.Runtime(), TargetPort: intPort(r.port), Group: group, Protocol: ingressclaim.ProtocolHTTP,
 	})
 	return err
+}
+
+// listedFrontends are the frontends a create asks for and the ports of its first revision.
+type listedFrontends struct {
+	dep     entity.DeploymentID
+	items   []deployment.FrontendInput
+	serving []deployment.RevisionPorts
+}
+
+// createListed makes the frontends of a list. A refusal names the place of its item in the list.
+// They are claimed in the order of their group ids, the order a write of two groups locks them,
+// so that neither such a write nor a create with the same items in another order deadlocks
+// with this one.
+func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) error {
+	for i, f := range l.items {
+		if err := deployment.CheckFrontendPort(errcode.Create, int32(f.TargetPort), l.serving); err != nil {
+			path := deployment.FrontendPath(i) + ".target_port"
+			return errors.Join(err, entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: "not an HTTP port of the revision"}})
+		}
+	}
+	for _, i := range claimOrder(l.items) {
+		f := l.items[i]
+		_, err := s.claim.Create(ctx, tx, ingressclaim.Input{
+			Target: l.dep.Runtime(), TargetPort: &f.TargetPort, Group: f.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
+			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
+			Path: deployment.FrontendPath(i),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// claimOrder is the indexes of items by group id, then port of the address, name and target
+// port.
+func claimOrder(items []deployment.FrontendInput) []int {
+	order := make([]int, len(items))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		x, y := items[a], items[b]
+		g, h := x.GroupID.UUID(), y.GroupID.UUID()
+		return cmp.Or(
+			bytes.Compare(g[:], h[:]),
+			cmp.Compare(valueOr(x.Port, ingressfrontend.DefaultHTTPSPort), valueOr(y.Port, ingressfrontend.DefaultHTTPSPort)),
+			cmp.Compare(valueOr(x.Subdomain, ""), valueOr(y.Subdomain, "")),
+			cmp.Compare(x.TargetPort, y.TargetPort),
+		)
+	})
+	return order
+}
+
+func valueOr[T any](p *T, otherwise T) T {
+	if p == nil {
+		return otherwise
+	}
+	return *p
 }
 
 // componentRoute is the route of the deployment of a component, its domain and project, and the

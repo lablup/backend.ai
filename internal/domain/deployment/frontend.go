@@ -1,0 +1,58 @@
+package deployment
+
+import (
+	"fmt"
+
+	ingressgroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+)
+
+// MaxFrontends is the number of ingress frontends a create of a deployment asks for at most.
+const MaxFrontends = 100
+
+// FrontendInput is an ingress frontend a create of a deployment asks for.
+type FrontendInput struct {
+	GroupID ingressgroupentity.IngressGroupID
+	// TargetPort is the port of the deployment that takes the requests.
+	TargetPort int
+	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
+	Subdomain *string
+	// Port is the port of the address. Nil is 443.
+	Port *int
+	// Enforcement is strict when empty.
+	Enforcement PortEnforcement
+}
+
+// PortEnforcement is what a create does when another frontend holds the port asked for.
+type PortEnforcement string
+
+// The enforcements.
+const (
+	// PortStrict refuses the create.
+	PortStrict PortEnforcement = "strict"
+	// PortPreferred takes a free port of the pool.
+	PortPreferred PortEnforcement = "preferred"
+)
+
+// FrontendPath is the field path of the item at index of the ingress frontends of a create, in
+// the snake case of the fields the stores answer.
+func FrontendPath(index int) string {
+	return fmt.Sprintf("ingress_frontends[%d]", index)
+}
+
+// validateFrontends checks the number of the frontends and their target ports.
+func validateFrontends(frontends []FrontendInput) error {
+	if len(frontends) > MaxFrontends {
+		return invalid(errcode.Create, fmt.Sprintf("ingressFrontends takes at most %d frontends", MaxFrontends))
+	}
+	for i, f := range frontends {
+		if f.TargetPort < 1 || f.TargetPort > maxPortNumber {
+			path := FrontendPath(i) + ".target_port"
+			msg := fmt.Sprintf("targetPort is 1 to %d", maxPortNumber)
+			return errcode.NewEntity(Type(), errcode.Create, errcode.InvalidInput).WithMsg(msg).
+				Wrap(entityext.FieldErrors{{Path: path, Rule: "range", Msg: msg}})
+		}
+	}
+	return nil
+}

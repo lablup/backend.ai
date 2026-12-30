@@ -205,7 +205,8 @@ func (c createSpec) settle(ctx context.Context, tx pgx.Tx) (settledCreate, error
 	if err != nil {
 		return none, err
 	}
-	if c.owned == nil {
+	// The frontends of a list are checked where they are made.
+	if c.owned == nil && in.Frontends == nil {
 		first := deployment.RevisionPorts{Ports: in.Revision.Ports}
 		route := deployment.RouteSettings{OpenToPublic: p.OpenToPublic, Port: in.RoutePort}
 		if err := deployment.CheckRouteRequest(op, route, []deployment.RevisionPorts{first}); err != nil {
@@ -230,6 +231,9 @@ func (c createSpec) firstRevision(ctx context.Context, tx pgx.Tx, dep entity.Dep
 	first, err := s.serveModel(ctx, tx, op, first)
 	if err != nil {
 		return newRevision{}, err
+	}
+	if in.Frontends != nil {
+		return first, nil
 	}
 	route := deployment.RouteSettings{OpenToPublic: st.params.OpenToPublic, Port: in.RoutePort}
 	served := []deployment.RevisionPorts{{Ports: first.in.Ports}}
@@ -260,6 +264,14 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 	if in.OpenToPublic != nil {
 		open = *in.OpenToPublic
 	}
+	routePort := pgtype.Int4{}
+	if in.RoutePort != nil {
+		routePort = int4(*in.RoutePort)
+	}
+	// A list says which addresses there are: the row keeps no public setting and no port.
+	if in.Frontends != nil {
+		open, routePort = false, pgtype.Int4{}
+	}
 	limit := deployment.DefaultRevisionHistoryLimit
 	if rv.defaults.revisionHistoryLimit != nil {
 		limit = *rv.defaults.revisionHistoryLimit
@@ -288,10 +300,6 @@ func (c createSpec) params(domain entity.DomainID, rv revisionValues) (sqlgen.Cr
 		tags = []string{}
 	}
 	user := c.user
-	var routePort pgtype.Int4
-	if in.RoutePort != nil {
-		routePort = int4(*in.RoutePort)
-	}
 	return sqlgen.CreateDeploymentParams{
 		Name: in.Name, DomainID: domain, ProjectID: in.ProjectID, ResourceGroupID: in.ResourceGroupID, CreatorID: &user,
 		OwnerID: c.user, Tags: tags, ReplicaCount: count, OpenToPublic: open, RoutePort: routePort, Strategy: strategy,
@@ -318,7 +326,7 @@ func (c createSpec) Record(ctx context.Context, tx pgx.Tx, d deployment.Deployme
 	return c.attachFrontend(ctx, tx, d.ID)
 }
 
-// attachFrontend makes the frontend of the new deployment. It runs in Record: a backend refers
+// attachFrontend makes the frontends of the new deployment. It runs in Record: a backend refers
 // to the graph node of the deployment, which is there after Insert.
 func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) error {
 	cur, err := c.s.q.LockDeploymentForRevision(ctx, tx, id)
@@ -328,6 +336,9 @@ func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, id entity.Dep
 	serving, err := c.s.revisionPorts(ctx, tx, errcode.Create, cur.TargetRevisionID)
 	if err != nil {
 		return err
+	}
+	if c.in.Frontends != nil {
+		return c.s.createListed(ctx, tx, listedFrontends{dep: id, items: c.in.Frontends, serving: serving})
 	}
 	return c.s.createFrontend(ctx, tx, routeOf{dep: id, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}, serving)
 }

@@ -248,7 +248,11 @@ type CreateInput struct {
 	Tags            []string
 	OpenToPublic    *bool
 	// RoutePort is the port the route opens; nil chooses none.
-	RoutePort            *int32
+	RoutePort *int32
+	// Frontends are the ingress frontends asked for. Nil is one frontend in the default group
+	// of the public setting on the route port, and an empty list is none. With a list,
+	// OpenToPublic, that of the preset and RoutePort are not read.
+	Frontends            []FrontendInput
 	ReplicaCount         *int32
 	Strategy             *string
 	StrategySettings     json.RawMessage

@@ -99,6 +99,9 @@ type Input struct {
 	// Port is the port of the address. Nil is 443 for HTTP and a free port of the pool for TCP.
 	Port        *int
 	Enforcement PortEnforcement
+	// Path is the field path of this address in the request of the caller, `ingress_frontends[0]`.
+	// A refusal of Create names it, or the field under it. Empty names the field alone.
+	Path string
 
 	// op is the operation the errors name. Empty is errcode.Create.
 	op errcode.Operation
@@ -118,10 +121,11 @@ func (in Input) operation() errcode.Operation {
 // Rules and a TCP app in a group with no allowed client network are invalid input. A name or a
 // strict port another frontend holds, a pool with no free port and a second frontend of the
 // backend in the group are a conflict. The conflict of a name or a port given carries its
-// entityext.FieldErrors, `subdomain` or `port`.
+// entityext.FieldErrors, `subdomain` or `port`. With Path, the field is under it and every other
+// refusal of the input carries Path.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
 	if err := w.checkInput(in); err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, atPath(in, err)
 	}
 	pool, err := w.lockGroup(ctx, tx, in)
 	if err != nil {
@@ -129,7 +133,7 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	}
 	port, err := w.wantedPort(in, pool)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, atPath(in, err)
 	}
 	backend, err := w.backend(ctx, tx, in)
 	if err != nil {
@@ -371,11 +375,22 @@ func (w *Writer) holdPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, er
 }
 
 func refuse(in Input, kind errcode.Kind, msg string) error {
-	return errcode.NewField(in.Target.Type, field, in.operation(), kind).WithMsg(msg)
+	return atPath(in, errcode.NewField(in.Target.Type, field, in.operation(), kind).WithMsg(msg))
+}
+
+// atPath names in.Path on a refusal of the input. An error of the database takes no field.
+func atPath(in Input, err error) error {
+	if in.Path == "" {
+		return err
+	}
+	return errors.Join(err, entityext.FieldErrors{{Path: in.Path, Rule: "refused", Msg: "the address is refused"}})
 }
 
 // inUse is the conflict of a value of the input another frontend holds, with the field of it.
 func inUse(in Input, path, msg string) error {
+	if in.Path != "" {
+		path = in.Path + "." + path
+	}
 	return errcode.NewField(in.Target.Type, field, in.operation(), errcode.Conflict).WithMsg(msg).
 		Wrap(entityext.FieldErrors{{Path: path, Rule: "in_use", Msg: msg}})
 }

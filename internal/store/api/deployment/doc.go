@@ -77,6 +77,13 @@
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
 //     left on a port that is not HTTP included, takes such a revision. Purge removes the
 //     frontend.
+//   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
+//     in the transaction of the create, none for an empty list, and reads neither open_to_public
+//     (the preset included) nor route_port: the row keeps false and no port. Each target port is
+//     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
+//     their group ids (ingressclaim.Writer.Create), after the lock of the project, and a refusal
+//     names the place of its item in the list (`ingress_frontends[1].subdomain`). A component of
+//     a deployment group takes no list.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The open_to_public, route port and url a deployment is read with come from its ingress
