@@ -68,13 +68,13 @@ def s3_client() -> S3Client:
 def object_storage() -> ObjectStorage:
     return ObjectStorage(
         "object",
-        ObjectStorageConfig(
-            endpoint="http://s3",
-            region="region",
-            access_key="access",
-            secret_key="secret",
-            buckets=["bucket"],
-        ),
+        ObjectStorageConfig.model_validate({
+            "endpoint": "http://s3",
+            "region": "region",
+            "access_key": "access",
+            "secret_key": "secret",
+            "buckets": ["bucket"],
+        }),
     )
 
 
@@ -83,7 +83,7 @@ async def test_transfer_from_object_storage_copies_only_the_revision(
 ) -> None:
     pool = StoragePool({
         "object": object_storage,
-        "vfs": VFSStorage("vfs", VFSStorageConfig(base_path=tmp_path)),
+        "vfs": VFSStorage("vfs", VFSStorageConfig.model_validate({"base_path": tmp_path})),
     })
     manager = StorageTransferManager(pool)
 
@@ -109,7 +109,7 @@ async def test_reservoir_download_copies_only_the_revision(
 ) -> None:
     pool = StoragePool({"object": object_storage})
     target = StorageTarget.from_storage_name("object")
-    registry_configs = {"reservoir": ReservoirConfig(endpoint="http://s3")}
+    registry_configs = {"reservoir": ReservoirConfig.model_validate({"endpoint": "http://s3"})}
     step = ReservoirDownloadStep(
         registry_configs=registry_configs,
         download_storage=object_storage,
