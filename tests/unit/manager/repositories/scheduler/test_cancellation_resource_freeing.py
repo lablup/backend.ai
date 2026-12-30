@@ -27,6 +27,7 @@ from ai.backend.common.types import (
 )
 from ai.backend.manager.data.agent.types import AgentStatus
 from ai.backend.manager.data.kernel.types import KernelStatus
+from ai.backend.manager.data.session.options import SessionClusterSSH, SessionStoredOptions
 from ai.backend.manager.data.session.types import SessionStatus
 from ai.backend.manager.data.user.types import UserStatus
 from ai.backend.manager.exceptions import convert_to_status_data
@@ -493,11 +494,22 @@ class TestCancelFreesResourceAllocations:
     ) -> None:
         session_id, kernel_id = pending_session
         db_source = ScheduleDBSource(db_with_cleanup)
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa.update(SessionRow)
+                .where(SessionRow.id == session_id)
+                .values(
+                    options=SessionStoredOptions(
+                        cluster_ssh=SessionClusterSSH(public_key="public", private_key="private")
+                    )
+                )
+            )
 
         result = await db_source.mark_sessions_terminating([session_id])
 
         assert session_id in result.cancelled_sessions
         await self._assert_all_freed(db_with_cleanup, kernel_id)
+        assert await db_source.get_session_cluster_ssh(session_id) is None
 
     async def test_cancel_deprioritizing_session_cancels_session_and_kernels(
         self,

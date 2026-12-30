@@ -1301,6 +1301,13 @@ class SessionRow(Base):  # type: ignore[misc]
         return result
 
 
+def options_without_cluster_ssh() -> sa.sql.elements.ColumnElement[Any]:
+    """The ``sessions.options`` value with the cluster SSH setup, private key included, deleted."""
+    return sa.type_coerce(SessionRow.__table__.c.options, pgsql.JSONB).op("-")(
+        sa.literal("cluster_ssh", sa.Text)
+    )
+
+
 def by_status(statuses: Iterable[SessionStatus]) -> QueryCondition:
     def _by_status(
         query_stmt: sa.sql.Select[Any],

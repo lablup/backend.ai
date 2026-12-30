@@ -300,12 +300,17 @@ def _create_promotion_specs() -> Mapping[ScheduleType, PromotionSpec]:
             success_status=SessionStatus.PREPARED,
             reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,
         ),
-        # Promote to RUNNING when no kernel is in pre-running states
-        # (allows partial failure - some kernels may be TERMINATED)
+        # Promote to RUNNING when every kernel is past the pre-running states and none has
+        # ended (detect-termination takes a session with an ended kernel).
         ScheduleType.CHECK_CREATING_PROGRESS: PromotionSpec(
             name="promote-to-running",
-            target_statuses=[SessionStatus.CREATING],
-            target_kernel_statuses=list(KernelStatus.pre_running_statuses()),
+            # PREPARED: the kernels ran before a start attempt recorded its result.
+            target_statuses=[SessionStatus.CREATING, SessionStatus.PREPARED],
+            target_kernel_statuses=[
+                *KernelStatus.pre_running_statuses(),
+                KernelStatus.TERMINATED,
+                KernelStatus.CANCELLED,
+            ],
             kernel_match_type=KernelMatchType.NOT_ANY,
             success_status=SessionStatus.RUNNING,
             reason=KernelLifecycleEventReason.TRIGGERED_BY_SCHEDULER,

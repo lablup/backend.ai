@@ -657,7 +657,8 @@ Handlers for promoting sessions to the next status based on progress checks.
 Promotes sessions from PULLING to PREPARED status when all images have been pulled and are ready.
 
 #### PromoteToRunningPromotionHandler
-Promotes sessions from CREATING to RUNNING status when all kernels have started successfully.
+Promotes a session from CREATING to RUNNING when all kernels started successfully; a session with a terminated or cancelled kernel is not promoted.
+A PREPARED session is promoted the same way, when its kernels ran before the start result was recorded: the manager stopped, or another session of the same start pass took long.
 
 #### PromoteToTerminatedPromotionHandler
 Promotes sessions from TERMINATING to TERMINATED status when all kernels have been cleaned up.

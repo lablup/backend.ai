@@ -42,6 +42,10 @@ class KernelRecoveryData(BackendAISchema):
     domain_socket_proxies: list[DomainSocketPathPair] = Field(
         description="List of domain socket path pairs associated with the kernel"
     )
+    cluster_ssh_public_key: str | None = Field(
+        default=None,
+        description="Public key of the cluster SSH keypair the kernel was created with.",
+    )
     service_ports: list[ServicePort] = Field(
         description="List of service port mappings exposed by the kernel"
     )
@@ -70,6 +74,7 @@ class KernelRecoveryData(BackendAISchema):
             environ=kernel.environ,
             block_service_ports=kernel.data.get("block_service_ports", False),
             domain_socket_proxies=kernel.data.get("domain_socket_proxies", []),
+            cluster_ssh_public_key=kernel.data.get("cluster_ssh_public_key"),
             repl_in_port=kernel.data["repl_in_port"],
             repl_out_port=kernel.data["repl_out_port"],
         )
@@ -88,6 +93,7 @@ class KernelRecoveryData(BackendAISchema):
             service_ports=self.service_ports,
             environ=self.environ,
             data={
+                "cluster_ssh_public_key": self.cluster_ssh_public_key,
                 "repl_in_port": self.repl_in_port,
                 "repl_out_port": self.repl_out_port,
                 "block_service_ports": self.block_service_ports,

@@ -20,6 +20,7 @@ from ai.backend.manager.data.kernel.types import (
     KernelSchedulingPhase,
 )
 from ai.backend.manager.data.session.types import (
+    KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE,
     SchedulingResult,
     SessionSchedulingHistoryData,
     SessionStatus,
@@ -76,6 +77,9 @@ class SessionSchedulingHistoryRow(Base):  # type: ignore[misc]
         default=sa.func.now(),
         onupdate=sa.func.now(),
     )
+
+    def counts_attempts(self) -> bool:
+        return self.error_code != KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE
 
     def should_merge_with(self, new_row: SessionSchedulingHistoryRow) -> bool:
         """Check if a new entry should be merged with this one.

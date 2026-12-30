@@ -28,6 +28,7 @@ class KernelRecoveryScratchData(BackendAISchema):
 
     block_service_ports: bool
     domain_socket_proxies: list[DomainSocketPathPair]
+    cluster_ssh_public_key: str | None = None
     service_ports: list[ServicePort]
     repl_in_port: int
     repl_out_port: int
@@ -48,6 +49,7 @@ class KernelRecoveryScratchData(BackendAISchema):
             session_type=data.session_type,
             block_service_ports=data.block_service_ports,
             domain_socket_proxies=data.domain_socket_proxies,
+            cluster_ssh_public_key=data.cluster_ssh_public_key,
             service_ports=data.service_ports,
             repl_in_port=data.repl_in_port,
             repl_out_port=data.repl_out_port,
@@ -69,6 +71,7 @@ class KernelRecoveryScratchData(BackendAISchema):
             session_type=self.session_type,
             block_service_ports=self.block_service_ports,
             domain_socket_proxies=self.domain_socket_proxies,
+            cluster_ssh_public_key=self.cluster_ssh_public_key,
             service_ports=self.service_ports,
             repl_in_port=self.repl_in_port,
             repl_out_port=self.repl_out_port,
