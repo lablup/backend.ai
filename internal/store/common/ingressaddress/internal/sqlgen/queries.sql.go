@@ -13,7 +13,7 @@ import (
 )
 
 const listDeploymentFrontends = `-- name: ListDeploymentFrontends :many
-SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, b.port, p.position,
+SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.port, p.position,
        (g.purpose = 'public')::boolean AS public, g.is_default,
        (f.state = 'releasing')::boolean AS releasing, f.url
 FROM ingress_backends b
@@ -29,6 +29,7 @@ WHERE b.entity_type = 'deployment' AND b.entity_id = ANY($1::uuid[])
 type ListDeploymentFrontendsRow struct {
 	DeploymentID uuid.UUID
 	ID           uuid.UUID
+	IngressID    uuid.UUID
 	Port         pgtype.Int4
 	Position     pgtype.Int4
 	Public       bool
@@ -51,6 +52,7 @@ func (q *Queries) ListDeploymentFrontends(ctx context.Context, db DBTX, ids []uu
 		if err := rows.Scan(
 			&i.DeploymentID,
 			&i.ID,
+			&i.IngressID,
 			&i.Port,
 			&i.Position,
 			&i.Public,

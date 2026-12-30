@@ -11,7 +11,8 @@
 //     another user than its requester is refused.
 //   - GetToken and SearchTokens need the READ of the ingress. Expired tokens are answered too.
 //     They do not read the token hash.
-//   - PurgeToken needs the UPDATE of the ingress. A token of a deployment group is a conflict.
+//   - PurgeToken needs the UPDATE of the ingress. A token a dependency of a deployment group
+//     refers to is a conflict.
 //   - LookupAppFrontend, LookupAppCredential and LookupAppLogin read, with no gate
 //     (pipeline.ReadPublic), what judges an app request by the keys of the request, and
 //     CheckOpenApp decides the UPDATE of the user of a personal token or of an app cookie on the

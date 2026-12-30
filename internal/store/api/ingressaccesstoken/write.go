@@ -121,7 +121,8 @@ func (w issueWrite) issue(ctx context.Context, tx pgx.Tx, user *entity.UserID) (
 	return ingressfrontend.IssuedToken{AccessToken: tokenOf(row), Token: ingressfrontend.NewToken(row.ID, secret)}, nil
 }
 
-// PurgeToken removes a token with the UPDATE of its ingress and returns it as it was. A token of a deployment group is a conflict.
+// PurgeToken removes a token with the UPDATE of its ingress and returns it as it was. A token a dependency of a deployment group refers
+// to is a conflict.
 func (s *Store) PurgeToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error) {
 	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
 }
@@ -147,8 +148,12 @@ func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (i
 	if err != nil {
 		return ingressfrontend.AccessToken{}, db.TranslateError(err, typ, op)
 	}
-	if cur.DeploymentGroupID != nil {
-		return ingressfrontend.AccessToken{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("a token of a deployment group is purged with the group")
+	referred, err := w.s.q.IngressAccessTokenReferred(ctx, tx, w.id.UUID())
+	switch {
+	case err != nil:
+		return ingressfrontend.AccessToken{}, db.TranslateError(err, typ, op)
+	case referred:
+		return ingressfrontend.AccessToken{}, errcode.NewEntity(typ, op, errcode.Conflict).WithMsg("a token a dependency of a deployment group uses is purged with the component or the group")
 	}
 	if _, err := w.s.q.PurgeIngressAccessToken(ctx, tx, w.id); err != nil {
 		return ingressfrontend.AccessToken{}, db.TranslateError(err, typ, op)

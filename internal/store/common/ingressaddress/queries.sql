@@ -1,7 +1,7 @@
 -- name: ListDeploymentFrontends :many
 -- The ingress frontends of the deployments of ids. position is the place of the port of the
 -- backend in the served revision, or in the target one when none is served.
-SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, b.port, p.position,
+SELECT b.entity_id::uuid AS deployment_id, f.id::uuid AS id, f.ingress_id::uuid AS ingress_id, b.port, p.position,
        (g.purpose = 'public')::boolean AS public, g.is_default,
        (f.state = 'releasing')::boolean AS releasing, f.url
 FROM ingress_backends b

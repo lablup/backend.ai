@@ -2,9 +2,6 @@ package workerdeploymentgroup
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +18,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -33,9 +33,6 @@ import (
 
 // maxExponent caps the exponent of the backoff.
 const maxExponent = 30
-
-// tokenBytes is the size of the secret of an access token, as of the ones the API makes.
-const tokenBytes = 32
 
 // Deployments makes and ends the deployments of the components in the transaction of the
 // caller (`workerdeployment.ComponentDeployments`).
@@ -304,7 +301,7 @@ func (s *Store) act(ctx context.Context, q deployment.GroupQuery, ids []deployme
 		case deployment.PhaseFailComponents:
 			err = s.setComponents(ctx, tx, targets, deployment.ComponentFailed)
 		default:
-			err = s.end(ctx, tx, done, targets)
+			err = s.end(ctx, tx, targets)
 		}
 		if err == nil {
 			err = s.complete(ctx, tx, q, done)
@@ -320,10 +317,9 @@ func (s *Store) act(ctx context.Context, q deployment.GroupQuery, ids []deployme
 	return done, nil
 }
 
-// end requests the termination of the live deployments of components, which are of groups,
-// and deletes the others. A termination is requested one deployment at a time: the history of
+// end requests the termination of the live deployments of components and deletes the others. A termination is requested one deployment at a time: the history of
 // a desired state is written row by row.
-func (s *Store) end(ctx context.Context, tx pgx.Tx, groups []deploymentgroup.DeploymentGroupID, components []deployment.ComponentFact) error {
+func (s *Store) end(ctx context.Context, tx pgx.Tx, components []deployment.ComponentFact) error {
 	var removed []deployment.ComponentFact
 	for _, c := range components {
 		if !c.Live {
@@ -339,14 +335,6 @@ func (s *Store) end(ctx context.Context, tx pgx.Tx, groups []deploymentgroup.Dep
 	}
 	if err := s.q.DeleteDependencyTokens(ctx, tx, componentIDs(removed)); err != nil {
 		return fmt.Errorf("delete the access tokens of the dependencies: %w", err)
-	}
-	deployments := make([]uuid.UUID, len(removed))
-	for i, c := range removed {
-		deployments[i] = c.DeploymentID.UUID()
-	}
-	err := s.q.DeleteIssuedTokens(ctx, tx, sqlgen.DeleteIssuedTokensParams{DeploymentIds: deployments, DeploymentGroupIds: uuids(groups)})
-	if err != nil {
-		return fmt.Errorf("delete the issued access tokens: %w", err)
 	}
 	if err := s.q.DeleteComponents(ctx, tx, componentIDs(removed)); err != nil {
 		return fmt.Errorf("delete the components: %w", err)
@@ -441,6 +429,10 @@ func (s *Store) recordFailure(ctx context.Context, f history.Failure) error {
 func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, group deploymentgroup.DeploymentGroupID, component uuid.UUID) (string, bool, error) {
 	var reason string
 	made := false
+	// The component is left as it is when a dependency has no address to issue its token on: the
+	// deployment made is rolled back.
+	noAddress := errors.New("a dependency has no address")
+	waiting := false
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
 		groups, err := s.lockDue(ctx, tx, q, []deploymentgroup.DeploymentGroupID{group})
 		if err != nil || len(groups) == 0 {
@@ -464,48 +456,102 @@ func (s *Store) createComponent(ctx context.Context, q deployment.GroupQuery, gr
 		if reason, err = s.deps.Deployments.Create(ctx, tx, c.DeploymentID, spec); err != nil || reason != "" {
 			return err
 		}
-		if err := s.issueTokens(ctx, tx, group, c.ID); err != nil {
+		issued, err := s.issueTokens(ctx, tx, c.ID)
+		if err != nil {
 			return err
+		}
+		if !issued {
+			waiting = true
+			return noAddress
 		}
 		made = true
 		return s.setComponents(ctx, tx, []deployment.ComponentFact{c}, deployment.ComponentCreated)
 	})
+	if waiting {
+		return "", false, nil
+	}
 	return reason, made && err == nil, err
 }
 
-// issueTokens makes one access token for each dependency of the component, on the deployment
-// it depends on, and keeps it encrypted in the dependency. The token is "<row id>.<secret>"
-// and only the SHA-256 of the secret is with the token row, as the API makes them.
-func (s *Store) issueTokens(ctx context.Context, tx pgx.Tx, group deploymentgroup.DeploymentGroupID, component uuid.UUID) error {
+// issueTokens makes one access token for each dependency of the component, on the ingress of
+// the public address of the deployment it depends on, and keeps it encrypted in the dependency.
+// The token is "<row id>.<secret>" and only the SHA-256 of the secret is with the token row, as
+// the API makes them. It is false, with no token made, when one of them has no such ingress.
+func (s *Store) issueTokens(ctx context.Context, tx pgx.Tx, component uuid.UUID) (bool, error) {
 	dependencies, err := s.q.ComponentDependencies(ctx, tx, component)
 	if err != nil {
-		return fmt.Errorf("read the dependencies: %w", err)
+		return false, fmt.Errorf("read the dependencies: %w", err)
+	}
+	if len(dependencies) == 0 {
+		return true, nil
+	}
+	ingresses, ok, err := s.tokenIngresses(ctx, tx, dependencies)
+	if err != nil || !ok {
+		return false, err
 	}
 	for _, d := range dependencies {
-		raw := make([]byte, tokenBytes)
-		if _, err := rand.Read(raw); err != nil {
-			return fmt.Errorf("make an access token: %w", err)
+		if err := s.issueToken(ctx, tx, d.ID, ingresses[d.DeploymentID.UUID()]); err != nil {
+			return false, err
 		}
-		text := base64.RawURLEncoding.EncodeToString(raw)
-		id, err := uuid.NewV7()
-		if err != nil {
-			return fmt.Errorf("make an access token id: %w", err)
+	}
+	return true, nil
+}
+
+// tokenIngresses locks the deployments depended on and then their ingresses, the order a release
+// of a deployment locks them in, and returns the ingress of each deployment. It is false when a
+// deployment has no public URL or the deletion of its ingress is wanted.
+func (s *Store) tokenIngresses(ctx context.Context, tx pgx.Tx, dependencies []sqlgen.ComponentDependenciesRow) (map[uuid.UUID]ingress.IngressID, bool, error) {
+	targets := make([]uuid.UUID, len(dependencies))
+	for i, d := range dependencies {
+		targets[i] = d.DeploymentID.UUID()
+	}
+	if err := s.q.LockTokenTargets(ctx, tx, targets); err != nil {
+		return nil, false, fmt.Errorf("lock the deployments depended on: %w", err)
+	}
+	frontends, err := s.addresses.Frontends(ctx, tx, targets)
+	if err != nil {
+		return nil, false, fmt.Errorf("read the addresses of the dependencies: %w", err)
+	}
+	out := map[uuid.UUID]ingress.IngressID{}
+	wanted := map[uuid.UUID]bool{}
+	for _, target := range targets {
+		first, ok := ingressfrontend.PublicFrontendOf(publications(frontends[target]))
+		if !ok || first.URL == nil || *first.URL == "" {
+			return nil, false, nil
 		}
-		hash := sha256.Sum256([]byte(text))
-		stored, err := s.token.EncryptFor(ctx, d.ID, id.String()+"."+text)
-		if err != nil {
-			return fmt.Errorf("encrypt an access token: %w", err)
-		}
-		err = s.q.InsertGroupAccessToken(ctx, tx, sqlgen.InsertGroupAccessTokenParams{
-			ID: id, DeploymentID: d.DeploymentID, TokenHash: hash[:], DeploymentGroupID: &group})
-		if err != nil {
-			return fmt.Errorf("write an access token: %w", err)
-		}
-		err = s.q.SetDependencyToken(ctx, tx, sqlgen.SetDependencyTokenParams{
-			ID: d.ID, AccessTokenID: uuid.NullUUID{UUID: id, Valid: true}, Token: pgtype.Text{String: stored, Valid: true}})
-		if err != nil {
-			return fmt.Errorf("keep an access token: %w", err)
-		}
+		i := slices.IndexFunc(frontends[target], func(f ingressaddress.Frontend) bool { return f.ID == first.ID.UUID() })
+		id := frontends[target][i].IngressID
+		out[target], wanted[id] = entity.NewID[ingress.Kind](id), true
+	}
+	locked, err := s.q.LockTokenIngresses(ctx, tx, slices.Collect(maps.Keys(wanted)))
+	if err != nil {
+		return nil, false, fmt.Errorf("lock the ingresses of the dependencies: %w", err)
+	}
+	return out, len(locked) == len(wanted), nil
+}
+
+func (s *Store) issueToken(ctx context.Context, tx pgx.Tx, dependency uuid.UUID, on ingress.IngressID) error {
+	secret, err := ingressfrontend.NewTokenSecret()
+	if err != nil {
+		return fmt.Errorf("make an access token: %w", err)
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("make an access token id: %w", err)
+	}
+	token := entity.NewFieldID[ingressentity.AccessTokenKind](id)
+	stored, err := s.token.EncryptFor(ctx, dependency, string(ingressfrontend.NewToken(token, secret)))
+	if err != nil {
+		return fmt.Errorf("encrypt an access token: %w", err)
+	}
+	err = s.q.InsertGroupAccessToken(ctx, tx, sqlgen.InsertGroupAccessTokenParams{ID: token, IngressID: on, TokenHash: secret.Hash})
+	if err != nil {
+		return fmt.Errorf("write an access token: %w", err)
+	}
+	err = s.q.SetDependencyToken(ctx, tx, sqlgen.SetDependencyTokenParams{
+		ID: dependency, AccessTokenID: &token, Token: pgtype.Text{String: stored, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("keep an access token: %w", err)
 	}
 	return nil
 }

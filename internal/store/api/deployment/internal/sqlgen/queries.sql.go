@@ -437,13 +437,29 @@ func (q *Queries) DeleteDeploymentGroupComponent(ctx context.Context, db DBTX, i
 }
 
 const deleteDeploymentGroupComponentTokens = `-- name: DeleteDeploymentGroupComponentTokens :exec
-DELETE FROM deployment_access_tokens
+DELETE FROM ingress_access_tokens
 WHERE id IN (SELECT d.access_token_id FROM deployment_group_dependencies d WHERE d.component_id = $1)
 `
 
 // The access tokens issued to a component for the ones it depends on.
 func (q *Queries) DeleteDeploymentGroupComponentTokens(ctx context.Context, db DBTX, componentID uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteDeploymentGroupComponentTokens, componentID)
+	return err
+}
+
+const deleteDeploymentGroupTokens = `-- name: DeleteDeploymentGroupTokens :exec
+DELETE FROM ingress_access_tokens
+WHERE id IN (
+    SELECT d.access_token_id
+    FROM deployment_group_components c
+    JOIN deployment_group_dependencies d ON d.component_id = c.id
+    WHERE c.deployment_group_id = $1
+)
+`
+
+// The access tokens issued to the components of a group.
+func (q *Queries) DeleteDeploymentGroupTokens(ctx context.Context, db DBTX, deploymentGroupID deploymentgroup.DeploymentGroupID) error {
+	_, err := db.Exec(ctx, deleteDeploymentGroupTokens, deploymentGroupID)
 	return err
 }
 

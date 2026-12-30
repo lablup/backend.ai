@@ -110,7 +110,7 @@ func ParseAuthorization(values []string) (PresentedToken, bool) {
 type AccessCredential struct {
 	IngressID ingress.IngressID
 	Hash      TokenHash
-	// ExpiresAt is nil for a token of a deployment group only.
+	// ExpiresAt is nil for a token a dependency of a deployment group refers to only.
 	ExpiresAt *time.Time
 	// User is the user of a personal token.
 	User *TokenUser

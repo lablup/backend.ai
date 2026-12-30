@@ -724,8 +724,18 @@ SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE depends_on_comp
 
 -- name: DeleteDeploymentGroupComponentTokens :exec
 -- The access tokens issued to a component for the ones it depends on.
-DELETE FROM deployment_access_tokens
+DELETE FROM ingress_access_tokens
 WHERE id IN (SELECT d.access_token_id FROM deployment_group_dependencies d WHERE d.component_id = @component_id);
+
+-- name: DeleteDeploymentGroupTokens :exec
+-- The access tokens issued to the components of a group.
+DELETE FROM ingress_access_tokens
+WHERE id IN (
+    SELECT d.access_token_id
+    FROM deployment_group_components c
+    JOIN deployment_group_dependencies d ON d.component_id = c.id
+    WHERE c.deployment_group_id = @deployment_group_id
+);
 
 -- name: DeleteDeploymentGroupComponent :exec
 DELETE FROM deployment_group_components WHERE id = @id;

@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 const componentDependencies = `-- name: ComponentDependencies :many
@@ -100,7 +102,7 @@ func (q *Queries) DeleteComponents(ctx context.Context, db DBTX, ids []uuid.UUID
 }
 
 const deleteDependencyTokens = `-- name: DeleteDependencyTokens :exec
-DELETE FROM deployment_access_tokens
+DELETE FROM ingress_access_tokens
 WHERE id = ANY(ARRAY(
     SELECT e.access_token_id FROM deployment_group_dependencies e
     WHERE (e.component_id = ANY($1::uuid[]) OR e.depends_on_component_id = ANY($1::uuid[]))
@@ -111,23 +113,6 @@ WHERE id = ANY(ARRAY(
 // The tokens of the dependencies of the components and of the ones on them.
 func (q *Queries) DeleteDependencyTokens(ctx context.Context, db DBTX, componentIds []uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteDependencyTokens, componentIds)
-	return err
-}
-
-const deleteIssuedTokens = `-- name: DeleteIssuedTokens :exec
-DELETE FROM deployment_access_tokens
-WHERE deployment_id = ANY($1::uuid[]) AND deployment_group_id = ANY($2::uuid[])
-`
-
-type DeleteIssuedTokensParams struct {
-	DeploymentIds      []uuid.UUID
-	DeploymentGroupIds []uuid.UUID
-}
-
-// The tokens the groups issued for the deployments of their components. A group issues tokens
-// only for its own components, so the two lists do not mix the groups.
-func (q *Queries) DeleteIssuedTokens(ctx context.Context, db DBTX, arg DeleteIssuedTokensParams) error {
-	_, err := db.Exec(ctx, deleteIssuedTokens, arg.DeploymentIds, arg.DeploymentGroupIds)
 	return err
 }
 
@@ -387,24 +372,19 @@ func (q *Queries) GroupFacts(ctx context.Context, db DBTX, arg GroupFactsParams)
 }
 
 const insertGroupAccessToken = `-- name: InsertGroupAccessToken :exec
-INSERT INTO deployment_access_tokens (id, deployment_id, token_hash, deployment_group_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO ingress_access_tokens (id, ingress_id, token_hash)
+VALUES ($1, $2, $3)
 `
 
 type InsertGroupAccessTokenParams struct {
-	ID                uuid.UUID
-	DeploymentID      entity.DeploymentID
-	TokenHash         []byte
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	TokenHash []byte
 }
 
+// A token without an expiry, which the dependency has to refer to at the commit.
 func (q *Queries) InsertGroupAccessToken(ctx context.Context, db DBTX, arg InsertGroupAccessTokenParams) error {
-	_, err := db.Exec(ctx, insertGroupAccessToken,
-		arg.ID,
-		arg.DeploymentID,
-		arg.TokenHash,
-		arg.DeploymentGroupID,
-	)
+	_, err := db.Exec(ctx, insertGroupAccessToken, arg.ID, arg.IngressID, arg.TokenHash)
 	return err
 }
 
@@ -434,6 +414,50 @@ func (q *Queries) LockGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]d
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockTokenIngresses = `-- name: LockTokenIngresses :many
+SELECT id
+FROM ingresses
+WHERE id = ANY($1::uuid[]) AND desired_state IS DISTINCT FROM 'purged'
+ORDER BY id
+FOR SHARE
+`
+
+// The ingresses of ids that take a token: one whose deletion is wanted is left out.
+func (q *Queries) LockTokenIngresses(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ingress.IngressID, error) {
+	rows, err := db.Query(ctx, lockTokenIngresses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingress.IngressID{}
+	for rows.Next() {
+		var id ingress.IngressID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockTokenTargets = `-- name: LockTokenTargets :exec
+SELECT id
+FROM deployments
+WHERE id = ANY($1::uuid[])
+ORDER BY id
+FOR SHARE
+`
+
+// The deployments depended on, which a termination updates: the share lock makes the termination
+// wait for the issue to commit, and the issue wait for the termination and read what it wrote.
+func (q *Queries) LockTokenTargets(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockTokenTargets, ids)
+	return err
 }
 
 const markComponentsReady = `-- name: MarkComponentsReady :exec
@@ -487,7 +511,7 @@ WHERE id = $3
 `
 
 type SetDependencyTokenParams struct {
-	AccessTokenID uuid.NullUUID
+	AccessTokenID *ingressfrontend.AccessTokenID
 	Token         pgtype.Text
 	ID            uuid.UUID
 }

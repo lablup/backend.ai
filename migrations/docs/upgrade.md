@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -100,6 +100,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0136`: stop the manager and the worker. An old one reads and writes `ingress_frontends.ingress_backend_id`, which `0136` drops. Start only the new ones after the run.
 - `0138`: stop the manager and the worker. An old manager reads and writes `ingress_frontend_id` of `ingress_access_tokens` and `ingress_access_logins`, and `0138` drops it from the tokens and makes a login name its ingress too. An old worker deletes the ingress of a released last address, and its tokens with it. Start only the new ones after the run.
 - `0139`: stop the manager and the worker. A share that is offered, accepted or withdrawn, or an ingress that is released, while the file runs can make it fail or be left out. It stops on no data.
+- `0140`: stop the manager and the worker. An old manager issues and purges rows of `deployment_access_tokens`, which app requests do not read, and its reads and purges of ingress access tokens name `deployment_group_id`, which `0140` drops. An old worker fails to create a component with a dependency, and its delete of a component, like the group purge of an old manager, fails at the commit. Start only the new ones after the run.
 
 ## After the run
 
@@ -171,6 +172,7 @@ The list is not complete. A migration that stops names what it found.
 | `0135` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, with `open_to_public` true or a `route_port` and no ingress frontend (the count and up to 20 ids) | See below |
 | `0136` | An ingress frontend whose ingress backend has no row (the frontend ids), which only a write around the foreign key leaves | Delete the frontend and run it again |
 | `0138` | An access token or login whose ingress frontend has no row (the row ids), which only a write around the foreign key leaves, or access tokens of one ingress with the same hash and different users (the token ids) | Delete the rows of the listed ids, keeping the token of one user, and run it again |
+| `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -207,6 +209,18 @@ UPDATE deployments SET open_to_public = false, route_port = NULL WHERE id IN (..
 ```
 
 3. After the upgrade, make the ingress frontends from the kept values with `createIngressFrontend`. Make none for a deployment whose address a user removed.
+
+For `0140`, this query lists the ingress access tokens that have a listed id, or the hash of the listed token on an ingress of its deployment. It prints no hash.
+
+```sql
+SELECT t.id AS listed_id, a.id AS ingress_access_token_id, a.ingress_id
+FROM public.deployment_access_tokens AS t
+JOIN public.ingress_access_tokens AS a
+    ON a.id = t.id OR (a.token_hash = t.token_hash AND a.ingress_id IN (
+        SELECT b.ingress_id FROM public.ingress_backends AS b
+        WHERE b.entity_type = 'deployment' AND b.entity_id = t.deployment_id))
+WHERE t.id IN ('<token id>');
+```
 
 For `0079`, do one of these and run it again:
 
@@ -404,6 +418,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0136` | Each ingress frontend refers to the ingress of its backend and `ingress_backend_id` is dropped. The ids, addresses, tokens and logins do not change |
 | `0138` | An access token belongs to the ingress of its frontend and is valid on every address of that ingress. It stays when a frontend is deleted, the last one included, and goes with the ingress. An access login records the ingress and stays of its frontend. Of the tokens of one ingress with one hash, the one that expires last stays (`NOTICE` with the number of the others). The ids, hashes and expiries of the rows kept do not change |
 | `0139` | The default roles, and every role and role preset with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress` (see "Permissions `0139` widens"), and the live shares of those targets that allow UPDATE get shares of their ingresses. Revoking the share of a target does not revoke those: revoke the share of each ingress. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
+| `0140` | A deployment token becomes an access token of the ingress the `url` of its deployment is of, with its id, hash, expiry and creation time. One without an expiry that no dependency of a deployment group refers to gets 365 days from the run, and so does such an ingress access token. One that has expired or whose deployment has no ingress frontend that is not releasing is not moved, and a dependency that referred to it loses its token: add the component again to get one. `ingress_access_tokens.deployment_group_id` is dropped (`NOTICE` with the numbers). The rows of `deployment_access_tokens` stay, so the old token reads still show them, a token revoked with `purgeIngressAccessToken` after the upgrade too, and purging one there does not revoke the moved token |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 
