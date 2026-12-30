@@ -39,6 +39,7 @@ from ai.backend.common.dto.storage.request import (
     HuggingFaceGetCommitHashReqQueryParam,
     HuggingFaceImportModelsReq,
     ReservoirImportModelsReq,
+    VFSDeleteFileReq,
 )
 from ai.backend.common.exception import UnreachableError
 from ai.backend.common.types import VFolderID
@@ -704,13 +705,18 @@ class ArtifactRevisionService:
         key = f"{artifact_data.name}/{revision_data.version}/"
 
         try:
-            await storage_proxy_client.delete_s3_object(
-                storage_name=storage_name,
-                bucket_name=storage_namespace.namespace,
-                req=DeleteObjectReq(
-                    key=key,
-                ),
-            )
+            if vfs_storage_data is not None:
+                await storage_proxy_client.delete_vfs_file(
+                    storage_name, VFSDeleteFileReq(filepath=key)
+                )
+            else:
+                await storage_proxy_client.delete_s3_object(
+                    storage_name=storage_name,
+                    bucket_name=storage_namespace.namespace,
+                    req=DeleteObjectReq(
+                        key=key,
+                    ),
+                )
         except Exception as e:
             raise ArtifactDeletionError("Failed to delete artifact from storage") from e
 
