@@ -28,7 +28,6 @@ type fakeOps struct {
 	purged  []entity.DeploymentID
 
 	revisionScopes []entity.DeploymentID
-	tokenScopes    []entity.DeploymentID
 	created        []deployment.CreateInput
 	added          []deployment.AddRevisionInput
 }
@@ -182,26 +181,12 @@ func (f *fakeOps) SearchRevisions(_ context.Context, id entity.DeploymentID, in 
 	return query.Result[deployment.Revision]{Total: 0}, nil
 }
 
-func (f *fakeOps) CreateToken(_ context.Context, id entity.DeploymentID, in deployment.AccessTokenInput) (deployment.CreatedAccessToken, error) {
-	f.tokenScopes = append(f.tokenScopes, id)
-	return deployment.CreatedAccessToken{Token: "plaintext"}, nil
-}
-
 func TestRevisionSearchKeepsTheDeployment(t *testing.T) {
 	srv, ops := newServer(t)
 	id := uuid.Must(uuid.NewV7())
 	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+id.String()+"/revisions/search", map[string]any{})
 	if status != http.StatusOK || len(ops.revisionScopes) != 1 || ops.revisionScopes[0].UUID() != id {
 		t.Fatalf("revisions = %d %v %v", status, got, ops.revisionScopes)
-	}
-}
-
-func TestTokenCreateReturnsThePlaintext(t *testing.T) {
-	srv, ops := newServer(t)
-	id := uuid.Must(uuid.NewV7())
-	status, got := do(t, http.MethodPost, srv.URL+"/api/v2/deployments/"+id.String()+"/access-tokens", map[string]any{})
-	if status != http.StatusCreated || got["token"] != "plaintext" || len(ops.tokenScopes) != 1 {
-		t.Fatalf("token = %d %v", status, got)
 	}
 }
 

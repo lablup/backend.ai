@@ -626,21 +626,6 @@ type ClusterModeEnumFilter struct {
 	NotIn *[]ClusterMode `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
-// CreateDeploymentAccessTokenInput Input for creating an access token.
-type CreateDeploymentAccessTokenInput struct {
-	// ExpiresAt Time the token expires. Leave it out for no expiry.
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-}
-
-// CreateDeploymentAccessTokenPayload The new access token and its token text.
-type CreateDeploymentAccessTokenPayload struct {
-	// AccessToken An access token of a deployment. The token text is shown once, when the token is created.
-	AccessToken DeploymentAccessToken `json:"access_token"`
-
-	// Token The token text. It is shown once.
-	Token string `json:"token"`
-}
-
 // CreateDeploymentAutoScalingRuleInput Input for creating an auto scaling rule. At least one of `minThreshold` and `maxThreshold` is needed, and `minReplicas` is at most `maxReplicas`.
 type CreateDeploymentAutoScalingRuleInput struct {
 	// CooldownSeconds Seconds to wait after the rule acts, 1 or more.
@@ -824,7 +809,7 @@ type Deployment struct {
 	Url *string `json:"url"`
 }
 
-// DeploymentAccessToken An access token of a deployment. The token text is shown once, when the token is created.
+// DeploymentAccessToken An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: search `POST /v2/ingresses/{ingress_id}/access-tokens/search`.
 type DeploymentAccessToken struct {
 	// CreatedAt Time the token was created.
 	CreatedAt time.Time `json:"created_at"`
@@ -832,7 +817,7 @@ type DeploymentAccessToken struct {
 	// DeploymentId UUID of the deployment.
 	DeploymentId openapi_types.UUID `json:"deployment_id"`
 
-	// ExpiresAt Time the token expires. `null` is no expiry.
+	// ExpiresAt Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
 	ExpiresAt *time.Time `json:"expires_at"`
 
 	// Id UUID of the access token.
@@ -1686,15 +1671,6 @@ type PageInput struct {
 	Offset *int `json:"offset,omitempty"`
 }
 
-// PartialBulkDeploymentAccessTokenPayload Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
-type PartialBulkDeploymentAccessTokenPayload struct {
-	// Failed The items not processed, each with the reason.
-	Failed []PartialBulkFailure `json:"failed"`
-
-	// Successes The access tokens this request removed, as they were before the purge.
-	Successes []DeploymentAccessToken `json:"successes"`
-}
-
 // PartialBulkDeploymentAutoScalingRulePayload Result of a partial bulk operation on auto scaling rules. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkDeploymentAutoScalingRulePayload struct {
 	// Failed The items not processed, each with the reason.
@@ -1735,12 +1711,6 @@ type PartialBulkLinkDeploymentAgentPayload struct {
 
 	// Successes The relations this request created.
 	Successes []DeploymentAgent `json:"successes"`
-}
-
-// PartialBulkPurgeDeploymentAccessTokenInput Input for purge several access tokens, each answered for separately.
-type PartialBulkPurgeDeploymentAccessTokenInput struct {
-	// Ids UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
-	Ids []openapi_types.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
 // PartialBulkPurgeDeploymentAutoScalingRuleInput Input for purge several auto scaling rules, each answered for separately.
@@ -2511,9 +2481,6 @@ type UpdateReplicaGroupInput struct {
 // VFolderMountPermission How a vfolder is mounted: none (not at all), read_only or read_write.
 type VFolderMountPermission string
 
-// PartialBulkPurgeDeploymentAccessTokenJSONRequestBody defines body for PartialBulkPurgeDeploymentAccessToken for application/json ContentType.
-type PartialBulkPurgeDeploymentAccessTokenJSONRequestBody = PartialBulkPurgeDeploymentAccessTokenInput
-
 // PartialBulkPurgeDeploymentAutoScalingRuleJSONRequestBody defines body for PartialBulkPurgeDeploymentAutoScalingRule for application/json ContentType.
 type PartialBulkPurgeDeploymentAutoScalingRuleJSONRequestBody = PartialBulkPurgeDeploymentAutoScalingRuleInput
 
@@ -2559,9 +2526,6 @@ type AdminSearchDeploymentsJSONRequestBody = AdminSearchDeploymentsInput
 // UpdateDeploymentJSONRequestBody defines body for UpdateDeployment for application/json ContentType.
 type UpdateDeploymentJSONRequestBody = UpdateDeploymentInput
 
-// CreateDeploymentAccessTokenJSONRequestBody defines body for CreateDeploymentAccessToken for application/json ContentType.
-type CreateDeploymentAccessTokenJSONRequestBody = CreateDeploymentAccessTokenInput
-
 // SearchDeploymentAccessTokensJSONRequestBody defines body for SearchDeploymentAccessTokens for application/json ContentType.
 type SearchDeploymentAccessTokensJSONRequestBody = SearchDeploymentAccessTokensInput
 
@@ -2606,12 +2570,6 @@ type AdminSearchReplicasJSONRequestBody = AdminSearchReplicasInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// PartialBulkPurgeDeploymentAccessToken Purge several access tokens. Each item is answered for separately.
-	// (POST /v2/deployment-access-tokens/partial-bulk-purge)
-	PartialBulkPurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request)
-	// PurgeDeploymentAccessToken Delete an access token at once.
-	// (POST /v2/deployment-access-tokens/{deployment_access_token_id}/purge)
-	PurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request, deploymentAccessTokenId openapi_types.UUID)
 	// PartialBulkPurgeDeploymentAutoScalingRule Purge several auto scaling rules. Each item is answered for separately.
 	// (POST /v2/deployment-auto-scaling-rules/partial-bulk-purge)
 	PartialBulkPurgeDeploymentAutoScalingRule(w http.ResponseWriter, r *http.Request)
@@ -2669,10 +2627,7 @@ type ServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// CreateDeploymentAccessToken Create an access token of a deployment. The token text is in the answer once.
-	// (POST /v2/deployments/{deployment_id}/access-tokens)
-	CreateDeploymentAccessToken(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
 	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
 	SearchDeploymentAccessTokens(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.
@@ -2733,46 +2688,6 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
-
-// PartialBulkPurgeDeploymentAccessToken operation middleware
-func (siw *ServerInterfaceWrapper) PartialBulkPurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PartialBulkPurgeDeploymentAccessToken(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// PurgeDeploymentAccessToken operation middleware
-func (siw *ServerInterfaceWrapper) PurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "deployment_access_token_id" -------------
-	var deploymentAccessTokenId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "deployment_access_token_id", r.PathValue("deployment_access_token_id"), &deploymentAccessTokenId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_access_token_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PurgeDeploymentAccessToken(w, r, deploymentAccessTokenId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
 
 // PartialBulkPurgeDeploymentAutoScalingRule operation middleware
 func (siw *ServerInterfaceWrapper) PartialBulkPurgeDeploymentAutoScalingRule(w http.ResponseWriter, r *http.Request) {
@@ -3091,32 +3006,6 @@ func (siw *ServerInterfaceWrapper) UpdateDeployment(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateDeployment(w, r, deploymentId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CreateDeploymentAccessToken operation middleware
-func (siw *ServerInterfaceWrapper) CreateDeploymentAccessToken(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "deployment_id" -------------
-	var deploymentId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "deployment_id", r.PathValue("deployment_id"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateDeploymentAccessToken(w, r, deploymentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3676,8 +3565,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-access-tokens/{deployment_access_token_id}/purge", wrapper.PurgeDeploymentAccessToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-access-tokens/partial-bulk-purge", wrapper.PartialBulkPurgeDeploymentAccessToken)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/deployment-auto-scaling-rules/{deployment_auto_scaling_rule_id}", wrapper.UpdateDeploymentAutoScalingRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-auto-scaling-rules/{deployment_auto_scaling_rule_id}/purge", wrapper.PurgeDeploymentAutoScalingRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployment-auto-scaling-rules/partial-bulk-purge", wrapper.PartialBulkPurgeDeploymentAutoScalingRule)
@@ -3687,7 +3574,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments", wrapper.CreateDeployment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/deployments/{deployment_id}", wrapper.GetDeployment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/deployments/{deployment_id}", wrapper.UpdateDeployment)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/access-tokens", wrapper.CreateDeploymentAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/access-tokens/search", wrapper.SearchDeploymentAccessTokens)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/activate-revision", wrapper.ActivateDeploymentRevision)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/agents/link", wrapper.LinkDeploymentAgent)
@@ -3717,106 +3603,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/replicas/search", wrapper.AdminSearchReplicas)
 
 	return m
-}
-
-type PartialBulkPurgeDeploymentAccessTokenRequestObject struct {
-	Body *PartialBulkPurgeDeploymentAccessTokenJSONRequestBody
-}
-
-type PartialBulkPurgeDeploymentAccessTokenResponseObject interface {
-	VisitPartialBulkPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error
-}
-
-type PartialBulkPurgeDeploymentAccessToken200JSONResponse PartialBulkDeploymentAccessTokenPayload
-
-func (response PartialBulkPurgeDeploymentAccessToken200JSONResponse) VisitPartialBulkPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PartialBulkPurgeDeploymentAccessToken400ApplicationProblemPlusJSONResponse Problem
-
-func (response PartialBulkPurgeDeploymentAccessToken400ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PartialBulkPurgeDeploymentAccessToken403ApplicationProblemPlusJSONResponse Problem
-
-func (response PartialBulkPurgeDeploymentAccessToken403ApplicationProblemPlusJSONResponse) VisitPartialBulkPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PurgeDeploymentAccessTokenRequestObject struct {
-	DeploymentAccessTokenId openapi_types.UUID `json:"deployment_access_token_id"`
-}
-
-type PurgeDeploymentAccessTokenResponseObject interface {
-	VisitPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error
-}
-
-type PurgeDeploymentAccessToken200JSONResponse DeploymentAccessToken
-
-func (response PurgeDeploymentAccessToken200JSONResponse) VisitPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PurgeDeploymentAccessToken403ApplicationProblemPlusJSONResponse Problem
-
-func (response PurgeDeploymentAccessToken403ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PurgeDeploymentAccessToken404ApplicationProblemPlusJSONResponse Problem
-
-func (response PurgeDeploymentAccessToken404ApplicationProblemPlusJSONResponse) VisitPurgeDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
 }
 
 type PartialBulkPurgeDeploymentAutoScalingRuleRequestObject struct {
@@ -4717,85 +4503,6 @@ func (response UpdateDeployment404ApplicationProblemPlusJSONResponse) VisitUpdat
 type UpdateDeployment409ApplicationProblemPlusJSONResponse Problem
 
 func (response UpdateDeployment409ApplicationProblemPlusJSONResponse) VisitUpdateDeploymentResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateDeploymentAccessTokenRequestObject struct {
-	DeploymentId openapi_types.UUID `json:"deployment_id"`
-	Body         *CreateDeploymentAccessTokenJSONRequestBody
-}
-
-type CreateDeploymentAccessTokenResponseObject interface {
-	VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error
-}
-
-type CreateDeploymentAccessToken201JSONResponse CreateDeploymentAccessTokenPayload
-
-func (response CreateDeploymentAccessToken201JSONResponse) VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateDeploymentAccessToken400ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateDeploymentAccessToken400ApplicationProblemPlusJSONResponse) VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateDeploymentAccessToken403ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateDeploymentAccessToken403ApplicationProblemPlusJSONResponse) VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateDeploymentAccessToken404ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateDeploymentAccessToken404ApplicationProblemPlusJSONResponse) VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateDeploymentAccessToken409ApplicationProblemPlusJSONResponse Problem
-
-func (response CreateDeploymentAccessToken409ApplicationProblemPlusJSONResponse) VisitCreateDeploymentAccessTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -5882,12 +5589,6 @@ func (response GetReplica404ApplicationProblemPlusJSONResponse) VisitGetReplicaR
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// PartialBulkPurgeDeploymentAccessToken Purge several access tokens. Each item is answered for separately.
-	// (POST /v2/deployment-access-tokens/partial-bulk-purge)
-	PartialBulkPurgeDeploymentAccessToken(ctx context.Context, request PartialBulkPurgeDeploymentAccessTokenRequestObject) (PartialBulkPurgeDeploymentAccessTokenResponseObject, error)
-	// PurgeDeploymentAccessToken Delete an access token at once.
-	// (POST /v2/deployment-access-tokens/{deployment_access_token_id}/purge)
-	PurgeDeploymentAccessToken(ctx context.Context, request PurgeDeploymentAccessTokenRequestObject) (PurgeDeploymentAccessTokenResponseObject, error)
 	// PartialBulkPurgeDeploymentAutoScalingRule Purge several auto scaling rules. Each item is answered for separately.
 	// (POST /v2/deployment-auto-scaling-rules/partial-bulk-purge)
 	PartialBulkPurgeDeploymentAutoScalingRule(ctx context.Context, request PartialBulkPurgeDeploymentAutoScalingRuleRequestObject) (PartialBulkPurgeDeploymentAutoScalingRuleResponseObject, error)
@@ -5945,10 +5646,7 @@ type StrictServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(ctx context.Context, request UpdateDeploymentRequestObject) (UpdateDeploymentResponseObject, error)
-	// CreateDeploymentAccessToken Create an access token of a deployment. The token text is in the answer once.
-	// (POST /v2/deployments/{deployment_id}/access-tokens)
-	CreateDeploymentAccessToken(ctx context.Context, request CreateDeploymentAccessTokenRequestObject) (CreateDeploymentAccessTokenResponseObject, error)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
 	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
 	SearchDeploymentAccessTokens(ctx context.Context, request SearchDeploymentAccessTokensRequestObject) (SearchDeploymentAccessTokensResponseObject, error)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.
@@ -6041,63 +5739,6 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
-}
-
-// PartialBulkPurgeDeploymentAccessToken operation middleware
-func (sh *strictHandler) PartialBulkPurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request) {
-	var request PartialBulkPurgeDeploymentAccessTokenRequestObject
-
-	var body PartialBulkPurgeDeploymentAccessTokenJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.PartialBulkPurgeDeploymentAccessToken(ctx, request.(PartialBulkPurgeDeploymentAccessTokenRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PartialBulkPurgeDeploymentAccessToken")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PartialBulkPurgeDeploymentAccessTokenResponseObject); ok {
-		if err := validResponse.VisitPartialBulkPurgeDeploymentAccessTokenResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PurgeDeploymentAccessToken operation middleware
-func (sh *strictHandler) PurgeDeploymentAccessToken(w http.ResponseWriter, r *http.Request, deploymentAccessTokenId openapi_types.UUID) {
-	var request PurgeDeploymentAccessTokenRequestObject
-
-	request.DeploymentAccessTokenId = deploymentAccessTokenId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.PurgeDeploymentAccessToken(ctx, request.(PurgeDeploymentAccessTokenRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PurgeDeploymentAccessToken")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(PurgeDeploymentAccessTokenResponseObject); ok {
-		if err := validResponse.VisitPurgeDeploymentAccessTokenResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
 }
 
 // PartialBulkPurgeDeploymentAutoScalingRule operation middleware
@@ -6664,39 +6305,6 @@ func (sh *strictHandler) UpdateDeployment(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateDeploymentResponseObject); ok {
 		if err := validResponse.VisitUpdateDeploymentResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CreateDeploymentAccessToken operation middleware
-func (sh *strictHandler) CreateDeploymentAccessToken(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID) {
-	var request CreateDeploymentAccessTokenRequestObject
-
-	request.DeploymentId = deploymentId
-
-	var body CreateDeploymentAccessTokenJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.CreateDeploymentAccessToken(ctx, request.(CreateDeploymentAccessTokenRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreateDeploymentAccessToken")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CreateDeploymentAccessTokenResponseObject); ok {
-		if err := validResponse.VisitCreateDeploymentAccessTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

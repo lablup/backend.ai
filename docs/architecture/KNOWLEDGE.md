@@ -158,7 +158,7 @@ These do not make an entity either:
 ![How the permission of a field is decided](field-permission.svg)
 
 - A read of a field needs the READ of the parent entity. Creating, updating and deleting a field changes the parent entity, so it needs the UPDATE. These operations differ now:
-  - Deleting a deployment access token and an auto scaling rule: HARD_DELETE of the parent entity
+  - Deleting an auto scaling rule: HARD_DELETE of the parent entity
   - Adding and removing an image alias: global UPDATE of the image type
   - Reading a startup script by id and reading its revisions: UPDATE of the user
   - Using the apps of a session or a deployment: UPDATE of the ingress

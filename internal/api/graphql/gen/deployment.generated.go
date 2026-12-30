@@ -346,61 +346,6 @@ func (ec *executionContext) field_Deployment_sessions_args(ctx context.Context, 
 
 // region    **************************** field.gotpl *****************************
 
-func (ec *executionContext) _CreateDeploymentAccessTokenPayload_accessToken(ctx context.Context, field graphql.CollectedField, obj *CreateDeploymentAccessTokenPayload) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_CreateDeploymentAccessTokenPayload_accessToken(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.AccessToken, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *DeploymentAccessToken) graphql.Marshaler {
-			return ec.marshalNDeploymentAccessToken2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentAccessToken(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_CreateDeploymentAccessTokenPayload_accessToken(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "CreateDeploymentAccessTokenPayload",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DeploymentAccessToken(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _CreateDeploymentAccessTokenPayload_token(ctx context.Context, field graphql.CollectedField, obj *CreateDeploymentAccessTokenPayload) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_CreateDeploymentAccessTokenPayload_token(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Token, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_CreateDeploymentAccessTokenPayload_token(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("CreateDeploymentAccessTokenPayload", field, false, false, "String")
-}
-
 func (ec *executionContext) _Deployment_id(ctx context.Context, field graphql.CollectedField, obj *Deployment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2809,70 +2754,6 @@ func (ec *executionContext) fieldContext_DeploymentStrategy_settingsSchema(_ con
 	return graphql.NewScalarFieldContext("DeploymentStrategy", field, false, false, "JSON")
 }
 
-func (ec *executionContext) _PartialBulkDeploymentAccessTokenPayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDeploymentAccessTokenPayload) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_PartialBulkDeploymentAccessTokenPayload_successes(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Successes, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*DeploymentAccessToken) graphql.Marshaler {
-			return ec.marshalNDeploymentAccessToken2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDeploymentAccessTokenᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_PartialBulkDeploymentAccessTokenPayload_successes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "PartialBulkDeploymentAccessTokenPayload",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_DeploymentAccessToken(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _PartialBulkDeploymentAccessTokenPayload_failed(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDeploymentAccessTokenPayload) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_PartialBulkDeploymentAccessTokenPayload_failed(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Failed, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*PartialBulkFailure) graphql.Marshaler {
-			return ec.marshalNPartialBulkFailure2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkFailureᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_PartialBulkDeploymentAccessTokenPayload_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "PartialBulkDeploymentAccessTokenPayload",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_PartialBulkFailure(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _PartialBulkDeploymentAutoScalingRulePayload_successes(ctx context.Context, field graphql.CollectedField, obj *PartialBulkDeploymentAutoScalingRulePayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3577,48 +3458,6 @@ func (ec *executionContext) unmarshalInputAdminDeploymentFilter(ctx context.Cont
 func UnmarshalAdminDeploymentFilter(ctx context.Context, raw any) (AdminDeploymentFilter, error) {
 	var out AdminDeploymentFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "AdminDeploymentFilter", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputCreateDeploymentAccessTokenInput(ctx context.Context, obj any) (CreateDeploymentAccessTokenInput, error) {
-	var it CreateDeploymentAccessTokenInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"expiresAt"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "expiresAt":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ExpiresAt = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalCreateDeploymentAccessTokenInput unmarshals raw into the CreateDeploymentAccessTokenInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalCreateDeploymentAccessTokenInput(ctx context.Context, raw any) (CreateDeploymentAccessTokenInput, error) {
-	var out CreateDeploymentAccessTokenInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateDeploymentAccessTokenInput", raw, &out)
 	return out, err
 }
 
@@ -4833,48 +4672,6 @@ func UnmarshalPartialBulkLinkDeploymentAgentInput(ctx context.Context, raw any) 
 	return out, err
 }
 
-func (ec *executionContext) unmarshalInputPartialBulkPurgeDeploymentAccessTokenInput(ctx context.Context, obj any) (PartialBulkPurgeDeploymentAccessTokenInput, error) {
-	var it PartialBulkPurgeDeploymentAccessTokenInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"ids"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "ids":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ids"))
-			data, err := ec.unmarshalNUUID2ᚕgithubᚗcomᚋgoogleᚋuuidᚐUUIDᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Ids = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalPartialBulkPurgeDeploymentAccessTokenInput unmarshals raw into the PartialBulkPurgeDeploymentAccessTokenInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalPartialBulkPurgeDeploymentAccessTokenInput(ctx context.Context, raw any) (PartialBulkPurgeDeploymentAccessTokenInput, error) {
-	var out PartialBulkPurgeDeploymentAccessTokenInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "PartialBulkPurgeDeploymentAccessTokenInput", raw, &out)
-	return out, err
-}
-
 func (ec *executionContext) unmarshalInputPartialBulkPurgeDeploymentAutoScalingRuleInput(ctx context.Context, obj any) (PartialBulkPurgeDeploymentAutoScalingRuleInput, error) {
 	var it PartialBulkPurgeDeploymentAutoScalingRuleInput
 	if obj == nil {
@@ -5716,44 +5513,6 @@ func UnmarshalUpdateDeploymentInput(ctx context.Context, raw any) (UpdateDeploym
 // endregion ************************** interface.gotpl ***************************
 
 // region    **************************** object.gotpl ****************************
-
-var createDeploymentAccessTokenPayloadImplementors = []string{"CreateDeploymentAccessTokenPayload"}
-
-func (ec *executionContext) _CreateDeploymentAccessTokenPayload(ctx context.Context, sel ast.SelectionSet, obj *CreateDeploymentAccessTokenPayload) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, createDeploymentAccessTokenPayloadImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("CreateDeploymentAccessTokenPayload")
-		case "accessToken":
-			out.Values[i] = ec._CreateDeploymentAccessTokenPayload_accessToken(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "token":
-			out.Values[i] = ec._CreateDeploymentAccessTokenPayload_token(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
 
 var deploymentImplementors = []string{"Deployment", "Node"}
 
@@ -6646,44 +6405,6 @@ func (ec *executionContext) _DeploymentStrategy(ctx context.Context, sel ast.Sel
 	return out
 }
 
-var partialBulkDeploymentAccessTokenPayloadImplementors = []string{"PartialBulkDeploymentAccessTokenPayload"}
-
-func (ec *executionContext) _PartialBulkDeploymentAccessTokenPayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkDeploymentAccessTokenPayload) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, partialBulkDeploymentAccessTokenPayloadImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("PartialBulkDeploymentAccessTokenPayload")
-		case "successes":
-			out.Values[i] = ec._PartialBulkDeploymentAccessTokenPayload_successes(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "failed":
-			out.Values[i] = ec._PartialBulkDeploymentAccessTokenPayload_failed(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
 var partialBulkDeploymentAutoScalingRulePayloadImplementors = []string{"PartialBulkDeploymentAutoScalingRulePayload"}
 
 func (ec *executionContext) _PartialBulkDeploymentAutoScalingRulePayload(ctx context.Context, sel ast.SelectionSet, obj *PartialBulkDeploymentAutoScalingRulePayload) graphql.Marshaler {
@@ -6939,19 +6660,6 @@ func (ec *executionContext) unmarshalNActivateDeploymentRevisionInput2githubᚗc
 func (ec *executionContext) unmarshalNAdminDeploymentFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminDeploymentFilter(ctx context.Context, v any) (*AdminDeploymentFilter, error) {
 	res, err := ec.unmarshalInputAdminDeploymentFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) unmarshalNCreateDeploymentAccessTokenInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateDeploymentAccessTokenInput(ctx context.Context, v any) (CreateDeploymentAccessTokenInput, error) {
-	res, err := ec.unmarshalInputCreateDeploymentAccessTokenInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNCreateDeploymentAccessTokenPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateDeploymentAccessTokenPayload(ctx context.Context, sel ast.SelectionSet, v *CreateDeploymentAccessTokenPayload) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "CreateDeploymentAccessTokenPayload!")
-		return graphql.Null
-	}
-	return ec._CreateDeploymentAccessTokenPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNCreateDeploymentAutoScalingRuleInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateDeploymentAutoScalingRuleInput(ctx context.Context, v any) (CreateDeploymentAutoScalingRuleInput, error) {
@@ -7284,14 +6992,6 @@ func (ec *executionContext) marshalNDeploymentStrategy2ᚖgithubᚗcomᚋlablup�
 	return ec._DeploymentStrategy(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNPartialBulkDeploymentAccessTokenPayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkDeploymentAccessTokenPayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkDeploymentAccessTokenPayload) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "PartialBulkDeploymentAccessTokenPayload!")
-		return graphql.Null
-	}
-	return ec._PartialBulkDeploymentAccessTokenPayload(ctx, sel, v)
-}
-
 func (ec *executionContext) marshalNPartialBulkDeploymentAutoScalingRulePayload2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkDeploymentAutoScalingRulePayload(ctx context.Context, sel ast.SelectionSet, v *PartialBulkDeploymentAutoScalingRulePayload) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "PartialBulkDeploymentAutoScalingRulePayload!")
@@ -7319,11 +7019,6 @@ func (ec *executionContext) marshalNPartialBulkLinkDeploymentAgentPayload2ᚖgit
 		return graphql.Null
 	}
 	return ec._PartialBulkLinkDeploymentAgentPayload(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNPartialBulkPurgeDeploymentAccessTokenInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeDeploymentAccessTokenInput(ctx context.Context, v any) (PartialBulkPurgeDeploymentAccessTokenInput, error) {
-	res, err := ec.unmarshalInputPartialBulkPurgeDeploymentAccessTokenInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNPartialBulkPurgeDeploymentAutoScalingRuleInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐPartialBulkPurgeDeploymentAutoScalingRuleInput(ctx context.Context, v any) (PartialBulkPurgeDeploymentAutoScalingRuleInput, error) {

@@ -658,7 +658,7 @@ func TestAddAndRemoveDeploymentGroupComponents(t *testing.T) {
 	}
 }
 
-func TestAModelDeploymentAndATokenOfADeploymentGroup(t *testing.T) {
+func TestAModelDeploymentOfADeploymentGroup(t *testing.T) {
 	e := newEnv(t)
 	served := e.servedModel(t)
 	group := e.createGroup(t, e.groupOf(t, "svc", e.modelComponent(t, "model")), modelFiles("model"))
@@ -673,16 +673,6 @@ func TestAModelDeploymentAndATokenOfADeploymentGroup(t *testing.T) {
 	e.exec(t, `UPDATE deployments SET desired_state = 'terminated', state = 'terminated', terminated_at = now() WHERE id = $1`, served.dep.UUID())
 	_, err = e.store.PurgeModel(e.admin, served.id)
 	wantKind(t, err, errcode.Conflict)
-
-	token := e.scan(t, `INSERT INTO deployment_access_tokens (deployment_id, token_hash, deployment_group_id)
-		VALUES ($1, sha256($2), $3) RETURNING id`, served.dep.UUID(), []byte(suffix()), group.ID.UUID())
-	id := entity.NewFieldID[deployment.AccessTokenKind](token)
-	_, err = e.store.PurgeToken(e.admin, id)
-	wantKind(t, err, errcode.Conflict)
-	tokens, err := e.store.PartialBulkPurgeToken(e.admin, []deployment.AccessTokenID{id})
-	if err != nil || len(tokens.Failed) != 1 {
-		t.Fatalf("tokens = %+v, %v", tokens, err)
-	}
 
 	e.setGroupState(t, group.ID, deployment.DeploymentGroupTerminated)
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing'`)

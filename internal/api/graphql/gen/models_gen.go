@@ -4262,20 +4262,6 @@ type CreateDataSourceInput struct {
 	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
-// Added in 27.01.0. Input for creating an access token.
-type CreateDeploymentAccessTokenInput struct {
-	// Time the token expires. Leave it out for no expiry.
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-}
-
-// Added in 27.01.0. The new access token and its token text.
-type CreateDeploymentAccessTokenPayload struct {
-	// The access token.
-	AccessToken *DeploymentAccessToken `json:"accessToken"`
-	// The token text. It is shown once.
-	Token string `json:"token"`
-}
-
 // Added in 27.01.0. Input for creating an auto scaling rule. At least one of `minThreshold` and `maxThreshold` is needed, and `minReplicas` is at most `maxReplicas`.
 type CreateDeploymentAutoScalingRuleInput struct {
 	// UUID of the metric preset. It has to target sessions.
@@ -5604,7 +5590,7 @@ type Deployment struct {
 	ReplicaGroups *ReplicaGroupPage `json:"replicaGroups"`
 	// The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Replicas *ReplicaPage `json:"replicas"`
-	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first.
+	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
 	AccessTokens *DeploymentAccessTokenPage `json:"accessTokens"`
 	// The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
 	AutoScalingRules *DeploymentAutoScalingRulePage `json:"autoScalingRules"`
@@ -5621,7 +5607,7 @@ func (Deployment) IsNode() {}
 // The Globally Unique ID of this object
 func (this Deployment) GetID() string { return this.ID }
 
-// Added in 27.01.0. An access token of a deployment. The token text is shown once, when the token is created.
+// Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
 type DeploymentAccessToken struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -5629,7 +5615,7 @@ type DeploymentAccessToken struct {
 	FieldID uuid.UUID `json:"fieldId"`
 	// UUID of the deployment.
 	DeploymentID uuid.UUID `json:"deploymentId"`
-	// Time the token expires. `null` is no expiry.
+	// Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.
 	CreatedAt time.Time `json:"createdAt"`
@@ -10054,14 +10040,6 @@ type PartialBulkDeleteVFolderInput struct {
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 
-// Added in 27.01.0. Result of a partial bulk operation on access tokens. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
-type PartialBulkDeploymentAccessTokenPayload struct {
-	// The access tokens this request removed, as they were before the purge.
-	Successes []*DeploymentAccessToken `json:"successes"`
-	// The items not processed, each with the reason.
-	Failed []*PartialBulkFailure `json:"failed"`
-}
-
 // Added in 27.01.0. Result of a partial bulk operation on auto scaling rules. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkDeploymentAutoScalingRulePayload struct {
 	// The rules processed, as they stand after the request.
@@ -10561,12 +10539,6 @@ type PartialBulkPurgeContainerRegistryNamespaceInput struct {
 // Added in 27.01.0. Input for requesting the permanent deletion of several credentials, each answered for separately.
 type PartialBulkPurgeCredentialInput struct {
 	// UUIDs of the credentials to purge. At least one and at most 100, and one at most once.
-	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
-}
-
-// Added in 27.01.0. Input for purge several access tokens, each answered for separately.
-type PartialBulkPurgeDeploymentAccessTokenInput struct {
-	// UUIDs of the access tokens to purge. At least one and at most 100, and a access token at most once.
 	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
 }
 

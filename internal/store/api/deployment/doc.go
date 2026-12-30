@@ -148,7 +148,8 @@
 //     current model revision. A deployment with no model_deployments row is not listed.
 //   - managed_by is written by CreateModel only and is read only. A scoped search
 //     and aggregate show every deployment of a scope with the READ of deployments, owned or not.
-//   - An access token is "<row id>.<secret>"; the SHA-256 of the secret is the only value stored.
+//   - The access tokens of deployment_access_tokens are read only: tokens are issued and purged on
+//     ingresses (store/api/ingressaccesstoken).
 //   - A deployment group holds components, each with the id its deployment will have and the
 //     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and
 //     AddDeploymentGroupComponent run the checks of Create or CreateModel for each component and
@@ -165,9 +166,8 @@
 //     foreign key of a dependency is checked at the commit, so a removal reads the dependents.
 //   - The lock order is the group row, then the project row.
 //   - While a group is not terminated, a termination of the deployment of a component and a
-//     purge of it or of its model deployment are a conflict. A purge of an access token a group issued is
-//     a conflict. A purge of a group and a removal of a component with no deployment delete the
-//     ingress access tokens of the dependencies first.
+//     purge of it or of its model deployment are a conflict. A purge of a group and a removal of a
+//     component with no deployment delete the ingress access tokens of the dependencies first.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package deploymentstore
