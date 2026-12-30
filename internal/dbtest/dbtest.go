@@ -1,7 +1,8 @@
 // Package dbtest gives a test an isolated PostgreSQL database with the migrations applied.
 // A template database per set of migration files, and per seed of NewSeeded, is kept as `tmpl_*`,
 // and the database of ReadOnly per set of migration files as `ro_*`; drop the stale ones with
-// `DROP DATABASE`.
+// `DROP DATABASE`. A template of more than checkpointStep files is a copy of the template of the
+// files before its last checkpoint, so the files that two templates share are applied once.
 package dbtest
 
 import (
@@ -20,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -40,7 +42,11 @@ const (
 
 	// builderVersion is part of the name of a template: raise it when the way the migrations are
 	// applied (`migrate`) changes, so the templates built before are not used.
-	builderVersion = 1
+	builderVersion = 2
+
+	// checkpointStep is the number of files between two templates that later templates start from.
+	// A larger step applies more files per template, and a smaller one keeps more databases.
+	checkpointStep = 10
 
 	readOnlySetting = "default_transaction_read_only"
 )
@@ -401,12 +407,21 @@ func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string, 
 	return nil
 }
 
-// createTemplate creates the empty database of a template. A seeded template is a copy of the
-// template of the files before its seed, which is built once.
+// createTemplate creates the database a template is built in: a copy of the template of the files
+// before its seed or, without a seed, of the files before its last checkpoint, which is built once.
+// It is empty when there are no such files.
 func createTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, tmpl templateDB) error {
 	query := "CREATE DATABASE " + pgx.Identifier{tmpl.name}.Sanitize()
-	if tmpl.before != nil {
-		name, err := ensureBase(ctx, admin, cfg, tmpl.before)
+	base := tmpl.before
+	if base == nil {
+		files, err := readMigrations(tmpl.files)
+		if err != nil {
+			return err
+		}
+		base = checkpoint(files)
+	}
+	if base != nil {
+		name, err := ensureBase(ctx, admin, cfg, base)
 		if err != nil {
 			return err
 		}
@@ -419,8 +434,23 @@ func createTemplate(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, t
 	return nil
 }
 
-// ensureBase builds the template of the files before the seed of a seeded template when it does not
-// exist, and returns its name with its lock held: CREATE DATABASE fails while another session copies it.
+// checkpoint returns the files before the last checkpoint of files, a prefix whose length is a
+// multiple of checkpointStep and less than that of files, or nil when there is none.
+func checkpoint(files []file) fs.FS {
+	n := (len(files) - 1) / checkpointStep * checkpointStep
+	if n <= 0 {
+		return nil
+	}
+	prefix := fstest.MapFS{}
+	for _, f := range files[:n] {
+		prefix[f.name] = &fstest.MapFile{Data: f.sql}
+	}
+	return prefix
+}
+
+// ensureBase builds the template that another one is copied from when it does not exist, and returns
+// its name with its lock held: CREATE DATABASE fails while another session copies it. The files of
+// the base are fewer than those of the copy, so the locks are always taken from more files to fewer.
 func ensureBase(ctx context.Context, admin *pgx.Conn, cfg *pgx.ConnConfig, files fs.FS) (string, error) {
 	list, err := readMigrations(files)
 	if err != nil {
