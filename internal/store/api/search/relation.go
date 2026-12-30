@@ -1,6 +1,7 @@
 package search
 
 import (
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -50,6 +51,16 @@ func Reach(links []Link, where Cond) Cond {
 		}
 	}
 	return out
+}
+
+// OwnedBy matches the rows whose column is the id of an entity of the type typ that owner owns:
+// the node of the entity is a member of the node of the owner, not through a share.
+func OwnedBy[T any](c schema.Col[T], typ entity.Type, owner entity.RuntimeID) Cond {
+	return Reach([]Link{
+		{Child: schema.VirtualEntitiesEntityID, Parent: c, Where: Eq(schema.VirtualEntitiesEntityType, string(typ))},
+		{Child: schema.EntityMembershipsMemberEntityID, Parent: schema.VirtualEntitiesID, Where: Eq(schema.EntityMembershipsCapped, false)},
+		{Child: schema.VirtualEntitiesID, Parent: schema.EntityMembershipsVirtualEntityID, Where: Eq(schema.VirtualEntitiesEntityType, string(owner.Type))},
+	}, Eq(schema.VirtualEntitiesEntityID, owner.UUID))
 }
 
 // MatchReached matches by a string column of the rows the links reach, for a row that may

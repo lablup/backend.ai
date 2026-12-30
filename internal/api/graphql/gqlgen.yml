@@ -458,6 +458,8 @@ models:
         resolver: true
   Project:
     fields:
+      ingresses:
+        resolver: true
       ingressAccessTokens:
         resolver: true
       ingressFrontends:

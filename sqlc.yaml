@@ -889,6 +889,8 @@ sql:
   - {<<: *store, queries: internal/store/worker/gatewayauth/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/gatewayauth/internal/sqlgen}}}
   # worker released frontend
   - {<<: *store, queries: internal/store/worker/releasedfrontend/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/releasedfrontend/internal/sqlgen}}}
+  # worker access login
+  - {<<: *store, queries: internal/store/worker/accesslogin/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/accesslogin/internal/sqlgen}}}
   # worker volume usage
   - {<<: *store, queries: internal/store/worker/volumeusage/queries.sql, gen: {go: {<<: *go, out: internal/store/worker/volumeusage/internal/sqlgen}}}
   # worker vfolder

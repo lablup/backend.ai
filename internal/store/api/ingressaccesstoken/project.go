@@ -62,12 +62,7 @@ func readableIngress(user entity.UserID) search.Cond {
 	return search.ReadableEntity(schema.IngressAccessTokensIngressID, ingress.Kind{}.Type(), user)
 }
 
-// inProject matches the tokens of the ingresses the project owns: the node of the ingress of the
-// token is a member of the node of the project, not through a share.
+// inProject matches the tokens of the ingresses the project owns, not those shared with it.
 func inProject(project entity.ProjectID) search.Cond {
-	return search.Reach([]search.Link{
-		{Child: schema.VirtualEntitiesEntityID, Parent: schema.IngressAccessTokensIngressID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(ingress.Kind{}.Type()))},
-		{Child: schema.EntityMembershipsMemberEntityID, Parent: schema.VirtualEntitiesID, Where: search.Eq(schema.EntityMembershipsCapped, false)},
-		{Child: schema.VirtualEntitiesID, Parent: schema.EntityMembershipsVirtualEntityID, Where: search.Eq(schema.VirtualEntitiesEntityType, string(entity.ProjectKind{}.Type()))},
-	}, search.Eq(schema.VirtualEntitiesEntityID, project.UUID()))
+	return search.OwnedBy(schema.IngressAccessTokensIngressID, ingress.Kind{}.Type(), project.Runtime())
 }

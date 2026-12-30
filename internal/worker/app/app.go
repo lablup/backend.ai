@@ -31,6 +31,7 @@ import (
 	identityrecheckjob "github.com/lablup/backend.ai/internal/worker/identityrecheck"
 	fairsharemachine "github.com/lablup/backend.ai/internal/worker/machines/fairshare"
 	notificationjob "github.com/lablup/backend.ai/internal/worker/notification"
+	accessloginjob "github.com/lablup/backend.ai/internal/worker/periodic/accesslogin"
 	gatewayauthjob "github.com/lablup/backend.ai/internal/worker/periodic/gatewayauth"
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 	sessionappjob "github.com/lablup/backend.ai/internal/worker/periodic/sessionapp"
@@ -167,6 +168,9 @@ type Options struct {
 	// ReleasedFrontends tunes the routine that closes the addresses of released ingress
 	// frontends; zero takes the default of releasedfrontendjob. It runs only with Environments.
 	ReleasedFrontends releasedfrontendjob.Options
+	// AccessLogins tunes the routine that deletes the access logins of the apps that can no longer
+	// be used; a zero field takes the default of accessloginjob.
+	AccessLogins accessloginjob.Options
 	// Environments configures the runtimes of the sessions and the networks. Nil leaves the
 	// Machines of the sessions and networks with no Actions.
 	Environments *EnvironmentsOptions
@@ -203,6 +207,7 @@ type Completed struct {
 	gatewayConfig   GatewayAuthConfig
 	appRequests     sessionappjob.Options
 	released        releasedfrontendjob.Options
+	accessLogins    accessloginjob.Options
 }
 
 // Complete fills the defaults and validates the options.
@@ -316,6 +321,10 @@ func (o Options) Complete() (Completed, error) {
 	if err != nil {
 		return Completed{}, err
 	}
+	accessLogins, err := o.AccessLogins.Complete()
+	if err != nil {
+		return Completed{}, err
+	}
 	envs, err := o.Environments.complete()
 	if err != nil {
 		return Completed{}, err
@@ -326,6 +335,7 @@ func (o Options) Complete() (Completed, error) {
 		gatewayConfig:   o.GatewayAuthConfig,
 		appRequests:     appRequests,
 		released:        released,
+		accessLogins:    accessLogins,
 		metricBootstrap: metricBootstrap,
 		dataSourceRetry: o.DataSourceRetry,
 		secrets:         secrets,
@@ -484,6 +494,9 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := registerAccessLogins(rec, pool, c.accessLogins); err != nil {
+		return nil, err
 	}
 	if err := registerMachines(rec, deps); err != nil {
 		return nil, err
