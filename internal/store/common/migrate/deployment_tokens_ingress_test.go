@@ -9,10 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 )
 
 const deploymentTokensStep = "deployment_tokens_ingress"
@@ -20,6 +24,7 @@ const deploymentTokensStep = "deployment_tokens_ingress"
 // deploymentTokens is a database before the step, where a row names no target that exists.
 type deploymentTokens struct {
 	t       *testing.T
+	pool    *pgxpool.Pool
 	db      *sql.DB
 	notices *[]string
 }
@@ -35,9 +40,7 @@ func openDeploymentTokens(t *testing.T) deploymentTokens {
 	// One connection for the session setting.
 	db.SetMaxOpenConns(1)
 	mustExec(t, db, `SET session_replication_role = replica`)
-	mustExec(t, db, `INSERT INTO public.ingress_gateway_groups (name, purpose, network)
-		VALUES ('other-public', 'public', 'external'), ('other-authenticated', 'authenticated', 'external')`)
-	return deploymentTokens{t: t, db: db, notices: notices}
+	return deploymentTokens{t: t, pool: pool, db: db, notices: notices}
 }
 
 // up applies the step with the checks of the database on.
@@ -76,10 +79,7 @@ func (d deploymentTokens) deployment(frontends ...tokenFrontend) (string, []stri
 	backends := map[int]string{}
 	ingresses := make([]string, len(frontends))
 	for i, f := range frontends {
-		key := 0
-		if f.port != nil {
-			key = *f.port
-		}
+		key := portOf(f)
 		if backends[key] == "" {
 			backends[key] = queryID(d.t, d.db, `INSERT INTO public.ingresses (entity_type, entity_id)
 				VALUES ('deployment', $1) RETURNING id`, id)
@@ -164,7 +164,6 @@ func TestDeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
 		{name: "the backend of no port", frontends: []tokenFrontend{{group: auth, port: first, url: true}, {group: pub, url: true}}, want: 1},
 		{name: "the earliest port of the revision", frontends: []tokenFrontend{{group: auth, port: second, url: true}, {group: auth, port: first}}, want: 1},
 		{name: "a port of the revision before another", frontends: []tokenFrontend{{group: auth, port: other, url: true}, {group: auth, port: second}}, want: 1},
-		{name: "authenticated before public", frontends: []tokenFrontend{{group: pub, port: first, url: true}, {group: auth, port: first, url: true}}, want: 1},
 		{name: "an address not written yet", frontends: []tokenFrontend{{group: auth}}, want: 0},
 		{name: "a releasing one is left out", frontends: []tokenFrontend{{group: auth, port: first, url: true, releasing: true}, {group: auth, port: second}}, want: 1},
 	}
@@ -185,6 +184,114 @@ func TestDeploymentTokenMigrationTakesTheIngressOfTheURL(t *testing.T) {
 			t.Errorf("%s: ingress = %q, want %q", c.name, got, want[i])
 		}
 	}
+}
+
+// revisionKinds change the revision of a deployment the helper made: the ports 8001 and 8000 in
+// that order, so it is not that of the port numbers, as the served revision with a target one in
+// the other order, as the target of a deployment that serves none, or no revision.
+var revisionKinds = [][]string{
+	{
+		`UPDATE public.deployments SET target_revision_id = public.uuid_generate_v7() WHERE id = $1`,
+		`INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
+			SELECT d.target_revision_id, p.position, p.port, 'http' FROM public.deployments d,
+			(VALUES (0, 8000), (1, 8001)) AS p (position, port) WHERE d.id = $1`,
+	},
+	{
+		`UPDATE public.deployments d SET target_revision_id = r.current_revision_id FROM public.replica_groups r
+			WHERE r.id = d.primary_replica_group_id AND d.id = $1`,
+		`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`,
+	},
+	{`UPDATE public.replica_groups SET current_revision_id = NULL WHERE deployment_id = $1`},
+}
+
+// The SQL of the step picks the ingress of the frontend ingressfrontend.PublicFrontendOf picks,
+// over every pair of kinds of frontends and every kind of revision. A change of the order of the
+// ports in either rule fails here.
+func TestDeploymentTokenMigrationFollowsTheRuleOfThePublicAddress(t *testing.T) {
+	t.Parallel()
+	d := openDeploymentTokens(t)
+	// No commit of the many rows waits for the disk.
+	mustExec(t, d.db, `SET synchronous_commit = off`)
+	var kinds []tokenFrontend
+	for _, port := range []*int{nil, new(8000), new(8001), new(6000), new(7000)} {
+		for _, group := range []string{"default-public", "default-authenticated"} {
+			kinds = append(kinds, tokenFrontend{group: group, port: port}, tokenFrontend{group: group, port: port, url: true})
+		}
+	}
+	var cases [][]tokenFrontend
+	for _, a := range kinds {
+		releasing := a
+		releasing.releasing = true
+		cases = append(cases, []tokenFrontend{releasing})
+		for _, b := range kinds {
+			// One backend has one frontend of a group.
+			if a.group != b.group || portOf(a) != portOf(b) {
+				cases = append(cases, []tokenFrontend{a, b}, []tokenFrontend{releasing, b})
+			}
+		}
+	}
+	var deployments []uuid.UUID
+	for _, revision := range revisionKinds {
+		for _, frontends := range cases {
+			id, _ := d.deployment(frontends...)
+			mustExec(t, d.db, `DELETE FROM public.deployment_revision_ports WHERE deployment_revision_id =
+				(SELECT current_revision_id FROM public.replica_groups WHERE deployment_id = $1)`, id)
+			mustExec(t, d.db, `INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
+				SELECT r.current_revision_id, p.position, p.port, 'http' FROM public.replica_groups r,
+				(VALUES (0, 8001), (1, 8000)) AS p (position, port) WHERE r.deployment_id = $1`, id)
+			for _, change := range revision {
+				mustExec(t, d.db, change, id)
+			}
+			d.token(id, id, `now() + interval '1 day'`)
+			deployments = append(deployments, uuid.MustParse(id))
+		}
+	}
+
+	d.mustUp()
+
+	moved := map[uuid.UUID]uuid.UUID{}
+	rows, err := d.db.QueryContext(t.Context(), `SELECT t.deployment_id, a.ingress_id
+		FROM public.ingress_access_tokens a JOIN public.deployment_access_tokens t ON t.id = a.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var deployment, ingress uuid.UUID
+		if err := rows.Scan(&deployment, &ingress); err != nil {
+			t.Fatal(err)
+		}
+		moved[deployment] = ingress
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// The one connection is free for the pool of the read.
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	read, err := ingressaddress.New().Frontends(t.Context(), d.pool, deployments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range deployments {
+		var want uuid.UUID
+		if picked, ok := ruletest.PublicFrontend(read[id]); ok {
+			i := slices.IndexFunc(read[id], func(f ingressaddress.Frontend) bool { return f.ID == picked })
+			want = read[id][i].IngressID
+		}
+		if got := moved[id]; got != want {
+			t.Fatalf("frontends %+v: the migration picks the ingress %v, the rule %v", read[id], got, want)
+		}
+	}
+}
+
+// portOf is the port of the backend of the frontend, 0 for the one with no port.
+func portOf(f tokenFrontend) int {
+	if f.port == nil {
+		return 0
+	}
+	return *f.port
 }
 
 // A token without an expiry keeps none only when a dependency refers to it, and else gets 365

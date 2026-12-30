@@ -176,6 +176,18 @@ The list is not complete. A migration that stops names what it found.
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
+For `0140`, this query lists the ingress access tokens that have a listed id, or the hash of the listed token on an ingress of its deployment. It prints no hash.
+
+```sql
+SELECT t.id AS listed_id, a.id AS ingress_access_token_id, a.ingress_id
+FROM public.deployment_access_tokens AS t
+JOIN public.ingress_access_tokens AS a
+    ON a.id = t.id OR (a.token_hash = t.token_hash AND a.ingress_id IN (
+        SELECT b.ingress_id FROM public.ingress_backends AS b
+        WHERE b.entity_type = 'deployment' AND b.entity_id = t.deployment_id))
+WHERE t.id IN ('<token id>');
+```
+
 1. Before you change a value, list the values and keep the result. No step brings them back.
 
 ```sql
