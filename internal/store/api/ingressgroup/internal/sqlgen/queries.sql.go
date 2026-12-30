@@ -206,15 +206,6 @@ func (q *Queries) IngressGroupPortsInUse(ctx context.Context, db DBTX, arg Ingre
 	return exists, err
 }
 
-const lockDefaultIngressGroup = `-- name: LockDefaultIngressGroup :exec
-SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || $1::text, 0))
-`
-
-func (q *Queries) LockDefaultIngressGroup(ctx context.Context, db DBTX, purpose string) error {
-	_, err := db.Exec(ctx, lockDefaultIngressGroup, purpose)
-	return err
-}
-
 const lockIngressGroup = `-- name: LockIngressGroup :one
 SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allowed_client_ips, is_default, created_at, updated_at
 FROM ingress_groups

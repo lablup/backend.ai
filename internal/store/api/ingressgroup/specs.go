@@ -69,7 +69,7 @@ type defaultMove struct {
 // lockDefault makes a concurrent write of a default of the purpose wait for this one to commit,
 // and then see its row. A write takes it before the lock of any group.
 func (s *Store) lockDefault(ctx context.Context, tx pgx.Tx, m defaultMove) error {
-	if err := s.q.LockDefaultIngressGroup(ctx, tx, string(m.purpose)); err != nil {
+	if err := s.uses.LockDefault(ctx, tx, string(m.purpose)); err != nil {
 		return db.TranslateError(err, ingressgroup.Type(), m.op)
 	}
 	return nil
