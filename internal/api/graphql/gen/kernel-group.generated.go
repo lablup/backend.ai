@@ -422,6 +422,29 @@ func (ec *executionContext) fieldContext_KernelGroup_startupCommand(_ context.Co
 	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "String")
 }
 
+func (ec *executionContext) _KernelGroup_runsImageCommand(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KernelGroup_runsImageCommand(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunsImageCommand, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_KernelGroup_runsImageCommand(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("KernelGroup", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _KernelGroup_bootstrapScript(ctx context.Context, field graphql.CollectedField, obj *KernelGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2006,6 +2029,11 @@ func (ec *executionContext) _KernelGroup(ctx context.Context, sel ast.SelectionS
 		case "startupCommand":
 			out.Values[i] = ec._KernelGroup_startupCommand(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "runsImageCommand":
+			out.Values[i] = ec._KernelGroup_runsImageCommand(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "bootstrapScript":

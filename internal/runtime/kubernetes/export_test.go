@@ -10,6 +10,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/metadata"
+	"k8s.io/client-go/rest"
 )
 
 // KubeArch exports kubeArch for the tests of the package.
@@ -80,4 +81,14 @@ func partialOf(s *corev1.Secret) *metav1.PartialObjectMetadata {
 func DefaultAttributeNames(o Options) ([]string, error) {
 	o, err := o.withDefaults()
 	return []string{o.GPUModelAttribute, o.GPUGenerationAttribute, o.GPUUUIDAttribute}, err
+}
+
+// SetExec gives a runtime of a fake clientset the connection of exec.
+func SetExec(rt *Runtime, cfg *rest.Config) error {
+	c, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		return err
+	}
+	rt.exec = &podExec{config: cfg, client: c.CoreV1().RESTClient()}
+	return nil
 }

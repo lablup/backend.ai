@@ -22,18 +22,19 @@ const (
 
 func kernelGroupNode(g session.KernelGroup) *gen.KernelGroup {
 	out := &gen.KernelGroup{
-		ID:              compat.EncodeRelayID(kernelGroupTypeName, g.ID.UUID()),
-		FieldID:         g.ID.UUID(),
-		SessionID:       g.SessionID.UUID(),
-		Role:            g.Role,
-		ReplicaCount:    int(g.ReplicaCount),
-		ImageName:       g.ImageName,
-		Architecture:    g.Architecture,
-		StartupCommand:  g.StartupCommand,
-		BootstrapScript: g.BootstrapScript,
-		PreopenPorts:    make([]int, len(g.PreopenPorts)),
-		CudaDevices:     int(g.CudaDevices),
-		CreatedAt:       g.CreatedAt,
+		ID:               compat.EncodeRelayID(kernelGroupTypeName, g.ID.UUID()),
+		FieldID:          g.ID.UUID(),
+		SessionID:        g.SessionID.UUID(),
+		Role:             g.Role,
+		ReplicaCount:     int(g.ReplicaCount),
+		ImageName:        g.ImageName,
+		Architecture:     g.Architecture,
+		StartupCommand:   g.StartupCommand,
+		RunsImageCommand: g.RunsImageCommand,
+		BootstrapScript:  g.BootstrapScript,
+		PreopenPorts:     make([]int, len(g.PreopenPorts)),
+		CudaDevices:      int(g.CudaDevices),
+		CreatedAt:        g.CreatedAt,
 	}
 	if g.DeviceModelID != nil {
 		id := g.DeviceModelID.UUID()

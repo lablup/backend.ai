@@ -301,6 +301,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 | 커널 Pod 는 label 값이 맞아도 agent 의 자원 그룹이 다른 노드를 이름으로 제외합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes` |
 | 자원 한도와 기본값은 자원 그룹의 사용 허용을 주지 않습니다. 허용은 자원 그룹과의 연결로만 줍니다 | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.ko.md) |
 | Manager api 는 클러스터에 요청하지 않습니다. 클러스터에는 Manager worker 만 요청합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
+| 앱의 시작과 중지는 `pods/exec` 로 커널 Pod 안에서 kernel entrypoint 의 명령을 실행합니다. 이 호출의 동시 실행 한도는 커널의 생성, 관측과 다르고, 커널의 답은 신뢰하지 않습니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `internal/worker/environment` |
 | 클러스터의 GPU, Pod 설정은 장치 속성 이름을 포함해 실행 환경에 둡니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md) |
 | 인증 용도 Gateway 의 ext_authz 설정과 컴포넌트 토큰은 Kubernetes 구현이 클러스터에 씁니다. Envoy Gateway API 는 Kubernetes 구현만 import 합니다 | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.ko.md), `internal/runtime/kubernetes`, `depguard` |
 | Manager worker 의 주기 작업이 인증 용도 ingress gateway 의 ext_authz 설정을 관측해 유지합니다. 컴포넌트 토큰의 hash 를 DB 에 먼저 저장한 뒤 클러스터에 작성하고, 설정을 삭제하기 직전에 lease 를 확인합니다 | [BEP-1092](../../proposals/BEP-1092-v2-app-access.ko.md), `internal/worker/periodic/gatewayauth` |
@@ -340,7 +341,7 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 
 층마다의 상자와 선은 [조립](code/assembly.ko.svg), [진입](code/entry.ko.svg), [동작](code/operation.ko.svg), [구현](code/implementation.ko.svg), [공용](code/shared.ko.svg), [Storage Proxy](code/storage-proxy.ko.svg), [테스트 도구](code/test-tools.ko.svg) 그림에 있습니다. 층의 규칙은 [BEP-1107](../../proposals/BEP-1107-v2-code-layers.ko.md) 를 따릅니다. 실선은 코드 파일의 import 만 나타내고, 테스트 파일에만 있는 import 는 선으로 두지 않습니다. 점선은 진입 층과 동작 층 상자의 포트 호출만 나타내며, 호출 대상은 조립 코드가 지금 포트에 넣는 구현입니다. 구현 층의 포트 호출과, 이미 실선이 있는 상자로의 호출은 그리지 않습니다. 상자에 적는 패키지는 `code/<layer>.yaml` 에 있습니다. 커널 컨테이너의 정적 바이너리인 kernel entrypoint 는 어느 서버도 쓰지 않는 조립 층 상자입니다.
 
-kernel entrypoint 를 위해 이미지의 service-def 를 읽는 `internal/servicedef` 는 세 서버 어디에도 속하지 않아 box 에 서버가 없습니다.
+kernel entrypoint 가 사용하는 service-def 해석은 `internal/domain/kernelentrypoint/servicedef` 에 있고 엔티티 domain box 에 속합니다.
 
 ## 변경하는 부분마다 확인할 문서와 검사가 있다
 

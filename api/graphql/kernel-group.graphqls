@@ -133,6 +133,10 @@ type KernelGroup implements Node {
   """
   startupCommand: String
   """
+  Added in 27.01.0. Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+  """
+  runsImageCommand: Boolean!
+  """
   Bootstrap script.
   """
   bootstrapScript: String

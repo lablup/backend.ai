@@ -217,6 +217,7 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 			return kernelentrypoint.ExitFailure
 		}
 		g.Go(server)
+		g.Go(server.outputs)
 	}
 	ln, err := listenTCP(r.addr)
 	if err != nil {

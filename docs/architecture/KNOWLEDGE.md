@@ -331,6 +331,7 @@ Agree in a BEP before a PR breaks one of these.
 | A kernel Pod excludes by name the nodes of its label values whose agent is of another resource group | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes` |
 | A resource limit or a default does not give access to a resource group. Only the relation to the resource group does | [BEP-1098](../../proposals/BEP-1098-v2-resource-policies.md) |
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
+| The start and stop of an app run the command of the kernel entrypoint in the kernel Pod through `pods/exec`. These calls have a limit apart from creating and observing kernels, and the answer of the kernel is not trusted | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `internal/worker/environment` |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
 | A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingress gateways. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
@@ -370,7 +371,7 @@ The API records the start and stop of a session app as requests and reads them, 
 
 The boxes and the lines of each layer are in the figures of [assembly](code/assembly.svg), [entry](code/entry.svg), [operation](code/operation.svg), [implementation](code/implementation.svg), [shared](code/shared.svg), [Storage Proxy](code/storage-proxy.svg) and [test tools](code/test-tools.svg). The rules of the layers are in [BEP-1107](../../proposals/BEP-1107-v2-code-layers.md). A solid line is an import of the code files; an import only a test file has gets no line. A dotted line shows only a port call of a box in the entry or operation layer, to what the assembly code puts in the port now. Port calls of the implementation layer, and calls to a box that already has a solid line, are not drawn. The packages of a box are listed in `code/<layer>.yaml`. The kernel entrypoint, the static binary of a kernel container, is a box of the assembly layer that no server uses.
 
-`internal/servicedef`, which reads the service definitions of an image for the kernel entrypoint, is in none of the three servers, so its box lists no server.
+The parsing of service definitions that the kernel entrypoint uses is in `internal/domain/kernelentrypoint/servicedef`, in the entity domain box.
 
 ## Each part has its documents and checks
 

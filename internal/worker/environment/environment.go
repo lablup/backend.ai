@@ -37,6 +37,12 @@ type KernelRuntime interface {
 	// ObserveHealth returns the health of each kernel of names that has a health check; a kernel
 	// with none, or that the runtime does not know, is left out.
 	ObserveHealth(ctx context.Context, names []string) ([]session.KernelHealthReport, error)
+	// StartApp starts an app in a running kernel; a running one is success. It returns once the
+	// kernel answered, and has a limit of calls apart from the calls above.
+	StartApp(ctx context.Context, r session.AppStartRequest) (session.AppReply, error)
+	// StopApp stops an app of a running kernel; a stopped one is success. It is StartApp in its
+	// limit and errors.
+	StopApp(ctx context.Context, t session.AppTarget) (session.AppReply, error)
 }
 
 // NetworkRuntime is the runtime of the networks of one execution environment.
