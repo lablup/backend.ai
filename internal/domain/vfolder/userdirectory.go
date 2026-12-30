@@ -45,8 +45,7 @@ type UserDirectoryRequest struct {
 }
 
 // UserDirectoryWork is what the worker needs to request the creation of a user directory: the
-// folder of its vfolder, its user and the uid of the kernels that mount it (session.KernelUID),
-// 0 for root.
+// folder of its vfolder, its user and the uid of the kernels that mount it (session.KernelUID).
 type UserDirectoryWork struct {
 	ID     entity.UserDirectoryID
 	UserID entity.UserID

@@ -164,8 +164,6 @@ const (
 	CodePathMissing        = "relative_path_missing"
 	// CodeFolderPathMissing: the vfolder of a user directory has no recorded relative path.
 	CodeFolderPathMissing = "folder_path_missing"
-	// CodeUIDMissing: the kernels that mount a user directory run as root, so it has no owner.
-	CodeUIDMissing = "uid_missing"
 	// CodeVFolderFailed: the vfolder of a user directory is not available (failed or deleted)
 	// and no request was made.
 	CodeVFolderFailed = "vfolder_failed"

@@ -480,14 +480,14 @@ func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObje
 
 // hashedEarlier reports whether hash is one an earlier CreateKernel of the request can have given:
 // with the node pool in the hashed spec (an earlier version), without the health check (an earlier
-// version, or a revision that had none yet), with a user directory mounted at the root of its
-// vfolder (an earlier version), or several of them.
+// version, or a revision that had none yet), with another kind of a mount (an earlier version, which
+// mounted the root, or a vfolder renamed from or to `.local`), or several of them.
 func (r *Runtime) hashedEarlier(l launch, cur corev1.PodSpec, hash string) (bool, error) {
 	found, err := r.hashedBeforeHealthCheck(l, cur, hash)
 	if err != nil || found {
 		return found, err
 	}
-	p, changed := l.p.atRoots()
+	p, changed := l.p.withKindsOf(cur)
 	if !changed {
 		return false, nil
 	}

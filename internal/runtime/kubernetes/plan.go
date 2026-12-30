@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/api/validate/content"
 
@@ -31,10 +32,12 @@ type device struct {
 }
 
 // mount is a vfolder mount of a kernel: a subPath of the PVC of its volume. root is the subPath of
-// the root of the vfolder.
+// the root of the vfolder, and userDir the one of the directory of the session owner in it, empty
+// for a session with no owner.
 type mount struct {
 	pvc      string
 	root     string
+	userDir  string
 	subPath  string
 	dest     string
 	readOnly bool
@@ -60,14 +63,22 @@ func (p plan) pvcs() []string {
 	return out
 }
 
-// atRoots returns the plan with every mount at the root of its vfolder, and whether that changes
-// a mount.
-func (p plan) atRoots() (plan, bool) {
+// withKindsOf returns the plan with the kind of each mount as cur has it, and whether that changes
+// a mount. The kind of cur is read from the subPath of the mount of the same destination, when that
+// is the root of the vfolder or the user directory of the plan.
+func (p plan) withKindsOf(cur corev1.PodSpec) (plan, bool) {
+	had := map[string]string{}
+	for _, c := range cur.Containers {
+		for _, m := range c.VolumeMounts {
+			had[m.MountPath] = m.SubPath
+		}
+	}
 	changed := false
 	p.mounts = slices.Clone(p.mounts)
 	for i := range p.mounts {
-		if m := &p.mounts[i]; m.subPath != m.root {
-			m.subPath, changed = m.root, true
+		m := &p.mounts[i]
+		if sub := had[m.dest]; sub != m.subPath && sub != "" && (sub == m.root || sub == m.userDir) {
+			m.subPath, changed = sub, true
 		}
 	}
 	return p, changed
@@ -164,11 +175,14 @@ func (r *Runtime) resolveMount(m session.KernelMount, owner *entity.UserID) (mou
 	if perm == "" {
 		perm = session.DefaultMountPermission
 	}
-	sub := clean
-	if m.Kind == session.MountUserDirectory {
-		sub = storageproxy.UserDirectoryPath(clean, owner.UUID())
+	out := mount{pvc: r.opts.VolumePVCPrefix + m.VolumeID.String(), root: clean, subPath: clean, dest: m.Destination, readOnly: perm == "ro"}
+	if owner != nil {
+		out.userDir = storageproxy.UserDirectoryPath(clean, owner.UUID())
 	}
-	return mount{pvc: r.opts.VolumePVCPrefix + m.VolumeID.String(), root: clean, subPath: sub, dest: m.Destination, readOnly: perm == "ro"}, nil
+	if m.Kind == session.MountUserDirectory {
+		out.subPath = out.userDir
+	}
+	return out, nil
 }
 
 // labelValue returns v when it is a valid label value.

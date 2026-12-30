@@ -22,8 +22,9 @@
 //
 // A mount of the kind user directory (session.MountUserDirectory) takes the subPath of the
 // directory of the session owner in the vfolder (storageproxy.UserDirectoryPath), and any other
-// mount the root of the vfolder. A Pod or Job that an earlier version made with the root for such a
-// mount is kept by a repeated CreateKernel.
+// mount the root of the vfolder. A Pod or Job that differs from the request in the kind of its
+// mounts alone is kept by a repeated CreateKernel: an earlier version mounted the root, and a
+// vfolder can be renamed from or to `.local` after the object is made.
 //
 // An object of an earlier version, whose hash has the node pool, is compared with the pool of its
 // node selector, or with the key of its node condition and the current pool value: for the latter,

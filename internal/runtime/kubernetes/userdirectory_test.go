@@ -1,9 +1,8 @@
 package kubernetes_test
 
 import (
+	"slices"
 	"testing"
-
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -52,38 +51,60 @@ func TestAUserDirectoryMountTakesTheDirectoryOfTheOwner(t *testing.T) {
 	}
 }
 
-// A Pod or Job an earlier version made with the root of the vfolder is kept by a repeated
-// CreateKernel that mounts the user directory.
-func TestAnObjectMadeWithTheRootOfAUserDirectoryMountIsNotAConflict(t *testing.T) {
+// withKinds returns the request with the mounts of the kinds, in their order.
+func withKinds(req session.KernelRequest, kinds ...session.MountKind) session.KernelRequest {
+	req.Mounts = slices.Clone(req.Mounts)
+	for i, k := range kinds {
+		req.Mounts[i].Kind = k
+	}
+	return req
+}
+
+// A Pod or Job whose mounts differ from the request in the kind alone is kept by a repeated
+// CreateKernel, in either direction: an earlier version mounted the root, and the `.local` vfolder
+// can be renamed after the object is made. Another difference stays a conflict.
+func TestAnObjectThatDiffersInTheMountKindAloneIsNotAConflict(t *testing.T) {
+	const root, user = session.MountVFolder, session.MountUserDirectory
 	health := func(r *session.KernelRequest) { r.HealthCheck = &session.HealthCheck{Port: 8000, Path: "/health"} }
-	for name, tc := range map[string]struct{ kind, added kernelOpt }{
-		"pod":                  {kind: func(*session.KernelRequest) {}},
-		"job":                  {kind: batch},
-		"pod with a new check": {kind: func(*session.KernelRequest) {}, added: health},
+	pod := func(*session.KernelRequest) {}
+	for name, tc := range map[string]struct {
+		kind, added kernelOpt
+		made, again []session.MountKind
+	}{
+		"pod made with the root":          {kind: pod, made: []session.MountKind{root, root}, again: []session.MountKind{user, user}},
+		"job made with the root":          {kind: batch, made: []session.MountKind{root, root}, again: []session.MountKind{user, user}},
+		"root and a new health check":     {kind: pod, added: health, made: []session.MountKind{root, root}, again: []session.MountKind{user, user}},
+		"pod of a renamed vfolder":        {kind: pod, made: []session.MountKind{user, user}, again: []session.MountKind{root, root}},
+		"job of a renamed vfolder":        {kind: batch, made: []session.MountKind{user, user}, again: []session.MountKind{root, root}},
+		"renamed and a new health check":  {kind: pod, added: health, made: []session.MountKind{user, user}, again: []session.MountKind{root, root}},
+		"each mount in its own direction": {kind: pod, made: []session.MountKind{user, root}, again: []session.MountKind{root, user}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, nil)
-			old := newKernel(e.dir.add("node-a"), tc.kind, withLocal(newID[entity.UserKind](), session.MountVFolder))
-			prepareAndCreate(t, e, old)
-			again := old
-			again.Mounts = nil
-			for _, m := range old.Mounts {
-				m.Kind = session.MountUserDirectory
-				again.Mounts = append(again.Mounts, m)
-			}
+			base := newKernel(e.dir.add("node-a"), tc.kind, withLocal(newID[entity.UserKind](), root))
+			prepareAndCreate(t, e, withKinds(base, tc.made...))
+			again := withKinds(base, tc.again...)
 			if tc.added != nil {
 				tc.added(&again)
 			}
 			prepareAndCreate(t, e, again)
-			if name == "pod" {
-				pod, err := e.client.CoreV1().Pods(testNamespace).Get(t.Context(), old.Kernel.String(), metav1.GetOptions{})
-				if err != nil || pod.Spec.Containers[0].VolumeMounts[0].SubPath != "vf/local" {
-					t.Errorf("pod = %v, want the one made with the root", err)
-				}
+
+			other := newID[entity.UserKind]()
+			path := withKinds(again)
+			path.Mounts[0].VolumePath = "vf/other"
+			image := again
+			image.Image += "-other"
+			changed := map[string]session.KernelRequest{"another image": image, "another path": path}
+			if tc.made[0] == user {
+				owner := withKinds(again, user, user)
+				owner.OwnerID = &other
+				changed["another owner"] = owner
 			}
-			again.Image += "-other"
-			if reply, err := e.rt.Kernels().CreateKernel(t.Context(), again); err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
-				t.Errorf("CreateKernel with another image = %+v, %v, want a spec conflict", reply, err)
+			for what, req := range changed {
+				reply, err := e.rt.Kernels().CreateKernel(t.Context(), req)
+				if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
+					t.Errorf("CreateKernel with %s = %+v, %v, want a spec conflict", what, reply, err)
+				}
 			}
 		})
 	}

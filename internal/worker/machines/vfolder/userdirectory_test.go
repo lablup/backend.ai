@@ -198,29 +198,6 @@ func TestCreateUserDirectoryRegistersAndRequestsWithTheUIDOfTheUser(t *testing.T
 	}
 }
 
-func TestCreateUserDirectoryOfAUserWithNoUIDFailsWithNoRequest(t *testing.T) {
-	id := newDirectoryID()
-	s := &fakeDirectoryStore{work: []vfolder.UserDirectoryWork{directoryWork(id, 0)}}
-	proxy := &directoryProxy{Fake: vfoldermachine.NewFake()}
-	m, err := vfoldermachine.NewUserDirectory(s, proxy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := directoryAction(t, m, vfolder.PhaseCreateUserDirectory).Apply(t.Context(), directoryRows(vfolder.StateCreating, id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := kinds(res); !slices.Equal(got, []reconcile.ResultKind{reconcile.Applied}) {
-		t.Errorf("results = %v, want applied", got)
-	}
-	if len(proxy.asked) != 0 {
-		t.Errorf("requests = %+v, want none", proxy.asked)
-	}
-	if len(s.reports) != 1 || s.reports[0].Status.State != vfolder.ObservedFailed || s.reports[0].Status.Code != vfolder.CodeUIDMissing {
-		t.Errorf("reports = %+v, want a failed status with %s", s.reports, vfolder.CodeUIDMissing)
-	}
-}
-
 func TestCreateUserDirectoryRetriesAnErrorOfTheStorageProxyAndSkipsAMissingRow(t *testing.T) {
 	id, gone := newDirectoryID(), newDirectoryID()
 	s := &fakeDirectoryStore{work: []vfolder.UserDirectoryWork{directoryWork(id, 2001)}}

@@ -307,6 +307,7 @@ func TestLoadUserDirectoriesReadsTheUIDOfTheMountingKernel(t *testing.T) {
 	}{
 		"set by a profile": {uid: new(int32(3001)), want: 3001},
 		"none":             {want: session.DefaultKernelUID},
+		"root":             {uid: new(int32(0)), want: session.DefaultKernelUID},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool := dbtest.New(t)

@@ -74,12 +74,13 @@ const (
 // entrypoint.
 const DefaultKernelUID uint32 = 1000
 
-// KernelUID returns the uid a kernel runs as, from the uid of its request, nil for none.
+// KernelUID returns the uid of the owner of the files of a kernel, from the uid of its request:
+// DefaultKernelUID for none and for 0, as the kernel entrypoint runs such a kernel.
 func KernelUID(uid *int32) uint32 {
-	if uid == nil {
+	if uid == nil || *uid <= 0 {
 		return DefaultKernelUID
 	}
-	return uint32(max(*uid, 0))
+	return uint32(*uid)
 }
 
 // KernelDevice is the GPU the placement settled for a kernel: the memory in bytes of one device
