@@ -13,9 +13,11 @@
 // since the request became running; then it fails with the last reason. A request past the
 // window fails without a call. A waiting request takes no executor.
 //
-// The waits are in memory. The dispatcher reads the running requests once after it takes the
-// lease, so a request of an ended worker is handled again: a restart begins the waits anew and
-// keeps the window. Once the context ends, as when the lease is lost, no result is written.
+// The waits are in memory. The dispatcher reads the running requests after it takes the lease,
+// after an error of a claim and every Options.Rescan, so a request of an ended worker, or one
+// whose claim committed late, is handled again: a restart begins the waits anew and keeps the
+// window. A result whose write failed is written again without a call. Once the context ends,
+// as when the lease is lost, no result is written.
 //
 // A reason that holds a value of the arguments or of the environment variables is left out of the
 // database and the logs. The routine does not import the store, the database driver or

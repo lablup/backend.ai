@@ -53,6 +53,9 @@ type Options struct {
 	BackoffMax time.Duration
 	// Interval is the time between two reads for requests when there is none. Zero means 2s.
 	Interval time.Duration
+	// Rescan is the time between two reads of the running requests, which finds one whose
+	// claim committed after its error. Zero means 1m.
+	Rescan time.Duration
 }
 
 const (
@@ -61,6 +64,7 @@ const (
 	defaultBackoffBase = time.Second
 	defaultBackoffMax  = time.Minute
 	defaultInterval    = 2 * time.Second
+	defaultRescan      = time.Minute
 )
 
 // Complete fills the defaults and checks the options.
@@ -70,7 +74,8 @@ func (o Options) Complete() (Options, error) {
 	o.BackoffBase = cmp.Or(o.BackoffBase, defaultBackoffBase)
 	o.BackoffMax = cmp.Or(o.BackoffMax, defaultBackoffMax)
 	o.Interval = cmp.Or(o.Interval, defaultInterval)
-	if o.Concurrency < 0 || o.Window < 0 || o.BackoffBase < 0 || o.BackoffMax < o.BackoffBase || o.Interval < 0 {
+	o.Rescan = cmp.Or(o.Rescan, defaultRescan)
+	if o.Concurrency < 0 || o.Window < 0 || o.BackoffBase < 0 || o.BackoffMax < o.BackoffBase || o.Interval < 0 || o.Rescan < 0 {
 		return Options{}, fmt.Errorf("session app requests: the options must be positive and the backoff at most its maximum: %+v", o)
 	}
 	return o, nil
@@ -114,6 +119,14 @@ type attempts struct {
 	failed int
 	next   time.Time
 	reason string
+	// result is how the request ends, set when its write failed: only the write is done again.
+	result *result
+}
+
+// result is how a request ends.
+type result struct {
+	status session.AppRequestStatus
+	reason string
 }
 
 // New returns a Job. opts is checked with Options.Complete.
@@ -150,8 +163,9 @@ func (j *Job) Parts() []Part {
 // dispatcher takes a request for each free executor.
 type dispatcher struct {
 	j *Job
-	// recovered means the running requests of the database are known.
+	// recovered means the running requests of the database are known as of readAt.
 	recovered bool
+	readAt    time.Time
 	// retryFirst alternates which of the pending and the waiting requests is taken first, so
 	// neither holds back the other.
 	retryFirst bool
@@ -202,13 +216,15 @@ func (d *dispatcher) hand(ctx context.Context) {
 
 // next takes a pending request or a waiting one whose time has come.
 func (d *dispatcher) next(ctx context.Context) (task, bool, error) {
-	if !d.recovered {
+	// A request that finished during the read is adopted again, and dropped when Get does not
+	// find it running.
+	if now := d.j.clock.Now(); !d.recovered || now.Sub(d.readAt) >= d.j.opts.Rescan {
 		ids, err := d.j.store.Running(ctx)
 		if err != nil {
 			return task{}, false, err
 		}
 		d.j.adopt(ids)
-		d.recovered = true
+		d.recovered, d.readAt = true, now
 	}
 	d.retryFirst = !d.retryFirst
 	first, second := d.pending, d.waiting
@@ -280,6 +296,10 @@ func (e executor) Run(ctx context.Context) error {
 
 // pass calls the kernel for the request and ends it or leaves it to be tried again.
 func (j *Job) pass(ctx context.Context, t task) {
+	if r, decided := j.result(t.job.ID); decided {
+		j.finish(ctx, t.job, r.status, r.reason)
+		return
+	}
 	if reason := t.job.Refusal(); reason != "" {
 		j.finish(ctx, t.job, session.AppRequestFailed, reason)
 		return
@@ -319,11 +339,11 @@ func (j *Job) call(ctx context.Context, job session.AppJob) (session.AppReply, e
 	return j.apps.StartApp(ctx, job.EnvironmentID, session.AppStartRequest{AppTarget: target, Arguments: job.Arguments, Environ: job.Environ})
 }
 
-// finish ends the request. A failed write is tried again with the call, which a kernel may get
-// any number of times.
+// finish ends the request. A failed write keeps the result and is tried again without a call.
 func (j *Job) finish(ctx context.Context, job session.AppJob, status session.AppRequestStatus, reason string) {
 	if err := j.store.Finish(ctx, job.ID, status, reason); err != nil {
 		slog.ErrorContext(ctx, "end an app request failed", "request", job.ID, "error", err)
+		j.decide(job.ID, result{status: status, reason: reason})
 		j.retryLater(job.ID, reason)
 		return
 	}
@@ -422,6 +442,24 @@ func (j *Job) retryLater(id session.AppRequestID, reason string) {
 	}
 	a.busy, a.failed, a.next = false, a.failed+1, j.clock.Now().Add(wait)
 	a.reason = cmp.Or(reason, a.reason)
+}
+
+// decide keeps the result of the request until it is written.
+func (j *Job) decide(id session.AppRequestID, r result) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if a := j.running[id]; a != nil {
+		a.result = &r
+	}
+}
+
+func (j *Job) result(id session.AppRequestID) (result, bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if a := j.running[id]; a != nil && a.result != nil {
+		return *a.result, true
+	}
+	return result{}, false
 }
 
 func (j *Job) lastReason(id session.AppRequestID) string {

@@ -11,9 +11,12 @@ import (
 // MaxAppErrorSize is the most characters of the reason a failed request keeps.
 const MaxAppErrorSize = 4096
 
-// minHiddenValue is the shortest value of a request that a reason may not hold: a shorter one
-// is part of ordinary text.
-const minHiddenValue = 4
+// The shortest values of a request that a reason may not hold: a shorter one is part of
+// ordinary text. Without the white space the words of a text run together, so it takes more.
+const (
+	minHiddenValue       = 4
+	minHiddenJoinedValue = 8
+)
 
 // AppJob is a running request with what the worker needs to pass it to its kernel.
 type AppJob struct {
@@ -66,13 +69,14 @@ func (j AppJob) Values() []string {
 }
 
 // HoldsAppValue reports whether text holds value, as it is or with the white space, control and
-// format characters of both left out, so a value split by them is found too. A value shorter
-// than 4 bytes in a form is not looked for in that form.
+// format characters of both left out, so a value split by them is found too. A value is looked
+// for as it is from 4 bytes, and without them from 8 bytes.
 func HoldsAppValue(text, value string) bool {
-	holds := func(text, value string) bool {
-		return len(value) >= minHiddenValue && strings.Contains(text, value)
+	if len(value) >= minHiddenValue && strings.Contains(text, value) {
+		return true
 	}
-	return holds(text, value) || holds(joined(text), joined(value))
+	bare := joined(value)
+	return len(bare) >= minHiddenJoinedValue && strings.Contains(joined(text), bare)
 }
 
 // joined is text without its white space, control and format characters.
