@@ -10,7 +10,23 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
+
+// Ingresses is the resolver for the ingresses field.
+func (r *executionEnvironmentResolver) Ingresses(ctx context.Context, obj *gen.ExecutionEnvironment, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressFilter(filter)
+	res, err := r.Resolver.Ingresses.SearchOfExecutionEnvironment(ctx, entity.NewID[entity.ExecutionEnvironmentKind](obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
+}
 
 // IngressGroup is the resolver for the ingressGroup field.
 func (r *ingressResolver) IngressGroup(ctx context.Context, obj *gen.Ingress) (*gen.IngressGroup, error) {
@@ -30,6 +46,20 @@ func (r *ingressResolver) ExecutionEnvironment(ctx context.Context, obj *gen.Ing
 	}
 	v, _ := n.(*gen.ExecutionEnvironment)
 	return v, nil
+}
+
+// Ingresses is the resolver for the ingresses field.
+func (r *ingressGroupResolver) Ingresses(ctx context.Context, obj *gen.IngressGroup, filter *gen.IngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressFilter(filter)
+	res, err := r.Resolver.Ingresses.SearchOfGroup(ctx, ingressGroupID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
 }
 
 // AdminCreateIngress is the resolver for the adminCreateIngress field.
@@ -74,6 +104,20 @@ func (r *queryResolver) Ingress(ctx context.Context, id uuid.UUID) (*gen.Ingress
 		return nil, err
 	}
 	return ingressNode(v), nil
+}
+
+// AdminIngresses is the resolver for the adminIngresses field.
+func (r *queryResolver) AdminIngresses(ctx context.Context, filter *gen.AdminIngressFilter, orderBy []*gen.IngressOrderBy, limit *int, offset *int) (*gen.IngressPage, error) {
+	in, err := ingressSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = adminIngressFilter(filter)
+	res, err := r.Ingresses.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressPage(res), nil
 }
 
 // Ingress returns gen.IngressResolver implementation.

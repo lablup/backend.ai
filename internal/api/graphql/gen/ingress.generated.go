@@ -401,9 +401,148 @@ func (ec *executionContext) fieldContext_IngressGateway_name(_ context.Context, 
 	return graphql.NewScalarFieldContext("IngressGateway", field, false, false, "String")
 }
 
+func (ec *executionContext) _IngressPage_items(ctx context.Context, field graphql.CollectedField, obj *IngressPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Ingress) graphql.Marshaler {
+			return ec.marshalNIngress2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IngressPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Ingress(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IngressPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *IngressPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressPage_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressPage", field, false, false, "Int")
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
+
+func (ec *executionContext) unmarshalInputAdminIngressFilter(ctx context.Context, obj any) (AdminIngressFilter, error) {
+	var it AdminIngressFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ingressGroupId", "executionEnvironmentId", "gatewayName", "createdAt", "AND", "OR", "NOT"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ingressGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupID = data
+		case "executionEnvironmentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("executionEnvironmentId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExecutionEnvironmentID = data
+		case "gatewayName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayName"))
+			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayName = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalODateTimeFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		case "AND":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("AND"))
+			data, err := ec.unmarshalOAdminIngressFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.And = data
+		case "OR":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("OR"))
+			data, err := ec.unmarshalOAdminIngressFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Or = data
+		case "NOT":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("NOT"))
+			data, err := ec.unmarshalOAdminIngressFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilterᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Not = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAdminIngressFilter unmarshals raw into the AdminIngressFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAdminIngressFilter(ctx context.Context, raw any) (AdminIngressFilter, error) {
+	var out AdminIngressFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AdminIngressFilter", raw, &out)
+	return out, err
+}
 
 func (ec *executionContext) unmarshalInputCreateIngressInput(ctx context.Context, obj any) (CreateIngressInput, error) {
 	var it CreateIngressInput
@@ -475,6 +614,69 @@ func UnmarshalCreateIngressInput(ctx context.Context, raw any) (CreateIngressInp
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputIngressFilter(ctx context.Context, obj any) (IngressFilter, error) {
+	var it IngressFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ingressGroupId", "executionEnvironmentId", "gatewayName", "createdAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ingressGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupID = data
+		case "executionEnvironmentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("executionEnvironmentId"))
+			data, err := ec.unmarshalOUUIDFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUUIDFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExecutionEnvironmentID = data
+		case "gatewayName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gatewayName"))
+			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GatewayName = data
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalODateTimeFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDateTimeFilter(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIngressFilter unmarshals raw into the IngressFilter input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIngressFilter(ctx context.Context, raw any) (IngressFilter, error) {
+	var out IngressFilter
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IngressFilter", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputIngressGatewayInput(ctx context.Context, obj any) (IngressGatewayInput, error) {
 	var it IngressGatewayInput
 	if obj == nil {
@@ -521,6 +723,48 @@ func (ec *executionContext) unmarshalInputIngressGatewayInput(ctx context.Contex
 func UnmarshalIngressGatewayInput(ctx context.Context, raw any) (IngressGatewayInput, error) {
 	var out IngressGatewayInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "IngressGatewayInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputIngressOrderBy(ctx context.Context, obj any) (IngressOrderBy, error) {
+	var it IngressOrderBy
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"createdAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "createdAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdAt"))
+			data, err := ec.unmarshalOOrderDirection2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐOrderDirection(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedAt = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalIngressOrderBy unmarshals raw into the IngressOrderBy input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalIngressOrderBy(ctx context.Context, raw any) (IngressOrderBy, error) {
+	var out IngressOrderBy
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "IngressOrderBy", raw, &out)
 	return out, err
 }
 
@@ -721,13 +965,72 @@ func (ec *executionContext) _IngressGateway(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var ingressPageImplementors = []string{"IngressPage"}
+
+func (ec *executionContext) _IngressPage(ctx context.Context, sel ast.SelectionSet, obj *IngressPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ingressPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IngressPage")
+		case "items":
+			out.Values[i] = ec._IngressPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._IngressPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) unmarshalNAdminIngressFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilter(ctx context.Context, v any) (*AdminIngressFilter, error) {
+	res, err := ec.unmarshalInputAdminIngressFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNCreateIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressInput(ctx context.Context, v any) (CreateIngressInput, error) {
 	res, err := ec.unmarshalInputCreateIngressInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIngress2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressᚄ(ctx context.Context, sel ast.SelectionSet, v []*Ingress) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx context.Context, sel ast.SelectionSet, v *Ingress) graphql.Marshaler {
@@ -738,9 +1041,47 @@ func (ec *executionContext) marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackend�
 	return ec._Ingress(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNIngressOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressOrderBy(ctx context.Context, v any) (*IngressOrderBy, error) {
+	res, err := ec.unmarshalInputIngressOrderBy(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNIngressPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPage(ctx context.Context, sel ast.SelectionSet, v *IngressPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IngressPage!")
+		return graphql.Null
+	}
+	return ec._IngressPage(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNUpdateIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressInput(ctx context.Context, v any) (UpdateIngressInput, error) {
 	res, err := ec.unmarshalInputUpdateIngressInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOAdminIngressFilter2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilterᚄ(ctx context.Context, v any) ([]*AdminIngressFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*AdminIngressFilter, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAdminIngressFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilter(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOAdminIngressFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐAdminIngressFilter(ctx context.Context, v any) (*AdminIngressFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAdminIngressFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx context.Context, sel ast.SelectionSet, v *Ingress) graphql.Marshaler {
@@ -766,6 +1107,14 @@ func (ec *executionContext) marshalOIngressAuthState2ᚖgithubᚗcomᚋlablupᚋ
 	return v
 }
 
+func (ec *executionContext) unmarshalOIngressFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFilter(ctx context.Context, v any) (*IngressFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputIngressFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx context.Context, sel ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -779,6 +1128,23 @@ func (ec *executionContext) unmarshalOIngressGatewayInput2ᚖgithubᚗcomᚋlabl
 	}
 	res, err := ec.unmarshalInputIngressGatewayInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOIngressOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressOrderByᚄ(ctx context.Context, v any) ([]*IngressOrderBy, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*IngressOrderBy, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNIngressOrderBy2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressOrderBy(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 // endregion ***************************** type.gotpl *****************************

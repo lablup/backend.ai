@@ -1210,6 +1210,31 @@ input AdminImageFilter {
 }
 
 """
+Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminIngressFilter {
+  ingressGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressFilter!] = null
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressFilter!] = null
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressFilter!] = null
+}
+
+"""
 Added in 27.01.0. Filter for the search of all ingress groups: the fields of `IngressGroupFilter` and `AND`, `OR`, `NOT`.
 """
 input AdminIngressGroupFilter {
@@ -13160,6 +13185,19 @@ enum IngressAuthState {
 }
 
 """
+Added in 27.01.0. Filter on the fields of an ingress. The conditions that are set apply together.
+"""
+input IngressFilter {
+  ingressGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
@@ -13447,6 +13485,27 @@ input IngressGroupPurposeEnumFilter {
   At least one value.
   """
   notIn: [IngressGroupPurpose!] = null
+}
+
+"""
+Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of ingresses.
+"""
+type IngressPage {
+  """
+  The ingresses of the page.
+  """
+  items: [Ingress!]!
+  """
+  Number of ingresses that match the filter, not only those of the page.
+  """
+  totalCount: Int!
 }
 
 """
@@ -33995,6 +34054,13 @@ extend type Deployment {
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
+extend type ExecutionEnvironment {
+  """
+  Added in 27.01.0. The ingresses of the execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the execution environment. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
+}
+
 extend type IngressFrontend {
   """
   Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
@@ -34007,6 +34073,13 @@ extend type IngressGroup {
   Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type IngressGroup {
+  """
+  Added in 27.01.0. The ingresses of the ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the ingress group. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
 }
 
 extend type Mutation {
@@ -36676,6 +36749,13 @@ extend type Query {
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
   """
   ingress(id: UUID!): Ingress
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null, limit: Int = null, offset: Int = null): IngressPage!
 }
 
 extend type Query {

@@ -32,6 +32,12 @@ func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_ingress", errcode.Purge)}
 }
 
+// SearchOperation is the search of all ingresses, and of those of an ingress group or an
+// execution environment: the global READ.
+func SearchOperation() rbac.GlobalOp {
+	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_ingresses", errcode.Search)}
+}
+
 // GroupReadOperation is the READ of the ingress group a create names.
 func GroupReadOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{

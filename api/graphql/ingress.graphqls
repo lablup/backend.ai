@@ -158,3 +158,83 @@ extend type Mutation {
   """
   purgeIngress(id: UUID!): Ingress!
 }
+
+"""
+Added in 27.01.0. One page of ingresses.
+"""
+type IngressPage {
+  """
+  The ingresses of the page.
+  """
+  items: [Ingress!]!
+  """
+  Number of ingresses that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
+Added in 27.01.0. Filter on the fields of an ingress. The conditions that are set apply together.
+"""
+input IngressFilter {
+  ingressGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter` and `AND`, `OR`, `NOT`.
+"""
+input AdminIngressFilter {
+  ingressGroupId: UUIDFilter = null
+  executionEnvironmentId: UUIDFilter = null
+  """
+  Name of the Gateway. An ingress without a Gateway has no name.
+  """
+  gatewayName: StringFilter = null
+  createdAt: DateTimeFilter = null
+  """
+  All of these conditions apply. At least one condition.
+  """
+  AND: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  At least one of these conditions applies. At least one condition.
+  """
+  OR: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+  """
+  None of these conditions applies. At least one condition.
+  """
+  NOT: [AdminIngressFilter!] = null @goTag(key: "validate", value: "omitnil,min=1,dive")
+}
+
+"""
+Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+"""
+input IngressOrderBy @oneOf {
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
+}
+
+extend type IngressGroup {
+  """
+  Added in 27.01.0. The ingresses of the ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the ingress group. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type ExecutionEnvironment {
+  """
+  Added in 27.01.0. The ingresses of the execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the execution environment. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Query {
+  """
+  Added in 27.01.0. Search all ingresses (a superadmin, a monitor, or a role with the global read of ingresses). With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  adminIngresses(filter: AdminIngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
