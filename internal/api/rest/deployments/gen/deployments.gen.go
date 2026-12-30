@@ -2708,7 +2708,7 @@ type ServerInterface interface {
 	// SearchDeploymentRevisionsOfDeployment Search the revisions of one deployment. With no limit the page has 10 revisions. The default order is revision number descending.
 	// (POST /v2/deployments/{deployment_id}/revisions/search)
 	SearchDeploymentRevisionsOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// TerminateDeployment Request the termination of a deployment. The request does not wait for the worker.
+	// TerminateDeployment Request the termination of a deployment. The request does not wait for the worker. The ingress frontends are released with the request.
 	// (POST /v2/deployments/{deployment_id}/terminate)
 	TerminateDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// GetReplicaGroup Get a replica group.
@@ -5984,7 +5984,7 @@ type StrictServerInterface interface {
 	// SearchDeploymentRevisionsOfDeployment Search the revisions of one deployment. With no limit the page has 10 revisions. The default order is revision number descending.
 	// (POST /v2/deployments/{deployment_id}/revisions/search)
 	SearchDeploymentRevisionsOfDeployment(ctx context.Context, request SearchDeploymentRevisionsOfDeploymentRequestObject) (SearchDeploymentRevisionsOfDeploymentResponseObject, error)
-	// TerminateDeployment Request the termination of a deployment. The request does not wait for the worker.
+	// TerminateDeployment Request the termination of a deployment. The request does not wait for the worker. The ingress frontends are released with the request.
 	// (POST /v2/deployments/{deployment_id}/terminate)
 	TerminateDeployment(ctx context.Context, request TerminateDeploymentRequestObject) (TerminateDeploymentResponseObject, error)
 	// GetReplicaGroup Get a replica group.

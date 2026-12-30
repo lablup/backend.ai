@@ -3165,7 +3165,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The revision is the current one with no deployment under way, or the termination is requested.
+          description: The revision is the current one with no deployment under way, the termination is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
       summary: Make a revision of the deployment its target revision.
       tags:
       - deployments
@@ -3423,7 +3423,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment is not terminated, or it is a component of a deployment group that is not terminated.
+          description: The deployment is not terminated, it is a component of a deployment group that is not terminated, or it still has an ingress whose address is not closed yet or whose removal takes another termination request.
       summary: 'Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.'
       tags:
       - deployments
@@ -3644,7 +3644,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such deployment.
-      summary: Request the termination of a deployment. The request does not wait for the worker.
+      summary: 'Request the termination of a deployment. The request does not wait for the worker. The ingress frontends are released with the request.'
       tags:
       - deployments
   /v2/replica-groups/{replica_group_id}:

@@ -193,7 +193,7 @@ func TestUpdateWakesTheWorkerForARouteTheFrontendChanges(t *testing.T) {
 	}
 }
 
-// The answers of a termination and of a purge show the ingress frontend too.
+// The answers of a termination and of a purge show the ingress frontend left.
 func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 	e := newEnv(t)
 	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
@@ -201,20 +201,22 @@ func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.exec(t, `UPDATE ingress_frontends SET url = 'https://web', state = 'applied'`)
-	want := shown{open: true, url: "https://web"}
+	// The termination releases the frontend: its URL is not shown, and after the close neither is
+	// the setting.
 	terminated, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := shownOf(terminated); got != want {
+	if got := shownOf(terminated); got != (shown{open: true}) {
 		t.Errorf("terminate = %+v", got)
 	}
 	e.terminateNow(t, d.ID)
+	e.closeAddresses(t, d.ID)
 	purged, err := e.store.Purge(e.admin, d.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := shownOf(purged); got != want {
+	if got := shownOf(purged); got != (shown{}) {
 		t.Errorf("purge = %+v", got)
 	}
 }

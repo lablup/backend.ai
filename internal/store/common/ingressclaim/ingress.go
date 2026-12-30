@@ -8,7 +8,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
@@ -25,6 +27,80 @@ func (w *Writer) DeleteIngresses(ctx context.Context, tx pgx.Tx, typ entity.Type
 		return db.TranslateError(err, typ, errcode.Purge)
 	}
 	return w.purgeIngresses(ctx, tx, ids)
+}
+
+// Released is what ReleaseTarget changed of the ingresses, for the history (RecordRelease).
+type Released struct {
+	// Requested are those newly wanted purged, the removed ones included.
+	Requested []uuid.UUID
+	// Removed are those deleted at once.
+	Removed []uuid.UUID
+}
+
+// RecordRelease writes the history of a release with the actor of the context: the request of
+// each ingress and then the purge of each removed one.
+func RecordRelease(ctx context.Context, tx pgx.Tx, w *history.Writer, r Released) error {
+	for _, id := range r.Requested {
+		err := w.RecordDesiredState(ctx, tx, history.DesiredStateChange{
+			Target: ingressID(id), From: lifecycle.NoRequest, To: lifecycle.DesiredPurged,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return recordPurged(ctx, tx, w, r.Removed)
+}
+
+// recordPurged writes the completion of the purge of each ingress (BEP-1095).
+func recordPurged(ctx context.Context, tx pgx.Tx, w *history.Writer, ids []uuid.UUID) error {
+	changes := history.Changes{}
+	for _, id := range ids {
+		changes.States = append(changes.States, history.StateChange{
+			Target: ingressID(id), From: lifecycle.StatePurging, To: lifecycle.State(lifecycle.DesiredPurged),
+		})
+	}
+	return w.Record(ctx, tx, changes)
+}
+
+// ReleaseTarget gives up the addresses of a target that ends. Every frontend becomes releasing
+// and keeps its name and port until the worker has closed it, and every ingress is wanted
+// purged: one with no frontend goes now, another with its last frontend (RemoveReleased). The
+// caller holds the row lock of the target and records what is returned. A target with no
+// address is left as it is.
+func (w *Writer) ReleaseTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (Released, error) {
+	var none Released
+	claim := Input{Target: target, op: errcode.Update}
+	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{
+		EntityType: string(target.Type), EntityID: target.UUID,
+	})
+	if err != nil {
+		return none, translate(err, claim)
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return none, translate(err, claim)
+	}
+	release := sqlgen.ReleaseClaimTargetFrontendsParams{EntityType: string(target.Type), EntityID: target.UUID}
+	if err := w.q.ReleaseClaimTargetFrontends(ctx, tx, release); err != nil {
+		return none, translate(err, claim)
+	}
+	ids, err := w.q.ListClaimTargetIngresses(ctx, tx, sqlgen.ListClaimTargetIngressesParams{
+		EntityType: string(target.Type), EntityIds: []uuid.UUID{target.UUID},
+	})
+	if err != nil {
+		return none, translate(err, claim)
+	}
+	requested, err := w.q.MarkClaimIngressesPurged(ctx, tx, ids)
+	if err != nil {
+		return none, translate(err, claim)
+	}
+	empty, err := w.q.ListEmptyClaimIngresses(ctx, tx, ids)
+	if err != nil {
+		return none, translate(err, claim)
+	}
+	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+		return none, err
+	}
+	return Released{Requested: requested, Removed: empty}, nil
 }
 
 // createIngress writes the ingress of the target of in and returns its id.

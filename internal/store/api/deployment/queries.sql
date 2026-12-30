@@ -733,3 +733,10 @@ FOR SHARE OF r;
 SELECT DISTINCT r.revision_id
 FROM replicas r
 WHERE r.deployment_id = @deployment_id AND r.state = 'running' AND r.traffic = 'active';
+
+-- name: DeploymentHasIngresses :one
+-- With unrequested, only the ingresses no release was asked for.
+SELECT EXISTS (
+    SELECT 1 FROM ingresses
+    WHERE entity_type = 'deployment' AND entity_id = @id::uuid AND (NOT @unrequested::bool OR desired_state IS NULL)
+) AS found;
