@@ -36,6 +36,17 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 	return i, err
 }
 
+const getProjectOfDeployment = `-- name: GetProjectOfDeployment :one
+SELECT project_id FROM deployments WHERE id = $1
+`
+
+func (q *Queries) GetProjectOfDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (entity.ProjectID, error) {
+	row := db.QueryRow(ctx, getProjectOfDeployment, id)
+	var project_id entity.ProjectID
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
 const hasFrontendOfPort = `-- name: HasFrontendOfPort :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_backends b
@@ -57,6 +68,33 @@ func (q *Queries) HasFrontendOfPort(ctx context.Context, db DBTX, arg HasFronten
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const listBackendPortsOfDeployment = `-- name: ListBackendPortsOfDeployment :many
+SELECT port
+FROM ingress_backends
+WHERE entity_type = 'deployment' AND entity_id = $1::uuid
+`
+
+// The ports of the deployment that have an ingress, null for the first port.
+func (q *Queries) ListBackendPortsOfDeployment(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]pgtype.Int4, error) {
+	rows, err := db.Query(ctx, listBackendPortsOfDeployment, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Int4{}
+	for rows.Next() {
+		var port pgtype.Int4
+		if err := rows.Scan(&port); err != nil {
+			return nil, err
+		}
+		items = append(items, port)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFrontendIDsOfIngresses = `-- name: ListFrontendIDsOfIngresses :many

@@ -4294,6 +4294,14 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	MaxReplicas *int `json:"maxReplicas,omitempty" validate:"omitnil,min=0"`
 }
 
+// Added in 27.01.0. Input for creating an ingress of a deployment.
+type CreateDeploymentIngressInput struct {
+	// The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+	Frontends []*CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// UUID of the project.

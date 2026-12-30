@@ -1,6 +1,7 @@
 package ingressfrontendstore
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 )
 
 // writable makes the row of the deployment mine with a revision of the ports 8000 and 9000, and
@@ -158,5 +160,42 @@ func TestUpdateAndPurgeAskTheUpdateOfTheIngress(t *testing.T) {
 	got, err = e.store.PurgeFrontend(e.user, e.failed)
 	if err != nil || got.State != ingressfrontend.StateReleasing {
 		t.Fatalf("PurgeFrontend = %+v, %v; want releasing", got, err)
+	}
+}
+
+// A write of a request that runs as another user is decided for that user.
+func TestWritesAsAnotherUserAreDecidedForThatUser(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writable()
+	admin := requestctx.ActorUser{ID: e.userID, Role: rbac.Superadmin}
+	acted := func(role rbac.SystemRole) context.Context {
+		return requestctx.WithActor(e.user, requestctx.UserActor(admin, requestctx.ActorUser{ID: e.userID, Role: role}))
+	}
+	add := ingressfrontend.CreateInput{IngressID: e.ingressNode(e.backend(e.mine, 9000)), GroupID: e.public}
+	// A port with no ingress; the fixture has the ones of 8000 and 9000.
+	e.exec(`INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol)
+		SELECT id, 2, 8002, 'http' FROM deployment_revisions WHERE deployment_id = @id`, pgx.NamedArgs{"id": e.mine.UUID})
+	create := ingressfrontend.CreateIngressInput{
+		DeploymentID: entity.NewID[entity.DeploymentKind](e.mine.UUID), TargetPort: new(8002),
+		Frontends: []ingressfrontend.CreateInput{{GroupID: e.public}},
+	}
+	for _, role := range []rbac.SystemRole{rbac.User, rbac.Monitor} {
+		if _, err := e.store.CreateFrontend(acted(role), add); !errors.Is(err, errcode.InvalidInput) && !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("CreateFrontend acting as %v = %v, want a refusal", role, err)
+		}
+		if _, err := e.store.CreateIngress(acted(role), create); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("CreateIngress acting as %v = %v, want forbidden", role, err)
+		}
+	}
+	e.allow(rbac.PermissionUpdate)
+	e.allow(rbac.PermissionCreate)
+	e.f.Grant(e.userID, e.project.Runtime(), entity.DeploymentKind{}.Type(), rbac.PermissionUpdate)
+	if _, err := e.store.CreateFrontend(acted(rbac.User), add); err != nil {
+		t.Fatalf("CreateFrontend acting as a user with the UPDATE = %v", err)
+	}
+	got, err := e.store.CreateIngress(acted(rbac.User), create)
+	if err != nil || got.Target != e.mine || got.TargetPort == nil || *got.TargetPort != 8002 || len(got.Frontends) != 1 {
+		t.Fatalf("CreateIngress acting as a user with the permissions = %+v, %v", got, err)
 	}
 }

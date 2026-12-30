@@ -7068,6 +7068,20 @@ input CreateDeploymentAutoScalingRuleInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of a deployment.
+"""
+input CreateDeploymentIngressInput {
+  """
+  The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+  """
+  targetPort: Int = null
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+  """
+  frontends: [CreateIngressFrontendInput!]!
+}
+
+"""
 Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
@@ -35361,6 +35375,10 @@ extend type Mutation {
 }
 
 extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving `targetPort` out and naming the first port are the same port. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
+  """
+  createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose `extensions.errors` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
   """

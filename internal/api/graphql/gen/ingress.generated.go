@@ -364,6 +364,14 @@ func (ec *executionContext) _Ingress(ctx context.Context, sel ast.SelectionSet, 
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx context.Context, sel ast.SelectionSet, v *Ingress) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Ingress!")
+		return graphql.Null
+	}
+	return ec._Ingress(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx context.Context, sel ast.SelectionSet, v *Ingress) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
