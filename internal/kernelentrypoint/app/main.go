@@ -35,6 +35,9 @@ func Main(args []string) int {
 	if stage == stageDumpEnv {
 		return dumpEnv(os.Stdout)
 	}
+	// The signals are taken first, so that one that arrives around the exec is not lost.
+	sup, release := newSupervisor()
+	defer release()
 	if (stage != "" && stage != stageResident) || (len(args) > 0 && args[0] != "--") {
 		slog.Error("usage: kernel-entrypoint [-- <command of the image>...]")
 		return kernelentrypoint.ExitUsage
@@ -44,25 +47,27 @@ func Main(args []string) int {
 		slog.Error("invalid environment", "error", err)
 		return kernelentrypoint.ExitUsage
 	}
-	return supervise(context.Background(), func(ctx context.Context, g *routine.Group, sup *supervisor) int {
+	sup.timeout = cfg.StopTimeout
+	return supervise(context.Background(), sup, func(ctx context.Context, g *routine.Group) int {
 		if stage == stageResident {
 			r := resident{cfg: cfg, sup: sup, home: homeDir, addr: fmt.Sprintf(":%d", cfg.ReadinessPort)}
 			return r.run(ctx, g)
 		}
-		return setup(ctx, cfg, sup, args)
+		return rootStage{cfg: cfg, sup: sup, args: args}.run(ctx, g)
 	})
 }
 
 // supervise runs one stage next to the supervisor of its children.
-func supervise(ctx context.Context, stage func(context.Context, *routine.Group, *supervisor) int) int {
-	sup, release := newSupervisor()
-	defer release()
+func supervise(ctx context.Context, sup *supervisor, stage func(context.Context, *routine.Group) int) int {
 	g, ctx := routine.NewGroup(ctx)
 	g.Go(sup)
-	code := stage(ctx, g, sup)
-	// A stopped process leaves once its children ended.
+	code := stage(ctx, g)
+	// A stopped process leaves once its children ended, or the timeout passed.
 	if sig := sup.signal(); sig != 0 {
-		<-sup.drained
+		select {
+		case <-sup.drained:
+		case <-sup.expired:
+		}
 		code = kernelentrypoint.ExitSignalBase + int(sig)
 	}
 	g.Stop()
@@ -73,10 +78,24 @@ func supervise(ctx context.Context, stage func(context.Context, *routine.Group, 
 	return code
 }
 
-// setup is the root stage. It returns only when it fails or is stopped.
-func setup(ctx context.Context, cfg kernelentrypoint.Config, sup *supervisor, args []string) int {
+// rootStage is the stage that runs as root.
+type rootStage struct {
+	cfg  kernelentrypoint.Config
+	sup  *supervisor
+	args []string
+}
+
+// run returns only when it fails or is stopped.
+func (s rootStage) run(ctx context.Context, g *routine.Group) int {
 	if os.Getuid() != 0 {
 		slog.Error("the kernel entrypoint has to start as root")
+		return kernelentrypoint.ExitFailure
+	}
+	// From here the process reads nothing the user set: the environment of the container is a
+	// value handed to the resident stage.
+	container := os.Environ()
+	if err := replaceEnviron(rootEnviron(container, s.cfg)); err != nil {
+		slog.Error("set the environment of root", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
 	self, err := os.Executable()
@@ -84,25 +103,32 @@ func setup(ctx context.Context, cfg kernelentrypoint.Config, sup *supervisor, ar
 		slog.Error("find the entrypoint", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
-	if err := prepareAccount("/", cfg); err != nil {
+	if err := prepareAccount("/", s.cfg); err != nil {
 		slog.Error("prepare the user", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
-	bootstrap := imageBootstrap{self: self, script: imageScript, sup: sup}
-	added, err := bootstrap.run(ctx, rootEnviron(os.Environ(), cfg))
+	bootstrap := imageBootstrap{self: self, script: imageScript, sup: s.sup}
+	added, err := bootstrap.run(ctx, os.Environ())
 	if err != nil {
 		slog.Error("the bootstrap script of the image failed", "error", err)
 	}
-	if sup.signal() != 0 {
+	if s.sup.signal() != 0 {
 		return kernelentrypoint.ExitFailure
 	}
-	if err := dropPrivileges(cfg); err != nil {
+	if err := dropPrivileges(s.cfg); err != nil {
 		slog.Error("drop to the user", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
-	// Later entries win in mergeEnviron.
-	env := mergeEnviron(os.Environ(), added, []string{"HOME=" + homeDir, "USER=" + userName, "LOGNAME=" + userName})
-	err = syscall.Exec(self, slices.Concat([]string{self, stageResident}, args), env)
+	g.Stop()
+	if err := g.Wait(); err != nil {
+		slog.Error("stop the supervisor", "error", err)
+		return kernelentrypoint.ExitFailure
+	}
+	if s.sup.handover() != 0 {
+		return kernelentrypoint.ExitFailure
+	}
+	argv := slices.Concat([]string{self, stageResident}, s.args)
+	err = syscall.Exec(self, argv, residentEnviron(container, added, s.cfg))
 	slog.Error("execute the resident stage", "error", err)
 	return kernelentrypoint.ExitFailure
 }
@@ -164,8 +190,13 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 	if r.ready != nil {
 		r.ready <- ln.Addr()
 	}
-	<-r.sup.stopped
-	return kernelentrypoint.ExitOK
+	select {
+	case <-r.sup.stopped:
+		return kernelentrypoint.ExitOK
+	case <-ctx.Done():
+		// A routine failed and the supervisor ended with it.
+		return kernelentrypoint.ExitFailure
+	}
 }
 
 func listenTCP(addr string) (*net.TCPListener, error) {
@@ -176,9 +207,19 @@ func listenTCP(addr string) (*net.TCPListener, error) {
 	return net.ListenTCP("tcp", at)
 }
 
+// acceptRetry is the wait after an Accept that failed.
+const acceptRetry = 100 * time.Millisecond
+
+// deadlineListener is a listener whose waiting Accept a deadline ends, as *net.TCPListener.
+type deadlineListener interface {
+	Accept() (net.Conn, error)
+	Close() error
+	SetDeadline(t time.Time) error
+}
+
 // readiness accepts and closes the connections of the probe, so that they do not fill the
 // backlog.
-type readiness struct{ ln *net.TCPListener }
+type readiness struct{ ln deadlineListener }
 
 func (readiness) Name() string { return "readiness" }
 
@@ -192,7 +233,13 @@ func (r readiness) Run(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("accept on the readiness port: %w", err)
+			// Such as too many open files: it must not end the supervisor.
+			slog.Warn("accept on the readiness port", "error", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(acceptRetry):
+			}
 		}
 	}
 }

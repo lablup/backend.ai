@@ -1,8 +1,3 @@
-// Package kernelentrypoint is the contract of the kernel entrypoint (cmd/kernel-entrypoint,
-// BEP-1090): the environment variables, the arguments, the result JSON and the exit codes. The
-// Manager worker writes them and the entrypoint reads them.
-//
-// Arguments: `kernel-entrypoint [-- <command of the image>...]`.
 package kernelentrypoint
 
 import (
@@ -11,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The environment variables of the entrypoint. A list of numbers or names is comma separated.
@@ -28,6 +24,9 @@ const (
 	EnvMounts         = "BACKENDAI_MOUNTS"       // JSON []Mount
 	EnvReadinessPort  = "BACKENDAI_READINESS_PORT"
 	EnvBootstrapDir   = "BACKENDAI_BOOTSTRAP_DIR"
+	// EnvStopTimeout holds the whole seconds the children have to end after an end signal. It
+	// has to be shorter than the termination grace period of the container.
+	EnvStopTimeout = "BACKENDAI_STOP_TIMEOUT"
 	// EnvUserEnvironNames holds the names of the variables the user set. The script of the image,
 	// which runs as root, does not get them. It is required, empty for none, and holds no name of
 	// the contract.
@@ -38,7 +37,7 @@ const (
 func EnvNames() []string {
 	return []string{
 		EnvUID, EnvGID, EnvDataGID, EnvAdditionalGIDs, EnvUseSudo, EnvPreopenPorts, EnvStartupCommand,
-		EnvSessionType, EnvRuntimePath, EnvApps, EnvMounts, EnvReadinessPort, EnvBootstrapDir, EnvUserEnvironNames,
+		EnvSessionType, EnvRuntimePath, EnvApps, EnvMounts, EnvReadinessPort, EnvBootstrapDir, EnvStopTimeout, EnvUserEnvironNames,
 	}
 }
 
@@ -47,6 +46,7 @@ const (
 	DefaultID            = 1000
 	DefaultReadinessPort = 2000
 	DefaultBootstrapDir  = "/etc/backend.ai/bootstrap"
+	DefaultStopTimeout   = 10 * time.Second
 )
 
 // The exit codes. A process ended by a signal exits with ExitSignalBase plus its number.
@@ -101,6 +101,7 @@ type Config struct {
 	UseSudo          bool
 	ReadinessPort    uint16
 	BootstrapDir     string
+	StopTimeout      time.Duration
 	UserEnvironNames []string
 	SessionType      SessionType
 	RuntimePath      string
@@ -129,6 +130,7 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 		UseSudo:          getenv(EnvUseSudo) == "true",
 		ReadinessPort:    DefaultReadinessPort,
 		BootstrapDir:     DefaultBootstrapDir,
+		StopTimeout:      DefaultStopTimeout,
 		UserEnvironNames: splitList(names),
 		SessionType:      SessionType(getenv(EnvSessionType)),
 		RuntimePath:      getenv(EnvRuntimePath),
@@ -142,7 +144,7 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 	}
 	for _, text := range others {
 		// Group 0 is never given to the user.
-		if g := p.number(EnvAdditionalGIDs, text); g != 0 && g != c.MainGID {
+		if g := p.number(EnvAdditionalGIDs, text); g != 0 && g != c.MainGID && !slices.Contains(c.SupplementaryGID, g) {
 			c.SupplementaryGID = append(c.SupplementaryGID, g)
 		}
 	}
@@ -152,6 +154,13 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("%s is not a port: %q", EnvReadinessPort, text)
 		}
 		c.ReadinessPort = uint16(port)
+	}
+	if text := getenv(EnvStopTimeout); text != "" {
+		seconds, err := strconv.ParseUint(text, 10, 16)
+		if err != nil || seconds == 0 {
+			return Config{}, fmt.Errorf("%s is not a number of seconds: %q", EnvStopTimeout, text)
+		}
+		c.StopTimeout = time.Duration(seconds) * time.Second
 	}
 	if dir := getenv(EnvBootstrapDir); dir != "" {
 		c.BootstrapDir = dir

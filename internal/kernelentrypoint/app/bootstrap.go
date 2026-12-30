@@ -7,6 +7,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 )
@@ -14,40 +16,64 @@ import (
 // rootPath is the PATH of the script that runs as root.
 const rootPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-// rootEnviron is the environment of the script of the image: the one of the container without
-// the variables of the user, with a fixed PATH and the ids of the user as main names them.
+// dumpPoll is how often the reader of the environment looks whether the script ended.
+const dumpPoll = 50 * time.Millisecond
+
+// dumpEnd ends a whole dump: the NUL of the last entry and one more.
+const dumpEnd = "\x00\x00"
+
+// rootEnviron is the environment of the root stage and of the script of the image: the one of
+// the container without the variables of the user, with a fixed PATH, and the home and the ids
+// of the user as main gives them.
 func rootEnviron(environ []string, cfg kernelentrypoint.Config) []string {
-	kept := slices.DeleteFunc(slices.Clone(environ), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		return slices.Contains(cfg.UserEnvironNames, name)
-	})
-	return mergeEnviron(kept, []string{
+	return mergeEnviron(withoutNames(environ, cfg.UserEnvironNames), []string{
 		"PATH=" + rootPath,
+		"HOME=" + homeDir,
 		fmt.Sprintf("LOCAL_USER_ID=%d", cfg.UID),
 		fmt.Sprintf("LOCAL_GROUP_ID=%d", cfg.MainGID),
 	})
 }
 
+// residentEnviron is the environment of the user: the one of the container, then what the
+// script of the image added. A variable the user set keeps the value of the user.
+func residentEnviron(container, added []string, cfg kernelentrypoint.Config) []string {
+	return mergeEnviron(container, withoutNames(added, cfg.UserEnvironNames),
+		[]string{"HOME=" + homeDir, "USER=" + userName, "LOGNAME=" + userName})
+}
+
+func withoutNames(environ, names []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains(names, name)
+	})
+}
+
+// replaceEnviron makes environ the environment of this process.
+func replaceEnviron(environ []string) error {
+	os.Clearenv()
+	for _, entry := range environ {
+		name, value, _ := strings.Cut(entry, "=")
+		if err := os.Setenv(name, value); err != nil {
+			return fmt.Errorf("set %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // addedEnviron returns the entries a script added or changed. PATH, the variables of the shell
 // and the ones of the contract are not taken.
 func addedEnviron(before, after []string) []string {
-	skipped := append(kernelentrypoint.EnvNames(), "PATH", "PWD", "OLDPWD", "SHLVL", "_")
-	var out []string
-	for _, entry := range after {
-		name, _, _ := strings.Cut(entry, "=")
-		if !slices.Contains(before, entry) && !slices.Contains(skipped, name) {
-			out = append(out, entry)
-		}
-	}
-	return out
+	skipped := append(kernelentrypoint.EnvNames(), "PATH", "PWD", "OLDPWD", "SHLVL", "_", "__bai_status")
+	return slices.DeleteFunc(withoutNames(after, skipped), func(entry string) bool {
+		return slices.Contains(before, entry)
+	})
 }
 
-// dumpEnv writes the environment, each entry ended by NUL.
+// dumpEnv writes the environment, each entry ended by NUL and the whole by one more.
 func dumpEnv(w io.Writer) int {
-	for _, entry := range os.Environ() {
-		if _, err := io.WriteString(w, entry+"\x00"); err != nil {
-			return kernelentrypoint.ExitFailure
-		}
+	text := strings.Join(os.Environ(), "\x00") + dumpEnd
+	if _, err := io.WriteString(w, text); err != nil {
+		return kernelentrypoint.ExitFailure
 	}
 	return kernelentrypoint.ExitOK
 }
@@ -66,30 +92,85 @@ func (b imageBootstrap) run(ctx context.Context, env []string) ([]string, error)
 	if err != nil || info.Mode()&0o111 == 0 {
 		return nil, nil
 	}
-	out, err := os.CreateTemp("", "environ-*")
+	r, w, err := os.Pipe()
 	if err != nil {
-		return nil, fmt.Errorf("make the environment file: %w", err)
+		return nil, fmt.Errorf("make the environment pipe: %w", err)
 	}
-	defer func() { _ = out.Close() }()
-	if err := os.Remove(out.Name()); err != nil {
-		return nil, fmt.Errorf("unlink the environment file: %w", err)
-	}
-	// The shell passes $0 and $1 to the trap, which runs however the script ends.
-	sh := []string{"/bin/sh", "-c", `trap '"$0" dump-env >&3' EXIT; . "$1"`, b.self, b.script}
-	status, err := b.sup.run(ctx, command{argv: sh, env: env, dir: "/", extra: []*os.File{out}})
+	defer func() { _ = r.Close() }()
+	ended, err := b.start(env, w)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := out.Seek(0, io.SeekStart); err != nil {
-		return nil, fmt.Errorf("read the environment file: %w", err)
-	}
-	dump, err := io.ReadAll(out)
+	read, err := b.read(ctx, r, ended)
 	if err != nil {
-		return nil, fmt.Errorf("read the environment file: %w", err)
+		return nil, fmt.Errorf("run %s: %w", b.script, err)
 	}
-	added := addedEnviron(env, strings.FieldsFunc(string(dump), func(r rune) bool { return r == 0 }))
-	if status.ExitStatus() != 0 {
-		return added, fmt.Errorf("%s ended with status %d", b.script, status.ExitStatus())
+	// The first whole dump counts. A script that replaced the shell leaves none.
+	var added []string
+	if dump, _, ok := strings.Cut(read.dump, dumpEnd); ok {
+		added = addedEnviron(env, strings.Split(dump, "\x00"))
+	}
+	if read.status.ExitStatus() != 0 {
+		return added, fmt.Errorf("%s ended with status %d", b.script, read.status.ExitStatus())
 	}
 	return added, nil
+}
+
+// start runs the script with w as its file descriptor 3, and closes w here.
+func (b imageBootstrap) start(env []string, w *os.File) (<-chan syscall.WaitStatus, error) {
+	defer func() { _ = w.Close() }()
+	// The dump follows the script, also one that replaced the EXIT trap. The trap covers a
+	// script that exits. The shell passes $0 and $1.
+	const text = `trap '"$0" dump-env >&3' EXIT; . "$1"; __bai_status=$?; "$0" dump-env >&3; exit $__bai_status`
+	return b.sup.start(command{argv: []string{"/bin/sh", "-c", text, b.self, b.script}, env: env, dir: "/", extra: []*os.File{w}})
+}
+
+// scriptRun is what a script wrote to the pipe and how it ended.
+type scriptRun struct {
+	dump   string
+	status syscall.WaitStatus
+}
+
+// read reads the pipe while the script runs, so that a large dump does not block it. A process
+// the script left behind keeps the pipe open, so the end of the script ends the reading.
+func (b imageBootstrap) read(ctx context.Context, r *os.File, ended <-chan syscall.WaitStatus) (scriptRun, error) {
+	var out scriptRun
+	var dump strings.Builder
+	buf := make([]byte, 32*1024)
+	open, running := true, true
+	for running || open {
+		n := 0
+		if open {
+			if err := r.SetReadDeadline(time.Now().Add(dumpPoll)); err != nil {
+				return scriptRun{}, fmt.Errorf("read the environment: %w", err)
+			}
+			var err error
+			n, err = r.Read(buf)
+			dump.Write(buf[:n])
+			if err == io.EOF {
+				open = false
+			} else if err != nil && !os.IsTimeout(err) {
+				return scriptRun{}, fmt.Errorf("read the environment: %w", err)
+			}
+		}
+		if running {
+			select {
+			case out.status = <-ended:
+				running = false
+				continue
+			case <-b.sup.expired:
+				return scriptRun{}, ErrStopped
+			case <-ctx.Done():
+				return scriptRun{}, ctx.Err()
+			default:
+			}
+			if !open {
+				time.Sleep(dumpPoll)
+			}
+		} else if n == 0 || strings.Contains(dump.String(), dumpEnd) {
+			break
+		}
+	}
+	out.dump = dump.String()
+	return out, nil
 }

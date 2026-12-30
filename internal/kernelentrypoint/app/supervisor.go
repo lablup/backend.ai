@@ -8,6 +8,9 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
+
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 )
 
 // ErrStopped refuses a child after an end signal.
@@ -31,7 +34,10 @@ type supervisor struct {
 	ends     chan os.Signal
 	children chan os.Signal
 	stopped  chan struct{} // closed by the first end signal
-	drained  chan struct{} // closed once stopped with no child left
+	drained  chan struct{} // closed once stopped with no child left that it can signal
+	expired  chan struct{} // closed the timeout after the first end signal
+	// timeout is how long the children have to end. Set it before Run.
+	timeout time.Duration
 }
 
 // newSupervisor takes the signals; the function returned gives them back.
@@ -42,6 +48,8 @@ func newSupervisor() (*supervisor, func()) {
 		children: make(chan os.Signal, 1),
 		stopped:  make(chan struct{}),
 		drained:  make(chan struct{}),
+		expired:  make(chan struct{}),
+		timeout:  kernelentrypoint.DefaultStopTimeout,
 	}
 	signal.Notify(s.ends, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
 	signal.Notify(s.children, syscall.SIGCHLD)
@@ -75,7 +83,19 @@ func (s *supervisor) signal() syscall.Signal {
 	return s.received
 }
 
-// run starts a child and waits for it to end.
+// handover gives the end signals up before an exec and returns the one received. Run has
+// returned.
+func (s *supervisor) handover() syscall.Signal {
+	signal.Stop(s.ends)
+	select {
+	case sig := <-s.ends:
+		s.stop(sig)
+	default:
+	}
+	return s.signal()
+}
+
+// run starts a child and waits for it to end, after an end signal for no longer than the timeout.
 func (s *supervisor) run(ctx context.Context, c command) (syscall.WaitStatus, error) {
 	ended, err := s.start(c)
 	if err != nil {
@@ -84,6 +104,8 @@ func (s *supervisor) run(ctx context.Context, c command) (syscall.WaitStatus, er
 	select {
 	case status := <-ended:
 		return status, nil
+	case <-s.expired:
+		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ErrStopped)
 	case <-ctx.Done():
 		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ctx.Err())
 	}
@@ -137,6 +159,7 @@ func (s *supervisor) stop(sig os.Signal) {
 	if s.received == 0 {
 		s.received = number
 		close(s.stopped)
+		time.AfterFunc(s.timeout, func() { close(s.expired) })
 	}
 	s.collect()
 }
@@ -155,19 +178,32 @@ func (s *supervisor) collect() {
 		if err == syscall.EINTR {
 			continue
 		}
-		if err == syscall.ECHILD && s.received != 0 {
-			select {
-			case <-s.drained:
-			default:
-				close(s.drained)
-			}
+		if err == syscall.ECHILD {
+			s.drain()
 		}
 		if err != nil || pid <= 0 {
-			return
+			break
 		}
 		if ended, ok := s.waiting[pid]; ok {
 			ended <- status
 			delete(s.waiting, pid)
 		}
+	}
+	// As pid 1 of the user, the processes left may all be ones of root, which no signal of this
+	// process reaches.
+	if os.Getpid() == 1 && syscall.Kill(-1, 0) == syscall.ESRCH {
+		s.drain()
+	}
+}
+
+// drain closes drained once stopped. The caller holds the lock.
+func (s *supervisor) drain() {
+	if s.received == 0 {
+		return
+	}
+	select {
+	case <-s.drained:
+	default:
+		close(s.drained)
 	}
 }
