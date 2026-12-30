@@ -685,6 +685,8 @@ func TestAModelDeploymentAndATokenOfADeploymentGroup(t *testing.T) {
 	}
 
 	e.setGroupState(t, group.ID, deployment.DeploymentGroupTerminated)
+	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing'`)
+	e.closeAddresses(t, served.dep)
 	if _, err := e.store.PurgeModel(e.admin, served.id); err != nil {
 		t.Fatal(err)
 	}

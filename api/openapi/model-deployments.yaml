@@ -219,7 +219,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, or the termination of the deployment is requested.
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
       summary: 'Activate the deployment revision of a model revision.'
       tags:
       - model-deployments
@@ -257,7 +257,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment is not terminated.
+          description: The deployment is not terminated, or the addresses of its ingresses are not closed yet.
       summary: 'Delete a model deployment and the deployment it owns at once.'
       tags:
       - model-deployments

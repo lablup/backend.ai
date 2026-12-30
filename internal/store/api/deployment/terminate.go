@@ -24,8 +24,9 @@ type terminated struct {
 }
 
 // Terminate requests the termination of a deployment: desired_state becomes terminated, and
-// force records the time of a forced request. The reconciler does the termination. A deployment
-// whose termination is requested stays as it is. After the commit of a request that changed
+// force records the time of a forced request. The reconciler does the termination. The same
+// transaction releases its ingress frontends (ingressclaim.Writer.ReleaseTarget). A deployment
+// whose termination is requested stays as it is, but for an address it still holds. After the commit of a request that changed
 // the row it wakes the reconciler of the deployment.
 func (s *Store) Terminate(ctx context.Context, id entity.DeploymentID, in deployment.TerminateInput) (deployment.Deployment, error) {
 	t, err := pipeline.Write(ctx, s.std.Pipeline, terminateWrite{s: s, id: id, force: in.Force})
@@ -117,6 +118,12 @@ func (s *Store) terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID
 		if err != nil {
 			return terminated{}, err
 		}
+	} else if _, err := s.q.LockDeployment(ctx, tx, id); err != nil {
+		return terminated{}, db.TranslateError(err, deployment.Type(), op)
+	}
+	// A request made again releases too: a deployment may hold addresses from before.
+	if err := s.claim.ReleaseTarget(ctx, tx, id.Runtime()); err != nil {
+		return terminated{}, err
 	}
 	got, err := s.q.GetDeployment(ctx, tx, id)
 	if err != nil {

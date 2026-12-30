@@ -3,6 +3,7 @@ package deploymentstore_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -141,7 +142,11 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens WHERE ingress_frontend_id = $1`, frontend); n != 1 {
 		t.Fatalf("tokens = %d", n)
 	}
-	e.exec(t, `UPDATE deployments SET state = 'terminated', desired_state = 'terminated', terminated_at = now() WHERE id = $1`, d.ID.UUID())
+	if _, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{}); err != nil {
+		t.Fatal(err)
+	}
+	e.terminateNow(t, d.ID)
+	e.closeAddresses(t, d.ID)
 	if _, err := e.store.Purge(e.admin, d.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +222,8 @@ func TestActivationMakesTheFrontend(t *testing.T) {
 	}
 }
 
-// A releasing frontend holds its place, so an activation makes no other one.
+// A releasing frontend holds its place, so an activation that needs one is a conflict until the
+// worker has removed it.
 func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	e := newEnv(t)
 	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
@@ -227,6 +233,12 @@ func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
 	in := revisionOfPorts(e.image(t), 8000)
 	in.Activate = true
+	_, err = e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in})
+	wantKind(t, err, errcode.Conflict)
+	if !strings.Contains(err.Error(), "waiting to be removed") {
+		t.Fatalf("activation = %v", err)
+	}
+	e.closeAddresses(t, d.ID)
 	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
 		t.Fatal(err)
 	}
@@ -235,8 +247,9 @@ func TestAnActivationWithAReleasingFrontend(t *testing.T) {
 	}
 }
 
-// A releasing frontend does not open the deployment to an activation: a public one takes a
-// revision as a private one does, and a served HTTP revision still refuses one with no port.
+// A revision that needs no frontend is activated while the frontend is releasing: a public
+// deployment takes it as a private one does. One that needs a frontend is a conflict, and a
+// served HTTP revision still refuses one with no port.
 func TestAnActivationAfterTheReleaseOfTheFrontend(t *testing.T) {
 	for _, c := range []struct {
 		name         string
@@ -244,11 +257,11 @@ func TestAnActivationAfterTheReleaseOfTheFrontend(t *testing.T) {
 		ports        []int32
 		want         errcode.Kind
 	}{
-		{name: "public, a port", open: true, ports: []int32{8000}},
+		{name: "public, a port", open: true, ports: []int32{8000}, want: errcode.Conflict},
 		{name: "public, no port", open: true},
-		{name: "private, a port", ports: []int32{8000}},
+		{name: "private, a port", ports: []int32{8000}, want: errcode.Conflict},
 		{name: "private, no port"},
-		{name: "public and served, a port", open: true, served: true, ports: []int32{8000}},
+		{name: "public and served, a port", open: true, served: true, ports: []int32{8000}, want: errcode.Conflict},
 		{name: "public and served, no port", open: true, served: true, want: errcode.Conflict},
 		{name: "private and served, no port", served: true, want: errcode.Conflict},
 	} {

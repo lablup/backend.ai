@@ -536,6 +536,34 @@ func (q *Queries) ListEmptyClaimBackendIngresses(ctx context.Context, db DBTX, i
 	return items, nil
 }
 
+const listEmptyClaimIngresses = `-- name: ListEmptyClaimIngresses :many
+SELECT i.id::uuid AS id
+FROM ingresses i
+WHERE i.id = ANY($1::uuid[]) AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = i.id)
+ORDER BY i.id
+`
+
+// Those of the ingresses that have no frontend.
+func (q *Queries) ListEmptyClaimIngresses(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listEmptyClaimIngresses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEmptyClaimSessionIngresses = `-- name: ListEmptyClaimSessionIngresses :many
 SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
@@ -755,6 +783,18 @@ func (q *Queries) LockClaimTargetResourceGroup(ctx context.Context, db DBTX, tar
 	return err
 }
 
+const markClaimIngressesPurged = `-- name: MarkClaimIngressesPurged :exec
+UPDATE ingresses
+SET desired_state = 'purged',
+    updated_at = now()
+WHERE id = ANY($1::uuid[]) AND desired_state IS NULL
+`
+
+func (q *Queries) MarkClaimIngressesPurged(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, markClaimIngressesPurged, ids)
+	return err
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
@@ -894,6 +934,33 @@ WHERE id = ANY($1::uuid[])
 
 func (q *Queries) ReleaseClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, releaseClaimFrontends, ids)
+	return err
+}
+
+const releaseClaimTargetFrontends = `-- name: ReleaseClaimTargetFrontends :exec
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+    WHERE b.entity_type = $1 AND b.entity_id = $2::uuid AND f.state <> 'releasing'
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id IN (SELECT id FROM locked)
+`
+
+type ReleaseClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// The rows are locked in the order of their ids, as every write of several frontends locks them.
+func (q *Queries) ReleaseClaimTargetFrontends(ctx context.Context, db DBTX, arg ReleaseClaimTargetFrontendsParams) error {
+	_, err := db.Exec(ctx, releaseClaimTargetFrontends, arg.EntityType, arg.EntityID)
 	return err
 }
 

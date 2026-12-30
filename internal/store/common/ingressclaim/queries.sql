@@ -334,3 +334,32 @@ WHERE id IN (
     UNION ALL
     SELECT s.resource_group_id FROM sessions s WHERE s.id = @target::uuid)
 FOR SHARE;
+
+-- name: ReleaseClaimTargetFrontends :exec
+-- The rows are locked in the order of their ids, as every write of several frontends locks them.
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+    WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND f.state <> 'releasing'
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
+UPDATE ingress_frontends
+SET state = 'releasing',
+    failure_reason = NULL,
+    changed_at = now(),
+    updated_at = now()
+WHERE id IN (SELECT id FROM locked);
+
+-- name: MarkClaimIngressesPurged :exec
+UPDATE ingresses
+SET desired_state = 'purged',
+    updated_at = now()
+WHERE id = ANY(@ids::uuid[]) AND desired_state IS NULL;
+
+-- name: ListEmptyClaimIngresses :many
+-- Those of the ingresses that have no frontend.
+SELECT i.id::uuid AS id
+FROM ingresses i
+WHERE i.id = ANY(@ids::uuid[]) AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = i.id)
+ORDER BY i.id;

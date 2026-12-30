@@ -467,6 +467,17 @@ func (q *Queries) DeploymentGroupComponentHasDependents(ctx context.Context, db 
 	return found, err
 }
 
+const deploymentHasIngresses = `-- name: DeploymentHasIngresses :one
+SELECT EXISTS (SELECT 1 FROM ingresses WHERE entity_type = 'deployment' AND entity_id = $1::uuid) AS found
+`
+
+func (q *Queries) DeploymentHasIngresses(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, deploymentHasIngresses, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const deploymentInDeploymentGroup = `-- name: DeploymentInDeploymentGroup :one
 SELECT EXISTS (
     SELECT 1

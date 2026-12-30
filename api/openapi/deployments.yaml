@@ -3165,7 +3165,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The revision is the current one with no deployment under way, or the termination is requested.
+          description: The revision is the current one with no deployment under way, the termination is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
       summary: Make a revision of the deployment its target revision.
       tags:
       - deployments
@@ -3423,7 +3423,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment is not terminated, or it is a component of a deployment group that is not terminated.
+          description: The deployment is not terminated, it is a component of a deployment group that is not terminated, or the addresses of its ingresses are not closed yet.
       summary: 'Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.'
       tags:
       - deployments

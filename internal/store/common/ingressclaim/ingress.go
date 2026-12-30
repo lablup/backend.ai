@@ -27,6 +27,41 @@ func (w *Writer) DeleteIngresses(ctx context.Context, tx pgx.Tx, typ entity.Type
 	return w.purgeIngresses(ctx, tx, ids)
 }
 
+// ReleaseTarget gives up the addresses of a target that ends. Every frontend becomes releasing
+// and keeps its name and port until the worker has closed it, and every ingress is wanted
+// purged: one with no frontend goes now, another with its last frontend (RemoveReleased). The
+// caller holds the row lock of the target. A target with no address is left as it is.
+func (w *Writer) ReleaseTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
+	claim := Input{Target: target, op: errcode.Update}
+	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{
+		EntityType: string(target.Type), EntityID: target.UUID,
+	})
+	if err != nil {
+		return translate(err, claim)
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return translate(err, claim)
+	}
+	release := sqlgen.ReleaseClaimTargetFrontendsParams{EntityType: string(target.Type), EntityID: target.UUID}
+	if err := w.q.ReleaseClaimTargetFrontends(ctx, tx, release); err != nil {
+		return translate(err, claim)
+	}
+	ids, err := w.q.ListClaimTargetIngresses(ctx, tx, sqlgen.ListClaimTargetIngressesParams{
+		EntityType: string(target.Type), EntityIds: []uuid.UUID{target.UUID},
+	})
+	if err != nil {
+		return translate(err, claim)
+	}
+	if err := w.q.MarkClaimIngressesPurged(ctx, tx, ids); err != nil {
+		return translate(err, claim)
+	}
+	empty, err := w.q.ListEmptyClaimIngresses(ctx, tx, ids)
+	if err != nil {
+		return translate(err, claim)
+	}
+	return w.purgeIngresses(ctx, tx, empty)
+}
+
 // createIngress writes the ingress of the target of in and returns its id.
 func (w *Writer) createIngress(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, error) {
 	scopes, err := w.targetScopes(ctx, tx, in.Target)

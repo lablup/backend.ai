@@ -13,8 +13,10 @@
 //   - Get and BulkGet read the primary.
 //   - Terminate and PartialBulkTerminate are pipeline.Writer and pipeline.BulkWriter types that
 //     write desired_state terminated (and force_requested_at for a forced request), record the
-//     desired_state change and wake the reconciler after the commit. A repeated request
-//     writes nothing.
+//     desired_state change and wake the reconciler after the commit. In the same transaction
+//     the ingress frontends of the deployment become releasing and its ingresses are wanted
+//     purged (ingressclaim.Writer.ReleaseTarget). A repeated request writes nothing but that,
+//     for an address still held.
 //   - Update is a row.Update spec with a guard that names a deployment whose termination is
 //     requested a conflict. Sending replicaCount alone sets desired_replica_count to NULL, and a change
 //     of the strategy or its settings is checked against the row in the same transaction.
@@ -74,9 +76,9 @@
 //     that a rollout canceled back to it removes the frontend the rollout made. With no served
 //     revision yet, it is a conflict while the deployment is open to the public or a replica
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
-//     left on a port that is not HTTP included, takes such a revision. Purge removes the
-//     frontend. An activation makes none while the deployment has a releasing frontend, which
-//     holds its place until the worker removes it, and it does not open the deployment to the
+//     left on a port that is not HTTP included, takes such a revision. While the deployment has
+//     a releasing frontend, which holds its place until the worker removes it, an activation that
+//     needs a frontend is a conflict, and the releasing one does not open the deployment to the
 //     checks of an activation.
 //   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
 //     in the transaction of the create, none for an empty list, and reads neither OpenToPublic
@@ -125,7 +127,8 @@
 //   - UpdateModel, PartialBulkUpdateModel, TerminateModel and PartialBulkTerminateModel change
 //     the deployment the model deployment owns, with the permissions of that deployment.
 //   - Purge deletes a terminated deployment of the deployment API as PurgeModel does, with the
-//     HARD_DELETE of the deployment. A deployment of a group that is not terminated is a conflict.
+//     HARD_DELETE of the deployment. A deployment of a group that is not terminated and one with
+//     an ingress, whose address the worker has yet to close, are a conflict.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
 //     and their graph nodes. A deployment that is not terminated is a conflict. A terminated
 //     alert not sent yet at the purge goes out without the values of the deleted rows, such as

@@ -1304,15 +1304,15 @@ extend type Mutation {
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way and a deployment whose termination is requested answer a conflict.
+  Added in 27.01.0. Make a revision of the deployment its target revision. The worker deploys it. A revision of another deployment is not found, and the current revision with no deployment under way, a deployment whose termination is requested and a revision that needs an ingress frontend while the previous one is waiting to be removed answer a conflict.
   """
   activateDeploymentRevision(id: UUID!, input: ActivateDeploymentRevisionInput!): Deployment!
   """
-  Added in 27.01.0. Request the termination of a deployment. The request sets `desiredState` to `TERMINATED` and does not wait for the worker; with `force` the worker ends it without waiting for the resources to be released. Sending it again returns the same deployment.
+  Added in 27.01.0. Request the termination of a deployment. The request sets `desiredState` to `TERMINATED` and does not wait for the worker; with `force` the worker ends it without waiting for the resources to be released. The ingress frontends are released with the request. Sending it again returns the same deployment.
   """
   terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
   """
-  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated and a component of a deployment group that is not terminated answer a conflict. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
+  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated, a component of a deployment group that is not terminated and a deployment whose ingress addresses are not closed yet answer a conflict. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
   """
   purgeDeployment(id: UUID!): Deployment!
   """
