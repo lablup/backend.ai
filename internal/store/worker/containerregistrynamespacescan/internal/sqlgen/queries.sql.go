@@ -568,10 +568,11 @@ func (q *Queries) ScanTargets(ctx context.Context, db DBTX, ids []uuid.UUID) ([]
 }
 
 const upsertImage = `-- name: UpsertImage :one
-INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
-VALUES ($1, $2, $3, $4, $5, $6, $7, left($8::text, 72), $9, 'COMPUTE', $10::json)
+INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
+VALUES ($1, $2, $3, $4, $5, $6, $7, left($8::text, 72), $9, 'COMPUTE', $10::json, $11, $12)
 ON CONFLICT (registry, project, name, tag, architecture) DO UPDATE
-SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels, updated_at = now()
+SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels,
+    entrypoint = EXCLUDED.entrypoint, cmd = EXCLUDED.cmd, updated_at = now()
 WHERE images.namespace_id = EXCLUDED.namespace_id AND images.desired_state IS NULL
 RETURNING id
 `
@@ -587,6 +588,8 @@ type UpsertImageParams struct {
 	ConfigDigest string
 	SizeBytes    int64
 	Labels       []byte
+	Entrypoint   []string
+	Cmd          []string
 }
 
 // An image with the same identity in another namespace is left as it is and returns no row.
@@ -602,6 +605,8 @@ func (q *Queries) UpsertImage(ctx context.Context, db DBTX, arg UpsertImageParam
 		arg.ConfigDigest,
 		arg.SizeBytes,
 		arg.Labels,
+		arg.Entrypoint,
+		arg.Cmd,
 	)
 	var id entity.ImageID
 	err := row.Scan(&id)

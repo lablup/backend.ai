@@ -100,6 +100,12 @@ func imageResponse(img image.Image) gen.Image {
 		LabelOverrides: make([]gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]gen.ImageResourceLimit, len(img.ResourceLimits)),
 	}
+	if img.Entrypoint != nil {
+		out.Entrypoint = &img.Entrypoint
+	}
+	if img.Cmd != nil {
+		out.Cmd = &img.Cmd
+	}
 	if out.Accelerators == nil {
 		out.Accelerators = []string{}
 	}

@@ -856,6 +856,9 @@ type Image struct {
 	// Architecture CPU architecture.
 	Architecture string `json:"architecture"`
 
+	// Cmd The CMD of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+	Cmd *[]string `json:"cmd"`
+
 	// ConfigDigest Config digest of the image.
 	ConfigDigest string `json:"config_digest"`
 
@@ -870,6 +873,9 @@ type Image struct {
 
 	// DesiredState The purge request the worker handles. Absent while there is none.
 	DesiredState *ImageDesiredState `json:"desired_state"`
+
+	// Entrypoint The ENTRYPOINT of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+	Entrypoint *[]string `json:"entrypoint"`
 
 	// Id UUID of the image.
 	Id openapi_types.UUID `json:"id"`

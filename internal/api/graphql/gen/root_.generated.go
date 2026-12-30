@@ -1591,6 +1591,7 @@ type ComplexityRoot struct {
 		Accelerators    func(childComplexity int) int
 		Aliases         func(childComplexity int, filter *ImageAliasFilter, limit *int, offset *int) int
 		Architecture    func(childComplexity int) int
+		Cmd             func(childComplexity int) int
 		ConfigDigest    func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		CreatorID       func(childComplexity int) int
@@ -1598,6 +1599,7 @@ type ComplexityRoot struct {
 		DesiredState    func(childComplexity int) int
 		EntityID        func(childComplexity int) int
 		EntityLabels    func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
+		Entrypoint      func(childComplexity int) int
 		ID              func(childComplexity int) int
 		Image           func(childComplexity int) int
 		InstalledAgents func(childComplexity int, limit *int, offset *int) int
@@ -11447,6 +11449,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Image.Architecture(childComplexity), true
+	case "Image.cmd":
+		if e.ComplexityRoot.Image.Cmd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Image.Cmd(childComplexity), true
 	case "Image.configDigest":
 		if e.ComplexityRoot.Image.ConfigDigest == nil {
 			break
@@ -11494,6 +11502,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Image.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Image.entrypoint":
+		if e.ComplexityRoot.Image.Entrypoint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Image.Entrypoint(childComplexity), true
 	case "Image.id":
 		if e.ComplexityRoot.Image.ID == nil {
 			break
@@ -47317,6 +47331,14 @@ type Image implements Node {
   """
   customized: Boolean!
   """
+  Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. ` + "`" + `null` + "`" + ` where no scan has read it, empty where the image has none.
+  """
+  entrypoint: [String!]
+  """
+  Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. ` + "`" + `null` + "`" + ` where no scan has read it, empty where the image has none.
+  """
+  cmd: [String!]
+  """
   UUID of the user a customized image was committed for. ` + "`" + `null` + "`" + ` where the image is not customized or the user is gone.
   """
   creatorId: UUID
@@ -74071,6 +74093,10 @@ func (ec *executionContext) childFields_Image(ctx context.Context, field graphql
 		return ec.fieldContext_Image_resourceLimits(ctx, field)
 	case "customized":
 		return ec.fieldContext_Image_customized(ctx, field)
+	case "entrypoint":
+		return ec.fieldContext_Image_entrypoint(ctx, field)
+	case "cmd":
+		return ec.fieldContext_Image_cmd(ctx, field)
 	case "creatorId":
 		return ec.fieldContext_Image_creatorId(ctx, field)
 	case "namespaceId":

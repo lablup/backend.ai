@@ -137,6 +137,8 @@ func toImage(r sqlgen.GetImageRow) (image.Image, error) {
 		SizeBytes:    r.SizeBytes,
 		IsLocal:      r.IsLocal,
 		Customized:   r.Customized,
+		Entrypoint:   r.Entrypoint,
+		Cmd:          r.Cmd,
 		CreatorID:    r.CreatorID,
 		NamespaceID:  r.NamespaceID,
 		DesiredState: lifecycle.DesiredState(r.DesiredState.String),
@@ -305,7 +307,7 @@ func searchColumns() []schema.AnyCol {
 		schema.ImagesIsLocal, schema.ImagesType, schema.ImagesAccelerators, schema.ImagesLabels,
 		schema.ImagesLabelOverrides, schema.ImagesCustomized, schema.ImagesCreatorID, schema.ImagesNamespaceID,
 		schema.ImagesDesiredState, schema.ImagesState, schema.ImagesLastUsedAt, schema.ImagesCreatedAt,
-		schema.ImagesUpdatedAt,
+		schema.ImagesUpdatedAt, schema.ImagesEntrypoint, schema.ImagesCmd,
 	}
 }
 
@@ -319,7 +321,7 @@ func (imageScanner) Scan(r search.Row) (image.Image, error) {
 	if err := r.Scan(&img.ID, &img.Name, &img.RegistryHost, &img.Project, &img.Image, &img.Tag,
 		&img.Architecture, &sc.digest, &img.SizeBytes, &img.IsLocal, &sc.typ, &sc.accelerators, &sc.labels,
 		&sc.overrides, &img.Customized, &img.CreatorID, &img.NamespaceID, &desired, &sc.state,
-		&img.LastUsedAt, &img.CreatedAt, &img.UpdatedAt); err != nil {
+		&img.LastUsedAt, &img.CreatedAt, &img.UpdatedAt, &img.Entrypoint, &img.Cmd); err != nil {
 		return image.Image{}, err
 	}
 	if desired != nil {

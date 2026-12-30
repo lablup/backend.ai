@@ -116,6 +116,10 @@ type Image struct {
 	ConfigDigest string
 	SizeBytes    int64
 	Labels       map[string]string
+	// Entrypoint and Cmd are those of the image config, empty where the image has none and nil
+	// where the value cannot be read.
+	Entrypoint []string
+	Cmd        []string
 }
 
 // Stop is a reason the scan cannot go on whatever the number of attempts: the registry

@@ -2,6 +2,7 @@ package containerregistryservice
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net/http"
@@ -21,6 +22,10 @@ const (
 
 // tagPageSize is the number of tags one request of the tag list asks for.
 const tagPageSize = "100"
+
+// maxCommandBytes bounds the ENTRYPOINT and the CMD kept of an image, each counted as its
+// arguments and one byte after each.
+const maxCommandBytes = 64 << 10
 
 // maxTagPages bounds the pages of the tag list of one repository.
 const maxTagPages = 100
@@ -204,7 +209,9 @@ type manifest struct {
 type imageConfig struct {
 	Architecture string `json:"architecture"`
 	Config       struct {
-		Labels map[string]string `json:"Labels"`
+		Labels     map[string]string `json:"Labels"`
+		Entrypoint json.RawMessage   `json:"Entrypoint"`
+		Cmd        json.RawMessage   `json:"Cmd"`
 	} `json:"config"`
 	ContainerConfig struct {
 		Labels map[string]string `json:"Labels"`
@@ -219,6 +226,31 @@ func (c imageConfig) labels() map[string]string {
 		return c.ContainerConfig.Labels
 	}
 	return map[string]string{}
+}
+
+// commandOf reads the ENTRYPOINT or the CMD of a config, as written: the shell form is not
+// taken apart. One the config leaves out or writes as null is empty. One that cannot be kept is
+// nil, so it fails no scan: not a list of strings, a NUL character (the database refuses it) or
+// longer than maxCommandBytes.
+func commandOf(raw json.RawMessage) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+	var args []string
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil
+	}
+	size := 0
+	for _, a := range args {
+		size += len(a) + 1
+		if strings.ContainsRune(a, 0) || size > maxCommandBytes {
+			return nil
+		}
+	}
+	if args == nil {
+		return []string{}
+	}
+	return args
 }
 
 // tagResult is what the read of one tag found.
@@ -338,5 +370,6 @@ func (k *call) readImage(ctx context.Context, auth http.Header, ref tagRef, m ma
 	return registryclient.Image{
 		Repository: ref.repository, Tag: ref.tag, Architecture: arch,
 		ConfigDigest: m.Config.Digest, SizeBytes: size, Labels: cfg.labels(),
+		Entrypoint: commandOf(cfg.Config.Entrypoint), Cmd: commandOf(cfg.Config.Cmd),
 	}, nil
 }

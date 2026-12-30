@@ -63,7 +63,11 @@ type Image struct {
 	Labels         []Label
 	LabelOverrides []LabelOverride
 	ResourceLimits []ResourceLimit
-	Customized     bool
+	// Entrypoint and Cmd are those of the image config. Nil is a value no scan has read; an
+	// image that has none has an empty list.
+	Entrypoint []string
+	Cmd        []string
+	Customized bool
 	// CreatorID is nil where the image is not customized or the user is gone.
 	CreatorID   *entity.UserID
 	NamespaceID entity.ContainerRegistryNamespaceID

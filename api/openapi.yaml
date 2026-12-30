@@ -14880,6 +14880,12 @@ components:
         architecture:
           description: CPU architecture.
           type: string
+        cmd:
+          description: The CMD of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+          items:
+            type: string
+          nullable: true
+          type: array
         config_digest:
           description: Config digest of the image.
           type: string
@@ -14900,6 +14906,12 @@ components:
             - $ref: '#/components/schemas/ImageDesiredState'
           description: The purge request the worker handles. Absent while there is none.
           nullable: true
+        entrypoint:
+          description: The ENTRYPOINT of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+          items:
+            type: string
+          nullable: true
+          type: array
         id:
           description: UUID of the image.
           format: uuid
