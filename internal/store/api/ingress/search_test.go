@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingress"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 )
 
 func gatewayNames(res query.Result[ingress.Ingress]) []string {
@@ -109,4 +110,21 @@ func TestSearch(t *testing.T) {
 			t.Errorf("search %s as a user = %v, want Forbidden", step, err)
 		}
 	}
+	res, err = e.store.ListUnderGroup(user, public, ingress.SearchInput{})
+	check("the list under a group as a user", res, err, 0)
+	res, err = e.store.ListUnderExecutionEnvironment(user, first, ingress.SearchInput{})
+	check("the list under an environment as a user", res, err, 0)
+	res, err = e.store.ListUnderExecutionEnvironment(e.admin, first, ingress.SearchInput{Order: oldest})
+	check("the list under an environment as a superadmin", res, err, 2, "a", "c")
+
+	reader := seed.NewUser(t, e.pool, seed.User{Domain: domain})
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed.NewRole(t, e.pool, seed.Role{Scope: singletons.Global, Users: []entity.UserID{reader}, Grants: []seed.Grant{
+		{On: ingress.Type(), Perm: rbac.PermissionRead},
+	}})
+	res, err = e.store.ListUnderGroup(userCtx(reader, rbac.User), public, ingress.SearchInput{Order: oldest})
+	check("the list under a group with the global read", res, err, 2, "a", "b")
 }

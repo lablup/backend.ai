@@ -24,6 +24,8 @@ type Ops interface {
 	GlobalSearch(ctx context.Context, in ingress.SearchInput) (query.Result[ingress.Ingress], error)
 	SearchOfGroup(ctx context.Context, id ingressgroupid.IngressGroupID, in ingress.SearchInput) (query.Result[ingress.Ingress], error)
 	SearchOfExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingress.SearchInput) (query.Result[ingress.Ingress], error)
+	ListUnderGroup(ctx context.Context, id ingressgroupid.IngressGroupID, in ingress.SearchInput) (query.Result[ingress.Ingress], error)
+	ListUnderExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingress.SearchInput) (query.Result[ingress.Ingress], error)
 }
 
 // InvalidFilter is the invalid input of a filter or an order the searches cannot apply.

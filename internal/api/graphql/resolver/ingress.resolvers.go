@@ -21,7 +21,7 @@ func (r *executionEnvironmentResolver) Ingresses(ctx context.Context, obj *gen.E
 		return nil, err
 	}
 	in.Filter = ingressFilter(filter)
-	res, err := r.Resolver.Ingresses.SearchOfExecutionEnvironment(ctx, entity.NewID[entity.ExecutionEnvironmentKind](obj.EntityID), in)
+	res, err := r.Resolver.Ingresses.ListUnderExecutionEnvironment(ctx, entity.NewID[entity.ExecutionEnvironmentKind](obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (r *ingressGroupResolver) Ingresses(ctx context.Context, obj *gen.IngressGr
 		return nil, err
 	}
 	in.Filter = ingressFilter(filter)
-	res, err := r.Resolver.Ingresses.SearchOfGroup(ctx, ingressGroupID(obj.EntityID), in)
+	res, err := r.Resolver.Ingresses.ListUnderGroup(ctx, ingressGroupID(obj.EntityID), in)
 	if err != nil {
 		return nil, err
 	}

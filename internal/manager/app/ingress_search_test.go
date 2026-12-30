@@ -13,8 +13,10 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/ingress"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
@@ -28,16 +30,33 @@ func TestServerSearchesIngresses(t *testing.T) {
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
 		{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead},
 		{On: ingressgroupid.Kind{}.Type(), Perm: rbac.PermissionRead},
+		// A role of a project does not list the ingresses of a group the project uses.
+		{On: ingress.Type(), Perm: rbac.PermissionRead},
 	}})
+	first, second := ingressCluster(t, pool, "search-first"), ingressCluster(t, pool, "search-second")
+	// The member reads execution environments, not ingresses.
+	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	require.NoError(t, err)
+	seed.NewRole(t, pool, seed.Role{Scope: singletons.Global, Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: entity.ExecutionEnvironmentKind{}.Type(), Perm: rbac.PermissionRead},
+	}})
+	// The environment is written by SQL, so it has no node the role reaches until this.
+	environment := entity.NewID[entity.ExecutionEnvironmentKind](uuid.MustParse(first))
+	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, environment.Runtime(), []entity.RuntimeID{singletons.Global})
+	}))
 
 	var public, authed uuid.UUID
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id FROM ingress_groups WHERE name = 'default-public'`).Scan(&public))
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id FROM ingress_groups WHERE name = 'default-authenticated'`).Scan(&authed))
 	require.NoError(t, dbtest.InTx(t, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id) VALUES ($1, 'domain', $2)`,
+			public, domain.UUID()); err != nil {
+			return err
+		}
 		_, err := row.CreateRelation(t.Context(), graph.New(), tx, ingressGroupUse{group: public, project: project})
 		return err
 	}))
-	first, second := ingressCluster(t, pool, "search-first"), ingressCluster(t, pool, "search-second")
 	base := startedServerAs(t, pool, bearerAuth{admin: admin, user: member}) + app.APIPrefix
 
 	body := func(v any) string {
@@ -131,12 +150,15 @@ func TestServerSearchesIngresses(t *testing.T) {
 		wantStatus(t, tt.name+" as a user", post("user", tt.rest, map[string]any{}), http.StatusForbidden)
 	}
 
-	for _, query := range []string{
-		`query { adminIngresses { totalCount } }`,
-		// The member reads the group, not its ingresses.
-		`query($id: UUID!) { ingressGroup(id: $id) { ingresses { totalCount } } }`,
-	} {
-		r := gqlDo("user", query, public.String())
-		require.Contains(t, body(r.body["errors"]), "forbidden", "%v", r.body)
-	}
+	r := gqlDo("user", `query { adminIngresses { totalCount } }`, "")
+	require.Contains(t, body(r.body["errors"]), "forbidden", "%v", r.body)
+
+	// Under a parent the member reads, the list is empty and the parent stays.
+	const empty = `{"items":[],"totalCount":0}`
+	r = gqlDo("user", `query($id: UUID!) { project(id: $id) { usableIngressGroups { items { name ingresses { totalCount items { id } } } totalCount } } }`, project.UUID().String())
+	require.Nil(t, r.body["errors"], "%v", r.body)
+	require.JSONEq(t, `{"project":{"usableIngressGroups":{"items":[{"name":"default-public","ingresses":`+empty+`}],"totalCount":1}}}`, body(r.body["data"]))
+	r = gqlDo("user", `query($id: UUID!) { executionEnvironment(id: $id) { ingresses { totalCount items { id } } } }`, first)
+	require.Nil(t, r.body["errors"], "%v", r.body)
+	require.JSONEq(t, `{"executionEnvironment":{"ingresses":`+empty+`}}`, body(r.body["data"]))
 }

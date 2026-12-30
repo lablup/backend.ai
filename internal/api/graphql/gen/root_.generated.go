@@ -48796,14 +48796,14 @@ input IngressOrderBy @oneOf {
 
 extend type IngressGroup {
   """
-  Added in 27.01.0. The ingresses of the ingress group (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the ingress group. With no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingresses of the ingress group. A caller without the read permission of ingresses there gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
 
 extend type ExecutionEnvironment {
   """
-  Added in 27.01.0. The ingresses of the execution environment (a superadmin, a monitor, or a role with the global read of ingresses). Another caller is refused, not answered with an empty page, even where it reads the execution environment. With no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingresses of the execution environment. A caller without the read permission of ingresses there gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }

@@ -38,6 +38,24 @@ func (s *Store) SearchOfExecutionEnvironment(ctx context.Context, id entity.Exec
 	return pipeline.Read(ctx, s.std.Pipeline, parentRead{s: s, parent: search.Eq(schema.IngressesExecutionEnvironmentID, id), in: in})
 }
 
+// ListUnderGroup reads the ingresses of an ingress group, the list field under it. An acting
+// user without the global READ of ingresses has an empty page, not an error.
+func (s *Store) ListUnderGroup(ctx context.Context, id ingressgroupid.IngressGroupID, in ingress.SearchInput) (query.Result[ingress.Ingress], error) {
+	return s.listUnder(ctx, parentRead{s: s, parent: search.Eq(schema.IngressesIngressGroupID, id), in: in})
+}
+
+// ListUnderExecutionEnvironment is ListUnderGroup for an execution environment.
+func (s *Store) ListUnderExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingress.SearchInput) (query.Result[ingress.Ingress], error) {
+	return s.listUnder(ctx, parentRead{s: s, parent: search.Eq(schema.IngressesExecutionEnvironmentID, id), in: in})
+}
+
+// listUnder asks the READ of ingresses in the global scope, not in the parent: an ingress is in
+// no other scope. A project that uses a group reaches the group, and a role of the project with
+// the READ of ingresses would else list ingresses it cannot get.
+func (s *Store) listUnder(ctx context.Context, r parentRead) (query.Result[ingress.Ingress], error) {
+	return pipeline.ReadUnder(ctx, s.std.Pipeline, pipeline.Under{Op: ingress.ListUnderOperation(), Parents: []entity.RuntimeID{s.global}}, r)
+}
+
 // parentRead is the search of the ingresses that hold the condition of one parent.
 type parentRead struct {
 	s      *Store
