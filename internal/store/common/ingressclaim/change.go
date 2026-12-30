@@ -450,6 +450,44 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 	return nil
 }
 
+// RemoveReleased removes a releasing frontend whose address is closed, with its names, ports,
+// tokens and logins, and the ingress of a backend left with no frontend. A frontend that is gone
+// or not releasing stays as it is.
+func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) error {
+	claim := Input{op: errcode.Purge}
+	of, found, err := db.Optional(w.q.GetClaimFrontendBackend(ctx, tx, frontend))
+	if err != nil {
+		return translate(err, claim)
+	}
+	if !found {
+		return nil
+	}
+	claim.Target = entity.RuntimeID{Type: entity.Type(of.EntityType), UUID: of.EntityID}
+	groups, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
+	if err != nil {
+		return translate(err, claim)
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return translate(err, claim)
+	}
+	// The lock makes a create on the backend wait, so that it is not taken from under it.
+	if _, _, err := db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID)); err != nil {
+		return translate(err, claim)
+	}
+	n, err := w.q.DeleteReleasedClaimFrontend(ctx, tx, frontend)
+	if err != nil {
+		return translate(err, claim)
+	}
+	if n == 0 {
+		return nil
+	}
+	empty, err := w.q.ListEmptyClaimBackendIngresses(ctx, tx, of.BackendID)
+	if err != nil {
+		return translate(err, claim)
+	}
+	return w.purgeIngresses(ctx, tx, empty)
+}
+
 // HasFrontends reports whether the target has a frontend, a releasing one included.
 func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (bool, error) {
 	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{

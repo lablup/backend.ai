@@ -93,6 +93,19 @@ func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg D
 	return err
 }
 
+const deleteReleasedClaimFrontend = `-- name: DeleteReleasedClaimFrontend :execrows
+DELETE FROM ingress_frontends
+WHERE id = $1::uuid AND state = 'releasing'
+`
+
+func (q *Queries) DeleteReleasedClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, deleteReleasedClaimFrontend, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUnusedPortClaims = `-- name: DeleteUnusedPortClaims :exec
 DELETE FROM ingress_frontend_ports c
 WHERE c.ingress_frontend_id = $1::uuid
@@ -475,6 +488,34 @@ type ListClaimTargetIngressesParams struct {
 // The ingresses of the targets, locked in the order of their ids.
 func (q *Queries) ListClaimTargetIngresses(ctx context.Context, db DBTX, arg ListClaimTargetIngressesParams) ([]uuid.UUID, error) {
 	rows, err := db.Query(ctx, listClaimTargetIngresses, arg.EntityType, arg.EntityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmptyClaimBackendIngresses = `-- name: ListEmptyClaimBackendIngresses :many
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
+WHERE b.id = $1::uuid
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+`
+
+// The ingress of the backend when it has no frontend.
+func (q *Queries) ListEmptyClaimBackendIngresses(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listEmptyClaimBackendIngresses, id)
 	if err != nil {
 		return nil, err
 	}

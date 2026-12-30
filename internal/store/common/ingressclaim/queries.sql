@@ -299,3 +299,14 @@ FROM ingress_backends b
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
 ORDER BY b.ingress_id;
+
+-- name: DeleteReleasedClaimFrontend :execrows
+DELETE FROM ingress_frontends
+WHERE id = @id::uuid AND state = 'releasing';
+
+-- name: ListEmptyClaimBackendIngresses :many
+-- The ingress of the backend when it has no frontend.
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
+WHERE b.id = @id::uuid
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id);

@@ -23,6 +23,8 @@
 // (`deploy/k8s/worker-gateway-auth.example.json`).
 // With `Options.Environments` the routine that passes the start and stop of the apps of the sessions
 // to their kernels (`worker/periodic/sessionapp`) also runs under its own lease.
+// So does the routine that closes the addresses of released ingress frontends
+// (`worker/periodic/releasedfrontend`).
 // `worker storage-proxy-key put --proxy <id> --version <n> --key-file <path>`
 // stores a worker key (the key in base64) encrypted with the same key encryption file, and
 // `worker storage-proxy-key list [--proxy <id>]` prints the versions, never a key (StorageProxyKeyMain).
