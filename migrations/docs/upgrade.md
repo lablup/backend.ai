@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -41,10 +41,15 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0114`: stop the manager and the worker. An old one decides a model deployment by the `model_deployment` node and makes that node for a new one. Start only the new ones after the run.
 - `0116`: stop the worker. An old worker does not write `replicas.ports_declared`, and it stops the replicas a replacement adds over the replica count. Start only the new one after the run.
 - `0119`: stop the manager. An old one gives UPDATE with no USE and reports a USE permission as READ. Start only the new manager after the run.
+- `0120`: stop the manager and the worker. An old one reads the columns that `0120` drops. Start only the new ones after the run.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
 
+- `0113` makes the default ingress groups `default-public` and `default-authenticated` with no domain name, so an existing deployment cannot be reached. The three steps below, in this order, prepare the groups. They do not make the address of an existing deployment: this version has no step that does.
+  1. As a superadmin, set the wildcard domain of each of the two groups (GraphQL `updateIngressGroup`, REST `PATCH /v2/ingress-groups/{id}`). `SELECT id, name FROM ingress_groups WHERE is_default;` answers their ids.
+  2. Point a wildcard DNS record of each domain at the ingress of its group. A group with ingresses in several clusters needs a DNS record for each hostname instead.
+  3. Register the ingress of each group on each cluster (GraphQL `adminCreateIngress`, REST `POST /v2/ingresses`).
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
@@ -96,6 +101,7 @@ The list is not complete. A migration that stops names what it found.
 | `0111` | A model deployment with no node in the permission graph | Add its `deployment` node, self own and govern rows, and the own and govern rows of its project and owner. With the node alone it passes, but both lose their permissions |
 | `0114` | A `model_deployment` node with no `deployment` node of the same id (the ids) | Add the `deployment` node, self own and govern rows, and the own and govern rows of its project and owner |
 | `0114` | A recipient with a pending or accepted entity share of both `deployment` and `model_deployment` of one id (the id and the two share ids) | Cancel or revoke one of the two shares and run it again |
+| `0120` | A deployment revision with a model value that its model revision holds otherwise or not at all, or with no model revision (the count and up to 20 ids). The values are the runtime variant, the model folder, the definition path, the preset, the model definition, the preset values and, with a folder or a value that is not the default, the mount destination, subpath and permission | Write the value to its `model_revisions` row or `model_revision_preset_values`, or clear the column (the default for a mount column) or delete the preset value row, and run it again |
 
 For `0079`, do one of these and run it again:
 
@@ -216,6 +222,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0114` | A `deployment` label whose key the model deployment holds too is dropped (`NOTICE`) |
 | `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
 | `0119` | UPDATE on `session` or `deployment` in a role, a role preset, a live entity share or the permission graph gets USE. The presets `domain_admin` and `project_admin` and their roles get none on `session`, and neither does an UPDATE limited to some fields (`NOTICE` with the numbers) |
+| `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

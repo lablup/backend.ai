@@ -46,6 +46,7 @@ import (
 	imagesgen "github.com/lablup/backend.ai/internal/api/rest/images/gen"
 	ingressaccesstokensgen "github.com/lablup/backend.ai/internal/api/rest/ingressaccesstokens/gen"
 	ingressesgen "github.com/lablup/backend.ai/internal/api/rest/ingresses/gen"
+	ingressfrontendsgen "github.com/lablup/backend.ai/internal/api/rest/ingressfrontends/gen"
 	ingressgroupsgen "github.com/lablup/backend.ai/internal/api/rest/ingressgroups/gen"
 	kernelgroupsgen "github.com/lablup/backend.ai/internal/api/rest/kernelgroups/gen"
 	kernelsgen "github.com/lablup/backend.ai/internal/api/rest/kernels/gen"
@@ -137,6 +138,7 @@ func restServers() map[string]reflect.Type {
 		"images":                          reflect.TypeFor[imagesgen.StrictServerInterface](),
 		"ingressaccesstokens":             reflect.TypeFor[ingressaccesstokensgen.StrictServerInterface](),
 		"ingresses":                       reflect.TypeFor[ingressesgen.StrictServerInterface](),
+		"ingressfrontends":                reflect.TypeFor[ingressfrontendsgen.StrictServerInterface](),
 		"ingressgroups":                   reflect.TypeFor[ingressgroupsgen.StrictServerInterface](),
 		"kernelgroups":                    reflect.TypeFor[kernelgroupsgen.StrictServerInterface](),
 		"kernels":                         reflect.TypeFor[kernelsgen.StrictServerInterface](),

@@ -1,9 +1,14 @@
 package ingressgroupsrest
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/netip"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/api/ingressgroupapi"
 	"github.com/lablup/backend.ai/internal/api/rest/ingressgroups/gen"
@@ -11,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 )
 
@@ -30,6 +36,37 @@ func Mount(mux *http.ServeMux, baseURL string, ops ingressgroupapi.Ops, v *valid
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
+		Middlewares:      []gen.MiddlewareFunc{rejectPurpose},
+	})
+}
+
+// rejectPurpose answers 400 to an update body that names purpose. The decoder of the strict
+// server drops a field its input does not have, so the update would pass as if the purpose had
+// changed. GraphQL rejects it while the request is parsed, with the same code.
+func rejectPurpose(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			problem.RequestError(w, r, err)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		// The decoder reads the first value, as the strict server does, which reports a body
+		// that is not an object.
+		var fields map[string]json.RawMessage
+		if json.NewDecoder(bytes.NewReader(body)).Decode(&fields) == nil {
+			for name := range fields {
+				if strings.EqualFold(name, "purpose") {
+					problem.RequestError(w, r, errors.New("the purpose of an ingress group does not change"))
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -55,6 +92,52 @@ func (h *Handler) GetIngressGroup(ctx context.Context, req gen.GetIngressGroupRe
 	return gen.GetIngressGroup200JSONResponse(response(v)), nil
 }
 
+// UpdateIngressGroup changes the fields sent.
+func (h *Handler) UpdateIngressGroup(ctx context.Context, req gen.UpdateIngressGroupRequestObject) (gen.UpdateIngressGroupResponseObject, error) {
+	in, err := updateInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.ops.Update(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateIngressGroup200JSONResponse(response(v)), nil
+}
+
+// PurgeIngressGroup deletes an ingress group.
+func (h *Handler) PurgeIngressGroup(ctx context.Context, req gen.PurgeIngressGroupRequestObject) (gen.PurgeIngressGroupResponseObject, error) {
+	v, err := h.ops.Purge(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeIngressGroup200JSONResponse(response(v)), nil
+}
+
+// updateInput converts an update body: a field left out stays, an empty list clears the list
+// and a null wildcard domain clears the domain.
+func updateInput(b gen.UpdateIngressGroupInput) (ingressgroup.UpdateInput, error) {
+	in := ingressgroup.UpdateInput{
+		Name:           b.Name,
+		WildcardDomain: b.WildcardDomain,
+		HTTPSPorts:     b.HttpsPorts,
+		TCPPorts:       b.TcpPorts,
+		IsDefault:      b.IsDefault,
+	}
+	if b.Network != nil {
+		n := ingressgroup.Network(*b.Network)
+		in.Network = &n
+	}
+	if b.AllowedClientIps != nil {
+		ips, err := ingressgroupapi.ClientNetworks(errcode.Update, *b.AllowedClientIps)
+		if err != nil {
+			return ingressgroup.UpdateInput{}, err
+		}
+		in.AllowedClientIPs = &ips
+	}
+	return in, nil
+}
+
 func createInput(b gen.CreateIngressGroupInput) (ingressgroup.CreateInput, error) {
 	in := ingressgroup.CreateInput{
 		Name:           b.Name,
@@ -71,7 +154,7 @@ func createInput(b gen.CreateIngressGroupInput) (ingressgroup.CreateInput, error
 	}
 	if b.AllowedClientIps != nil {
 		var err error
-		if in.AllowedClientIPs, err = ingressgroupapi.ClientNetworks(*b.AllowedClientIps); err != nil {
+		if in.AllowedClientIPs, err = ingressgroupapi.ClientNetworks(errcode.Create, *b.AllowedClientIps); err != nil {
 			return ingressgroup.CreateInput{}, err
 		}
 	}

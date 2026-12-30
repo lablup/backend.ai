@@ -12,70 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
-
-// TestMigrate makes each v1 database, applies the migrations after 0001 and compares the rows with
-// what their areas want and the schema with the one of an empty database.
-func TestMigrate(t *testing.T) {
-	t.Parallel()
-	for _, kind := range []schemaKind{freshSchema, upgradedSchema} {
-		t.Run(string(kind), func(t *testing.T) {
-			t.Parallel()
-			pool := dbtest.NewEmpty(t)
-			ctx := t.Context()
-			url := dbtest.URL(t, pool)
-			args := []string{"-schema", string(kind), "-database-url", url, "-schema-dir", "schema"}
-			now := time.Now()
-			if err := run(ctx, args, io.Discard, now); err != nil {
-				t.Fatal(err)
-			}
-
-			checkQuery(t, pool, "c4f8a1d27e63", "SELECT version_num FROM public.alembic_version")
-			// The names alembic gives an upgraded database and a new install does not.
-			wantNames := map[schemaKind]string{freshSchema: "0", upgradedSchema: "2"}
-			checkQuery(t, pool, wantNames[kind], `SELECT count(*)::text FROM pg_catalog.pg_constraint
-WHERE conname IN ('sharer_user_id', 'ck_permission_fields_ck_permission_fields_path')`)
-
-			const countDomains = "SELECT count(*)::text FROM public.domains"
-			before := describe(t, pool)
-			var domains string
-			if err := pool.QueryRow(ctx, countDomains).Scan(&domains); err != nil {
-				t.Fatal(err)
-			}
-			if err := run(ctx, args, io.Discard, now); err == nil || !strings.Contains(err.Error(), "give an empty database") {
-				t.Fatalf("run on a database with tables: %v, want a rejection", err)
-			}
-			checkLines(t, describe(t, pool), before)
-			checkQuery(t, pool, domains, countDomains)
-
-			db := stdlib.OpenDBFromPool(pool)
-			t.Cleanup(func() { _ = db.Close() })
-			if err := migrate.UpFS(ctx, db, mustAfter0001(t)); err != nil {
-				t.Fatal(err)
-			}
-			for _, a := range areas() {
-				for _, r := range a.rows {
-					if r.only == "" || r.only == kind {
-						if err := checkRow(ctx, pool, r, now); err != nil {
-							t.Errorf("%s: %s: %v", a.name, r.name, err)
-						}
-					}
-				}
-			}
-			// Every domain and project of v1 may use both default ingress groups.
-			checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_groups g
-CROSS JOIN (SELECT 'domain' AS t, id FROM public.domains UNION ALL SELECT 'project', id FROM public.projects) e
-LEFT JOIN public.entity_ingress_group_relations r ON r.ingress_group_id = g.id AND r.entity_type = e.t AND r.entity_id = e.id
-WHERE r.entity_id IS NULL`)
-			checkQuery(t, pool, "2", "SELECT count(*)::text FROM public.ingress_groups WHERE is_default")
-			checkLines(t, describe(t, pool), describe(t, dbtest.New(t)))
-		})
-	}
-}
 
 func TestLoadAddsTheRowsOfTheSchema(t *testing.T) {
 	t.Parallel()

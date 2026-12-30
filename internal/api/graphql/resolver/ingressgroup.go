@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/ingressgroupapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 )
 
@@ -67,8 +68,36 @@ func ingressGroupCreateInput(in gen.CreateIngressGroupInput) (ingressgroup.Creat
 		IsDefault:      in.IsDefault,
 	}
 	var err error
-	out.AllowedClientIPs, err = ingressgroupapi.ClientNetworks(in.AllowedClientIps)
+	out.AllowedClientIPs, err = ingressgroupapi.ClientNetworks(errcode.Create, in.AllowedClientIps)
 	return out, err
+}
+
+// ingressGroupUpdateInput converts an update: a field left out stays, an empty list clears the
+// list and a null wildcard domain clears the domain.
+func ingressGroupUpdateInput(in gen.UpdateIngressGroupInput) (ingressgroup.UpdateInput, error) {
+	out := ingressgroup.UpdateInput{
+		Name:           in.Name,
+		WildcardDomain: omittedPatch(in.WildcardDomain),
+		IsDefault:      in.IsDefault,
+	}
+	if in.Network != nil {
+		n := ingressgroup.Network(strings.ToLower(string(*in.Network)))
+		out.Network = &n
+	}
+	if in.HTTPSPorts != nil {
+		out.HTTPSPorts = &in.HTTPSPorts
+	}
+	if in.TCPPorts != nil {
+		out.TCPPorts = &in.TCPPorts
+	}
+	if in.AllowedClientIps != nil {
+		ips, err := ingressgroupapi.ClientNetworks(errcode.Update, in.AllowedClientIps)
+		if err != nil {
+			return ingressgroup.UpdateInput{}, err
+		}
+		out.AllowedClientIPs = &ips
+	}
+	return out, nil
 }
 
 // ingressGroupNodes is the batch function of the IngressGroup loader: it reads the ingress

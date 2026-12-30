@@ -595,8 +595,8 @@ SELECT g.id, g.deployment_id, g.state, g.current_revision_id, g.target_revision_
         AND EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = r.revision_id))::int AS undeclared_serving_current,
     (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)::int AS live_current, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)::int AS live_target,
     -- A model revision main made gets no replica until the worker fills its ports and its command.
-    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS current_unfilled,
-    EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id)) AS target_unfilled,
+    EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.current_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id)) AS current_unfilled,
+    EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id)) AS target_unfilled,
     COALESCE(d.desired_replica_count, d.replica_count)::int AS replicas
 FROM replica_groups g
 JOIN deployments d ON d.id = g.deployment_id
@@ -687,15 +687,15 @@ WHERE g.state IN ('deploying', 'ready') AND g.state = $1::text AND d.desired_sta
     AND (g.id = d.primary_replica_group_id OR g.id = d.target_replica_group_id)
     AND (
         ((g.state = 'ready' OR g.target_revision_id IS NULL) AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) <>
-            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.current_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+            CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.current_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
                 THEN LEAST(g.desired_current_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id)) ELSE g.desired_current_replica_count END)
         -- While the target revision is unfilled the replicas of the current one stay.
         OR (g.state = 'deploying' AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id) >
             GREATEST(g.desired_current_replica_count,
-                CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+                CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
                     THEN LEAST((SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id), COALESCE(d.desired_replica_count, d.replica_count)) ELSE 0 END))
         OR (g.target_revision_id IS NOT NULL AND (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id) <>
-            CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = g.target_revision_id AND v.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = v.id))
+            CASE WHEN EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = g.target_revision_id AND m.runtime_variant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM deployment_revision_ports p WHERE p.deployment_revision_id = m.deployment_revision_id))
                 THEN LEAST(g.desired_target_replica_count, (SELECT count(*) FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.target_revision_id)) ELSE g.desired_target_replica_count END)
         -- A replica that did not declare the ports of its revision is replaced.
         OR (g.target_revision_id IS NULL AND EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state IN ('creating', 'running') AND r.revision_id = g.current_revision_id AND NOT r.ports_declared
@@ -3014,7 +3014,7 @@ func (q *Queries) RouteRevisionPorts(ctx context.Context, db DBTX, revisionIds [
 }
 
 const routeRevisions = `-- name: RouteRevisions :many
-SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY($1::uuid[])
 `

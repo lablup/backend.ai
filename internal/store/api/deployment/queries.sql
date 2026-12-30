@@ -372,7 +372,7 @@ ORDER BY p.deployment_revision_id, p.position;
 
 -- name: ListRevisionModels :many
 -- Whether each revision names a model, for the route rules.
-SELECT v.id, (v.runtime_variant_id IS NOT NULL)::boolean AS names_model
+SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
 FROM deployment_revisions v
 WHERE v.id = ANY(@revision_ids::uuid[]);
 

@@ -2465,6 +2465,7 @@ type ComplexityRoot struct {
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
+		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
 		PurgeMetricChart                             func(childComplexity int, id uuid.UUID) int
 		PurgeMetricPreset                            func(childComplexity int, id uuid.UUID) int
@@ -2580,6 +2581,7 @@ type ComplexityRoot struct {
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
+		UpdateIngressGroup                           func(childComplexity int, id uuid.UUID, input UpdateIngressGroupInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
 		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
 		UpdateMetricPreset                           func(childComplexity int, id uuid.UUID, input UpdateMetricPresetInput) int
@@ -17263,6 +17265,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeIngressAccessToken(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngressGroup":
+		if e.ComplexityRoot.Mutation.PurgeIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngressGroup(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeLoginClientType":
 		if e.ComplexityRoot.Mutation.PurgeLoginClientType == nil {
 			break
@@ -18528,6 +18541,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateImage(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateImageInput)), true
+	case "Mutation.updateIngressGroup":
+		if e.ComplexityRoot.Mutation.UpdateIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIngressGroup(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressGroupInput)), true
 	case "Mutation.updateLoginClientType":
 		if e.ComplexityRoot.Mutation.UpdateLoginClientType == nil {
 			break
@@ -33039,6 +33063,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
+			graphql.NewInputUnmarshaler("UpdateIngressGroupInput", ec.unmarshalInputUpdateIngressGroupInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("UpdateMetricChartInput", ec.unmarshalInputUpdateMetricChartInput),
 			graphql.NewInputUnmarshaler("UpdateMetricPresetCategoryInput", ec.unmarshalInputUpdateMetricPresetCategoryInput),
@@ -48243,6 +48268,40 @@ input CreateIngressGroupInput {
   isDefault: Boolean! = false
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
+"""
+input UpdateIngressGroupInput {
+  """
+  New name, 1 to 64 characters. The name of another group answers a conflict.
+  """
+  name: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The network the addresses of the group are reached from.
+  """
+  network: IngressGroupNetwork = null
+  """
+  The domain the addresses of the group are under, without ` + "`" + `*.` + "`" + `: two or more DNS labels in lower case, at most 189 characters. ` + "`" + `null` + "`" + ` clears it. The domain of another group answers a conflict. A changed domain makes every ingress frontend of the group that is not releasing pending.
+  """
+  wildcardDomain: String = null @goTag(key: "validate", value: "omitnil,max=189") @goField(omittable: true)
+  """
+  The ports of the pool whose listener takes HTTPS. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+  """
+  httpsPorts: [Int!] = null
+  """
+  The ports of the pool whose listener takes TCP. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+  """
+  tcpPorts: [Int!] = null
+  """
+  The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. An empty list admits every address, and answers a conflict while an ingress frontend uses a TCP port. A changed list makes the ingress frontends of TCP ports pending.
+  """
+  allowedClientIps: [String!] = null
+  """
+  ` + "`" + `true` + "`" + ` makes the group the default of its purpose, and the previous default stops being one. ` + "`" + `false` + "`" + ` answers a conflict for the default.
+  """
+  isDefault: Boolean = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get an ingress group by its UUID. The caller needs the read permission on the ingress group.
@@ -48255,6 +48314,14 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress group (a superadmin, or a role with the global create permission).
   """
   adminCreateIngressGroup(input: CreateIngressGroupInput!): IngressGroup!
+  """
+  Added in 27.01.0. Update an ingress group. Only the fields sent are changed. The caller needs the update permission on the ingress group. Unsetting the default, removing a port an ingress frontend uses and emptying the client networks while an ingress frontend uses a TCP port answer a conflict.
+  """
+  updateIngressGroup(id: UUID!, input: UpdateIngressGroupInput!): IngressGroup!
+  """
+  Added in 27.01.0. Delete an ingress group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress group. A default group, and a group with an ingress frontend or an ingress, answer a conflict.
+  """
+  purgeIngressGroup(id: UUID!): IngressGroup!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""

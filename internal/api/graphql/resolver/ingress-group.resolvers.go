@@ -25,6 +25,28 @@ func (r *mutationResolver) AdminCreateIngressGroup(ctx context.Context, input ge
 	return ingressGroupNode(v), nil
 }
 
+// UpdateIngressGroup is the resolver for the updateIngressGroup field.
+func (r *mutationResolver) UpdateIngressGroup(ctx context.Context, id uuid.UUID, input gen.UpdateIngressGroupInput) (*gen.IngressGroup, error) {
+	in, err := ingressGroupUpdateInput(input)
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.IngressGroups.Update(ctx, ingressGroupID(id), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGroupNode(v), nil
+}
+
+// PurgeIngressGroup is the resolver for the purgeIngressGroup field.
+func (r *mutationResolver) PurgeIngressGroup(ctx context.Context, id uuid.UUID) (*gen.IngressGroup, error) {
+	v, err := r.IngressGroups.Purge(ctx, ingressGroupID(id))
+	if err != nil {
+		return nil, err
+	}
+	return ingressGroupNode(v), nil
+}
+
 // IngressGroup is the resolver for the ingressGroup field.
 func (r *queryResolver) IngressGroup(ctx context.Context, id uuid.UUID) (*gen.IngressGroup, error) {
 	v, err := r.IngressGroups.Get(ctx, ingressGroupID(id))

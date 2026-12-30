@@ -135,7 +135,7 @@ They are read from the `Requirement()` of the store method that the resolver and
 A `ReadPublic` of a store method that also has a gated call reads what that call needs and is left out; a method with no gated call keeps it as "no permission bit is required".
 A call through a type that embeds a store, or through a service, is followed to the store methods called there; when their checks differ, or a `References()` cannot be read, the operation is `unknown`.
 A store read that also decides the permission of each row (`ReadNested`, `ReadNestedSessions`, `ReadReadable`) is not settled.
-A `candidate` is not confirmed by a request. When the permission cannot be settled, the operation is `unknown` with the reason.
+A `candidate` is not confirmed by a request. When the permission cannot be settled, the operation is `unknown` with the reason. The `candidate` of a `ScopeRequirement` or a `ScopeEachRequirement` comes from its one `Op`.
 The `candidate` of an operation that calls a store directly may lack a `References()` that cannot be read statically.
 A permission every request is checked for that only such code checks is declared by the `AlwaysReferenced()` method of the write (`createSession`: READ of the image).
 
@@ -196,7 +196,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating and getting an ingress group and an ingress are in the API; the rest of this structure is planned. BEPs decide the details.
+Creating, getting, updating and deleting an ingress group, creating and getting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. No API makes an ingress frontend yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
