@@ -23,7 +23,7 @@ generated:
   by: claude-code/opus-5.6
   at: 2026-12-27
 updated:
-  by: claude-code/sonnet-5.6
+  by: claude-code/opus-5.6
   at: 2026-12-30
 status: draft
 ---
@@ -404,7 +404,7 @@ Go through the row of the part you change from the left: whether it differs from
 | An entity is in a group whose question does not fit | Compare with the questions above in review |
 | A dangling field is drawn as another kind | Compare with the table of the kinds above in review |
 | The migrations do not have a table of a box | `go run ./tools/figure` fails |
-| A text of a `sketch` is wider than its box, or a part is outside the figure | `go run ./tools/figure` fails |
+| A text of a `sketch` is wider than its box, a part is outside the figure, or a line has a command other than M, H and V | `go run ./tools/figure` fails |
 | An operation of `api/operations.yaml` is not in the schema, or the naming rules give the same | `go run ./tools/figure` fails |
 | The data changed and the committed figures were not drawn again | The check of the diff after `go generate` in CI fails |
 | The SVG of a new figure is not committed, or the SVG of a removed one stays | Compare the files of the PR in review |
