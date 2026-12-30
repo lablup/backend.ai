@@ -153,9 +153,21 @@ func TestAppRequestsAreRefusedWithoutWritingOrShowingValues(t *testing.T) {
 	if got := e.requestStatuses(t); len(got) != 0 {
 		t.Errorf("requests = %v, want none", got)
 	}
+	if got := e.wake.appCount(); got != 0 {
+		t.Errorf("wake-ups of refused requests = %d, want none", got)
+	}
 	e.set(t, id.UUID(), `UPDATE sessions SET state = 'running', terminated_at = NULL WHERE id = $1`)
 	if err := start(e.admin, "ttyd", "A"); err != nil {
 		t.Fatal(err)
+	}
+	if got := e.wake.appCount(); got != 1 {
+		t.Errorf("wake-ups after a start = %d, want 1", got)
+	}
+	if _, err := store.StopApp(e.admin, id, "ttyd"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.wake.appCount(); got != 2 {
+		t.Errorf("wake-ups after a stop = %d, want 2", got)
 	}
 	if len(recorded.entries) == 0 {
 		t.Fatal("no audit entry")
@@ -179,6 +191,9 @@ func TestAnAppRequestIsRefusedOnASessionAskedToEnd(t *testing.T) {
 	}
 	if got := e.requestStatuses(t); len(got) != 0 {
 		t.Fatalf("requests = %v, want none", got)
+	}
+	if got := e.wake.appCount(); got != 0 {
+		t.Errorf("wake-ups = %d, want none", got)
 	}
 }
 

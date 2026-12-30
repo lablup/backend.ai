@@ -32,19 +32,29 @@ type dropAudit struct{}
 
 func (dropAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
-// waker counts the wake-ups of the session reconciler.
+// waker counts the wake-ups of the session reconciler and, apart from them, those of the
+// routine of the app requests.
 type waker struct {
-	mu sync.Mutex
-	n  int
+	mu          sync.Mutex
+	n           int
+	appRequests int
 }
 
 func (w *waker) Notify(t entity.Type) {
-	if t != session.Type() {
-		return
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.n++
+	switch t {
+	case session.Type():
+		w.n++
+	case session.AppRequestKind{}.FieldType():
+		w.appRequests++
+	}
+}
+
+func (w *waker) appCount() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.appRequests
 }
 
 func (w *waker) count() int {
