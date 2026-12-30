@@ -331,6 +331,7 @@ func (p modelPurger) Conflicts() []row.Conflict {
 	return []row.Conflict{
 		notTerminated{s: p.s, id: p.id, check: deployment.CheckPurgeableModel},
 		inDeploymentGroup{s: p.s, id: p.id, op: errcode.Purge},
+		hasUnreleasedIngresses(p),
 		hasIngresses(p),
 	}
 }

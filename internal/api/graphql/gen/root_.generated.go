@@ -42368,7 +42368,7 @@ extend type Mutation {
   """
   terminateDeployment(id: UUID!, input: TerminateDeploymentInput = null): Deployment!
   """
-  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated, a component of a deployment group that is not terminated and a deployment whose ingress addresses are not closed yet answer a conflict. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
+  Added in 27.01.0. Delete a terminated deployment at once. A deployment that is not terminated, a component of a deployment group that is not terminated and a deployment that still has an ingress answer a conflict: wait until its addresses are closed, or request its termination again when the conflict says so. The caller needs the permission to purge the deployment. The model deployment that owns it goes with it.
   """
   purgeDeployment(id: UUID!): Deployment!
   """
@@ -53126,7 +53126,7 @@ extend type Mutation {
   """
   partialBulkTerminateModelDeployment(input: PartialBulkTerminateModelDeploymentInput!): PartialBulkModelDeploymentPayload!
   """
-  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated and its ingress addresses closed, else it is a conflict. The caller needs the permission to purge the deployment of the same UUID.
+  Added in 27.01.0. Delete a model deployment and the deployment it owns at once. The deployment has to be terminated with no ingress left, else it is a conflict: wait until its addresses are closed, or request its termination again when the conflict says so. The caller needs the permission to purge the deployment of the same UUID.
   """
   purgeModelDeployment(id: UUID!): ModelDeployment!
 }

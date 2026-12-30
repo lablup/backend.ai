@@ -74,8 +74,12 @@ func (c *ComponentDeployments) Terminate(ctx context.Context, tx pgx.Tx, id enti
 	if n == 0 {
 		return nil
 	}
-	if err := c.claim.ReleaseTarget(ctx, tx, id.Runtime()); err != nil {
+	released, err := c.claim.ReleaseTarget(ctx, tx, id.Runtime())
+	if err != nil {
 		return fmt.Errorf("release the addresses of the deployment %s: %w", id, err)
+	}
+	if err := ingressclaim.RecordRelease(ctx, tx, c.history, released); err != nil {
+		return fmt.Errorf("record the release of the addresses of the deployment %s: %w", id, err)
 	}
 	return c.history.RecordDesiredState(ctx, tx, history.DesiredStateChange{
 		Target: id.Runtime(), From: lifecycle.DesiredState(deployment.DesiredReady), To: lifecycle.DesiredState(deployment.DesiredTerminated)})

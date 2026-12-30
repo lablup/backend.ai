@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
 // terminated is the deployment after a termination request and whether the request changed
@@ -122,7 +123,11 @@ func (s *Store) terminate(ctx context.Context, tx pgx.Tx, id entity.DeploymentID
 		return terminated{}, db.TranslateError(err, deployment.Type(), op)
 	}
 	// A request made again releases too: a deployment may hold addresses from before.
-	if err := s.claim.ReleaseTarget(ctx, tx, id.Runtime()); err != nil {
+	released, err := s.claim.ReleaseTarget(ctx, tx, id.Runtime())
+	if err != nil {
+		return terminated{}, err
+	}
+	if err := ingressclaim.RecordRelease(ctx, tx, s.history, released); err != nil {
 		return terminated{}, err
 	}
 	got, err := s.q.GetDeployment(ctx, tx, id)

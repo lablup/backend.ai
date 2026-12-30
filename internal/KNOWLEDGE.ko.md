@@ -265,6 +265,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 실행 환경이 없고 worker 에 기본 실행 환경도 없으면 route 가 없는 것으로 본다 | `internal/worker/environment/router.go` 의 `AppAddressRouter.DeleteAppRoute` |
 | 세션이나 deployment 에 ingress frontend 가 남은 자원 그룹의 실행 환경 변경과, 그런 자원 그룹이 있는 실행 환경의 namespace 변경은 conflict 이다(해제 대기 포함). frontend 를 생성하는 쓰기는 대상의 자원 그룹 row 를 `FOR SHARE` 로 잠근다. 실행 환경의 API 주소와 자격 증명 변경은 거부하지 않으므로, 다른 클러스터를 참조하게 변경하면 이전 클러스터의 route 가 남는다. 클러스터가 없어져 frontend 가 남으면 두 변경이 모두 conflict 다. `api_address` 와 `credential_id` 를 접근할 수 있는 클러스터로 변경하면 없는 route 의 삭제가 성공으로 처리되어 해제 대기 frontend 가 삭제된다. `ca_bundle` 이 있으면 그것도 새 클러스터의 값으로 바꾸거나 비운다. 해제 대기가 아닌 frontend 는 먼저 purge 하거나 세션을 종료한다 | `internal/store/common/groupcluster` |
 | route 삭제에 실패한 frontend 는 남기고 다음 주기에 다시 시도한다. 실행 환경에 접근할 수 없거나 그 환경이 등록되지 않았으면 그동안 frontend 와 이름, 포트가 남는다. 요청이 시간 초과된 실행 환경의 나머지 frontend 는 다음 주기에 처리한다. 그동안 그 deployment 의 purge 와 새 frontend 가 필요한 활성화는 conflict 다 | `internal/worker/periodic/releasedfrontend/job.go` |
+| 한계: frontend 를 사용하지 못하는 revision 의 활성화는 frontend 를 해제 대기 없이 바로 삭제해 작성된 HTTPRoute 가 남는다(BAI-3428) | `internal/store/api/deployment/ingress.go` |
 
 ## Gateway 의 ext_authz 설정은 worker 의 주기 작업이 유지한다
 

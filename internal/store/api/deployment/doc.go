@@ -16,7 +16,7 @@
 //     desired_state change and wake the reconciler after the commit. In the same transaction
 //     the ingress frontends of the deployment become releasing and its ingresses are wanted
 //     purged (ingressclaim.Writer.ReleaseTarget). A repeated request writes nothing but that,
-//     for an address still held.
+//     for an address still held. The request and the removal of each ingress are in the history.
 //   - Update is a row.Update spec with a guard that names a deployment whose termination is
 //     requested a conflict. Sending replicaCount alone sets desired_replica_count to NULL, and a change
 //     of the strategy or its settings is checked against the row in the same transaction.
@@ -128,7 +128,8 @@
 //     the deployment the model deployment owns, with the permissions of that deployment.
 //   - Purge deletes a terminated deployment of the deployment API as PurgeModel does, with the
 //     HARD_DELETE of the deployment. A deployment of a group that is not terminated and one with
-//     an ingress, whose address the worker has yet to close, are a conflict.
+//     an ingress are a conflict: the worker removes an ingress once it has closed its address,
+//     and one no release was asked for takes another termination request.
 //   - PurgeModel deletes a terminated deployment with its model deployment, its session groups
 //     and their graph nodes. A deployment that is not terminated is a conflict. A terminated
 //     alert not sent yet at the purge goes out without the values of the deleted rows, such as

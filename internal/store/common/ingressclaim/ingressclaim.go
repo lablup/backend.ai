@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 )
@@ -69,6 +70,7 @@ type Writer struct {
 	nameAttempts int
 	q            *sqlgen.Queries
 	graph        row.Graph
+	history      *history.Writer
 }
 
 // New returns a Writer.
@@ -82,7 +84,7 @@ func New(rules Rules, o Options) (*Writer, error) {
 	if o.NameAttempts == 0 {
 		o.NameAttempts = defaultNameAttempts
 	}
-	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph()}, nil
+	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph(), history: history.New()}, nil
 }
 
 // Input is the address to create.

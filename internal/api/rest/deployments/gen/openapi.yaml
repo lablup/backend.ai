@@ -3879,7 +3879,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment is not terminated, it is a component of a deployment group that is not terminated, or the addresses of its ingresses are not closed yet.
+          description: The deployment is not terminated, it is a component of a deployment group that is not terminated, or it still has an ingress whose address is not closed yet or whose removal takes another termination request.
       summary: Delete a terminated deployment at once. It needs the permission to purge the deployment. The model deployment that owns it goes with it.
       tags:
         - deployments
@@ -4100,7 +4100,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such deployment.
-      summary: Request the termination of a deployment. The request does not wait for the worker.
+      summary: Request the termination of a deployment. The request does not wait for the worker. The ingress frontends are released with the request.
       tags:
         - deployments
   /v2/deployments/agents/partial-bulk-link:

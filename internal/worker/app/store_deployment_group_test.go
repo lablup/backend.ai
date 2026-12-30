@@ -1146,6 +1146,11 @@ func TestDeploymentGroupTerminationReleasesTheFrontend(t *testing.T) {
 	if n := e.count(t, released, id.UUID()); n != 1 {
 		t.Fatalf("released frontends = %d", n)
 	}
+	const recorded = `SELECT count(*) FROM transition_history WHERE target_type = 'ingress' AND category = 'desired_state'
+		AND from_state IS NULL AND to_state = 'purged' AND actor_type = 'worker'`
+	if n := e.count(t, recorded); n != 1 {
+		t.Fatalf("recorded releases = %d", n)
+	}
 }
 
 // A dependent is made once its dependency, of a revision with a health check, has an address and

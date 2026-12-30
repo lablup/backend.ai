@@ -101,7 +101,10 @@ func TestAnOfferOfAnIngressAndTheTerminationThatDeletesItTakeTurns(t *testing.T)
 				}
 				offer := func() { _, offerErr = f.offerCapped(ing, rbac.PermissionRead) }
 				release := func() {
-					releaseErr = pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error { return claim.ReleaseTarget(ctx, tx, dep) })
+					releaseErr = pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+						_, err := claim.ReleaseTarget(ctx, tx, dep)
+						return err
+					})
 				}
 				first, second := offer, release
 				if !offerFirst {

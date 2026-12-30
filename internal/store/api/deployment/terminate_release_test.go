@@ -11,8 +11,22 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
+
+// ingressHistory is the history of the ingresses of the database as column:from>to:actor, in
+// the order written.
+func (e *env) ingressHistory(t *testing.T) string {
+	t.Helper()
+	var out string
+	err := e.pool.QueryRow(t.Context(), `SELECT coalesce(string_agg(category || ':' || coalesce(from_state, '') || '>' || to_state || ':' || actor_type, ' ' ORDER BY id), '')
+		FROM transition_history WHERE target_type = 'ingress'`).Scan(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
 
 // closeAddresses removes the releasing frontends as the worker does once their routes are gone.
 func (e *env) closeAddresses(t *testing.T, id entity.DeploymentID) {
@@ -30,9 +44,10 @@ func (e *env) closeAddresses(t *testing.T, id entity.DeploymentID) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
 	for _, f := range frontends {
-		err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
-			_, err := claim.RemoveReleased(t.Context(), tx, f)
+		err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
+			_, err := claim.RemoveReleased(ctx, tx, f)
 			return err
 		})
 		if err != nil {
@@ -72,6 +87,13 @@ func TestATerminationReleasesTheFrontends(t *testing.T) {
 			if got := e.ingressStates(t, d.ID); got != "releasing:purged" {
 				t.Fatalf("addresses = %q", got)
 			}
+			if got := e.ingressHistory(t); got != "desired_state:>purged:user" {
+				t.Fatalf("history = %q", got)
+			}
+			// A request made again changes nothing and records nothing.
+			if _, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{Force: c.force}); err != nil {
+				t.Fatal(err)
+			}
 			e.terminateNow(t, d.ID)
 			_, err = e.store.Purge(e.admin, d.ID)
 			wantKind(t, err, errcode.Conflict)
@@ -81,6 +103,9 @@ func TestATerminationReleasesTheFrontends(t *testing.T) {
 			e.closeAddresses(t, d.ID)
 			if got := e.ingressStates(t, d.ID); got != "" {
 				t.Fatalf("addresses after the close = %q", got)
+			}
+			if got := e.ingressHistory(t); got != "desired_state:>purged:user state:purging>purged:worker" {
+				t.Fatalf("history after the close = %q", got)
 			}
 			if _, err := e.store.Purge(e.admin, d.ID); err != nil {
 				t.Fatal(err)
@@ -109,9 +134,35 @@ func TestATerminationDeletesAnIngressWithNoAddress(t *testing.T) {
 		if n := e.count(t, `SELECT (SELECT count(*) FROM ingresses) + (SELECT count(*) FROM virtual_entities WHERE entity_id = $1)`, ingress); n != 0 {
 			t.Fatalf("again %v: %d rows of the ingress", again, n)
 		}
+		if got := e.ingressHistory(t); got != "desired_state:>purged:user state:purging>purged:user" {
+			t.Fatalf("again %v: history = %q", again, got)
+		}
 		e.terminateNow(t, d.ID)
 		if _, err := e.store.Purge(e.admin, d.ID); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A deployment that ended with an address still open, as one before a termination released them,
+// says to request the termination again, which releases it.
+func TestARepeatedTerminationReleasesAnAppliedFrontend(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE ingress_frontends SET state = 'applied', url = 'https://web'`)
+	e.terminateNow(t, d.ID)
+	_, err = e.store.Purge(e.admin, d.ID)
+	wantKind(t, err, errcode.Conflict)
+	if !strings.Contains(err.Error(), "request its termination again") {
+		t.Fatalf("purge = %v", err)
+	}
+	if _, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.ingressStates(t, d.ID); got != "releasing:purged" {
+		t.Fatalf("addresses = %q", got)
 	}
 }

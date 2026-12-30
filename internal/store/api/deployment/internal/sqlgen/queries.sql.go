@@ -468,11 +468,20 @@ func (q *Queries) DeploymentGroupComponentHasDependents(ctx context.Context, db 
 }
 
 const deploymentHasIngresses = `-- name: DeploymentHasIngresses :one
-SELECT EXISTS (SELECT 1 FROM ingresses WHERE entity_type = 'deployment' AND entity_id = $1::uuid) AS found
+SELECT EXISTS (
+    SELECT 1 FROM ingresses
+    WHERE entity_type = 'deployment' AND entity_id = $1::uuid AND (NOT $2::bool OR desired_state IS NULL)
+) AS found
 `
 
-func (q *Queries) DeploymentHasIngresses(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
-	row := db.QueryRow(ctx, deploymentHasIngresses, id)
+type DeploymentHasIngressesParams struct {
+	ID          uuid.UUID
+	Unrequested bool
+}
+
+// With unrequested, only the ingresses no release was asked for.
+func (q *Queries) DeploymentHasIngresses(ctx context.Context, db DBTX, arg DeploymentHasIngressesParams) (bool, error) {
+	row := db.QueryRow(ctx, deploymentHasIngresses, arg.ID, arg.Unrequested)
 	var found bool
 	err := row.Scan(&found)
 	return found, err

@@ -351,11 +351,13 @@ SET state = 'releasing',
     updated_at = now()
 WHERE id IN (SELECT id FROM locked);
 
--- name: MarkClaimIngressesPurged :exec
+-- name: MarkClaimIngressesPurged :many
+-- Returns those not wanted purged before.
 UPDATE ingresses
 SET desired_state = 'purged',
     updated_at = now()
-WHERE id = ANY(@ids::uuid[]) AND desired_state IS NULL;
+WHERE id = ANY(@ids::uuid[]) AND desired_state IS NULL
+RETURNING id::uuid AS id;
 
 -- name: ListEmptyClaimIngresses :many
 -- Those of the ingresses that have no frontend.

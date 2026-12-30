@@ -9,7 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/row"
@@ -46,6 +46,7 @@ func (p deploymentPurger) Conflicts() []row.Conflict {
 	return []row.Conflict{
 		notTerminated{s: p.s, id: p.id, check: deployment.CheckPurgeable},
 		inDeploymentGroup{s: p.s, id: p.id, op: errcode.Purge},
+		hasUnreleasedIngresses(p),
 		hasIngresses(p),
 	}
 }
@@ -101,6 +102,22 @@ func (c notTerminated) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
 
 func (c notTerminated) Err() error { return c.check(deployment.StateTerminating) }
 
+// hasUnreleasedIngresses is the conflict of the purge of a deployment with an ingress no release
+// was asked for, as one that ended before a termination released them: waiting does not end it.
+type hasUnreleasedIngresses struct {
+	s  *Store
+	id entity.DeploymentID
+}
+
+func (c hasUnreleasedIngresses) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
+	return c.s.hasIngress(ctx, tx, sqlgen.DeploymentHasIngressesParams{ID: c.id.UUID(), Unrequested: true})
+}
+
+func (hasUnreleasedIngresses) Err() error {
+	return deployment.Conflict(errcode.Purge,
+		"the deployment still has ingresses that are not being removed; request its termination again")
+}
+
 // hasIngresses is the conflict of the purge of a deployment whose ingresses are left: the worker
 // deletes them once it has closed their addresses.
 type hasIngresses struct {
@@ -109,14 +126,18 @@ type hasIngresses struct {
 }
 
 func (c hasIngresses) Exists(ctx context.Context, tx pgx.Tx) (bool, error) {
-	found, err := c.s.q.DeploymentHasIngresses(ctx, tx, c.id.UUID())
-	if err != nil {
-		return false, db.TranslateError(err, deployment.Type(), errcode.Purge)
-	}
-	return found, nil
+	return c.s.hasIngress(ctx, tx, sqlgen.DeploymentHasIngressesParams{ID: c.id.UUID()})
 }
 
 func (hasIngresses) Err() error {
 	return deployment.Conflict(errcode.Purge,
 		"the addresses of the deployment are not closed yet; purge it after the worker has removed its ingresses")
+}
+
+func (s *Store) hasIngress(ctx context.Context, tx pgx.Tx, p sqlgen.DeploymentHasIngressesParams) (bool, error) {
+	found, err := s.q.DeploymentHasIngresses(ctx, tx, p)
+	if err != nil {
+		return false, db.TranslateError(err, deployment.Type(), errcode.Purge)
+	}
+	return found, nil
 }

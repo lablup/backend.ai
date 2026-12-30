@@ -42,7 +42,7 @@ func TestTheAddressesOfAForcedTerminationAreClosedAfterTheDeploymentEnded(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := job.Once(e.admin); err != nil {
+	if err := job.Once(workerContext(t)); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := routes[frontend]; !ok {

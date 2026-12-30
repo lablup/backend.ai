@@ -453,7 +453,8 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 }
 
 // RemoveReleased removes a releasing frontend whose address is closed, with its names, ports,
-// tokens and logins, and the ingress of a backend left with no frontend. A frontend that is gone
+// tokens and logins, and the ingress of a backend left with no frontend, whose purge it records
+// with the actor of the context. A frontend that is gone
 // or not releasing stays as it is.
 //
 // A deployment that lost a backend has its other frontends made pending, as a write of one has to
@@ -498,6 +499,9 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 		return false, translate(err, claim)
 	}
 	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+		return false, err
+	}
+	if err := recordPurged(ctx, tx, w.history, empty); err != nil {
 		return false, err
 	}
 	if len(empty) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {

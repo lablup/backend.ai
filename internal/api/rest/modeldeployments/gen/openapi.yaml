@@ -1924,7 +1924,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment is not terminated, or the addresses of its ingresses are not closed yet.
+          description: The deployment is not terminated, or it still has an ingress whose address is not closed yet or whose removal takes another termination request.
       summary: Delete a model deployment and the deployment it owns at once.
       tags:
         - model-deployments

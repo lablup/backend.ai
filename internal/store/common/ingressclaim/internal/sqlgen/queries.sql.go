@@ -783,16 +783,33 @@ func (q *Queries) LockClaimTargetResourceGroup(ctx context.Context, db DBTX, tar
 	return err
 }
 
-const markClaimIngressesPurged = `-- name: MarkClaimIngressesPurged :exec
+const markClaimIngressesPurged = `-- name: MarkClaimIngressesPurged :many
 UPDATE ingresses
 SET desired_state = 'purged',
     updated_at = now()
 WHERE id = ANY($1::uuid[]) AND desired_state IS NULL
+RETURNING id::uuid AS id
 `
 
-func (q *Queries) MarkClaimIngressesPurged(ctx context.Context, db DBTX, ids []uuid.UUID) error {
-	_, err := db.Exec(ctx, markClaimIngressesPurged, ids)
-	return err
+// Returns those not wanted purged before.
+func (q *Queries) MarkClaimIngressesPurged(ctx context.Context, db DBTX, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, markClaimIngressesPurged, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec

@@ -15,11 +15,17 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 )
+
+// workerContext is the context of a job of the worker, which names its actor.
+func workerContext(t *testing.T) context.Context {
+	return requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+}
 
 // releasedEnv runs the job on a test database with the fake routes.
 type releasedEnv struct {
@@ -89,7 +95,7 @@ func (e *releasedEnv) job() *releasedfrontendjob.Job {
 
 func (e *releasedEnv) pass() {
 	e.t.Helper()
-	if err := e.job().Once(e.t.Context()); err != nil {
+	if err := e.job().Once(workerContext(e.t)); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -227,10 +233,10 @@ func TestTheAddressOfAReleasedFrontendIsClosedAndItsRowsGo(t *testing.T) {
 		t.Errorf("%d rows of the ingress with no frontend, want none", n)
 	}
 	e.pass()
-	if err := e.store.Remove(t.Context(), released); err != nil {
+	if err := e.store.Remove(workerContext(t), released); err != nil {
 		t.Errorf("remove a removed frontend: %v", err)
 	}
-	if err := e.store.Remove(t.Context(), sibling); err != nil {
+	if err := e.store.Remove(workerContext(t), sibling); err != nil {
 		t.Errorf("remove a live frontend: %v", err)
 	}
 	e.wantKept(sibling, true, "after a removal of a live frontend")
@@ -273,8 +279,8 @@ func TestTwoPassesAtOnceRemoveTheSameFrontends(t *testing.T) {
 	live := e.frontend(e.backend(), "public", "applied")
 	first, second := e.job(), e.job()
 	done := make(chan error)
-	go func() { done <- first.Once(t.Context()) }()
-	err := second.Once(t.Context())
+	go func() { done <- first.Once(workerContext(t)) }()
+	err := second.Once(workerContext(t))
 	if err := errors.Join(err, <-done); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +323,7 @@ func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := job.Once(a.ctx); err != nil {
+	if err := job.Once(workerContext(a.t)); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := routes[frontend]; !ok || got != a.cluster {
@@ -387,7 +393,7 @@ func TestAReleasedFrontendWithNoEnvironmentAndNoDefaultIsRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := job.Once(t.Context()); err != nil {
+	if err := job.Once(workerContext(t)); err != nil {
 		t.Fatal(err)
 	}
 	var rows int
@@ -446,7 +452,7 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForReleasedFrontends(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := job.Once(t.Context()); err != nil {
+	if err := job.Once(workerContext(t)); err != nil {
 		t.Fatal(err)
 	}
 	if want := []ingressid.FrontendID{first.Frontend, third.Frontend}; !slices.Equal(p.asked, want) {
