@@ -124,16 +124,16 @@ func (c *canvas) sketch(s *sketch) int {
 		if b.Kind == kindEntity {
 			radius = 10
 		}
-		fmt.Fprintf(c, `<rect class="sb %s" x="%d" y="%d" width="%d" height="%d" rx="%d"/>`+"\n", b.Kind, b.X, b.Y, b.W, b.H, radius)
+		fmt.Fprintf(&c.Builder, `<rect class="sb %s" x="%d" y="%d" width="%d" height="%d" rx="%d"/>`+"\n", b.Kind, b.X, b.Y, b.W, b.H, radius)
 		switch b.Kind {
 		case kindDangling:
-			fmt.Fprintf(c, `<rect class="edge" x="%d" y="%d" width="6" height="%d"/>`+"\n", b.X, b.Y, b.H)
+			fmt.Fprintf(&c.Builder, `<rect class="edge" x="%d" y="%d" width="6" height="%d"/>`+"\n", b.X, b.Y, b.H)
 		case kindRelation:
-			fmt.Fprintf(c, `<rect class="sb relation" x="%d" y="%d" width="%d" height="%d"/>`+"\n", b.X+4, b.Y+4, b.W-8, b.H-8)
+			fmt.Fprintf(&c.Builder, `<rect class="sb relation" x="%d" y="%d" width="%d" height="%d"/>`+"\n", b.X+4, b.Y+4, b.W-8, b.H-8)
 		}
-		fmt.Fprintf(c, `<text class="t" x="%d" y="%d">%s</text>`+"\n", b.X+sketchInset, b.Y+sketchTitle, escape(b.Label.in(c.lang)))
+		fmt.Fprintf(&c.Builder, `<text class="t" x="%d" y="%d">%s</text>`+"\n", b.X+sketchInset, b.Y+sketchTitle, escape(b.Label.in(c.lang)))
 		for i, n := range b.Notes {
-			fmt.Fprintf(c, `<text x="%d" y="%d">%s</text>`+"\n", b.X+sketchInset, b.Y+sketchNote+i*sketchLine, escape(n.in(c.lang)))
+			fmt.Fprintf(&c.Builder, `<text x="%d" y="%d">%s</text>`+"\n", b.X+sketchInset, b.Y+sketchNote+i*sketchLine, escape(n.in(c.lang)))
 		}
 	}
 	for _, l := range s.Lines {
@@ -144,14 +144,14 @@ func (c *canvas) sketch(s *sketch) int {
 		case lineBelongs:
 			end = ""
 		}
-		fmt.Fprintf(c, `<path class="sl %s" d="%s"%s/>`+"\n", l.Kind, l.Path, end)
+		fmt.Fprintf(&c.Builder, `<path class="sl %s" d="%s"%s/>`+"\n", l.Kind, l.Path, end)
 	}
 	for _, t := range s.Texts {
 		class := ""
 		if t.Title {
 			class = ` class="t"`
 		}
-		fmt.Fprintf(c, `<text%s x="%d" y="%d">%s</text>`+"\n", class, t.X, t.Y, escape(t.Label.in(c.lang)))
+		fmt.Fprintf(&c.Builder, `<text%s x="%d" y="%d">%s</text>`+"\n", class, t.X, t.Y, escape(t.Label.in(c.lang)))
 	}
 	return s.Height
 }
