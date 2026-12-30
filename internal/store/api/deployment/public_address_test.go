@@ -89,3 +89,121 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 	want[web.ID] = shown{}
 	check("releasing", got)
 }
+
+// A deployment with no ingress frontend is private with no chosen port to every write, as it is
+// read, whatever its columns keep.
+func TestADeploymentWithNoFrontendIsPrivateToTheWrites(t *testing.T) {
+	// orphan is a deployment with no frontend whose columns keep it public, on port when it is
+	// not nil, serving a revision with an HTTP port.
+	orphan := func(t *testing.T, port *int32) (*env, entity.DeploymentID) {
+		e := newEnv(t)
+		d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.exec(t, `DELETE FROM ingress_frontends`)
+		e.exec(t, `UPDATE deployments SET open_to_public = true, route_port = $2 WHERE id = $1`, d.ID.UUID(), port)
+		e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
+		return e, d.ID
+	}
+	// gone is a port that no revision of the orphan has.
+	gone := int32(9000)
+	private := func(t *testing.T, e *env, id entity.DeploymentID) {
+		t.Helper()
+		if got := e.frontends(t, id); got != "authenticated:first" {
+			t.Errorf("frontends = %q", got)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		port *int32
+	}{{name: "no chosen port"}, {name: "a port that is gone", port: &gone}} {
+		t.Run("add and activate with "+c.name, func(t *testing.T) {
+			e, id := orphan(t, c.port)
+			in := revisionOfPorts(e.image(t), 8000)
+			in.Activate = true
+			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: in}); err != nil {
+				t.Fatal(err)
+			}
+			private(t, e, id)
+		})
+		t.Run("activate with "+c.name, func(t *testing.T) {
+			e, id := orphan(t, c.port)
+			rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: id, Revision: revisionOfPorts(e.image(t), 8000)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: id, RevisionID: rev.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shownOf(got) != (shown{}) {
+				t.Errorf("activated = %+v", shownOf(got))
+			}
+			private(t, e, id)
+		})
+	}
+	t.Run("open to the public", func(t *testing.T) {
+		e, id := orphan(t, &gone)
+		got, err := e.store.Update(e.admin, id, deployment.UpdateInput{OpenToPublic: patch.Set(true)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shownOf(got) != (shown{open: true}) || e.frontends(t, id) != "public:first" {
+			t.Errorf("updated = %+v, frontends = %q", shownOf(got), e.frontends(t, id))
+		}
+	})
+}
+
+// A rollout and the return to the served revision keep the public setting of the frontend.
+func TestARolloutAndItsReturnKeepThePublicSetting(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := e.targetRevision(t, d.ID)
+	e.serve(t, d.ID, served.UUID())
+	// The column is not read.
+	e.exec(t, `UPDATE deployments SET open_to_public = false WHERE id = $1`, d.ID.UUID())
+	next, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t), 8000)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []deployment.RevisionID{next.ID, served} {
+		got, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shownOf(got) != (shown{open: true}) || e.frontends(t, d.ID) != "public:first" {
+			t.Fatalf("activated = %+v, frontends = %q", shownOf(got), e.frontends(t, d.ID))
+		}
+	}
+}
+
+// The answers of a termination and of a purge show the ingress frontend too.
+func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE ingress_frontends SET url = 'https://web', state = 'applied'`)
+	e.exec(t, `UPDATE deployments SET open_to_public = false`)
+	want := shown{open: true, url: "https://web"}
+	terminated, err := e.store.Terminate(e.admin, d.ID, deployment.TerminateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shownOf(terminated); got != want {
+		t.Errorf("terminate = %+v", got)
+	}
+	e.terminateNow(t, d.ID)
+	purged, err := e.store.Purge(e.admin, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := shownOf(purged); got != want {
+		t.Errorf("purge = %+v", got)
+	}
+}
