@@ -15,8 +15,9 @@ import (
 )
 
 // addComponentEnviron adds to the kernels of the replicas of a component of a deployment group
-// the public URL and the access token of each component it depends on; a dependency with no
-// URL gives neither. The values are in the answer
+// the access token of each component it depends on and the URL of the ingress of that token,
+// which the worker made on the ingress of the public address at that time. A dependency with no
+// token, or whose ingress has no URL, gives neither. The values are in the answer
 // only: no row, log or error holds a token. A kernel whose token cannot be decrypted is left
 // out.
 func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, requests []session.KernelRequest) ([]session.KernelRequest, error) {
@@ -37,14 +38,14 @@ func (s *Store) addComponentEnviron(ctx context.Context, db sqlgen.DBTX, request
 	for i, r := range rows {
 		targets[i] = r.TargetDeploymentID.UUID()
 	}
-	urls, err := s.publicURLs(ctx, db, targets)
+	urls, err := s.ingressURLs(ctx, db, targets)
 	if err != nil {
 		return nil, err
 	}
 	environ := map[entity.DeploymentID]map[string]string{}
 	broken := map[entity.DeploymentID]bool{}
 	for _, r := range rows {
-		url, ok := urls[r.TargetDeploymentID.UUID()]
+		url, ok := urls[r.IngressID.UUID()]
 		if !ok {
 			continue
 		}

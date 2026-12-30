@@ -79,7 +79,7 @@ deployment group 은 서비스 하나를 이루는 component(model deployment, d
 |---|---|
 | group | 이름(project 안에서 고유), desired state, state(`creating`, `ready`, `failed`, `terminating`, `terminated`), 의존 대기 시간 |
 | component | 이름(소문자, 숫자, `-`, group 안에서 고유), 종류, 그 생성 입력, 의존하는 component 이름 |
-| 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 값은 의존 대상의 첫 포트의 주소와 그 ingress 의 접근 토큰이고 인증 group 이 먼저(BEP-1092). 의존 대상은 ingress frontend 가 있어야 함 |
+| 주소 전달 | 의존하는 component 마다 `BACKENDAI_COMPONENT_<이름>_URL`, `_TOKEN`. 이름은 대문자로, `-` 는 `_` 로 변환. 값은 접근 토큰과 그 ingress 의 주소이고 인증 group 이 먼저. 토큰은 발급 때 첫 포트의 ingress 에 생성(BEP-1092). 의존 대상은 ingress frontend 가 있어야 함 |
 | 접근 토큰 | group 이 의존마다 의존 대상의 ingress 에 발급하고 만료 없음. 의존 관계 row 가 발급한 토큰을 참조하고, 참조된 토큰의 purge 는 409. group 의 암호화 칼럼에 두고 세션을 생성할 때 environ 에 추가. component 를 삭제하면 group 이 그 component 에 발급한 토큰과 그 component 를 대상으로 발급한 토큰을 purge. 교체는 의존하는 component 를 group 에서 삭제하고 다시 추가(새 토큰 발급). 사용자가 만든 토큰은 ingress 의 UPDATE 로 purge |
 | 순서 | 의존하는 component 의 replica 가 health check 를 통과하고 주소가 생긴 후 생성. group 생성 중(`creating`)에 대기 시간을 넘으면 group 은 `failed`. 만들어진 component 는 그대로 두고, `failed` 인 group 은 종료만 가능(component 추가와 삭제는 409)하며 만들어진 component 를 역순으로 종료. `ready` 인 group 에 추가한 component 가 대기 시간을 넘으면 group 은 `ready` 를 유지하고, 그 component 만 실패로 표시하며 삭제 가능. 한 번 통과한 component 가 다시 통과하지 못해도 group 은 `ready` 로 전환됨. 순환 의존은 400 |
 | 외부 공개 | component 의 입력은 주소의 ingress gateway group 만 지정. HTTP 앱은 `public` 용도 group 의 주소를 가진 component 만 토큰 없이 호출하고, 인증 group 의 주소는 접근 토큰이나 로그인이 필요. TCP 앱의 주소는 모든 group 에서 토큰을 확인하지 않음(BEP-1092) |
