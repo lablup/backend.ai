@@ -37,7 +37,7 @@ TEST_DATABASE_URL='postgres://postgres:develove@localhost:8100/postgres?sslmode=
 ```
 
 - `dbtest.New(t)` connects to this address, creates a temporary database for each test and deletes it when the test ends. The connected user must be able to create a database (the `postgres` user can).
-- The template database with the migrations applied (named `tmpl_<hash>`) stays on the server and is built again when a migration file changes. A template is a copy of the template of its last ten-file checkpoint, so several `tmpl_<hash>` databases stay.
+- The template database with the migrations applied (named `tmpl_<hash>`) stays on the server and is built again when a migration file changes.
 - The conditions under which a test skips the database follow `/test-guide`.
 
 ## Check the state and clean up
