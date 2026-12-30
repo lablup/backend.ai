@@ -86,7 +86,9 @@
 //     urlCond); url matches any address, not the one a deployment shows. An
 //     activation and an update check and write the frontend from the same values, so that a
 //     deployment with no frontend is private with no chosen port to them, whatever its columns
-//     keep. A create takes its input.
+//     keep. A create takes its input. No read of this package selects the columns
+//     open_to_public and route_port of a deployment; create and update still write them for the
+//     worker, and an update wakes it by the route the frontends say.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

@@ -14,8 +14,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -46,8 +44,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -78,8 +74,6 @@ SELECT d.id,
        d.target_replica_group_id,
        d.replica_count,
        d.desired_replica_count,
-       d.open_to_public,
-       d.route_port,
        d.strategy,
        d.strategy_settings,
        d.revision_history_limit,
@@ -275,7 +269,7 @@ WHERE v.id = ANY(@ids::uuid[]) AND v.state = 'ready';
 -- name: LockDeploymentForRevision :one
 -- The deployment row is held, so the revision numbers of one deployment are given one after the other.
 SELECT d.id, d.name, d.managed_by, d.desired_state, d.revision_history_limit, d.target_revision_id,
-    d.resource_group_id, d.open_to_public, d.route_port, rg.current_revision_id
+    d.resource_group_id, rg.current_revision_id
 FROM deployments d
 LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id
