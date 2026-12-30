@@ -256,6 +256,13 @@ func TestServerGivesTheAppCookieAtTheCallback(t *testing.T) {
 	require.True(t, isSecret)
 
 	require.Equal(t, http.StatusOK, s.use(appHost, cookie).status)
+	// An encoded form of the callback path is the callback too: the request does not reach the app
+	// with the cookie that allows its other requests.
+	for _, path := range []string{"/%2ebackendai/callback", "/.backendai%2Fcallback", "/%2Ebackendai%2fcallback"} {
+		s.refused(path, appRequest{host: appHost, path: path, headers: map[string]string{
+			"Cookie": ingressfrontend.AppCookieName + "=" + cookie, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none",
+		}})
+	}
 	require.Equal(t, http.StatusUnauthorized, s.app(appRequest{host: otherAppHost, path: "/", headers: map[string]string{
 		"Cookie": ingressfrontend.AppCookieName + "=" + cookie, "Sec-Fetch-Site": "same-origin",
 	}}).status, "the cookie at another app")

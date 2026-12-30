@@ -74,8 +74,8 @@ Rejected: a backend per replica (bai). Every scaling and rollout would change th
 | Request (applied from the top) | Decision |
 |---|---|
 | Address of a group for public use, address of a TCP app (any group) | Passes without ext_authz. A token on it is not checked and reaches the app as it is. The permission and tokens of a TCP app are not checked; the IP allow list and the authentication of the app limit it |
-| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | The ingress gateway responds to a preflight from a WebUI origin, and any other preflight passes without authentication |
 | Authenticated group, `/.backendai/callback?code=<code>&state=<state>` | Checks the code and the state cookie, creates the app cookie and redirects to the path first requested. Not forwarded to the app |
+| Authenticated group, CORS preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) | The ingress gateway responds to a preflight from a WebUI origin, and any other preflight passes without authentication |
 | Authenticated group, `Authorization: Bearer <access token>` | Allowed with an unexpired token of the ingress that the frontend of the address belongs to, a previous address not closed yet during a replacement included. A personal token also needs the ingress UPDATE of the user it was issued to. When not allowed, the cookie below decides |
 | Authenticated group, app cookie | Allowed when the bound login session is valid, its user has UPDATE on the ingress and the request is from the same origin. It counts as use of the login session |
 | Authenticated group, `GET` that opens a page (`Sec-Fetch-Mode: navigate`) | Creates the state cookie and redirects to the login check address of the api |
