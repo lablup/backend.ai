@@ -2155,6 +2155,19 @@ SELECT k.id, k.session_id, k.agent_id, k.cluster_idx, k.local_rank, k.cluster_ho
     ARRAY(SELECT dp.port FROM deployment_revision_ports dp
         WHERE hr.ports_declared AND dp.deployment_revision_id = dr.id
         ORDER BY dp.position)::integer[] AS revision_ports,
+    -- The apps of a session are those of its main kernel.
+    ARRAY(SELECT sa.name FROM session_apps sa
+        WHERE g.role = 'main' AND k.local_rank = 0 AND sa.session_id = k.session_id
+        ORDER BY sa.port, sa.name)::text[] AS app_names,
+    ARRAY(SELECT sa.protocol FROM session_apps sa
+        WHERE g.role = 'main' AND k.local_rank = 0 AND sa.session_id = k.session_id
+        ORDER BY sa.port, sa.name)::text[] AS app_protocols,
+    ARRAY(SELECT sa.port FROM session_apps sa
+        WHERE g.role = 'main' AND k.local_rank = 0 AND sa.session_id = k.session_id
+        ORDER BY sa.port, sa.name)::integer[] AS app_ports,
+    -- The label an administrator set, or else the scanned one.
+    COALESCE(CASE WHEN i.label_overrides ? 'ai.backend.runtime-path' THEN i.label_overrides->>'ai.backend.runtime-path'
+        ELSE i.labels->>'ai.backend.runtime-path' END, '')::text AS runtime_path, s.session_type,
     COALESCE(g.image_name, i.name, '')::text AS image, COALESCE(g.architecture, i.architecture, '')::text AS architecture,
     COALESCE(n.registry_id, '00000000-0000-0000-0000-000000000000')::uuid AS registry_id,
     s.name AS session_name, s.cluster_mode, s.cluster_size, s.use_sudo, s.network_type, s.network_id, s.project_id,
@@ -2223,6 +2236,11 @@ type KernelSpecsRow struct {
 	BootstrapScript               pgtype.Text
 	StartupCommand                pgtype.Text
 	RevisionPorts                 []int32
+	AppNames                      []string
+	AppProtocols                  []string
+	AppPorts                      []int32
+	RuntimePath                   string
+	SessionType                   string
 	Image                         string
 	Architecture                  string
 	RegistryID                    uuid.UUID
@@ -2287,6 +2305,11 @@ func (q *Queries) KernelSpecs(ctx context.Context, db DBTX, arg KernelSpecsParam
 			&i.BootstrapScript,
 			&i.StartupCommand,
 			&i.RevisionPorts,
+			&i.AppNames,
+			&i.AppProtocols,
+			&i.AppPorts,
+			&i.RuntimePath,
+			&i.SessionType,
 			&i.Image,
 			&i.Architecture,
 			&i.RegistryID,

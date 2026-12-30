@@ -377,7 +377,7 @@ func (r *Runtime) labelGroup(ctx context.Context, group, kernel string) error {
 	return nil
 }
 
-// CreateKernel creates the Pod of an interactive kernel or the Job of a batch kernel, which
+// CreateKernel creates the Job of a batch kernel or the Pod of another one, which
 // refers to the objects PrepareKernel created.
 func (k *Kernels) CreateKernel(ctx context.Context, req session.KernelRequest) (session.Reply, error) {
 	return kernelReply(k.rt.create(ctx, req))
@@ -408,9 +408,21 @@ func (r *Runtime) create(ctx context.Context, req session.KernelRequest) error {
 			return err
 		}
 		return ensureKernel(ctx, r, kernelObject[*batchv1.Job]{
-			client: r.client.BatchV1().Jobs(ns), want: job, launch: launch{req: req, p: p, hasPull: hasPull},
+			client: r.client.BatchV1().Jobs(ns), want: job, launch: launch{req: req, p: p, hasPull: hasPull, job: true},
 			specOf: func(j *batchv1.Job) corev1.PodSpec { return j.Spec.Template.Spec },
 		})
+	}
+	// An earlier version made a Job of every kernel with a startup command: one that exists is
+	// the kernel, and no Pod is made beside it.
+	if hasStartupCommand(req) {
+		job, ok, err := find[*batchv1.Job](ctx, r.limit, r.client.BatchV1().Jobs(ns), req.Kernel.String())
+		if err != nil {
+			return err
+		}
+		if ok {
+			l := launch{req: req, p: p, hasPull: hasPull, job: true}
+			return r.keep(l, job.Spec.Template.Spec, job)
+		}
 	}
 	pod, err := r.pod(ctx, req, p, hasPull)
 	if err != nil {
@@ -427,6 +439,7 @@ type launch struct {
 	req     session.KernelRequest
 	p       plan
 	hasPull bool
+	job     bool // the object is a Job
 }
 
 // kernelObject is the Pod or Job CreateKernel wants.
@@ -471,18 +484,43 @@ func ensureKernel[T metav1.Object](ctx context.Context, r *Runtime, o kernelObje
 	if sameSpec(cur, o.want) {
 		return nil
 	}
-	earlier, err := r.hashedEarlier(o.launch, o.specOf(cur), cur.GetAnnotations()[AnnotationHash])
+	return r.keep(o.launch, o.specOf(cur), cur)
+}
+
+// keep succeeds on the existing object cur with the spec when an earlier CreateKernel of the
+// request can have made it, and is a spec conflict otherwise.
+func (r *Runtime) keep(l launch, spec corev1.PodSpec, cur metav1.Object) error {
+	earlier, err := r.hashedEarlier(l, spec, cur.GetAnnotations()[AnnotationHash])
 	if err != nil || earlier {
 		return err
 	}
-	return specConflict(o.want.GetName())
+	return specConflict(cur.GetName())
 }
 
 // hashedEarlier reports whether hash is one an earlier CreateKernel of the request can have given:
-// with the node pool in the hashed spec (an earlier version), without the health check (an earlier
-// version, or a revision that had none yet), with another kind of a mount (an earlier version, which
-// mounted the root, or a vfolder renamed from or to `.local`), or several of them.
+// without the inputs of the kernel entrypoint (an earlier version, which also left the entrypoint
+// writable and set no grace period), with the node pool in the hashed spec (an earlier version),
+// without the health check (an earlier version, or a revision that had none yet), with another kind
+// of a mount (an earlier version, which mounted the root, or a vfolder renamed from or to `.local`),
+// with another runtime path (the label of the image changed since), or several of them.
 func (r *Runtime) hashedEarlier(l launch, cur corev1.PodSpec, hash string) (bool, error) {
+	l.req.RuntimePath = runtimePathOf(cur)
+	for _, previous := range []bool{false, true} {
+		l.p.previous = previous
+		got, err := r.hashOf(l, r.hashedSpec(l.req, l.p, l.hasPull))
+		if err != nil || got == hash {
+			return err == nil, err
+		}
+		found, err := r.hashedWithInputs(l, cur, hash)
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
+// hashedWithInputs is hashedEarlier of the inputs of l.
+func (r *Runtime) hashedWithInputs(l launch, cur corev1.PodSpec, hash string) (bool, error) {
 	found, err := r.hashedBeforeHealthCheck(l, cur, hash)
 	if err != nil || found {
 		return found, err
@@ -492,7 +530,7 @@ func (r *Runtime) hashedEarlier(l launch, cur corev1.PodSpec, hash string) (bool
 		return false, nil
 	}
 	l.p = p
-	got, err := r.hashOf(l.req, r.hashedSpec(l.req, l.p, l.hasPull))
+	got, err := r.hashOf(l, r.hashedSpec(l.req, l.p, l.hasPull))
 	if err != nil || got == hash {
 		return err == nil, err
 	}
@@ -506,7 +544,7 @@ func (r *Runtime) hashedBeforeHealthCheck(l launch, cur corev1.PodSpec, hash str
 		return found, err
 	}
 	l.req.HealthCheck = nil
-	got, err := r.hashOf(l.req, r.hashedSpec(l.req, l.p, l.hasPull))
+	got, err := r.hashOf(l, r.hashedSpec(l.req, l.p, l.hasPull))
 	if err != nil || got == hash {
 		return err == nil, err
 	}
@@ -544,7 +582,7 @@ func (r *Runtime) hashedWithNodePool(l launch, cur corev1.PodSpec, hash string) 
 		if !r.opts.ownToleration {
 			spec.Tolerations = []corev1.Toleration{t}
 		}
-		got, err := r.hashOf(l.req, spec)
+		got, err := r.hashOf(l, spec)
 		if err != nil {
 			return false, err
 		}
@@ -556,15 +594,15 @@ func (r *Runtime) hashedWithNodePool(l launch, cur corev1.PodSpec, hash string) 
 }
 
 // hashOf is the hash of the Pod or Job of the request with the spec.
-func (r *Runtime) hashOf(req session.KernelRequest, spec corev1.PodSpec) (string, error) {
-	if isBatch(req) {
-		job, err := stamp(r.jobObject(req, spec))
+func (r *Runtime) hashOf(l launch, spec corev1.PodSpec) (string, error) {
+	if l.job {
+		job, err := stamp(r.jobObject(l.req, spec))
 		if err != nil {
 			return "", err
 		}
 		return job.Annotations[AnnotationHash], nil
 	}
-	pod, err := stamp(r.podObject(req, spec))
+	pod, err := stamp(r.podObject(l.req, spec))
 	if err != nil {
 		return "", err
 	}

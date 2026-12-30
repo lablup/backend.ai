@@ -185,7 +185,7 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 		slog.Error("open the readiness port", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
-	g.Go(readiness{ln: ln})
+	g.Go(readiness{ln: ln, retry: acceptRetry})
 	slog.Info("the kernel is ready", "addr", ln.Addr().String())
 	if r.ready != nil {
 		r.ready <- ln.Addr()
@@ -218,8 +218,11 @@ type deadlineListener interface {
 }
 
 // readiness accepts and closes the connections of the probe, so that they do not fill the
-// backlog.
-type readiness struct{ ln deadlineListener }
+// backlog. retry is the wait after an Accept that failed.
+type readiness struct {
+	ln    deadlineListener
+	retry time.Duration
+}
 
 func (readiness) Name() string { return "readiness" }
 
@@ -238,7 +241,7 @@ func (r readiness) Run(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 				return nil
-			case <-time.After(acceptRetry):
+			case <-time.After(r.retry):
 			}
 		}
 	}
