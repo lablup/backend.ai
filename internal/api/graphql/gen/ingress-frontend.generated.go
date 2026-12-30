@@ -777,69 +777,6 @@ func UnmarshalIngressFrontendStateEnumFilter(ctx context.Context, raw any) (Ingr
 	return out, err
 }
 
-func (ec *executionContext) unmarshalInputIngressGroupPurposeEnumFilter(ctx context.Context, obj any) (IngressGroupPurposeEnumFilter, error) {
-	var it IngressGroupPurposeEnumFilter
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"equals", "in", "notEquals", "notIn"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "equals":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("equals"))
-			data, err := ec.unmarshalOIngressGroupPurpose2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurpose(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Equals = data
-		case "in":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("in"))
-			data, err := ec.unmarshalOIngressGroupPurpose2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurposeᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.In = data
-		case "notEquals":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notEquals"))
-			data, err := ec.unmarshalOIngressGroupPurpose2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurpose(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.NotEquals = data
-		case "notIn":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("notIn"))
-			data, err := ec.unmarshalOIngressGroupPurpose2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurposeᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.NotIn = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalIngressGroupPurposeEnumFilter unmarshals raw into the IngressGroupPurposeEnumFilter input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalIngressGroupPurposeEnumFilter(ctx context.Context, raw any) (IngressGroupPurposeEnumFilter, error) {
-	var out IngressGroupPurposeEnumFilter
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "IngressGroupPurposeEnumFilter", raw, &out)
-	return out, err
-}
-
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -1145,14 +1082,6 @@ func (ec *executionContext) unmarshalOIngressFrontendStateEnumFilter2ᚖgithub�
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputIngressFrontendStateEnumFilter(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) unmarshalOIngressGroupPurposeEnumFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurposeEnumFilter(ctx context.Context, v any) (*IngressGroupPurposeEnumFilter, error) {
-	if v == nil {
-		return nil, nil
-	}
-	res, err := ec.unmarshalInputIngressGroupPurposeEnumFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/pageinput"
 )
 
 // AdminCreateIngressGroup is the resolver for the adminCreateIngressGroup field.
@@ -45,6 +46,34 @@ func (r *mutationResolver) PurgeIngressGroup(ctx context.Context, id uuid.UUID) 
 		return nil, err
 	}
 	return ingressGroupNode(v), nil
+}
+
+// UsableIngressGroups is the resolver for the usableIngressGroups field.
+func (r *projectResolver) UsableIngressGroups(ctx context.Context, obj *gen.Project, filter *gen.IngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, limit *int, offset *int) (*gen.IngressGroupPage, error) {
+	in, err := ingressGroupSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressGroupFilter(filter)
+	res, err := r.IngressGroups.SearchUsable(ctx, projectID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGroupPage(res), nil
+}
+
+// AdminIngressGroups is the resolver for the adminIngressGroups field.
+func (r *queryResolver) AdminIngressGroups(ctx context.Context, filter *gen.AdminIngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, limit *int, offset *int) (*gen.IngressGroupPage, error) {
+	in, err := ingressGroupSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = adminIngressGroupFilter(filter)
+	res, err := r.IngressGroups.GlobalSearch(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGroupPage(res), nil
 }
 
 // IngressGroup is the resolver for the ingressGroup field.
