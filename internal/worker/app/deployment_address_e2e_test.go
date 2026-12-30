@@ -1,0 +1,280 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/worker/environment"
+	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
+)
+
+const webUIOrigin = "https://webui.example.com"
+
+// addressed is the harness with the deployment Machine that writes addresses to a fake
+// environment.
+type addressed struct {
+	*harness
+	env    *environment.FakeEnvironment
+	router *environment.AppAddressRouter
+	pass   func()
+	// during runs inside the next write of an address.
+	during func()
+	// accept makes the fake cluster serve every address it is written.
+	accept       bool
+	dep, cluster uuid.UUID
+}
+
+func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, address appaddress.Address) (appaddress.Reply, error) {
+	if f := a.during; f != nil {
+		a.during = nil
+		f()
+	}
+	reply, err := a.router.ApplyAppAddress(ctx, nil, address)
+	if err == nil && a.accept {
+		err = a.env.AppAddress.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied})
+	}
+	return reply, err
+}
+
+func (a *addressed) ObserveAppAddress(ctx context.Context, _ *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID) (appaddress.Status, error) {
+	return a.router.ObserveAppAddress(ctx, nil, frontend)
+}
+
+// newAddressed makes a ready deployment of two serving replicas whose resource group is of a
+// cluster.
+func newAddressed(t *testing.T) *addressed {
+	t.Helper()
+	h := newHarness(t)
+	env := environment.NewFakeEnvironment("default")
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, env, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(h.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	a := &addressed{harness: h, env: env, router: environment.NewAppAddressRouter(reg), accept: true, cluster: uuid.Must(uuid.NewV7())}
+	m, err := deploymentmachine.New(h.store, deploymentmachine.Options{Addresses: a, WebUIOrigins: []string{webUIOrigin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.pass = func() { runMachine(h, m) }
+	h.exec(`UPDATE resource_groups SET execution_environment_id = $2 WHERE id = $1`, h.rg, a.cluster)
+	a.dep = h.newDeployed(deployment.StrategyRolling, `{}`, 2).id
+	return a
+}
+
+// publish gives the deployment a frontend in a new ingress group of the purpose and domain.
+func (a *addressed) publish(purpose, domain string) (uuid.UUID, uuid.UUID) {
+	frontend := a.frontend(a.dep)
+	group := a.scan(`INSERT INTO ingress_groups (name, purpose, network, wildcard_domain)
+		VALUES ($1, $2, 'external', NULLIF($3, '')) RETURNING id`, "g"+tail(), purpose, domain)
+	a.exec(`UPDATE ingress_frontends SET ingress_group_id = $2 WHERE id = $1`, frontend, group)
+	return frontend, group
+}
+
+func (a *addressed) ingress(group uuid.UUID) uuid.UUID {
+	return a.scan(`INSERT INTO ingresses (ingress_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
+		VALUES ($1, $2, 'kubernetes', 'bai', $3) RETURNING id`, group, a.cluster, "gw"+tail())
+}
+
+func (a *addressed) extAuthz(ingress uuid.UUID, state string) {
+	a.exec(`INSERT INTO ingress_gateway_auths (execution_environment_id, gateway_namespace, gateway_name, ingress_id, token_hash, state)
+		SELECT execution_environment_id, gateway_namespace, gateway_name, id, sha256('x'), $2 FROM ingresses WHERE id = $1
+		ON CONFLICT (execution_environment_id, gateway_namespace, gateway_name) DO UPDATE SET state = $2`, ingress, state)
+}
+
+func (a *addressed) pend(frontend uuid.UUID) {
+	a.exec(`UPDATE ingress_frontends SET state = 'pending' WHERE id = $1`, frontend)
+}
+
+func (a *addressed) wantAddress(frontend uuid.UUID, state, url, reason string) {
+	a.t.Helper()
+	got := a.text(`SELECT concat_ws('|', state, coalesce(url, ''), coalesce(failure_reason, '')) FROM ingress_frontends WHERE id = $1`, frontend)
+	if want := state + "|" + url + "|" + reason; got != want {
+		a.t.Fatalf("frontend = %q, want %q", got, want)
+	}
+}
+
+func (a *addressed) written(frontend uuid.UUID) (appaddress.Address, bool) {
+	return a.env.AppAddress.Address(entity.NewFieldID[ingressfrontend.Kind](frontend))
+}
+
+func (a *addressed) weights(frontend uuid.UUID) []int32 {
+	address, _ := a.written(frontend)
+	var out []int32
+	for _, g := range address.Groups {
+		out = append(out, g.Weight)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestAnAddressIsWrittenAndFollowsItsNamePortAndRatio(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("public", "apps.example.com")
+	a.ingress(group)
+	name := a.text(`SELECT subdomain FROM ingress_frontends WHERE id = $1`, frontend)
+
+	a.accept = false
+	a.pass()
+	a.wantAddress(frontend, "pending", "", "not accepted yet")
+
+	a.accept = true
+	a.pass()
+	url := "https://" + name + ".apps.example.com"
+	a.wantAddress(frontend, "applied", url, "")
+	if got := a.text(`SELECT url FROM deployments WHERE id = $1`, a.dep); got != url {
+		t.Fatalf("URL of the deployment = %s, want %s", got, url)
+	}
+	address, _ := a.written(frontend)
+	if len(address.AllowedOrigins) != 0 || address.Gateway.Port != 443 {
+		t.Fatalf("written = %+v", address)
+	}
+
+	a.exec(`UPDATE ingress_frontends SET subdomain = 'renamed', port = 8443, state = 'pending' WHERE id = $1`, frontend)
+	a.pass()
+	a.wantAddress(frontend, "applied", "https://renamed.apps.example.com:8443", "")
+
+	// A group with no replica to receive requests takes none while another has one.
+	sessions := a.scan(`INSERT INTO session_groups (project_id, owner_user_id, placement_direction, placement_enforcement)
+		VALUES ($1, $2, 'spread', 'preferred') RETURNING id`, a.proj, a.owner)
+	empty := a.scan(`INSERT INTO replica_groups (deployment_id, session_group_id, traffic_weight, state, state_changed_at)
+		VALUES ($1, $2, 40, 'ready', now()) RETURNING id`, a.dep, sessions)
+	a.pend(frontend)
+	a.pass()
+	if got := a.weights(frontend); !slices.Equal(got, []int32{0, 100}) {
+		t.Fatalf("weights = %v, want [0 100]", got)
+	}
+	a.exec(`UPDATE replicas SET traffic = 'inactive' WHERE deployment_id = $1`, a.dep)
+	a.pend(frontend)
+	a.pass()
+	if got := a.weights(frontend); !slices.Equal(got, []int32{40, 100}) {
+		t.Fatalf("weights with no receiving replica = %v, want [40 100] (group %s)", got, empty)
+	}
+}
+
+func TestAnAddressWithNoIngressOrDomainFailsUntilItIsPending(t *testing.T) {
+	a := newAddressed(t)
+	noIngress, group := a.publish("public", "a.example.com")
+	a.pass()
+	a.wantAddress(noIngress, "failed", "", "the cluster of the deployment has no ingress of the ingress group")
+
+	a.ingress(group)
+	a.pass()
+	a.wantAddress(noIngress, "failed", "", "the cluster of the deployment has no ingress of the ingress group")
+	a.pend(noIngress)
+	a.pass()
+	if _, ok := a.written(noIngress); !ok {
+		t.Fatal("the address is not written after the frontend is pending again")
+	}
+
+	a.exec(`UPDATE ingress_groups SET wildcard_domain = NULL WHERE id = $1`, group)
+	url := a.text(`SELECT url FROM ingress_frontends WHERE id = $1`, noIngress)
+	a.pend(noIngress)
+	a.pass()
+	a.wantAddress(noIngress, "failed", url, "the ingress group has no domain")
+}
+
+func TestAnAuthenticatedAddressWaitsForTheExtAuthzSettings(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("authenticated", "auth.example.com")
+	ingress := a.ingress(group)
+	const waiting = "the ext_authz settings of the ingress are not applied"
+	for _, state := range []string{"", "pending", "failed"} {
+		if state != "" {
+			a.extAuthz(ingress, state)
+		}
+		a.pass()
+		a.wantAddress(frontend, "pending", "", waiting)
+		if _, ok := a.written(frontend); ok {
+			t.Fatalf("the route is written with the settings %q", state)
+		}
+	}
+
+	a.extAuthz(ingress, "applied")
+	a.pass()
+	name := a.text(`SELECT subdomain FROM ingress_frontends WHERE id = $1`, frontend)
+	a.wantAddress(frontend, "applied", "https://"+name+".auth.example.com", "")
+	if address, _ := a.written(frontend); !slices.Equal(address.AllowedOrigins, []string{webUIOrigin}) {
+		t.Fatalf("allowed origins = %v", address.AllowedOrigins)
+	}
+}
+
+func TestARatioThatChangesDuringAWriteIsWrittenAgain(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("public", "b.example.com")
+	a.ingress(group)
+	// Another writer has applied the new ratio by the time the old one is recorded.
+	a.during = func() {
+		a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+		a.applied(frontend)
+	}
+	a.pass()
+	a.wantAddress(frontend, "pending", "", "")
+
+	a.pass()
+	if got := a.weights(frontend); !slices.Equal(got, []int32{70}) {
+		t.Fatalf("weights = %v, want [70]", got)
+	}
+	if got := a.text(`SELECT state FROM ingress_frontends WHERE id = $1`, frontend); got != "applied" {
+		t.Fatalf("state = %s, want applied", got)
+	}
+}
+
+func TestAnUnreachedClusterIsTriedAgainAndARefusedAddressIsNot(t *testing.T) {
+	a := newAddressed(t)
+	a.retry = true
+	frontend, group := a.publish("public", "c.example.com")
+	a.ingress(group)
+
+	a.env.AppAddress.FailNext(errors.New("connection refused"))
+	a.pass()
+	a.wantAddress(frontend, "pending", "", "the request to the cluster failed")
+	a.pass() // within the backoff
+	a.wantAddress(frontend, "pending", "", "the request to the cluster failed")
+
+	a.exec(`UPDATE transition_history SET updated_at = now() - interval '1 hour' WHERE target_id = $1`, a.dep)
+	a.pass()
+	if got := a.text(`SELECT state FROM ingress_frontends WHERE id = $1`, frontend); got != "applied" {
+		t.Fatalf("state after the backoff = %s, want applied", got)
+	}
+
+	url := a.text(`SELECT url FROM ingress_frontends WHERE id = $1`, frontend)
+	a.accept = false
+	a.exec(`UPDATE ingress_frontends SET subdomain = 'refused', state = 'pending' WHERE id = $1`, frontend)
+	a.pass()
+	if err := a.env.AppAddress.SetStatus(entity.NewFieldID[ingressfrontend.Kind](frontend),
+		appaddress.Status{State: appaddress.StateRefused, Reason: "NotAllowedByListeners"}); err != nil {
+		t.Fatal(err)
+	}
+	a.pend(frontend)
+	a.pass()
+	a.wantAddress(frontend, "failed", url, "the cluster refused the address: NotAllowedByListeners")
+}
+
+func TestAWriteThatWasNotRecordedIsDoneAgain(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.publish("public", "d.example.com")
+	a.ingress(group)
+	// The worker stops between the write and its record.
+	plan, ok, err := a.store.AddressPlan(a.ctx, entity.NewFieldID[ingressfrontend.Kind](frontend))
+	if err != nil || !ok {
+		t.Fatalf("plan = %v, %v", ok, err)
+	}
+	if _, err := a.ApplyAppAddress(a.ctx, plan.EnvironmentID, plan.Address); err != nil {
+		t.Fatal(err)
+	}
+	a.wantAddress(frontend, "pending", "", "")
+
+	a.pass()
+	a.wantAddress(frontend, "applied", plan.URL, "")
+}
