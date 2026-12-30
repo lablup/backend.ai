@@ -197,8 +197,16 @@ def _default_paths(root: Path) -> list[Path]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="repository root to check under (default: current directory)",
+    )
     parser.add_argument("paths", nargs="*", type=Path, help="check these files instead")
     args = parser.parse_args()
     paths = args.paths or _default_paths(args.root)
