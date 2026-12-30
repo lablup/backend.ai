@@ -189,7 +189,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 도메인, 프로젝트, ingress gateway group 의 ingress gateway 목록 | 그 범위의 ingress gateway READ | 도메인과 프로젝트의 목록에서 제외됨 |
 | ingress gateway 의 Gateway 와 설정 | ingress gateway READ | 다른 경로의 READ 가 없으면 조회되지 않음 |
 
-이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. ingress 에 주소를 추가하고 변경, 해제하는 API 는 ingress 의 UPDATE 로 판정하고, frontend 를 직접 조회, 검색하는 API 는 세션이나 deployment 의 권한으로 판정합니다. 주소의 추가, 변경, 해제 API 는 deployment 의 ingress 에만 있습니다. deployment 를 생성한 뒤에 ingress 를 생성하는 API 는 아직 없습니다.
+이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 와 frontend 가 참조합니다. 접근 토큰과 접근 로그인도 ingress 를 참조하고, ingress 하나의 조회는 ingress 의 READ 로 판정하고 그 주소를 함께 반환합니다. 접근 토큰의 발급, 조회, purge API 도 ingress 의 권한으로 판정하며, 발급에는 요청한 사용자를 기록하는 본인용 발급이 있습니다. ingress 에 주소를 추가하고 변경, 해제하는 API 는 ingress 의 UPDATE 로 판정하고, frontend 를 직접 조회, 검색하는 API 는 세션이나 deployment 의 권한으로 판정합니다. deployment 를 생성한 뒤에는 deployment 의 UPDATE 와 프로젝트의 `ingress` CREATE 로 ingress 를 주소와 함께 생성합니다. 이 생성과 주소의 추가, 변경, 해제 API 는 deployment 의 ingress 에만 있습니다.
 
 | 이 문서의 이름 | 지금 API 의 타입 | 지금 테이블 | 변경할 테이블 |
 |---|---|---|---|

@@ -44,6 +44,15 @@ func (r *ingressGatewayGroupResolver) IngressFrontends(ctx context.Context, obj 
 	return ingressFrontendPage(res), nil
 }
 
+// CreateDeploymentIngress is the resolver for the createDeploymentIngress field.
+func (r *mutationResolver) CreateDeploymentIngress(ctx context.Context, deploymentID uuid.UUID, input gen.CreateDeploymentIngressInput) (*gen.Ingress, error) {
+	v, err := r.Frontends.CreateIngress(ctx, deploymentIngressCreate(deploymentID, input))
+	if err != nil {
+		return nil, ingressFrontendInputError(err)
+	}
+	return ingressNode(v), nil
+}
+
 // CreateIngressFrontend is the resolver for the createIngressFrontend field.
 func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
 	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(ingressID, input))

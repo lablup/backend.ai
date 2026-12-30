@@ -73,6 +73,17 @@ func CheckAddressedPort(op errcode.Operation, port *int32, serving []RevisionPor
 	return nil
 }
 
+// CheckFirstPort refuses as invalid input an ingress of the first port when a revision of
+// serving, the active ones, has no port it can take.
+func CheckFirstPort(op errcode.Operation, serving []RevisionPorts) error {
+	for _, r := range serving {
+		if !r.Routable() {
+			return invalid(op, "the active revision has no port for the ingress")
+		}
+	}
+	return CheckAddressedPort(op, nil, serving)
+}
+
 // CheckFrontendPort refuses as invalid input the port a new ingress frontend would send to when
 // a revision of serving, the active ones, does not have it as an HTTP port. With no active
 // revision every port is taken.

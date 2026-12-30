@@ -148,8 +148,6 @@
 //     current model revision. A deployment with no model_deployments row is not listed.
 //   - managed_by is written by CreateModel only and is read only. A scoped search
 //     and aggregate show every deployment of a scope with the READ of deployments, owned or not.
-//   - The access tokens of deployment_access_tokens are read only: tokens are issued and purged on
-//     ingresses (store/api/ingressaccesstoken).
 //   - A deployment group holds components, each with the id its deployment will have and the
 //     settled values of its rows (deployment.DeploymentGroupSpec). CreateDeploymentGroup and
 //     AddDeploymentGroupComponent run the checks of Create or CreateModel for each component and

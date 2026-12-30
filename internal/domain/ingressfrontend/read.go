@@ -99,6 +99,17 @@ type CreateInput struct {
 	Enforcement PortEnforcement
 }
 
+// CreateIngressInput is a new ingress of a deployment with its frontends.
+type CreateIngressInput struct {
+	DeploymentID entity.DeploymentID
+	// TargetPort is the port of the deployment that takes the requests. Nil is the first port of
+	// the revision.
+	TargetPort *int
+	// Frontends are its addresses, at least one and each in a group of its own. Their IngressID
+	// is not read.
+	Frontends []CreateInput
+}
+
 // UpdateInput is a change of the name and port of a frontend of a deployment.
 type UpdateInput struct {
 	ID ingressfrontend.FrontendID

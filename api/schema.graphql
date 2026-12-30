@@ -7075,6 +7075,20 @@ input CreateDeploymentAutoScalingRuleInput {
 }
 
 """
+Added in 27.01.0. Input for creating an ingress of a deployment.
+"""
+input CreateDeploymentIngressInput {
+  """
+  The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+  """
+  targetPort: Int = null
+  """
+  The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+  """
+  frontends: [CreateIngressFrontendInput!]!
+}
+
+"""
 Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 """
 input CreateDeploymentInput {
@@ -9522,10 +9536,6 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
-  """
-  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
-  """
   The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
   """
   autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
@@ -9537,46 +9547,6 @@ type Deployment implements Node {
   The labels of the deployment. With no `limit` the page has 10 labels.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
-}
-
-"""
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
-"""
-type DeploymentAccessToken implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the access token.
-  """
-  fieldId: UUID!
-  """
-  UUID of the deployment.
-  """
-  deploymentId: UUID!
-  """
-  Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-  """
-  expiresAt: DateTime
-  """
-  Time the token was created.
-  """
-  createdAt: DateTime!
-}
-
-"""
-Added in 27.01.0. One page of access tokens.
-"""
-type DeploymentAccessTokenPage {
-  """
-  The access tokens of the page.
-  """
-  items: [DeploymentAccessToken!]!
-  """
-  Number of access tokens that match the filter, not only those of the page.
-  """
-  totalCount: Int!
 }
 
 """
@@ -35376,6 +35346,10 @@ extend type Mutation {
 }
 
 extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving `targetPort` out and naming the first port are the same port. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
+  """
+  createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose `extensions.errors` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
   """

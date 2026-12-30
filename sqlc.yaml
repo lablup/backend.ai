@@ -77,8 +77,6 @@ overrides:
       - {column: credentials.id, go_type: *credential_id}
       - {column: data_sources.config, go_type: {import: github.com/lablup/backend.ai/internal/domain/entityext, type: Settings}}
       - {column: data_sources.id, go_type: *data_source_id}
-      - {column: deployment_access_tokens.deployment_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup, pointer: true}}
-      - {column: deployment_access_tokens.deployment_id, go_type: *deployment_id}
       - {column: deployment_auto_scaling_rules.deployment_id, go_type: *deployment_id}
       - {column: deployment_auto_scaling_rules.metric_preset_id, go_type: &metric_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID}}
       - {column: deployment_group_components.deployment_group_id, go_type: &deployment_group_id {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup}}

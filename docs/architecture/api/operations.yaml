@@ -50,6 +50,8 @@ graphql:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
+  ingress:
+    create: [createDeploymentIngress]
   ingress_access:
     link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
   model_revision:
@@ -125,6 +127,8 @@ rest:
   image_alias:
     create: [addImageAlias]
     purge: [removeImageAlias]
+  ingress:
+    create: [createDeploymentIngress]
   ingress_access:
     link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
     search: [searchDomainsOfIngressGatewayGroup, searchProjectsOfIngressGatewayGroup]

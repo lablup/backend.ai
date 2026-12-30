@@ -4297,6 +4297,14 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	MaxReplicas *int `json:"maxReplicas,omitempty" validate:"omitnil,min=0"`
 }
 
+// Added in 27.01.0. Input for creating an ingress of a deployment.
+type CreateDeploymentIngressInput struct {
+	// The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
+	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+	Frontends []*CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating a deployment. A value left out takes the system default (1 replica, not open, 10 revisions, `rolling`). The domain is the domain of the project. The deployment, its session group, its primary replica group and its first revision are created in one transaction.
 type CreateDeploymentInput struct {
 	// UUID of the project.
@@ -5607,8 +5615,6 @@ type Deployment struct {
 	ReplicaGroups *ReplicaGroupPage `json:"replicaGroups"`
 	// The replicas of the deployment. `filter` selects replicas; with no `limit` the page has 10 replicas. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Replicas *ReplicaPage `json:"replicas"`
-	// The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
-	AccessTokens *DeploymentAccessTokenPage `json:"accessTokens"`
 	// The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
 	AutoScalingRules *DeploymentAutoScalingRulePage `json:"autoScalingRules"`
 	// The agents linked to the deployment, as the relations. `filter` selects relations; with no `limit` the page has 10 relations. The order is the agent id.
@@ -5625,33 +5631,6 @@ func (Deployment) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this Deployment) GetID() string { return this.ID }
-
-// Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
-type DeploymentAccessToken struct {
-	// The Globally Unique ID of this object
-	ID string `json:"id"`
-	// UUID of the access token.
-	FieldID uuid.UUID `json:"fieldId"`
-	// UUID of the deployment.
-	DeploymentID uuid.UUID `json:"deploymentId"`
-	// Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-	// Time the token was created.
-	CreatedAt time.Time `json:"createdAt"`
-}
-
-func (DeploymentAccessToken) IsNode() {}
-
-// The Globally Unique ID of this object
-func (this DeploymentAccessToken) GetID() string { return this.ID }
-
-// Added in 27.01.0. One page of access tokens.
-type DeploymentAccessTokenPage struct {
-	// The access tokens of the page.
-	Items []*DeploymentAccessToken `json:"items"`
-	// Number of access tokens that match the filter, not only those of the page.
-	TotalCount int `json:"totalCount"`
-}
 
 // Added in 27.01.0. A relation between one deployment and one agent. The pair of both ends identifies it, and `id` is made from the pair.
 type DeploymentAgent struct {

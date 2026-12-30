@@ -159,6 +159,15 @@ type AdminSearchIngressesInput struct {
 	OrderBy *[]IngressOrderBy `json:"order_by,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// CreateDeploymentIngressInput Input for creating an ingress of a deployment.
+type CreateDeploymentIngressInput struct {
+	// Frontends The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
+	Frontends []CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
+
+	// TargetPort The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	TargetPort *int `json:"target_port" validate:"omitnil,min=1,max=65535"`
+}
+
 // CreateIngressFrontendInput Input for adding an ingress frontend to an ingress of a deployment.
 type CreateIngressFrontendInput struct {
 	// IngressGatewayGroupId UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
@@ -683,6 +692,9 @@ type UpdateIngressFrontendInput struct {
 // SearchIngressFrontendsOfDeploymentJSONRequestBody defines body for SearchIngressFrontendsOfDeployment for application/json ContentType.
 type SearchIngressFrontendsOfDeploymentJSONRequestBody = SearchIngressFrontendsOfDeploymentInput
 
+// CreateDeploymentIngressJSONRequestBody defines body for CreateDeploymentIngress for application/json ContentType.
+type CreateDeploymentIngressJSONRequestBody = CreateDeploymentIngressInput
+
 // SearchIngressesOfDeploymentJSONRequestBody defines body for SearchIngressesOfDeployment for application/json ContentType.
 type SearchIngressesOfDeploymentJSONRequestBody = SearchIngressesOfDeploymentInput
 
@@ -715,6 +727,9 @@ type ServerInterface interface {
 	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
+	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
+	// (POST /v2/deployments/{deployment_id}/ingresses)
+	CreateDeploymentIngress(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingresses/search)
 	SearchIngressesOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
@@ -779,6 +794,32 @@ func (siw *ServerInterfaceWrapper) SearchIngressFrontendsOfDeployment(w http.Res
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SearchIngressFrontendsOfDeployment(w, r, deploymentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDeploymentIngress operation middleware
+func (siw *ServerInterfaceWrapper) CreateDeploymentIngress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "deployment_id" -------------
+	var deploymentId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deployment_id", r.PathValue("deployment_id"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deployment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDeploymentIngress(w, r, deploymentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1209,6 +1250,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/ingress-frontends/search", wrapper.SearchIngressFrontendsOfDeployment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/ingresses", wrapper.CreateDeploymentIngress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/deployments/{deployment_id}/ingresses/search", wrapper.SearchIngressesOfDeployment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}", wrapper.GetIngressFrontend)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}", wrapper.UpdateIngressFrontend)
@@ -1272,6 +1314,85 @@ func (response SearchIngressFrontendsOfDeployment403ApplicationProblemPlusJSONRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentIngressRequestObject struct {
+	DeploymentId openapi_types.UUID `json:"deployment_id"`
+	Body         *CreateDeploymentIngressJSONRequestBody
+}
+
+type CreateDeploymentIngressResponseObject interface {
+	VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error
+}
+
+type CreateDeploymentIngress201JSONResponse Ingress
+
+func (response CreateDeploymentIngress201JSONResponse) VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentIngress400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentIngress400ApplicationProblemPlusJSONResponse) VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentIngress403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentIngress403ApplicationProblemPlusJSONResponse) VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentIngress404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentIngress404ApplicationProblemPlusJSONResponse) VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentIngress409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDeploymentIngress409ApplicationProblemPlusJSONResponse) VisitCreateDeploymentIngressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1973,6 +2094,9 @@ type StrictServerInterface interface {
 	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(ctx context.Context, request SearchIngressFrontendsOfDeploymentRequestObject) (SearchIngressFrontendsOfDeploymentResponseObject, error)
+	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
+	// (POST /v2/deployments/{deployment_id}/ingresses)
+	CreateDeploymentIngress(ctx context.Context, request CreateDeploymentIngressRequestObject) (CreateDeploymentIngressResponseObject, error)
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingresses/search)
 	SearchIngressesOfDeployment(ctx context.Context, request SearchIngressesOfDeploymentRequestObject) (SearchIngressesOfDeploymentResponseObject, error)
@@ -2079,6 +2203,39 @@ func (sh *strictHandler) SearchIngressFrontendsOfDeployment(w http.ResponseWrite
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchIngressFrontendsOfDeploymentResponseObject); ok {
 		if err := validResponse.VisitSearchIngressFrontendsOfDeploymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDeploymentIngress operation middleware
+func (sh *strictHandler) CreateDeploymentIngress(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID) {
+	var request CreateDeploymentIngressRequestObject
+
+	request.DeploymentId = deploymentId
+
+	var body CreateDeploymentIngressJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDeploymentIngress(ctx, request.(CreateDeploymentIngressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDeploymentIngress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDeploymentIngressResponseObject); ok {
+		if err := validResponse.VisitCreateDeploymentIngressResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -25364,13 +25364,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._DeploymentAgent(ctx, sel, obj)
-	case DeploymentAccessToken:
-		return ec._DeploymentAccessToken(ctx, sel, &obj)
-	case *DeploymentAccessToken:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._DeploymentAccessToken(ctx, sel, obj)
 	case Deployment:
 		return ec._Deployment(ctx, sel, &obj)
 	case *Deployment:

@@ -22,6 +22,7 @@ func (s *ingressFrontendSlot) build(d storeDeps) error {
 		Gate:      d.gate,
 		Audit:     d.audit,
 		Positions: d.positions,
+		Wakeup:    d.wake,
 	})
 	if err != nil {
 		return err
