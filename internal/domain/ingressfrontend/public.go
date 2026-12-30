@@ -37,19 +37,26 @@ type PublicAddress struct {
 	URL  *string
 }
 
-// PublicAddressOf picks the public address of a deployment from its frontends, leaving out the
-// releasing ones. The backend is the one with no port, then the one of the earliest port of the
-// revision. Of its frontends the one with an address comes first, then an authenticated one, a
-// default group and the lowest id.
+// PublicAddressOf picks the public address of a deployment from its frontends: the port and the
+// URL are those of PublicFrontendOf.
 func PublicAddressOf(frontends []Publication) PublicAddress {
 	out := PublicAddress{OpenToPublic: slices.ContainsFunc(frontends, func(f Publication) bool { return f.Public })}
+	if first, ok := PublicFrontendOf(frontends); ok {
+		out.Port, out.URL = first.Port, first.URL
+	}
+	return out
+}
+
+// PublicFrontendOf picks the frontend the public address of a deployment is of, leaving out the
+// releasing ones; false when none is left. The backend is the one with no port, then the one of
+// the earliest port of the revision. Of its frontends the one with an address comes first, then
+// an authenticated one, a default group and the lowest id.
+func PublicFrontendOf(frontends []Publication) (Publication, bool) {
 	live := slices.DeleteFunc(slices.Clone(frontends), func(f Publication) bool { return f.Releasing })
 	if len(live) == 0 {
-		return out
+		return Publication{}, false
 	}
-	first := slices.MinFunc(live, comparePublications)
-	out.Port, out.URL = first.Port, first.URL
-	return out
+	return slices.MinFunc(live, comparePublications), true
 }
 
 func comparePublications(a, b Publication) int {
