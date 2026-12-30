@@ -15,6 +15,7 @@ A database that has a table or a view is rejected and left as it is. Run it from
 
 `TEST_DATABASE_URL=... go test ./tools/v1db` applies the migrations after `0001` to both databases.
 It checks the rows against what they want, and the schema against the one of an empty database, without the order of the columns.
+The tests of the values a migration stops on (`checkStops`) are skipped under `-race`, so `go test -race` does not run them.
 
 ## Time the migrations
 
