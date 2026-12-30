@@ -118,7 +118,7 @@ type TokenUser struct {
 }
 
 // Allows reports whether the token p is this unexpired token of the ingress, and its user, if it
-// has one, is active. The USE of the user is not checked here.
+// has one, is active. The permission of the user is not checked here.
 func (c AccessCredential) Allows(of ingress.IngressID, p PresentedToken, now time.Time) bool {
 	hashOK := subtle.ConstantTimeCompare(p.Hash, c.Hash) == 1
 	return hashOK && c.IngressID == of &&
@@ -126,14 +126,13 @@ func (c AccessCredential) Allows(of ingress.IngressID, p PresentedToken, now tim
 		(c.User == nil || c.User.Active)
 }
 
-// AppFrontend is the frontend of an address and the session or deployment of its backend.
+// AppFrontend is the frontend of an address and its ingress.
 type AppFrontend struct {
 	ID        ingressfrontend.FrontendID
 	IngressID ingress.IngressID
-	Target    entity.RuntimeID
 }
 
-// UseOperation is the use of the apps of a session or a deployment of the type target.
-func UseOperation(target entity.Type) rbac.SingleOp {
-	return rbac.SingleOp{Operation: rbac.Operation{EntityType: target, Permission: rbac.PermissionUse, ActionName: "use_app", CodeOperation: errcode.Read}}
+// OpenAppOperation is the open of the app of an ingress: the UPDATE of the ingress.
+func OpenAppOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionUpdate, ActionName: "open_app", CodeOperation: errcode.Read}}
 }

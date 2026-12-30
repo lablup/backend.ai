@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/login"
@@ -34,7 +35,7 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	owner := seed.NewUser(t, pool, seed.User{Domain: domain})
 	member := seed.NewUser(t, pool, seed.User{Domain: domain})
 	role := seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
-		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUse},
+		{On: ingress.Kind{}.Type(), Perm: rbac.PermissionUpdate},
 	}})
 	base := startedServerAs(t, pool, bearerAuth{})
 	rows := ingressFrontendRows{t: t, pool: pool}
@@ -64,6 +65,10 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 		(name, purpose, network, wildcard_domain) VALUES ('vpn', 'authenticated', 'internal', 'vpn.example.com') RETURNING id`),
 		subdomain: "b", listen: 443, state: "applied"})
 	ported := rows.add(ingressFrontendRow{target: deployment, port: &third, group: web, subdomain: "p", listen: 8443, state: "releasing"})
+
+	rows.provisionIngress(a, project)
+	rows.provisionIngress(b, project)
+	rows.provisionIngress(ported, project)
 
 	// Another address of the ingress of a.
 	lan := rows.scan(`INSERT INTO ingress_gateway_groups (name, purpose, network, wildcard_domain) VALUES ('lan', 'authenticated', 'internal', 'lan.example.com') RETURNING id`)
@@ -260,11 +265,38 @@ func TestServerJudgesAppRequestsByAppCookie(t *testing.T) {
 	require.Equal(t, unusedFor, lastUsed())
 	setLastUsed(time.Hour)
 
-	allowed("before USE is lost", request(http.MethodGet, nil))
-	exec(`DELETE FROM role_user_relations WHERE role_id = $1`, role.UUID())
-	lost := setLastUsed(6 * 24 * time.Hour)
-	refused("a user that lost USE", request(http.MethodGet, nil))
-	require.Equal(t, lost, lastUsed())
+	exec(`UPDATE ingresses SET desired_state = 'purged'`)
+	allowed("an ingress whose deletion is requested", request(http.MethodGet, nil))
+	exec(`UPDATE ingresses SET desired_state = NULL`)
+
+	// personal is a request with the personal token of the member and no cookie.
+	tokenOfMember := secret()
+	ofMemberHash := sha256.Sum256([]byte(tokenOfMember.Value))
+	ofMember := rows.scan(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
+		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, now() + interval '1 hour', $3) RETURNING id`, a, ofMemberHash[:], member.UUID())
+	personal := request(http.MethodGet, map[string]string{"Cookie": "", "Sec-Fetch-Site": ""})
+	personal.authorization = []string{"Bearer " + ofMember.String() + "." + tokenOfMember.Value}
+	byPersonal := appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization"}
+	check("a personal token with UPDATE", personal, byPersonal)
+
+	// lacks refuses both credentials of the member after the change.
+	lacks := func(name, change string) {
+		t.Helper()
+		exec(change, role.UUID())
+		at := setLastUsed(6 * 24 * time.Hour)
+		refused("the app cookie "+name, request(http.MethodGet, nil))
+		refused("a personal token "+name, personal)
+		require.Equal(t, at, lastUsed(), name)
+	}
+	lacks("with READ of the ingress only", `UPDATE permissions SET permission = 1 WHERE role_id = $1`)
+	lacks("with UPDATE of the deployment only", `UPDATE permissions SET permission = 2, entity_type = 'deployment' WHERE role_id = $1`)
+	exec(`UPDATE permissions SET entity_type = 'ingress' WHERE role_id = $1`, role.UUID())
+	allowed("the app cookie with UPDATE again", request(http.MethodGet, nil))
+	check("an access token of no user before the revoke", byToken,
+		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
+	lacks("after the revoke", `DELETE FROM role_user_relations WHERE role_id = $1`)
+	check("an access token of no user after the revoke", byToken,
+		appReply{status: http.StatusOK, remove: gatewayauth.TokenHeader + ",authorization", cookie: "id=1"})
 
 	// The target is deleted: its frontend goes before it, with the logins of the frontend.
 	exec(`UPDATE users SET role = 'superadmin' WHERE id = $1`, member.UUID())

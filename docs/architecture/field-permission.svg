@@ -32,7 +32,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <text x="536" y="278">The ingress the frontend of the address belongs to</text>
 <rect class="sb note" x="520" y="140" width="420" height="66" rx="0"/>
 <text class="t" x="536" y="165">3. Check UPDATE on that entity</text>
-<text x="536" y="183">Bits of roles and shares. The code checks USE now</text>
+<text x="536" y="183">Bits of roles and shares</text>
 <rect class="sb note" x="520" y="45" width="420" height="66" rx="0"/>
 <text class="t" x="536" y="70">4. Check the field path (planned)</text>
 <text x="536" y="88">With no path, every field passes.</text>

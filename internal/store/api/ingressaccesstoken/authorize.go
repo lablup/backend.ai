@@ -36,7 +36,7 @@ func (s *Store) LookupAppFrontend(ctx context.Context, component ingressfrontend
 		return ingressfrontend.AppFrontend{}, false, err
 	}
 	row := rows[0]
-	return ingressfrontend.AppFrontend{ID: row.ID, IngressID: row.IngressID, Target: entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, true, nil
+	return ingressfrontend.AppFrontend{ID: row.ID, IngressID: row.IngressID}, true, nil
 }
 
 type appFrontendRead struct {
@@ -130,21 +130,21 @@ func (r appLoginRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([
 	return r.q.LookupAppLogin(ctx, tx, sqlgen.LookupAppLoginParams{CookieHash: r.hash, IngressFrontendID: r.frontend})
 }
 
-// CheckUse decides the USE of the acting user on the session or the deployment target. A refusal
-// is errcode Forbidden.
-func (s *Store) CheckUse(ctx context.Context, target entity.RuntimeID) error {
-	_, err := pipeline.Read(ctx, s.env, useCheck{target: target})
+// CheckOpenApp decides the UPDATE of the acting user on the ingress of. A refusal is errcode
+// Forbidden.
+func (s *Store) CheckOpenApp(ctx context.Context, of ingress.IngressID) error {
+	_, err := pipeline.Read(ctx, s.env, openAppCheck{ingress: of})
 	return err
 }
 
-type useCheck struct{ target entity.RuntimeID }
+type openAppCheck struct{ ingress ingress.IngressID }
 
-func (c useCheck) Requirement() rbac.Requirement {
-	return rbac.SingleRequirement{Op: ingressfrontend.UseOperation(c.target.Type), ID: c.target}
+func (c openAppCheck) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: ingressfrontend.OpenAppOperation(), ID: c.ingress.Runtime()}
 }
 
-func (useCheck) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+func (openAppCheck) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (useCheck) Read(context.Context, pgx.Tx, pipeline.Granted) (struct{}, error) {
+func (openAppCheck) Read(context.Context, pgx.Tx, pipeline.Granted) (struct{}, error) {
 	return struct{}{}, nil
 }

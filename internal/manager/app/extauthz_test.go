@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -50,7 +51,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	member := seed.NewUser(t, pool, seed.User{Domain: domain})
 	inactive := seed.NewUser(t, pool, seed.User{Domain: domain})
 	role := seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member, inactive}, Grants: []seed.Grant{
-		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUse},
+		{On: ingress.Kind{}.Type(), Perm: rbac.PermissionUpdate},
 	}})
 	base := startedServerAs(t, pool, bearerAuth{})
 	rows := ingressFrontendRows{t: t, pool: pool}
@@ -93,6 +94,10 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	exec(`WITH s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) VALUES ($1, 'old', $2)),
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) VALUES ($1, 8443, $2))
 		UPDATE ingress_frontends SET previous_ingress_gateway_group_id = $1, previous_subdomain = 'old', previous_port = 8443 WHERE id = $2`, web, a)
+
+	rows.provisionIngress(a, project)
+	rows.provisionIngress(b, project)
+	rows.provisionIngress(c, project)
 
 	// Two more addresses of the ingress of a: one in an authenticated group and one in a public one.
 	rows.address(a, group("lan", "authenticated", component), "a2")
@@ -197,8 +202,26 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("no component token", request(func(in *appRequest) { in.component = "" }))
 	refused("a wrong component token", request(func(in *appRequest) { in.component = "from-the-client" }))
 	refused("the component token of another ingress gateway", request(func(in *appRequest) { in.component = ofOther }))
+	// A personal token takes the UPDATE of the ingress; a token of no user takes no permission.
+	exec(`UPDATE ingresses SET desired_state = 'purged'`)
+	allowed("a personal token of an ingress whose deletion is requested", auth(personal))
+	exec(`UPDATE ingresses SET desired_state = NULL`)
+	exec(`UPDATE permissions SET permission = 1 WHERE role_id = $1`, role.UUID())
+	refused("the token of a user with READ of the ingress only", auth(personal))
+	allowed("a token of no user with READ only", auth(valid))
+	exec(`UPDATE permissions SET permission = 2, entity_type = 'deployment' WHERE role_id = $1`, role.UUID())
+	refused("the token of a user with UPDATE of the deployment only", auth(personal))
+	exec(`UPDATE permissions SET entity_type = 'ingress' WHERE role_id = $1`, role.UUID())
+	allowed("the personal token with UPDATE again", auth(personal))
+	exec(`ALTER TABLE permissions RENAME TO permissions_gone`)
+	unread := do(auth(personal))
+	require.Equal(t, http.StatusInternalServerError, unread.status, "a failure of the permission read")
+	require.Empty(t, unread.remove)
+	bodies = append(bodies, unread.body)
+	exec(`ALTER TABLE permissions_gone RENAME TO permissions`)
 	exec(`DELETE FROM role_user_relations WHERE role_id = $1`, role.UUID())
-	refused("the token of a user that lost USE", auth(personal))
+	refused("the token of a user after the revoke", auth(personal))
+	allowed("a token of no user after the revoke", auth(valid))
 
 	options := func(headers map[string]string, edit func(*appRequest)) appRequest {
 		return request(func(in *appRequest) {

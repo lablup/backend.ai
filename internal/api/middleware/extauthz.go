@@ -38,8 +38,9 @@ type AppAccessStore interface {
 	LookupAppCredential(ctx context.Context, of ingress.IngressID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error)
 	// LookupAppLogin reads the login session of the app cookie of the frontend by its hash.
 	LookupAppLogin(ctx context.Context, frontend ingressfrontendid.FrontendID, cookieHash []byte) (entity.LoginSessionID, bool, error)
-	// CheckUse decides the USE of the acting user on target; a refusal is errcode Forbidden.
-	CheckUse(ctx context.Context, target entity.RuntimeID) error
+	// CheckOpenApp decides the UPDATE of the acting user on the ingress; a refusal is errcode
+	// Forbidden.
+	CheckOpenApp(ctx context.Context, of ingress.IngressID) error
 }
 
 // RoleMapper maps the value of users.role. It fails for a role it does not know.
@@ -186,7 +187,7 @@ func (h *ExtAuthz) judgeAccessToken(r *http.Request, frontend ingressfrontend.Ap
 	if cred.User == nil {
 		return true, nil
 	}
-	return h.mayUse(ctx, appUser{id: cred.User.ID, role: cred.User.Role, domain: cred.User.DomainID}, frontend.Target)
+	return h.mayOpen(ctx, appUser{id: cred.User.ID, role: cred.User.Role, domain: cred.User.DomainID}, frontend.IngressID)
 }
 
 type appCookieRequest struct {
@@ -223,7 +224,7 @@ func (h *ExtAuthz) judgeAppCookie(r *http.Request, in appCookieRequest) (bool, e
 	if err != nil || !found || !cred.Valid(now, h.deps.SessionIdleLimit) {
 		return false, err
 	}
-	allowed, err := h.mayUse(ctx, appUser{id: cred.UserID, role: cred.UserRole, domain: cred.DomainID}, in.frontend.Target)
+	allowed, err := h.mayOpen(ctx, appUser{id: cred.UserID, role: cred.UserRole, domain: cred.DomainID}, in.frontend.IngressID)
 	if err != nil || !allowed {
 		return false, err
 	}
@@ -238,14 +239,14 @@ type appUser struct {
 	domain entity.DomainID
 }
 
-// mayUse reports whether the user has the USE of the target.
-func (h *ExtAuthz) mayUse(ctx context.Context, u appUser, target entity.RuntimeID) (bool, error) {
+// mayOpen reports whether the user has the UPDATE of the ingress.
+func (h *ExtAuthz) mayOpen(ctx context.Context, u appUser, of ingress.IngressID) (bool, error) {
 	role, err := h.deps.Roles.SystemRole(u.role)
 	if err != nil {
 		return false, err
 	}
 	user := requestctx.ActorUser{ID: u.id, Role: role, DomainID: u.domain}
-	err = h.deps.Store.CheckUse(requestctx.WithActor(ctx, requestctx.UserActor(user, user)), target)
+	err = h.deps.Store.CheckOpenApp(requestctx.WithActor(ctx, requestctx.UserActor(user, user)), of)
 	if kind, ok := errcode.KindOf(err); ok && kind == errcode.Forbidden {
 		return false, nil
 	}

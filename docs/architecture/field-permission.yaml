@@ -65,7 +65,7 @@ sketch:
       h: 66
       label: {en: "3. Check UPDATE on that entity", ko: "3. 그 엔티티의 UPDATE 를 확인"}
       notes:
-        - {en: "Bits of roles and shares. The code checks USE now", ko: "역할과 공유의 비트. 지금 코드는 대상의 USE 를 확인"}
+        - {en: "Bits of roles and shares", ko: "역할과 공유의 비트"}
     - id: check_the_field_path
       kind: note
       x: 520
