@@ -35,13 +35,23 @@ func sameAddress(a, b tokenFrontend) bool {
 	return a.group == b.group && (a.port == nil) == (b.port == nil) && (a.port == nil || *a.port == *b.port)
 }
 
-// ruleDeployment adds a deployment with a saved token and the frontends, and returns its id.
+// ruleDeployment adds a deployment with a saved token and the frontends, and returns its id. One
+// with a served revision also has a target revision, with the ports in the other order.
 func ruleDeployment(t *testing.T, db *sql.DB, c routeCase, frontends []tokenFrontend) string {
 	t.Helper()
 	id := insertRoute(t, db, c)
 	mustExec(t, db, `INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
 		SELECT r.id, p.position, p.port, 'http' FROM public.deployment_revisions r,
 		(VALUES (0, 8001), (1, 8000)) AS p (position, port) WHERE r.deployment_id = $1`, id)
+	if !c.target {
+		mustExec(t, db, `WITH r AS (
+			INSERT INTO public.deployment_revisions (id, deployment_id, revision_number) VALUES (public.uuid_generate_v7(), $1, 2) RETURNING id
+		), p AS (
+			INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)
+			SELECT r.id, p.position, p.port, 'http' FROM r, (VALUES (0, 8000), (1, 8001)) AS p (position, port)
+		)
+		UPDATE public.deployments SET target_revision_id = (SELECT id FROM r) WHERE id = $1`, id)
+	}
 	insertTokenFrontends(t, db, id, frontends)
 	saveHash(t, db, savedHash{deployment: id, token: id})
 	return id
@@ -60,6 +70,7 @@ func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 	mustExec(t, db, `SET synchronous_commit = off`)
 	mustExec(t, db, `SET session_replication_role = replica`)
 	insertOtherGroups(t, db)
+	mustExec(t, db, `INSERT INTO public.ingress_groups (name, purpose, network) VALUES ('third-public', 'public', 'external')`)
 	var cases [][]tokenFrontend
 	kinds := ruleFrontends()
 	for i, a := range kinds {
@@ -71,6 +82,12 @@ func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 			if !sameAddress(a, b) {
 				cases = append(cases, []tokenFrontend{a, b})
 			}
+		}
+	}
+	// Two that only their ids tell apart.
+	for _, port := range []*int{nil, new(8000)} {
+		for range 2 {
+			cases = append(cases, []tokenFrontend{{group: "other-public", port: port}, {group: "third-public", port: port}})
 		}
 	}
 	var deployments []uuid.UUID
