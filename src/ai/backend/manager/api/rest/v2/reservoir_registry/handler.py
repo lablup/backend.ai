@@ -59,10 +59,12 @@ class V2ReservoirRegistryHandler:
 
     async def update(
         self,
+        path: PathParam[RegistryIdPathParam],
         body: BodyParam[UpdateReservoirRegistryInput],
     ) -> APIResponse:
-        """Update an existing Reservoir registry."""
-        result = await self._adapter.update(body.parsed)
+        """Update an existing Reservoir registry. The path ID wins over the ID in the body."""
+        merged = body.parsed.model_copy(update={"id": path.parsed.registry_id})
+        result = await self._adapter.update(merged)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=result)
 
     async def purge(
