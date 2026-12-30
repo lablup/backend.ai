@@ -222,7 +222,7 @@ class SingleRedisConfig(BackendAISchema):
         BackendAIConfigMeta(
             description="Whether to use TLS for Redis connections.",
             added_version="25.13.0",
-            example=ConfigExample(local="false", prod="true"),
+            example=ConfigExample(local="false", prod="false"),
         ),
     ]
     tls_skip_verify: Annotated[
@@ -285,6 +285,8 @@ class SingleRedisConfig(BackendAISchema):
             password=self.password,
             sentinel_password=self.sentinel_password,
             redis_helper_config=self.redis_helper_config.to_dict(),
+            use_tls=self.use_tls,
+            tls_skip_verify=self.tls_skip_verify,
         )
 
     def to_valkey_target(self) -> ValkeyTarget:
@@ -304,6 +306,8 @@ class SingleRedisConfig(BackendAISchema):
             password=self.password,
             sentinel_password=self.sentinel_password,
             request_timeout=self.request_timeout,
+            use_tls=self.use_tls,
+            tls_skip_verify=self.tls_skip_verify,
         )
 
 
@@ -348,6 +352,8 @@ class RedisConfig(SingleRedisConfig):
             sentinel_password=self.sentinel_password,
             redis_helper_config=self.redis_helper_config.to_dict(),
             override_targets=override_targets,
+            use_tls=self.use_tls,
+            tls_skip_verify=self.tls_skip_verify,
         )
 
     def to_valkey_profile_target(self) -> ValkeyProfileTarget:
@@ -371,4 +377,6 @@ class RedisConfig(SingleRedisConfig):
             sentinel_password=self.sentinel_password,
             override_targets=override_targets,
             request_timeout=self.request_timeout,
+            use_tls=self.use_tls,
+            tls_skip_verify=self.tls_skip_verify,
         )

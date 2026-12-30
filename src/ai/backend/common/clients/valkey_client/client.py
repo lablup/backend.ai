@@ -233,7 +233,8 @@ class ValkeyStandaloneClient(AbstractValkeyClient):
             use_tls=self._target.use_tls,
             advanced_config=AdvancedGlideClientConfiguration(
                 tls_config=TlsAdvancedConfiguration(
-                    use_insecure_tls=self._target.tls_skip_verify,
+                    # Glide rejects use_insecure_tls when use_tls is off.
+                    use_insecure_tls=self._target.use_tls and self._target.tls_skip_verify,
                 ),
             ),
         )
@@ -352,7 +353,8 @@ class ValkeySentinelClient(AbstractValkeyClient):
             use_tls=self._target.use_tls,
             advanced_config=AdvancedGlideClientConfiguration(
                 tls_config=TlsAdvancedConfiguration(
-                    use_insecure_tls=self._target.tls_skip_verify,
+                    # Glide rejects use_insecure_tls when use_tls is off.
+                    use_insecure_tls=self._target.use_tls and self._target.tls_skip_verify,
                 ),
             ),
         )
