@@ -41,6 +41,7 @@ type ProjectResolver interface {
 	IngressFrontends(ctx context.Context, obj *Project, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) (*IngressFrontendPage, error)
 	AllowedIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
 	UsableIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
+	UsableIngressGateways(ctx context.Context, obj *Project, resourceGroupID *uuid.UUID, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) (*IngressGatewayPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -492,6 +493,52 @@ func (ec *executionContext) field_Project_usableIngressGatewayGroups_args(ctx co
 		return nil, err
 	}
 	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Project_usableIngressGateways_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "resourceGroupId",
+		func(ctx context.Context, v any) (*uuid.UUID, error) {
+			return ec.unmarshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["resourceGroupId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IngressGatewayFilter, error) {
+			return ec.unmarshalOIngressGatewayFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IngressGatewayOrderBy, error) {
+			return ec.unmarshalOIngressGatewayOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg4
 	return args, nil
 }
 
@@ -2101,6 +2148,50 @@ func (ec *executionContext) fieldContext_Project_usableIngressGatewayGroups(ctx 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Project_usableIngressGatewayGroups_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Project_usableIngressGateways(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Project_usableIngressGateways(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Project().UsableIngressGateways(ctx, obj, fc.Args["resourceGroupId"].(*uuid.UUID), fc.Args["filter"].(*IngressGatewayFilter), fc.Args["orderBy"].([]*IngressGatewayOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressGatewayPage) graphql.Marshaler {
+			return ec.marshalNIngressGatewayPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Project_usableIngressGateways(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Project",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressGatewayPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Project_usableIngressGateways_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -4407,6 +4498,12 @@ func (ec *executionContext) _Project(ctx context.Context, sel ast.SelectionSet, 
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Project_usableIngressGatewayGroups(ctx, field, obj)
+				})
+		case "usableIngressGateways":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Project_usableIngressGateways(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

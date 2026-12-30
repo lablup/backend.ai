@@ -14,6 +14,20 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
+// AllowedIngressGateways is the resolver for the allowedIngressGateways field.
+func (r *domainResolver) AllowedIngressGateways(ctx context.Context, obj *gen.Domain, filter *gen.IngressGatewayFilter, orderBy []*gen.IngressGatewayOrderBy, limit *int, offset *int) (*gen.IngressGatewayPage, error) {
+	in, err := ingressGatewaySearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressGatewayFilter(filter)
+	res, err := r.IngressGateways.ListUnderDomain(ctx, domainID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGatewayPage(res), nil
+}
+
 // IngressGateways is the resolver for the ingressGateways field.
 func (r *executionEnvironmentResolver) IngressGateways(ctx context.Context, obj *gen.ExecutionEnvironment, filter *gen.IngressGatewayFilter, orderBy []*gen.IngressGatewayOrderBy, limit *int, offset *int) (*gen.IngressGatewayPage, error) {
 	in, err := ingressGatewaySearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
@@ -95,6 +109,24 @@ func (r *mutationResolver) PurgeIngressGateway(ctx context.Context, id uuid.UUID
 		return nil, err
 	}
 	return ingressGatewayNode(v), nil
+}
+
+// UsableIngressGateways is the resolver for the usableIngressGateways field.
+func (r *projectResolver) UsableIngressGateways(ctx context.Context, obj *gen.Project, resourceGroupID *uuid.UUID, filter *gen.IngressGatewayFilter, orderBy []*gen.IngressGatewayOrderBy, limit *int, offset *int) (*gen.IngressGatewayPage, error) {
+	in, err := ingressGatewaySearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	in.Filter = ingressGatewayFilter(filter)
+	var resourceGroup *entity.ResourceGroupID
+	if resourceGroupID != nil {
+		resourceGroup = new(entity.NewID[entity.ResourceGroupKind](*resourceGroupID))
+	}
+	res, err := r.IngressGateways.ListUnderProject(ctx, projectID(obj.EntityID), resourceGroup, in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressGatewayPage(res), nil
 }
 
 // IngressGateway is the resolver for the ingressGateway field.

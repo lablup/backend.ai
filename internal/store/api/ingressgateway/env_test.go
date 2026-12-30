@@ -108,9 +108,27 @@ func (e *env) cluster(t *testing.T, name, namespace string) entity.ExecutionEnvi
 		VALUES ($1, 'kubernetes', 'https://kube.example.com', $2, $3) RETURNING id`, name, credential, namespace))
 }
 
+// group makes an ingress gateway group with its graph node in the global scope, as its store does.
 func (e *env) group(t *testing.T, name string) ingressgatewaygroupid.IngressGatewayGroupID {
 	t.Helper()
-	return entity.NewID[ingressgatewaygroupid.Kind](e.id(t, `INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ($1, 'public', 'external') RETURNING id`, name))
+	return e.node(t, e.id(t, `INSERT INTO ingress_gateway_groups (name, purpose, network) VALUES ($1, 'public', 'external') RETURNING id`, name))
+}
+
+// node makes the graph node of the ingress gateway group of the row.
+func (e *env) node(t *testing.T, row uuid.UUID) ingressgatewaygroupid.IngressGatewayGroupID {
+	t.Helper()
+	id := entity.NewID[ingressgatewaygroupid.Kind](row)
+	singletons, err := rbacstore.LoadSingletons(t.Context(), e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, id.Runtime(), []entity.RuntimeID{singletons.Global})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 // target is the ingress gateway group and the execution environment an input names.

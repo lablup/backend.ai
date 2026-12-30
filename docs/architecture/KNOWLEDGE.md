@@ -136,7 +136,7 @@ Whether data stays after its entity is purged does not decide the kind. An audit
 - The permission graph records own and govern ([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.md)). A share records a capped own only. A relation records a govern of one side and an own of the other, both capped at READ.
 - A field is not in the permission graph. The entity it belongs to is its parent entity; own and owner are not used for a field.
 - A foreign key alone does not tell created_in from a reference. A deployment has a foreign key to a domain, but it is created in the project and the user. The roles of the domain reach it through the project the domain governs.
-- A resource that several projects share is created only in the entity that groups it. A project or a domain reads it through the relation to that entity. An agent is created in a resource group, and an ingress gateway in an ingress gateway group. An ingress gateway is created in global now; this is to change to the ingress gateway group.
+- A resource that several projects share is created only in the entity that groups it. A project or a domain reads it through the relation to that entity. An agent is created in a resource group, and an ingress gateway in an ingress gateway group.
 - A permission from a relation reaches only the grouping entity and the resources in it. An entity of a user that runs on a resource is created in the resource, not in the grouping entity, where the other related projects would read it. An ingress is created in an ingress gateway.
 - A superadmin and a monitor read an entity whatever it is created in. Do not add global for the reads of an administrator.
 

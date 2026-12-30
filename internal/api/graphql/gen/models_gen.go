@@ -6321,6 +6321,8 @@ type Domain struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The ingress gateway groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGatewayGroups`). Without the read permission on ingress gateway groups in the domain the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
+	// Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to the domain. A caller without the read permission on ingress gateways in the domain gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AllowedIngressGateways *IngressGatewayPage `json:"allowedIngressGateways"`
 }
 
 func (Domain) IsNode() {}
@@ -7878,7 +7880,7 @@ type IngressFrontendStateEnumFilter struct {
 	NotIn []IngressFrontendState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
-// Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+// Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Reading it needs the read permission on ingress gateways, which a role of a domain or a project linked to its group may hold.
 type IngressGateway struct {
 	// The Globally Unique ID of this object
 	ID string `json:"id"`
@@ -7954,7 +7956,7 @@ type IngressGatewayGroup struct {
 	Domains *DomainIngressGatewayGroupPage `json:"domains"`
 	// Added in 27.01.0. The projects that may use the ingress gateway group, in the order of their ids. Without the read permission on projects in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
 	Projects *ProjectIngressGatewayGroupPage `json:"projects"`
-	// Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the global read of ingress gateways gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the read permission on ingress gateways in the group gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressGateways *IngressGatewayPage `json:"ingressGateways"`
 }
 
@@ -12085,6 +12087,8 @@ type Project struct {
 	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
 	// Added in 27.01.0. The ingress gateway groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGatewayGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	UsableIngressGatewayGroups *IngressGatewayGroupPage `json:"usableIngressGatewayGroups"`
+	// Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to both the project and its domain. `resourceGroupId` keeps those in the cluster of the resource group; one that is not assigned to both, or has no cluster, leaves none. A caller without the read permission on ingress gateways in the project gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	UsableIngressGateways *IngressGatewayPage `json:"usableIngressGateways"`
 }
 
 func (Project) IsNode() {}

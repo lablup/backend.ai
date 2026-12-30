@@ -44,7 +44,7 @@ func (h *Handler) SearchIngressGatewaysOfIngressGatewayGroup(ctx context.Context
 			in.Filter = filter(*b.Filter)
 		}
 	}
-	res, err := h.ops.SearchOfGroup(ctx, entity.NewID[ingressgatewaygroupid.Kind](req.IngressGatewayGroupId), in)
+	res, err := h.ops.ListUnderGroup(ctx, entity.NewID[ingressgatewaygroupid.Kind](req.IngressGatewayGroupId), in)
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +69,49 @@ func (h *Handler) SearchIngressGatewaysOfExecutionEnvironment(ctx context.Contex
 		return nil, err
 	}
 	return gen.SearchIngressGatewaysOfExecutionEnvironment200JSONResponse(page(res)), nil
+}
+
+// SearchAllowedIngressGatewaysOfDomain reads one page of the ingress gateways of the groups linked
+// to a domain.
+func (h *Handler) SearchAllowedIngressGatewaysOfDomain(ctx context.Context, req gen.SearchAllowedIngressGatewaysOfDomainRequestObject) (gen.SearchAllowedIngressGatewaysOfDomainResponseObject, error) {
+	var in ingressgateway.SearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in, err = searchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.OrderBy); err != nil {
+			return nil, err
+		}
+		if b.Filter != nil {
+			in.Filter = filter(*b.Filter)
+		}
+	}
+	res, err := h.ops.ListUnderDomain(ctx, entity.NewID[entity.DomainKind](req.DomainId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchAllowedIngressGatewaysOfDomain200JSONResponse(page(res)), nil
+}
+
+// SearchUsableIngressGatewaysOfProject reads one page of the ingress gateways a project may use.
+func (h *Handler) SearchUsableIngressGatewaysOfProject(ctx context.Context, req gen.SearchUsableIngressGatewaysOfProjectRequestObject) (gen.SearchUsableIngressGatewaysOfProjectResponseObject, error) {
+	var in ingressgateway.SearchInput
+	var resourceGroup *entity.ResourceGroupID
+	if b := req.Body; b != nil {
+		var err error
+		if in, err = searchInput(pageinput.Args{Limit: b.Limit, Offset: b.Offset}, b.OrderBy); err != nil {
+			return nil, err
+		}
+		if b.Filter != nil {
+			in.Filter = filter(*b.Filter)
+		}
+		if b.ResourceGroupId != nil {
+			resourceGroup = new(entity.NewID[entity.ResourceGroupKind](*b.ResourceGroupId))
+		}
+	}
+	res, err := h.ops.ListUnderProject(ctx, entity.NewID[entity.ProjectKind](req.ProjectId), resourceGroup, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchUsableIngressGatewaysOfProject200JSONResponse(page(res)), nil
 }
 
 // searchInput is the page and the order of a search; the caller sets the filter.

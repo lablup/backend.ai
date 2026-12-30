@@ -1223,6 +1223,7 @@ type ComplexityRoot struct {
 
 	Domain struct {
 		AllowedIngressGatewayGroups func(childComplexity int, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) int
+		AllowedIngressGateways      func(childComplexity int, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) int
 		ContainerRegistries         func(childComplexity int, filter *DomainContainerRegistryFilter, limit *int, offset *int) int
 		CreatedAt                   func(childComplexity int) int
 		Description                 func(childComplexity int) int
@@ -3372,6 +3373,7 @@ type ComplexityRoot struct {
 		Type                        func(childComplexity int) int
 		UpdatedAt                   func(childComplexity int) int
 		UsableIngressGatewayGroups  func(childComplexity int, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) int
+		UsableIngressGateways       func(childComplexity int, resourceGroupID *uuid.UUID, filter *IngressGatewayFilter, orderBy []*IngressGatewayOrderBy, limit *int, offset *int) int
 		UsableResourceGroups        func(childComplexity int, filter *ResourceGroupFilter, orderBy []*ResourceGroupOrderBy, limit *int, offset *int) int
 		Users                       func(childComplexity int, filter *UserFilter, orderBy []*UserOrderBy, limit *int, offset *int) int
 		VfolderAutoMounts           func(childComplexity int, filter *VFolderAutoMountFilter, orderBy []*VFolderAutoMountOrderBy, limit *int, offset *int) int
@@ -10039,6 +10041,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Domain.AllowedIngressGatewayGroups(childComplexity, args["filter"].(*IngressGatewayGroupFilter), args["orderBy"].([]*IngressGatewayGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Domain.allowedIngressGateways":
+		if e.ComplexityRoot.Domain.AllowedIngressGateways == nil {
+			break
+		}
+
+		args, err := ec.field_Domain_allowedIngressGateways_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Domain.AllowedIngressGateways(childComplexity, args["filter"].(*IngressGatewayFilter), args["orderBy"].([]*IngressGatewayOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Domain.containerRegistries":
 		if e.ComplexityRoot.Domain.ContainerRegistries == nil {
 			break
@@ -21625,6 +21638,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.UsableIngressGatewayGroups(childComplexity, args["filter"].(*IngressGatewayGroupFilter), args["orderBy"].([]*IngressGatewayGroupOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.usableIngressGateways":
+		if e.ComplexityRoot.Project.UsableIngressGateways == nil {
+			break
+		}
+
+		args, err := ec.field_Project_usableIngressGateways_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.UsableIngressGateways(childComplexity, args["resourceGroupId"].(*uuid.UUID), args["filter"].(*IngressGatewayFilter), args["orderBy"].([]*IngressGatewayOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.usableResourceGroups":
 		if e.ComplexityRoot.Project.UsableResourceGroups == nil {
 			break
@@ -49248,7 +49272,7 @@ enum IngressGatewayAuthState {
 }
 
 """
-Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Only a superadmin and a monitor read it.
+Added in 27.01.0. The point where one cluster takes the app requests of one ingress gateway group. Reading it needs the read permission on ingress gateways, which a role of a domain or a project linked to its group may hold.
 """
 type IngressGateway implements Node {
   """
@@ -49446,9 +49470,23 @@ input IngressGatewayOrderBy @oneOf {
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the global read of ingress gateways gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingress gateways. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress gateways of the ingress gateway group. A caller without the read permission on ingress gateways in the group gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingress gateways. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+
+extend type Domain {
+  """
+  Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to the domain. A caller without the read permission on ingress gateways in the domain gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingress gateways. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  allowedIngressGateways(filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to both the project and its domain. ` + "`" + `resourceGroupId` + "`" + ` keeps those in the cluster of the resource group; one that is not assigned to both, or has no cluster, leaves none. A caller without the read permission on ingress gateways in the project gets an empty page with a ` + "`" + `totalCount` + "`" + ` of 0. With no ` + "`" + `limit` + "`" + ` the page has 10 ingress gateways. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  usableIngressGateways(resourceGroupId: UUID = null, filter: IngressGatewayFilter = null, orderBy: [IngressGatewayOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressGatewayPage!
 }
 
 extend type ExecutionEnvironment {
@@ -74216,6 +74254,8 @@ func (ec *executionContext) childFields_Domain(ctx context.Context, field graphq
 		return ec.fieldContext_Domain_entityLabels(ctx, field)
 	case "allowedIngressGatewayGroups":
 		return ec.fieldContext_Domain_allowedIngressGatewayGroups(ctx, field)
+	case "allowedIngressGateways":
+		return ec.fieldContext_Domain_allowedIngressGateways(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Domain", field.Name)
 }
@@ -77504,6 +77544,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_allowedIngressGatewayGroups(ctx, field)
 	case "usableIngressGatewayGroups":
 		return ec.fieldContext_Project_usableIngressGatewayGroups(ctx, field)
+	case "usableIngressGateways":
+		return ec.fieldContext_Project_usableIngressGateways(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Project", field.Name)
 }

@@ -22,10 +22,11 @@ type Ops interface {
 	Update(ctx context.Context, id ingressgatewayid.IngressGatewayID, in ingressgateway.UpdateInput) (ingressgateway.IngressGateway, error)
 	Purge(ctx context.Context, id ingressgatewayid.IngressGatewayID) (ingressgateway.IngressGateway, error)
 	GlobalSearch(ctx context.Context, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
-	SearchOfGroup(ctx context.Context, id ingressgatewaygroupid.IngressGatewayGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
 	SearchOfExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
 	ListUnderGroup(ctx context.Context, id ingressgatewaygroupid.IngressGatewayGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
 	ListUnderExecutionEnvironment(ctx context.Context, id entity.ExecutionEnvironmentID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
+	ListUnderDomain(ctx context.Context, id entity.DomainID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
+	ListUnderProject(ctx context.Context, id entity.ProjectID, resourceGroup *entity.ResourceGroupID, in ingressgateway.SearchInput) (query.Result[ingressgateway.IngressGateway], error)
 }
 
 // InvalidFilter is the invalid input of a filter or an order the searches cannot apply.

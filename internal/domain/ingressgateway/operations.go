@@ -32,14 +32,14 @@ func PurgeOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionHardDelete, "purge_ingress_gateway", errcode.Purge)}
 }
 
-// ListUnderOperation is the list of the ingress gateways under an ingress gateway group or an execution
-// environment: the READ of ingress gateways in the global scope.
+// ListUnderOperation is the list of the ingress gateways under one parent: the READ of ingress
+// gateways in the group, domain or project, and in the global scope for an execution environment.
 func ListUnderOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionRead, "list_ingress_gateways_under", errcode.Search)}
 }
 
-// SearchOperation is the search of all ingress gateways, and of those of an ingress gateway group or an
-// execution environment: the global READ.
+// SearchOperation is the search of all ingress gateways, and of those of an execution environment:
+// the global READ.
 func SearchOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_ingress_gateways", errcode.Search)}
 }
