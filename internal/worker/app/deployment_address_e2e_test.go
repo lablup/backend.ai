@@ -38,6 +38,8 @@ type addressed struct {
 	during func()
 	// accept makes the fake cluster serve every address it is written.
 	accept bool
+	// reject, when set, has the cluster refuse the writes it reports.
+	reject func(appaddress.Address) bool
 	// failDelete fails the next delete of the route of a previous address.
 	failDelete   error
 	dep, cluster uuid.UUID
@@ -74,6 +76,9 @@ func (a *addressed) ApplyAppAddress(ctx context.Context, _ *entity.ExecutionEnvi
 	if f := a.during; f != nil {
 		a.during = nil
 		f()
+	}
+	if a.reject != nil && a.reject(address) {
+		return appaddress.Reply{Rejected: true, Code: "invalid"}, nil
 	}
 	reply, err := a.router.ApplyAppAddress(ctx, nil, address)
 	if err == nil && a.accept && !address.Previous {

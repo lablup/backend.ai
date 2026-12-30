@@ -249,14 +249,106 @@ func TestAMoveBetweenPurposesDoesNotPutAnAuthenticatedHostOnThePublicGateway(t *
 	}
 }
 
-func TestAPreviousAuthenticatedAddressIsNotWrittenWithoutItsSettings(t *testing.T) {
+func TestAPreviousAuthenticatedAddressThatWasAppliedWaitsForItsSettings(t *testing.T) {
 	a := newAddressed(t)
 	frontend, group := a.served("authenticated", "x.example.com")
-	a.extAuthz(a.scan(`SELECT id FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group), "failed")
+	ingressGateway := a.scan(`SELECT id FROM ingress_gateways WHERE ingress_gateway_group_id = $1`, group)
+	a.extAuthz(ingressGateway, "pending")
 	next := a.group("public", "y.example.com")
 	a.ingressGateway(next)
-	a.accept = false
 	a.move(frontend, next, "new")
+	for range 2 {
+		a.pass()
+		a.wantAddress(frontend, "pending", "https://old.x.example.com",
+			"the ext_authz settings of the ingress gateway of the previous address are not applied")
+		a.wantRoutes(frontend, "old.x.example.com", "")
+		a.wantPrevious(frontend, true)
+		a.due(frontend)
+	}
+
+	a.extAuthz(ingressGateway, "applied")
 	a.pass()
+	a.wantAddress(frontend, "applied", "https://new.y.example.com", "")
 	a.wantRoutes(frontend, "new.y.example.com", "")
+}
+
+// An address that was never applied is not kept open: nothing of it holds back the new one.
+func TestAPreviousAddressThatWasNeverAppliedIsNotWritten(t *testing.T) {
+	for _, purpose := range []string{"public", "authenticated"} {
+		t.Run(purpose, func(t *testing.T) {
+			a := newAddressed(t)
+			// The authenticated one has no ext_authz settings, so it stays unwritten.
+			frontend, group := a.publish(purpose, "n.example.com")
+			a.ingressGateway(group)
+			a.accept = false
+			a.pass()
+			next := a.group("public", "o.example.com")
+			a.ingressGateway(next)
+			a.move(frontend, next, "new")
+			a.accept = true
+			a.reject = func(address appaddress.Address) bool { return address.Previous }
+			a.pass()
+			a.wantAddress(frontend, "applied", "https://new.o.example.com", "")
+			a.wantRoutes(frontend, "new.o.example.com", "")
+			a.wantPrevious(frontend, false)
+		})
+	}
+}
+
+func TestARejectedWriteOfAMove(t *testing.T) {
+	const refused = "the cluster refused the address: invalid"
+	previous := func(address appaddress.Address) bool { return address.Previous }
+	for name, c := range map[string]struct {
+		domain          string
+		reject          func(appaddress.Address) bool
+		reason          string
+		current, before string
+		weight          int32
+	}{
+		"of the previous route":                     {"q.example.com", previous, refused, "old.p.example.com", "", 100},
+		"of the previous route with no new address": {"", previous, appaddress.ReasonNoDomain, "old.p.example.com", "", 100},
+		"of the new address": {"q.example.com", func(address appaddress.Address) bool { return address.Hostname == "new.q.example.com" },
+			refused, "old.p.example.com", "old.p.example.com", 70},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAddressed(t)
+			frontend, _ := a.served("public", "p.example.com")
+			group := a.group("public", c.domain)
+			a.ingressGateway(group)
+			a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+			a.move(frontend, group, "new")
+			a.reject = c.reject
+			a.pass()
+			a.wantAddress(frontend, "failed", "https://old.p.example.com", c.reason)
+			a.wantRoutes(frontend, c.current, c.before)
+			if got := a.weights(frontend); !slices.Equal(got, []int32{c.weight}) {
+				t.Fatalf("weights of the route of the frontend = %v, want [%d]", got, c.weight)
+			}
+			a.wantPrevious(frontend, true)
+		})
+	}
+}
+
+func TestThePreviousPortIsGivenUpOnceTheNewOneIsApplied(t *testing.T) {
+	a := newAddressed(t)
+	frontend, group := a.served("public", "r.example.com")
+	a.move(frontend, group, "old")
+	a.exec(`UPDATE ingress_frontends SET port = 8443 WHERE id = $1`, frontend)
+	a.claim(frontend)
+	ports := func() string {
+		return a.text(`SELECT string_agg(port::text, ',' ORDER BY port) FROM ingress_frontend_ports WHERE ingress_frontend_id = $1`, frontend)
+	}
+	a.accept = false
+	a.pass()
+	if got := ports(); got != "443,8443" {
+		t.Fatalf("ports held = %s, want 443,8443", got)
+	}
+	a.accept = true
+	a.pend(frontend)
+	a.exec(`UPDATE replica_groups SET traffic_weight = 70 WHERE deployment_id = $1`, a.dep)
+	a.pass()
+	a.wantAddress(frontend, "applied", "https://old.r.example.com:8443", "")
+	if got := ports(); got != "8443" {
+		t.Fatalf("ports held = %s, want 8443", got)
+	}
 }

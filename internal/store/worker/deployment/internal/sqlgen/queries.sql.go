@@ -164,7 +164,7 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
         WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
             AND a.gateway_name = i.gateway_name AND a.ingress_gateway_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
     )::boolean AS ext_authz_applied,
-    COALESCE(f.previous_subdomain, '')::text AS previous_subdomain, COALESCE(f.previous_port, 0)::integer AS previous_port,
+    (CASE WHEN f.url IS NULL THEN '' ELSE COALESCE(f.previous_subdomain, '') END)::text AS previous_subdomain, COALESCE(f.previous_port, 0)::integer AS previous_port,
     COALESCE(pg.purpose = 'authenticated', false)::boolean AS previous_authenticated,
     COALESCE(pg.wildcard_domain, '')::text AS previous_domain, (pi.id IS NOT NULL)::boolean AS previous_has_ingress_gateway,
     COALESCE(pi.gateway_namespace, '')::text AS previous_gateway_namespace,
@@ -212,8 +212,9 @@ type AddressTargetRow struct {
 
 // What one frontend is written from. has_ingress_gateway is false when the cluster of the deployment has
 // no ingress gateway of the group. ext_authz_applied is whether the Gateway the ingress gateway has now has its
-// settings applied. The previous_ columns are the same of the previous address, previous_subdomain
-// empty with none.
+// settings applied. The previous_ columns are the same of the previous address. previous_subdomain
+// is empty with none and with one that was never applied: the url is written by an applied record
+// alone, so a frontend with none has had no address open.
 func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) ([]AddressTargetRow, error) {
 	rows, err := db.Query(ctx, addressTarget, id)
 	if err != nil {

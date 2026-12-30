@@ -65,15 +65,16 @@ func TestTargetPlanOfThePreviousAddress(t *testing.T) {
 		change  func(*appaddress.Target)
 		written bool
 	}{
-		"public":              {func(*appaddress.Target) {}, true},
-		"new without domain":  {func(t *appaddress.Target) { t.Domain = "" }, true},
-		"no previous":         {func(t *appaddress.Target) { t.Previous = nil }, false},
-		"no ingress gateway":  {func(t *appaddress.Target) { t.Previous.HasIngressGateway = false }, false},
-		"no domain":           {func(t *appaddress.Target) { t.Previous.Domain = "" }, false},
-		"no replica group":    {func(t *appaddress.Target) { t.Groups = nil }, false},
-		"no ext_authz":        {func(t *appaddress.Target) { t.Previous.Authenticated = true }, false},
-		"ext_authz applied":   {func(t *appaddress.Target) { t.Previous.Authenticated, t.Previous.ExtAuthzApplied = true, true }, true},
-		"new one has applied": {func(t *appaddress.Target) { t.Previous.Authenticated, t.ExtAuthzApplied = true, true }, false},
+		"public":               {func(*appaddress.Target) {}, true},
+		"new without domain":   {func(t *appaddress.Target) { t.Domain = "" }, true},
+		"no previous":          {func(t *appaddress.Target) { t.Previous = nil }, false},
+		"no ingress gateway":   {func(t *appaddress.Target) { t.Previous.HasIngressGateway = false }, false},
+		"no domain":            {func(t *appaddress.Target) { t.Previous.Domain = "" }, false},
+		"no replica group":     {func(t *appaddress.Target) { t.Groups = nil }, false},
+		"no ext_authz":         {func(t *appaddress.Target) { t.Previous.Authenticated = true }, false},
+		"waits without domain": {func(t *appaddress.Target) { t.Domain, t.Previous.Authenticated = "", true }, false},
+		"ext_authz applied":    {func(t *appaddress.Target) { t.Previous.Authenticated, t.Previous.ExtAuthzApplied = true, true }, true},
+		"new one has applied":  {func(t *appaddress.Target) { t.Previous.Authenticated, t.ExtAuthzApplied = true, true }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			target := appaddress.Target{Subdomain: "new", Domain: "open.example.com", Port: 443, HasIngressGateway: true,
@@ -82,6 +83,11 @@ func TestTargetPlanOfThePreviousAddress(t *testing.T) {
 					HasIngressGateway: true, GatewayName: "auth"}}
 			c.change(&target)
 			p := target.Plan()
+			waits := target.Previous != nil && target.Previous.Authenticated && !target.Previous.ExtAuthzApplied
+			if waits != (p.Reason == "the ext_authz settings of the ingress gateway of the previous address are not applied" &&
+				p.State == appaddress.FrontendPending) {
+				t.Fatalf("state = %q %q, want to wait: %t", p.State, p.Reason, waits)
+			}
 			if (p.Previous != nil) != c.written {
 				t.Fatalf("previous = %+v, want one: %t", p.Previous, c.written)
 			}

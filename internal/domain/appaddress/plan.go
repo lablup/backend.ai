@@ -28,6 +28,8 @@ const (
 	ReasonNoDomain         = "the ingress gateway group has no domain"
 	ReasonNoExtAuthz       = "the ext_authz settings of the ingress gateway are not applied"
 	ReasonNoGroups         = "the deployment has no replica group to send requests to"
+
+	ReasonNoPreviousExtAuthz = "the ext_authz settings of the ingress gateway of the previous address are not applied"
 )
 
 // Target is what was read of one ingress frontend for its write.
@@ -52,7 +54,8 @@ type Target struct {
 	// Groups are the replica groups that take a share of the requests.
 	Groups []TargetGroup
 	// Previous is the address the frontend had before the current one and keeps open until the
-	// current one is applied, nil when there is none.
+	// current one is applied, nil when there is none. One that was never applied is not open, so
+	// it is nil too.
 	Previous *PreviousTarget
 	// Timeout is the most the requests of the write may take.
 	Timeout time.Duration
@@ -80,7 +83,9 @@ type TargetGroup struct {
 // Plan decides what the frontend is written as, or the state it is left in without a write: it
 // fails with no ingress gateway or no domain, and waits for the ext_authz settings of a frontend of
 // authenticated use or for a replica group. The previous address is planned beside it, whatever
-// becomes of the current one.
+// becomes of the current one. A previous address of authenticated use without the ext_authz
+// settings holds the current one back: the frontend waits and nothing is written, as writing the
+// new one would close the previous one.
 func (t Target) Plan() Plan {
 	host := t.Subdomain + "." + t.Domain
 	p := Plan{
@@ -104,7 +109,17 @@ func (t Target) Plan() Plan {
 		p.State, p.Reason = FrontendPending, ReasonNoGroups
 	}
 	p.Previous, p.PreviousAuthenticated = t.previous()
+	if t.previousWaits() {
+		p.State, p.Reason = FrontendPending, ReasonNoPreviousExtAuthz
+	}
 	return p
+}
+
+// previousWaits reports whether the previous address can be kept open but for its ext_authz
+// settings, which are applied again later.
+func (t Target) previousWaits() bool {
+	old := t.Previous
+	return old != nil && old.HasIngressGateway && old.Domain != "" && old.Authenticated && !old.ExtAuthzApplied
 }
 
 // previous is the previous address as it is written and whether it is of authenticated use. It is

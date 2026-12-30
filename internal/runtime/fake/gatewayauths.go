@@ -150,6 +150,10 @@ func (g *GatewayAuths) keptRoutes(deletion gatewayauth.Deletion) []gatewayauth.R
 			kept = append(kept, gatewayauth.Route{Name: "app-" + frontend.String(), Frontend: &frontend})
 		}
 	}
+	// As in Kubernetes, the route of a previous address is not the one of a public frontend.
+	for _, frontend := range g.apps.previousOf(deletion.Gateway) {
+		kept = append(kept, gatewayauth.Route{Name: "app-" + frontend.String() + "-previous"})
+	}
 	for _, route := range g.routes {
 		if route.parent.maySendThrough(deletion.Gateway) {
 			kept = append(kept, gatewayauth.Route{Name: route.name})
@@ -178,6 +182,19 @@ func (a *AppAddresses) frontendsOf(gateway string) []ingressfrontend.FrontendID 
 	var out []ingressfrontend.FrontendID
 	for id, route := range a.routes {
 		if route.address.Gateway.Name == gateway && inKernelNamespace(route.address.Gateway.Namespace) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// previousOf returns the frontends whose route of the previous address is of the Gateway.
+func (a *AppAddresses) previousOf(gateway string) []ingressfrontend.FrontendID {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []ingressfrontend.FrontendID
+	for id, address := range a.previous {
+		if address.Gateway.Name == gateway && inKernelNamespace(address.Gateway.Namespace) {
 			out = append(out, id)
 		}
 	}

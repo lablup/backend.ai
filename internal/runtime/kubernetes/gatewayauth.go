@@ -233,6 +233,8 @@ func (r *Runtime) gatewayRoute(route gwapiv1.HTTPRoute) gatewayauth.Route {
 	if err != nil {
 		return got
 	}
+	// The route of a previous address has another name, so it counts as one that may send through
+	// the Gateway and keeps the settings until the address is closed.
 	if meta := r.appRouteMeta(frontend); meta.Name == route.Name && madeAs(&route, &meta) {
 		got.Frontend = &frontend
 	}
