@@ -96,6 +96,9 @@ func TestImageList(t *testing.T) {
 	}
 }
 
+// TestImageEditResourceLimit changes the limits of the shared image and writes the original ones
+// back. Two test processes on one server at once are not supported: one can take the values of the
+// other for the original ones and leave them.
 func TestImageEditResourceLimit(t *testing.T) {
 	for _, protocol := range []Protocol{ProtocolGraphQL, ProtocolREST} {
 		t.Run(string(protocol), func(t *testing.T) {
@@ -150,7 +153,7 @@ func TestRegistryEdit(t *testing.T) {
 				want := newRegistryValues(s)
 				id, _ := createRegistry(t, s.Call(PhaseSetup), ProtocolREST, want)
 				want.URL += "/edited"
-				want.SSLVerify = false
+				want.SSLVerify = true
 				var got registryValues
 				switch protocol {
 				case ProtocolGraphQL:
@@ -363,7 +366,8 @@ func editImageLimitsByREST(t *testing.T, c Caller, id string, limits []imageLimi
 func newRegistryValues(s *Scenario) registryValues {
 	// The .invalid domain never resolves.
 	name := s.Name("it-registry") + ".invalid"
-	return registryValues{Name: name, URL: "https://" + name, SSLVerify: true}
+	// Not the server default (true), so that reading it back shows it was stored.
+	return registryValues{Name: name, URL: "https://" + name, SSLVerify: false}
 }
 
 func registryRoute(method, suffix, id string) Route {
@@ -460,20 +464,12 @@ func editRegistryByREST(t *testing.T, c Caller, id string, to registryValues) re
 // deleteRegistryByGraphQL purges the registry and reads the list until it is not there.
 func deleteRegistryByGraphQL(t *testing.T, c Caller, id, name string) {
 	t.Helper()
-	purge := Operation{
-		Field:     "purgeContainerRegistry",
-		Query:     `mutation($id: UUID!) { purgeContainerRegistry(id: $id) { entityId } }`,
-		Variables: map[string]any{"id": id},
-	}
-	if err := c.GraphQL(t.Context(), purge, nil); err != nil {
-		t.Fatal(err)
-	}
 	list := Operation{
 		Field:     "adminContainerRegistries",
 		Query:     `query($filter: AdminContainerRegistryFilter) { adminContainerRegistries(filter: $filter) { items { state desiredState } } }`,
 		Variables: map[string]any{"filter": map[string]any{"registryName": map[string]any{"equals": name}}},
 	}
-	waitRegistryUnlisted(t, func(ctx context.Context) ([]string, error) {
+	listed := func(ctx context.Context) ([]string, error) {
 		var page struct {
 			Items []registryGraphQLItem `json:"items"`
 		}
@@ -485,23 +481,48 @@ func deleteRegistryByGraphQL(t *testing.T, c Caller, id, name string) {
 			states = append(states, registryState(item.State, item.DesiredState))
 		}
 		return states, nil
-	})
+	}
+	requireRegistryListed(t, listed)
+	purge := Operation{
+		Field:     "purgeContainerRegistry",
+		Query:     `mutation($id: UUID!) { purgeContainerRegistry(id: $id) { entityId } }`,
+		Variables: map[string]any{"id": id},
+	}
+	if err := c.GraphQL(t.Context(), purge, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitRegistryUnlisted(t, listed)
 }
 
 // deleteRegistryByREST purges the registry and reads the list until it is not there.
 func deleteRegistryByREST(t *testing.T, c Caller, id, name string) {
 	t.Helper()
-	if err := c.REST(t.Context(), registryRoute(http.MethodPost, "/purge", id), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	waitRegistryUnlisted(t, func(ctx context.Context) ([]string, error) {
+	listed := func(ctx context.Context) ([]string, error) {
 		items, err := searchRegistries(ctx, c, name)
 		var states []string
 		for _, item := range items {
 			states = append(states, registryState(item.State, item.DesiredState))
 		}
 		return states, err
-	})
+	}
+	requireRegistryListed(t, listed)
+	if err := c.REST(t.Context(), registryRoute(http.MethodPost, "/purge", id), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitRegistryUnlisted(t, listed)
+}
+
+// requireRegistryListed checks that the list shows the registry: without it, a list that is always
+// empty would pass for the delete.
+func requireRegistryListed(t *testing.T, list func(context.Context) ([]string, error)) {
+	t.Helper()
+	states, err := list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(states) != 1 {
+		t.Fatalf("the list shows %v before the delete, want one registry", states)
+	}
 }
 
 // waitRegistryUnlisted waits until list returns nothing: the purge request does not wait for the
