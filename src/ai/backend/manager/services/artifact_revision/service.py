@@ -59,6 +59,7 @@ from ai.backend.manager.errors.artifact_registry import (
     InvalidArtifactRegistryTypeError,
 )
 from ai.backend.manager.errors.common import ServerMisconfiguredError
+from ai.backend.manager.errors.object_storage import ObjectStorageNotFoundError
 from ai.backend.manager.errors.storage import UnsupportedStorageTypeError
 from ai.backend.manager.repositories.artifact.repository import ArtifactRepository
 from ai.backend.manager.repositories.artifact_registry.repository import ArtifactRegistryRepository
@@ -198,13 +199,7 @@ class ArtifactRevisionService:
         """
         try:
             object_storage_data = await self._object_storage_repository.get_by_name(storage_name)
-            storage_namespace = (
-                await self._storage_namespace_repository.get_by_storage_and_namespace(
-                    object_storage_data.id, namespace
-                )
-            )
-            return object_storage_data.host, storage_namespace.id, object_storage_data.name
-        except Exception:
+        except ObjectStorageNotFoundError:
             vfs_storage_data = await self._vfs_storage_repository.get_by_name(storage_name)
             storage_namespace = (
                 await self._storage_namespace_repository.get_by_storage_and_namespace(
@@ -212,6 +207,10 @@ class ArtifactRevisionService:
                 )
             )
             return vfs_storage_data.host, storage_namespace.id, vfs_storage_data.name
+        storage_namespace = await self._storage_namespace_repository.get_by_storage_and_namespace(
+            object_storage_data.id, namespace
+        )
+        return object_storage_data.host, storage_namespace.id, object_storage_data.name
 
     async def get(self, action: GetArtifactRevisionAction) -> GetArtifactRevisionActionResult:
         revision = await self._artifact_repository.get_artifact_revision_by_id(
@@ -655,15 +654,7 @@ class ArtifactRevisionService:
             storage_data = await self._object_storage_repository.get_by_name(
                 reservoir_archive_storage
             )
-            storage_namespace = (
-                await self._storage_namespace_repository.get_by_storage_and_namespace(
-                    storage_data.id, namespace
-                )
-            )
-            storage_host = storage_data.host
-            namespace_id = storage_namespace.id
-            storage_name = storage_data.name
-        except Exception:
+        except ObjectStorageNotFoundError:
             vfs_storage_data = await self._vfs_storage_repository.get_by_name(
                 reservoir_archive_storage
             )
@@ -675,6 +666,15 @@ class ArtifactRevisionService:
             storage_host = vfs_storage_data.host
             namespace_id = storage_namespace.id
             storage_name = vfs_storage_data.name
+        else:
+            storage_namespace = (
+                await self._storage_namespace_repository.get_by_storage_and_namespace(
+                    storage_data.id, namespace
+                )
+            )
+            storage_host = storage_data.host
+            namespace_id = storage_namespace.id
+            storage_name = storage_data.name
 
         if storage_data is None and vfs_storage_data is None:
             raise ArtifactDeletionError("Storage data not found for artifact deletion")
