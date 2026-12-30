@@ -24,7 +24,8 @@
 //     nothing.
 //   - StartApp and StopApp write a pending row of `session_app_requests` for the main kernel of a
 //     running session and supersede the pending one of the same app, under the lock of the session
-//     row. They need the UPDATE of the session.
+//     row. They need the UPDATE of the session. After the commit they wake the routine of the
+//     worker with the entity type `session_app_request`.
 //   - ListAppRequests searches those rows of one session with pipeline.ReadUnder, and
 //     GetAppRequest reads one by id. Both need the READ of the session: the search of a session
 //     the caller may not read has an empty page, and the get is refused.

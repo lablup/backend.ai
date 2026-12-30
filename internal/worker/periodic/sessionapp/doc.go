@@ -7,6 +7,12 @@
 // request (`pending` to `running`, committed before the call) or takes a running one whose next
 // attempt has come. Requests of one kernel and app run one at a time; others do not wait.
 //
+// The dispatcher reads for a new request after Wake, which `worker/app` calls on a notification
+// of `session_app_request` that the API server sends after it records one, and every
+// Options.Interval (2s) without one. Wake-ups that arrive during a read merge into one, and a
+// wake-up neither shortens the wait of a request to be tried again nor the wait after an error
+// of the database.
+//
 // A request whose session or kernel ended, or whose kernel is not current, fails without a call.
 // A rejected or failed answer fails the request. An error of the call is tried again with a wait
 // that doubles from Options.BackoffBase to Options.BackoffMax, until Options.Window has passed
@@ -19,7 +25,8 @@
 // window. A result whose write failed is written again without a call. Once the context ends,
 // as when the lease is lost, no result is written.
 //
-// A reason that holds a value of the arguments or of the environment variables is left out of the
-// database and the logs. The routine does not import the store, the database driver or
+// A reason that holds a value of the arguments or of the environment variables, before or after
+// the characters the database does not take are removed, is left out of the database and the
+// logs. The routine does not import the store, the database driver or
 // `internal/routine`: it defines the interfaces of its store and of the runtime.
 package sessionappjob

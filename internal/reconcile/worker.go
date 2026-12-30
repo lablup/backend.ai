@@ -21,6 +21,7 @@ type Worker struct {
 	types   []typeRunners
 	jobs    []leasedJob
 	sets    []LeasedSet
+	wakers  map[entity.Type][]Waker
 	slots   atomic.Int64
 	started atomic.Bool
 }
@@ -54,6 +55,29 @@ func NewWorker(cfg Config, deps Deps) (*Worker, error) {
 		return nil, errors.New("leases, notifications, failures and clock must be set")
 	}
 	return &Worker{cfg: cfg, deps: deps}, nil
+}
+
+// Waker is work with no Machine that a notification of an entity type wakes. Wake returns at
+// once, also while the work does not run.
+type Waker interface{ Wake() }
+
+// RegisterWake makes each notification of the entity type t, and each Connected notification,
+// call k.Wake, so a routine does not wait for its poll. Call it before Run, not at the same
+// time. It returns an error when Run has started, when t is empty or k is nil.
+func (w *Worker) RegisterWake(t entity.Type, k Waker) error {
+	switch {
+	case w.started.Load():
+		return fmt.Errorf("register wake %q: the worker is running", t)
+	case t == "":
+		return errors.New("register wake: the entity type must not be empty")
+	case k == nil:
+		return fmt.Errorf("register wake %q: the waker is nil", t)
+	}
+	if w.wakers == nil {
+		w.wakers = map[entity.Type][]Waker{}
+	}
+	w.wakers[t] = append(w.wakers[t], k)
+	return nil
 }
 
 // RegisterRoutine adds job, which runs only on the server that holds the lease name, as the
@@ -148,7 +172,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	for _, set := range w.sets {
 		g.Go(&leasedSetRoutine{set: set, w: w})
 	}
-	g.Go(dispatcher{notes: w.deps.Notifications, sessions: sessions})
+	g.Go(dispatcher{notes: w.deps.Notifications, sessions: sessions, wakers: w.wakers})
 	return g.Wait()
 }
 
@@ -186,17 +210,18 @@ func (j typeJob) Run(ctx context.Context) error {
 	return g.Wait()
 }
 
-// dispatcher turns the notifications into wake-ups of the Steps of a type. A Connected
-// notification wakes every Step. It runs whether or not the leases are held; a wake-up of
+// dispatcher turns the notifications into wake-ups of the Steps and the Wakers of a type. A
+// Connected notification wakes every one. It runs whether or not the leases are held; a wake-up of
 // a Step that does not run waits for its next run.
 type dispatcher struct {
 	notes    <-chan worker.Notification
 	sessions map[entity.Type]*typeSessions
+	wakers   map[entity.Type][]Waker
 }
 
 func (d dispatcher) Name() string { return "dispatch" }
 
-// Run wakes the Steps until ctx ends. When the channel closes it stops waking them,
+// Run wakes the Steps and the Wakers until ctx ends. When the channel closes it stops waking them,
 // and the scans run on the poll.
 func (d dispatcher) Run(ctx context.Context) error {
 	for {
@@ -221,10 +246,18 @@ func (d dispatcher) wake(n worker.Notification) {
 	if ts, ok := d.sessions[n.Type]; ok {
 		ts.wakeUp()
 	}
+	for _, k := range d.wakers[n.Type] {
+		k.Wake()
+	}
 }
 
 func (d dispatcher) wakeAll() {
 	for _, ts := range d.sessions {
 		ts.wakeUp()
+	}
+	for _, ks := range d.wakers {
+		for _, k := range ks {
+			k.Wake()
+		}
 	}
 }

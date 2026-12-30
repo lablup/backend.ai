@@ -24,14 +24,24 @@ import (
 // The caller needs the UPDATE of the session. A session that is not running is a conflict, and a
 // name that is not an app of the session or an input of a wrong form is InvalidInput.
 func (s *Store) StartApp(ctx context.Context, id entity.SessionID, in session.StartAppInput) (session.AppRequest, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, appRequestWrite{s: s, id: id, op: session.StartAppOperation(), to: session.AppStart, in: in})
+	return s.writeAppRequest(ctx, appRequestWrite{s: s, id: id, op: session.StartAppOperation(), to: session.AppStart, in: in})
 }
 
 // StopApp records a request to stop an app. The rules are those of StartApp.
 func (s *Store) StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error) {
-	return pipeline.Write(ctx, s.std.Pipeline, appRequestWrite{
+	return s.writeAppRequest(ctx, appRequestWrite{
 		s: s, id: id, op: session.StopAppOperation(), to: session.AppStop, in: session.StartAppInput{Name: name},
 	})
+}
+
+// writeAppRequest writes the request and, after the commit, wakes the routine of the worker.
+func (s *Store) writeAppRequest(ctx context.Context, w appRequestWrite) (session.AppRequest, error) {
+	out, err := pipeline.Write(ctx, s.std.Pipeline, w)
+	if err != nil {
+		return session.AppRequest{}, err
+	}
+	s.std.Wakeup.Notify(session.AppRequestKind{}.FieldType())
+	return out, nil
 }
 
 // appRequestWrite is the write of StartApp and StopApp.
