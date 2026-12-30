@@ -167,7 +167,7 @@ func bitsOf(cap rbac.Permission) []int16 {
 	var bits []int16
 	for _, p := range []rbac.Permission{
 		rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionCreate,
-		rbac.PermissionSoftDelete, rbac.PermissionHardDelete, rbac.PermissionUse,
+		rbac.PermissionSoftDelete, rbac.PermissionHardDelete,
 	} {
 		if cap&p != 0 {
 			bits = append(bits, int16(p))

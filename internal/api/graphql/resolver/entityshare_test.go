@@ -37,10 +37,13 @@ func TestEntityShareNodeHasTheRelayIDTheUpperCaseStatusAndThePermissions(t *test
 	id, target, user := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	rcp := entity.RuntimeID{Type: "user", UUID: user}
 	c := rbac.PermissionRead | rbac.PermissionSoftDelete
-	n := entityShareNode(entityshare.EntityShare{
+	n, err := entityShareNode(entityshare.EntityShare{
 		ID: entity.NewID[entity.EntityShareKind](id), Target: entity.RuntimeID{Type: "vfolder", UUID: target},
 		Recipient: &rcp, Cap: &c, Status: entityshare.StatusAccepted, CreatedAt: time.Unix(1, 0),
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n.EntityID != id || n.TargetEntityID != target || n.Status != gen.EntityShareStatusAccepted {
 		t.Fatalf("node = %+v", n)
 	}
@@ -57,16 +60,19 @@ func TestEntityShareNodeHasTheRelayIDTheUpperCaseStatusAndThePermissions(t *test
 
 func TestEntityShareNodeKeepsTheTargetName(t *testing.T) {
 	name := "folder"
-	if n := entityShareNode(entityshare.EntityShare{TargetName: &name}); n.TargetName == nil || *n.TargetName != name {
+	if n, err := entityShareNode(entityshare.EntityShare{TargetName: &name}); err != nil || n.TargetName == nil || *n.TargetName != name {
 		t.Fatalf("targetName = %v, want %q", n.TargetName, name)
 	}
-	if n := entityShareNode(entityshare.EntityShare{}); n.TargetName != nil {
+	if n, err := entityShareNode(entityshare.EntityShare{}); err != nil || n.TargetName != nil {
 		t.Fatalf("targetName = %v, want nil", n.TargetName)
 	}
 }
 
 func TestEntityShareNodeWithNoCapHasNoPermissions(t *testing.T) {
-	n := entityShareNode(entityshare.EntityShare{Status: entityshare.StatusPending})
+	n, err := entityShareNode(entityshare.EntityShare{Status: entityshare.StatusPending})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n.Permissions == nil || len(n.Permissions) != 0 {
 		t.Fatalf("permissions = %#v, want an empty list", n.Permissions)
 	}

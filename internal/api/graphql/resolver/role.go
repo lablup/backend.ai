@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/compat"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/permissionapi"
 	"github.com/lablup/backend.ai/internal/api/roleapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -543,26 +544,30 @@ func permissionBit(b gen.PermissionBit) int {
 		return int(rbac.PermissionSoftDelete)
 	case gen.PermissionBitHardDelete:
 		return int(rbac.PermissionHardDelete)
-	case gen.PermissionBitUse:
-		return int(rbac.PermissionUse)
 	}
 	return 0
 }
 
-func permissionBitName(bit int) gen.PermissionBit {
-	switch rbac.Permission(bit) {
-	case rbac.PermissionUpdate:
-		return gen.PermissionBitUpdate
-	case rbac.PermissionCreate:
-		return gen.PermissionBitCreate
-	case rbac.PermissionSoftDelete:
-		return gen.PermissionBitSoftDelete
-	case rbac.PermissionHardDelete:
-		return gen.PermissionBitHardDelete
-	case rbac.PermissionUse:
-		return gen.PermissionBitUse
+// permissionBitName converts a stored bit to the GraphQL value; one that is no operation is an error.
+func permissionBitName(bit int) (gen.PermissionBit, error) {
+	name, err := permissionapi.BitName(rbac.Permission(bit))
+	if err != nil {
+		return "", err
 	}
-	return gen.PermissionBitRead
+	return gen.PermissionBit(strings.ToUpper(name)), nil
+}
+
+// permissionBitNames is permissionBitName for a list.
+func permissionBitNames(bits []rbac.Permission) ([]gen.PermissionBit, error) {
+	out := make([]gen.PermissionBit, len(bits))
+	for i, b := range bits {
+		name, err := permissionBitName(int(b))
+		if err != nil {
+			return nil, err
+		}
+		out[i] = name
+	}
+	return out, nil
 }
 
 func permissionBitFilter(f *gen.PermissionBitEnumFilter) *query.EnumFilter[int] {

@@ -258,13 +258,12 @@ An operation is linked to an entity and an action by its name, and one outside t
 An aggregate is a `search`, and enable and disable are an `update`.
 Reading the Go code of the repository takes most of the time of the command, so a new test of its output on the repository is a helper of `TestStructureOfTheRepository` and does not run the command again. A build with `-race` leaves that test out.
 
-Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit of the type for `superadmin` and READ for `monitor`.
+Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit for `superadmin` and READ for `monitor`.
 A model deployment has no permission type: the bits of `deployment` decide it.
-The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`. The UPDATE of the ingress decides the use of an app, and the bit USE is to be removed.
 A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
 `domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
 
-The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete`, `hard_delete` and `use`.
+The `permissions` of an operation in `operations` are what every request is checked for, as `<entity type>:<bit name>`. The bit names are `read`, `update`, `create`, `soft_delete` and `hard_delete`.
 They are read from the `Requirement()` of the store method that the resolver and the REST handler call. A `References()` that depends on the input is left out.
 A `ReadPublic` of a store method that also has a gated call reads what that call needs and is left out; a method with no gated call keeps it as "no permission bit is required".
 A call through a type that embeds a store, or through a service, is followed to the store methods called there; when their checks differ, or a `References()` cannot be read, the operation is `unknown`.

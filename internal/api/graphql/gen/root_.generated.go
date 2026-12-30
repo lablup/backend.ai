@@ -61002,10 +61002,6 @@ enum PermissionBit {
   CREATE
   SOFT_DELETE
   HARD_DELETE
-  """
-  Added in 27.01.0. The use of the apps of a session or a deployment. Other entity types do not have it.
-  """
-  USE
 }
 
 """

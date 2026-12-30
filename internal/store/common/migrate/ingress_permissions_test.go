@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"database/sql"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -14,9 +15,24 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
+	"github.com/lablup/backend.ai/migrations"
 )
 
 const ingressPermissionsStep = "ingress_permissions"
+
+// applyAgain runs the statements of the file of a step once more.
+func applyAgain(t *testing.T, db *sql.DB, step string) {
+	t.Helper()
+	names, err := fs.Glob(migrations.Files, "*_"+step+".sql")
+	if err != nil || len(names) != 1 {
+		t.Fatalf("files of %s: %v, %v", step, names, err)
+	}
+	body, err := fs.ReadFile(migrations.Files, names[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, string(body))
+}
 
 // ingressBits is the bits of `ingress` of each role preset and role, a line each.
 const ingressBits = `SELECT string_agg(line, E'\n' ORDER BY line COLLATE "C") FROM (
@@ -67,8 +83,7 @@ func TestUpgradedDefaultRolesGetTheIngressPermissionsOfTheSeeds(t *testing.T) {
 	wantText(t, db, strings.Join(want, "\n"), ingressBits)
 }
 
-// The rows of hand-made roles and presets. A permission of USE (32) changes nothing, so a
-// database where USE was added and one where it was not get the same rows.
+// The rows of hand-made roles and presets.
 func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 	t.Parallel()
 	db := openBefore(t, ingressPermissionsStep)
@@ -104,7 +119,6 @@ func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 		{"both", nil, "session", []int{1, 2, 4}, true},
 		{"both", nil, "deployment", []int{1, 2, 4}, true},
 		{"deployment-update", nil, "deployment", []int{2}, true},
-		{"deployment-update-used", nil, "deployment", []int{2, 32}, true},
 		{"session-create", nil, "session", []int{4}, true},
 		{"field-update", nil, "session", []int{2}, false},
 		{"other-type", nil, "vfolder", []int{2, 4}, true},
@@ -129,7 +143,7 @@ func TestHandMadeRolesGetIngressFromUpdateAndCreate(t *testing.T) {
 	}
 	want := strings.Join([]string{
 		"preset domain_admin 3", "preset ops 7", "preset project_member 7",
-		"role both 7", "role deployment-update 3", "role deployment-update-used 3", "role holds-ingress 19",
+		"role both 7", "role deployment-update 3", "role holds-ingress 19",
 		"role member 7", "role of-ops 3", "role session-create 4",
 	}, "\n")
 

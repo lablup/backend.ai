@@ -31,7 +31,7 @@ func TestAddRoles(t *testing.T) {
 	roles := []role{
 		{Role: "member", Entity: "session", Bits: 5},
 		{Role: "monitor", Entity: "session", Bits: 1},
-		{Role: "superadmin", Entity: "session", Bits: 63},
+		{Role: "superadmin", Entity: "session", Bits: 31},
 	}
 	if !reflect.DeepEqual(s.Roles, roles) {
 		t.Errorf("roles = %+v, want %+v", s.Roles, roles)
@@ -65,7 +65,7 @@ func checkRoles(t *testing.T, root string, s structure) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bit := map[string]uint16{"read": 1, "update": 2, "create": 4, "soft_delete": 8, "hard_delete": 16, "use": 32}
+	bit := map[string]uint16{"read": 1, "update": 2, "create": 4, "soft_delete": 8, "hard_delete": 16}
 	want := make(map[string]uint16)
 	for _, path := range paths {
 		data, err := os.ReadFile(path)

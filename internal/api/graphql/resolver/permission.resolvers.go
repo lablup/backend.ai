@@ -21,7 +21,7 @@ func (r *mutationResolver) PartialBulkAddRolePermission(ctx context.Context, inp
 	if err != nil {
 		return nil, err
 	}
-	return permissionAddPayload(res), nil
+	return permissionAddPayload(res)
 }
 
 // PartialBulkRemoveRolePermission is the resolver for the partialBulkRemoveRolePermission field.
@@ -30,7 +30,7 @@ func (r *mutationResolver) PartialBulkRemoveRolePermission(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	return permissionRemovePayload(res), nil
+	return permissionRemovePayload(res)
 }
 
 // ReplaceRolePermissions is the resolver for the replaceRolePermissions field.
@@ -71,7 +71,7 @@ func (r *queryResolver) AdminPermissions(ctx context.Context, filter *gen.AdminP
 	if err != nil {
 		return nil, err
 	}
-	return permissionPage(res), nil
+	return permissionPage(res)
 }
 
 // ScopedPermissions is the resolver for the scopedPermissions field.
@@ -88,7 +88,7 @@ func (r *queryResolver) ScopedPermissions(ctx context.Context, scope gen.Permiss
 	if err != nil {
 		return nil, err
 	}
-	return permissionPage(res), nil
+	return permissionPage(res)
 }
 
 // PermissionMatrix is the resolver for the permissionMatrix field.
@@ -96,11 +96,11 @@ func (r *queryResolver) PermissionMatrix(ctx context.Context) (*gen.PermissionMa
 	rows := permissionapi.Matrix()
 	out := &gen.PermissionMatrix{Items: make([]*gen.PermissionMatrixRow, len(rows))}
 	for i, row := range rows {
-		item := &gen.PermissionMatrixRow{ScopeType: row.ScopeType, EntityType: row.EntityType, Permissions: make([]gen.PermissionBit, len(row.Bits))}
-		for j, b := range row.Bits {
-			item.Permissions[j] = permissionBitName(int(b))
+		bits, err := permissionBitNames(row.Bits)
+		if err != nil {
+			return nil, err
 		}
-		out.Items[i] = item
+		out.Items[i] = &gen.PermissionMatrixRow{ScopeType: row.ScopeType, EntityType: row.EntityType, Permissions: bits}
 	}
 	return out, nil
 }
@@ -120,7 +120,11 @@ func (r *queryResolver) RbacEntityOperationCombinations(ctx context.Context) (*g
 	combos := permissionapi.EntityOperationCombinations()
 	out := &gen.EntityOperationCombinations{Items: make([]*gen.EntityOperationCombination, len(combos))}
 	for i, c := range combos {
-		out.Items[i] = &gen.EntityOperationCombination{EntityType: c.EntityType, Permission: permissionBitName(int(c.Bit))}
+		bit, err := permissionBitName(int(c.Bit))
+		if err != nil {
+			return nil, err
+		}
+		out.Items[i] = &gen.EntityOperationCombination{EntityType: c.EntityType, Permission: bit}
 	}
 	return out, nil
 }
@@ -142,11 +146,11 @@ func (r *queryResolver) MyHeldPermissions(ctx context.Context, input gen.MyHeldP
 	}
 	out := &gen.MyHeldPermissionsPayload{Items: make([]*gen.HeldPermission, len(held))}
 	for i, h := range held {
-		item := &gen.HeldPermission{ScopeType: string(h.ScopeType), ScopeID: h.ScopeID, EntityType: h.EntityType, Permissions: make([]gen.PermissionBit, len(h.Bits))}
-		for j, b := range h.Bits {
-			item.Permissions[j] = permissionBitName(int(b))
+		bits, err := permissionBitNames(h.Bits)
+		if err != nil {
+			return nil, err
 		}
-		out.Items[i] = item
+		out.Items[i] = &gen.HeldPermission{ScopeType: string(h.ScopeType), ScopeID: h.ScopeID, EntityType: h.EntityType, Permissions: bits}
 	}
 	return out, nil
 }

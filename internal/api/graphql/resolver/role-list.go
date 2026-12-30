@@ -29,7 +29,11 @@ func (r *Resolver) rolePermissionLists(ctx context.Context, parents []uuid.UUID,
 	}
 	pages := make(map[uuid.UUID]*gen.PermissionPage, len(res.Successes))
 	for _, list := range res.Successes {
-		pages[list.RoleID.UUID()] = permissionPage(list.Page)
+		page, err := permissionPage(list.Page)
+		if err != nil {
+			return listPages[uuid.UUID, *gen.PermissionPage]{}, err
+		}
+		pages[list.RoleID.UUID()] = page
 	}
 	failed := make(map[uuid.UUID]error, len(res.Failed))
 	for _, f := range res.Failed {
@@ -120,11 +124,11 @@ func (r *Resolver) presetPermissionLists(ctx context.Context, parents []uuid.UUI
 	}
 	pages := make(map[uuid.UUID]*gen.RolePermissionPresetPage, len(res.Successes))
 	for _, list := range res.Successes {
-		out := &gen.RolePermissionPresetPage{Items: make([]*gen.RolePermissionPreset, len(list.Page.Items)), TotalCount: list.Page.Total}
-		for i, p := range list.Page.Items {
-			out.Items[i] = permissionPresetNode(p)
+		items, err := permissionPresetNodes(list.Page.Items)
+		if err != nil {
+			return listPages[uuid.UUID, *gen.RolePermissionPresetPage]{}, err
 		}
-		pages[list.PresetID.UUID()] = out
+		pages[list.PresetID.UUID()] = &gen.RolePermissionPresetPage{Items: items, TotalCount: list.Page.Total}
 	}
 	failed := make(map[uuid.UUID]error, len(res.Failed))
 	for _, f := range res.Failed {
