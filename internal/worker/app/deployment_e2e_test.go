@@ -458,6 +458,14 @@ func TestAManualBlueGreenSwitchesWhenTheWeightIsSetTo100(t *testing.T) {
 	}
 }
 
+// age moves the state of the replica group, the write of its ratio and the time a ratio of its
+// deployment was recorded applied two hours to the past.
+func (h *harness) age(group uuid.UUID) {
+	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, group)
+	h.exec(`UPDATE deployments SET traffic_applied_at = now() - interval '2 hours'
+		WHERE id = (SELECT deployment_id FROM replica_groups WHERE id = $1) AND traffic_applied_at IS NOT NULL`, group)
+}
+
 func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
 	h := newHarness(t)
 	settings := `{"step_weight": 25, "step_interval_seconds": 3600}`
@@ -473,7 +481,7 @@ func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
 		t.Fatalf("weight before the first interval = %d, want 0", w)
 	}
 	for _, want := range []int{25, 50, 75} {
-		h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, tg)
+		h.age(tg)
 		h.round(true)
 		if w := h.weight(tg); w != want {
 			t.Fatalf("weight after the interval = %d, want %d", w, want)
@@ -486,7 +494,7 @@ func TestACanaryRaisesTheWeightByTheStepAtEachInterval(t *testing.T) {
 			t.Fatalf("weight changed within the interval: %d, want %d", w, want)
 		}
 	}
-	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, tg)
+	h.age(tg)
 	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
 	if got := h.text(`SELECT primary_replica_group_id::text FROM deployments WHERE id = $1`, d.id); got != tg.String() {
 		t.Fatalf("primary group = %s, want the canary group %s", got, tg)
@@ -555,7 +563,7 @@ func TestANewTargetGivesTheTrafficBackToThePrimaryGroup(t *testing.T) {
 		return tg != uuid.Nil && h.text(`SELECT state FROM replica_groups WHERE id = $1`, tg) == "ready"
 	})
 	old := h.targetGroup(d.id)
-	h.exec(`UPDATE replica_groups SET state_changed_at = now() - interval '2 hours', traffic_weight_changed_at = now() - interval '2 hours' WHERE id = $1`, old)
+	h.age(old)
 	h.round(true)
 	if w := h.weight(d.group); w != 75 {
 		t.Fatalf("weight of the primary group = %d, want 75", w)

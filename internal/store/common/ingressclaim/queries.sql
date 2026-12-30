@@ -304,6 +304,22 @@ WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
 ORDER BY b.ingress_id;
 
+-- name: RecordTrafficApplied :exec
+-- Records once for the present ratio of the deployment, when no ingress frontend of it waits to
+-- apply, when that began: the later of the write of the ratio and the last change of the state of
+-- a frontend, a release included. The write of a ratio calls it too, after it pends the
+-- frontends, so a ratio no frontend waits for is recorded at its write. The caller holds the lock
+-- of the deployment, which every writer of a ratio takes.
+UPDATE deployments d
+SET traffic_applied_at = GREATEST(w.at, (
+    SELECT max(f.changed_at) FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+    WHERE b.entity_type = 'deployment' AND b.entity_id = d.id))
+FROM (SELECT max(g.traffic_weight_changed_at)::timestamptz AS at FROM replica_groups g WHERE g.deployment_id = @id::uuid) w
+WHERE d.id = @id::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR d.traffic_applied_at < w.at)
+    AND NOT EXISTS (
+        SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
+        WHERE b.entity_type = 'deployment' AND b.entity_id = d.id);
+
 -- name: DeleteReleasedClaimFrontend :execrows
 DELETE FROM ingress_frontends
 WHERE id = @id::uuid AND state = 'releasing';

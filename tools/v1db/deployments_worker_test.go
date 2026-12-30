@@ -18,7 +18,10 @@ import (
 func TestTheWorkerFinishesTheRolloutsOfAnUpgradedDatabase(t *testing.T) {
 	t.Parallel()
 	pool := migrated(t, upgradedSchema)
+	// With execution environments the worker writes addresses, as a deployed one does: the
+	// upgraded resource groups name none, so the frontends fail and no rollout waits for them.
 	c, err := app.Options{
+		Environments: &app.EnvironmentsOptions{},
 		Postgres:     db.Options{URL: dbtest.URL(t, pool)},
 		AcquireDelay: 10 * time.Millisecond,
 		Machine: reconcile.Options{

@@ -3,6 +3,7 @@ package deploymentmachine
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -31,7 +32,23 @@ type writeAddress struct {
 	addresses Addresses
 	// origins are the origins of the WebUI, which the addresses of authenticated use allow.
 	origins []string
+	reread  rereads
 	from    deployment.State
+}
+
+// rereads is how a written address the cluster has not answered for is read again: after a wait,
+// then after twice that, and so on while the waits add up to total at most.
+type rereads struct {
+	after time.Duration
+	total time.Duration
+}
+
+// batch is what the writes of one Apply learned of the environments, the zero id for the default
+// one: the ones whose request timed out, which are not asked again, and the ones that did not
+// answer for a route in the whole time of the rereads, whose next routes are read once.
+type batch struct {
+	timedOut  map[entity.ExecutionEnvironmentID]bool
+	unsettled map[entity.ExecutionEnvironmentID]bool
 }
 
 func (writeAddress) Phase() string { return deployment.PhaseWriteAddress }
@@ -52,7 +69,10 @@ func (a writeAddress) Candidates(ctx context.Context, b reconcile.Backoff, skip 
 // not answered for too: Wait does not keep the deployment out of Candidates for the poll
 // interval, so a later change is written at the next wake-up. A write of the same values again
 // only reads the cluster. An environment whose request timed out is not asked again for the
-// rest of the rows, so it delays the others by one timeout.
+// rest of the rows, so it delays the others by one timeout. A written address the cluster has not
+// answered for is read again within the Apply, so that it is recorded applied without waiting for
+// the recheck time of the store and a later poll; an environment that did not answer in that time
+// delays the others by it once.
 //
 // The result is Wait though the addresses are recorded: the loop leaves the target of an Action
 // that returned Done or Applied out for the poll interval, and a pended frontend of it would wait.
@@ -61,10 +81,10 @@ func (a writeAddress) Apply(ctx context.Context, rows []Row) ([]reconcile.Result
 	if err != nil {
 		return nil, err
 	}
-	timedOut := map[entity.ExecutionEnvironmentID]bool{}
+	b := batch{timedOut: map[entity.ExecutionEnvironmentID]bool{}, unsettled: map[entity.ExecutionEnvironmentID]bool{}}
 	out := make([]reconcile.Result, 0, len(rows))
 	for _, id := range ids {
-		kind, err := a.deployment(ctx, id, timedOut)
+		kind, err := a.deployment(ctx, id, b)
 		if err != nil {
 			return nil, err
 		}
@@ -73,9 +93,8 @@ func (a writeAddress) Apply(ctx context.Context, rows []Row) ([]reconcile.Result
 	return out, nil
 }
 
-// deployment writes and records the pending frontends of one deployment. timedOut holds the
-// environments whose request timed out, the zero id for the default one.
-func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, timedOut map[entity.ExecutionEnvironmentID]bool) (reconcile.ResultKind, error) {
+// deployment writes and records the pending frontends of one deployment.
+func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, b batch) (reconcile.ResultKind, error) {
 	frontends, err := a.store.PendingFrontends(ctx, id)
 	if err != nil {
 		return "", err
@@ -90,7 +109,7 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 		if !ok {
 			continue
 		}
-		w := a.write(ctx, target.Plan(), timedOut)
+		w := a.write(ctx, target.Plan(), b)
 		unreached = unreached || w.Unreached
 		writes = append(writes, w)
 	}
@@ -112,7 +131,7 @@ func (a writeAddress) deployment(ctx context.Context, id entity.DeploymentID, ti
 // the frontend, so nothing is written there when that fails. While the new one cannot be written,
 // the route of the frontend takes the previous one too, so that it has the ratio of now. The route
 // of the previous address is deleted once the new one is applied, also one a move back left.
-func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut map[entity.ExecutionEnvironmentID]bool) appaddress.Write {
+func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, b batch) appaddress.Write {
 	left := appaddress.Write{Plan: plan, State: plan.State, Reason: plan.Reason}
 	if plan.State != "" && plan.Previous == nil {
 		return left
@@ -122,13 +141,13 @@ func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut 
 	if plan.EnvironmentID != nil {
 		env = *plan.EnvironmentID
 	}
-	if timedOut[env] {
+	if b.timedOut[env] {
 		return unreached
 	}
 	call, cancel := context.WithTimeout(ctx, plan.Timeout)
 	defer cancel()
 	failed := func(err error) appaddress.Write {
-		timedOut[env] = call.Err() != nil
+		b.timedOut[env] = call.Err() != nil
 		slog.WarnContext(ctx, "write the address of the app failed", "ingress_frontend", plan.Address.Frontend, "error", err)
 		return unreached
 	}
@@ -166,6 +185,10 @@ func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut 
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + reply.Code}
 	}
 	status, err := a.addresses.ObserveAppAddress(call, plan.EnvironmentID, address.Frontend)
+	if err == nil && status.State == appaddress.StatePending && !b.unsettled[env] {
+		status = a.settle(call, plan.EnvironmentID, address.Frontend, status)
+		b.unsettled[env] = status.State == appaddress.StatePending
+	}
 	switch {
 	case err != nil:
 		return failed(err)
@@ -178,6 +201,27 @@ func (a writeAddress) write(ctx context.Context, plan appaddress.Plan, timedOut 
 		return appaddress.Write{Plan: plan, State: appaddress.FrontendFailed, Reason: reasonRefused + status.Reason}
 	}
 	return appaddress.Write{Plan: plan, State: appaddress.FrontendPending, Reason: status.Reason}
+}
+
+// settle reads a written address again while the cluster has not answered for it and returns the
+// last status read. A read that fails, or the end of the time of the write, ends it.
+func (a writeAddress) settle(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressfrontend.FrontendID, last appaddress.Status) appaddress.Status {
+	for wait, waited := a.reread.after, time.Duration(0); waited+wait <= a.reread.total; wait *= 2 {
+		select {
+		case <-ctx.Done():
+			return last
+		case <-time.After(wait):
+		}
+		waited += wait
+		status, err := a.addresses.ObserveAppAddress(ctx, env, frontend)
+		if err != nil {
+			return last
+		}
+		if last = status; status.State != appaddress.StatePending {
+			break
+		}
+	}
+	return last
 }
 
 // withOrigins adds the origins of the WebUI to an address of authenticated use.
