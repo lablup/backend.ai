@@ -16268,8 +16268,10 @@ type Session struct {
 	// Added in 27.01.0. The run configuration of `recipeRevision` the session started from. `null` as `recipe` is.
 	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
 	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
-	RecipeChangedFields []string      `json:"recipeChangedFields"`
-	RecipeSource        recipe.Source `json:"-"`
+	RecipeChangedFields []string `json:"recipeChangedFields"`
+	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	RecipeSource     recipe.Source        `json:"-"`
 }
 
 func (Session) IsNode() {}
