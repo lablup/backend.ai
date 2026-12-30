@@ -1194,7 +1194,8 @@ SELECT EXISTS (
     FROM deployment_revisions r
     JOIN deployments d ON d.id = r.deployment_id
     WHERE d.state <> 'terminated'
-      AND (r.model_vfolder_id = $1 OR EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = r.id AND m.vfolder_id = $1))
+      AND (EXISTS (SELECT 1 FROM model_revisions v WHERE v.deployment_revision_id = r.id AND v.model_vfolder_id = $1)
+        OR EXISTS (SELECT 1 FROM deployment_revision_mounts m WHERE m.deployment_revision_id = r.id AND m.vfolder_id = $1))
 )::bool AS used
 `
 

@@ -649,7 +649,7 @@ func (e *storeDeploymentEnv) sameDeployment(t *testing.T, made, alone uuid.UUID)
 	revision := `SELECT id FROM deployment_revisions WHERE deployment_id = $1`
 	a, b := e.scan(t, revision, made), e.scan(t, revision, alone)
 	for _, name := range []string{"deployment_revision_resource_slots", "deployment_revision_mounts",
-		"deployment_revision_runtime_variant_preset_values", "deployment_revision_ports"} {
+		"deployment_revision_ports"} {
 		table(name, "deployment_revision_id", a, b)
 	}
 	table("model_deployments", "id", made, alone)

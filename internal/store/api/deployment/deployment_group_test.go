@@ -250,14 +250,20 @@ func same(t *testing.T, what string, spec, rows any) {
 
 // revisionColumns are the columns a deployment revision and a model revision share.
 func revisionColumns(r deployment.DeploymentGroupRevisionSpec) columns {
-	m := r.ModelMount
 	return columns{
 		"image_id": r.ImageID, "cluster_mode": r.ClusterMode, "cluster_size": r.ClusterSize, "resource_opts": r.ResourceOpts,
-		"environ": r.Environ, "runtime_variant_id": r.RuntimeVariantID, "revision_preset_id": r.RevisionPresetID,
-		"model_vfolder_id": m.VFolderID, "model_mount_destination": m.Destination, "model_mount_subpath": m.Subpath,
-		"model_mount_permission": m.Permission, "model_definition_path": m.DefinitionPath,
-		"model_definition_override": r.ModelDefinitionOverride, "device_model_id": r.DeviceModelID, "cuda_devices": r.CudaDevices,
+		"environ": r.Environ, "device_model_id": r.DeviceModelID, "cuda_devices": r.CudaDevices,
 	}
+}
+
+// modelRevisionColumns are the columns of a model revision.
+func modelRevisionColumns(r deployment.DeploymentGroupRevisionSpec) columns {
+	m, out := r.ModelMount, revisionColumns(r)
+	out["runtime_variant_id"], out["revision_preset_id"] = r.RuntimeVariantID, r.RevisionPresetID
+	out["model_vfolder_id"], out["model_mount_destination"], out["model_mount_subpath"] = m.VFolderID, m.Destination, m.Subpath
+	out["model_mount_permission"], out["model_definition_path"] = m.Permission, m.DefinitionPath
+	out["model_definition_override"] = r.ModelDefinitionOverride
+	return out
 }
 
 // revisionTables names the tables of the children of a revision row.
@@ -266,7 +272,8 @@ type revisionTables struct {
 	id                    uuid.UUID
 }
 
-// sameChildren compares the slots, mounts and preset values of a revision.
+// sameChildren compares the slots, mounts and preset values of a revision. A deployment revision
+// has no table of preset values.
 func (e *env) sameChildren(t *testing.T, r deployment.DeploymentGroupRevisionSpec, in revisionTables) {
 	t.Helper()
 	var slots, mounts, values []columns
@@ -281,6 +288,12 @@ func (e *env) sameChildren(t *testing.T, r deployment.DeploymentGroupRevisionSpe
 	}
 	same(t, in.prefix+" slots", slots, e.wholeRows(t, rowsOf{table: in.prefix + "_resource_slots", owner: in.owner, id: in.id}))
 	same(t, in.prefix+" mounts", mounts, e.wholeRows(t, rowsOf{table: in.prefix + "_mounts", owner: in.owner, id: in.id}))
+	if in.values == "" {
+		if len(values) != 0 {
+			t.Errorf("%s holds preset values %v", in.prefix, values)
+		}
+		return
+	}
 	same(t, in.prefix+" preset values", values, e.wholeRows(t, rowsOf{table: in.values, owner: in.owner, id: in.id}))
 }
 
@@ -316,8 +329,7 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	}
 	same(t, "revision", []columns{want}, e.wholeRows(t, rowsOf{table: "deployment_revisions", owner: "deployment_id", id: id, ignored: []string{"revision_number"}}))
 	revision := e.scan(t, `SELECT id FROM deployment_revisions WHERE deployment_id = $1`, id)
-	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id",
-		values: "deployment_revision_runtime_variant_preset_values", id: revision})
+	e.sameChildren(t, r, revisionTables{prefix: "deployment_revision", owner: "deployment_revision_id", id: revision})
 	var ports []columns
 	for i, p := range r.Ports {
 		ports = append(ports, columns{"position": i, "port": p.Port, "protocol": p.Protocol})
@@ -326,7 +338,7 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 
 	if m := spec.ModelRevision; m != nil {
 		// model_definition_resolved marks a definition moved from main; a creation writes false.
-		same(t, "model revision", []columns{revisionColumns(*m)},
+		same(t, "model revision", []columns{modelRevisionColumns(*m)},
 			e.wholeRows(t, rowsOf{table: "model_revisions", owner: "model_deployment_id", id: id,
 				ignored: []string{"revision_number", "deployment_revision_id", "model_definition_resolved"}}))
 		model := e.scan(t, `SELECT id FROM model_revisions WHERE model_deployment_id = $1`, id)
@@ -676,7 +688,6 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 	revision := e.revision(t, dep, 1)
 	e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, dep.UUID(), revision)
 	// A revision with no model and no ports takes no dependency.
-	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = NULL WHERE id = $1`, revision)
 	e.deployComponent(t, group.ID, "db", dep)
 	add := func(name string) error {
 		in := deployment.AddDeploymentGroupComponentInput{GroupID: group.ID, Component: e.plainComponent(t, name, nil, "db")}
@@ -689,7 +700,9 @@ func TestADependencyOnADeployedComponentTakesThePortsOfItsActiveRevisions(t *tes
 		t.Fatal(err)
 	}
 	e.exec(t, `DELETE FROM deployment_revision_ports WHERE deployment_revision_id = $1`, revision)
-	e.exec(t, `UPDATE deployment_revisions SET runtime_variant_id = $2 WHERE id = $1`, revision, e.variant)
+	e.exec(t, `INSERT INTO model_deployments (id) VALUES ($1)`, dep.UUID())
+	e.exec(t, `INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, runtime_variant_id)
+		VALUES ($1, 1, $2, $3)`, dep.UUID(), revision, e.variant)
 	if err := add("third"); err != nil {
 		t.Fatalf("a revision whose ports are not filled yet: %v", err)
 	}

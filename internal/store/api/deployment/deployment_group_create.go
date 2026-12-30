@@ -293,7 +293,7 @@ func deploymentSpec(p sqlgen.CreateDeploymentParams, agents []entity.AgentID) de
 }
 
 // revisionSpec is what insertRevision writes for the revision. A deployment revision holds no
-// model value: the model mount is the default of its columns.
+// model value: the model mount of its spec is the default one.
 func revisionSpec(nr newRevision) deployment.DeploymentGroupRevisionSpec {
 	p := revisionParams(nr)
 	out := deployment.DeploymentGroupRevisionSpec{

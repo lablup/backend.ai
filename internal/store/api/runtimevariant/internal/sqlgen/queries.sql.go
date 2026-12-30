@@ -612,8 +612,7 @@ func (q *Queries) PurgeRuntimeVariantPreset(ctx context.Context, db DBTX, id ent
 }
 
 const runtimeVariantUsedByRevision = `-- name: RuntimeVariantUsedByRevision :one
-SELECT (EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.runtime_variant_id = $1)
-    OR EXISTS (SELECT 1 FROM model_revisions m WHERE m.runtime_variant_id = $1))::bool AS used
+SELECT EXISTS (SELECT 1 FROM model_revisions m WHERE m.runtime_variant_id = $1)::bool AS used
 `
 
 func (q *Queries) RuntimeVariantUsedByRevision(ctx context.Context, db DBTX, id *entity.RuntimeVariantID) (bool, error) {

@@ -40,21 +40,26 @@ func TestFillWritesTheRevisionsWithNoPortOnce(t *testing.T) {
 	dep := uuid.Must(uuid.NewV7())
 	exec(`INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
 		VALUES ($1, 'fill', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, dep)
-	revision := func(number int, override string) uuid.UUID {
-		return scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, runtime_variant_id, model_definition_override, termination_grace_period)
-			VALUES ($1, $2, $3, NULLIF($4, '')::jsonb, 0) RETURNING id`, dep, number, variant, override)
+	// revision makes a deployment revision and its model revision; a resolved definition is the
+	// complete one, any other an override.
+	revision := func(number int, definition string, resolved bool) uuid.UUID {
+		id := scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period)
+			VALUES ($1, $2, 0) RETURNING id`, dep, number)
+		exec(`INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, runtime_variant_id,
+			model_definition_override, model_definition_resolved) VALUES ($1, $2, $3, $4, NULLIF($5, '')::jsonb, $6)`,
+			dep, number, id, variant, definition, resolved)
+		return id
 	}
-	plain := revision(1, "")
-	overridden := revision(2, `{"models": [{"service": {"port": 9000}}]}`)
-	filled := revision(3, "")
-	// The model revision keeps the complete definition of moved, which the revision has not.
-	moved := revision(4, "")
-	exec(`INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, model_definition_override, model_definition_resolved)
-		VALUES ($1, 4, $2, $3, true)`, dep, moved, `{"models": [{"service": {"port": 9100, "health_check": {"enable": true, "path": "/ready"}}}]}`)
+	plain := revision(1, "", false)
+	overridden := revision(2, `{"models": [{"service": {"port": 9000}}]}`, false)
+	filled := revision(3, "", false)
+	moved := revision(4, `{"models": [{"service": {"port": 9100, "health_check": {"enable": true, "path": "/ready"}}}]}`, true)
+	// A deployment revision with no model revision names no model.
+	scan(`INSERT INTO deployment_revisions (deployment_id, revision_number, termination_grace_period) VALUES ($1, 5, 0) RETURNING id`, dep)
 	volume := scan(`INSERT INTO storage_volumes (name, storage_group_id) VALUES ('vol-fill', gen_random_uuid()) RETURNING id`)
 	folder := scan(`INSERT INTO vfolders (name, project_id, storage_volume_id, quota_scope_id, usage_mode, default_mount_permission, cloneable, state, relative_path)
 		VALUES ('m', gen_random_uuid(), $1, 'project:x', 'model', 'ro', false, 'ready', 'a/b') RETURNING id`, volume)
-	exec(`UPDATE deployment_revisions SET model_vfolder_id = $1, model_definition_path = 'm.toml' WHERE id = $2`, folder, plain)
+	exec(`UPDATE model_revisions SET model_vfolder_id = $1, model_definition_path = 'm.toml' WHERE deployment_revision_id = $2`, folder, plain)
 	exec(`INSERT INTO deployment_revision_ports (deployment_revision_id, position, port, protocol) VALUES ($1, 0, 7000, 'http')`, filled)
 
 	store, err := workerrevisionports.New(pool)
