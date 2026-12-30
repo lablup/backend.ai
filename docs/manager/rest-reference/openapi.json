@@ -56391,7 +56391,7 @@
             }
           }
         ],
-        "description": "Add a new model revision to a deployment.\n\n**Preconditions:**\n* User privilege required.\n"
+        "description": "Add a new model revision to a deployment. The deployment ID the body carries is not read.\n\n**Preconditions:**\n* User privilege required.\n"
       }
     },
     "/v2/deployments/revisions/{revision_id}": {
