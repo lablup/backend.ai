@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // The roles, role preset and entity shares of v1 that allow UPDATE on a session or a deployment.
 // The tables are those of the role and vfolder areas; the values are made up in the shapes of
 // 26.10.3. 0114 moves the shares of a model deployment to `deployment`, and 0119 gives USE to what
@@ -45,16 +47,14 @@ func usePermissionArea() area {
 			want: []want{{table: "entity_shares", key: values{"id": id}, values: values{"target_entity_type": targetType, "permission_cap": 35}}},
 		})
 	}
-	// 0139: READ and UPDATE for the hand-made role, every operation for the default preset and its role.
+	// 0139: READ and UPDATE for the hand-made role, every operation for the default preset and its
+	// role. The expectations join the row of the UPDATE on `deployment`, so no row is added.
 	ingress := func(table, owner, id string, bits ...int) {
-		wants := []want{}
+		name := table + " " + id + " update of deployment"
+		n := slices.IndexFunc(rows, func(r row) bool { return r.name == name })
 		for _, bit := range bits {
-			wants = append(wants, want{table: table, key: values{owner: id, "entity_type": "ingress", "permission": bit}})
+			rows[n].want = append(rows[n].want, want{table: table, key: values{owner: id, "entity_type": "ingress", "permission": bit}})
 		}
-		rows = append(rows, row{
-			name: "ingress of " + table + " " + id, table: table,
-			values: values{owner: id, "entity_type": "deployment", "permission": 1}, want: wants,
-		})
 	}
 	ingress("permissions", "role_id", custom, 1, 2)
 	ingress("permissions", "role_id", admin, 1, 2, 4, 8, 16)
