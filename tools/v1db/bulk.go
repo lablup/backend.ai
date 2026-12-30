@@ -135,7 +135,7 @@ SELECT ` + folder + `, 'local:vf-vol1', $3, 'user:' || ` + user + `, 'bulk-' || 
     jsonb_build_object('ready', now() - interval '1 day'), now() - interval '1 day', now() - interval '1 day'` + series},
 		{table: "bulk_edges", args: []any{s.vfolders, max(s.users, 1)}, query: `INSERT INTO pg_temp.bulk_edges
 SELECT 'vfolder', ` + folder + `, v.scope_type, v.scope_id` + series + `
-CROSS JOIN LATERAL (VALUES ('vfolder', ` + folder + `), ('project', ` + project + `), ('user', ` + user + `)) AS v(scope_type, scope_id)`},
+CROSS JOIN LATERAL (VALUES ('vfolder', ` + folder + `), ('project', ` + project + `)) AS v(scope_type, scope_id)`},
 	}
 }
 

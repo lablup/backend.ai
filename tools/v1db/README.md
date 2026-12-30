@@ -45,10 +45,31 @@ go build -o "$BIN/v1db" ./tools/v1db
 |---|---|
 | 0 | every migration applied within the limits |
 | 1 | another error, such as of the connection or the migration lock before a file starts |
-| 2 | every migration applied and one is over a limit |
+| 2 | every migration applied and one file or the whole run is over its limit |
 | 3 | a migration failed; the report has the times of the files before it and the failed file |
 
 `go run` exits with 1 for every failure, so read the code from a built binary.
+
+## Run the whole upgrade
+
+```bash
+TEST_DATABASE_URL=... go run ./tools/v1db upgrade
+```
+
+For the fresh and then the upgraded schema, it makes a v1 database with the data of every area, applies the migrations with a built `manager migrate up`, checks the values, starts the built `manager` and logs in with the v1 password. Run it from the repository root.
+
+It creates databases of its own on the server of `TEST_DATABASE_URL`, a `postgres://` URL, and drops them, also on a failure, on SIGINT, SIGTERM or SIGHUP, and when its output is closed. SIGKILL and SIGQUIT do not let it: the databases are named `v1db_<id>_<schema>`. `go run` does not pass a signal sent to it on to the command, so signal a built binary.
+
+It prints the values that differ and the logins. A password, a hash or a key is not written. `-bulk` and the flags of the bulk size are the ones above.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | both schemas were upgraded, and every value and login is as wanted |
+| 1 | another error, such as of the database URL, a connection outside `manager migrate up`, the start of the Manager or an interrupt |
+| 3 | `manager migrate up` failed, for any reason, also its connection or its lock wait |
+| 4 | every migration applied and a value or a login is not as wanted |
+
+`go test ./tools/v1db` runs the upgrade without bulk rows.
 
 ## Add an area
 
