@@ -204,6 +204,9 @@ func TestReplicaSessionIsMade(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM transition_history WHERE target_id = $1`, id); n < 2 {
 		t.Errorf("%d history rows of the session, want its desired state and its state", n)
 	}
+	if n := w.count(t, `SELECT count(*) FROM session_apps WHERE session_id = $1 AND name = 'ttyd' AND protocol = 'http' AND port = 7681`, id); n != 1 {
+		t.Errorf("%d terminal apps of the session, want 1", n)
+	}
 }
 
 // A replica of an owner who is a member of the project and has no link to the resource group is

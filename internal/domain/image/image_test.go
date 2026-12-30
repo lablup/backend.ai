@@ -134,3 +134,22 @@ func TestScanReferenceIsTheRepositoryAndTheTag(t *testing.T) {
 		}
 	}
 }
+
+func TestServicePortsLeaveOutWrongEntries(t *testing.T) {
+	for _, c := range []struct {
+		name, value string
+		want        []image.ServicePort
+	}{
+		{"empty", "", []image.ServicePort{}},
+		{"first port of a list", "a:http:[8000,8001],b:vnc:5901", []image.ServicePort{{Name: "a", Protocol: "http", Port: 8000}, {Name: "b", Protocol: "vnc", Port: 5901}}},
+		{"pty, protocol and range", "p:pty:3000,f:ftp:4000,low:tcp:80,res:tcp:2200,b:tcp:5000", []image.ServicePort{{Name: "b", Protocol: "tcp", Port: 5000}}},
+		{"format", "bad,x y:http:1,open:http:[8000,8001,b:tcp:5000,:http:6000", []image.ServicePort{{Name: "b", Protocol: "tcp", Port: 5000}}},
+		{"used port", "a:http:8000,b:http:[9000,8000],c:http:9000", []image.ServicePort{{Name: "a", Protocol: "http", Port: 8000}, {Name: "c", Protocol: "http", Port: 9000}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := image.ServicePorts(c.value); !slices.Equal(got, c.want) {
+				t.Errorf("ServicePorts(%q) = %+v, want %+v", c.value, got, c.want)
+			}
+		})
+	}
+}
