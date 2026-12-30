@@ -7,7 +7,7 @@ from typing import Any, override
 
 from ai.backend.manager.models.session import SessionRow
 from ai.backend.manager.repositories.base.updater import UpdaterSpec
-from ai.backend.manager.types import OptionalState
+from ai.backend.manager.types import OptionalState, TriState
 
 
 @dataclass
@@ -16,6 +16,7 @@ class SessionUpdaterSpec(UpdaterSpec[SessionRow]):
 
     name: OptionalState[str] = field(default_factory=OptionalState.nop)
     priority: OptionalState[int] = field(default_factory=OptionalState.nop)
+    tag: TriState[str] = field(default_factory=TriState[str].nop)
 
     @property
     @override
@@ -27,4 +28,5 @@ class SessionUpdaterSpec(UpdaterSpec[SessionRow]):
         to_update: dict[str, Any] = {}
         self.name.update_dict(to_update, "name")
         self.priority.update_dict(to_update, "priority")
+        self.tag.update_dict(to_update, "tag")
         return to_update
