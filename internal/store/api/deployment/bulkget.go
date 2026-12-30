@@ -178,20 +178,6 @@ func (s *Store) BulkGetReplica(ctx context.Context, ids []deployment.ReplicaID) 
 	})
 }
 
-// BulkGetToken reads each access token of ids with the READ of its deployment.
-func (s *Store) BulkGetToken(ctx context.Context, ids []deployment.AccessTokenID) (query.Partial[deployment.AccessTokenID, deployment.AccessToken], error) {
-	uuidOf := func(id deployment.AccessTokenID) uuid.UUID { return id.UUID() }
-	return pipeline.ReadBulk(ctx, s.std.Pipeline, &bulkGet[deployment.AccessTokenID, deployment.AccessToken]{
-		op: deployment.BulkGetTokenOperation(), ids: ids,
-		owners: func(ctx context.Context, tx pgx.Tx, items []deployment.AccessTokenID) ([]entity.RuntimeID, error) {
-			return s.tokenOwners(ctx, tx, items, errcode.Read)
-		},
-		load: func(ctx context.Context, tx pgx.Tx, ids []deployment.AccessTokenID) (map[deployment.AccessTokenID]deployment.AccessToken, error) {
-			return byID[deployment.AccessTokenID, deployment.AccessToken]{rows: s.tokenSearch, col: schema.DeploymentAccessTokensID, cols: tokenColumns(), uuidOf: uuidOf, keyOf: func(v deployment.AccessToken) deployment.AccessTokenID { return v.ID }}.load(ctx, tx, ids)
-		},
-	})
-}
-
 // BulkGetRule reads each auto scaling rule of ids with the READ of its deployment.
 func (s *Store) BulkGetRule(ctx context.Context, ids []deployment.AutoScalingRuleID) (query.Partial[deployment.AutoScalingRuleID, deployment.AutoScalingRule], error) {
 	uuidOf := func(id deployment.AutoScalingRuleID) uuid.UUID { return id.UUID() }

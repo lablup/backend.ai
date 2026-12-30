@@ -24,15 +24,6 @@ func (RevisionKind) FieldType() entity.Type { return "deployment_revision" }
 // RevisionID identifies a revision.
 type RevisionID = entity.FieldID[RevisionKind]
 
-// AccessTokenKind is the field kind of a row of deployment_access_tokens.
-type AccessTokenKind struct{}
-
-// FieldType returns "deployment_access_token".
-func (AccessTokenKind) FieldType() entity.Type { return "deployment_access_token" }
-
-// AccessTokenID identifies an access token.
-type AccessTokenID = entity.FieldID[AccessTokenKind]
-
 // AutoScalingRuleKind is the field kind of a row of deployment_auto_scaling_rules.
 type AutoScalingRuleKind struct{}
 
@@ -285,15 +276,6 @@ type ActivateInput struct {
 	RevisionID   RevisionID
 }
 
-// AccessToken is a row of the old access tokens of a deployment, read only and without the
-// token text. Tokens are issued and purged on ingresses (domain/ingressfrontend).
-type AccessToken struct {
-	ID           AccessTokenID
-	DeploymentID entity.DeploymentID
-	ExpiresAt    *time.Time
-	CreatedAt    time.Time
-}
-
 // AutoScalingRule is a rule that sets the number of replicas from a metric.
 type AutoScalingRule struct {
 	ID              AutoScalingRuleID
@@ -487,22 +469,6 @@ const (
 	OrderReplicaCreatedAt ReplicaOrder = iota
 	OrderReplicaUpdatedAt
 )
-
-// AccessTokenOrder is a field the access token search sorts by.
-type AccessTokenOrder int
-
-// The access token order fields.
-const (
-	OrderTokenCreatedAt AccessTokenOrder = iota
-	OrderTokenExpiresAt
-)
-
-// AccessTokenFilter is the filter of the access token search.
-type AccessTokenFilter struct {
-	ID        *query.UUIDFilter
-	ExpiresAt *query.TimeFilter
-	CreatedAt *query.TimeFilter
-}
 
 // RuleOrder is a field the auto scaling rule search sorts by.
 type RuleOrder int

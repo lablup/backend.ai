@@ -373,11 +373,6 @@ FROM deployments d
 LEFT JOIN replica_groups g ON g.id = d.primary_replica_group_id
 WHERE d.id = @id;
 
--- name: AccessTokenOwners :many
-SELECT t.id, t.deployment_id
-FROM deployment_access_tokens t
-WHERE t.id = ANY(@ids::uuid[]);
-
 -- name: PreparedRule :one
 -- The target type of a metric preset, for the check that an auto scaling rule names a session preset.
 SELECT p.target_type

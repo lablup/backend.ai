@@ -87,11 +87,6 @@ func AdminSearchReplicasOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: operation(rbac.PermissionRead, "search_replicas", errcode.Search)}
 }
 
-// SearchTokensOperation is the search of the access tokens of one deployment.
-func SearchTokensOperation() rbac.SingleOp {
-	return rbac.SingleOp{Operation: operation(rbac.PermissionRead, "search_deployment_access_tokens", errcode.Search)}
-}
-
 // CreateRuleOperation is the create of an auto scaling rule.
 func CreateRuleOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "create_deployment_auto_scaling_rule", errcode.Create)}
@@ -188,11 +183,6 @@ func BulkGetGroupOperation() rbac.BulkOp {
 // BulkGetReplicaOperation is the partial bulk get of replicas.
 func BulkGetReplicaOperation() rbac.BulkOp {
 	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_replicas", errcode.Read)}
-}
-
-// BulkGetTokenOperation is the partial bulk get of access tokens.
-func BulkGetTokenOperation() rbac.BulkOp {
-	return rbac.BulkOp{Operation: operation(rbac.PermissionRead, "partial_bulk_get_deployment_access_tokens", errcode.Read)}
 }
 
 // BulkGetRuleOperation is the partial bulk get of auto scaling rules.

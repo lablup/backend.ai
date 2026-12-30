@@ -16,37 +16,6 @@ import (
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
-const accessTokenOwners = `-- name: AccessTokenOwners :many
-SELECT t.id, t.deployment_id
-FROM deployment_access_tokens t
-WHERE t.id = ANY($1::uuid[])
-`
-
-type AccessTokenOwnersRow struct {
-	ID           uuid.UUID
-	DeploymentID entity.DeploymentID
-}
-
-func (q *Queries) AccessTokenOwners(ctx context.Context, db DBTX, ids []uuid.UUID) ([]AccessTokenOwnersRow, error) {
-	rows, err := db.Query(ctx, accessTokenOwners, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AccessTokenOwnersRow{}
-	for rows.Next() {
-		var i AccessTokenOwnersRow
-		if err := rows.Scan(&i.ID, &i.DeploymentID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const activeReplicaGroupOf = `-- name: ActiveReplicaGroupOf :one
 SELECT g.current_revision_id, d.target_replica_group_id, d.state, d.target_revision_id
 FROM deployments d

@@ -9536,10 +9536,6 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null, limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no `limit` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`Ingress.accessTokens`).
-  """
-  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
-  """
   The auto scaling rules of the deployment. With no `limit` the page has 10 rules. The order is the creation time, newest first.
   """
   autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
@@ -9551,46 +9547,6 @@ type Deployment implements Node {
   The labels of the deployment. With no `limit` the page has 10 labels.
   """
   entityLabels(filter: EntityLabelFilter = null, orderBy: [EntityLabelOrderBy!] = null, limit: Int = null, offset: Int = null): EntityLabelPage!
-}
-
-"""
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read `Ingress.accessTokens`.
-"""
-type DeploymentAccessToken implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the access token.
-  """
-  fieldId: UUID!
-  """
-  UUID of the deployment.
-  """
-  deploymentId: UUID!
-  """
-  Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-  """
-  expiresAt: DateTime
-  """
-  Time the token was created.
-  """
-  createdAt: DateTime!
-}
-
-"""
-Added in 27.01.0. One page of access tokens.
-"""
-type DeploymentAccessTokenPage {
-  """
-  The access tokens of the page.
-  """
-  items: [DeploymentAccessToken!]!
-  """
-  Number of access tokens that match the filter, not only those of the page.
-  """
-  totalCount: Int!
 }
 
 """

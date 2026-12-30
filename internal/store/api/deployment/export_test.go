@@ -24,14 +24,10 @@ func TestRowsAreAFiller(*testing.T) {
 	var _ standard.Filler[deployment.Deployment] = deploymentRows{}
 }
 
-// RevisionSpecOf, TokenSpecOf, RuleSpecOf, GroupSpecOf and ReplicaSpecOf expose the search Spec
+// RevisionSpecOf, RuleSpecOf, GroupSpecOf and ReplicaSpecOf expose the search Spec
 // and the order map of the child rows to the tests.
 func RevisionSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.RevisionOrder]) {
 	return s.revisionSpec, s.revisionOrders
-}
-
-func TokenSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.AccessTokenOrder]) {
-	return s.tokenSpec, s.tokenOrders
 }
 
 func RuleSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.RuleOrder]) {

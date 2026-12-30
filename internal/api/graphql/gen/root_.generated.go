@@ -951,7 +951,6 @@ type ComplexityRoot struct {
 	}
 
 	Deployment struct {
-		AccessTokens            func(childComplexity int, limit *int, offset *int) int
 		AgentSelectionPolicy    func(childComplexity int) int
 		Agents                  func(childComplexity int, filter *DeploymentAgentFilter, limit *int, offset *int) int
 		AutoScalingRules        func(childComplexity int, limit *int, offset *int) int
@@ -996,19 +995,6 @@ type ComplexityRoot struct {
 		TerminatedAt            func(childComplexity int) int
 		URL                     func(childComplexity int) int
 		UpdatedAt               func(childComplexity int) int
-	}
-
-	DeploymentAccessToken struct {
-		CreatedAt    func(childComplexity int) int
-		DeploymentID func(childComplexity int) int
-		ExpiresAt    func(childComplexity int) int
-		FieldID      func(childComplexity int) int
-		ID           func(childComplexity int) int
-	}
-
-	DeploymentAccessTokenPage struct {
-		Items      func(childComplexity int) int
-		TotalCount func(childComplexity int) int
 	}
 
 	DeploymentAgent struct {
@@ -8849,17 +8835,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DataSourcePage.TotalCount(childComplexity), true
 
-	case "Deployment.accessTokens":
-		if e.ComplexityRoot.Deployment.AccessTokens == nil {
-			break
-		}
-
-		args, err := ec.field_Deployment_accessTokens_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Deployment.AccessTokens(childComplexity, args["limit"].(*int), args["offset"].(*int)), true
 	case "Deployment.agentSelectionPolicy":
 		if e.ComplexityRoot.Deployment.AgentSelectionPolicy == nil {
 			break
@@ -9164,50 +9139,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.UpdatedAt(childComplexity), true
-
-	case "DeploymentAccessToken.createdAt":
-		if e.ComplexityRoot.DeploymentAccessToken.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.CreatedAt(childComplexity), true
-	case "DeploymentAccessToken.deploymentId":
-		if e.ComplexityRoot.DeploymentAccessToken.DeploymentID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.DeploymentID(childComplexity), true
-	case "DeploymentAccessToken.expiresAt":
-		if e.ComplexityRoot.DeploymentAccessToken.ExpiresAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.ExpiresAt(childComplexity), true
-	case "DeploymentAccessToken.fieldId":
-		if e.ComplexityRoot.DeploymentAccessToken.FieldID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.FieldID(childComplexity), true
-	case "DeploymentAccessToken.id":
-		if e.ComplexityRoot.DeploymentAccessToken.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessToken.ID(childComplexity), true
-
-	case "DeploymentAccessTokenPage.items":
-		if e.ComplexityRoot.DeploymentAccessTokenPage.Items == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessTokenPage.Items(childComplexity), true
-	case "DeploymentAccessTokenPage.totalCount":
-		if e.ComplexityRoot.DeploymentAccessTokenPage.TotalCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeploymentAccessTokenPage.TotalCount(childComplexity), true
 
 	case "DeploymentAgent.agentId":
 		if e.ComplexityRoot.DeploymentAgent.AgentID == nil {
@@ -41397,10 +41328,6 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no ` + "`" + `limit` + "`" + ` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (` + "`" + `Ingress.accessTokens` + "`" + `).
-  """
-  accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
-  """
   The auto scaling rules of the deployment. With no ` + "`" + `limit` + "`" + ` the page has 10 rules. The order is the creation time, newest first.
   """
   autoScalingRules(limit: Int = null, offset: Int = null): DeploymentAutoScalingRulePage!
@@ -41644,46 +41571,6 @@ type PartialBulkUnlinkDeploymentAgentPayload {
   The pairs not processed, each with the reason.
   """
   failed: [DeploymentAgentFailure!]!
-}
-
-"""
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read ` + "`" + `Ingress.accessTokens` + "`" + `.
-"""
-type DeploymentAccessToken implements Node {
-  """
-  The Globally Unique ID of this object
-  """
-  id: ID!
-  """
-  UUID of the access token.
-  """
-  fieldId: UUID!
-  """
-  UUID of the deployment.
-  """
-  deploymentId: UUID!
-  """
-  Time the token expires, as it was before the upgrade. ` + "`" + `null` + "`" + ` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
-  """
-  expiresAt: DateTime
-  """
-  Time the token was created.
-  """
-  createdAt: DateTime!
-}
-
-"""
-Added in 27.01.0. One page of access tokens.
-"""
-type DeploymentAccessTokenPage {
-  """
-  The access tokens of the page.
-  """
-  items: [DeploymentAccessToken!]!
-  """
-  Number of access tokens that match the filter, not only those of the page.
-  """
-  totalCount: Int!
 }
 
 """
@@ -73960,8 +73847,6 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_replicaGroups(ctx, field)
 	case "replicas":
 		return ec.fieldContext_Deployment_replicas(ctx, field)
-	case "accessTokens":
-		return ec.fieldContext_Deployment_accessTokens(ctx, field)
 	case "autoScalingRules":
 		return ec.fieldContext_Deployment_autoScalingRules(ctx, field)
 	case "agents":
@@ -73972,32 +73857,6 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_ingressFrontends(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Deployment", field.Name)
-}
-
-func (ec *executionContext) childFields_DeploymentAccessToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_DeploymentAccessToken_id(ctx, field)
-	case "fieldId":
-		return ec.fieldContext_DeploymentAccessToken_fieldId(ctx, field)
-	case "deploymentId":
-		return ec.fieldContext_DeploymentAccessToken_deploymentId(ctx, field)
-	case "expiresAt":
-		return ec.fieldContext_DeploymentAccessToken_expiresAt(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_DeploymentAccessToken_createdAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type DeploymentAccessToken", field.Name)
-}
-
-func (ec *executionContext) childFields_DeploymentAccessTokenPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "items":
-		return ec.fieldContext_DeploymentAccessTokenPage_items(ctx, field)
-	case "totalCount":
-		return ec.fieldContext_DeploymentAccessTokenPage_totalCount(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type DeploymentAccessTokenPage", field.Name)
 }
 
 func (ec *executionContext) childFields_DeploymentAgent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
