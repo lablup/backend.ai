@@ -7,8 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 // The refusals of a start request.
@@ -31,7 +29,7 @@ type Request struct {
 	Arguments    Arguments
 	Envs         map[string]string
 	ExistingEnvs []string // the environment variables of the kernel
-	SessionID    entity.SessionID
+	SessionID    string   // in the canonical text form of a UUID
 }
 
 // Launch is the process of an app. Env is added to the environment of the kernel.
@@ -100,7 +98,7 @@ func (d Definition) Resolve(ctx context.Context, req Request, runner Runner) (La
 	if d.Name == "jupyter" || d.Name == "jupyterlab" {
 		command = append(command,
 			`--IdentityProvider.cookie_options={"expires_days": None}`,
-			"--IdentityProvider.cookie_name=bai-jupyter-"+req.SessionID.String())
+			"--IdentityProvider.cookie_name=bai-jupyter-"+req.SessionID)
 	}
 	return Launch{Command: command, Env: env}, nil
 }

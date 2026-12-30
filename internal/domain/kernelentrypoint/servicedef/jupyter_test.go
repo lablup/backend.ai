@@ -2,12 +2,9 @@ package servicedef
 
 import (
 	"context"
+	"os"
 	"reflect"
 	"testing"
-
-	"github.com/google/uuid"
-
-	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 type recorder struct {
@@ -33,11 +30,16 @@ func (r *recorder) Run(_ context.Context, action Action) (Value, error) {
 //	cmd, env = await parser.start_service("jupyter", set(), {})
 //	BaseRunner._override_jupyter_cookie(runner, "jupyter", cmd) // runner.cmdargs.session_id set
 func TestJupyterAsMain(t *testing.T) {
-	definitions, err := Load("testdata")
-	if err != nil {
-		t.Fatal(err)
+	definitions := map[string]Definition{}
+	for _, name := range []string{"jupyter", "jupyterlab"} {
+		data, err := os.ReadFile("testdata/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if definitions[name], err = Parse(name, data); err != nil {
+			t.Fatal(err)
+		}
 	}
-	session := entity.NewID[entity.SessionKind](uuid.MustParse("01890000-0000-7000-8000-000000000001"))
 	config := []string{
 		"c.NotebookApp.allow_root = True\n",
 		"c.NotebookApp.ip = \"0.0.0.0\"\n",
@@ -60,7 +62,7 @@ func TestJupyterAsMain(t *testing.T) {
 			got, err := definitions[name].Resolve(t.Context(), Request{
 				RuntimePath: "/opt/conda/bin/python3",
 				Ports:       []int{30000, 30001},
-				SessionID:   session,
+				SessionID:   "01890000-0000-7000-8000-000000000001",
 			}, runner)
 			if err != nil {
 				t.Fatal(err)

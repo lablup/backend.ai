@@ -25,9 +25,12 @@ const (
 type appServer struct {
 	ln  net.Listener
 	srv *http.Server
+	// outputs runs next to the server.
+	outputs outputs
 }
 
-// appServer opens the app socket with the built-in apps next to this binary.
+// appServer opens the app socket with the apps of the image and the built-in apps next to this
+// binary.
 func (r resident) appServer() (appServer, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -37,7 +40,9 @@ func (r resident) appServer() (appServer, error) {
 	if err != nil {
 		return appServer{}, err
 	}
-	m := newApps(r.cfg, r.sup, builtinApps{dir: filepath.Dir(self), home: r.home})
+	builtin := builtinApps{dir: filepath.Dir(self), home: r.home}
+	m := newApps(r.cfg, r.sup, newImageApps(r.cfg, builtin))
+	m.home = r.home
 	return newAppServer(ln, m), nil
 }
 
@@ -63,7 +68,7 @@ func newAppServer(ln net.Listener, m *apps) appServer {
 	mux.HandleFunc(kernelentrypoint.RouteListApps, h.list)
 	mux.HandleFunc(kernelentrypoint.RouteStartApp, h.start)
 	mux.HandleFunc(kernelentrypoint.RouteStopApp, h.stop)
-	return appServer{ln: ln, srv: &http.Server{
+	return appServer{ln: ln, outputs: m.outputs, srv: &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: headerTimeout,
 		ReadTimeout:       readTimeout,

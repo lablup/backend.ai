@@ -2,8 +2,6 @@ package servicedef
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,12 +12,7 @@ const secret = "s3cr3t"
 
 func load(t *testing.T, document string) (Definition, error) {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "app.json"), []byte(document), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	definitions, err := Load(dir)
-	return definitions["app"], err
+	return Parse("app", []byte(document))
 }
 
 func arguments(t *testing.T, document string) Arguments {
@@ -286,23 +279,5 @@ func TestLoadInvalid(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestLoadStaysInTheDirectory(t *testing.T) {
-	outside := filepath.Join(t.TempDir(), "outside.json")
-	if err := os.WriteFile(outside, []byte(`{"command": "a"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(dir, "app.json")); err != nil {
-		t.Fatal(err)
-	}
-	if definitions, err := Load(dir); err == nil {
-		t.Errorf("read through a link: %v", definitions)
-	}
-	missing, err := Load(filepath.Join(dir, "none"))
-	if err != nil || len(missing) != 0 {
-		t.Errorf("a missing directory: %v, %v", missing, err)
 	}
 }
