@@ -58,5 +58,5 @@ FOR KEY SHARE;
 -- The records of purged groups whose execution environment is deleted: there is no cluster to ask.
 DELETE FROM runtime_objects o
 WHERE o.external_kind = @kind::text AND o.observed->>'execution_environment_id' IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id::text = o.observed->>'execution_environment_id')
+    AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
     AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id);
