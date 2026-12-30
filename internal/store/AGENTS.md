@@ -29,6 +29,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | A dangling field (history) runs with a `FieldRequirement` over its owners, and its condition is the owners the gate passed | review |
 | `standard` writes the transition record and the wakeup from `Updated[T].Change`. An entity store does not call `history.Writer` or `wakeup`, except the first record of Create until Create moves to `standard` | review |
 | A read writes no audit row and no write position. The exception is an export (`pipeline.ReadStream`): after its last flush it writes one audit entry and records the write position of that write | the read step list of `pipeline`, tests |
+| An ingress write locks the ingress group, then the execution environment, then the ingress, then its frontends (`store/api/ingress`). A purge locks the group `FOR NO KEY UPDATE`, which a write of a new frontend (the group `FOR SHARE` first) waits for | tests |
 
 ## Worker store
 
@@ -46,7 +47,6 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 | A first `Report` of an agent locks its resource group `FOR SHARE` and rejects a group with a cluster | tests |
 | A change of the cluster of a resource group locks the previous and the new cluster in the order of their ids (`groupcluster.LockClusters`), then the group | tests |
 | A device report locks the device models of the device rows it writes `FOR KEY SHARE` in the order of their ids, before it locks an agent, capacity or device row, and reads them again after the lock | tests |
-| An ingress write locks the ingress group, then the execution environment, then the ingress, then its frontends (`store/api/ingress`). A purge locks the group `FOR NO KEY UPDATE`, which a write of a new frontend (the group `FOR SHARE` first) waits for | tests |
 | `store/worker/lease` writes the `leases` table, and the one read of it outside is the check of `ReportFromEnvironment` | review, tests |
 
 ### Worker store packages
