@@ -38,6 +38,7 @@ type ProjectResolver interface {
 	VfolderAutoMounts(ctx context.Context, obj *Project, filter *VFolderAutoMountFilter, orderBy []*VFolderAutoMountOrderBy, limit *int, offset *int) (*VFolderAutoMountPage, error)
 	Vfolders(ctx context.Context, obj *Project, filter *VFolderFilter, orderBy []*VFolderOrderBy, limit *int, offset *int) (*VFolderPage, error)
 	EntityLabels(ctx context.Context, obj *Project, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) (*EntityLabelPage, error)
+	IngressAccessTokens(ctx context.Context, obj *Project, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) (*IngressAccessTokenPage, error)
 	IngressFrontends(ctx context.Context, obj *Project, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) (*IngressFrontendPage, error)
 	AllowedIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
 	UsableIngressGatewayGroups(ctx context.Context, obj *Project, filter *IngressGatewayGroupFilter, orderBy []*IngressGatewayGroupOrderBy, limit *int, offset *int) (*IngressGatewayGroupPage, error)
@@ -244,6 +245,44 @@ func (ec *executionContext) field_Project_images_args(ctx context.Context, rawAr
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
 		func(ctx context.Context, v any) ([]*ImageOrderBy, error) {
 			return ec.unmarshalOImageOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐImageOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Project_ingressAccessTokens_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IngressAccessTokenFilter, error) {
+			return ec.unmarshalOIngressAccessTokenFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAccessTokenFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IngressAccessTokenOrderBy, error) {
+			return ec.unmarshalOIngressAccessTokenOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAccessTokenOrderByᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2016,6 +2055,50 @@ func (ec *executionContext) fieldContext_Project_entityLabels(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Project_entityLabels_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Project_ingressAccessTokens(ctx context.Context, field graphql.CollectedField, obj *Project) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Project_ingressAccessTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Project().IngressAccessTokens(ctx, obj, fc.Args["filter"].(*IngressAccessTokenFilter), fc.Args["orderBy"].([]*IngressAccessTokenOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressAccessTokenPage) graphql.Marshaler {
+			return ec.marshalNIngressAccessTokenPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAccessTokenPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Project_ingressAccessTokens(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Project",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressAccessTokenPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Project_ingressAccessTokens_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -4480,6 +4563,12 @@ func (ec *executionContext) _Project(ctx context.Context, sel ast.SelectionSet, 
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Project_entityLabels(ctx, field, obj)
+				})
+		case "ingressAccessTokens":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Project_ingressAccessTokens(ctx, field, obj)
 				})
 		case "ingressFrontends":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

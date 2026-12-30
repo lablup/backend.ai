@@ -245,16 +245,17 @@ type Writer[T any] interface {
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
-| `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 는 끝(session)을 id 로 판정하지 않고 statement 의 조건으로 판정 |
+| `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 와 `ReadNestedReadable` 는 끝(session, ingress)을 id 로 판정하지 않고 statement 의 조건으로 판정 |
 | `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
 
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없음)이고, 요청에 답하는 읽기는 public scope 만 읽으며 row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. acting user 없는 서버의 읽기와, operation 의 요구나 참조를 정하기 위한 앞선 읽기도 `ReadPublic` 이다. 로그인 전 읽기의 경로는 method 와 `/api` 를 붙인 전체 경로로 entity 의 slot 의 `openPaths()` 에 적고 `newHandler` 가 인증 없이 연다(`middleware.Open(...).Except(Authenticate)`). 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - 누구에게나 공개하는 목록(metric preset, data source 이름 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 씁니다.
 - `rbac.Permission` 은 권한 비트입니다. `Requirement` 는 동작(비트를 담은 `Operation`)과 그 비트가 필요한 대상을 함께 담습니다.
 
-## 읽을 수 있는 session 의 조건
+## 읽을 수 있는 session 과 ingress 의 조건
 
 - 목록 statement 가 session 을 요청자의 READ 로 거를 때는 `search.ReadableSession` 조건(`rbacstore.ReadableSQL`)을 씁니다. 모든 session 을 읽는 사용자(`Gate.Unrestricted`)는 조건이 없습니다.
+- ingress 의 field 를 요청자의 READ 로 거를 때는 `search.ReadableEntity` 조건(`pipeline.ReadNestedReadable`)을 씁니다. ingress id 를 먼저 읽지 않습니다.
 - 권한 규칙은 `SelectGrantedBits` 와 `ReadableSQL`(`store/api/rbac/readable.go`) 두 곳에 있습니다. sqlc query 는 검색 틀의 조건에 넣을 수 없어서이며 둘은 함께 수정합니다. `TestReaderOwned` 가 모든 case 에서 두 결과를 대조합니다.
 - cap 이 없는 edge 와 superadmin 의 비트는 USE 를 포함합니다(63). USE 가 없는 타입은 role 에 그 비트의 권한이 없어 효과가 없고, cap 이 없는 share 의 cap row 는 대상 타입의 비트만 기록합니다(`store/api/entityshare`).
 

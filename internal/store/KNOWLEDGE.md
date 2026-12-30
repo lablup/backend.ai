@@ -245,16 +245,17 @@ type Writer[T any] interface {
 | `SuperadminRequirement` | The role superadmin. Does not read the permission graph |
 | `BulkRequirement` | `Targets` of each item. Only a rejected item fails |
 | `ScopeEachRequirement` | Each parent as a scope on its own, for the READ of the child type. A rejected parent has an empty list (`ReadUnder` is this for one parent and rejects a scope that names no parent or several as InvalidInput) and the others are read |
-| `NestedRequirement` | Each parent, each end. `ReadNestedSessions` decides the ends (sessions) by a condition of the statement, not by their ids |
+| `NestedRequirement` | Each parent, each end. `ReadNestedSessions` and `ReadNestedReadable` decide the ends (sessions, ingresses) by a condition of the statement, not by their ids |
 | `rbac.BulkOp` of `ReadReadable` | The entities the caller may read in a top-level search with no parent scope. A superadmin and a monitor read every entity (`Gate.Unrestricted`); any other caller reads the ids of `Candidates` that `Gate.Bulk` allows. No readable entity is an empty result, not a refusal. `Candidates` must be a bounded set (the gate decides every one): for a large table list the ids page by page and narrow them with the filter of the search |
 
 - `Referencer.References()` adds requirements decided after the main one (the READ of the image a session refers to, the superadmin gate of a field the input sets). One rejection rejects the call. A read before the login is `pipeline.ReadPublic` (no actor, no gate); one that answers the request reads the public scope only, and its rows are read through `PublicSearch`, which fixes the public singleton as the scope. `ReadPublic` is also the read of the server with no acting user and the read before an operation that names its requirement or references. The route of a read before the login is listed in the `openPaths()` of the slot of the entity by method and full path with the `/api` prefix, and `newHandler` serves it without authentication (`middleware.Open(...).Except(Authenticate)`); an encoded path is authenticated. A rejected field owner is audited as a refusal, and an any-of write is audited with the shape of the option that passed. Usage is in `store/api/pipeline/AGENTS.md`.
 - A read of a catalog open to everyone (a metric preset, the names of the data sources and the like) is `pipeline.ReadSignedIn` or `ReadSignedInBulk`: an actor passes, with no permission graph and no audit entry. A standard operation (get, bulk get, search) goes through `standard.SignedInGet`, `SignedInBulkGet` or `SignedInSearch`. Only a catalog with no owner, no scope and no permission type uses them.
 - `rbac.Permission` is the permission bits. A `Requirement` holds the operation (an `Operation` with its bit) and the entities that need the bit.
 
-## The condition of the readable sessions
+## The condition of the readable sessions and ingresses
 
 - A list statement that filters sessions by the READ of the caller takes `search.ReadableSession` (`rbacstore.ReadableSQL`). A caller that reads every session (`Gate.Unrestricted`) takes no condition.
+- A list of the fields of ingresses filtered by the READ of the caller takes `search.ReadableEntity` (`pipeline.ReadNestedReadable`). It reads no ingress id first.
 - The permission rule is in two places, `SelectGrantedBits` and `ReadableSQL` (`store/api/rbac/readable.go`), because an sqlc query cannot be a condition of the search frame. Change both together: `TestReaderOwned` compares them on every case.
 - An edge with no cap and the bits of a superadmin include USE (63). A type without USE has no role permission of the bit, so it has no effect there, and the cap rows of a share with no cap take the bits of the target type only (`store/api/entityshare`).
 

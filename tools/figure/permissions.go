@@ -498,7 +498,7 @@ func (l *linker) entryCheck(f *frame, name string, args []*value) (check, bool) 
 	case "Write", "Read", "ReadStream", "WriteBulk", "ReadBulk", "ReadScopeEach":
 		c = l.requirementCheck(f, args[2])
 		c.filter = name == "ReadBulk" || name == "ReadScopeEach"
-	case "ReadNested", "ReadNestedSessions", "ReadReadable":
+	case "ReadNested", "ReadNestedSessions", "ReadNestedReadable", "ReadReadable":
 		c = unknownCheck(reasonRows)
 		c.filter = true
 	case "Join", "Leave":

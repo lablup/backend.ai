@@ -191,3 +191,14 @@ func (r *Resolver) ingressNodes(ctx context.Context, keys []nodeKey) ([]gen.Node
 	}
 	return out, nil
 }
+
+// ingressOf is the ingress of the id through the Ingress loader of the request, so the ingresses
+// of a page are read together. It is nil when the acting user may not read it.
+func (r *Resolver) ingressOf(ctx context.Context, id uuid.UUID) (*gen.Ingress, error) {
+	n, err := r.loadersOf(ctx).nodes[ingressTypeName].Load(ctx, nodeKey{First: id})
+	if err != nil {
+		return nil, err
+	}
+	v, _ := n.(*gen.Ingress)
+	return v, nil
+}

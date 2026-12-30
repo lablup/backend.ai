@@ -40,7 +40,7 @@ const (
 	condArrayAny
 	condArrayAll
 	condArrayOverlap
-	condReadableSession
+	condReadable
 )
 
 // Cond is a condition tree over the columns of the Spec table. The zero value is no
@@ -58,6 +58,7 @@ type Cond struct {
 	dec   query.DecimalFilter
 	subs  []Cond
 	join  schema.Column // Exists: the column of the child table (table) that equals the row id
+	typ   entity.Type   // ReadableEntity: the entity type of the column
 	msg   string        // set when the request built an invalid condition
 
 	// A chained Exists (Reach) joins the child column to a column of the table before it.
@@ -289,7 +290,16 @@ func ReadableSession(c schema.Col[entity.SessionID], user entity.UserID) Cond {
 	if user == (entity.UserID{}) {
 		return invalidCond("ReadableSession without a user")
 	}
-	return Cond{kind: condReadableSession, table: c.Table(), col: c.Name(), val: user}
+	return ReadableEntity(c, entity.SessionKind{}.Type(), user)
+}
+
+// ReadableEntity matches the rows whose column is the id of an entity of the type typ that the
+// user holds READ on, as ReadableSession does for a session.
+func ReadableEntity[T any](c schema.Col[T], typ entity.Type, user entity.UserID) Cond {
+	if typ == "" || user == (entity.UserID{}) {
+		return invalidCond("ReadableEntity without a type or a user")
+	}
+	return Cond{kind: condReadable, table: c.Table(), col: c.Name(), val: user, typ: typ}
 }
 
 // NotOrNull matches the rows where where does not hold and the rows whose column is NULL.
@@ -481,7 +491,7 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 	}
 	switch c.kind {
 	case condEq, condIn, condIsNull, condMatch, condTime, condContains,
-		condInt, condNumeric, condArrayAny, condArrayAll, condArrayOverlap, condReadableSession:
+		condInt, condNumeric, condArrayAny, condArrayAll, condArrayOverlap, condReadable:
 		if c.table != sc.table {
 			return "", foreignColumn(c.table, c.col, sc.table)
 		}
@@ -509,10 +519,10 @@ func (c Cond) sql(b *builder, sc condScope) (string, error) {
 		return sc.ref(c.col) + " @> " + b.arg(c.val), nil
 	case condArrayOverlap:
 		return sc.ref(c.col) + " && " + b.arg(c.val), nil
-	case condReadableSession:
+	case condReadable:
 		return rbacstore.ReadableSQL(rbacstore.ReadableRefs{
 			ID:   sc.ref(c.col),
-			Type: b.arg(string(entity.SessionKind{}.Type())),
+			Type: b.arg(string(c.typ)),
 			User: b.arg(c.val),
 			Bit:  b.arg(int16(rbac.PermissionRead)),
 		}), nil

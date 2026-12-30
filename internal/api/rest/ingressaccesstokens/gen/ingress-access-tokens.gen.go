@@ -102,6 +102,9 @@ type IngressAccessTokenFilter struct {
 	// ExpiresAt Filter for datetime fields supporting range and equality operations.
 	ExpiresAt *DateTimeFilter `json:"expires_at,omitempty"`
 
+	// HasUser true for a personal token, which records a user, false for a token that records none.
+	HasUser *bool `json:"has_user"`
+
 	// Id Filter for UUID fields supporting equality and set operations.
 	//
 	// Provides UUID matching with equals/not_equals and in/not_in operations.
@@ -162,7 +165,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// SearchIngressAccessTokensInput The filter, the order and the page of the search of the access tokens of an ingress. The page arguments are those of PageInput.
+// SearchIngressAccessTokensInput The filter, the order and the page of a search of access tokens. The page arguments are those of PageInput.
 type SearchIngressAccessTokensInput struct {
 	// Filter Filter on the fields of an access token. The conditions that are set apply together.
 	Filter *IngressAccessTokenFilter `json:"filter,omitempty"`
@@ -203,6 +206,9 @@ type CreateMyIngressAccessTokenJSONRequestBody = CreateIngressAccessTokenInput
 // SearchIngressAccessTokensJSONRequestBody defines body for SearchIngressAccessTokens for application/json ContentType.
 type SearchIngressAccessTokensJSONRequestBody = SearchIngressAccessTokensInput
 
+// SearchIngressAccessTokensOfProjectJSONRequestBody defines body for SearchIngressAccessTokensOfProject for application/json ContentType.
+type SearchIngressAccessTokensOfProjectJSONRequestBody = SearchIngressAccessTokensInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission on the ingress.
@@ -220,6 +226,9 @@ type ServerInterface interface {
 	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
 	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
+	// SearchIngressAccessTokensOfProject Search the access tokens of the ingresses of a project, without the token text. The caller needs the read permission of the project.
+	// (POST /v2/projects/{project_id}/ingress-access-tokens/search)
+	SearchIngressAccessTokensOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -361,6 +370,32 @@ func (siw *ServerInterfaceWrapper) SearchIngressAccessTokens(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// SearchIngressAccessTokensOfProject operation middleware
+func (siw *ServerInterfaceWrapper) SearchIngressAccessTokensOfProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project_id" -------------
+	var projectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project_id", r.PathValue("project_id"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchIngressAccessTokensOfProject(w, r, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -486,6 +521,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens", wrapper.CreateIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens/my", wrapper.CreateMyIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens/search", wrapper.SearchIngressAccessTokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/projects/{project_id}/ingress-access-tokens/search", wrapper.SearchIngressAccessTokensOfProject)
 
 	return m
 }
@@ -827,6 +863,57 @@ func (response SearchIngressAccessTokens404ApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type SearchIngressAccessTokensOfProjectRequestObject struct {
+	ProjectId openapi_types.UUID `json:"project_id"`
+	Body      *SearchIngressAccessTokensOfProjectJSONRequestBody
+}
+
+type SearchIngressAccessTokensOfProjectResponseObject interface {
+	VisitSearchIngressAccessTokensOfProjectResponse(w http.ResponseWriter) error
+}
+
+type SearchIngressAccessTokensOfProject200JSONResponse IngressAccessTokenPage
+
+func (response SearchIngressAccessTokensOfProject200JSONResponse) VisitSearchIngressAccessTokensOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressAccessTokensOfProject400ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressAccessTokensOfProject400ApplicationProblemPlusJSONResponse) VisitSearchIngressAccessTokensOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchIngressAccessTokensOfProject403ApplicationProblemPlusJSONResponse Problem
+
+func (response SearchIngressAccessTokensOfProject403ApplicationProblemPlusJSONResponse) VisitSearchIngressAccessTokensOfProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission on the ingress.
@@ -844,6 +931,9 @@ type StrictServerInterface interface {
 	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
 	SearchIngressAccessTokens(ctx context.Context, request SearchIngressAccessTokensRequestObject) (SearchIngressAccessTokensResponseObject, error)
+	// SearchIngressAccessTokensOfProject Search the access tokens of the ingresses of a project, without the token text. The caller needs the read permission of the project.
+	// (POST /v2/projects/{project_id}/ingress-access-tokens/search)
+	SearchIngressAccessTokensOfProject(ctx context.Context, request SearchIngressAccessTokensOfProjectRequestObject) (SearchIngressAccessTokensOfProjectResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1032,6 +1122,39 @@ func (sh *strictHandler) SearchIngressAccessTokens(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SearchIngressAccessTokensResponseObject); ok {
 		if err := validResponse.VisitSearchIngressAccessTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchIngressAccessTokensOfProject operation middleware
+func (sh *strictHandler) SearchIngressAccessTokensOfProject(w http.ResponseWriter, r *http.Request, projectId openapi_types.UUID) {
+	var request SearchIngressAccessTokensOfProjectRequestObject
+
+	request.ProjectId = projectId
+
+	var body SearchIngressAccessTokensOfProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchIngressAccessTokensOfProject(ctx, request.(SearchIngressAccessTokensOfProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchIngressAccessTokensOfProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchIngressAccessTokensOfProjectResponseObject); ok {
+		if err := validResponse.VisitSearchIngressAccessTokensOfProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

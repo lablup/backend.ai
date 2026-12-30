@@ -53,6 +53,7 @@ func ingressAccessTokenSearch(ctx context.Context, f *gen.IngressAccessTokenFilt
 	if f != nil {
 		in.Filter = ingressfrontend.TokenFilter{
 			ID: uuidFilter(f.FieldID), ExpiresAt: timeFilter(f.ExpiresAt), CreatedAt: timeFilter(f.CreatedAt),
+			HasUser: f.HasUser,
 		}
 	}
 	return in, nil

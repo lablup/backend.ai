@@ -54,6 +54,8 @@ type ResolverRoot interface {
 	IdleCheckerBinding() IdleCheckerBindingResolver
 	Image() ImageResolver
 	Ingress() IngressResolver
+	IngressAccessToken() IngressAccessTokenResolver
+	IngressFrontend() IngressFrontendResolver
 	IngressGateway() IngressGatewayResolver
 	IngressGatewayGroup() IngressGatewayGroupResolver
 	Kernel() KernelResolver
@@ -1707,6 +1709,7 @@ type ComplexityRoot struct {
 		CreatedAt func(childComplexity int) int
 		ExpiresAt func(childComplexity int) int
 		FieldID   func(childComplexity int) int
+		Ingress   func(childComplexity int) int
 		IngressID func(childComplexity int) int
 		UserID    func(childComplexity int) int
 	}
@@ -1724,6 +1727,7 @@ type ComplexityRoot struct {
 		EntityType                 func(childComplexity int) int
 		FailureReason              func(childComplexity int) int
 		FieldID                    func(childComplexity int) int
+		Ingress                    func(childComplexity int) int
 		IngressGatewayGroupID      func(childComplexity int) int
 		IngressGatewayGroupName    func(childComplexity int) int
 		IngressGatewayGroupNetwork func(childComplexity int) int
@@ -3365,6 +3369,7 @@ type ComplexityRoot struct {
 		ID                          func(childComplexity int) int
 		IdleCheckers                func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
 		Images                      func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
+		IngressAccessTokens         func(childComplexity int, filter *IngressAccessTokenFilter, orderBy []*IngressAccessTokenOrderBy, limit *int, offset *int) int
 		IngressFrontends            func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		IntegrationName             func(childComplexity int) int
 		ModelCards                  func(childComplexity int, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
@@ -11999,6 +12004,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressAccessToken.FieldID(childComplexity), true
+	case "IngressAccessToken.ingress":
+		if e.ComplexityRoot.IngressAccessToken.Ingress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.Ingress(childComplexity), true
 	case "IngressAccessToken.ingressId":
 		if e.ComplexityRoot.IngressAccessToken.IngressID == nil {
 			break
@@ -12067,6 +12078,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.FieldID(childComplexity), true
+	case "IngressFrontend.ingress":
+		if e.ComplexityRoot.IngressFrontend.Ingress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.Ingress(childComplexity), true
 	case "IngressFrontend.ingressGatewayGroupId":
 		if e.ComplexityRoot.IngressFrontend.IngressGatewayGroupID == nil {
 			break
@@ -21562,6 +21579,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.Images(childComplexity, args["filter"].(*ImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.ingressAccessTokens":
+		if e.ComplexityRoot.Project.IngressAccessTokens == nil {
+			break
+		}
+
+		args, err := ec.field_Project_ingressAccessTokens_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.IngressAccessTokens(childComplexity, args["filter"].(*IngressAccessTokenFilter), args["orderBy"].([]*IngressAccessTokenOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.ingressFrontends":
 		if e.ComplexityRoot.Project.IngressFrontends == nil {
 			break
@@ -48629,6 +48657,10 @@ type IngressAccessToken {
   Time the token was created.
   """
   createdAt: DateTime!
+  """
+  The ingress of the token. ` + "`" + `null` + "`" + ` when the caller may not read it.
+  """
+  ingress: Ingress
 }
 
 """
@@ -48655,6 +48687,10 @@ input IngressAccessTokenFilter {
   """
   expiresAt: DateTimeFilter = null
   createdAt: DateTimeFilter = null
+  """
+  ` + "`" + `true` + "`" + ` for a personal token, which records a user, ` + "`" + `false` + "`" + ` for a token that records none.
+  """
+  hasUser: Boolean = null
 }
 
 """
@@ -48694,6 +48730,13 @@ extend type Ingress {
   Added in 27.01.0. The access tokens of the ingress, which are valid on each of its addresses, without the token text. ` + "`" + `filter` + "`" + ` selects tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects access tokens; with no ` + "`" + `limit` + "`" + ` the page has 10 access tokens. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingressAccessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Query {
@@ -48756,6 +48799,10 @@ type IngressFrontend {
   UUID of the ingress.
   """
   ingressId: UUID!
+  """
+  The ingress of the ingress frontend. ` + "`" + `null` + "`" + ` when the caller may not read it.
+  """
+  ingress: Ingress
   """
   Type of the target the requests go to: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
   """
@@ -75340,6 +75387,8 @@ func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, 
 		return ec.fieldContext_IngressAccessToken_expiresAt(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_IngressAccessToken_createdAt(ctx, field)
+	case "ingress":
+		return ec.fieldContext_IngressAccessToken_ingress(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressAccessToken", field.Name)
 }
@@ -75360,6 +75409,8 @@ func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, fie
 		return ec.fieldContext_IngressFrontend_fieldId(ctx, field)
 	case "ingressId":
 		return ec.fieldContext_IngressFrontend_ingressId(ctx, field)
+	case "ingress":
+		return ec.fieldContext_IngressFrontend_ingress(ctx, field)
 	case "entityType":
 		return ec.fieldContext_IngressFrontend_entityType(ctx, field)
 	case "entityId":
@@ -77706,6 +77757,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_vfolders(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Project_entityLabels(ctx, field)
+	case "ingressAccessTokens":
+		return ec.fieldContext_Project_ingressAccessTokens(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Project_ingressFrontends(ctx, field)
 	case "allowedIngressGatewayGroups":

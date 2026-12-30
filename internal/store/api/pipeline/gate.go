@@ -355,15 +355,23 @@ func (c *call) denied(ctx context.Context, op rbac.BulkOp, ids []entity.RuntimeI
 // readableSessions is the condition of the sessions the acting user may read for op: none for
 // a user that passes every decision. Only a READ that is not SelfOnly is a condition.
 func (c *call) readableSessions(ctx context.Context, op rbac.Operation) (search.Cond, error) {
+	return c.readableBy(ctx, op, func(user entity.UserID) search.Cond {
+		return search.ReadableSession(schema.SessionsID, user)
+	})
+}
+
+// readableBy is the condition cond of the acting user for op: none for a user that passes every
+// decision.
+func (c *call) readableBy(ctx context.Context, op rbac.Operation, cond func(entity.UserID) search.Cond) (search.Cond, error) {
 	all, err := c.env.Gate.Unrestricted(ctx, op)
 	if err != nil || all {
 		return search.Cond{}, err
 	}
 	u, ok := requestctx.ActingUser(ctx)
 	if !ok || op.Permission != rbac.PermissionRead || op.SelfOnly {
-		return search.Cond{}, auditError("the sessions of " + op.ActionName + " are not decided by a condition")
+		return search.Cond{}, auditError("the rows of " + op.ActionName + " are not decided by a condition")
 	}
-	return search.ReadableSession(schema.SessionsID, u.ID), nil
+	return cond(u.ID), nil
 }
 
 // anyDenied reports whether one of the targets is denied.

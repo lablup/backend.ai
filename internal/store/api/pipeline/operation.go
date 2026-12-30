@@ -211,10 +211,30 @@ type NestedSessionReader[I ID, T any] interface {
 // and passes the sessions the acting user may read as a condition, so it reads no session id to
 // decide them.
 func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T]) (query.Partial[I, T], error) {
+	return readNestedBy(ctx, env, r, (*call).readableSessions)
+}
+
+// NestedReadableReader is NestedSessionReader for the rows of another entity: the reader names
+// the condition of the rows the acting user may read, and Read gets it, or no condition.
+type NestedReadableReader[I ID, T any] interface {
+	NestedSessionReader[I, T]
+	// ReadableBy is the condition of the rows the user may read (search.ReadableEntity).
+	ReadableBy(user entity.UserID) search.Cond
+}
+
+// ReadNestedReadable is ReadNestedSessions for a list of the rows of the entity r names.
+func ReadNestedReadable[I ID, T any](ctx context.Context, env Env, r NestedReadableReader[I, T]) (query.Partial[I, T], error) {
+	return readNestedBy(ctx, env, r, func(c *call, ctx context.Context, op rbac.Operation) (search.Cond, error) {
+		return c.readableBy(ctx, op, r.ReadableBy)
+	})
+}
+
+// readNestedBy decides the parents of a nested read and passes the condition of cond to it.
+func readNestedBy[I ID, T any](ctx context.Context, env Env, r NestedSessionReader[I, T], cond readableCondOf) (query.Partial[I, T], error) {
 	req := r.Requirement()
 	parents := r.Parents()
 	c := &call{env: env, op: req.Op.Operation}
-	body := &nestedSessionRead[I, T]{r: r, req: req}
+	body := &nestedConditionRead[I, T]{r: r, req: req, cond: cond}
 	g := guard{empty: len(parents) == 0}
 	if hasDuplicate(parents) {
 		g.err = invalidInput(req.Op.Operation, "an entity is named twice")
@@ -629,14 +649,18 @@ func decideParents[I ID](ctx context.Context, c *call, op rbac.BulkOp, parents [
 	return d, nil
 }
 
-// nestedSessionRead decides the parents, then reads once with the condition of the sessions.
-type nestedSessionRead[I ID, T any] struct {
-	r   NestedSessionReader[I, T]
-	req rbac.NestedRequirement
-	out query.Partial[I, T]
+// readableCondOf is the condition of the rows the acting user may read for op.
+type readableCondOf func(c *call, ctx context.Context, op rbac.Operation) (search.Cond, error)
+
+// nestedConditionRead decides the parents, then reads once with the condition of the rows.
+type nestedConditionRead[I ID, T any] struct {
+	r    NestedSessionReader[I, T]
+	req  rbac.NestedRequirement
+	cond readableCondOf
+	out  query.Partial[I, T]
 }
 
-func (s *nestedSessionRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
+func (s *nestedConditionRead[I, T]) around(ctx context.Context, c *call, _ chain) error {
 	op := s.req.Op
 	decided, err := decideParents(ctx, c, op, s.r.Parents())
 	if err != nil {
@@ -647,7 +671,7 @@ func (s *nestedSessionRead[I, T]) around(ctx context.Context, c *call, _ chain) 
 	if len(allowed) == 0 {
 		return nil
 	}
-	readable, err := c.readableSessions(ctx, op.Operation)
+	readable, err := s.cond(c, ctx, op.Operation)
 	if err != nil {
 		return err
 	}

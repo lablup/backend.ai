@@ -87,11 +87,24 @@ func (h *Handler) SearchIngressAccessTokens(ctx context.Context, req gen.SearchI
 	if err != nil {
 		return nil, err
 	}
-	out := gen.IngressAccessTokenPage{Items: make([]gen.IngressAccessToken, 0, len(res.Items)), TotalCount: res.Total}
-	for _, t := range res.Items {
-		out.Items = append(out.Items, response(t))
+	return gen.SearchIngressAccessTokens200JSONResponse(page(res)), nil
+}
+
+// SearchIngressAccessTokensOfProject reads one page of the access tokens of the ingresses of a
+// project.
+func (h *Handler) SearchIngressAccessTokensOfProject(ctx context.Context, req gen.SearchIngressAccessTokensOfProjectRequestObject) (gen.SearchIngressAccessTokensOfProjectResponseObject, error) {
+	var in ingressfrontend.TokenSearchInput
+	if req.Body != nil {
+		var err error
+		if in, err = searchInput(*req.Body); err != nil {
+			return nil, err
+		}
 	}
-	return gen.SearchIngressAccessTokens200JSONResponse(out), nil
+	res, err := h.ops.SearchTokensOfProject(ctx, entity.NewID[entity.ProjectKind](req.ProjectId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressAccessTokensOfProject200JSONResponse(page(res)), nil
 }
 
 // PurgeIngressAccessToken removes an access token.
@@ -126,6 +139,7 @@ func searchInput(b gen.SearchIngressAccessTokensInput) (ingressfrontend.TokenSea
 			ID:        restfilter.UUID((*restfilter.UUIDInput)(f.Id)),
 			ExpiresAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.ExpiresAt)),
 			CreatedAt: restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+			HasUser:   f.HasUser,
 		}
 	}
 	return in, nil
@@ -149,6 +163,14 @@ func orders(keys []gen.IngressAccessTokenOrderBy) ([]query.Order[ingressfrontend
 		}
 	}
 	return out, nil
+}
+
+func page(res query.Result[ingressfrontend.AccessToken]) gen.IngressAccessTokenPage {
+	out := gen.IngressAccessTokenPage{Items: make([]gen.IngressAccessToken, 0, len(res.Items)), TotalCount: res.Total}
+	for _, t := range res.Items {
+		out.Items = append(out.Items, response(t))
+	}
+	return out
 }
 
 func response(t ingressfrontend.AccessToken) gen.IngressAccessToken {
