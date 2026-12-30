@@ -9,7 +9,7 @@
 | ingress gateway 와 사용 허용 | 일부. 옛 이름으로 등록, 연결, 조회가 있음(`migrations/0113_ingress_groups.sql`) | 허용된 ingress gateway group 으로만 세션과 deployment 의 ingress frontend 를 생성 | (이슈 미정) |
 | 앱 접근 | 일부. deployment 는 worker 가 HTTPRoute(k8s) 를 쓰고 세션은 아직 없음(`internal/worker/machines/deployment/address.go`) | Kubernetes 와 bare-metal 에서 앱 요청이 ingress gateway(bai) 를 거쳐 앱 포트에 도달 | BAI-3186 |
 | 로그인으로 접근 | 일부. ext_authz 의 판정은 있고 로그인 확인과 코드의 교환이 없음(`internal/api/middleware/extauthz.go`) | 로그인한 사용자가 앱 주소를 열면 토큰 없이 접속하고, 로그아웃과 권한 해지가 다음 요청부터 적용 | BAI-3185 |
-| 접근 토큰 | 일부. 토큰이 ingress frontend 에 소속됨(`migrations/0115_ingress_frontends.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
+| 접근 토큰 | 일부. 토큰이 ingress 에 소속됨(`migrations/0138_ingress_access_ingress.sql`) | 세션과 deployment 의 ingress 가 토큰을 가지고, 기존 배포 토큰과 main 의 JWT 로 계속 접근 | (이슈 미정) |
 | 접근 정보 조회 | 일부. deployment 는 worker 가 주소, 상태, 실패 이유를 기록하고 세션은 아직 없음(`internal/store/worker/deployment/address.go`) | 세션과 deployment 에서 주소, 공개 여부, 망, 반영 상태와 실패 이유를 조회 | (이슈 미정) |
 | 포트 지정과 CLI 터널 | 아직 없음. TCP listener 와 HTTP CONNECT 터널이 없음(`internal/`) | 지정한 포트의 주소로 앱에 접속하고 CLI 터널로 SSH, VNC, RDP 에 접속 | BAI-1730 |
 | 마지막 접근 기록 | 아직 없음. 접근 기록을 읽는 코드가 없음(`internal/`) | 앱 접근이 세션의 마지막 접근 시각에 반영 | BAI-1730 |
@@ -46,7 +46,7 @@
 |---|---|---|
 | ingress gateway(bai) 의 실체 | 설치가 준비한 Gateway(k8s). Envoy Gateway 가 처리하고 ingress gateway 마다 다름 | 사이트 Envoy 하나(BEP-1089). ingress gateway 마다 다른 listener. 설정에 listener 의 IP 를 두고 같은 사이트의 다른 ingress gateway 와 겹치면 등록을 거부 |
 | 기록 | worker 의 실행 환경이 `clients/kubernetes`(지금 `internal/runtime/kubernetes`)로 클러스터에 HTTPRoute(k8s) 를 직접 기록 | agent gateway 가 설정 파일(LDS, CDS)을 교체 |
-| 기록 단위 | ingress frontend(bai) 하나에 HTTPRoute(k8s) 하나(TCP 앱은 TCPRoute(k8s)). HTTPRoute 는 주소로 온 요청을 Service(k8s) 로 보내는 Gateway API 의 객체이고 table 이 없음. parentRefs 는 자원 그룹의 클러스터에 있는 그 group 의 ingress gateway(bai) | ingress frontend 하나에 route 설정 하나 |
+| 기록 단위 | ingress frontend(bai) 하나에 HTTPRoute(k8s) 하나(TCP 앱은 TCPRoute(k8s)). 주소를 교체하는 동안은 이전 주소의 것까지 둘. HTTPRoute 는 주소로 온 요청을 Service(k8s) 로 보내는 Gateway API 의 객체이고 table 이 없음. parentRefs 는 자원 그룹의 클러스터에 있는 그 group 의 ingress gateway(bai) | ingress frontend 하나에 route 설정 하나 |
 | 다시 기록하는 때 | ingress frontend, replica, 비율, group 도메인의 설정과 변경, ingress gateway 의 등록과 삭제. 해제와 대상 종료에는 삭제 | 같음 |
 | 도메인이 빈 group | HTTPRoute(k8s) 를 쓰지 않고 주소는 null | route 설정을 쓰지 않고 주소는 null |
 | 해제 순서 | HTTPRoute(k8s) 를 모두 삭제한 뒤 ext_authz 설정을 삭제. ingress frontend(bai) 가 남은 ingress gateway(bai), group 의 삭제는 거부. 삭제할 때까지 해제 대기 | 같음 |
@@ -108,7 +108,7 @@ Manager api 는 요청의 host 로 ingress frontend 를 찾고 그 ingress 의 �
 | main 의 JWT(`endpoint_tokens`) | `0051` 파일을 직접 수정해, table 을 삭제하기 전에 토큰 전체의 SHA-256 과 `exp` 를 남기고 이후의 새 migration 이 접근 토큰으로 옮김. 같은 deployment 의 같은 hash 는 만료가 가장 늦은 하나만 옮김. 수정하기 전의 `0051` 을 적용한 DB 는 옮길 JWT 가 없음. 요청은 hash 로만 찾고 서명과 claim 을 확인하지 않으며 없으면 거부. `Bearer` 대신 `BackendAI` 를 쓴 헤더도 받음. 새 JWT 는 발급하지 않음 |
 | 옮기지 않는 토큰 | 만료된 토큰, ingress frontend 가 없는 deployment 의 토큰, `jwt_secret` 의 예제 값으로 서명된 JWT(이관할 때만 `0051` 이 서명을 확인). 개수를 알림 |
 | `deployments` 의 칼럼, 프리셋과 component 의 `openToPublic` | `route_port` 는 backend 로, `route_changed_at` 은 frontend 로 옮기고 `open_to_public`, `url` 은 삭제. 프리셋과 component 의 값은 기본 공개 group 이나 기본 인증 group 으로 변환 |
-| 권한 타입의 이름, ingress 와 USE | 새 `ingress` 를 추가하기 전에 권한, 역할 프리셋, 공유, 권한 그래프, label, 기록의 `ingress` 를 `ingress_gateway` 로, `ingress_group` 을 `ingress_gateway_group` 으로 변경. 순서가 반대면 ingress gateway 에 준 권한이 새 `ingress` 에 적용됨. 기존 backend 마다 ingress 를 생성해 대상의 프로젝트와 사용자, 사용하는 ingress gateway 에 created_in. 역할과 공유의 USE 를 삭제하고 기본 역할에 `ingress` 를 추가. 직접 만든 역할의 USE 는 `ingress` 의 READ, UPDATE 로 변환하고, 세션이나 deployment 의 CREATE 를 가진 역할에는 `ingress` 의 CREATE 도 추가. 대상의 공유는 USE 가 있거나 cap 이 없으면 그때 있는 ingress 마다 받는 쪽, 만료, 상태(대기, 수락)를 유지해 READ, UPDATE 의 공유를 생성. 끝난 공유는 옮기지 않음. ingress 가 없는 대상의 공유는 옮기지 않고 개수를 알림 |
+| 권한 타입의 이름, ingress 의 권한 | 새 `ingress` 를 추가하기 전에 권한, 역할 프리셋, 공유, 권한 그래프, label, 기록의 `ingress` 를 `ingress_gateway` 로, `ingress_group` 을 `ingress_gateway_group` 으로 변경. 순서가 반대면 ingress gateway 에 준 권한이 새 `ingress` 에 적용됨. 기존 backend 마다 ingress 를 생성해 대상의 프로젝트와 사용자, 사용하는 ingress gateway 에 created_in. 역할과 공유의 USE 를 삭제. 기본 역할에 `ingress` 를 추가하며 프로젝트 관리자, 도메인 관리자, 사용자 본인은 모든 권한, 프로젝트 멤버는 CREATE. 기본 역할을 포함한 모든 역할과 역할 프리셋은 USE 와 관계없이, 세션이나 deployment 의 모든 field 에 UPDATE 를 가지면 `ingress` 의 READ, UPDATE 를, CREATE 를 가지면 `ingress` 의 CREATE 를 추가. 대상의 공유는 cap 에 UPDATE 가 있거나 cap 이 없으면 그때 있는 ingress 마다 받는 쪽, 만료, 상태(대기, 수락)를 유지해 READ, UPDATE 의 공유를 생성하고, 수락한 공유는 권한 그래프의 연결과 cap 도 생성. 받는 쪽(사용자나 프로젝트, 둘 다 없으면 email)에 그 ingress 의 대기나 수락 공유가 이미 있으면 새로 만들지 않고, email 만 같은 공유가 있으면 새 공유의 email 을 비움. 끝난 공유와 만료가 지난 대기 공유는 옮기지 않음. ingress 가 없는 대상의 공유는 옮기지 않고 개수를 알림. 이관 뒤에 생성한 ingress 에는 대상의 공유를 적용하지 않음 |
 
 group 의 도메인은 와일드카드 DNS 로 ingress gateway 를 참조하고, ingress gateway 가 여러 클러스터에 있는 group 은 설치가 hostname 마다 DNS 레코드를 생성합니다(external-dns 등). deployment group 이 넣는 `BACKENDAI_COMPONENT_<이름>_URL` 과 `_TOKEN`(BEP-1104)은 의존 대상의 첫 포트의 주소와 접근 토큰이고 인증 group 이 먼저이며, 둘은 같은 ingress 의 값입니다. 주소가 없으면 의존하는 component 를 생성하지 않고 기다리며, 대기 시간을 넘으면 BEP-1104 의 실패 규칙을 따릅니다.
 
@@ -147,7 +147,7 @@ ingress 와 그 field 는 ingress 의 READ 로 조회하고, 세션, deployment,
 - 업그레이드: 기본 group 의 도메인을 정할 때까지 기존 deployment 에 접속할 수 없습니다.
 - 사용자: App Proxy 의 앱 주소는 바뀌고, 기존 배포 토큰과 JWT 는 새 주소에서 유지합니다.
 - API, BEP-1104, BEP-1106: 공개 여부, 포트, URL 의 입력이 이 BEP 의 규칙으로 바뀝니다.
-- 권한: USE 를 `ingress` 로 변경합니다. USE 만 가졌던 사용자는 주소와 토큰도 관리하게 됩니다.
+- 권한: 대상의 UPDATE 가 있던 역할, 공유가 `ingress` 를 사용합니다. USE 만 있었으면 사용할 수 없습니다.
 - 보안: 이관 전 DB 백업에는 JWT 원문이 있어 만료될 때까지 비밀값으로 관리합니다.
 - 성능: 인증 group 의 요청마다 Manager api 가 토큰이나 권한을 확인합니다.
 
