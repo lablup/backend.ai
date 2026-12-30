@@ -365,18 +365,6 @@ class PartialBulkObjectStoragesPayloadGQL(
         description="The object storages not processed, each with the reason."
     )
 
-    @classmethod
-    def from_payload(
-        cls, payload: PartialBulkPayload[ObjectStorageNode]
-    ) -> PartialBulkObjectStoragesPayloadGQL:
-        return cls(
-            successes=[
-                ObjectStorage.from_pydantic(node, extra={"region": node.region or ""})
-                for node in payload.successes
-            ],
-            failed=[PartialBulkFailureGQL.from_pydantic(failure) for failure in payload.failed],
-        )
-
 
 @gql_pydantic_type(
     BackendAIGQLMeta(
@@ -458,6 +446,18 @@ async def purge_object_storage(
     )
 
 
+def _build_partial_bulk_object_storages_payload(
+    payload: PartialBulkPayload[ObjectStorageNode],
+) -> PartialBulkObjectStoragesPayloadGQL:
+    return PartialBulkObjectStoragesPayloadGQL(
+        successes=[
+            ObjectStorage.from_pydantic(node, extra={"region": node.region or ""})
+            for node in payload.successes
+        ],
+        failed=[PartialBulkFailureGQL.from_pydantic(failure) for failure in payload.failed],
+    )
+
+
 @gql_mutation(
     BackendAIGQLMeta(
         added_version="26.10.0",
@@ -468,7 +468,7 @@ async def partial_bulk_update_object_storages(
     input: PartialBulkUpdateObjectStoragesInputGQL, info: Info[StrawberryGQLContext]
 ) -> PartialBulkObjectStoragesPayloadGQL:
     payload = await info.context.adapters.object_storage.partial_bulk_update(input.to_pydantic())
-    return PartialBulkObjectStoragesPayloadGQL.from_payload(payload)
+    return _build_partial_bulk_object_storages_payload(payload)
 
 
 @gql_mutation(
@@ -481,7 +481,7 @@ async def partial_bulk_purge_object_storages(
     input: PartialBulkPurgeObjectStoragesInputGQL, info: Info[StrawberryGQLContext]
 ) -> PartialBulkObjectStoragesPayloadGQL:
     payload = await info.context.adapters.object_storage.partial_bulk_purge(input.to_pydantic())
-    return PartialBulkObjectStoragesPayloadGQL.from_payload(payload)
+    return _build_partial_bulk_object_storages_payload(payload)
 
 
 @gql_mutation(
