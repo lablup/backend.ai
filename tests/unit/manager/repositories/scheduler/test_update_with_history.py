@@ -490,7 +490,7 @@ class TestUpdateWithHistory:
         )
         stored = await db_source.get_session_cluster_ssh(test_session_id)
         assert stored in (first, second)
-        assert overlapping == [stored, stored]
+        assert list(overlapping) == [stored, stored]
 
         await db_source.mark_sessions_status(
             [test_session_id], SessionStatus.PENDING, KernelLifecycleEventReason.RESCHEDULED
