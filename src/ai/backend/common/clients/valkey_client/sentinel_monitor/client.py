@@ -206,6 +206,8 @@ class SentinelClient:
             ),
             advanced_config=AdvancedGlideClientConfiguration(
                 connection_timeout=_CONNECTION_TIMEOUT_MS,
-                tls_config=TlsAdvancedConfiguration(use_insecure_tls=self._config.tls_skip_verify),
+                tls_config=TlsAdvancedConfiguration(
+                    use_insecure_tls=self._config.use_tls and self._config.tls_skip_verify,
+                ),
             ),
         )
