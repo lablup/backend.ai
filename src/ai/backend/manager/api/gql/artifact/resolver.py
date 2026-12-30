@@ -307,7 +307,7 @@ async def import_artifacts(
         imported_artifacts.append(artifact_revision)
         tasks.append(
             ArtifactRevisionImportTask(
-                task_id=ID(str(task_id)),
+                task_id=ID(str(task_id)) if task_id is not None else None,
                 artifact_revision=artifact_revision,
             )
         )

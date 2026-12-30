@@ -216,7 +216,9 @@ class ArtifactHandler:
             imported_revisions.append(action_result.result)
             tasks.append(
                 ArtifactRevisionImportTaskDTO(
-                    task_id=str(action_result.task_id),
+                    task_id=(
+                        str(action_result.task_id) if action_result.task_id is not None else None
+                    ),
                     artifact_revision=revision_to_dto(action_result.result),
                 )
             )
