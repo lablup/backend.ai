@@ -3,8 +3,9 @@
 // its ingress, an entity with a node in the permission graph, which the package writes through row. It also
 // moves a frontend to another group, changes the name and port of a frontend, releases one, changes
 // the port of a backend of a deployment, makes the frontends of deployments pending, closes the previous address
-// of a frontend, removes the frontends of a target and releases those of the sessions that ended.
-// It records since when no frontend of a deployment waits to apply its traffic ratio.
+// of a frontend, removes the frontends of a target, releases those of the sessions that ended and removes a releasing
+// one whose address is closed. It records since when no frontend of a deployment waits to apply
+// its traffic ratio.
 // It deletes the ingresses of a target before the node of the target goes. The API server and the
 // worker both call it
 // with the transaction of their operation; it opens none and decides no permission. An error leaves

@@ -313,6 +313,14 @@ These are the decisions made in the domain pilot. Follow the decisions in these 
 
 - `manager migrate up` takes over a database of main at the alembic head of 26.10.3 and rejects any other revision (BEP-1107). It does not run alembic; `migrations/docs/upgrade.md` holds the order.
 
+## A periodic job of the worker removes the releasing ingress frontends
+
+| Decision | Where it is fixed |
+|---|---|
+| Every 15 seconds the job of the lease `released_ingress_frontend` deletes the routes and then the row of each frontend that has been releasing for 1 minute. In that minute a call that writes a route from what was read before the release ends (limit 10 seconds). The type and the state of the target are not read | `internal/worker/periodic/releasedfrontend/job.go` |
+| The claim rows of the name and port go with the frontend, after its routes are deleted. A backend left with no frontend is deleted with its ingress, and the other frontends of that deployment become pending. With no execution environment and no default one in the worker there is no route | `internal/store/common/ingressclaim/change.go` |
+| A frontend whose routes could not be deleted stays and is tried again in the next pass. While its execution environment cannot be reached or is not registered, the frontend, its name and its port stay. After a request that timed out, the other frontends of that environment wait for the next pass | `internal/worker/periodic/releasedfrontend/job.go` |
+
 ## A periodic job of the worker keeps the ext_authz settings of the Gateways
 
 | Decision | Fixed in |
@@ -327,6 +335,7 @@ The limits are these.
 
 - A policy that someone changes may leave the apps open without authentication until the next pass.
 - While the settings are kept, the public apps of the same Gateway answer 401.
+- When the domain of a public group is removed, the previous authentication settings are kept until it is set again, and the public apps of that Gateway answer 401.
 - An HTTPRoute of another namespace is not seen. The settings are deleted although it is there.
 - The job does not close the gap in which a new route appears right after the policies are deleted. The writer of a route has to check `applied` again.
 - The settings are not `applied` while a token is rotated or the settings are written again.

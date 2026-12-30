@@ -307,8 +307,7 @@ ORDER BY b.ingress_id;
 -- name: RecordTrafficApplied :exec
 -- Records once for the present ratio of the deployment, when no ingress frontend of it waits to
 -- apply, when that began: the last change of the state of a frontend, a release included, or the
--- write of the ratio when that is later or no frontend existed then. The caller holds the lock of
--- the deployment, which every writer of a ratio takes.
+-- write of the ratio when that is later or no frontend existed then. The caller holds the lock of the deployment, which every writer of a ratio takes.
 UPDATE deployments d
 SET traffic_applied_at = CASE
     WHEN EXISTS (
@@ -323,3 +322,23 @@ WHERE d.id = @id::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR
     AND NOT EXISTS (
         SELECT 1 FROM ingress_backends b JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
         WHERE b.entity_type = 'deployment' AND b.entity_id = d.id);
+
+-- name: DeleteReleasedClaimFrontend :execrows
+DELETE FROM ingress_frontends
+WHERE id = @id::uuid AND state = 'releasing';
+
+-- name: ListEmptyClaimBackendIngresses :many
+-- The ingress of the backend when it has no frontend.
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
+WHERE b.id = @id::uuid
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id);
+
+-- name: LockClaimTargetFrontends :exec
+-- Every frontend of the target, locked in the order of their ids.
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
+ORDER BY f.id
+FOR NO KEY UPDATE OF f;

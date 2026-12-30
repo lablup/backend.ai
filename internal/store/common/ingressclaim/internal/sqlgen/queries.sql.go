@@ -93,6 +93,19 @@ func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg D
 	return err
 }
 
+const deleteReleasedClaimFrontend = `-- name: DeleteReleasedClaimFrontend :execrows
+DELETE FROM ingress_frontends
+WHERE id = $1::uuid AND state = 'releasing'
+`
+
+func (q *Queries) DeleteReleasedClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, deleteReleasedClaimFrontend, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUnusedPortClaims = `-- name: DeleteUnusedPortClaims :exec
 DELETE FROM ingress_frontend_ports c
 WHERE c.ingress_frontend_id = $1::uuid
@@ -495,6 +508,34 @@ func (q *Queries) ListClaimTargetIngresses(ctx context.Context, db DBTX, arg Lis
 	return items, nil
 }
 
+const listEmptyClaimBackendIngresses = `-- name: ListEmptyClaimBackendIngresses :many
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
+WHERE b.id = $1::uuid
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
+`
+
+// The ingress of the backend when it has no frontend.
+func (q *Queries) ListEmptyClaimBackendIngresses(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listEmptyClaimBackendIngresses, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEmptyClaimSessionIngresses = `-- name: ListEmptyClaimSessionIngresses :many
 SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
@@ -677,6 +718,26 @@ func (q *Queries) LockClaimTargetBackend(ctx context.Context, db DBTX, arg LockC
 	return id, err
 }
 
+const lockClaimTargetFrontends = `-- name: LockClaimTargetFrontends :exec
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
+ORDER BY f.id
+FOR NO KEY UPDATE OF f
+`
+
+type LockClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// Every frontend of the target, locked in the order of their ids.
+func (q *Queries) LockClaimTargetFrontends(ctx context.Context, db DBTX, arg LockClaimTargetFrontendsParams) error {
+	_, err := db.Exec(ctx, lockClaimTargetFrontends, arg.EntityType, arg.EntityID)
+	return err
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
@@ -810,8 +871,7 @@ WHERE d.id = $1::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR 
 
 // Records once for the present ratio of the deployment, when no ingress frontend of it waits to
 // apply, when that began: the last change of the state of a frontend, a release included, or the
-// write of the ratio when that is later or no frontend existed then. The caller holds the lock of
-// the deployment, which every writer of a ratio takes.
+// write of the ratio when that is later or no frontend existed then. The caller holds the lock of the deployment, which every writer of a ratio takes.
 func (q *Queries) RecordTrafficApplied(ctx context.Context, db DBTX, id uuid.UUID) error {
 	_, err := db.Exec(ctx, recordTrafficApplied, id)
 	return err
