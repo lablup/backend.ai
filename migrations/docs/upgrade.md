@@ -63,7 +63,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -95,6 +95,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 - `0135`: stop the manager and the worker. An old one writes the columns `open_to_public`, `route_port`, `route_changed_at` or `url` of `deployments`, which `0135` drops. Start only the new ones after the run.
 - `0136`: stop the manager and the worker. An old one reads and writes `ingress_frontends.ingress_backend_id`, which `0136` drops. Start only the new ones after the run.
 - `0138`: stop the manager and the worker. An old manager reads and writes `ingress_frontend_id` of `ingress_access_tokens` and `ingress_access_logins`, and `0138` drops it from the tokens and makes a login name its ingress too. An old worker deletes the ingress of a released last address, and its tokens with it. Start only the new ones after the run.
+- `0139`: stop the manager and the worker. A share that is offered, accepted or withdrawn, or an ingress that is released, while the file runs can make it fail or be left out. It stops on no data.
 
 ## After the run
 
@@ -330,6 +331,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0135` | The columns `open_to_public`, `route_port`, `route_changed_at` and `url` of `deployments` are dropped. The public setting and the route port of a deployment with no ingress frontend and an address in `url` that no ingress frontend of the deployment has are not kept (`NOTICE` with the numbers) |
 | `0136` | Each ingress frontend refers to the ingress of its backend and `ingress_backend_id` is dropped. The ids, addresses, tokens and logins do not change |
 | `0138` | An access token belongs to the ingress of its frontend and is valid on every address of that ingress. It stays when a frontend is deleted, the last one included, and goes with the ingress. An access login records the ingress and stays of its frontend. Of the tokens of one ingress with one hash, the one that expires last stays (`NOTICE` with the number of the others). The ids, hashes and expiries of the rows kept do not change |
+| `0139` | The default roles, and the roles and role presets with UPDATE or CREATE on `session` or `deployment`, get permissions on `ingress`, and the live shares of those targets that allow UPDATE get shares of their ingresses. The shares of a target with no ingress are not moved (`NOTICE` with the number). An ingress made later takes no share of its target |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

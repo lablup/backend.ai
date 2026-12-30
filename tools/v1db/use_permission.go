@@ -4,7 +4,7 @@ package main
 // The tables are those of the role and vfolder areas; the values are made up in the shapes of
 // 26.10.3. 0114 moves the shares of a model deployment to `deployment`, and 0119 gives USE to what
 // has UPDATE, but no USE on `session` to the presets domain_admin and project_admin and their
-// roles.
+// roles. 0139 gives `ingress` to them and shares the ingress of a deployment shared with UPDATE.
 
 const (
 	useShareKind = 0x20
@@ -45,8 +45,27 @@ func usePermissionArea() area {
 			want: []want{{table: "entity_shares", key: values{"id": id}, values: values{"target_entity_type": targetType, "permission_cap": 35}}},
 		})
 	}
+	// 0139: READ and UPDATE for the hand-made role, every operation for the default preset and its role.
+	ingress := func(table, owner, id string, bits ...int) {
+		wants := []want{}
+		for _, bit := range bits {
+			wants = append(wants, want{table: table, key: values{owner: id, "entity_type": "ingress", "permission": bit}})
+		}
+		rows = append(rows, row{
+			name: "ingress of " + table + " " + id, table: table,
+			values: values{owner: id, "entity_type": "deployment", "permission": 1}, want: wants,
+		})
+	}
+	ingress("permissions", "role_id", custom, 1, 2)
+	ingress("permissions", "role_id", admin, 1, 2, 4, 8, 16)
+	ingress("role_permission_presets", "role_preset_id", preset, 1, 2, 4, 8, 16)
+
 	// The model deployment of the issue: shared with UPDATE, decided by `deployment` after 0114.
 	share(1, "deployment", deployment, values{"status": "pending", "recipient_email": "use@example.com"})
+	rows[len(rows)-1].want = append(rows[len(rows)-1].want, want{
+		table: "entity_shares", key: values{"recipient_email": "use@example.com", "target_entity_type": "ingress"},
+		values: values{"permission_cap": 3, "status": "pending"},
+	})
 	share(2, "session", session, values{"status": "accepted", "recipient_entity_type": "project", "recipient_entity_id": vfMemberProject})
 
 	edge := testID(useEdgeKind, 1)
