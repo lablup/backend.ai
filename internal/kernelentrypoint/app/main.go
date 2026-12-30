@@ -19,6 +19,8 @@ import (
 const (
 	stageResident = "resident"
 	stageDumpEnv  = "dump-env"
+	// stageApp is the command that asks the running entrypoint about its apps.
+	stageApp = "app"
 )
 
 const (
@@ -35,6 +37,9 @@ func Main(args []string) int {
 	if stage == stageDumpEnv {
 		return dumpEnv(os.NewFile(dumpFD, "environment"))
 	}
+	if stage == stageApp {
+		return appCommand{socket: kernelentrypoint.SocketPath, in: os.Stdin, out: os.Stdout}.run(context.Background(), args)
+	}
 	// The signals are taken first, so that one that arrives around the exec is not lost.
 	sup, release := newSupervisor()
 	defer release()
@@ -50,7 +55,14 @@ func Main(args []string) int {
 	sup.timeout = cfg.StopTimeout
 	return supervise(context.Background(), sup, func(ctx context.Context, g *routine.Group) int {
 		if stage == stageResident {
-			r := resident{cfg: cfg, sup: sup, home: homeDir, addr: fmt.Sprintf(":%d", cfg.ReadinessPort)}
+			r := resident{
+				cfg: cfg, sup: sup, home: homeDir,
+				addr:   fmt.Sprintf(":%d", cfg.ReadinessPort),
+				socket: kernelentrypoint.SocketPath,
+			}
+			if len(args) > 0 {
+				r.image = args[1:] // after `--`
+			}
 			return r.run(ctx, g)
 		}
 		return rootStage{cfg: cfg, sup: sup, args: args}.run(ctx, g)
@@ -161,8 +173,14 @@ type resident struct {
 	sup  *supervisor
 	home string
 	addr string
+	// socket is the path of the app socket; empty for none, as in tests.
+	socket string
+	// image is the command of the image, empty for none.
+	image []string
 	// ready receives the address of the readiness port; nil in production.
 	ready chan<- net.Addr
+	// stays is told that the resident goes on to wait for an end signal; nil in production.
+	stays chan<- struct{}
 }
 
 func (r resident) run(ctx context.Context, g *routine.Group) int {
@@ -180,6 +198,21 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 	if r.sup.signal() != 0 {
 		return kernelentrypoint.ExitFailure
 	}
+	cmd := userCommand{startup: r.cfg.StartupCommand, image: r.image, home: r.home}
+	ends := endsWithCommand(r.cfg.SessionType)
+	if ends && cmd.none() {
+		slog.Error("no command to run: there is no startup command and no command of the image",
+			"session_type", r.cfg.SessionType)
+		return kernelentrypoint.ExitFailure
+	}
+	if r.socket != "" {
+		server, err := r.appServer()
+		if err != nil {
+			slog.Error("open the app socket", "error", err)
+			return kernelentrypoint.ExitFailure
+		}
+		g.Go(server)
+	}
 	ln, err := listenTCP(r.addr)
 	if err != nil {
 		slog.Error("open the readiness port", "error", err)
@@ -189,6 +222,14 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 	slog.Info("the kernel is ready", "addr", ln.Addr().String())
 	if r.ready != nil {
 		r.ready <- ln.Addr()
+	}
+	if !cmd.none() {
+		if code := r.runCommand(ctx, cmd); ends {
+			return code
+		}
+	}
+	if r.stays != nil {
+		r.stays <- struct{}{}
 	}
 	select {
 	case <-r.sup.stopped:

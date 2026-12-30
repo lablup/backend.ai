@@ -18,10 +18,18 @@ var ErrStopped = errors.New("the kernel entrypoint is stopping")
 
 // command is one child to start.
 type command struct {
+	path string // the executable; argv[0] when empty
 	argv []string
 	env  []string
 	dir  string
 	dump *os.File // file descriptor dumpFD of the child; nil without one
+}
+
+// child is a started child: its pid, which is its process group too, and the channel its status
+// comes on once.
+type child struct {
+	pid   int
+	ended <-chan syscall.WaitStatus
 }
 
 // supervisor starts the children, is the one place that waits for them and passes end signals
@@ -117,29 +125,38 @@ func (s *supervisor) await() {
 
 // run starts a child and waits for it to end, after an end signal for no longer than the timeout.
 func (s *supervisor) run(ctx context.Context, c command) (syscall.WaitStatus, error) {
-	ended, err := s.start(c)
+	started, err := s.start(c)
 	if err != nil {
 		return 0, err
 	}
+	status, err := s.wait(ctx, started.ended)
+	if err != nil {
+		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], err)
+	}
+	return status, nil
+}
+
+// wait waits for a started child, after an end signal for no longer than the timeout.
+func (s *supervisor) wait(ctx context.Context, ended <-chan syscall.WaitStatus) (syscall.WaitStatus, error) {
 	select {
 	case status := <-ended:
 		return status, nil
 	case <-s.expired:
-		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ErrStopped)
+		return 0, ErrStopped
 	case <-ctx.Done():
-		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ctx.Err())
+		return 0, ctx.Err()
 	}
 }
 
-func (s *supervisor) start(c command) (<-chan syscall.WaitStatus, error) {
+func (s *supervisor) start(c command) (child, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.received != 0 {
-		return nil, ErrStopped
+		return child{}, ErrStopped
 	}
 	null, err := os.Open(os.DevNull)
 	if err != nil {
-		return nil, fmt.Errorf("open the null device: %w", err)
+		return child{}, fmt.Errorf("open the null device: %w", err)
 	}
 	defer func() { _ = null.Close() }()
 	files := []*os.File{null, os.Stdout, os.Stderr}
@@ -147,21 +164,26 @@ func (s *supervisor) start(c command) (<-chan syscall.WaitStatus, error) {
 		files = append(files, make([]*os.File, dumpFD-len(files))...)
 		files = append(files, c.dump)
 	}
-	p, err := os.StartProcess(c.argv[0], c.argv, &os.ProcAttr{
+	path := c.path
+	if path == "" {
+		path = c.argv[0]
+	}
+	p, err := os.StartProcess(path, c.argv, &os.ProcAttr{
 		Dir:   c.dir,
 		Env:   c.env,
 		Files: files,
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("start %s: %w", c.argv[0], err)
+		// An *os.PathError, which names the path and the cause.
+		return child{}, err
 	}
 	// reap waits for the pid, not the Process.
 	defer func() { _ = p.Release() }()
 	ended := make(chan syscall.WaitStatus, 1)
 	s.waiting[p.Pid] = ended
 	s.groups = append(s.groups, p.Pid)
-	return ended, nil
+	return child{pid: p.Pid, ended: ended}, nil
 }
 
 // stop passes the signal to every process: all of the container as pid 1, else the groups of

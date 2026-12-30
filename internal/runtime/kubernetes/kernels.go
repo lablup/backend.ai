@@ -63,6 +63,9 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 	if err != nil {
 		return err
 	}
+	if err := r.checkImageCommand(req); err != nil {
+		return err
+	}
 	ns, kernel := r.opts.Namespace, req.Kernel.String()
 	rec := prepared{Session: req.SessionID.String(), PVCs: p.pvcs()}
 	data, hasPull, err := r.pullSecret(ctx, req)
@@ -107,6 +110,19 @@ func (r *Runtime) prepare(ctx context.Context, req session.KernelRequest) error 
 		return err
 	}
 	return r.ensureEnviron(ctx, env)
+}
+
+// checkImageCommand refuses a replica that has nothing to run: it has no startup command, and no
+// command of its image to give the kernel entrypoint.
+func (r *Runtime) checkImageCommand(req session.KernelRequest) error {
+	if r.opts.EntrypointImage == "" || req.SessionType != session.KindInference || !req.RunsImageCommand ||
+		hasStartupCommand(req) || len(req.ImageCommand) > 0 {
+		return nil
+	}
+	if req.ImageCommand == nil {
+		return rejected(CodeNoImageCommand, "the ENTRYPOINT and CMD of the image are not saved: scan the image again, or give a startup command")
+	}
+	return rejected(CodeNoImageCommand, "the image has no ENTRYPOINT and no CMD: give a startup command")
 }
 
 // ensureClaim creates the ResourceClaim of a kernel. A claim that exists with another spec, as

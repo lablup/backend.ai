@@ -2,7 +2,7 @@
 
 The manager and the worker are built from the layers below. A request flows from the top layer to the bottom one (api, store, domain), and every layer exchanges `domain` types. The import rules are enforced by golangci-lint `depguard` (`.golangci.yml`).
 
-A test file is outside them, except in `store/api/{pipeline,search,standard}`, which import no entity package in tests either.
+A test file is outside them, except in the shared stores: `store/common` and `store/api/{pipeline,search,standard,rbac,audit,writepos}` (`store/AGENTS.md`).
 
 ## Layers
 

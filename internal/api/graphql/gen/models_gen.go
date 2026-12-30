@@ -16268,8 +16268,10 @@ type Session struct {
 	// Added in 27.01.0. The run configuration of `recipeRevision` the session started from. `null` as `recipe` is.
 	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
 	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
-	RecipeChangedFields []string      `json:"recipeChangedFields"`
-	RecipeSource        recipe.Source `json:"-"`
+	RecipeChangedFields []string `json:"recipeChangedFields"`
+	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	RecipeSource     recipe.Source        `json:"-"`
 }
 
 func (Session) IsNode() {}
@@ -16325,6 +16327,48 @@ type SessionApp struct {
 	Protocol SessionAppProtocol `json:"protocol"`
 	// Port the app listens on.
 	Port int `json:"port"`
+}
+
+// Added in 27.01.0. One option of the command of an app.
+type SessionAppArgumentInput struct {
+	// Name of the option, 1 to 256 characters without `=`. A value goes in `values`.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// Values that follow the name, at most 64. Left out passes the name alone.
+	Values []string `json:"values,omitempty" validate:"omitnil,max=64"`
+}
+
+// Added in 27.01.0. One environment variable of an app.
+type SessionAppEnvironInput struct {
+	// Name of the variable: a letter or `_` followed by letters, digits and `_`, 1 to 256 characters. The variables of the kernel entrypoint are rejected.
+	Key string `json:"key" validate:"min=1,max=256"`
+	// Value of the variable, at most 4096 characters.
+	Value string `json:"value" validate:"max=4096"`
+}
+
+// Added in 27.01.0. A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
+type SessionAppRequest struct {
+	// UUID of the request.
+	FieldID uuid.UUID `json:"fieldId"`
+	// UUID of the session.
+	SessionID uuid.UUID `json:"sessionId"`
+	// UUID of the main kernel the request is for. A kernel made later does not get the request.
+	KernelID uuid.UUID `json:"kernelId"`
+	// Name of the app.
+	AppName string `json:"appName"`
+	// Whether the request starts or stops the app.
+	Operation SessionAppOperation `json:"operation"`
+	// How far the request is.
+	Status SessionAppRequestStatus `json:"status"`
+	// Names of the arguments, in the order of the request.
+	ArgumentNames []string `json:"argumentNames"`
+	// Names of the environment variables, sorted.
+	EnvironNames []string `json:"environNames"`
+	// Why a failed request failed.
+	ErrorMessage *string `json:"errorMessage,omitempty"`
+	// Time the request was made.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the status last changed.
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Added in 27.01.0. The batch settings of a `BATCH` session.
@@ -17109,6 +17153,22 @@ type SetEntityLabelInput struct {
 	Key string `json:"key" validate:"min=1,max=255"`
 	// Label value, 1 to 255 characters.
 	Value string `json:"value" validate:"min=1,max=255"`
+}
+
+// Added in 27.01.0. Input for starting an app of a session. The names and values of `arguments` and `environ` together are at most 65536 bytes.
+type StartSessionAppInput struct {
+	// Name of an app of the session (`Session.apps`). 1 to 256 characters.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// Arguments of the command, at most 64 with distinct names.
+	Arguments []*SessionAppArgumentInput `json:"arguments,omitempty" validate:"omitnil,max=64,unique=Name,dive"`
+	// Environment variables of the app, at most 64 with distinct names.
+	Environ []*SessionAppEnvironInput `json:"environ,omitempty" validate:"omitnil,max=64,unique=Key,dive"`
+}
+
+// Added in 27.01.0. Input for stopping an app of a session.
+type StopSessionAppInput struct {
+	// Name of an app of the session (`Session.apps`). 1 to 256 characters.
+	Name string `json:"name" validate:"min=1,max=256"`
 }
 
 // Added in 27.01.0. A storage appliance a service reaches. The id is declared in the service configuration.
@@ -18378,6 +18438,16 @@ type UpdateImageInput struct {
 	LabelOverrides []*ImageLabelOverrideInput `json:"labelOverrides,omitempty" validate:"omitnil,max=128,dive"`
 	// The resource limits of the image. The list replaces the old one. At most 32.
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
+}
+
+// Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+type UpdateIngressFrontendInput struct {
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
@@ -25118,6 +25188,62 @@ func (e RouteHealthStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Added in 27.01.0. What a request asks of an app.
+type SessionAppOperation string
+
+const (
+	SessionAppOperationStart SessionAppOperation = "START"
+	SessionAppOperationStop  SessionAppOperation = "STOP"
+)
+
+var AllSessionAppOperation = []SessionAppOperation{
+	SessionAppOperationStart,
+	SessionAppOperationStop,
+}
+
+func (e SessionAppOperation) IsValid() bool {
+	switch e {
+	case SessionAppOperationStart, SessionAppOperationStop:
+		return true
+	}
+	return false
+}
+
+func (e SessionAppOperation) String() string {
+	return string(e)
+}
+
+func (e *SessionAppOperation) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionAppOperation(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionAppOperation", str)
+	}
+	return nil
+}
+
+func (e SessionAppOperation) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionAppOperation) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionAppOperation) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Added in 27.01.0. The protocol of an app of a session.
 type SessionAppProtocol string
 
@@ -25169,6 +25295,68 @@ func (e *SessionAppProtocol) UnmarshalJSON(b []byte) error {
 }
 
 func (e SessionAppProtocol) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. How far a request of an app is. A later request of the same app supersedes a `PENDING` one; the worker makes a request `RUNNING` before it calls the kernel.
+type SessionAppRequestStatus string
+
+const (
+	SessionAppRequestStatusPending    SessionAppRequestStatus = "PENDING"
+	SessionAppRequestStatusRunning    SessionAppRequestStatus = "RUNNING"
+	SessionAppRequestStatusSucceeded  SessionAppRequestStatus = "SUCCEEDED"
+	SessionAppRequestStatusFailed     SessionAppRequestStatus = "FAILED"
+	SessionAppRequestStatusSuperseded SessionAppRequestStatus = "SUPERSEDED"
+)
+
+var AllSessionAppRequestStatus = []SessionAppRequestStatus{
+	SessionAppRequestStatusPending,
+	SessionAppRequestStatusRunning,
+	SessionAppRequestStatusSucceeded,
+	SessionAppRequestStatusFailed,
+	SessionAppRequestStatusSuperseded,
+}
+
+func (e SessionAppRequestStatus) IsValid() bool {
+	switch e {
+	case SessionAppRequestStatusPending, SessionAppRequestStatusRunning, SessionAppRequestStatusSucceeded, SessionAppRequestStatusFailed, SessionAppRequestStatusSuperseded:
+		return true
+	}
+	return false
+}
+
+func (e SessionAppRequestStatus) String() string {
+	return string(e)
+}
+
+func (e *SessionAppRequestStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = SessionAppRequestStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid SessionAppRequestStatus", str)
+	}
+	return nil
+}
+
+func (e SessionAppRequestStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *SessionAppRequestStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e SessionAppRequestStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

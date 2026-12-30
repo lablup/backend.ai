@@ -224,13 +224,16 @@ func fixtureFiles() map[string]string {
 		"internal/service/x/nolint_ok.go":    "package p\n\nvar Q = 1 //nolint:bai // the analyzer reports a variable of a fixture\n",
 		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 
-		// pipeline, search and standard import no entity package and no entity store, in test files too.
+		// The shared stores import no entity package and their tests no entity store.
 		"internal/domain/widget/x.go":            "package widget\n\nconst N = 1\n",
 		"internal/store/api/audit/x.go":          "package audit\n\nconst N = 1\n",
 		"internal/store/api/pipeline/x_test.go":  sharedTest(),
 		"internal/store/api/search/x_test.go":    sharedTest(),
 		"internal/store/api/standard/x_test.go":  sharedTest(),
-		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\"\n\nconst W = widget.N\n",
+		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\" // want depguard\n\nconst W = widget.N\n",
+		"internal/store/api/rbac/x_test.go":      sharedTest(),
+		"internal/store/api/audit/x_test.go":     strings.Replace(sharedTest(), "package p", "package audit_test", 1),
+		"internal/store/api/writepos/x_test.go":  sharedTest(),
 	}
 }
 

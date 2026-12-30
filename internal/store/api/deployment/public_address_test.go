@@ -180,6 +180,23 @@ func TestARolloutAndItsReturnKeepThePublicSetting(t *testing.T) {
 	}
 }
 
+// An update wakes the worker when it changes what the frontend says, whatever the column keeps.
+func TestUpdateWakesTheWorkerForARouteTheFrontendChanges(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE deployments SET open_to_public = false WHERE id = $1`, d.ID.UUID())
+	woken := e.wake.n.Load()
+	if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.wake.n.Load() - woken; got != 1 {
+		t.Fatalf("notifications = %d, want 1", got)
+	}
+}
+
 // The answers of a termination and of a purge show the ingress frontend too.
 func TestTerminateAndPurgeShowTheIngressFrontend(t *testing.T) {
 	e := newEnv(t)

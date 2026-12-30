@@ -769,7 +769,8 @@ type Deployment struct {
 	// Name Name of the deployment.
 	Name string `json:"name"`
 
-	// OpenToPublic Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public.
+	// OpenToPublic Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting `true` puts the ingress frontend in the default public ingress group, `false` in the default authenticated one. A deployment with no ingress frontend is `false`. A deployment whose route port is not HTTP cannot be open to the public. Deprecated: use `ingress_group_purpose` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	OpenToPublic bool `json:"open_to_public"`
 
 	// OwnerId UUID of the user the sessions run as.
@@ -790,7 +791,8 @@ type Deployment struct {
 	// RevisionHistoryLimit Number of revisions to keep.
 	RevisionHistoryLimit int `json:"revision_history_limit"`
 
-	// RoutePort The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use.
+	// RoutePort The port of the ingress backend whose address `url` is. `null` is the first port of each revision, or a deployment with no ingress frontend left to use. Deprecated: use `target_port` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RoutePort *int `json:"route_port"`
 
 	// State The state of a deployment: `PENDING`, `DEPLOYING`, `ROLLING_BACK`, `READY`, `TERMINATING` or `TERMINATED`. Read only.
@@ -817,7 +819,8 @@ type Deployment struct {
 	// UpdatedAt Time the deployment was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 
-	// Url Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address.
+	// Url Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. `null` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so `open_to_public` can be `false` while `url` is still the previous public address. Deprecated: use `url` of the ingress frontends of the deployment (`POST /v2/deployments/{deployment_id}/ingress-frontends/search`).
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Url *string `json:"url"`
 }
 

@@ -1,0 +1,123 @@
+package sessionstore
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+// StartApp records a request to start an app of the main kernel of a running session, which the
+// worker passes to the kernel. A pending request of the same kernel and app becomes superseded.
+// The caller needs the UPDATE of the session. A session that is not running is a conflict, and a
+// name that is not an app of the session or an input of a wrong form is InvalidInput.
+func (s *Store) StartApp(ctx context.Context, id entity.SessionID, in session.StartAppInput) (session.AppRequest, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, appRequestWrite{s: s, id: id, op: session.StartAppOperation(), to: session.AppStart, in: in})
+}
+
+// StopApp records a request to stop an app. The rules are those of StartApp.
+func (s *Store) StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error) {
+	return pipeline.Write(ctx, s.std.Pipeline, appRequestWrite{
+		s: s, id: id, op: session.StopAppOperation(), to: session.AppStop, in: session.StartAppInput{Name: name},
+	})
+}
+
+// appRequestWrite is the write of StartApp and StopApp.
+type appRequestWrite struct {
+	s  *Store
+	id entity.SessionID
+	op rbac.SingleOp
+	to session.AppOperation
+	in session.StartAppInput
+}
+
+func (w appRequestWrite) Requirement() rbac.Requirement {
+	return rbac.SingleRequirement{Op: w.op, ID: w.id.Runtime()}
+}
+
+// Write locks the session, which serializes the requests of its apps, ends the pending request
+// of the app and writes the new one.
+func (w appRequestWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (session.AppRequest, error) {
+	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Update) }
+	locked, found, err := db.Optional(w.s.q.LockSession(ctx, tx, w.id))
+	if err != nil {
+		return session.AppRequest{}, wrap(err)
+	}
+	if !found {
+		return session.AppRequest{}, errcode.NewEntity(session.Type(), errcode.Update, errcode.NotFound)
+	}
+	cur, err := toSession(sqlgen.GetSessionRow(locked))
+	if err != nil {
+		return session.AppRequest{}, err
+	}
+	if err := session.CheckAppRequest(cur); err != nil {
+		return session.AppRequest{}, err
+	}
+	if err := w.in.Validate(kernelentrypoint.EnvNames()); err != nil {
+		return session.AppRequest{}, err
+	}
+	apps, err := w.s.q.ListSessionApps(ctx, tx, []uuid.UUID{w.id.UUID()})
+	if err != nil {
+		return session.AppRequest{}, wrap(err)
+	}
+	if !slices.ContainsFunc(apps, func(a sqlgen.ListSessionAppsRow) bool { return a.Name == w.in.Name }) {
+		return session.AppRequest{}, session.UnknownApp()
+	}
+	kernel, found, err := db.Optional(w.s.q.GetMainKernel(ctx, tx, w.id))
+	if err != nil {
+		return session.AppRequest{}, wrap(err)
+	}
+	if !found {
+		return session.AppRequest{}, errcode.NewEntity(session.Type(), errcode.Update, errcode.Conflict).WithMsg("the session has no main kernel")
+	}
+	err = w.s.q.SupersedeSessionAppRequests(ctx, tx, sqlgen.SupersedeSessionAppRequestsParams{KernelID: entity.NewFieldID[entity.KernelKind](kernel), AppName: w.in.Name})
+	if err != nil {
+		return session.AppRequest{}, wrap(err)
+	}
+	return w.insert(ctx, tx, entity.NewFieldID[entity.KernelKind](kernel))
+}
+
+func (w appRequestWrite) insert(ctx context.Context, tx pgx.Tx, kernel entity.KernelID) (session.AppRequest, error) {
+	arguments := w.in.Arguments
+	if arguments == nil {
+		arguments = []session.AppArgument{}
+	}
+	environ := make(map[string]string, len(w.in.Environ))
+	for _, e := range w.in.Environ {
+		environ[e.Key] = e.Value
+	}
+	rawArguments, err := json.Marshal(arguments)
+	if err != nil {
+		return session.AppRequest{}, err
+	}
+	rawEnviron, err := json.Marshal(environ)
+	if err != nil {
+		return session.AppRequest{}, err
+	}
+	r, err := w.s.q.CreateSessionAppRequest(ctx, tx, sqlgen.CreateSessionAppRequestParams{
+		SessionID: w.id, KernelID: kernel, AppName: w.in.Name, Operation: string(w.to), Arguments: rawArguments, Environ: rawEnviron,
+	})
+	if err != nil {
+		return session.AppRequest{}, db.TranslateError(err, session.Type(), errcode.Update)
+	}
+	out := session.AppRequest{
+		ID: entity.NewFieldID[session.AppRequestKind](r.ID), SessionID: r.SessionID, KernelID: r.KernelID,
+		AppName: r.AppName, Operation: session.AppOperation(r.Operation), Arguments: arguments, Environ: environ,
+		Status: session.AppRequestStatus(r.Status), CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+	}
+	if r.ErrorMessage.Valid {
+		out.ErrorMessage = &r.ErrorMessage.String
+	}
+	return out, nil
+}

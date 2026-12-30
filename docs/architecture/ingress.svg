@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 616" width="980" height="616" role="img" aria-label="Structure of an ingress and the decision that opens an app"><style>
+text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
+.bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
+.exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
+.ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
+@media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
+</style>
+<rect class="bg" width="980" height="616"/>
+<style>
+.sb{stroke-width:1}.entity{fill:#eaf0fd;stroke:#2f5fd0}.field{fill:#fff4e0;stroke:#b36b00}.dangling{fill:#e8f6ee;stroke:#1f8a4c}.edge{fill:#1f8a4c}.relation{fill:#f0ecfb;stroke:#6b4fbb}.note{fill:#f7f7f7;stroke:#777}
+.sl{fill:none;stroke:#666;stroke-width:1.4}.refers{stroke-dasharray:5 4}.created{stroke:#2f5fd0;stroke-width:2.4}.belongs{stroke:#b36b00}.h{fill:#666}.hc{fill:#2f5fd0}
+@media (prefers-color-scheme: dark){.entity{fill:#16233f;stroke:#7aa2f7}.field{fill:#33260b;stroke:#e0a040}.dangling{fill:#12301f;stroke:#4fc07f}.edge{fill:#4fc07f}.relation{fill:#2a1f4d;stroke:#a78bfa}.note{fill:#1b2230;stroke:#94a3b8}.sl{stroke:#94a3b8}.created{stroke:#7aa2f7}.belongs{stroke:#e0a040}.h{fill:#94a3b8}.hc{fill:#7aa2f7}}
+</style>
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker><marker id="hc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="hc" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="sb entity" x="20" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="36" y="69">Project, user</text>
+<text x="36" y="87">The scope a role applies to</text>
+<rect class="sb entity" x="345" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="361" y="69">Ingress</text>
+<text x="361" y="87">Opens an app of its target</text>
+<rect class="sb entity" x="670" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="686" y="69">Ingress gateway</text>
+<text x="686" y="87">The shared entrance of a cluster</text>
+<rect class="sb entity" x="20" y="150" width="270" height="62" rx="10"/>
+<text class="t" x="36" y="175">Session, deployment</text>
+<text x="36" y="193">The target of requests</text>
+<rect class="sb entity" x="670" y="150" width="270" height="62" rx="10"/>
+<text class="t" x="686" y="175">Cluster</text>
+<text x="686" y="193">execution environment</text>
+<rect class="sb field" x="400" y="150" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="175">Ingress backend</text>
+<text x="416" y="193">The app or port. One</text>
+<rect class="sb field" x="400" y="222" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="247">Ingress frontend</text>
+<text x="416" y="265">Address. At most one per group</text>
+<rect class="sb field" x="400" y="294" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="319">Access token</text>
+<text x="416" y="337">For programs. Every address</text>
+<rect class="sb field" x="400" y="366" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="391">Access login</text>
+<text x="416" y="409">For browsers, with address</text>
+<rect class="sb entity" x="670" y="222" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="247">Ingress gateway group</text>
+<text x="686" y="265">Purpose, domain, ports</text>
+<rect class="sb entity" x="670" y="294" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="319">User</text>
+<text x="686" y="337">Personal tokens only</text>
+<rect class="sb entity" x="670" y="366" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="391">Login session</text>
+<text x="686" y="409">The login of the WebUI</text>
+<rect class="sb field" x="20" y="294" width="270" height="58" rx="0"/>
+<text class="t" x="36" y="319">Dependency of a deployment group</text>
+<text x="36" y="337">Access between components</text>
+<rect class="sb note" x="20" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="36" y="523">1. Open the address</text>
+<text x="36" y="541">Address of an ingress frontend</text>
+<rect class="sb note" x="255" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="271" y="523">2. Find the ingress</text>
+<text x="271" y="541">The frontend belongs to it</text>
+<rect class="sb note" x="490" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="506" y="523">3. Check the permission</text>
+<text x="506" y="541">Browser: UPDATE of the ingress</text>
+<text x="506" y="558">Program: access token</text>
+<text x="506" y="575">Public, TCP: not checked</text>
+<rect class="sb note" x="725" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="741" y="523">4. Forward to the app</text>
+<text x="741" y="541">App or port of the backend</text>
+<text x="741" y="558">No permission of the session</text>
+<text x="741" y="575">or deployment is checked</text>
+<path class="sl created" d="M345 75 H294" marker-end="url(#hc)"/>
+<path class="sl created" d="M615 75 H666" marker-end="url(#hc)"/>
+<path class="sl created" d="M155 150 V110" marker-end="url(#hc)"/>
+<path class="sl refers" d="M380 106 V128 H320 V181 H294" marker-end="url(#h)"/>
+<path class="sl refers" d="M805 106 V146" marker-end="url(#h)"/>
+<path class="sl belongs" d="M600 106 V128 H385 V395 H400 M385 179 H400 M385 251 H400 M385 323 H400"/>
+<path class="sl refers" d="M615 251 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M615 323 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M615 395 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M290 323 H396" marker-end="url(#h)"/>
+<path class="sl created" d="M20 392 H60" marker-end="url(#hc)"/>
+<path class="sl refers" d="M20 414 H60" marker-end="url(#h)"/>
+<path class="sl belongs" d="M20 436 H60"/>
+<path class="sl next" d="M235 547 H251" marker-end="url(#h)"/>
+<path class="sl next" d="M470 547 H486" marker-end="url(#h)"/>
+<path class="sl next" d="M705 547 H721" marker-end="url(#h)"/>
+<text class="t" x="20" y="28">Structure</text>
+<text x="70" y="396">created_in. Permissions apply</text>
+<text x="70" y="418">Refers to. No permission applies</text>
+<text x="70" y="440">Field belongs to</text>
+<text class="t" x="20" y="482">Deciding a request that opens an app</text>
+</svg>

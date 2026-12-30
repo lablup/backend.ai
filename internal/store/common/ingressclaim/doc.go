@@ -1,8 +1,10 @@
 // Package ingressclaim creates the ingress backend and the ingress frontend of an app of a session
 // or a deployment, and holds the name and port of the address (BEP-1092). It also moves a frontend
-// to another group, changes the port of a backend of a deployment, makes the frontends of
-// deployments pending and removes the frontends of a target. The API server and the worker both call it with the transaction of their operation; it
-// opens none and decides no permission. An error leaves rows behind until the caller rolls the transaction back.
+// to another group, changes the name and port of a frontend, releases one, changes the port of a
+// backend of a deployment, makes the frontends of deployments pending, removes the frontends of a
+// target and releases those of the sessions that ended. The API server and the worker both call it
+// with the transaction of their operation; it opens none and decides no permission. An error leaves
+// rows behind until the caller rolls the transaction back.
 //
 // It imports no entity package of internal/domain: ids are entity.RuntimeID and uuid.UUID, and the
 // format rules of a name and a port come from the caller as Rules.

@@ -41,7 +41,7 @@ kernel entrypoint 는 컨테이너 entrypoint 로 지정되고, 이미지의 ENT
 | 모두 | kernel entrypoint 의 자식으로 실행하고 jail 로 감쌈, 끝난 자식을 거둠(Kubernetes 의 PID 1 포함) |
 | 앱 | service-def 대로 prestart 후 기동하고 포트가 열릴 때까지 기다림 |
 | batch 명령 | 끝나면 kernel entrypoint 가 같은 종료 코드로 끝나고, 컨테이너 종료 코드가 세션 성공, 실패가 됨 |
-| model service 명령 | 모델 정의의 시작 명령을 실행 |
+| model service 명령 | 모델 정의의 시작 명령을 실행하고, 없으면 이미지의 명령을 실행 |
 
 ### 주입
 

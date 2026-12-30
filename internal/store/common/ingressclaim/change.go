@@ -18,11 +18,19 @@ import (
 // stateReleasing is the state of a frontend that is being removed.
 const stateReleasing = "releasing"
 
+// The finished states of a session.
+const (
+	sessionTerminated = "terminated"
+	sessionCancelled  = "cancelled"
+)
+
 // The changes below take the locks in the order of Create: the groups of the frontends, their
 // current, previous and new ones, FOR SHARE in the order of their ids, then the backend, then the
 // frontends. A writer of a group locks it and then its frontends, so the groups come first. The
 // caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
-// it locks only the frontends, and its caller needs no lock of the target.
+// it locks only the frontends, and its caller needs no lock of the target. ReleaseSessionFrontends
+// deletes the backends after the frontends: the one other writer of a backend of a session is
+// Create, and the row lock of the session orders the two.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {
@@ -67,13 +75,123 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 	if err := w.holdAddress(ctx, tx, claim, cur); err != nil {
 		return err
 	}
-	if err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{ID: cur.ID, IngressGroupID: in.Group.UUID}); err != nil {
-		return translate(err, claim)
+	return w.move(ctx, tx, claim, cur)
+}
+
+// move writes the address of f, whose name and port are held, to the group of in, and drops the
+// names and ports the frontend no longer has.
+func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
+	err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{
+		ID: f.ID, IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, Port: f.Port,
+	})
+	if err != nil {
+		return translate(err, in)
 	}
-	if err := w.q.DeleteUnusedSubdomainClaims(ctx, tx, in.Frontend); err != nil {
-		return translate(err, claim)
+	if err := w.q.DeleteUnusedSubdomainClaims(ctx, tx, f.ID); err != nil {
+		return translate(err, in)
 	}
-	if err := w.q.DeleteUnusedPortClaims(ctx, tx, in.Frontend); err != nil {
+	if err := w.q.DeleteUnusedPortClaims(ctx, tx, f.ID); err != nil {
+		return translate(err, in)
+	}
+	return nil
+}
+
+// Readdress is the change of the name and port of a frontend in its group.
+type Readdress struct {
+	// Target is the session or the deployment of the frontend.
+	Target   entity.RuntimeID
+	Frontend uuid.UUID
+	// Protocol is the protocol of the app of the frontend.
+	Protocol Protocol
+	// Subdomain and Port are the new name and port. Nil keeps the current one.
+	Subdomain   *string
+	Port        *int
+	Enforcement PortEnforcement
+}
+
+// Readdress changes the name and port of the frontend and makes it pending. The address it had
+// first stays in previous_* as with Regroup. A name and port the frontend has already stay as
+// they are. A preferred port another frontend holds keeps the current one while the pool rule
+// takes it.
+//
+// A frontend of another target is not found. A group the domain and the project of the target no
+// longer both allow, a name that breaks Rules and a port that is not in the pool of the group are
+// invalid input. A releasing frontend and a name or a strict port another frontend holds are a
+// conflict, the last two with their entityext.FieldErrors, `subdomain` or `port`. An error leaves
+// rows behind until the caller rolls the transaction back.
+func (w *Writer) Readdress(ctx context.Context, tx pgx.Tx, in Readdress) error {
+	claim := Input{Target: in.Target, Protocol: in.Protocol, Subdomain: in.Subdomain, Enforcement: in.Enforcement, op: errcode.Update}
+	if err := w.checkInput(claim); err != nil {
+		return err
+	}
+	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
+	if err != nil {
+		return err
+	}
+	cur := locked.frontend
+	claim.Group = entity.RuntimeID{UUID: cur.IngressGroupID}
+	pool, err := w.lockGroup(ctx, tx, claim)
+	if err != nil {
+		return err
+	}
+	next := cur
+	if in.Subdomain != nil {
+		next.Subdomain = *in.Subdomain
+	}
+	if in.Port != nil && *in.Port != int(cur.Port) {
+		if err := w.checkPort(claim, *in.Port, pool); err != nil {
+			return err
+		}
+		next.Port = int32(*in.Port)
+	}
+	if next.Subdomain == cur.Subdomain && next.Port == cur.Port {
+		return nil
+	}
+	held, err := w.holdName(ctx, tx, claim, next)
+	if err != nil {
+		return err
+	}
+	if !held {
+		return inUse(claim, "subdomain", "the name is in use in the ingress group")
+	}
+	if next.Port != cur.Port {
+		next.Port, err = w.holdNewPort(ctx, tx, portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool}, cur.Port)
+		if err != nil {
+			return err
+		}
+		// holdNewPort may keep the current port.
+		if next.Subdomain == cur.Subdomain && next.Port == cur.Port {
+			return nil
+		}
+	}
+	return w.move(ctx, tx, claim, next)
+}
+
+// holdNewPort holds the port asked for and returns the one the frontend takes. When another
+// frontend holds it and the enforcement is preferred, that is current while the pool rule takes
+// it, 443 included, and a free port of the pool otherwise.
+func (w *Writer) holdNewPort(ctx context.Context, tx pgx.Tx, c portClaim, current int32) (int32, error) {
+	held, err := w.holdOwnPort(ctx, tx, c)
+	if err != nil || held {
+		return c.port, err
+	}
+	if c.in.Enforcement != PortPreferred {
+		return 0, inUse(c.in, "port", "the port is in use in the ingress group")
+	}
+	if w.checkPort(c.in, int(current), c.pool) == nil {
+		return current, nil
+	}
+	return w.freePort(ctx, tx, c)
+}
+
+// ReleaseFrontend makes the frontend of the target releasing. It keeps its address until the worker
+// removes it. A frontend of another target is not found, and a releasing one is a conflict.
+func (w *Writer) ReleaseFrontend(ctx context.Context, tx pgx.Tx, target entity.RuntimeID, frontend uuid.UUID) error {
+	claim := Input{Target: target, op: errcode.Purge}
+	if _, err := w.lockBackend(ctx, tx, claim, frontend); err != nil {
+		return err
+	}
+	if err := w.q.ReleaseClaimFrontend(ctx, tx, frontend); err != nil {
 		return translate(err, claim)
 	}
 	return nil
@@ -92,40 +210,59 @@ func (w *Writer) checkPort(in Input, port int, pool []int32) error {
 	return check(in.Target.Type, in.operation(), port, ports)
 }
 
-// holdAddress holds the name and port of the frontend in the new group. A row the frontend holds
-// there already, as its previous address, is kept.
+// holdAddress holds the name and port of the frontend in the group of in.
 func (w *Writer) holdAddress(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
+	held, err := w.holdName(ctx, tx, in, f)
+	if err != nil {
+		return err
+	}
+	if !held {
+		return refuse(in, errcode.Conflict, "the name is in use in the ingress group")
+	}
+	held, err = w.holdOwnPort(ctx, tx, portClaim{in: in, frontend: f.ID, port: f.Port})
+	if err != nil {
+		return err
+	}
+	if !held {
+		return refuse(in, errcode.Conflict, "the port is in use in the ingress group")
+	}
+	return nil
+}
+
+// holdName holds the name of f in the group of in. A row the frontend holds there already, as
+// its current or previous name, is kept and counts as held.
+func (w *Writer) holdName(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) (bool, error) {
 	n, err := w.q.InsertSubdomainClaim(ctx, tx, sqlgen.InsertSubdomainClaimParams{
 		IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
 	})
 	if err != nil {
-		return translate(err, in)
+		return false, translate(err, in)
 	}
-	if n == 0 {
-		own, err := w.q.HasSubdomainClaim(ctx, tx, sqlgen.HasSubdomainClaimParams{
-			IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
-		})
-		if err != nil {
-			return translate(err, in)
-		}
-		if !own {
-			return refuse(in, errcode.Conflict, "the name is in use in the ingress group")
-		}
+	if n > 0 {
+		return true, nil
 	}
-	held, err := w.holdPort(ctx, tx, portClaim{in: in, frontend: f.ID, port: f.Port})
-	if err != nil || held {
-		return err
-	}
-	own, err := w.q.HasPortClaim(ctx, tx, sqlgen.HasPortClaimParams{
-		IngressGroupID: in.Group.UUID, Port: f.Port, IngressFrontendID: f.ID,
+	own, err := w.q.HasSubdomainClaim(ctx, tx, sqlgen.HasSubdomainClaimParams{
+		IngressGroupID: in.Group.UUID, Subdomain: f.Subdomain, IngressFrontendID: f.ID,
 	})
 	if err != nil {
-		return translate(err, in)
+		return false, translate(err, in)
 	}
-	if !own {
-		return refuse(in, errcode.Conflict, "the port is in use in the ingress group")
+	return own, nil
+}
+
+// holdOwnPort is holdPort, where a row the frontend holds already counts as held.
+func (w *Writer) holdOwnPort(ctx context.Context, tx pgx.Tx, c portClaim) (bool, error) {
+	held, err := w.holdPort(ctx, tx, c)
+	if err != nil || held {
+		return held, err
 	}
-	return nil
+	own, err := w.q.HasPortClaim(ctx, tx, sqlgen.HasPortClaimParams{
+		IngressGroupID: c.in.Group.UUID, Port: c.port, IngressFrontendID: c.frontend,
+	})
+	if err != nil {
+		return false, translate(err, c.in)
+	}
+	return own, nil
 }
 
 // TargetPort is the change of the port of the deployment a frontend sends to.
@@ -288,6 +425,55 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 	}
 	if err := w.q.DeleteClaimTargetFrontends(ctx, tx, sqlgen.DeleteClaimTargetFrontendsParams(of)); err != nil {
 		return translate(err, claim)
+	}
+	return nil
+}
+
+// HasFrontends reports whether the target has a frontend, a releasing one included.
+func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (bool, error) {
+	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{
+		EntityType: string(target.Type), EntityID: target.UUID,
+	})
+	if err != nil {
+		return false, db.TranslateError(err, target.Type, errcode.Read)
+	}
+	return len(groups) > 0, nil
+}
+
+// ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
+// no external object registered for it in runtime_objects, under the target ingress_frontend and
+// its id, is deleted with its names, ports, tokens and logins, and a backend left with no
+// frontend goes with it. A registered one becomes releasing and keeps its address until it is
+// removed outside; a releasing one stays as it is. The caller holds the row locks of the
+// sessions, and the writer of an external object registers it under the same locks.
+func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
+	ids := make([]uuid.UUID, len(sessions))
+	for i, s := range sessions {
+		ids[i] = s.UUID()
+	}
+	typ := entity.SessionKind{}.Type()
+	groups, err := w.q.ListClaimSessionGroups(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	frontends, err := w.q.LockClaimSessionFrontends(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.DeleteUnwrittenClaimFrontends(ctx, tx, frontends); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.ReleaseClaimFrontends(ctx, tx, frontends); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	if err := w.q.DeleteEmptyClaimSessionBackends(ctx, tx, ids); err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
 	}
 	return nil
 }

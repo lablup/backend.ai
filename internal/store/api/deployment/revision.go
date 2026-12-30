@@ -462,7 +462,7 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		}
 	}
 	if w.in.Activate {
-		route, err := s.publishedRoute(ctx, tx, op, cur.ID)
+		route, err := s.activationRoute(ctx, tx, op, cur.ID)
 		if err != nil {
 			return out, err
 		}

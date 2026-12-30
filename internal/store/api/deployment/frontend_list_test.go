@@ -149,7 +149,7 @@ func TestCreateRefusesAnIngressFrontend(t *testing.T) {
 		{"preferred-with-no-free-port", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000, Port: &pooled, Enforcement: deployment.PortPreferred}},
 			errcode.Conflict, "ingress_frontends[0]"},
 		{"same-app-twice", []deployment.FrontendInput{{GroupID: group, TargetPort: 8000}, {GroupID: group, TargetPort: 8000}},
-			errcode.Conflict, "ingress_frontends[1]"},
+			errcode.Conflict, "ingress_frontends[1].target_port"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := e.createWithFrontends(t, c.name, c.frontends)

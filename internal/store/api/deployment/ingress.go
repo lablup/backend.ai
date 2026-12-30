@@ -249,6 +249,11 @@ func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, a frontendActiv
 		return err
 	}
 	if len(frontends) == 0 {
+		// A releasing frontend holds its place until the worker removes it.
+		releasing, err := s.claim.HasFrontends(ctx, tx, target)
+		if err != nil || releasing {
+			return err
+		}
 		return s.createFrontend(ctx, tx, a.route, next)
 	}
 	addressable := func(p deployment.RevisionPorts) bool { return p.Addressable(a.route.port) }

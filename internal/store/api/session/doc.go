@@ -21,6 +21,9 @@
 //   - Stop and Start write desired_state stopped and running on an interactive session, record
 //     the change and wake the worker; a request for the desired state it has already changes
 //     nothing.
+//   - StartApp and StopApp write a pending row of `session_app_requests` for the main kernel of a
+//     running session and supersede the pending one of the same app, under the lock of the session
+//     row. They need the UPDATE of the session.
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
 //   - ListUnder reads the sessions of one parent, the list field under a parent, with pipeline.ReadUnder.

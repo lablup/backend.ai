@@ -47,10 +47,10 @@ func filterCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.DeploymentsStrategy, *f.Strategy))
 	}
 	if f.OpenToPublic != nil {
-		cs = append(cs, search.Eq(schema.DeploymentsOpenToPublic, *f.OpenToPublic))
+		cs = append(cs, openToPublicCond(*f.OpenToPublic))
 	}
 	if f.URL != nil {
-		cs = append(cs, search.MatchNullable(schema.DeploymentsURL, *f.URL))
+		cs = append(cs, urlCond(*f.URL))
 	}
 	if f.CreatedAt != nil {
 		cs = append(cs, search.Time(schema.DeploymentsCreatedAt, *f.CreatedAt))

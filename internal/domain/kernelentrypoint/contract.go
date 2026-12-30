@@ -55,6 +55,9 @@ const (
 	ExitFailure    = 1
 	ExitUsage      = 2
 	ExitSignalBase = 128
+	// The command of the kernel cannot be run, or is not found, as a shell tells it.
+	ExitNotExecutable = 126
+	ExitNotFound      = 127
 )
 
 // SessionType is the type of the session of the kernel.
@@ -91,6 +94,8 @@ type Mount struct {
 type Result struct {
 	Success bool   `json:"success"`
 	Reason  string `json:"reason,omitempty"`
+	// Apps is the answer of the list of apps.
+	Apps []RunningApp `json:"apps,omitempty"`
 }
 
 // Config is what the variables of the contract say.
@@ -99,10 +104,12 @@ type Config struct {
 	MainGID          uint32 // never 0: the data gid, else the gid
 	SupplementaryGID []uint32
 	UseSudo          bool
+	StartupCommand   string // empty for none
 	ReadinessPort    uint16
 	BootstrapDir     string
 	StopTimeout      time.Duration
 	UserEnvironNames []string
+	PreopenPorts     []uint16 // the ports whose servers the user runs
 	SessionType      SessionType
 	RuntimePath      string
 	Apps             []App
@@ -128,6 +135,7 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 	c := Config{
 		UID:              p.id(EnvUID, DefaultID),
 		UseSudo:          getenv(EnvUseSudo) == "true",
+		StartupCommand:   getenv(EnvStartupCommand),
 		ReadinessPort:    DefaultReadinessPort,
 		BootstrapDir:     DefaultBootstrapDir,
 		StopTimeout:      DefaultStopTimeout,
@@ -154,6 +162,13 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("%s is not a port: %q", EnvReadinessPort, text)
 		}
 		c.ReadinessPort = uint16(port)
+	}
+	for _, text := range splitList(getenv(EnvPreopenPorts)) {
+		port, err := strconv.ParseUint(text, 10, 16)
+		if err != nil || port == 0 {
+			return Config{}, fmt.Errorf("%s is not a list of ports: %q", EnvPreopenPorts, text)
+		}
+		c.PreopenPorts = append(c.PreopenPorts, uint16(port))
 	}
 	if text := getenv(EnvStopTimeout); text != "" {
 		seconds, err := strconv.ParseUint(text, 10, 16)

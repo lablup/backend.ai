@@ -43,6 +43,24 @@ func (r *ingressGroupResolver) IngressFrontends(ctx context.Context, obj *gen.In
 func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, deploymentID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
 	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(deploymentID, input))
 	if err != nil {
+		return nil, ingressFrontendInputError(err)
+	}
+	return ingressFrontendNode(v), nil
+}
+
+// UpdateIngressFrontend is the resolver for the updateIngressFrontend field.
+func (r *mutationResolver) UpdateIngressFrontend(ctx context.Context, id uuid.UUID, input gen.UpdateIngressFrontendInput) (*gen.IngressFrontend, error) {
+	v, err := r.Frontends.UpdateFrontend(ctx, ingressFrontendUpdate(id, input))
+	if err != nil {
+		return nil, err
+	}
+	return ingressFrontendNode(v), nil
+}
+
+// PurgeIngressFrontend is the resolver for the purgeIngressFrontend field.
+func (r *mutationResolver) PurgeIngressFrontend(ctx context.Context, id uuid.UUID) (*gen.IngressFrontend, error) {
+	v, err := r.Frontends.PurgeFrontend(ctx, ingressFrontendID(id))
+	if err != nil {
 		return nil, err
 	}
 	return ingressFrontendNode(v), nil
@@ -68,6 +86,19 @@ func (r *queryResolver) IngressFrontend(ctx context.Context, id uuid.UUID) (*gen
 		return nil, err
 	}
 	return ingressFrontendNode(v), nil
+}
+
+// IngressFrontends is the resolver for the ingressFrontends field.
+func (r *sessionResolver) IngressFrontends(ctx context.Context, obj *gen.Session, filter *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, limit *int, offset *int) (*gen.IngressFrontendPage, error) {
+	in, err := ingressFrontendSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Frontends.SearchOfTarget(ctx, sessionID(obj.EntityID).Runtime(), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressFrontendPage(res), nil
 }
 
 // IngressFrontend returns gen.IngressFrontendResolver implementation.

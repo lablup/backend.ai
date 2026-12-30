@@ -57,14 +57,15 @@ const (
 
 // The codes of a rejection.
 const (
-	CodeInvalid       = "invalid"
-	CodeForbidden     = "forbidden"
-	CodeSpecConflict  = "spec_conflict"
-	CodeBadMount      = "bad_mount"
-	CodeBadResource   = "bad_resource"
-	CodeNoPodGroupAPI = "no_pod_group_api"
-	CodeNotFound      = "not_found"
-	CodeTooLarge      = "too_large"
+	CodeInvalid        = "invalid"
+	CodeForbidden      = "forbidden"
+	CodeSpecConflict   = "spec_conflict"
+	CodeBadMount       = "bad_mount"
+	CodeBadResource    = "bad_resource"
+	CodeNoPodGroupAPI  = "no_pod_group_api"
+	CodeNotFound       = "not_found"
+	CodeTooLarge       = "too_large"
+	CodeNoImageCommand = "no_image_command"
 )
 
 const managedSelector = LabelManaged + "=true"

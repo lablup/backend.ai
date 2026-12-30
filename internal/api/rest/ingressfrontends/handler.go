@@ -56,6 +56,31 @@ func (h *Handler) CreateIngressFrontend(ctx context.Context, req gen.CreateIngre
 	return gen.CreateIngressFrontend201JSONResponse(response(v)), nil
 }
 
+// UpdateIngressFrontend changes the name and port of an ingress frontend.
+func (h *Handler) UpdateIngressFrontend(ctx context.Context, req gen.UpdateIngressFrontendRequestObject) (gen.UpdateIngressFrontendResponseObject, error) {
+	b := req.Body
+	in := ingressfrontend.UpdateInput{
+		ID: entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId), Subdomain: b.Subdomain, Port: b.Port,
+	}
+	if b.PortEnforcement != nil {
+		in.Enforcement = ingressfrontend.PortEnforcement(*b.PortEnforcement)
+	}
+	v, err := h.ops.UpdateFrontend(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateIngressFrontend200JSONResponse(response(v)), nil
+}
+
+// PurgeIngressFrontend releases an ingress frontend.
+func (h *Handler) PurgeIngressFrontend(ctx context.Context, req gen.PurgeIngressFrontendRequestObject) (gen.PurgeIngressFrontendResponseObject, error) {
+	v, err := h.ops.PurgeFrontend(ctx, entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeIngressFrontend202JSONResponse(response(v)), nil
+}
+
 // GetIngressFrontend reads one ingress frontend.
 func (h *Handler) GetIngressFrontend(ctx context.Context, req gen.GetIngressFrontendRequestObject) (gen.GetIngressFrontendResponseObject, error) {
 	v, err := h.ops.GetFrontend(ctx, entity.NewFieldID[ingressfrontendid.Kind](req.IngressFrontendId))
@@ -80,6 +105,23 @@ func (h *Handler) SearchIngressFrontendsOfDeployment(ctx context.Context, req ge
 		return nil, err
 	}
 	return gen.SearchIngressFrontendsOfDeployment200JSONResponse(page(res)), nil
+}
+
+// SearchIngressFrontendsOfSession reads one page of the ingress frontends of a session.
+func (h *Handler) SearchIngressFrontendsOfSession(ctx context.Context, req gen.SearchIngressFrontendsOfSessionRequestObject) (gen.SearchIngressFrontendsOfSessionResponseObject, error) {
+	var body searchBody
+	if req.Body != nil {
+		body = searchBody(*req.Body)
+	}
+	in, err := searchInput(body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchOfTarget(ctx, sessionTarget(req.SessionId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressFrontendsOfSession200JSONResponse(page(res)), nil
 }
 
 // SearchIngressFrontendsOfProject reads one page of the ingress frontends of a project.
@@ -119,6 +161,10 @@ func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req 
 
 func deploymentTarget(id uuid.UUID) entity.RuntimeID {
 	return entity.NewID[entity.DeploymentKind](id).Runtime()
+}
+
+func sessionTarget(id uuid.UUID) entity.RuntimeID {
+	return entity.NewID[entity.SessionKind](id).Runtime()
 }
 
 // searchBody is the body of the searches.

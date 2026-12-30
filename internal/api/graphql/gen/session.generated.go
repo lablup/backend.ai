@@ -38,6 +38,8 @@ type SessionResolver interface {
 	Recipe(ctx context.Context, obj *Session) (*Recipe, error)
 	RecipeRevision(ctx context.Context, obj *Session) (*RecipeRevision, error)
 	RecipeConfiguration(ctx context.Context, obj *Session) (*RecipeConfiguration, error)
+
+	IngressFrontends(ctx context.Context, obj *Session, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) (*IngressFrontendPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -101,6 +103,44 @@ func (ec *executionContext) field_Session_idleChecks_args(ctx context.Context, r
 		return nil, err
 	}
 	args["offset"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Session_ingressFrontends_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*IngressFrontendFilter, error) {
+			return ec.unmarshalOIngressFrontendFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "orderBy",
+		func(ctx context.Context, v any) ([]*IngressFrontendOrderBy, error) {
+			return ec.unmarshalOIngressFrontendOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendOrderByᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["orderBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
 	return args, nil
 }
 
@@ -2074,6 +2114,50 @@ func (ec *executionContext) fieldContext_Session_recipeChangedFields(_ context.C
 	return graphql.NewScalarFieldContext("Session", field, false, false, "String")
 }
 
+func (ec *executionContext) _Session_ingressFrontends(ctx context.Context, field graphql.CollectedField, obj *Session) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Session_ingressFrontends(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Session().IngressFrontends(ctx, obj, fc.Args["filter"].(*IngressFrontendFilter), fc.Args["orderBy"].([]*IngressFrontendOrderBy), fc.Args["limit"].(*int), fc.Args["offset"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressFrontendPage) graphql.Marshaler {
+			return ec.marshalNIngressFrontendPage2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Session_ingressFrontends(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Session",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressFrontendPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Session_ingressFrontends_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _SessionAggregate_total(ctx context.Context, field graphql.CollectedField, obj *SessionAggregate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2283,6 +2367,259 @@ func (ec *executionContext) _SessionApp_port(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_SessionApp_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionApp", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SessionAppRequest_fieldId(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_fieldId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FieldID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_fieldId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _SessionAppRequest_sessionId(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_sessionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _SessionAppRequest_kernelId(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_kernelId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.KernelID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_kernelId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _SessionAppRequest_appName(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_appName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_appName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionAppRequest_operation(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_operation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Operation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v SessionAppOperation) graphql.Marshaler {
+			return ec.marshalNSessionAppOperation2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppOperation(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_operation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "SessionAppOperation")
+}
+
+func (ec *executionContext) _SessionAppRequest_status(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v SessionAppRequestStatus) graphql.Marshaler {
+			return ec.marshalNSessionAppRequestStatus2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppRequestStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "SessionAppRequestStatus")
+}
+
+func (ec *executionContext) _SessionAppRequest_argumentNames(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_argumentNames(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArgumentNames, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_argumentNames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionAppRequest_environNames(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_environNames(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EnvironNames, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_environNames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionAppRequest_errorMessage(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_errorMessage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ErrorMessage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_errorMessage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionAppRequest_createdAt(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "DateTime")
+}
+
+func (ec *executionContext) _SessionAppRequest_updatedAt(ctx context.Context, field graphql.CollectedField, obj *SessionAppRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAppRequest_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAppRequest_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAppRequest", field, false, false, "DateTime")
 }
 
 func (ec *executionContext) _SessionBatch_requestedStartsAt(ctx context.Context, field graphql.CollectedField, obj *SessionBatch) (ret graphql.Marshaler) {
@@ -4098,6 +4435,104 @@ func UnmarshalSessionAggregateScope(ctx context.Context, raw any) (SessionAggreg
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputSessionAppArgumentInput(ctx context.Context, obj any) (SessionAppArgumentInput, error) {
+	var it SessionAppArgumentInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "values"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "values":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("values"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Values = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionAppArgumentInput unmarshals raw into the SessionAppArgumentInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionAppArgumentInput(ctx context.Context, raw any) (SessionAppArgumentInput, error) {
+	var out SessionAppArgumentInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionAppArgumentInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSessionAppEnvironInput(ctx context.Context, obj any) (SessionAppEnvironInput, error) {
+	var it SessionAppEnvironInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"key", "value"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "key":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("key"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Key = data
+		case "value":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Value = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionAppEnvironInput unmarshals raw into the SessionAppEnvironInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionAppEnvironInput(ctx context.Context, raw any) (SessionAppEnvironInput, error) {
+	var out SessionAppEnvironInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionAppEnvironInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputSessionBatchInput(ctx context.Context, obj any) (SessionBatchInput, error) {
 	var it SessionBatchInput
 	if obj == nil {
@@ -4952,6 +5387,104 @@ func UnmarshalSessionTypeEnumFilter(ctx context.Context, raw any) (SessionTypeEn
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputStartSessionAppInput(ctx context.Context, obj any) (StartSessionAppInput, error) {
+	var it StartSessionAppInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "arguments", "environ"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "arguments":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("arguments"))
+			data, err := ec.unmarshalOSessionAppArgumentInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppArgumentInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Arguments = data
+		case "environ":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environ"))
+			data, err := ec.unmarshalOSessionAppEnvironInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppEnvironInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Environ = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalStartSessionAppInput unmarshals raw into the StartSessionAppInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalStartSessionAppInput(ctx context.Context, raw any) (StartSessionAppInput, error) {
+	var out StartSessionAppInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "StartSessionAppInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputStopSessionAppInput(ctx context.Context, obj any) (StopSessionAppInput, error) {
+	var it StopSessionAppInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalStopSessionAppInput unmarshals raw into the StopSessionAppInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalStopSessionAppInput(ctx context.Context, raw any) (StopSessionAppInput, error) {
+	var out StopSessionAppInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "StopSessionAppInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUpdateSessionInput(ctx context.Context, obj any) (UpdateSessionInput, error) {
 	var it UpdateSessionInput
 	if obj == nil {
@@ -5596,6 +6129,12 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "ingressFrontends":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Session_ingressFrontends(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -5745,6 +6284,89 @@ func (ec *executionContext) _SessionApp(ctx context.Context, sel ast.SelectionSe
 			}
 		case "port":
 			out.Values[i] = ec._SessionApp_port(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var sessionAppRequestImplementors = []string{"SessionAppRequest"}
+
+func (ec *executionContext) _SessionAppRequest(ctx context.Context, sel ast.SelectionSet, obj *SessionAppRequest) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sessionAppRequestImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SessionAppRequest")
+		case "fieldId":
+			out.Values[i] = ec._SessionAppRequest_fieldId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sessionId":
+			out.Values[i] = ec._SessionAppRequest_sessionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kernelId":
+			out.Values[i] = ec._SessionAppRequest_kernelId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "appName":
+			out.Values[i] = ec._SessionAppRequest_appName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operation":
+			out.Values[i] = ec._SessionAppRequest_operation(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._SessionAppRequest_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "argumentNames":
+			out.Values[i] = ec._SessionAppRequest_argumentNames(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "environNames":
+			out.Values[i] = ec._SessionAppRequest_environNames(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "errorMessage":
+			out.Values[i] = ec._SessionAppRequest_errorMessage(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._SessionAppRequest_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._SessionAppRequest_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -6350,6 +6972,26 @@ func (ec *executionContext) marshalNSessionApp2ᚖgithubᚗcomᚋlablupᚋbacken
 	return ec._SessionApp(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNSessionAppArgumentInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppArgumentInput(ctx context.Context, v any) (*SessionAppArgumentInput, error) {
+	res, err := ec.unmarshalInputSessionAppArgumentInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSessionAppEnvironInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppEnvironInput(ctx context.Context, v any) (*SessionAppEnvironInput, error) {
+	res, err := ec.unmarshalInputSessionAppEnvironInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSessionAppOperation2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppOperation(ctx context.Context, v any) (SessionAppOperation, error) {
+	var res SessionAppOperation
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSessionAppOperation2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppOperation(ctx context.Context, sel ast.SelectionSet, v SessionAppOperation) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNSessionAppProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppProtocol(ctx context.Context, v any) (SessionAppProtocol, error) {
 	var res SessionAppProtocol
 	err := res.UnmarshalGQL(v)
@@ -6357,6 +6999,24 @@ func (ec *executionContext) unmarshalNSessionAppProtocol2githubᚗcomᚋlablup�
 }
 
 func (ec *executionContext) marshalNSessionAppProtocol2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppProtocol(ctx context.Context, sel ast.SelectionSet, v SessionAppProtocol) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNSessionAppRequest2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppRequest(ctx context.Context, sel ast.SelectionSet, v *SessionAppRequest) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SessionAppRequest!")
+		return graphql.Null
+	}
+	return ec._SessionAppRequest(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSessionAppRequestStatus2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppRequestStatus(ctx context.Context, v any) (SessionAppRequestStatus, error) {
+	var res SessionAppRequestStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSessionAppRequestStatus2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppRequestStatus(ctx context.Context, sel ast.SelectionSet, v SessionAppRequestStatus) graphql.Marshaler {
 	return v
 }
 
@@ -6480,6 +7140,16 @@ func (ec *executionContext) marshalNSessionType2ᚕgithubᚗcomᚋlablupᚋbacke
 	}
 
 	return ret
+}
+
+func (ec *executionContext) unmarshalNStartSessionAppInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStartSessionAppInput(ctx context.Context, v any) (StartSessionAppInput, error) {
+	res, err := ec.unmarshalInputStartSessionAppInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNStopSessionAppInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStopSessionAppInput(ctx context.Context, v any) (StopSessionAppInput, error) {
+	res, err := ec.unmarshalInputStopSessionAppInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpdateSessionInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateSessionInput(ctx context.Context, v any) (UpdateSessionInput, error) {
@@ -6772,6 +7442,40 @@ func (ec *executionContext) marshalOSessionAggregateValues2ᚖgithubᚗcomᚋlab
 		return graphql.Null
 	}
 	return ec._SessionAggregateValues(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOSessionAppArgumentInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppArgumentInputᚄ(ctx context.Context, v any) ([]*SessionAppArgumentInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*SessionAppArgumentInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSessionAppArgumentInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppArgumentInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOSessionAppEnvironInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppEnvironInputᚄ(ctx context.Context, v any) ([]*SessionAppEnvironInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*SessionAppEnvironInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSessionAppEnvironInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionAppEnvironInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalOSessionBatch2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionBatch(ctx context.Context, sel ast.SelectionSet, v *SessionBatch) graphql.Marshaler {
