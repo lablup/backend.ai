@@ -34140,6 +34140,13 @@ extend type Deployment {
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
+extend type Domain {
+  """
+  Added in 27.01.0. The ingress groups linked to the domain itself. A project of the domain may use one only when it is linked to the project too (`Project.usableIngressGroups`). Without the read permission on ingress groups in the domain the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+}
+
 extend type ExecutionEnvironment {
   """
   Added in 27.01.0. The ingresses of the execution environment. A caller without the global read of ingresses gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
@@ -36267,7 +36274,11 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGroups`. Without the read permission on ingress groups in the project the page is empty. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  allowedIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
+  """
+  Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain, unlike `allowedIngressGroups`, which lists those linked to the project itself. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   usableIngressGroups(filter: IngressGroupFilter = null, orderBy: [IngressGroupOrderBy!] = null, limit: Int = null, offset: Int = null): IngressGroupPage!
 }

@@ -256,6 +256,8 @@ models:
         resolver: true
   Domain:
     fields:
+      allowedIngressGroups:
+        resolver: true
       containerRegistries:
         resolver: true
       resourcePolicy:
@@ -469,6 +471,8 @@ models:
       resourceGroups:
         resolver: true
       usableResourceGroups:
+        resolver: true
+      allowedIngressGroups:
         resolver: true
       usableIngressGroups:
         resolver: true

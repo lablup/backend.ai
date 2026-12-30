@@ -1,6 +1,7 @@
 package ingressgroupstore_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -89,4 +90,63 @@ func TestSearch(t *testing.T) {
 	if _, err := e.store.SearchUsable(user, other, ingressgroup.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
 		t.Errorf("SearchUsable of another project = %v, want Forbidden", err)
 	}
+}
+
+// The allowed groups of a domain or a project are those linked to it itself, whether or not the
+// other of the two is linked.
+func TestSearchAllowed(t *testing.T) {
+	e := newEnv(t)
+	domain := seed.NewDomain(t, e.pool, seed.Domain{})
+	project := seed.NewProject(t, e.pool, seed.Project{Domain: domain})
+	member := seed.NewUser(t, e.pool, seed.User{Domain: domain})
+	outsider := seed.NewUser(t, e.pool, seed.User{Domain: domain})
+	seed.NewRole(t, e.pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member},
+		Grants: []seed.Grant{{On: ingressgroup.Type(), Perm: rbac.PermissionRead}}})
+	seed.NewRole(t, e.pool, seed.Role{Scope: domain.Runtime(), Users: []entity.UserID{member},
+		Grants: []seed.Grant{{On: ingressgroup.Type(), Perm: rbac.PermissionRead}}})
+
+	group := func(name string) ingressgroup.IngressGroup {
+		got, err := e.store.Create(e.admin, input(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	byDomain, byProject := group("domain-only"), group("project-only")
+	onDomain := ingressgroup.DomainRelation{HolderID: domain, IngressGroupID: byDomain.ID}
+	onProject := ingressgroup.ProjectRelation{HolderID: project, IngressGroupID: byProject.ID}
+	if _, err := e.store.LinkDomain(e.admin, onDomain); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.LinkProject(e.admin, onProject); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(ctx context.Context, what string, scope ingressgroup.Scope, want ...string) {
+		t.Helper()
+		res, err := e.store.SearchAllowed(ctx, scope, ingressgroup.SearchInput{})
+		if err != nil || !slices.Equal(names(res), want) || res.Total != len(want) {
+			t.Errorf("SearchAllowed of the %s = %v, %d, %v; want %v", what, names(res), res.Total, err, want)
+		}
+	}
+	domainScope, projectScope := ingressgroup.DomainScope(domain), ingressgroup.ProjectScope(project)
+	for _, ctx := range []context.Context{e.admin, userCtx(member, rbac.User)} {
+		check(ctx, "domain", domainScope, "domain-only")
+		check(ctx, "project", projectScope, "project-only")
+	}
+	check(userCtx(outsider, rbac.User), "domain as an outsider", domainScope)
+	check(userCtx(outsider, rbac.User), "project as an outsider", projectScope)
+	res, err := e.store.SearchUsable(e.admin, project, ingressgroup.SearchInput{})
+	if err != nil || len(res.Items) != 0 {
+		t.Errorf("SearchUsable = %v, %v; want none", names(res), err)
+	}
+
+	if _, err := e.store.UnlinkDomain(e.admin, onDomain); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.UnlinkProject(e.admin, onProject); err != nil {
+		t.Fatal(err)
+	}
+	check(e.admin, "domain after the unlink", domainScope)
+	check(e.admin, "project after the unlink", projectScope)
 }

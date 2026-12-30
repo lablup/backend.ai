@@ -197,7 +197,7 @@ Agree in a BEP before a PR breaks one of these.
 
 ## Connections in are points, connections out are policies
 
-Creating, getting, searching, updating and deleting an ingress group, linking and unlinking a domain or a project with an ingress group, creating, getting, searching, updating and deleting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. Writing a deployment makes and removes its ingress frontend. No API makes one of a session app yet. The rest of this structure is planned. BEPs decide the details.
+Creating, getting, searching, updating and deleting an ingress group, linking and unlinking a domain or a project with an ingress group, reading the ingress groups allowed to a domain or a project, creating, getting, searching, updating and deleting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. Writing a deployment makes and removes its ingress frontend. No API makes one of a session app yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
