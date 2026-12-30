@@ -83,14 +83,15 @@ type apps struct {
 	preopen  []uint16
 	sup      *supervisor
 	commands appCommands
-	home     string // where the prepare actions run
+	home     string  // where the prepare actions run
+	outputs  outputs // reads the outputs of the commands of the prepare actions
 	waits    appWaits
 }
 
 func newApps(cfg kernelentrypoint.Config, sup *supervisor, commands appCommands) *apps {
 	return &apps{
 		byName: map[string]*app{}, known: cfg.Apps, preopen: cfg.PreopenPorts,
-		sup: sup, commands: commands, waits: defaultWaits(),
+		sup: sup, commands: commands, waits: defaultWaits(), outputs: outputs{captures: make(chan capture)},
 	}
 }
 

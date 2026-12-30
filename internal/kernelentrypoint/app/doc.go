@@ -40,6 +40,11 @@
 // other than 0 does not fail the start, and write_file overwrites the file also with append. The
 // 30 seconds of a start cover the prepare actions.
 //
+// A command is found in the PATH of the environment it gets. write_file fails on what is no
+// regular file. The first 1 MiB of each output of a command of an action is kept; the rest, and
+// what a process the command leaves behind writes later, is read and dropped until the kernel
+// ends.
+//
 // The supervisor is the one place that waits for children, orphans included. It passes an end
 // signal to them, and the process exits with 128 plus its number once they ended or after the stop
 // timeout. A daemon of root that the script of the image left gets no signal of the user, so it

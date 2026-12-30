@@ -25,6 +25,8 @@ const (
 type appServer struct {
 	ln  net.Listener
 	srv *http.Server
+	// outputs runs next to the server.
+	outputs outputs
 }
 
 // appServer opens the app socket with the apps of the image and the built-in apps next to this
@@ -66,7 +68,7 @@ func newAppServer(ln net.Listener, m *apps) appServer {
 	mux.HandleFunc(kernelentrypoint.RouteListApps, h.list)
 	mux.HandleFunc(kernelentrypoint.RouteStartApp, h.start)
 	mux.HandleFunc(kernelentrypoint.RouteStopApp, h.stop)
-	return appServer{ln: ln, srv: &http.Server{
+	return appServer{ln: ln, outputs: m.outputs, srv: &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: headerTimeout,
 		ReadTimeout:       readTimeout,

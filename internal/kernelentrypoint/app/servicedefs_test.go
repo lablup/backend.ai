@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/routine"
 	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
@@ -29,6 +31,14 @@ func newImageAppTest(t *testing.T, definition string) imageAppTest {
 	writeFile(t, dir+"/web.json", strings.ReplaceAll(definition, "@DIR@", dir), 0o644)
 	a.apps.commands = imageApps{builtin: builtinApps{home: dir}, dir: dir}
 	a.home = dir
+	g, _ := routine.NewGroup(context.Background())
+	g.Go(a.outputs)
+	t.Cleanup(func() {
+		g.Stop()
+		if err := g.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
 	return imageAppTest{appTest: a, dir: dir}
 }
 
@@ -163,5 +173,83 @@ func TestWhichAppsTheImageStarts(t *testing.T) {
 		if _, err := apps.command(appSpec{name: name, ports: []int{8080}}, nil); err != ErrUnsupported {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestAnAppFoundInItsOwnPath(t *testing.T) {
+	a := newImageAppTest(t, `{
+		"prestart": [],
+		"command": ["tool-3453"],
+		"env": {"PATH": "bin:/usr/bin:/bin"}
+	}`)
+	if err := os.Mkdir(a.dir+"/bin", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, a.dir+"/bin/tool-3453", "#!/bin/sh\necho found > run\nexec sleep 100\n", 0o755)
+	a.open(t)
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := written(t, a.dir+"/run"); got != "found" {
+		t.Errorf("run = %q", got)
+	}
+}
+
+func TestWriteFileTargets(t *testing.T) {
+	a := newImageAppTest(t, `{"prestart": [{"action": "write_file", "args": {"filename": "target", "body": ["new"]}}],
+		"command": "exec sleep 100"}`)
+	a.open(t)
+	if err := syscall.Mkfifo(a.dir+"/target", 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err == nil {
+		t.Error("a FIFO is written")
+	}
+	if err := os.Remove(a.dir + "/target"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, a.dir+"/linked", "old content", 0o644)
+	if err := os.Symlink("linked", a.dir+"/target"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, a.dir+"/linked"); got != "new\n" {
+		t.Errorf("linked = %q", got)
+	}
+}
+
+func TestTheOutputOfACommandIsLimited(t *testing.T) {
+	a := newImageAppTest(t, `{"prestart": [
+		{"action": "run_command", "args": {"command": ["sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' a"]}, "ref": "ran"},
+		{"action": "write_file", "args": {"filename": "kept", "body": ["{ran[out]}"]}}
+	], "command": "exec sleep 100"}`)
+	a.open(t)
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, a.dir+"/kept"); got != strings.Repeat("a", maxActionOutput)+"\n" {
+		t.Errorf("kept %d bytes", len(got))
+	}
+}
+
+// The process left behind writes after the start returned: it is neither blocked nor killed.
+func TestAProcessACommandLeavesKeepsItsOutput(t *testing.T) {
+	a := newImageAppTest(t, `{"prestart": [{"action": "run_command", "args": {"command": ["sh", "-c",
+		"(while [ ! -e @DIR@/go ]; do sleep 0.01; done; head -c 3000000 /dev/zero; echo $? > @DIR@/after) & printf done"]}, "ref": "ran"},
+		{"action": "write_file", "args": {"filename": "kept", "body": ["{ran[out]}"]}}
+	], "command": "exec sleep 100"}`)
+	t.Cleanup(func() { writeFile(t, a.dir+"/go", "", 0o644) })
+	a.open(t)
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readText(t, a.dir+"/kept"); got != "done\n" {
+		t.Errorf("kept = %q", got)
+	}
+	writeFile(t, a.dir+"/go", "", 0o644)
+	if got := written(t, a.dir+"/after"); got != "0" {
+		t.Errorf("the writer ended with %s", got)
 	}
 }

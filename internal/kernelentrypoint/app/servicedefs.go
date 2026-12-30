@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -55,14 +55,14 @@ func (s imageApps) command(spec appSpec, run servicedef.Runner) (command, error)
 	if launch.Noop || len(launch.Command) == 0 {
 		return command{}, ErrUnsupported
 	}
-	path, err := lookPath(launch.Command[0])
-	if err != nil {
-		slog.Warn("the command of the app is not found", "app", spec.name)
-		return command{}, ErrUnsupported
-	}
 	var env []string
 	for _, name := range slices.Sorted(maps.Keys(launch.Env)) {
 		env = append(env, name+"="+launch.Env[name])
+	}
+	path, err := lookPath(launch.Command[0], mergeEnviron(os.Environ(), env), s.builtin.home)
+	if err != nil {
+		slog.Warn("the command of the app is not found", "app", spec.name)
+		return command{}, ErrUnsupported
 	}
 	return command{path: path, argv: launch.Command, env: env, dir: s.builtin.home}, nil
 }
@@ -81,15 +81,30 @@ func (s imageApps) request(spec appSpec) servicedef.Request {
 	return req
 }
 
-// lookPath finds a name without a slash in PATH. A path is left to the start, which reads a
-// relative one from the directory of the command.
-func lookPath(name string) (string, error) {
+// defaultPath is searched by a command without PATH, as by Python.
+const defaultPath = "/bin:/usr/bin"
+
+// lookPath finds a name without a slash in the PATH of env, the environment the command gets, as
+// main does. A relative directory of it is read from dir, the directory of the command, and so is
+// a name that is a relative path, which the start resolves.
+func lookPath(name string, env []string, dir string) (string, error) {
 	if strings.Contains(name, "/") {
 		return name, nil
 	}
-	path, err := exec.LookPath(name)
-	if err != nil {
-		return "", syscall.ENOENT
+	list := defaultPath
+	for _, entry := range env {
+		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+			list = value
+		}
 	}
-	return path, nil
+	for _, directory := range filepath.SplitList(list) {
+		if !filepath.IsAbs(directory) {
+			directory = filepath.Join(dir, directory)
+		}
+		path := filepath.Join(directory, name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return path, nil
+		}
+	}
+	return "", syscall.ENOENT
 }

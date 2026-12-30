@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,8 +15,8 @@ import (
 	"github.com/lablup/backend.ai/internal/servicedef"
 )
 
-// maxActionOutput is how much of each output of a command of an action is read.
-const maxActionOutput = 1 << 20
+// ErrNotRegular is a write_file whose target is no file, such as a FIFO.
+var ErrNotRegular = errors.New("the file to write is not a regular file")
 
 // actionRunner runs the prepare actions of one start as main does (service_actions.py). Its
 // errors hold the cause alone: a path or a command may hold what an earlier command printed.
@@ -66,11 +66,19 @@ func (r *actionRunner) writeFile(action servicedef.Action) error {
 	for _, line := range action.Body {
 		body.WriteString(line + "\n")
 	}
-	f, err := os.OpenFile(r.path(action.Filename), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	// Without blocking, so that a FIFO without a reader does not hold the open.
+	f, err := os.OpenFile(r.path(action.Filename), os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NONBLOCK, 0o666)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return ErrNotRegular
+	}
 	return fill(f, body.String(), action.Mode)
 }
 
@@ -103,45 +111,70 @@ func (r *actionRunner) runCommand(action servicedef.Action) (servicedef.Value, e
 	if len(action.Command) == 0 {
 		return none, fmt.Errorf("%w: an empty command", servicedef.ErrInvalidDefinition)
 	}
-	path, err := lookPath(action.Command[0])
+	env := appEnviron(nil, r.app.name)
+	path, err := lookPath(action.Command[0], env, r.apps.home)
 	if err != nil {
 		return none, err
 	}
-	// Files, not pipes: a process the command leaves behind holds up nothing.
-	out, err := scratchFile()
+	run, err := r.start(command{path: path, argv: action.Command, env: env, dir: r.apps.home})
 	if err != nil {
-		return none, errorCause(err)
-	}
-	defer func() { _ = out.Close() }()
-	errs, err := scratchFile()
-	if err != nil {
-		return none, errorCause(err)
-	}
-	defer func() { _ = errs.Close() }()
-	started, err := r.apps.sup.start(command{
-		path: path, argv: action.Command, env: appEnviron(nil, r.app.name), dir: r.apps.home,
-		stdout: out, stderr: errs,
-	})
-	if err != nil {
-		return none, errorCause(err)
-	}
-	if err := r.wait(started); err != nil {
 		return none, err
 	}
-	fields := map[string]string{}
-	for name, f := range map[string]*os.File{"out": out, "err": errs} {
-		data, err := io.ReadAll(io.NewSectionReader(f, 0, maxActionOutput))
-		if err != nil {
-			return none, errorCause(err)
-		}
-		fields[name] = string(data)
+	if err := r.wait(run.child); err != nil {
+		return none, err
 	}
+	fields := map[string]string{"out": run.out.take(), "err": run.errs.take()}
 	if action.Echo {
 		// The output of the container that is closed fails no start.
 		_, _ = os.Stdout.WriteString(fields["out"])
 		_, _ = os.Stderr.WriteString(fields["err"])
 	}
 	return servicedef.Value{Fields: fields}, nil
+}
+
+// commandRun is a started command and its two outputs.
+type commandRun struct {
+	child     child
+	out, errs captured
+}
+
+// start starts the command with its outputs captured. The ends it writes are closed here, so
+// that an output ends once the processes closed it.
+func (r *actionRunner) start(c command) (commandRun, error) {
+	out, err := r.capture()
+	if err != nil {
+		return commandRun{}, err
+	}
+	defer func() { _ = out.write.Close() }()
+	errs, err := r.capture()
+	if err != nil {
+		return commandRun{}, err
+	}
+	defer func() { _ = errs.write.Close() }()
+	c.stdout, c.stderr = out.write, errs.write
+	started, err := r.apps.sup.start(c)
+	if err != nil {
+		return commandRun{}, errorCause(err)
+	}
+	return commandRun{child: started, out: out, errs: errs}, nil
+}
+
+// capture makes a pipe for one output of a command and has it read.
+func (r *actionRunner) capture() (captured, error) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return captured{}, errorCause(err)
+	}
+	c := capture{read: read, kept: make(chan string, 1)}
+	select {
+	case r.apps.outputs.captures <- c:
+		return captured{capture: c, write: write}, nil
+	case <-r.apps.sup.stopped:
+		defer func() { _ = read.Close() }()
+		defer func() { _ = write.Close() }()
+		r.cause = ErrStopped
+		return captured{}, r.cause
+	}
 }
 
 // wait waits for the command. A stop of the app or of the kernel and the end of the wait of the
@@ -161,17 +194,4 @@ func (r *actionRunner) wait(started child) error {
 		r.cause = remains
 	}
 	return r.cause
-}
-
-// scratchFile is a file without a name, gone once closed.
-func scratchFile() (*os.File, error) {
-	f, err := os.CreateTemp("", "bai-action-*")
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Remove(f.Name()); err != nil {
-		defer func() { _ = f.Close() }()
-		return nil, err
-	}
-	return f, nil
 }
