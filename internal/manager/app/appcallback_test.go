@@ -193,15 +193,22 @@ func (s *appLoginServer) refused(name string, in appRequest) string {
 	return got.body
 }
 
-// login takes the callback and returns the app cookie.
-func (s *appLoginServer) login(host, returnPath string) (appCallback, callbackReply, string) {
+// appLogin is a callback that was taken, its answer and the app cookie it set.
+type appLogin struct {
+	callback appCallback
+	reply    callbackReply
+	cookie   string
+}
+
+// login passes the login check and takes the callback.
+func (s *appLoginServer) login(host, returnPath string) appLogin {
 	s.t.Helper()
 	callback := s.check(host, returnPath)
 	got := s.app(callback.request(host))
 	require.Equal(s.t, http.StatusFound, got.status, got.body)
 	require.Len(s.t, got.cookies, 2)
 	s.secrets = append(s.secrets, got.cookies[0].Value)
-	return callback, got, got.cookies[0].Value
+	return appLogin{callback: callback, reply: got, cookie: got.cookies[0].Value}
 }
 
 // use is a request of the app with the app cookie.
@@ -226,7 +233,8 @@ func (s *appLoginServer) requireNoSecretKept() {
 
 func TestServerGivesTheAppCookieAtTheCallback(t *testing.T) {
 	s := newAppLoginServer(t)
-	callback, got, cookie := s.login(appHost, "/lab/tree?x=1&y=%2F")
+	first := s.login(appHost, "/lab/tree?x=1&y=%2F")
+	callback, got, cookie := first.callback, first.reply, first.cookie
 	require.Equal(t, "https://a.web.example.com/lab/tree?x=1&y=%2F", got.location)
 	require.Equal(t, "no-store", got.header.Get("Cache-Control"))
 	require.Equal(t, "no-referrer", got.header.Get("Referrer-Policy"))
@@ -259,7 +267,7 @@ func TestServerGivesTheAppCookieAtTheCallback(t *testing.T) {
 	require.True(t, strings.HasPrefix(after.location, "https://api.example.com/api/v2/auth/app-login?"))
 	s.secrets = append(s.secrets, after.cookies[0].Value)
 
-	_, _, second := s.login(appHost, "/")
+	second := s.login(appHost, "/").cookie
 	s.exec(`UPDATE users SET is_active = false WHERE id = $1`, s.member.UUID())
 	require.NotEqual(t, http.StatusOK, s.use(appHost, second).status, "an inactive user")
 	s.exec(`UPDATE users SET is_active = true WHERE id = $1`, s.member.UUID())
@@ -371,10 +379,10 @@ func TestServerReturnsFromTheCallbackInsideTheApp(t *testing.T) {
 		"/.backendai/callback?code=a": "/",
 		"/x/../.backendai/callback":   "/",
 	} {
-		_, got, _ := s.login(appHost, path)
+		got := s.login(appHost, path).reply
 		require.Equal(t, "https://a.web.example.com"+want, got.location, path)
 	}
-	_, got, _ := s.login(otherAppHost, "/")
+	got := s.login(otherAppHost, "/").reply
 	require.Equal(t, "https://p.web.example.com:8443/", got.location)
 }
 
