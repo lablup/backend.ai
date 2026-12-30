@@ -105,7 +105,7 @@ func TestDeploymentSearchOnAnUpgradedDatabase(t *testing.T) {
 	}
 }
 
-// The upgrade keeps the hashes of the access tokens it can, and deletes the ended deployments of a user that is gone, as many
+// The upgrade makes access tokens of the JWTs it can, and deletes the ended deployments of a user that is gone, as many
 // as docs/upgrade.md says.
 func TestDeploymentsDeletedByTheUpgrade(t *testing.T) {
 	t.Parallel()
@@ -123,8 +123,8 @@ func TestDeploymentsDeletedByTheUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.deployment_access_tokens")
-	checkQuery(t, pool, "3", "SELECT count(*)::text FROM public.v1_access_token_hashes")
+	checkQuery(t, pool, "3", "SELECT count(*)::text FROM public.ingress_access_tokens WHERE expires_at IS NOT NULL")
 	// Every JWT starts with the base64url of {"
-	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.v1_access_token_hashes h WHERE to_jsonb(h)::text LIKE '%eyJ%'")
+	checkQuery(t, pool, "0", "SELECT count(*)::text FROM public.ingress_access_tokens a WHERE to_jsonb(a)::text LIKE '%eyJ%'")
 	checkQuery(t, pool, "16", "SELECT count(*)::text FROM public.deployments")
 }

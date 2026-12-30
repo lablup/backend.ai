@@ -254,7 +254,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0049` | A revision preset whose image does not exist is deleted with its resource slots and values, and a revision made from it names no preset. This includes a preset that was used on `main` by naming an image in the deployment request (`NOTICE`) |
 | `0049` | A preset resource slot of quantity 0 is deleted, a repeated resource option name keeps its last value, a `revision_history_limit` of 0 or less becomes 2147483647, and a `preset_values` entry with no runtime variant preset or repeating one is left out (`NOTICE`) |
 | `0050` | A model card whose domain is not the domain of its project takes the one of the project (`NOTICE`) |
-| `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), for a later migration. The token itself is not stored |
+| `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), which `0127` moves. The token itself is not stored |
 | `0051` | No hash is kept, and a `NOTICE` gives the number for each reason, of a token that is expired, is not a JWT signed with HS256, is signed with an example `jwt_secret` (`some_jwt_secret`, `JWT_SECRET`), repeats another, or belongs to a deployment `0051` deletes. Issue a new token for it |
 | `0051` | A deployment whose creator is not a user keeps no creator (`NOTICE`) |
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
@@ -278,6 +278,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
 | `0122` | A domain or a project that may use no ingress group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 | `0124` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, gets an ingress frontend in the default group of its public setting, whether or not its domain and project may use the group. One whose route port is not HTTP gets none (`NOTICE` with both numbers) |
+| `0127` | The hash of each JWT of `main` becomes an access token of the ingress frontend the `url` of its deployment is of, and `v1_access_token_hashes` is dropped. One without an expiry gets 365 days from the run. One that has expired or whose deployment has no ingress frontend is left out (`NOTICE` with the numbers): issue a new token for it |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

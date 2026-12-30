@@ -415,7 +415,6 @@ func (s *Store) SoftDelete(ctx context.Context, id entity.DomainID) (domain.Doma
 - 기본값을 하나로 제한하는 표시 column(`artifact_storages.is_default`)은 부분 unique index 가 보장한다. 생성이나 수정이 표시를 켜면 같은 transaction 에서 앞의 표시를 먼저 풀고, 다른 transaction 이 같은 표시를 동시에 켠 쪽은 index 가 충돌로 거부한다.
 - 묶음 쓰기의 항목이 본문에서 알게 된 대상(다른 항목의 표시를 푼 storage)을 audit 에 남기려면 BulkWriter 가 `pipeline.BulkAuditTargeter` 를 구현한다. 단건 쓰기의 `AuditTargeter` 와 같이 항목의 audit 대상에 더해지고, `bulk_test.go` 가 이를 시험한다.
 - `auth_providers` 의 `settings` column 은 `sqlc.yaml` 의 override 로 `entityext.Settings` 이며, notification channel 과 같고 `store/common/schema/tables.go` 는 이를 따라 생성한다.
-- `v1_access_token_hashes` 는 store 가 없다. migration `0051` 이 main 의 JWT 를 삭제하기 전에 SHA-256 hash 와 만료를 넣고, 이후의 새 migration 이 접근 토큰으로 옮긴다(BEP-1092).
 - `db.TranslateErrorMsg` 는 write 의 foreign key 위반에 constraint 별 메시지를 붙이는 `db.TranslateError` 이다. create 와 update 가 어느 id 가 없는 row 를 참조하는지 알려 준다(로그인 방식 인스턴스는 project, domain, resource policy 에 사용한다). `errors_test.go` 가 직접 만든 `pgconn.PgError` 로 데이터베이스 없이 시험한다.
 - login store(`store/api/login`)는 gate 를 사용하지 않고, credential, challenge, 세션 cookie 가 요청을 증명한다. challenge 는 text 의 hash 와 login-start cookie 의 hash 를 함께 찾고, 사용하면 삭제하므로 다른 cookie 로는 그대로 남는다. 실패 한도를 넘은 login key 의 답은 `errcode.TooManyRequests`(429)이다.
 - `errcode.Unavailable`(503)은 설치에 설정되지 않은 기능(metric data source 없이 지표 조회)이거나, 요청이 그것 없이는 처리되지 않는 외부 service 를 지금 사용할 수 없는 경우(model deployment 생성에서 Storage Proxy 로 모델 정의 파일 읽기 실패, BEP-1104)이고, `errcode.BadGateway`(502)는 그 밖의 외부 service 가 응답하지 않거나 실패한 경우이다.
