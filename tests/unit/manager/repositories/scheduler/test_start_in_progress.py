@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from decimal import Decimal
@@ -15,7 +15,6 @@ from dateutil.tz import tzutc
 
 from ai.backend.common.data.entity.domain import DomainID
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
-from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.types import AccessKey, SessionId, SessionTypes
 from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.secret.types import KeyProviderType
@@ -26,7 +25,7 @@ from ai.backend.manager.models.session.row import SessionRow
 from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
-from ai.backend.manager.repositories.scheduler.db_source.db_source import ScheduleDBSource
+from ai.backend.manager.repositories.scheduler.repository import SchedulerRepository
 from ai.backend.manager.secret.pool import KeyProviderPool
 from ai.backend.manager.sokovan.scheduler.coordinator import ScheduleCoordinator
 from ai.backend.manager.sokovan.scheduler.factory import _create_promotion_specs
@@ -46,13 +45,20 @@ from .conftest import create_pending_session_with_kernels
 
 _PHASE = StartSessionsLifecycleHandler.name()
 
+type _MakeSession = Callable[[list[KernelStatus]], Awaitable[SessionId]]
+
 
 @pytest.fixture
-def db_source(db_with_cleanup: ExtendedAsyncSAEngine) -> ScheduleDBSource:
-    return ScheduleDBSource(
+def repository(db_with_cleanup: ExtendedAsyncSAEngine) -> SchedulerRepository:
+    return SchedulerRepository(
         db_with_cleanup,
         ReconcileOpsProvider(db_with_cleanup),
-        KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        valkey_stat=MagicMock(),
+        valkey_schedule=AsyncMock(),
+        config_provider=MagicMock(),
+        storage_manager=MagicMock(),
+        permission_check=MagicMock(),
+        key_provider_pool=KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
     )
 
 
@@ -62,7 +68,7 @@ def batch_client() -> AsyncMock:
 
 
 @pytest.fixture
-def coordinator(db_source: ScheduleDBSource, batch_client: AsyncMock) -> ScheduleCoordinator:
+def coordinator(repository: SchedulerRepository, batch_client: AsyncMock) -> ScheduleCoordinator:
     """A coordinator over the real database; the agent and the event bus are mocks."""
 
     @asynccontextmanager
@@ -72,7 +78,7 @@ def coordinator(db_source: ScheduleDBSource, batch_client: AsyncMock) -> Schedul
     pool = MagicMock()
     pool.acquire = MagicMock(side_effect=acquire)
     coordinator = ScheduleCoordinator.__new__(ScheduleCoordinator)
-    coordinator._repository = db_source  # type: ignore[assignment]
+    coordinator._repository = repository
     coordinator._operation_metrics = MagicMock()
     coordinator._hook_registry = HookRegistry(HookRegistryArgs(pool, MagicMock(), MagicMock()))
     coordinator._post_transition_hooks = PostTransitionHookRegistry()
@@ -93,7 +99,7 @@ async def make_session(
     test_access_key: AccessKey,
     test_agent_id: str,
     resource_slot_types: None,
-) -> object:
+) -> _MakeSession:
     async def make(kernel_statuses: list[KernelStatus]) -> SessionId:
         session_id, kernel_ids = await create_pending_session_with_kernels(
             db_with_cleanup,
@@ -143,7 +149,7 @@ class TestStartInProgress:
     async def _run_start_pass(
         self,
         coordinator: ScheduleCoordinator,
-        db_source: ScheduleDBSource,
+        repository: SchedulerRepository,
         session_id: SessionId,
         answer: str,
     ) -> None:
@@ -156,7 +162,7 @@ class TestStartInProgress:
             lambda attempts: attempts >= 5
         )
         session.session_info.handler_options.resolve.return_value.is_timed_out.return_value = False
-        history = await db_source.get_last_session_histories([session_id])
+        history = await repository.get_last_session_histories([session_id])
         coordinator._populate_phase_history([session], history, _PHASE)
 
         launcher = AsyncMock()
@@ -179,38 +185,38 @@ class TestStartInProgress:
     async def test_in_progress_is_recorded_and_keeps_the_session_prepared(
         self,
         coordinator: ScheduleCoordinator,
-        db_source: ScheduleDBSource,
+        repository: SchedulerRepository,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        make_session: object,
+        make_session: _MakeSession,
     ) -> None:
-        session_id = await make_session([KernelStatus.PREPARED])  # type: ignore[operator]
+        session_id = await make_session([KernelStatus.PREPARED])
 
-        await self._run_start_pass(coordinator, db_source, session_id, "in_progress")
+        await self._run_start_pass(coordinator, repository, session_id, "in_progress")
 
         assert (await _session(db_with_cleanup, session_id)).status == SessionStatus.PREPARED
         (history,) = await _histories(db_with_cleanup, session_id)
         assert history.result == SchedulingResult.SKIPPED
         assert history.message == "kernel creation already in progress"
-        assert await db_source.get_last_session_histories([session_id]) == {}
+        assert await repository.get_last_session_histories([session_id]) == {}
 
     async def test_in_progress_neither_raises_nor_resets_the_retry_count(
         self,
         coordinator: ScheduleCoordinator,
-        db_source: ScheduleDBSource,
+        repository: SchedulerRepository,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        make_session: object,
+        make_session: _MakeSession,
     ) -> None:
-        session_id = await make_session([KernelStatus.PREPARED])  # type: ignore[operator]
+        session_id = await make_session([KernelStatus.PREPARED])
 
         for answer in ["failed", "in_progress", "failed", "in_progress", "in_progress"]:
-            await self._run_start_pass(coordinator, db_source, session_id, answer)
+            await self._run_start_pass(coordinator, repository, session_id, answer)
 
         assert (await _session(db_with_cleanup, session_id)).status == SessionStatus.PREPARED
         assert [(h.result, h.attempts) for h in await _histories(db_with_cleanup, session_id)] == [
             (SchedulingResult.NEED_RETRY, 2),
             (SchedulingResult.SKIPPED, 3),
         ]
-        history = await db_source.get_last_session_histories([session_id])
+        history = await repository.get_last_session_histories([session_id])
         assert history[session_id].attempts == 2
 
 
@@ -226,18 +232,18 @@ class TestPromotionFromPrepared:
     async def test_a_prepared_session_with_running_kernels_runs_once(
         self,
         coordinator: ScheduleCoordinator,
-        db_source: ScheduleDBSource,
+        repository: SchedulerRepository,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        make_session: object,
+        make_session: _MakeSession,
         test_scaling_group_id: ResourceGroupID,
         batch_client: AsyncMock,
     ) -> None:
-        session_id = await make_session([KernelStatus.RUNNING] * 2)  # type: ignore[operator]
+        session_id = await make_session([KernelStatus.RUNNING] * 2)
 
         await self._promote(coordinator, test_scaling_group_id)
         await self._promote(coordinator, test_scaling_group_id)
         # An attempt that read the session as PREPARED and ends late
-        late = await db_source.update_with_history(
+        late = await repository.update_with_history(
             SessionStatusBatchUpdater(
                 session_ids=[session_id],
                 to_status=SessionStatus.CREATING,
@@ -251,23 +257,31 @@ class TestPromotionFromPrepared:
         session = await _session(db_with_cleanup, session_id)
         assert session.status == SessionStatus.RUNNING
         assert session.starts_at is not None
-        assert SessionStatus.RUNNING.name in session.status_history
+        assert SessionStatus.RUNNING.name in (session.status_history or {})
         batch_client.trigger_batch_execution.assert_awaited_once()
-        (history,) = await _histories(db_with_cleanup, SessionID(session_id))
+        (history,) = await _histories(db_with_cleanup, session_id)
         assert history.from_status == SessionStatus.PREPARED
         assert history.to_status == SessionStatus.RUNNING
 
-    async def test_a_prepared_session_with_a_kernel_left_to_run_stays(
+    @pytest.mark.parametrize(
+        "kernel_statuses",
+        [
+            [KernelStatus.RUNNING, KernelStatus.PREPARED],
+            [KernelStatus.TERMINATED, KernelStatus.TERMINATED],
+            [KernelStatus.RUNNING, KernelStatus.TERMINATED],
+        ],
+        ids=["left-to-run", "all-terminated", "running-and-terminated"],
+    )
+    async def test_a_prepared_session_without_every_kernel_running_stays(
         self,
         coordinator: ScheduleCoordinator,
         db_with_cleanup: ExtendedAsyncSAEngine,
-        make_session: object,
+        make_session: _MakeSession,
         test_scaling_group_id: ResourceGroupID,
         batch_client: AsyncMock,
+        kernel_statuses: list[KernelStatus],
     ) -> None:
-        session_id = await make_session(  # type: ignore[operator]
-            [KernelStatus.RUNNING, KernelStatus.PREPARED]
-        )
+        session_id = await make_session(kernel_statuses)
 
         await self._promote(coordinator, test_scaling_group_id)
 
