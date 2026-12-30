@@ -52,10 +52,6 @@ func TestAChangedRouteIsPendingAgain(t *testing.T) {
 		"backend":  func(a *appaddress.Address) { a.Backend = a.Backends[1].ID },
 		"weight":   func(a *appaddress.Address) { a.Groups = []appaddress.Group{{ID: a.Groups[0].ID, Weight: 50}} },
 		"origins":  func(a *appaddress.Address) { a.AllowedOrigins = []string{"https://webui.example.com"} },
-		"port": func(a *appaddress.Address) {
-			a.Backends = []appaddress.Backend{{ID: a.Backends[0].ID, Port: new(int32(90))}, a.Backends[1]}
-		},
-		"backends": func(a *appaddress.Address) { a.Backends = a.Backends[:1] },
 	} {
 		t.Run(name, func(t *testing.T) {
 			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
@@ -65,6 +61,28 @@ func TestAChangedRouteIsPendingAgain(t *testing.T) {
 				t.Fatalf("apply = %+v, %v", reply, err)
 			}
 			wantState(t, apps, address.Frontend, appaddress.StatePending)
+		})
+	}
+}
+
+func TestAChangeOfTheServicesAloneKeepsTheRouteApplied(t *testing.T) {
+	for name, change := range map[string]func(*appaddress.Address){
+		"port": func(a *appaddress.Address) {
+			a.Backends = []appaddress.Backend{{ID: a.Backends[0].ID, Port: new(int32(90))}, a.Backends[1]}
+		},
+		"list": func(a *appaddress.Address) { a.Backends = a.Backends[:1] },
+		"order": func(a *appaddress.Address) {
+			a.Backends = []appaddress.Backend{a.Backends[1], a.Backends[0]}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+			applied(t, apps, address)
+			change(&address)
+			if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+				t.Fatalf("apply = %+v, %v", reply, err)
+			}
+			wantState(t, apps, address.Frontend, appaddress.StateApplied)
 		})
 	}
 }

@@ -188,15 +188,11 @@ func invalidApp(message string) appaddress.Reply {
 	return appaddress.Reply{Rejected: true, Code: codeInvalid, Message: message}
 }
 
-// sameRoute reports whether the two addresses of a frontend write the same HTTPRoute and
-// Services.
+// sameRoute reports whether the two addresses of a frontend make the same HTTPRoute. A change
+// of the backends changes the Services alone.
 func sameRoute(a, b appaddress.Address) bool {
 	return a.Gateway == b.Gateway && a.Hostname == b.Hostname && a.Backend == b.Backend &&
-		slices.EqualFunc(a.Backends, b.Backends, sameBackend) && slices.Equal(a.Groups, b.Groups) && slices.Equal(a.AllowedOrigins, b.AllowedOrigins)
-}
-
-func sameBackend(a, b appaddress.Backend) bool {
-	return a.ID == b.ID && (a.Port == nil) == (b.Port == nil) && (a.Port == nil || *a.Port == *b.Port)
+		slices.Equal(a.Groups, b.Groups) && slices.Equal(a.AllowedOrigins, b.AllowedOrigins)
 }
 
 // cloneAddress copies the address so that a caller does not change what is recorded.
