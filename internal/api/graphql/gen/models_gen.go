@@ -778,6 +778,23 @@ type AdminImageFilter struct {
 	Not []*AdminImageFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter`, combined with `AND`, `OR` and `NOT`. The conditions that are set apply together.
+type AdminIngressFilter struct {
+	// Type of the target: `session` or `deployment`.
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
+	// The app of a session. An ingress of a deployment has none.
+	AppName *StringFilter `json:"appName,omitempty"`
+	// The port of a deployment. An ingress of a session, and one of the first port, has none.
+	TargetPort *IntFilter      `json:"targetPort,omitempty"`
+	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminIngressFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminIngressFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminIngressFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the search of all ingress gateways: the fields of `IngressGatewayFilter` and `AND`, `OR`, `NOT`.
 type AdminIngressGatewayFilter struct {
 	IngressGatewayGroupID  *UUIDFilter `json:"ingressGatewayGroupId,omitempty"`
@@ -7823,6 +7840,17 @@ type IngressAccessTokenPage struct {
 	TotalCount int `json:"totalCount"`
 }
 
+// Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
+type IngressFilter struct {
+	// Type of the target: `session` or `deployment`.
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
+	// The app of a session. An ingress of a deployment has none.
+	AppName *StringFilter `json:"appName,omitempty"`
+	// The port of a deployment. An ingress of a session, and one of the first port, has none.
+	TargetPort *IntFilter      `json:"targetPort,omitempty"`
+	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
+}
+
 // Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
@@ -8032,6 +8060,18 @@ type IngressGatewayPage struct {
 	// The ingress gateways of the page.
 	Items []*IngressGateway `json:"items"`
 	// Number of ingress gateways that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. Order of the ingress search. Set exactly one field. In a list of these, the list order is the priority.
+type IngressOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of ingresses.
+type IngressPage struct {
+	Items []*Ingress `json:"items"`
+	// Number of ingresses that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
 }
 
@@ -12102,6 +12142,8 @@ type Project struct {
 	UsableIngressGatewayGroups *IngressGatewayGroupPage `json:"usableIngressGatewayGroups"`
 	// Added in 27.01.0. The ingress gateways of the ingress gateway groups linked to both the project and its domain. `resourceGroupId` keeps those in the cluster of the resource group; one that is not assigned to both, or has no cluster, leaves none. A caller without the read permission on ingress gateways in the project gets an empty page with a `totalCount` of 0. With no `limit` the page has 10 ingress gateways. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	UsableIngressGateways *IngressGatewayPage `json:"usableIngressGateways"`
+	// Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (Project) IsNode() {}

@@ -230,6 +230,7 @@ func TestOrdersAreServedByAnIndex(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	searchtest.CheckOrderIndexes(t, e.pool, e.store.spec, e.store.orders)
+	searchtest.CheckOrderIndexes(t, e.pool, e.store.ingressSpec, e.store.ingressOrders)
 }
 
 // sessionFrontend makes the permission graph node of a session of the project and a frontend of one of

@@ -3,6 +3,7 @@ package ingressfrontendstore
 import (
 	"errors"
 
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
@@ -37,6 +38,11 @@ type Store struct {
 	searcher *search.Searcher[ingressfrontendid.FrontendID]
 	orders   search.OrderMap[ingressfrontend.OrderField]
 	filters  search.FilterSpec[ingressfrontend.Filter]
+
+	ingressSpec     *search.Spec
+	ingressSearcher *search.Searcher[ingress.IngressID]
+	ingressOrders   search.OrderMap[ingressfrontend.IngressOrderField]
+	ingressFilters  search.FilterSpec[ingressfrontend.IngressFilter]
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -60,6 +66,13 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	ingressSpec, err := search.NewSpec(search.SpecOptions{
+		Table: schema.Ingresses, Entity: ingress.Kind{}.Type(),
+		ID: schema.IngressesID, CreatedAt: schema.IngressesCreatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
 	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
 	if err != nil {
 		return nil, err
@@ -78,6 +91,13 @@ func New(d Deps) (*Store, error) {
 			ingressfrontend.OrderState:     search.Col(schema.IngressFrontendsState),
 		},
 		filters: filterSpec(),
+
+		ingressSpec:     ingressSpec,
+		ingressSearcher: search.New(ingressSpec, ingressIDScanner{}),
+		ingressOrders: search.OrderMap[ingressfrontend.IngressOrderField]{
+			ingressfrontend.IngressOrderCreatedAt: search.Col(schema.IngressesCreatedAt),
+		},
+		ingressFilters: ingressFilterSpec(),
 	}, nil
 }
 

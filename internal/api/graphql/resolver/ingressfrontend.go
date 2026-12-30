@@ -182,6 +182,56 @@ func ingressNode(v ingressfrontend.Ingress) *gen.Ingress {
 	return out
 }
 
+func ingressSearch(ctx context.Context, f ingressfrontend.IngressFilter, orderBy []*gen.IngressOrderBy, args pageinput.Args) (ingressfrontend.IngressSearchInput, error) {
+	var in ingressfrontend.IngressSearchInput
+	p, err := args.Page()
+	if err != nil {
+		return in, err
+	}
+	in.Page, in.Skip, in.Filter = p, pageSkip(ctx), f
+	for _, k := range orderBy {
+		if k.CreatedAt != nil {
+			in.Order = append(in.Order, query.Order[ingressfrontend.IngressOrderField]{Field: ingressfrontend.IngressOrderCreatedAt, Direction: orderDirection(*k.CreatedAt)})
+		}
+	}
+	return in, nil
+}
+
+func ingressFilter(f *gen.IngressFilter) ingressfrontend.IngressFilter {
+	if f == nil {
+		return ingressfrontend.IngressFilter{}
+	}
+	return ingressfrontend.IngressFilter{
+		TargetEntityType: stringFilter(f.TargetEntityType), AppName: stringFilter(f.AppName),
+		TargetPort: intFilter(f.TargetPort), CreatedAt: timeFilter(f.CreatedAt),
+	}
+}
+
+func adminIngressFilter(f *gen.AdminIngressFilter) ingressfrontend.IngressFilter {
+	if f == nil {
+		return ingressfrontend.IngressFilter{}
+	}
+	out := ingressFilter(&gen.IngressFilter{TargetEntityType: f.TargetEntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
+	for _, sub := range f.And {
+		out.And = append(out.And, adminIngressFilter(sub))
+	}
+	for _, sub := range f.Or {
+		out.Or = append(out.Or, adminIngressFilter(sub))
+	}
+	for _, sub := range f.Not {
+		out.Not = append(out.Not, adminIngressFilter(sub))
+	}
+	return out
+}
+
+func ingressPage(res query.Result[ingressfrontend.Ingress]) *gen.IngressPage {
+	out := &gen.IngressPage{Items: make([]*gen.Ingress, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, ingressNode(v))
+	}
+	return out
+}
+
 // ingressNodes is the batch function of the Ingress loader: it reads the ingresses of keys in one
 // bulk get. A key whose ingress is missing or unreadable answers nil.
 func (r *Resolver) ingressNodes(ctx context.Context, keys []nodeKey) ([]gen.Node, []error) {
