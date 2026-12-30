@@ -79,12 +79,17 @@ func (d Definition) Resolve(ctx context.Context, req Request, runner Runner) (La
 		return Launch{}, err
 	}
 	for _, argument := range arguments {
-		for _, part := range append([]string{argument.Name}, argument.Values...) {
-			text, err := vars.apply(part)
-			if err != nil {
-				return Launch{}, fmt.Errorf("argument %q: %w", argument.Name, err)
+		parts := append([]string{argument.Name}, argument.Values...)
+		// A requested argument goes in as given: a template would read the variables and an error
+		// would quote the request.
+		requested := slices.ContainsFunc(req.Arguments, func(a Argument) bool { return a.Name == argument.Name })
+		for _, part := range parts {
+			if !requested {
+				if part, err = vars.apply(part); err != nil {
+					return Launch{}, fmt.Errorf("argument %q: %w", argument.Name, err)
+				}
 			}
-			command = append(command, text)
+			command = append(command, part)
 		}
 	}
 	env, err := d.env(req.Envs, vars)

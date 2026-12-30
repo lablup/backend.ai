@@ -55,9 +55,28 @@ func TestResolve(t *testing.T) {
 			want: Launch{
 				Command: []string{
 					"/usr/local/bin/python", "-m", "app", "--ports", "[1, 2]",
-					"--auth", "/usr/local/bin/python", "--port", "2", "--many", "a", "b", "--bare",
+					"--auth", "{runtime_path}", "--port", "2", "--many", "a", "b", "--bare",
 				},
 				Env: map[string]string{"PASSWORD": "{x}", "APP_PORT": "1", "KEEP": "${HOME}"},
+			},
+		},
+		{
+			name:     "requested values stay as given",
+			document: full,
+			request: Request{
+				RuntimePath: "/bin/py", Ports: []int{1, 2},
+				Envs: map[string]string{"PASSWORD": `{"a": {"runtime_path": "{runtime_path}"}}`},
+			},
+			args: `{"--auth": "{s3cr3t}", "--many": ["{runtime_path}", "{\"a\": {\"b\": 1}}", "${{ ports[0] }}", "{"]}`,
+			want: Launch{
+				Command: []string{
+					"/bin/py", "-m", "app", "--ports", "[1, 2]",
+					"--auth", "{s3cr3t}", "--port", "2",
+					"--many", "{runtime_path}", `{"a": {"b": 1}}`, "${{ ports[0] }}", "{",
+				},
+				Env: map[string]string{
+					"PASSWORD": `{"a": {"runtime_path": "{runtime_path}"}}`, "APP_PORT": "1", "KEEP": "${HOME}",
+				},
 			},
 		},
 		{
@@ -112,11 +131,6 @@ func TestResolveRefusals(t *testing.T) {
 			Request{Envs: map[string]string{"PASSWORD": secret}, ExistingEnvs: []string{"PASSWORD"}},
 			ErrEnvExists, "PASSWORD",
 		},
-		{
-			"value with a brace",
-			Request{Arguments: Arguments{{Name: "--auth", Values: []string{`{"` + secret + `"}`}}}},
-			ErrInvalidDefinition, "--auth",
-		},
 	}
 	definition, err := load(t, document)
 	if err != nil {
@@ -129,7 +143,7 @@ func TestResolveRefusals(t *testing.T) {
 			if !errors.Is(err, tc.want) || !strings.Contains(err.Error(), tc.names) || strings.Contains(err.Error(), secret) {
 				t.Errorf("err = %v, want %v naming %s without the value", err, tc.want, tc.names)
 			}
-			if tc.want != ErrInvalidDefinition && len(runner.actions) != 0 {
+			if len(runner.actions) != 0 {
 				t.Errorf("a refused request ran %d actions", len(runner.actions))
 			}
 		})
@@ -187,14 +201,46 @@ func TestResolveActions(t *testing.T) {
 	}
 }
 
+// The expected pieces are str(piece) of main's run_command, and the body is what write_tempfile
+// writes for a string.
+func TestResolveActionValuesAsMain(t *testing.T) {
+	definition, err := load(t, `{
+		"command": ["a"],
+		"prestart": [
+			{"action": "write_tempfile", "args": {"body": "port = {ports[0]}\n"}},
+			{"action": "run_command", "args": {"command": ["sleep", 5, -1, 1.0, 0.5, 12345678901234567890]}}
+		]
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &recorder{}
+	if _, err := definition.Resolve(t.Context(), Request{Ports: []int{7}}, runner); err != nil {
+		t.Fatal(err)
+	}
+	want := []Action{
+		{Kind: WriteTempfile, Body: []string{"port = 7\n"}, Mode: "644"},
+		{Kind: RunCommand, Command: []string{"sleep", "5", "-1", "1.0", "0.5", "12345678901234567890"}, Mode: "644"},
+	}
+	if !reflect.DeepEqual(runner.actions, want) {
+		t.Errorf("actions = %+v, want %+v", runner.actions, want)
+	}
+}
+
 func TestResolveInvalidActions(t *testing.T) {
 	for name, action := range map[string]string{
-		"unknown action":   `{"action": "rm", "args": {}}`,
-		"missing argument": `{"action": "mkdir", "args": {}}`,
-		"unknown argument": `{"action": "mkdir", "args": {"path": "a", "x": "s3cr3t"}}`,
-		"not a string":     `{"action": "mkdir", "args": {"path": 12345}}`,
-		"not a list":       `{"action": "run_command", "args": {"command": "s3cr3t"}}`,
-		"not a boolean":    `{"action": "log", "args": {"message": "a", "debug": 12345}}`,
+		"unknown action":    `{"action": "rm", "args": {}}`,
+		"missing argument":  `{"action": "mkdir", "args": {}}`,
+		"unknown argument":  `{"action": "mkdir", "args": {"path": "a", "x": "s3cr3t"}}`,
+		"not a string":      `{"action": "mkdir", "args": {"path": 12345}}`,
+		"not a list":        `{"action": "run_command", "args": {"command": "s3cr3t"}}`,
+		"null in a command": `{"action": "run_command", "args": {"command": ["a", null]}}`,
+		"null command":      `{"action": "run_command", "args": {"command": null}}`,
+		"null in a body":    `{"action": "write_file", "args": {"filename": "a", "body": [null]}}`,
+		"text for a body":   `{"action": "write_file", "args": {"filename": "a", "body": "s3cr3t"}}`,
+		"number in a body":  `{"action": "write_tempfile", "args": {"body": [12345]}}`,
+		"null path":         `{"action": "mkdir", "args": {"path": null}}`,
+		"not a boolean":     `{"action": "log", "args": {"message": "a", "debug": 12345}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			definition, err := load(t, `{"command": ["a"], "prestart": [`+action+`]}`)
@@ -221,6 +267,12 @@ func TestLoadInvalid(t *testing.T) {
 		"unknown key":              `{"command": "a", "extra": "s3cr3t"}`,
 		"key in another case":      `{"Command": "a"}`,
 		"argument of a wrong type": `{"command": "a", "default_arguments": {"-a": 12345}}`,
+		"null in the command":      `{"command": ["a", null]}`,
+		"null environment value":   `{"command": "a", "env": {"A": null}}`,
+		"null url template":        `{"command": "a", "url_template": null}`,
+		"null allowed environment": `{"command": "a", "allowed_envs": [null]}`,
+		"null allowed argument":    `{"command": "a", "allowed_arguments": [null]}`,
+		"null in a default value":  `{"command": "a", "default_arguments": {"-a": [null]}}`,
 		"malformed action":         `{"command": "a", "prestart": [12345]}`,
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -98,13 +98,20 @@ func (d ActionDefinition) render(vars variables) (Action, error) {
 		case "filename":
 			action.Filename, err = vars.formatString(raw)
 		case "body":
-			action.Body, err = vars.formatList(raw)
+			// write_tempfile of main writes a string as it is: the same file as a list of one line.
+			if d.Action == WriteTempfile && bytes.HasPrefix(raw, []byte(`"`)) {
+				var line string
+				line, err = vars.formatString(raw)
+				action.Body = []string{line}
+			} else {
+				action.Body, err = vars.formatList(raw)
+			}
 		case "mode":
 			action.Mode, err = vars.formatString(raw)
 		case "path":
 			action.Path, err = vars.formatString(raw)
 		case "command":
-			action.Command, err = vars.formatList(raw)
+			action.Command, err = vars.formatCommand(raw)
 		case "message":
 			action.Message, err = vars.formatString(raw)
 		case "append":
@@ -130,16 +137,19 @@ func flag(raw json.RawMessage) (bool, error) {
 }
 
 func (v variables) formatString(raw json.RawMessage) (string, error) {
-	var text string
-	if !bytes.HasPrefix(raw, []byte(`"`)) || json.Unmarshal(raw, &text) != nil {
-		return "", fmt.Errorf("%w: not a string", ErrInvalidDefinition)
+	text, err := stringOf(raw)
+	if err != nil {
+		return "", err
 	}
 	return v.format(text)
 }
 
 func (v variables) formatList(raw json.RawMessage) ([]string, error) {
-	var list []string
-	if err := json.Unmarshal(raw, &list); err != nil {
+	list, err := stringsOf(raw)
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
 		return nil, fmt.Errorf("%w: not a list of strings", ErrInvalidDefinition)
 	}
 	for i, text := range list {
@@ -150,4 +160,25 @@ func (v variables) formatList(raw json.RawMessage) ([]string, error) {
 		list[i] = formatted
 	}
 	return list, nil
+}
+
+// formatCommand also takes a number, in its JSON spelling.
+func (v variables) formatCommand(raw json.RawMessage) ([]string, error) {
+	var members []json.RawMessage
+	if json.Unmarshal(raw, &members) != nil || members == nil {
+		return nil, fmt.Errorf("%w: not a list of strings and numbers", ErrInvalidDefinition)
+	}
+	command := make([]string, len(members))
+	for i, member := range members {
+		if bytes.IndexByte([]byte("-0123456789"), member[0]) >= 0 {
+			command[i] = string(member)
+			continue
+		}
+		text, err := v.formatString(member)
+		if err != nil {
+			return nil, err
+		}
+		command[i] = text
+	}
+	return command, nil
 }

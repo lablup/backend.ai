@@ -40,10 +40,42 @@ type CommandLine struct {
 
 // UnmarshalJSON reads a string or a list of strings.
 func (c *CommandLine) UnmarshalJSON(data []byte) error {
+	var err error
 	if bytes.HasPrefix(data, []byte("[")) {
-		return json.Unmarshal(data, &c.Args)
+		c.Args, err = stringsOf(data)
+	} else {
+		c.Script, err = stringOf(data)
 	}
-	return json.Unmarshal(data, &c.Script)
+	return err
+}
+
+// stringOf reads a string. null is refused: json would read it as "".
+func stringOf(raw json.RawMessage) (string, error) {
+	var text string
+	if !bytes.HasPrefix(raw, []byte(`"`)) || json.Unmarshal(raw, &text) != nil {
+		return "", fmt.Errorf("%w: not a string", ErrInvalidDefinition)
+	}
+	return text, nil
+}
+
+// stringsOf reads a list of strings, none of them null. null for the list is no list.
+func stringsOf(raw json.RawMessage) ([]string, error) {
+	var members []json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil || members == nil {
+		if err != nil {
+			return nil, fmt.Errorf("%w: not a list of strings", ErrInvalidDefinition)
+		}
+		return nil, nil
+	}
+	list := make([]string, len(members))
+	for i, member := range members {
+		text, err := stringOf(member)
+		if err != nil {
+			return nil, err
+		}
+		list[i] = text
+	}
+	return list, nil
 }
 
 // Argument is an option name and the values that follow it.
@@ -79,9 +111,9 @@ func (a *Arguments) UnmarshalJSON(data []byte) error {
 		argument := Argument{Name: name}
 		if bytes.HasPrefix(raw, []byte(`"`)) {
 			argument.Values = []string{""}
-			err = json.Unmarshal(raw, &argument.Values[0])
+			argument.Values[0], err = stringOf(raw)
 		} else {
-			err = json.Unmarshal(raw, &argument.Values)
+			argument.Values, err = stringsOf(raw)
 		}
 		if err != nil {
 			return fmt.Errorf("%w: argument %q is not a string, a list of strings or null", ErrInvalidDefinition, name)
@@ -138,6 +170,23 @@ func read(root *os.Root, file string) (Definition, error) {
 	return parse(strings.TrimSuffix(file, ".json"), data)
 }
 
+// stringMapOf reads an object of strings, none of them null. null for the object is no object.
+func stringMapOf(raw json.RawMessage) (map[string]string, error) {
+	var members map[string]json.RawMessage
+	if json.Unmarshal(raw, &members) != nil {
+		return nil, fmt.Errorf("%w: not an object of strings", ErrInvalidDefinition)
+	}
+	texts := make(map[string]string, len(members))
+	for name, member := range members {
+		text, err := stringOf(member)
+		if err != nil {
+			return nil, err
+		}
+		texts[name] = text
+	}
+	return texts, nil
+}
+
 // parse reads the keys one by one: a struct would match them regardless of case. A JSON error is
 // not wrapped, for it quotes the input.
 func parse(name string, data []byte) (Definition, error) {
@@ -159,17 +208,17 @@ func parse(name string, data []byte) (Definition, error) {
 		case "noop":
 			err = json.Unmarshal(raw, &definition.Noop)
 		case "url_template":
-			err = json.Unmarshal(raw, &definition.URLTemplate)
+			definition.URLTemplate, err = stringOf(raw)
 		case "prestart":
 			err = json.Unmarshal(raw, &prestart)
 		case "prestart_actions":
 			err = json.Unmarshal(raw, &prestartActions)
 		case "env":
-			err = json.Unmarshal(raw, &definition.Env)
+			definition.Env, err = stringMapOf(raw)
 		case "allowed_envs":
-			err = json.Unmarshal(raw, &definition.AllowedEnvs)
+			definition.AllowedEnvs, err = stringsOf(raw)
 		case "allowed_arguments":
-			err = json.Unmarshal(raw, &definition.AllowedArguments)
+			definition.AllowedArguments, err = stringsOf(raw)
 		case "default_arguments":
 			err = json.Unmarshal(raw, &definition.DefaultArguments)
 		default:
