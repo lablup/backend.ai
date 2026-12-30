@@ -158,7 +158,7 @@ These do not make an entity either:
 ![How the permission of a field is decided](field-permission.svg)
 
 - A read of a field needs the READ of the parent entity. Creating, updating and deleting a field changes the parent entity, so it needs the UPDATE. These operations differ now:
-  - Deleting the two kinds of access token and an auto scaling rule: HARD_DELETE of the parent entity
+  - Deleting a deployment access token and an auto scaling rule: HARD_DELETE of the parent entity
   - Adding and removing an image alias: global UPDATE of the image type
   - Reading a startup script by id and reading its revisions: UPDATE of the user
   - Using the apps of a session or a deployment: USE of the target, to change to UPDATE of the ingress
@@ -219,7 +219,7 @@ Ingresses are read in the scope of a session, a deployment, a project, an ingres
 | Ingress gateway list of a domain, a project or an ingress gateway group | Ingress gateway READ in that scope | Left out of the list of the domain or the project |
 | Gateway and settings of an ingress gateway | Ingress gateway READ | Not read, unless another path gives the READ |
 
-This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too. The read of one ingress decides the READ of the ingress and answers its addresses; the APIs that get, search or change a frontend directly decide the permission of the session or the deployment.
+This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too. The read of one ingress decides the READ of the ingress and answers its addresses. The APIs that issue, read and purge access tokens decide the permission of the ingress too; the APIs that get, search or change a frontend directly decide the permission of the session or the deployment.
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|

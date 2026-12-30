@@ -4464,7 +4464,7 @@ type CreateIdleCheckerInput struct {
 	InitialGracePeriodSeconds int `json:"initialGracePeriodSeconds" validate:"min=0"`
 }
 
-// Added in 27.01.0. Input for creating an access token of the ingress of an ingress frontend.
+// Added in 27.01.0. Input for creating an access token of an ingress.
 type CreateIngressAccessTokenInput struct {
 	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -7782,6 +7782,8 @@ type Ingress struct {
 	TargetPort *int `json:"targetPort,omitempty"`
 	// The ingress frontends, releasing ones included, the newest first. Empty once every address was released.
 	Frontends []*IngressFrontend `json:"frontends"`
+	// Added in 27.01.0. The access tokens of the ingress, which are valid on each of its addresses, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	AccessTokens *IngressAccessTokenPage `json:"accessTokens"`
 }
 
 func (Ingress) IsNode() {}
@@ -7861,8 +7863,6 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending. It needs the read permission of the session or the deployment of the ingress, also for a frontend read through the ingress; without it the field answers an error.
-	AccessTokens *IngressAccessTokenPage `json:"accessTokens"`
 }
 
 // Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
