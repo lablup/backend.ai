@@ -189,13 +189,13 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 도메인, 프로젝트, ingress gateway group 의 ingress gateway 목록 | 그 범위의 ingress gateway READ | 도메인과 프로젝트의 목록에서 제외됨 |
 | ingress gateway 의 Gateway 와 설정 | ingress gateway READ | 다른 경로의 READ 가 없으면 조회되지 않음 |
 
-이 구조는 예정입니다. 지금은 ingress 엔티티가 없어 frontend 와 backend 를 세션이나 deployment 의 권한으로 판정합니다.
+이 구조는 일부만 구현했습니다. ingress 엔티티가 있고 ingress backend 마다 하나를 참조합니다. frontend 와 접근 토큰은 참조하지 않고, 조회하는 API 가 없으며, frontend 와 backend 는 세션이나 deployment 의 권한으로 판정합니다.
 
 | 이 문서의 이름 | 지금 API 의 타입 | 지금 테이블 | 변경할 테이블 |
 |---|---|---|---|
 | ingress gateway group | `IngressGatewayGroup` | `ingress_gateway_groups` | 그대로 |
 | ingress gateway | `IngressGateway` | `ingress_gateways` | 그대로 |
-| ingress | 없음 | 없음 | `ingresses` |
+| ingress | 없음 | `ingresses` | 같음 |
 | ingress backend | 없음 | `ingress_backends` | 그대로 |
 | ingress frontend | `IngressFrontend` | `ingress_frontends` | 그대로 |
 | ingress 접근 토큰 | `IngressAccessToken` | `ingress_access_tokens` | 그대로 |
@@ -310,7 +310,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, 수정, 해제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션이 끝나면 worker 가 그 ingress frontend 를 삭제하거나 해제 대기로 변경합니다. 세션 앱의 ingress frontend 를 만드는 API 와 ingress 엔티티는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway group 에 허용된 도메인과 프로젝트의 검색, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, 수정, 해제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션이 끝나면 worker 가 그 ingress frontend 를 삭제하거나 해제 대기로 변경합니다. 세션 앱의 ingress frontend 를 만드는 API 는 아직 없습니다. ingress backend 마다 ingress 엔티티가 있고, 조회하는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|

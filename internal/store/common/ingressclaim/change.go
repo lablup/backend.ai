@@ -412,7 +412,7 @@ func (w *Writer) lockGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]
 }
 
 // DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
-// ports, tokens and logins. The backends stay: they go with the node of the target.
+// ports, tokens and logins. The backends and their ingresses stay: DeleteIngresses removes them.
 func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
 	claim := Input{Target: target, op: errcode.Purge}
 	of := sqlgen.ListClaimTargetGroupsParams{EntityType: string(target.Type), EntityID: target.UUID}
@@ -443,7 +443,7 @@ func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.Runt
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
 // no external object registered for it in runtime_objects, under the target ingress_frontend and
 // its id, is deleted with its names, ports, tokens and logins, and a backend left with no
-// frontend goes with it. A registered one becomes releasing and keeps its address until it is
+// frontend goes with its ingress. A registered one becomes releasing and keeps its address until it is
 // removed outside; a releasing one stays as it is. The caller holds the row locks of the
 // sessions, and the writer of an external object registers it under the same locks.
 func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
@@ -472,10 +472,11 @@ func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, session
 	if err := w.q.ReleaseClaimFrontends(ctx, tx, frontends); err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	if err := w.q.DeleteEmptyClaimSessionBackends(ctx, tx, ids); err != nil {
+	empty, err := w.q.ListEmptyClaimSessionIngresses(ctx, tx, ids)
+	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	return nil
+	return w.purgeIngresses(ctx, tx, empty)
 }
 
 // Frontend is a frontend of a target and its group.

@@ -204,7 +204,8 @@ func buildStructure(src sources) (structure, error) {
 			// The name is the entity type of the code, when it has one.
 			candidates := append([]string{d.ID}, own...)
 			if len(d.types) > 0 {
-				candidates = append(candidates, snake(d.types[0]))
+				// The type goes first: the id of a box may be the name of another entity.
+				candidates = append([]string{snake(d.types[0])}, candidates...)
 			}
 			if i := slices.IndexFunc(candidates, func(c string) bool { return slices.Contains(entityTypes, c) }); i >= 0 {
 				name = candidates[i]

@@ -25,7 +25,8 @@ func publish(t *testing.T, e *sessiontest.Env, a app) uuid.UUID {
 	backend, frontend, group := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	args := pgx.NamedArgs{"b": backend, "f": frontend, "g": group, "s": a.session, "a": a.name, "n": "app-" + frontend.String()[24:]}
 	e.Tx(func(tx pgx.Tx) {
-		e.Exec(tx, `INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@b, 'session', @s, @a)`, args)
+		e.Exec(tx, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', @s) RETURNING id, entity_type, entity_id)
+			INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id) SELECT @b::uuid, entity_type, entity_id, @a::text, id FROM i`, args)
 		e.Exec(tx, `INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port) VALUES (@f, @b, @g, @n, 443)`, args)
 		e.Exec(tx, `INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) VALUES (@g, @n, @f)`, args)
 		e.Exec(tx, `INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) VALUES (@g, 443, @f)`, args)

@@ -124,6 +124,11 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 	terminatedRecent := addSession(t, pool, "terminated", 1)
 	runningOld := addSession(t, pool, "running", 0)
 	execSQL(t, pool, `UPDATE sessions SET created_at = now() - interval '90 days' WHERE id = $1`, runningOld)
+	// The ingress of a session holds back its node.
+	execSQL(t, pool, `INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, terminatedOld)
+	execSQL(t, pool, `WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id, entity_type, entity_id),
+		b AS (INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'jupyter', id FROM i)
+		INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'ingress', id FROM i`, terminatedOld)
 
 	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
 		t.Fatal(err)
@@ -144,6 +149,9 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM retention_policies WHERE category = 'sessions' AND last_swept_at IS NOT NULL`); n != 1 {
 		t.Errorf("swept policies = %d, want 1", n)
+	}
+	if n := count(t, pool, `SELECT (SELECT count(*) FROM ingresses) + (SELECT count(*) FROM virtual_entities WHERE entity_type = 'ingress')`); n != 0 {
+		t.Errorf("rows of the ingress of a deleted session = %d, want 0", n)
 	}
 }
 

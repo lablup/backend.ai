@@ -43,6 +43,19 @@ func (q *Queries) DeleteClaimFrontend(ctx context.Context, db DBTX, id uuid.UUID
 	return err
 }
 
+const deleteClaimIngress = `-- name: DeleteClaimIngress :execrows
+DELETE FROM ingresses
+WHERE id = $1::uuid
+`
+
+func (q *Queries) DeleteClaimIngress(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, deleteClaimIngress, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteClaimTargetFrontends = `-- name: DeleteClaimTargetFrontends :exec
 WITH locked AS MATERIALIZED (
     SELECT f.id
@@ -63,17 +76,6 @@ type DeleteClaimTargetFrontendsParams struct {
 // The rows are locked in the order of their ids, as every write of several frontends locks them.
 func (q *Queries) DeleteClaimTargetFrontends(ctx context.Context, db DBTX, arg DeleteClaimTargetFrontendsParams) error {
 	_, err := db.Exec(ctx, deleteClaimTargetFrontends, arg.EntityType, arg.EntityID)
-	return err
-}
-
-const deleteEmptyClaimSessionBackends = `-- name: DeleteEmptyClaimSessionBackends :exec
-DELETE FROM ingress_backends b
-WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
-`
-
-func (q *Queries) DeleteEmptyClaimSessionBackends(ctx context.Context, db DBTX, sessionIds []uuid.UUID) error {
-	_, err := db.Exec(ctx, deleteEmptyClaimSessionBackends, sessionIds)
 	return err
 }
 
@@ -144,7 +146,7 @@ func (q *Queries) GetClaimFrontendBackend(ctx context.Context, db DBTX, id uuid.
 }
 
 const getDeploymentTargetScopes = `-- name: GetDeploymentTargetScopes :one
-SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id
+SELECT domain_id::uuid AS domain_id, project_id::uuid AS project_id, owner_id::uuid AS user_id
 FROM deployments
 WHERE id = $1::uuid
 `
@@ -152,17 +154,19 @@ WHERE id = $1::uuid
 type GetDeploymentTargetScopesRow struct {
 	DomainID  uuid.UUID
 	ProjectID uuid.UUID
+	UserID    uuid.UUID
 }
 
 func (q *Queries) GetDeploymentTargetScopes(ctx context.Context, db DBTX, id uuid.UUID) (GetDeploymentTargetScopesRow, error) {
 	row := db.QueryRow(ctx, getDeploymentTargetScopes, id)
 	var i GetDeploymentTargetScopesRow
-	err := row.Scan(&i.DomainID, &i.ProjectID)
+	err := row.Scan(&i.DomainID, &i.ProjectID, &i.UserID)
 	return i, err
 }
 
 const getSessionTargetScopes = `-- name: GetSessionTargetScopes :one
-SELECT p.domain_id::uuid AS domain_id, p.id::uuid AS project_id
+SELECT p.domain_id::uuid AS domain_id, p.id::uuid AS project_id,
+       COALESCE(s.user_id, '00000000-0000-0000-0000-000000000000')::uuid AS user_id
 FROM sessions s
 JOIN projects p ON p.id = s.project_id
 WHERE s.id = $1::uuid
@@ -171,12 +175,14 @@ WHERE s.id = $1::uuid
 type GetSessionTargetScopesRow struct {
 	DomainID  uuid.UUID
 	ProjectID uuid.UUID
+	UserID    uuid.UUID
 }
 
+// The user of a session whose user is purged is the nil id.
 func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.UUID) (GetSessionTargetScopesRow, error) {
 	row := db.QueryRow(ctx, getSessionTargetScopes, id)
 	var i GetSessionTargetScopesRow
-	err := row.Scan(&i.DomainID, &i.ProjectID)
+	err := row.Scan(&i.DomainID, &i.ProjectID, &i.UserID)
 	return i, err
 }
 
@@ -251,6 +257,24 @@ func (q *Queries) InsertClaimFrontend(ctx context.Context, db DBTX, arg InsertCl
 	var i InsertClaimFrontendRow
 	err := row.Scan(&i.ID, &i.Subdomain)
 	return i, err
+}
+
+const insertClaimIngress = `-- name: InsertClaimIngress :one
+INSERT INTO ingresses (entity_type, entity_id)
+VALUES ($1, $2::uuid)
+RETURNING id::uuid AS id
+`
+
+type InsertClaimIngressParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+func (q *Queries) InsertClaimIngress(ctx context.Context, db DBTX, arg InsertClaimIngressParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, insertClaimIngress, arg.EntityType, arg.EntityID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertPortClaim = `-- name: InsertPortClaim :execrows
@@ -421,6 +445,69 @@ func (q *Queries) ListClaimTargetGroups(ctx context.Context, db DBTX, arg ListCl
 	return items, nil
 }
 
+const listClaimTargetIngresses = `-- name: ListClaimTargetIngresses :many
+SELECT id::uuid AS id
+FROM ingresses
+WHERE entity_type = $1 AND entity_id = ANY($2::uuid[])
+ORDER BY id
+FOR UPDATE
+`
+
+type ListClaimTargetIngressesParams struct {
+	EntityType string
+	EntityIds  []uuid.UUID
+}
+
+// The ingresses of the targets, locked in the order of their ids.
+func (q *Queries) ListClaimTargetIngresses(ctx context.Context, db DBTX, arg ListClaimTargetIngressesParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listClaimTargetIngresses, arg.EntityType, arg.EntityIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmptyClaimSessionIngresses = `-- name: ListEmptyClaimSessionIngresses :many
+SELECT b.ingress_id::uuid AS id
+FROM ingress_backends b
+WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+ORDER BY b.ingress_id
+`
+
+// The ingresses of the sessions whose backend has no frontend.
+func (q *Queries) ListEmptyClaimSessionIngresses(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, listEmptyClaimSessionIngresses, sessionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockClaimBackend = `-- name: LockClaimBackend :one
 SELECT port
 FROM ingress_backends
@@ -543,6 +630,34 @@ func (q *Queries) LockClaimSessionFrontends(ctx context.Context, db DBTX, sessio
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockClaimTargetBackend = `-- name: LockClaimTargetBackend :one
+SELECT id::uuid AS id
+FROM ingress_backends
+WHERE entity_type = $1 AND entity_id = $2::uuid
+  AND app_name IS NOT DISTINCT FROM $3::text
+  AND port IS NOT DISTINCT FROM $4::integer
+FOR NO KEY UPDATE
+`
+
+type LockClaimTargetBackendParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+	AppName    pgtype.Text
+	Port       pgtype.Int4
+}
+
+func (q *Queries) LockClaimTargetBackend(ctx context.Context, db DBTX, arg LockClaimTargetBackendParams) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, lockClaimTargetBackend,
+		arg.EntityType,
+		arg.EntityID,
+		arg.AppName,
+		arg.Port,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
@@ -719,10 +834,10 @@ func (q *Queries) SetClaimFrontendPort(ctx context.Context, db DBTX, arg SetClai
 }
 
 const upsertClaimBackend = `-- name: UpsertClaimBackend :one
-INSERT INTO ingress_backends (entity_type, entity_id, app_name, port)
-VALUES ($1, $2::uuid, $3, $4)
+INSERT INTO ingress_backends (entity_type, entity_id, app_name, port, ingress_id)
+VALUES ($1, $2::uuid, $3, $4, $5::uuid)
 ON CONFLICT (entity_type, entity_id, app_name, port) DO UPDATE SET entity_type = excluded.entity_type
-RETURNING id::uuid AS id
+RETURNING id::uuid AS id, ingress_id::uuid AS ingress_id
 `
 
 type UpsertClaimBackendParams struct {
@@ -730,17 +845,24 @@ type UpsertClaimBackendParams struct {
 	EntityID   uuid.UUID
 	AppName    pgtype.Text
 	Port       pgtype.Int4
+	IngressID  uuid.UUID
 }
 
-// The update of nothing returns the backend that is there and locks it.
-func (q *Queries) UpsertClaimBackend(ctx context.Context, db DBTX, arg UpsertClaimBackendParams) (uuid.UUID, error) {
+type UpsertClaimBackendRow struct {
+	ID        uuid.UUID
+	IngressID uuid.UUID
+}
+
+// The update of nothing returns the backend that is there, with its ingress, and locks it.
+func (q *Queries) UpsertClaimBackend(ctx context.Context, db DBTX, arg UpsertClaimBackendParams) (UpsertClaimBackendRow, error) {
 	row := db.QueryRow(ctx, upsertClaimBackend,
 		arg.EntityType,
 		arg.EntityID,
 		arg.AppName,
 		arg.Port,
+		arg.IngressID,
 	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i UpsertClaimBackendRow
+	err := row.Scan(&i.ID, &i.IngressID)
+	return i, err
 }
