@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	ingressaccesstokenstore "github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken"
@@ -28,6 +30,14 @@ func (s *extAuthzSlot) build(d storeDeps) error {
 	}
 	chain := middleware.Chain(middleware.RequestID, middleware.ClientIP(nil))
 	s.handler = chain(middleware.NewExtAuthz(store, users.store, time.Now))
+	return nil
+}
+
+// connect has no GraphQL Ops to give. It fails before the build, as the other slots do.
+func (s *extAuthzSlot) connect(*resolver.Resolver) error {
+	if s.handler == nil {
+		return errors.New("the ext_authz handler is not built")
+	}
 	return nil
 }
 
