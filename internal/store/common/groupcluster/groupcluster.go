@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -41,6 +42,31 @@ func (w *Writer) LockClusters(ctx context.Context, tx pgx.Tx, clusters []entity.
 		}
 	}
 	return nil
+}
+
+// LockGroups locks the groups of the cluster in the order of their ids until the end of the
+// transaction and returns them. The caller holds the row lock of the cluster.
+func (w *Writer) LockGroups(ctx context.Context, tx pgx.Tx, cluster entity.ExecutionEnvironmentID, op errcode.Operation) ([]entity.ResourceGroupID, error) {
+	ids, err := w.q.LockClusterGroups(ctx, tx, &cluster)
+	if err != nil {
+		return nil, translate(err, op)
+	}
+	return ids, nil
+}
+
+// HaveIngressFrontends reports whether a session or a deployment of the groups has an ingress
+// frontend, a releasing one included. Lock the groups first (Lock, LockGroups): a claim of an
+// address holds its group.
+func (w *Writer) HaveIngressFrontends(ctx context.Context, tx pgx.Tx, groups []entity.ResourceGroupID, op errcode.Operation) (bool, error) {
+	ids := make([]uuid.UUID, len(groups))
+	for i, id := range groups {
+		ids[i] = id.UUID()
+	}
+	found, err := w.q.GroupsHaveIngressFrontends(ctx, tx, ids)
+	if err != nil {
+		return false, translate(err, op)
+	}
+	return found, nil
 }
 
 func compareClusters(a, b entity.ExecutionEnvironmentID) int {

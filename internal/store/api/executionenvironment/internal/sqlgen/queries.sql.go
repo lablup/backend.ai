@@ -227,7 +227,7 @@ func (q *Queries) LockExecutionEnvironment(ctx context.Context, db DBTX, id enti
 }
 
 const lockExecutionEnvironmentCluster = `-- name: LockExecutionEnvironmentCluster :one
-SELECT kind, node_label_key
+SELECT kind, node_label_key, namespace
 FROM execution_environments
 WHERE id = $1
 FOR NO KEY UPDATE
@@ -236,13 +236,14 @@ FOR NO KEY UPDATE
 type LockExecutionEnvironmentClusterRow struct {
 	Kind         string
 	NodeLabelKey pgtype.Text
+	Namespace    pgtype.Text
 }
 
 // The lock of an update. It does not block the foreign key check of an agent that the worker registers.
 func (q *Queries) LockExecutionEnvironmentCluster(ctx context.Context, db DBTX, id entity.ExecutionEnvironmentID) (LockExecutionEnvironmentClusterRow, error) {
 	row := db.QueryRow(ctx, lockExecutionEnvironmentCluster, id)
 	var i LockExecutionEnvironmentClusterRow
-	err := row.Scan(&i.Kind, &i.NodeLabelKey)
+	err := row.Scan(&i.Kind, &i.NodeLabelKey, &i.Namespace)
 	return i, err
 }
 

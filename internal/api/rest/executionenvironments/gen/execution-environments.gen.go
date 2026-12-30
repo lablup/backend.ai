@@ -518,7 +518,7 @@ type UpdateExecutionEnvironmentInput struct {
 	// KernelServiceAccount ServiceAccount of a kernel Pod, a DNS subdomain. Default the default ServiceAccount of the namespace. `null` clears it to the default.
 	KernelServiceAccount patch.Value[string] `json:"kernel_service_account,omitzero" validate:"omitnil,min=1,max=253"`
 
-	// Namespace Kubernetes namespace of the kernels, a DNS label.
+	// Namespace Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
 	Namespace *string `json:"namespace,omitempty" validate:"omitnil,min=1,max=63"`
 
 	// NetworkIsolation Isolate the kernel Pods with NetworkPolicy: a kernel Pod accepts the connections of its network (and of its project, by the allowed scope of the network) and of Envoy Gateway only. Set false for a cluster whose CNI does not enforce NetworkPolicy; the runtime then makes no policy and deletes the ones it made. Default true.

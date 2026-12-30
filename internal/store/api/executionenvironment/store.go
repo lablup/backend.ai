@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/groupcluster"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -36,6 +37,7 @@ type Store struct {
 	spec     *search.Spec
 	searcher *search.Searcher[executionenvironment.ExecutionEnvironment]
 	orders   search.OrderMap[executionenvironment.OrderField]
+	groups   *groupcluster.Writer
 }
 
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
@@ -66,6 +68,7 @@ func New(d Deps) (*Store, error) {
 		graph:    d.Graph,
 		global:   d.Gate.GlobalID(),
 		q:        sqlgen.New(),
+		groups:   groupcluster.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),
 		orders: search.OrderMap[executionenvironment.OrderField]{

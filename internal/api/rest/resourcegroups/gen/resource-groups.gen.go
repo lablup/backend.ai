@@ -1802,7 +1802,7 @@ type UpdateResourceGroupInput struct {
 	// Description Description, at most 512 characters. null clears it.
 	Description patch.Value[string] `json:"description,omitzero" validate:"omitnil,max=512"`
 
-	// ExecutionEnvironmentId UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent.
+	// ExecutionEnvironmentId UUID of the execution environment (cluster) of the group. Needs the read permission on it. null takes the group out of its cluster. A group with an agent cannot set, change or clear it (conflict) - set it while the group has no agent. Another cluster, or none, answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included.
 	ExecutionEnvironmentId patch.Value[string] `json:"execution_environment_id,omitzero"`
 
 	// IsActive Whether the resource group takes new sessions.

@@ -738,6 +738,23 @@ func (q *Queries) LockClaimTargetFrontends(ctx context.Context, db DBTX, arg Loc
 	return err
 }
 
+const lockClaimTargetResourceGroup = `-- name: LockClaimTargetResourceGroup :exec
+SELECT id
+FROM resource_groups
+WHERE id IN (
+    SELECT d.resource_group_id FROM deployments d WHERE d.id = $1::uuid
+    UNION ALL
+    SELECT s.resource_group_id FROM sessions s WHERE s.id = $1::uuid)
+FOR SHARE
+`
+
+// The share lock makes a change of where the routes of the group go wait for the claim, and the
+// claim wait for the change.
+func (q *Queries) LockClaimTargetResourceGroup(ctx context.Context, db DBTX, target uuid.UUID) error {
+	_, err := db.Exec(ctx, lockClaimTargetResourceGroup, target)
+	return err
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
