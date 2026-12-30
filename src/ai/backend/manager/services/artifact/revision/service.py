@@ -575,24 +575,30 @@ class ArtifactRevisionService:
                                 volume_name=volume_name,
                             )
 
-                        # TODO: Utilize this internal import task_id
-                        _result = await storage_proxy_client.import_reservoir_models(
-                            ReservoirImportModelsReq(
-                                models=[
-                                    ModelTarget(
-                                        model_id=artifact.name, revision=revision_data.version
-                                    )
-                                ],
-                                registry_name=registry_data.name,
-                                storage_step_target_mappings=(
-                                    dict.fromkeys(ArtifactStorageImportStep, vfolder_target)
-                                    if vfolder_target is not None
-                                    else reservoir_config.resolve_storage_step_selection()
-                                ),
-                                artifact_revision_ids=[str(action.artifact_revision_id)],
-                                storage_prefix=action.storage_prefix,
+                        try:
+                            # TODO: Utilize this internal import task_id
+                            _result = await storage_proxy_client.import_reservoir_models(
+                                ReservoirImportModelsReq(
+                                    models=[
+                                        ModelTarget(
+                                            model_id=artifact.name, revision=revision_data.version
+                                        )
+                                    ],
+                                    registry_name=registry_data.name,
+                                    storage_step_target_mappings=(
+                                        dict.fromkeys(ArtifactStorageImportStep, vfolder_target)
+                                        if vfolder_target is not None
+                                        else reservoir_config.resolve_storage_step_selection()
+                                    ),
+                                    artifact_revision_ids=[str(action.artifact_revision_id)],
+                                    storage_prefix=action.storage_prefix,
+                                )
                             )
-                        )
+                        except Exception:
+                            await self._artifact_repository.update_artifact_revision_status(
+                                action.artifact_revision_id, ArtifactStatus.FAILED
+                            )
+                            raise
 
                     task_id = await self._background_task_manager.start(_task)
                 case _:
