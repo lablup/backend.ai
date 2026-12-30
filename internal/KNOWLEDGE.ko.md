@@ -271,7 +271,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 - 이전 namespace 의 기록이나 route 가 남아 삭제하지 못한 Gateway 가 `applied` 가 아닌 동안에는 그 실행 환경 전체의 이전 hash 삭제가 멈추고 이전 토큰이 계속 유효하다.
   - 이전 namespace 의 기록은 아래 순서로 해소한다. 순서를 지키지 않으면 앱이 인증 없이 열릴 수 있다.
     1. 그 Gateway 를 사용하는 인증 용도 ingress 를 먼저 다른 Gateway 로 옮기거나 삭제한다.
-    2. 이전 namespace 에 그 Gateway 의 HTTPRoute 가 없는지 확인한다. 있으면 삭제하지 않는다.
+    2. 모든 namespace 에서 `parentRefs` 로 그 Gateway 나 그 ListenerSet 을 지정한 HTTPRoute 가 없는지 확인한다. 하나라도 있으면 아래를 진행하지 않는다.
     3. 그 namespace 의 ClientTrafficPolicy `bai-auth-<Gateway>` 를 삭제한 뒤 SecurityPolicy `bai-auth-<Gateway>` 를 삭제한다.
     4. `ingress_gateway_auths` 에서 그 row 를 삭제한다.
   - route 가 남은 Gateway 는 그 HTTPRoute 를 삭제하면 작업이 설정과 row 를 삭제한다.
