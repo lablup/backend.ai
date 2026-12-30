@@ -7,5 +7,5 @@
 // and a create that waits reads the new one. The package decides no permission and records no
 // audit entry. With no default authenticated group, the domain or project gets no relation.
 //
-// The caller writes the relation with row.CreateRelation, which writes the graph rows too.
+// The caller writes the relation with row.LinkCreated, which writes the graph rows too.
 package ingressuse

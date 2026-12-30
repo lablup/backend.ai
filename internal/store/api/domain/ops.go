@@ -53,7 +53,7 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 		return domain.Domain{}, err
 	}
 	if found {
-		if _, err := row.CreateRelation(ctx, s.graph, tx, link); err != nil {
+		if _, err := row.LinkCreated(ctx, s.graph, tx, link); err != nil {
 			return domain.Domain{}, err
 		}
 	}

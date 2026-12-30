@@ -32,7 +32,7 @@ func link(ctx context.Context, pool *pgxpool.Pool, holder entity.RuntimeID) (boo
 			return err
 		}
 		found = true
-		_, err = row.CreateRelation(ctx, graph.New(), tx, relation)
+		_, err = row.LinkCreated(ctx, graph.New(), tx, relation)
 		return err
 	})
 	return found, err
@@ -123,7 +123,7 @@ func TestCreatesDoNotWaitForEachOther(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("DefaultFor = %v, %v, want the default", found, err)
 	}
-	if _, err := row.CreateRelation(ctx, graph.New(), open, relation); err != nil {
+	if _, err := row.LinkCreated(ctx, graph.New(), open, relation); err != nil {
 		t.Fatal(err)
 	}
 

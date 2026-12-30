@@ -60,7 +60,7 @@ func (s *Store) createPersonalProject(ctx context.Context, tx pgx.Tx, u user.Use
 		return err
 	}
 	if found {
-		if _, err := row.CreateRelation(ctx, s.graph, tx, link); err != nil {
+		if _, err := row.LinkCreated(ctx, s.graph, tx, link); err != nil {
 			return err
 		}
 	}

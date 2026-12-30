@@ -82,7 +82,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 		return project.Project{}, err
 	}
 	if found {
-		if _, err := row.CreateRelation(ctx, w.s.graph, tx, link); err != nil {
+		if _, err := row.LinkCreated(ctx, w.s.graph, tx, link); err != nil {
 			return project.Project{}, err
 		}
 	}

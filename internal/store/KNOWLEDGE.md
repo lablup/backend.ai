@@ -188,7 +188,7 @@ The store is split by the server that uses it. A package only the Manager api us
 | gate | Decides the `rbac.Requirement` | Same |
 
 - The step list is fixed inside pipeline.
-- A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change.
+- A write that changed the permission graph raises the global permission position, so the next read of another user does not go to a standby that has not seen the change. The relation of an entity the same write creates (`row.LinkCreated`) does not raise it.
 - In a read transaction the gate and the body see one snapshot. A write settles contention with a row lock and a conditional update.
 - `WriteBulk` runs its items in the order of their ids (`lockOrder`): the printed form of the item, so a struct item orders by its fields in turn. A field row orders by its owner first, unless the writer is `pipeline.IDOrdered`: its rows run in the order of their ids, as the worker, which is not rerun, locks them (artifact revision import and cleanup). The import locks the artifact `FOR SHARE`, so it may deadlock with a bulk write of artifacts; the rerun ends that. Two bulk writes lock the items they share in the same order.
   - The answer keeps the request order, and the audit entries are recorded in it after every item ran. The time of an entry is when its item ran, so a list by time shows the entries in the order the items ran.

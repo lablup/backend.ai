@@ -35,7 +35,7 @@ func (w *Writer) LockDefault(ctx context.Context, tx pgx.Tx, purpose string) err
 }
 
 // DefaultFor returns the relation that lets holder, a domain or a project, use the default
-// authenticated group, for row.CreateRelation. It is false when there is no such group.
+// authenticated group, for row.LinkCreated. It is false when there is no such group.
 func (w *Writer) DefaultFor(ctx context.Context, tx pgx.Tx, holder entity.RuntimeID) (*Relation, bool, error) {
 	if err := w.q.LockDefaultShared(ctx, tx, lockPrefix+authenticated); err != nil {
 		return nil, false, db.TranslateError(err, holder.Type, errcode.Create)
