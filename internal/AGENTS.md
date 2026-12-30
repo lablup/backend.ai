@@ -1,8 +1,14 @@
 # Go server layers
 
 The manager and the worker are built from the layers below. A request flows from the top layer to the bottom one (api, store, domain), and every layer exchanges `domain` types. The import rules are enforced by golangci-lint `depguard` (`.golangci.yml`).
+The `bai` analyzer `layerimport` also checks the imports against the code structure figures (`docs/architecture/AGENTS.md`).
 
-A test file is outside them, except in the shared stores: `store/common` and `store/api/{pipeline,search,standard,rbac,audit,writepos}` (`store/AGENTS.md`).
+The rules apply to test files too, through `layerimport`. Most `depguard` rules skip test files; the ones that do not still apply. A test file may also import:
+
+- a test tool package (`dbtest`, `api/frametest`, a directory ending in `test`, `example`); a test tool package has no import limit, its test files included
+- for a test of a store of a server, the shared stores of that server (API server: `pipeline`, `search`, `standard`, `rbac`, `audit`, `writepos`; worker: `lease`, `listen`, `history`)
+- for a test of an assembly package (`manager/app`, `manager/roleseed`, `worker/app`), every layer, the other server's store and `storageproxy/**` included; `manager/app` imports no runtime
+- for the test of the deprecated `worker/historyimport`, anything: it checks the copy through the API server history store
 
 ## Layers
 

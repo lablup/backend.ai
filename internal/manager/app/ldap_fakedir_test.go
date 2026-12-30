@@ -366,7 +366,7 @@ func evalLDAPTerm(e ldapEntry, f string) (bool, string) {
 	return e.has(attr, unescapeLDAP(value)), f[end+1:]
 }
 
-// unescape reads the \xx escapes of a filter value.
+// unescapeLDAP reads the \xx escapes of a filter value.
 func unescapeLDAP(v string) string {
 	var out []byte
 	for i := 0; i < len(v); i++ {

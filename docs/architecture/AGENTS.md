@@ -25,9 +25,10 @@
 
 `code/<layer>.yaml` holds the boxes of one layer of BEP-1107 and `code/<server>.yaml` the figure of one server. `tools/internal/codemap` reads them.
 
-- `go tool lint run` (the `bai` analyzer `layerimport`) checks the code files of `internal/` against the boxes, generated files excepted.
+- `go tool lint run` (the `bai` analyzer `layerimport`) checks the code and test files of `internal/` against the boxes, generated files excepted.
   - A package in no box or in two fails. So does an import that neither stays in its box nor follows a solid line.
   - A box of `test-tools.yaml` has no import limit.
+  - A test file may import more than its box: the list is in `internal/AGENTS.md`. It names boxes by `id` (`tools/lint/rules/layerimport.go`).
   - `TestEveryPackageIsInOneBox` checks the box of every package, one with generated files only included.
 
 - Every package of `internal/` is in exactly one box. A test of `tools/internal/codemap` names the ones that are not.
@@ -37,4 +38,4 @@
 - `state` is `planned` for a box with no package yet and `deprecated` for packages that go away. The test fails on a `planned` box with a package and on another box without one.
 - `imports` are solid lines: the imports the code files have and BEP-1107 allows. An import only a test file has gets no line. Besides them a line goes only to a `deprecated` box, for an import the code has now. Do not add another line to make an import pass.
 - `calls` are dotted lines: only the port calls of entry and operation boxes, to what the assembly code puts in the port now. Do not draw the port calls of the implementation layer, or a call to a box that already has a solid line. They allow no import.
-- Imports within one box need no line. The lines are about code files, not test files.
+- Imports within one box need no line. The lines are about code files, not test files; a test file is checked against them and the list above.

@@ -6,7 +6,7 @@ The layout and the design background are in `KNOWLEDGE.md`. This document lists 
 
 | Rule | Check |
 |---|---|
-| `store/api` and `store/worker` do not import each other | depguard |
+| `store/api` and `store/worker` do not import each other. A test file may import a test support package of the other | depguard, in test files `bai` `layerimport` |
 | `store/common` does not import `store/api` or `store/worker`, in test files too | depguard |
 | Entity code lives only in `store/api/<entity>` and `store/worker/<entity>`. `common`, `standard`, `pipeline`, `search`, `rbac`, `audit` and `writepos` do not import `domain/<entity>`, in test files too | depguard |
 | `standard`, `pipeline` and `search`, their tests included, and the tests of `rbac`, `audit` and `writepos` import no `store/api/<entity>` | depguard |

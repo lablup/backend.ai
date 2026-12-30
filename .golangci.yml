@@ -145,7 +145,8 @@ linters:
     depguard:
       # Layer rules of BEP-1085. A file is checked against every rule whose `files` match it.
       # `lax`: an import is rejected when it matches `deny` and no longer `allow` entry.
-      # `_test.go` is outside the layer rules.
+      # `_test.go` is outside most layer rules here; the `bai` analyzer `layerimport` checks the
+      # imports of the module in test files.
       rules:
         # `//go:embed` needs the embed package.
         embed:
@@ -234,7 +235,6 @@ linters:
             - ${base-path}/internal/storageproxy/clientserver/**
             - ${base-path}/internal/storageproxy/executor/**
             - ${base-path}/internal/storageproxy/volume/**
-            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/routine
               desc: only storageproxy/app starts goroutines
@@ -513,7 +513,6 @@ linters:
           list-mode: lax
           files:
             - ${base-path}/internal/worker/storageproxyclient/**
-            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/reconcile
               desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
@@ -603,7 +602,6 @@ linters:
         runtime:
           files:
             - ${base-path}/internal/runtime/**
-            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/reconcile
               desc: a runtime implementation does not import reconcile

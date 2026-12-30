@@ -273,7 +273,7 @@ func TestLDAPObjectGUIDSubject(t *testing.T) {
 	}
 }
 
-// shutDown stops the listener of the directory, so the next connection is refused.
+// shutDownLDAP stops the listener of the directory, so the next connection is refused.
 func shutDownLDAP(t *testing.T, d *fakeLDAPDirectory) {
 	t.Helper()
 	defer func() {

@@ -16,9 +16,9 @@ import (
 // LayerImport checks the packages under internal/ against the boxes of codemap.Dir: each package
 // is in exactly one box, and an import of the module stays in the box or follows a solid line
 // (`imports`). A dotted line (`calls`) allows no import. The packages of the test tool layer have
-// no import limit (BEP-1107). Test files and generated files are not checked;
-// TestEveryPackageIsInOneBox of tools/internal/codemap finds the box of every package, one with
-// generated files only included.
+// no import limit (BEP-1107). A test file is checked too and may import more (testFileImports).
+// Generated files are not checked; TestEveryPackageIsInOneBox of tools/internal/codemap finds the
+// box of every package, one with generated files only included.
 func LayerImport() *analysis.Analyzer {
 	// The data is read once a run; its place is known only from the files of a package.
 	var (
@@ -35,7 +35,7 @@ func LayerImport() *analysis.Analyzer {
 		Doc:  "reports an import the code structure figures do not have and a package in no box",
 		Run: func(pass *analysis.Pass) (any, error) {
 			own, ok := internalPackage(pkgDir(pass))
-			checked := files(pass, true)
+			checked := files(pass, false)
 			if !ok || len(checked) == 0 {
 				return nil, nil
 			}
@@ -47,7 +47,7 @@ func LayerImport() *analysis.Analyzer {
 			if err != nil {
 				return nil, err
 			}
-			report(pass, layerFindings(m, own, checked))
+			report(pass, layerFindings(pass, m, own, checked))
 			return nil, nil
 		},
 	}
@@ -69,7 +69,7 @@ func moduleRoot(pass *analysis.Pass, file *ast.File) (string, error) {
 	return root, nil
 }
 
-func layerFindings(m *codemap.Map, own string, checked []*ast.File) []finding {
+func layerFindings(pass *analysis.Pass, m *codemap.Map, own string, checked []*ast.File) []finding {
 	ownBoxes := m.Of(own)
 	if len(ownBoxes) != 1 {
 		return []finding{{checked[0].Name.Pos(), fmt.Sprintf(
@@ -81,6 +81,7 @@ func layerFindings(m *codemap.Map, own string, checked []*ast.File) []finding {
 	}
 	var found []finding
 	for _, file := range checked {
+		inTest := isTestFile(pass, file)
 		for _, spec := range file.Imports {
 			rel, inModule := strings.CutPrefix(strings.Trim(spec.Path.Value, "\"`"), modulePath)
 			other, ok := internalPackage(rel)
@@ -92,10 +93,60 @@ func layerFindings(m *codemap.Map, own string, checked []*ast.File) []finding {
 			if len(to) != 1 || to[0] == from.ID || slices.Contains(from.Imports, to[0]) {
 				continue
 			}
+			if target, _ := m.Box(to[0]); inTest && testFileImports(from, target) {
+				continue
+			}
 			found = append(found, finding{spec.Pos(), fmt.Sprintf(
 				"internal/%s (box %s) imports internal/%s (box %s): no solid line in %s",
 				own, from.ID, other, to[0], codemap.Dir)})
 		}
 	}
 	return found
+}
+
+// testFileImports reports whether a test file of a package of box from may import a package of box
+// to where its code files may not (BEP-1107):
+//   - any test tool package;
+//   - for a test of a store of a server, the shared stores of that server;
+//   - for a test of an assembly package of a server, every box. The API server assembly imports no
+//     runtime, its tests included;
+//   - for the test of worker/historyimport, every box. The package is deprecated and goes away
+//     with the history migration, and its test checks the copy through the API server history
+//     store, the store of the other server.
+func testFileImports(from, to codemap.Box) bool {
+	switch {
+	case from.ID == historyImportBox:
+		return true
+	case to.Layer == codemap.TestTool:
+		return true
+	case to.ID == sharedStoreBox(from.ID):
+		return true
+	// The kernel entrypoint is in the assembly layer and part of no server.
+	case from.Layer != assemblyLayer || len(from.Servers) == 0:
+		return false
+	}
+	return from.ID != apiAssemblyBox || !slices.Contains(runtimeBoxes(), to.ID)
+}
+
+const (
+	assemblyLayer    = "assembly"
+	apiAssemblyBox   = "app-api"
+	historyImportBox = "historyimport"
+)
+
+// sharedStoreBox returns the box of the shared stores of the server of a store box, "" for a box
+// that is no store of one server.
+func sharedStoreBox(box string) string {
+	switch box {
+	case "store-api":
+		return "store-api-shared"
+	case "store-worker":
+		return "store-worker-shared"
+	}
+	return ""
+}
+
+// runtimeBoxes are the boxes of the runtimes, which only the worker uses.
+func runtimeBoxes() []string {
+	return []string{"clients-kubernetes", "providers-runtime", "old-kubernetes", "old-runtime"}
 }

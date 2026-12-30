@@ -130,6 +130,15 @@ func markDepguard(src string, lines ...int) string {
 	return strings.Join(parts, "\n")
 }
 
+// markBai appends `// want bai` to the given lines of src.
+func markBai(src string, lines ...int) string {
+	parts := strings.Split(src, "\n")
+	for _, n := range lines {
+		parts[n-1] += " // want bai"
+	}
+	return strings.Join(parts, "\n")
+}
+
 // markLines appends `// want forbidigo` to the given lines of src.
 func markLines(src string, lines ...int) string {
 	parts := strings.Split(src, "\n")
@@ -155,12 +164,44 @@ func UseStore(entitystore.Store) {}
 `, 4, 6)
 }
 
-// codemapSrc puts every package of the fixture in one box, so layerimport reports nothing.
+// codemapSrc puts every package of the fixture in the box all, the packages of the layer cases
+// excepted, so layerimport reports only those cases. The files below name their boxes after the
+// ids of the real data.
 const codemapSrc = `title: {en: a, ko: a}
 layer: shared
 boxes:
   - {id: all, label: {en: a, ko: a}, packages: ["**"]}
 `
+
+const codemapAssemblySrc = `title: {en: a, ko: a}
+layer: assembly
+boxes:
+  - {id: app-api, label: {en: a, ko: a}, packages: [manager/app], servers: [api], imports: [all]}
+`
+
+const codemapStoreSrc = `title: {en: a, ko: a}
+layer: implementation
+boxes:
+  - {id: store-api, label: {en: a, ko: a}, packages: ["store/api/layered/**"]}
+  - {id: store-worker, label: {en: a, ko: a}, packages: ["store/worker/layered/**"]}
+`
+
+const codemapTestToolSrc = `title: {en: a, ko: a}
+layer: testtool
+boxes:
+  - {id: testtool, label: {en: a, ko: a}, packages: [layeredtest]}
+`
+
+// layerSrc is a file that imports the packages of internal/ named by dirs, the first on line 4.
+func layerSrc(dirs ...string) string {
+	src := "package p\n\nimport (\n"
+	uses := ""
+	for i, dir := range dirs {
+		src += fmt.Sprintf("\tp%d \"github.com/lablup/backend.ai/internal/%s\"\n", i, dir)
+		uses += fmt.Sprintf("const N%d = p%d.N\n", i, i)
+	}
+	return src + ")\n\n" + uses
+}
 
 // fixtureFiles returns the files of the fixture module. A `// want <linter>` comment marks a line
 // with an issue of the linter (`// want-below <linter>` on the line above); a file without one has none.
@@ -169,8 +210,22 @@ func fixtureFiles() map[string]string {
 	rejectedKind := markLines(kindSrc, 5)
 	testSrc := strings.Replace(errorsSrc, "func F(", "func G(", 1)
 	return map[string]string{
-		"docs/architecture/code/all.yaml":    codemapSrc,
-		"internal/domain/errcode/errcode.go": "package errcode\n\nfunc KindOf(err error) int { return 0 }\n",
+		"docs/architecture/code/all.yaml":        codemapSrc,
+		"docs/architecture/code/assembly.yaml":   codemapAssemblySrc,
+		"docs/architecture/code/store.yaml":      codemapStoreSrc,
+		"docs/architecture/code/test-tools.yaml": codemapTestToolSrc,
+
+		// layerimport: a test file of a store imports no store of the other server, a code file no
+		// test tool, and a test file of an assembly the stores of both servers.
+		"internal/layeredtest/x.go":                  "package p\n\nconst N = 1\n",
+		"internal/store/api/layered/x.go":            "package p\n\nconst N = 1\n\ntype Store struct{}\n",
+		"internal/store/worker/layered/x.go":         "package p\n\nconst N = 1\n",
+		"internal/store/api/layered/x_test.go":       markBai(strings.Replace(layerSrc("store/worker/layered"), "N0", "X0", 1), 4),
+		"internal/store/worker/layered/x_test.go":    markBai(strings.Replace(layerSrc("store/api/layered"), "N0", "X0", 1), 4),
+		"internal/store/api/layered/tool.go":         markBai(strings.Replace(layerSrc("layeredtest"), "import (\n", "import (\n\t// want-below depguard\n", 1), 5),
+		"internal/store/worker/layered/tool_test.go": strings.Replace(layerSrc("layeredtest"), "N0", "M0", 1),
+		"internal/manager/app/layer_test.go":         layerSrc("store/api/layered", "store/worker/layered"),
+		"internal/domain/errcode/errcode.go":         "package errcode\n\nfunc KindOf(err error) int { return 0 }\n",
 
 		// errors.Is, errors.As, errors.AsType and errcode.KindOf
 		"internal/service/x/x.go":               rejected,
@@ -253,15 +308,27 @@ func fixtureFiles() map[string]string {
 		"migrations/sub/m.go":                "package sub\n\nimport \"embed\" // want depguard\n\nvar FS embed.FS // want bai\n",
 
 		// The shared stores import no entity package and their tests no entity store.
-		"internal/domain/widget/x.go":            "package widget\n\nconst N = 1\n",
-		"internal/store/api/audit/x.go":          "package audit\n\nconst N = 1\n",
-		"internal/store/api/pipeline/x_test.go":  sharedTest(),
-		"internal/store/api/search/x_test.go":    sharedTest(),
-		"internal/store/api/standard/x_test.go":  sharedTest(),
-		"internal/store/common/shared/x_test.go": "package p\n\nimport \"github.com/lablup/backend.ai/internal/domain/widget\" // want depguard\n\nconst W = widget.N\n",
-		"internal/store/api/rbac/x_test.go":      sharedTest(),
-		"internal/store/api/audit/x_test.go":     strings.Replace(sharedTest(), "package p", "package audit_test", 1),
-		"internal/store/api/writepos/x_test.go":  sharedTest(),
+		"internal/domain/widget/x.go":           "package widget\n\nconst N = 1\n",
+		"internal/store/api/audit/x.go":         "package audit\n\nconst N = 1\n",
+		"internal/store/api/pipeline/x_test.go": sharedTest(),
+		"internal/store/api/search/x_test.go":   sharedTest(),
+		"internal/store/api/standard/x_test.go": sharedTest(),
+		"internal/store/common/shared/x_test.go": markDepguard(`package p
+
+import (
+	"github.com/lablup/backend.ai/internal/domain/widget"
+	apistore "github.com/lablup/backend.ai/internal/store/api/thing"
+	workerstore "github.com/lablup/backend.ai/internal/store/worker/thing"
+)
+
+const W = widget.N
+
+func UseStores(apistore.Store, workerstore.Store) {}
+`, 4, 5, 6),
+		"internal/store/worker/thing/x.go":      "package p\n\ntype Store struct{}\n",
+		"internal/store/api/rbac/x_test.go":     sharedTest(),
+		"internal/store/api/audit/x_test.go":    strings.Replace(sharedTest(), "package p", "package audit_test", 1),
+		"internal/store/api/writepos/x_test.go": sharedTest(),
 	}
 }
 
