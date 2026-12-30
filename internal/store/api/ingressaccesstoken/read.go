@@ -72,18 +72,20 @@ func (r searchRead) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Runtim
 }
 
 func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[ingressfrontend.AccessToken], error) {
-	of, err := r.s.q.GetIngressFrontendTarget(ctx, tx, r.frontend)
-	if err != nil {
-		return query.Result[ingressfrontend.AccessToken]{}, db.TranslateError(err, ingressfrontend.TokenType(), errcode.Search)
-	}
 	order, err := search.Resolve(r.s.spec, r.s.orders, r.in.Order)
 	if err != nil {
 		return query.Result[ingressfrontend.AccessToken]{}, err
 	}
 	return r.s.searcher.Global(ctx, tx, search.Query{
-		Where: search.And(r.s.filters.Cond(r.in.Filter), search.Eq(schema.IngressAccessTokensIngressID, of.IngressID)),
+		Where: search.And(r.s.filters.Cond(r.in.Filter), ofIngressOf(r.frontend)),
 		Order: order, Page: r.in.Page, Skip: r.in.Skip, Columns: columns(),
 	})
+}
+
+// ofIngressOf matches the tokens of the ingress of the frontend.
+func ofIngressOf(frontend ingressfrontendid.FrontendID) search.Cond {
+	link := search.Link{Child: schema.IngressFrontendsIngressID, Parent: schema.IngressAccessTokensIngressID}
+	return search.Reach([]search.Link{link}, search.Eq(schema.IngressFrontendsID, frontend))
 }
 
 // ownerOfFrontend is the session or the deployment of the backend of a frontend.

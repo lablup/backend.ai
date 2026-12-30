@@ -3,6 +3,7 @@ package ingressclaim_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -377,5 +378,36 @@ func (e *env) rewrite(id uuid.UUID, through, group entity.RuntimeID) {
 	})
 	if err != nil {
 		e.t.Fatal(err)
+	}
+}
+
+// A port whose addresses were all released keeps its backend, so another cannot move to it.
+func TestSetTargetPortToAPortWithNoAddress(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	in := e.input(e.group("web"))
+	id, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eight := 8000
+	in.TargetPort = &eight
+	gone, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := ingressclaim.TargetPort{Target: in.Target, Frontend: id, Port: &eight}
+	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || strings.Contains(err.Error(), "no address") {
+		t.Errorf("the port of a backend with a frontend = %v, want its conflict", err)
+	}
+	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, gone)
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		_, err := e.writer.RemoveReleased(t.Context(), tx, gone, running{})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "no address") {
+		t.Errorf("the port with no address = %v, want the conflict that says so", err)
 	}
 }

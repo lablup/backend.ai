@@ -176,7 +176,7 @@ func (q *Queries) GetIngressAccessTokenTarget(ctx context.Context, db DBTX, id i
 }
 
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id, f.ingress_id
+SELECT b.entity_type, b.entity_id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = $1
@@ -185,13 +185,12 @@ WHERE f.id = $1
 type GetIngressFrontendTargetRow struct {
 	EntityType string
 	EntityID   uuid.UUID
-	IngressID  ingress.IngressID
 }
 
 func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) (GetIngressFrontendTargetRow, error) {
 	row := db.QueryRow(ctx, getIngressFrontendTarget, id)
 	var i GetIngressFrontendTargetRow
-	err := row.Scan(&i.EntityType, &i.EntityID, &i.IngressID)
+	err := row.Scan(&i.EntityType, &i.EntityID)
 	return i, err
 }
 

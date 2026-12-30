@@ -209,6 +209,14 @@ UPDATE ingress_backends
 SET port = sqlc.narg(port)
 WHERE id = @id::uuid;
 
+-- name: HasBareClaimBackend :one
+-- Whether the deployment has a backend of the port with no frontend.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid
+      AND b.port IS NOT DISTINCT FROM sqlc.narg(port)
+      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id));
+
 -- name: PendClaimBackendFrontends :exec
 UPDATE ingress_frontends f
 SET state = 'pending',

@@ -1,5 +1,5 @@
 -- name: GetIngressFrontendTarget :one
-SELECT b.entity_type, b.entity_id, f.ingress_id
+SELECT b.entity_type, b.entity_id
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = @id;

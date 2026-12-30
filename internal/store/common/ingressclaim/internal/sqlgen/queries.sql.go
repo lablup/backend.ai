@@ -213,6 +213,27 @@ func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.U
 	return i, err
 }
 
+const hasBareClaimBackend = `-- name: HasBareClaimBackend :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
+      AND b.port IS NOT DISTINCT FROM $2
+      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id))
+`
+
+type HasBareClaimBackendParams struct {
+	DeploymentID uuid.UUID
+	Port         pgtype.Int4
+}
+
+// Whether the deployment has a backend of the port with no frontend.
+func (q *Queries) HasBareClaimBackend(ctx context.Context, db DBTX, arg HasBareClaimBackendParams) (bool, error) {
+	row := db.QueryRow(ctx, hasBareClaimBackend, arg.DeploymentID, arg.Port)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasPortClaim = `-- name: HasPortClaim :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontend_ports

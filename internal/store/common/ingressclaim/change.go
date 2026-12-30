@@ -333,6 +333,8 @@ type TargetPort struct {
 // A target that is not a deployment and a port that breaks Rules are invalid input, a frontend of
 // another target is not found, and a releasing frontend and a port another backend of the
 // deployment has are a conflict, as is a frontend whose groups changed while the locks were taken.
+// A backend whose addresses were all released keeps its port for its tokens; the conflict with it
+// says so.
 func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) error {
 	claim := Input{Target: in.Target, TargetPort: in.Port, op: errcode.Update}
 	if in.Target.Type != (entity.DeploymentKind{}).Type() {
@@ -351,6 +353,14 @@ func (w *Writer) SetTargetPort(ctx context.Context, tx pgx.Tx, in TargetPort) er
 	}
 	if locked.port == port {
 		return nil
+	}
+	bare, err := w.q.HasBareClaimBackend(ctx, tx, sqlgen.HasBareClaimBackendParams{DeploymentID: in.Target.UUID, Port: port})
+	if err != nil {
+		return translate(err, claim)
+	}
+	if bare {
+		return refuse(claim, errcode.Conflict, "an app with no address remains on the port: "+
+			"release the present address and create a new one on the port")
 	}
 	err = w.q.SetClaimBackendPort(ctx, tx, sqlgen.SetClaimBackendPortParams{ID: locked.backend, Port: port})
 	if db.UniqueViolated(err) {
