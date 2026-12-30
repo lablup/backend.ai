@@ -72,6 +72,16 @@ func StartOperation() rbac.SingleOp {
 	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "start_session", errcode.Update)}
 }
 
+// StartAppOperation is the request to start an app of a session.
+func StartAppOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "start_session_app", errcode.Update)}
+}
+
+// StopAppOperation is the request to stop an app of a session.
+func StopAppOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: operation(rbac.PermissionUpdate, "stop_session_app", errcode.Update)}
+}
+
 // TerminateOperation is the terminate request of one session. It needs the permission of the
 // purge.
 func TerminateOperation() rbac.SingleOp {
