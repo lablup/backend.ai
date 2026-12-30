@@ -192,6 +192,17 @@ def _get_redis_url_schema(redis_target: RedisTarget) -> str:
     return "redis"
 
 
+def _get_tls_conn_opts(redis_target: RedisTarget) -> dict[str, Any]:
+    """
+    Returns the TLS options of a connection. Empty without TLS, as redis-py rejects them there.
+    """
+    if not redis_target.use_tls:
+        return {}
+    return {
+        "ssl_cert_reqs": SSL_CERT_NONE if redis_target.tls_skip_verify else SSL_CERT_REQUIRED,
+    }
+
+
 def _parse_redis_url(redis_target: RedisTarget, db: int) -> yarl.URL:
     redis_url = redis_target.addr
     if redis_url is None:
@@ -351,6 +362,8 @@ def get_redis_object_for_lock(
             client=sentinel.master_for(
                 service_name=service_name,
                 password=password,
+                ssl=redis_target.use_tls,
+                **_get_tls_conn_opts(redis_target),
                 **conn_opts,
             ),
             sentinel=sentinel,
@@ -366,6 +379,7 @@ def get_redis_object_for_lock(
     connection_pool: BlockingConnectionPool[bytes] = BlockingConnectionPool.from_url(  # type: ignore[type-var]
         str(url),
         **conn_pool_opts,
+        **_get_tls_conn_opts(redis_target),
         **conn_opts,
     )
     return RedisConnectionInfo(
