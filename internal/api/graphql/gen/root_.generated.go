@@ -1745,11 +1745,6 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
-	IngressGateway struct {
-		Name      func(childComplexity int) int
-		Namespace func(childComplexity int) int
-	}
-
 	IngressGroup struct {
 		AllowedClientIps func(childComplexity int) int
 		CreatedAt        func(childComplexity int) int
@@ -1902,6 +1897,11 @@ type ComplexityRoot struct {
 	KernelPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	KubernetesGateway struct {
+		Name      func(childComplexity int) int
+		Namespace func(childComplexity int) int
 	}
 
 	LoginClientType struct {
@@ -12144,19 +12144,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IngressFrontendPage.TotalCount(childComplexity), true
 
-	case "IngressGateway.name":
-		if e.ComplexityRoot.IngressGateway.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.IngressGateway.Name(childComplexity), true
-	case "IngressGateway.namespace":
-		if e.ComplexityRoot.IngressGateway.Namespace == nil {
-			break
-		}
-
-		return e.ComplexityRoot.IngressGateway.Namespace(childComplexity), true
-
 	case "IngressGroup.allowedClientIps":
 		if e.ComplexityRoot.IngressGroup.AllowedClientIps == nil {
 			break
@@ -12870,6 +12857,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.KernelPage.TotalCount(childComplexity), true
+
+	case "KubernetesGateway.name":
+		if e.ComplexityRoot.KubernetesGateway.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KubernetesGateway.Name(childComplexity), true
+	case "KubernetesGateway.namespace":
+		if e.ComplexityRoot.KubernetesGateway.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KubernetesGateway.Namespace(childComplexity), true
 
 	case "LoginClientType.createdAt":
 		if e.ComplexityRoot.LoginClientType.CreatedAt == nil {
@@ -33064,7 +33064,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IngressFrontendFilter", ec.unmarshalInputIngressFrontendFilter),
 			graphql.NewInputUnmarshaler("IngressFrontendOrderBy", ec.unmarshalInputIngressFrontendOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendStateEnumFilter", ec.unmarshalInputIngressFrontendStateEnumFilter),
-			graphql.NewInputUnmarshaler("IngressGatewayInput", ec.unmarshalInputIngressGatewayInput),
 			graphql.NewInputUnmarshaler("IngressGroupFilter", ec.unmarshalInputIngressGroupFilter),
 			graphql.NewInputUnmarshaler("IngressGroupOrderBy", ec.unmarshalInputIngressGroupOrderBy),
 			graphql.NewInputUnmarshaler("IngressGroupPurposeEnumFilter", ec.unmarshalInputIngressGroupPurposeEnumFilter),
@@ -33090,6 +33089,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("KernelOrderBy", ec.unmarshalInputKernelOrderBy),
 			graphql.NewInputUnmarshaler("KernelRelationFilter", ec.unmarshalInputKernelRelationFilter),
 			graphql.NewInputUnmarshaler("KernelStateEnumFilter", ec.unmarshalInputKernelStateEnumFilter),
+			graphql.NewInputUnmarshaler("KubernetesGatewayInput", ec.unmarshalInputKubernetesGatewayInput),
 			graphql.NewInputUnmarshaler("LeaveProjectUsersInput", ec.unmarshalInputLeaveProjectUsersInput),
 			graphql.NewInputUnmarshaler("LinkIdleCheckerInput", ec.unmarshalInputLinkIdleCheckerInput),
 			graphql.NewInputUnmarshaler("LinkResourceGroupStorageVolumeInput", ec.unmarshalInputLinkResourceGroupStorageVolumeInput),
@@ -49227,7 +49227,7 @@ extend type Mutation {
 	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""
 Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind ` + "`" + `kubernetes` + "`" + ` is.
 """
-type IngressGateway {
+type KubernetesGateway {
   """
   Namespace of the Gateway.
   """
@@ -49278,7 +49278,7 @@ type Ingress implements Node {
   """
   The Gateway of an ingress of the kind ` + "`" + `kubernetes` + "`" + `. null for a kind without one.
   """
-  gateway: IngressGateway
+  gateway: KubernetesGateway
   """
   Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
   """
@@ -49308,7 +49308,7 @@ type Ingress implements Node {
 """
 Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind ` + "`" + `kubernetes` + "`" + `.
 """
-input IngressGatewayInput {
+input KubernetesGatewayInput {
   """
   Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
   """
@@ -49342,7 +49342,7 @@ input CreateIngressInput {
   """
   The Gateway. Required for the kind ` + "`" + `kubernetes` + "`" + `, which takes an execution environment of the Kubernetes runtime.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 """
@@ -49360,7 +49360,7 @@ input UpdateIngressInput {
   """
   The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 extend type Query {
@@ -75230,16 +75230,6 @@ func (ec *executionContext) childFields_IngressFrontendPage(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendPage", field.Name)
 }
 
-func (ec *executionContext) childFields_IngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "namespace":
-		return ec.fieldContext_IngressGateway_namespace(ctx, field)
-	case "name":
-		return ec.fieldContext_IngressGateway_name(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type IngressGateway", field.Name)
-}
-
 func (ec *executionContext) childFields_IngressGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -75546,6 +75536,16 @@ func (ec *executionContext) childFields_KernelPage(ctx context.Context, field gr
 		return ec.fieldContext_KernelPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type KernelPage", field.Name)
+}
+
+func (ec *executionContext) childFields_KubernetesGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "namespace":
+		return ec.fieldContext_KubernetesGateway_namespace(ctx, field)
+	case "name":
+		return ec.fieldContext_KubernetesGateway_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type KubernetesGateway", field.Name)
 }
 
 func (ec *executionContext) childFields_LoginClientType(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

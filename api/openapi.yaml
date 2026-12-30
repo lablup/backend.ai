@@ -9570,7 +9570,7 @@ components:
           format: uuid
           type: string
         gateway:
-          $ref: '#/components/schemas/IngressGatewayInput'
+          $ref: '#/components/schemas/KubernetesGatewayInput'
           description: The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
         ingress_group_id:
           description: UUID of the ingress group.
@@ -15580,7 +15580,7 @@ components:
           type: string
         gateway:
           allOf:
-            - $ref: '#/components/schemas/IngressGateway'
+            - $ref: '#/components/schemas/KubernetesGateway'
           description: The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
           nullable: true
         id:
@@ -15849,36 +15849,6 @@ components:
             $ref: '#/components/schemas/IngressFrontendState'
           minItems: 1
           type: array
-      type: object
-    IngressGateway:
-      description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
-      properties:
-        name:
-          description: Name of the Gateway.
-          type: string
-        namespace:
-          description: Namespace of the Gateway.
-          type: string
-      required:
-        - name
-        - namespace
-      type: object
-    IngressGatewayInput:
-      description: The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-      properties:
-        name:
-          description: Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
-          maxLength: 253
-          minLength: 1
-          type: string
-        namespace:
-          description: Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
-          maxLength: 63
-          minLength: 1
-          type: string
-      required:
-        - name
-        - namespace
       type: object
     IngressGroup:
       description: The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
@@ -16838,6 +16808,36 @@ components:
             $ref: '#/components/schemas/KernelState'
           minItems: 1
           type: array
+      type: object
+    KubernetesGateway:
+      description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+      properties:
+        name:
+          description: Name of the Gateway.
+          type: string
+        namespace:
+          description: Namespace of the Gateway.
+          type: string
+      required:
+        - name
+        - namespace
+      type: object
+    KubernetesGatewayInput:
+      description: The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+      properties:
+        name:
+          description: Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+          maxLength: 253
+          minLength: 1
+          type: string
+        namespace:
+          description: Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+          maxLength: 63
+          minLength: 1
+          type: string
+      required:
+        - name
+        - namespace
       type: object
     LeaveProjectUsersInput:
       description: Input for removing users from a project.
@@ -37651,7 +37651,7 @@ components:
       description: 'Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400.'
       properties:
         gateway:
-          $ref: '#/components/schemas/IngressGatewayInput'
+          $ref: '#/components/schemas/KubernetesGatewayInput'
           description: The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
         kind:
           description: 'Name of the entity extension that runs the ingress: `kubernetes`.'

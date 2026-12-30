@@ -109,7 +109,7 @@ type CreateIngressInput struct {
 	ExecutionEnvironmentId openapi_types.UUID `json:"execution_environment_id" validate:"required"`
 
 	// Gateway The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+	Gateway *KubernetesGatewayInput `json:"gateway,omitempty"`
 
 	// IngressGroupId UUID of the ingress group.
 	IngressGroupId openapi_types.UUID `json:"ingress_group_id" validate:"required"`
@@ -163,7 +163,7 @@ type Ingress struct {
 	ExecutionEnvironmentId openapi_types.UUID `json:"execution_environment_id"`
 
 	// Gateway The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
-	Gateway *IngressGateway `json:"gateway"`
+	Gateway *KubernetesGateway `json:"gateway"`
 
 	// Id UUID of the ingress.
 	Id openapi_types.UUID `json:"id"`
@@ -207,24 +207,6 @@ type IngressFilter struct {
 	IngressGroupId *UUIDFilter `json:"ingress_group_id,omitempty"`
 }
 
-// IngressGateway The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
-type IngressGateway struct {
-	// Name Name of the Gateway.
-	Name string `json:"name"`
-
-	// Namespace Namespace of the Gateway.
-	Namespace string `json:"namespace"`
-}
-
-// IngressGatewayInput The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-type IngressGatewayInput struct {
-	// Name Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
-	Name string `json:"name" validate:"min=1,max=253"`
-
-	// Namespace Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
-	Namespace string `json:"namespace" validate:"min=1,max=63"`
-}
-
 // IngressOrderBy Order of the ingress search. Set exactly one property. In a list of these, the list order is the priority.
 type IngressOrderBy struct {
 	// CreatedAt Order direction for sorting.
@@ -242,6 +224,24 @@ type IngressPage struct {
 
 // JSON Any JSON value.
 type JSON = any
+
+// KubernetesGateway The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+type KubernetesGateway struct {
+	// Name Name of the Gateway.
+	Name string `json:"name"`
+
+	// Namespace Namespace of the Gateway.
+	Namespace string `json:"namespace"`
+}
+
+// KubernetesGatewayInput The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+type KubernetesGatewayInput struct {
+	// Name Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+	Name string `json:"name" validate:"min=1,max=253"`
+
+	// Namespace Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+	Namespace string `json:"namespace" validate:"min=1,max=63"`
+}
 
 // OrderDirection Order direction for sorting.
 type OrderDirection string
@@ -396,7 +396,7 @@ type UUIDFilter struct {
 // UpdateIngressInput Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400.
 type UpdateIngressInput struct {
 	// Gateway The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+	Gateway *KubernetesGatewayInput `json:"gateway,omitempty"`
 
 	// Kind Name of the entity extension that runs the ingress: `kubernetes`.
 	Kind *string `json:"kind,omitempty" validate:"omitnil,min=1,max=64"`

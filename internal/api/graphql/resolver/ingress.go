@@ -50,7 +50,7 @@ func ingressNode(v ingress.Ingress) *gen.Ingress {
 		UpdatedAt:              v.UpdatedAt,
 	}
 	if g := v.Gateway; g != nil {
-		out.Gateway = &gen.IngressGateway{Namespace: g.Namespace, Name: g.Name}
+		out.Gateway = &gen.KubernetesGateway{Namespace: g.Namespace, Name: g.Name}
 	}
 	if a := v.Auth; a != nil {
 		state := gen.IngressAuthState(strings.ToUpper(string(a.State)))

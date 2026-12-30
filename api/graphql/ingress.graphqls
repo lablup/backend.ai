@@ -1,7 +1,7 @@
 """
 Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
 """
-type IngressGateway {
+type KubernetesGateway {
   """
   Namespace of the Gateway.
   """
@@ -52,7 +52,7 @@ type Ingress implements Node {
   """
   The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
   """
-  gateway: IngressGateway
+  gateway: KubernetesGateway
   """
   Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
   """
@@ -82,7 +82,7 @@ type Ingress implements Node {
 """
 Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
 """
-input IngressGatewayInput {
+input KubernetesGatewayInput {
   """
   Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
   """
@@ -116,7 +116,7 @@ input CreateIngressInput {
   """
   The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 """
@@ -134,7 +134,7 @@ input UpdateIngressInput {
   """
   The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
   """
-  gateway: IngressGatewayInput = null
+  gateway: KubernetesGatewayInput = null
 }
 
 extend type Query {

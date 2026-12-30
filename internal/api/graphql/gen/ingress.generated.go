@@ -179,8 +179,8 @@ func (ec *executionContext) _Ingress_gateway(ctx context.Context, field graphql.
 			return obj.Gateway, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
-			return ec.marshalOIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *KubernetesGateway) graphql.Marshaler {
+			return ec.marshalOKubernetesGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKubernetesGateway(ctx, selections, v)
 		},
 		true,
 		false,
@@ -193,7 +193,7 @@ func (ec *executionContext) fieldContext_Ingress_gateway(_ context.Context, fiel
 		IsMethod:   false,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_IngressGateway(ctx, field)
+			return ec.childFields_KubernetesGateway(ctx, field)
 		},
 	}
 	return fc, nil
@@ -355,52 +355,6 @@ func (ec *executionContext) fieldContext_Ingress_executionEnvironment(_ context.
 	return fc, nil
 }
 
-func (ec *executionContext) _IngressGateway_namespace(ctx context.Context, field graphql.CollectedField, obj *IngressGateway) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressGateway_namespace(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Namespace, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_IngressGateway_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IngressGateway", field, false, false, "String")
-}
-
-func (ec *executionContext) _IngressGateway_name(ctx context.Context, field graphql.CollectedField, obj *IngressGateway) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressGateway_name(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_IngressGateway_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("IngressGateway", field, false, false, "String")
-}
-
 func (ec *executionContext) _IngressPage_items(ctx context.Context, field graphql.CollectedField, obj *IngressPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -454,6 +408,52 @@ func (ec *executionContext) _IngressPage_totalCount(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_IngressPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IngressPage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _KubernetesGateway_namespace(ctx context.Context, field graphql.CollectedField, obj *KubernetesGateway) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KubernetesGateway_namespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Namespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_KubernetesGateway_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("KubernetesGateway", field, false, false, "String")
+}
+
+func (ec *executionContext) _KubernetesGateway_name(ctx context.Context, field graphql.CollectedField, obj *KubernetesGateway) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_KubernetesGateway_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_KubernetesGateway_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("KubernetesGateway", field, false, false, "String")
 }
 
 // endregion **************************** field.gotpl *****************************
@@ -592,7 +592,7 @@ func (ec *executionContext) unmarshalInputCreateIngressInput(ctx context.Context
 			it.Settings = data
 		case "gateway":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gateway"))
-			data, err := ec.unmarshalOIngressGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayInput(ctx, v)
+			data, err := ec.unmarshalOKubernetesGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKubernetesGatewayInput(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -677,55 +677,6 @@ func UnmarshalIngressFilter(ctx context.Context, raw any) (IngressFilter, error)
 	return out, err
 }
 
-func (ec *executionContext) unmarshalInputIngressGatewayInput(ctx context.Context, obj any) (IngressGatewayInput, error) {
-	var it IngressGatewayInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"namespace", "name"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "namespace":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("namespace"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Namespace = data
-		case "name":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Name = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalIngressGatewayInput unmarshals raw into the IngressGatewayInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalIngressGatewayInput(ctx context.Context, raw any) (IngressGatewayInput, error) {
-	var out IngressGatewayInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "IngressGatewayInput", raw, &out)
-	return out, err
-}
-
 func (ec *executionContext) unmarshalInputIngressOrderBy(ctx context.Context, obj any) (IngressOrderBy, error) {
 	var it IngressOrderBy
 	if obj == nil {
@@ -768,6 +719,55 @@ func UnmarshalIngressOrderBy(ctx context.Context, raw any) (IngressOrderBy, erro
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputKubernetesGatewayInput(ctx context.Context, obj any) (KubernetesGatewayInput, error) {
+	var it KubernetesGatewayInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"namespace", "name"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "namespace":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("namespace"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Namespace = data
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalKubernetesGatewayInput unmarshals raw into the KubernetesGatewayInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalKubernetesGatewayInput(ctx context.Context, raw any) (KubernetesGatewayInput, error) {
+	var out KubernetesGatewayInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "KubernetesGatewayInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUpdateIngressInput(ctx context.Context, obj any) (UpdateIngressInput, error) {
 	var it UpdateIngressInput
 	if obj == nil {
@@ -802,7 +802,7 @@ func (ec *executionContext) unmarshalInputUpdateIngressInput(ctx context.Context
 			it.Settings = data
 		case "gateway":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gateway"))
-			data, err := ec.unmarshalOIngressGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayInput(ctx, v)
+			data, err := ec.unmarshalOKubernetesGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKubernetesGatewayInput(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -927,24 +927,24 @@ func (ec *executionContext) _Ingress(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
-var ingressGatewayImplementors = []string{"IngressGateway"}
+var ingressPageImplementors = []string{"IngressPage"}
 
-func (ec *executionContext) _IngressGateway(ctx context.Context, sel ast.SelectionSet, obj *IngressGateway) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, ingressGatewayImplementors)
+func (ec *executionContext) _IngressPage(ctx context.Context, sel ast.SelectionSet, obj *IngressPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ingressPageImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := graphql.NewDeferredGroup(ctx)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("IngressGateway")
-		case "namespace":
-			out.Values[i] = ec._IngressGateway_namespace(ctx, field, obj)
+			out.Values[i] = graphql.MarshalString("IngressPage")
+		case "items":
+			out.Values[i] = ec._IngressPage_items(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "name":
-			out.Values[i] = ec._IngressGateway_name(ctx, field, obj)
+		case "totalCount":
+			out.Values[i] = ec._IngressPage_totalCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -965,24 +965,24 @@ func (ec *executionContext) _IngressGateway(ctx context.Context, sel ast.Selecti
 	return out
 }
 
-var ingressPageImplementors = []string{"IngressPage"}
+var kubernetesGatewayImplementors = []string{"KubernetesGateway"}
 
-func (ec *executionContext) _IngressPage(ctx context.Context, sel ast.SelectionSet, obj *IngressPage) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, ingressPageImplementors)
+func (ec *executionContext) _KubernetesGateway(ctx context.Context, sel ast.SelectionSet, obj *KubernetesGateway) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, kubernetesGatewayImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := graphql.NewDeferredGroup(ctx)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("IngressPage")
-		case "items":
-			out.Values[i] = ec._IngressPage_items(ctx, field, obj)
+			out.Values[i] = graphql.MarshalString("KubernetesGateway")
+		case "namespace":
+			out.Values[i] = ec._KubernetesGateway_namespace(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "totalCount":
-			out.Values[i] = ec._IngressPage_totalCount(ctx, field, obj)
+		case "name":
+			out.Values[i] = ec._KubernetesGateway_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -1115,21 +1115,6 @@ func (ec *executionContext) unmarshalOIngressFilter2ᚖgithubᚗcomᚋlablupᚋb
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalOIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx context.Context, sel ast.SelectionSet, v *IngressGateway) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return ec._IngressGateway(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalOIngressGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayInput(ctx context.Context, v any) (*IngressGatewayInput, error) {
-	if v == nil {
-		return nil, nil
-	}
-	res, err := ec.unmarshalInputIngressGatewayInput(ctx, v)
-	return &res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) unmarshalOIngressOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressOrderByᚄ(ctx context.Context, v any) ([]*IngressOrderBy, error) {
 	if v == nil {
 		return nil, nil
@@ -1145,6 +1130,21 @@ func (ec *executionContext) unmarshalOIngressOrderBy2ᚕᚖgithubᚗcomᚋlablup
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOKubernetesGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKubernetesGateway(ctx context.Context, sel ast.SelectionSet, v *KubernetesGateway) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._KubernetesGateway(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOKubernetesGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐKubernetesGatewayInput(ctx context.Context, v any) (*KubernetesGatewayInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputKubernetesGatewayInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************

@@ -4523,7 +4523,7 @@ type CreateIngressInput struct {
 	// The settings of the kind, a JSON object. `kubernetes` has none. Left out, `{}`.
 	Settings any `json:"settings,omitempty"`
 	// The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
-	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+	Gateway *KubernetesGatewayInput `json:"gateway,omitempty"`
 }
 
 // Added in 27.01.0. Input for creating a login client type.
@@ -7779,7 +7779,7 @@ type Ingress struct {
 	// The settings of the kind, a JSON object.
 	Settings any `json:"settings"`
 	// The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
-	Gateway *IngressGateway `json:"gateway,omitempty"`
+	Gateway *KubernetesGateway `json:"gateway,omitempty"`
 	// Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
 	AuthState *IngressAuthState `json:"authState,omitempty"`
 	// Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
@@ -7920,22 +7920,6 @@ type IngressFrontendStateEnumFilter struct {
 	NotEquals *IngressFrontendState  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []IngressFrontendState `json:"notIn,omitempty" validate:"omitnil,min=1"`
-}
-
-// Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
-type IngressGateway struct {
-	// Namespace of the Gateway.
-	Namespace string `json:"namespace"`
-	// Name of the Gateway.
-	Name string `json:"name"`
-}
-
-// Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-type IngressGatewayInput struct {
-	// Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
-	Namespace string `json:"namespace" validate:"min=1,max=63"`
-	// Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
-	Name string `json:"name" validate:"min=1,max=253"`
 }
 
 // Added in 27.01.0. The ingresses of one purpose. A superadmin creates it; a superadmin and the users of a domain or a project allowed to use it read it.
@@ -8508,6 +8492,22 @@ type KernelStateEnumFilter struct {
 	NotEquals *KernelState  `json:"notEquals,omitempty"`
 	// At least one value.
 	NotIn []KernelState `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
+
+// Added in 27.01.0. The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+type KubernetesGateway struct {
+	// Namespace of the Gateway.
+	Namespace string `json:"namespace"`
+	// Name of the Gateway.
+	Name string `json:"name"`
+}
+
+// Added in 27.01.0. The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+type KubernetesGatewayInput struct {
+	// Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+	Namespace string `json:"namespace" validate:"min=1,max=63"`
+	// Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+	Name string `json:"name" validate:"min=1,max=253"`
 }
 
 // Added in 27.01.0. Input for removing users from a project.
@@ -18517,7 +18517,7 @@ type UpdateIngressInput struct {
 	// The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
 	Settings any `json:"settings,omitempty"`
 	// The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
-	Gateway *IngressGatewayInput `json:"gateway,omitempty"`
+	Gateway *KubernetesGatewayInput `json:"gateway,omitempty"`
 }
 
 // Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.

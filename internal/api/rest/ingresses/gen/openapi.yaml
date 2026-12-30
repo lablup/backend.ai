@@ -56,7 +56,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: required
         gateway:
-          $ref: '#/components/schemas/IngressGatewayInput'
+          $ref: '#/components/schemas/KubernetesGatewayInput'
           description: The Gateway. Required for the kind `kubernetes`, which takes an execution environment of the Kubernetes runtime.
         ingress_group_id:
           description: UUID of the ingress group.
@@ -158,7 +158,7 @@ components:
           type: string
         gateway:
           allOf:
-            - $ref: '#/components/schemas/IngressGateway'
+            - $ref: '#/components/schemas/KubernetesGateway'
           description: The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
           nullable: true
         id:
@@ -212,40 +212,6 @@ components:
         ingress_group_id:
           $ref: '#/components/schemas/UUIDFilter'
       type: object
-    IngressGateway:
-      description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
-      properties:
-        name:
-          description: Name of the Gateway.
-          type: string
-        namespace:
-          description: Namespace of the Gateway.
-          type: string
-      required:
-        - name
-        - namespace
-      type: object
-    IngressGatewayInput:
-      description: The Gateway the installation prepared for an ingress of the kind `kubernetes`.
-      properties:
-        name:
-          description: Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
-          maxLength: 253
-          minLength: 1
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=253
-        namespace:
-          description: Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
-          maxLength: 63
-          minLength: 1
-          type: string
-          x-oapi-codegen-extra-tags:
-            validate: min=1,max=63
-      required:
-        - name
-        - namespace
-      type: object
     IngressOrderBy:
       description: Order of the ingress search. Set exactly one property. In a list of these, the list order is the priority.
       maxProperties: 1
@@ -273,6 +239,40 @@ components:
       type: object
     JSON:
       description: Any JSON value.
+    KubernetesGateway:
+      description: The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
+      properties:
+        name:
+          description: Name of the Gateway.
+          type: string
+        namespace:
+          description: Namespace of the Gateway.
+          type: string
+      required:
+        - name
+        - namespace
+      type: object
+    KubernetesGatewayInput:
+      description: The Gateway the installation prepared for an ingress of the kind `kubernetes`.
+      properties:
+        name:
+          description: Name of the Gateway, a DNS subdomain of at most 253 characters with labels of 1 to 63. Another ingress of the cluster using it answers a conflict.
+          maxLength: 253
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=253
+        namespace:
+          description: Namespace of the Gateway, a DNS label of 1 to 63 characters. It is the namespace of the execution environment.
+          maxLength: 63
+          minLength: 1
+          type: string
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=63
+      required:
+        - name
+        - namespace
+      type: object
     OrderDirection:
       description: Order direction for sorting.
       enum:
@@ -561,7 +561,7 @@ components:
       description: 'Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change: a body with `ingress_group_id` or `execution_environment_id` is rejected with 400.'
       properties:
         gateway:
-          $ref: '#/components/schemas/IngressGatewayInput'
+          $ref: '#/components/schemas/KubernetesGatewayInput'
           description: The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
         kind:
           description: 'Name of the entity extension that runs the ingress: `kubernetes`.'
