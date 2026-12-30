@@ -45530,7 +45530,7 @@ input UpdateExecutionEnvironmentInput {
   """
   credentialId: UUID = null
   """
-  Kubernetes namespace of the kernels, a DNS label.
+  Kubernetes namespace of the kernels, a DNS label. Another namespace answers a conflict while a session or a deployment of a resource group of the environment has an ingress frontend, a releasing one included.
   """
   namespace: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
   """
@@ -58107,7 +58107,7 @@ input UpdateResourceGroupInput {
   """
   allowedSessionTypes: [SessionType!] = null @goTag(key: "validate", value: "omitnil,min=1,dive,oneof=INTERACTIVE BATCH INFERENCE")
   """
-  UUID of the execution environment (cluster) of the group. Needs the read permission on it. ` + "`" + `null` + "`" + ` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict).
+  UUID of the execution environment (cluster) of the group. Needs the read permission on it. ` + "`" + `null` + "`" + ` takes the group out of its cluster. A group with an agent cannot set, change or clear it: set it while the group has no agent (conflict). Another cluster, or none, answers a conflict while a session or a deployment of the group has an ingress frontend, a releasing one included.
   """
   executionEnvironmentId: UUID = null @goField(omittable: true)
   """

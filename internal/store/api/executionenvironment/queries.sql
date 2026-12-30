@@ -16,7 +16,7 @@ FOR UPDATE;
 
 -- name: LockExecutionEnvironmentCluster :one
 -- The lock of an update. It does not block the foreign key check of an agent that the worker registers.
-SELECT kind, node_label_key
+SELECT kind, node_label_key, namespace
 FROM execution_environments
 WHERE id = @id
 FOR NO KEY UPDATE;

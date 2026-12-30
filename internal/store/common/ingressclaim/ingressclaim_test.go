@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -488,5 +489,51 @@ func TestConcurrentCreates(t *testing.T) {
 				t.Fatalf("ports = %v, %v; want %v", ports, err, c.ports)
 			}
 		})
+	}
+}
+
+// A change of the execution environment of a resource group counts its frontends under the row
+// lock of the group, so a claim holds that row until it commits.
+func TestCreateHoldsTheResourceGroupOfTheTarget(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	group := e.group("web")
+	for _, kind := range []entity.Type{entity.DeploymentKind{}.Type(), entity.SessionKind{}.Type()} {
+		in := ingressclaim.Input{Target: e.target(kind), Group: group, Protocol: ingressclaim.ProtocolHTTP}
+		if kind == (entity.SessionKind{}).Type() {
+			app := "web"
+			in.AppName = &app
+		}
+		var profile, resourceGroup uuid.UUID
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ($1, 'fifo', '{}') RETURNING id`, "sp-"+string(kind)).Scan(&profile); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO resource_groups (name, is_default, scheduling_profile_id) VALUES ($1, false, $2) RETURNING id`, "rg-"+string(kind), profile).Scan(&resourceGroup); err != nil {
+			t.Fatal(err)
+		}
+		err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), `UPDATE `+string(kind)+`s SET resource_group_id = $1 WHERE id = $2`, resourceGroup, in.Target.UUID)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+			if _, err := e.writer.Create(t.Context(), tx, in); err != nil {
+				return err
+			}
+			_, locked := e.pool.Exec(t.Context(), `SELECT 1 FROM resource_groups WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, resourceGroup)
+			var held *pgconn.PgError
+			if !errors.As(locked, &held) || held.Code != "55P03" {
+				t.Errorf("%s: lock of the group during the claim = %v, want not available", kind, locked)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

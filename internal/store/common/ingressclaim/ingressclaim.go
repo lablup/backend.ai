@@ -133,6 +133,11 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, in Input) (uuid.UUID, er
 	if err := w.lockSession(ctx, tx, in); err != nil {
 		return uuid.Nil, err
 	}
+	// After the target and before the ingress gateway groups: a change of the execution
+	// environment of the resource group counts the frontends under this lock.
+	if err := w.q.LockClaimTargetResourceGroup(ctx, tx, in.Target.UUID); err != nil {
+		return uuid.Nil, db.TranslateError(err, in.Target.Type, errcode.Create)
+	}
 	pool, err := w.lockGroup(ctx, tx, in)
 	if err != nil {
 		return uuid.Nil, err

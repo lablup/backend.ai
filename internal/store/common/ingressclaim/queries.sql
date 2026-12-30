@@ -323,3 +323,14 @@ JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
 ORDER BY f.id
 FOR NO KEY UPDATE OF f;
+
+-- name: LockClaimTargetResourceGroup :exec
+-- The share lock makes a change of where the routes of the group go wait for the claim, and the
+-- claim wait for the change.
+SELECT id
+FROM resource_groups
+WHERE id IN (
+    SELECT d.resource_group_id FROM deployments d WHERE d.id = @target::uuid
+    UNION ALL
+    SELECT s.resource_group_id FROM sessions s WHERE s.id = @target::uuid)
+FOR SHARE;
