@@ -9,9 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/network"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/session/internal/sqlgen"
 )
@@ -56,6 +58,9 @@ func (s *Store) Apply(ctx context.Context, t session.Transition, ids []entity.Se
 			return nil, nil
 		}
 		wakes := []entity.Type{}
+		if a.directories {
+			wakes = append(wakes, vfolder.UserDirectoryType())
+		}
 		if a.kernels {
 			wakes = append(wakes, kernelType())
 		}
@@ -83,6 +88,9 @@ type applying struct {
 	// networks is true when the purge of a network was requested, so the Machine of the network
 	// is woken.
 	networks bool
+	// directories is true when a user directory is to be made again, so the Machine of the user
+	// directory is woken.
+	directories bool
 	// reasons are the failure reasons of the sessions that moved with a failure result.
 	reasons map[entity.SessionID]reason
 }
@@ -198,6 +206,9 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 		if err := a.s.q.MarkBatchResult(ctx, a.tx, sessionUUIDs(moved)); err != nil {
 			return nil, fmt.Errorf("set the result of the batch sessions: %w", err)
 		}
+		if err := a.remakeUserDirectories(ctx, moved); err != nil {
+			return nil, err
+		}
 	}
 	for _, id := range moved {
 		a.changes.States = append(a.changes.States, a.sessionChange(id))
@@ -208,6 +219,37 @@ func (a *applying) move(ctx context.Context, rows []sqlgen.LockSessionsRow) ([]e
 		}
 	}
 	return moved, nil
+}
+
+// remakeUserDirectories sets back to creating the user directories a kernel of the sessions
+// refused to start with, and clears the observation and ends the attempt of the earlier
+// operation, so that the worker requests the directory again (BEP-1100).
+func (a *applying) remakeUserDirectories(ctx context.Context, ids []entity.SessionID) error {
+	reset, err := a.s.q.RemakeUserDirectories(ctx, a.tx, sqlgen.RemakeUserDirectoriesParams{
+		Marker:     kernelentrypoint.MismatchPrefix + string(kernelentrypoint.MountUserDirectory) + " ",
+		SessionIds: sessionUUIDs(ids),
+	})
+	if err != nil {
+		return fmt.Errorf("set the user directories back to creating: %w", err)
+	}
+	if len(reset) == 0 {
+		return nil
+	}
+	uu := make([]uuid.UUID, len(reset))
+	for i, d := range reset {
+		uu[i] = d.UUID()
+		a.changes.States = append(a.changes.States, history.StateChange{
+			Target: directoryTarget(d), From: lifecycle.StateReady, To: vfolder.StateCreating, Phase: vfolder.PhaseResetUserDirectory,
+		})
+	}
+	if err := a.s.q.ForgetUserDirectoryOperations(ctx, a.tx, uu); err != nil {
+		return fmt.Errorf("forget the operations of the user directories: %w", err)
+	}
+	if err := a.s.q.EndUserDirectoryAttempts(ctx, a.tx, uu); err != nil {
+		return fmt.Errorf("end the attempts of the user directories: %w", err)
+	}
+	a.directories = true
+	return nil
 }
 
 // releaseNetworks requests the purge of the networks the ended sessions own. The network

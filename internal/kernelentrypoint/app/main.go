@@ -106,6 +106,11 @@ func (s rootStage) run(ctx context.Context, g *routine.Group) int {
 		slog.Error("find the entrypoint", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
+	// Before anything is written under a mount or a script runs.
+	if err := (mountCheck{cfg: s.cfg, message: kernelentrypoint.TerminationLog}).run(); err != nil {
+		slog.Error("check the mounted directories", "error", err)
+		return kernelentrypoint.ExitFailure
+	}
 	if err := prepareAccount("/", s.cfg); err != nil {
 		slog.Error("prepare the user", "error", err)
 		return kernelentrypoint.ExitFailure
