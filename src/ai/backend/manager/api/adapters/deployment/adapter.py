@@ -1883,6 +1883,12 @@ class DeploymentAdapter(BaseAdapter):
             *self.apply_uuid_filter(f.revision_preset_id, fields.revision_preset_id.filter),
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_revision_filter(sub))
@@ -1925,6 +1931,12 @@ class DeploymentAdapter(BaseAdapter):
         conditions: list[QueryCondition] = [
             *self.apply_uuid_filter(f.field_id, fields.field_id.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.status is not None:
             conditions.append(
                 fields.status.filter.in_([ManagerRouteStatus(s.value) for s in f.status])
@@ -1963,16 +1975,9 @@ class DeploymentAdapter(BaseAdapter):
         self,
         input: SearchRoutesInput,
     ) -> BatchQuerier:
-        conditions: list[QueryCondition] = []
-        if input.filter:
-            f = input.filter
-            if f.deployment_id is not None:
-                conditions.append(
-                    ReplicaSearchableFields.own.deployment_id.filter.equals(
-                        UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
-                    )
-                )
-            conditions.extend(self._convert_route_filter(f))
+        conditions: list[QueryCondition] = (
+            self._convert_route_filter(input.filter) if input.filter else []
+        )
         orders: list[QueryOrder] = self._convert_route_orders(input.order) if input.order else []
         return self._build_querier(
             conditions=conditions,
@@ -1993,6 +1998,12 @@ class DeploymentAdapter(BaseAdapter):
             *self.apply_datetime_filter(f.created_at, fields.created_at.filter),
             *self.apply_uuid_filter(f.field_id, fields.field_id.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_access_token_filter(sub))
@@ -2031,6 +2042,12 @@ class DeploymentAdapter(BaseAdapter):
                 f.prometheus_query_preset_id, fields.prometheus_query_preset_id.filter
             ),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_auto_scaling_rule_filter(sub))
@@ -2053,15 +2070,9 @@ class DeploymentAdapter(BaseAdapter):
         self,
         input: SearchAutoScalingRulesInput,
     ) -> BatchQuerier:
-        conditions: list[QueryCondition] = []
-        if input.filter and input.filter.deployment_id is not None:
-            conditions.append(
-                AutoScalingRuleSearchableFields.own.deployment_id.filter.equals(
-                    UUIDEqualMatchSpec(value=input.filter.deployment_id, negated=False)
-                )
-            )
-        if input.filter:
-            conditions.extend(self._convert_auto_scaling_rule_filter(input.filter))
+        conditions: list[QueryCondition] = (
+            self._convert_auto_scaling_rule_filter(input.filter) if input.filter else []
+        )
         orders: list[QueryOrder] = (
             [self._convert_auto_scaling_rule_order(o) for o in input.order] if input.order else []
         )
@@ -2104,6 +2115,12 @@ class DeploymentAdapter(BaseAdapter):
             *self.apply_uuid_filter(f.session_id, fields.session.filter),
             *self.apply_uuid_filter(f.revision_id, fields.revision.filter),
         ]
+        if f.deployment_id is not None:
+            conditions.append(
+                fields.deployment_id.filter.equals(
+                    UUIDEqualMatchSpec(value=f.deployment_id, negated=False)
+                )
+            )
         if f.AND:
             for sub in f.AND:
                 conditions.extend(self._convert_replica_filter(sub))
