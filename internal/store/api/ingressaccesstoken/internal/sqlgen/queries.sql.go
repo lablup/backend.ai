@@ -336,6 +336,39 @@ func (q *Queries) LookupAppFrontend(ctx context.Context, db DBTX, arg LookupAppF
 	return items, nil
 }
 
+const lookupAppLogin = `-- name: LookupAppLogin :many
+SELECT login_session_id
+FROM ingress_access_logins
+WHERE cookie_hash = $1 AND ingress_frontend_id = $2
+`
+
+type LookupAppLoginParams struct {
+	CookieHash        []byte
+	IngressFrontendID ingressfrontend.FrontendID
+}
+
+// The login session of the app cookie of a frontend. The code and the state of a login are other
+// columns and are not the app cookie.
+func (q *Queries) LookupAppLogin(ctx context.Context, db DBTX, arg LookupAppLoginParams) ([]uuid.UUID, error) {
+	rows, err := db.Query(ctx, lookupAppLogin, arg.CookieHash, arg.IngressFrontendID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var login_session_id uuid.UUID
+		if err := rows.Scan(&login_session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, login_session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeIngressAccessToken = `-- name: PurgeIngressAccessToken :execrows
 DELETE FROM ingress_access_tokens
 WHERE id = $1

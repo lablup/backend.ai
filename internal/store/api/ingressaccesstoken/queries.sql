@@ -67,3 +67,10 @@ WHERE ingress_frontend_id = @ingress_frontend_id AND token_hash = @token_hash;
 SELECT id, domain_id, role::text AS role, (is_active AND state = 'ready')::boolean AS active
 FROM users
 WHERE id = @id;
+
+-- The login session of the app cookie of a frontend. The code and the state of a login are other
+-- columns and are not the app cookie.
+-- name: LookupAppLogin :many
+SELECT login_session_id
+FROM ingress_access_logins
+WHERE cookie_hash = @cookie_hash AND ingress_frontend_id = @ingress_frontend_id;
