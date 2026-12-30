@@ -22,3 +22,8 @@ func (r *queryResolver) Ingress(ctx context.Context, id uuid.UUID) (*gen.Ingress
 	}
 	return ingressNode(v), nil
 }
+
+// Ingress returns gen.IngressResolver implementation.
+func (r *Resolver) Ingress() gen.IngressResolver { return &ingressResolver{r} }
+
+type ingressResolver struct{ *Resolver }

@@ -1,7 +1,7 @@
 package ingressfrontend
 
 // The access tokens of an ingress (BEP-1092). A token is a field of the ingress, is valid on each
-// address of it and takes the permission of its target. Its text is `<row id>.<secret>` and the database holds the SHA-256
+// address of it and takes the permission of the ingress. Its text is `<row id>.<secret>` and the database holds the SHA-256
 // of the text of the secret part only.
 
 import (
@@ -114,7 +114,7 @@ type AccessToken struct {
 	IngressID ingress.IngressID
 	// ExpiresAt is nil for a token of a deployment group only.
 	ExpiresAt *time.Time
-	// UserID is the user of a personal token. A token issued with the UPDATE of the target, and
+	// UserID is the user of a personal token. A token issued with the UPDATE of the ingress, and
 	// one moved from an earlier version, has neither UserID nor DeploymentGroupID.
 	UserID            *entity.UserID
 	DeploymentGroupID *deploymentgroup.DeploymentGroupID
@@ -129,8 +129,8 @@ type IssuedToken struct {
 
 // IssueTokenInput is the input of the issue of a token.
 type IssueTokenInput struct {
-	// FrontendID is an address of the ingress the token is of.
-	FrontendID ingressfrontend.FrontendID
+	// IngressID is the ingress the token is of.
+	IngressID ingress.IngressID
 	// ExpiresAt is the expiry. Nil is the default lifetime.
 	ExpiresAt *time.Time
 }
@@ -170,28 +170,27 @@ type TokenSearchInput struct {
 // TokenType is the type of a token in operations and errors.
 func TokenType() entity.Type { return ingressfrontend.AccessTokenKind{}.FieldType() }
 
-// IssueTokenOperation is the issue of a token: the UPDATE of the target.
+// IssueTokenOperation is the issue of a token: the UPDATE of the ingress.
 func IssueTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionUpdate, "create_ingress_access_token", errcode.Create)
 }
 
-// GetTokenOperation is the get of one token: the READ of the target.
+// GetTokenOperation is the get of one token: the READ of the ingress.
 func GetTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "get_ingress_access_token", errcode.Read)
 }
 
-// SearchTokensOperation is the search of the tokens of the ingress of one frontend: the READ of the target.
+// SearchTokensOperation is the search of the tokens of one ingress: the READ of the ingress.
 func SearchTokensOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "search_ingress_access_tokens", errcode.Search)
 }
 
-// PurgeTokenOperation is the purge of a token: the HARD_DELETE of the target.
+// PurgeTokenOperation is the purge of a token: the UPDATE of the ingress.
 func PurgeTokenOperation() rbac.SingleOp {
-	return tokenOperation(rbac.PermissionHardDelete, "purge_ingress_access_token", errcode.Purge)
+	return tokenOperation(rbac.PermissionUpdate, "purge_ingress_access_token", errcode.Purge)
 }
 
-// tokenOperation names the field type: the type of the target is not known before the row is
-// read, and the gate decides on the target whatever its type is.
+// tokenOperation names the field type; the gate decides on the ingress.
 func tokenOperation(p rbac.Permission, action string, code errcode.Operation) rbac.SingleOp {
 	return rbac.SingleOp{Operation: rbac.Operation{EntityType: TokenType(), Permission: p, ActionName: action, CodeOperation: code}}
 }

@@ -34,7 +34,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// CreateIngressAccessTokenInput Input for creating an access token of the ingress of an ingress frontend.
+// CreateIngressAccessTokenInput Input for creating an access token of an ingress.
 type CreateIngressAccessTokenInput struct {
 	// ExpiresAt Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
 	ExpiresAt *time.Time `json:"expires_at"`
@@ -159,7 +159,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// SearchIngressAccessTokensInput The filter, the order and the page of the search of the access tokens of the ingress of the ingress frontend. The page arguments are those of PageInput.
+// SearchIngressAccessTokensInput The filter, the order and the page of the search of the access tokens of an ingress. The page arguments are those of PageInput.
 type SearchIngressAccessTokensInput struct {
 	// Filter Filter on the fields of an access token. The conditions that are set apply together.
 	Filter *IngressAccessTokenFilter `json:"filter,omitempty"`
@@ -199,18 +199,18 @@ type SearchIngressAccessTokensJSONRequestBody = SearchIngressAccessTokensInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission of the session or the deployment of the ingress.
+	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission on the ingress.
 	// (GET /v2/ingress-access-tokens/{ingress_access_token_id})
 	GetIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressAccessTokenId openapi_types.UUID)
-	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress.
+	// PurgeIngressAccessToken Delete an access token at once. The caller needs the update permission on its ingress.
 	// (POST /v2/ingress-access-tokens/{ingress_access_token_id}/purge)
 	PurgeIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressAccessTokenId openapi_types.UUID)
-	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
-	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
-	CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it.
-	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
-	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
+	// CreateIngressAccessToken Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens)
+	CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
+	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
+	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -280,17 +280,17 @@ func (siw *ServerInterfaceWrapper) CreateIngressAccessToken(w http.ResponseWrite
 	var err error
 	_ = err
 
-	// ------------- Path parameter "ingress_frontend_id" -------------
-	var ingressFrontendId openapi_types.UUID
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "ingress_frontend_id", r.PathValue("ingress_frontend_id"), &ingressFrontendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_frontend_id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateIngressAccessToken(w, r, ingressFrontendId)
+		siw.Handler.CreateIngressAccessToken(w, r, ingressId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -306,17 +306,17 @@ func (siw *ServerInterfaceWrapper) SearchIngressAccessTokens(w http.ResponseWrit
 	var err error
 	_ = err
 
-	// ------------- Path parameter "ingress_frontend_id" -------------
-	var ingressFrontendId openapi_types.UUID
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "ingress_frontend_id", r.PathValue("ingress_frontend_id"), &ingressFrontendId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_frontend_id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SearchIngressAccessTokens(w, r, ingressFrontendId)
+		siw.Handler.SearchIngressAccessTokens(w, r, ingressId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -448,8 +448,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-access-tokens/{ingress_access_token_id}", wrapper.GetIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-access-tokens/{ingress_access_token_id}/purge", wrapper.PurgeIngressAccessToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}/access-tokens", wrapper.CreateIngressAccessToken)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search", wrapper.SearchIngressAccessTokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens", wrapper.CreateIngressAccessToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens/search", wrapper.SearchIngressAccessTokens)
 
 	return m
 }
@@ -583,8 +583,8 @@ func (response PurgeIngressAccessToken409ApplicationProblemPlusJSONResponse) Vis
 }
 
 type CreateIngressAccessTokenRequestObject struct {
-	IngressFrontendId openapi_types.UUID `json:"ingress_frontend_id"`
-	Body              *CreateIngressAccessTokenJSONRequestBody
+	IngressId openapi_types.UUID `json:"ingress_id"`
+	Body      *CreateIngressAccessTokenJSONRequestBody
 }
 
 type CreateIngressAccessTokenResponseObject interface {
@@ -662,8 +662,8 @@ func (response CreateIngressAccessToken409ApplicationProblemPlusJSONResponse) Vi
 }
 
 type SearchIngressAccessTokensRequestObject struct {
-	IngressFrontendId openapi_types.UUID `json:"ingress_frontend_id"`
-	Body              *SearchIngressAccessTokensJSONRequestBody
+	IngressId openapi_types.UUID `json:"ingress_id"`
+	Body      *SearchIngressAccessTokensJSONRequestBody
 }
 
 type SearchIngressAccessTokensResponseObject interface {
@@ -714,17 +714,17 @@ func (response SearchIngressAccessTokens404ApplicationProblemPlusJSONResponse) V
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission of the session or the deployment of the ingress.
+	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission on the ingress.
 	// (GET /v2/ingress-access-tokens/{ingress_access_token_id})
 	GetIngressAccessToken(ctx context.Context, request GetIngressAccessTokenRequestObject) (GetIngressAccessTokenResponseObject, error)
-	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress.
+	// PurgeIngressAccessToken Delete an access token at once. The caller needs the update permission on its ingress.
 	// (POST /v2/ingress-access-tokens/{ingress_access_token_id}/purge)
 	PurgeIngressAccessToken(ctx context.Context, request PurgeIngressAccessTokenRequestObject) (PurgeIngressAccessTokenResponseObject, error)
-	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
-	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
+	// CreateIngressAccessToken Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens)
 	CreateIngressAccessToken(ctx context.Context, request CreateIngressAccessTokenRequestObject) (CreateIngressAccessTokenResponseObject, error)
-	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment; the read permission on the ingress alone does not allow it.
-	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
+	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
 	SearchIngressAccessTokens(ctx context.Context, request SearchIngressAccessTokensRequestObject) (SearchIngressAccessTokensResponseObject, error)
 }
 
@@ -823,10 +823,10 @@ func (sh *strictHandler) PurgeIngressAccessToken(w http.ResponseWriter, r *http.
 }
 
 // CreateIngressAccessToken operation middleware
-func (sh *strictHandler) CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID) {
+func (sh *strictHandler) CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
 	var request CreateIngressAccessTokenRequestObject
 
-	request.IngressFrontendId = ingressFrontendId
+	request.IngressId = ingressId
 
 	var body CreateIngressAccessTokenJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -856,10 +856,10 @@ func (sh *strictHandler) CreateIngressAccessToken(w http.ResponseWriter, r *http
 }
 
 // SearchIngressAccessTokens operation middleware
-func (sh *strictHandler) SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID) {
+func (sh *strictHandler) SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
 	var request SearchIngressAccessTokensRequestObject
 
-	request.IngressFrontendId = ingressFrontendId
+	request.IngressId = ingressId
 
 	var body SearchIngressAccessTokensJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {

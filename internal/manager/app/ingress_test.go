@@ -144,8 +144,8 @@ func TestServerServesIngresses(t *testing.T) {
 	require.Equal(t, "jupyter", ofApp["appName"])
 	require.Nil(t, ofApp["targetPort"])
 
-	// The READ of the ingress alone shows its addresses, and neither the frontend by its id,
-	// the target nor the access tokens.
+	// The READ of the ingress alone shows its addresses and its access tokens, and neither the
+	// frontend by its id nor the target.
 	c.wantRefused("user", hidden)
 	unread := c.gql("user", `query($ids: [ID!]!) { nodes(ids: $ids) { id } }`,
 		map[string]any{"ids": []string{compat.EncodeID(ingressTypeName, entity.NewID[ingress.Kind](hidden))}})
@@ -156,8 +156,9 @@ func TestServerServesIngresses(t *testing.T) {
 		`query($id: UUID!) { ingressFrontend(id: $id) { fieldId } }`, map[string]any{"id": f.hidden})))
 	require.Equal(t, "deployment_read_forbidden", gqlCode(t, c.gql("user",
 		`query($id: UUID!) { deployment(id: $id) { name } }`, map[string]any{"id": f.theirs.UUID})))
-	tokens := c.gql("user", `query($id: UUID!) { ingress(id: $id) { frontends { accessTokens { items { fieldId } } } } }`, map[string]any{"id": hidden})
-	require.Equal(t, "ingress-access-token_search_bad-request", gqlCode(t, tokens))
+	tokens := c.gql("user", `query($id: UUID!) { ingress(id: $id) { accessTokens { totalCount } } }`, map[string]any{"id": hidden})
+	require.Nil(t, tokens.body["errors"], "%v", tokens.body)
+	require.EqualValues(t, 0, tokens.body["data"].(map[string]any)["ingress"].(map[string]any)["accessTokens"].(map[string]any)["totalCount"])
 
 	// nodes answers null for a missing ingress, as for the unreadable one above.
 	relayID := func(id uuid.UUID) string { return compat.EncodeID(ingressTypeName, entity.NewID[ingress.Kind](id)) }

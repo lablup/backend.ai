@@ -100,8 +100,3 @@ func (r *sessionResolver) IngressFrontends(ctx context.Context, obj *gen.Session
 	}
 	return ingressFrontendPage(res), nil
 }
-
-// IngressFrontend returns gen.IngressFrontendResolver implementation.
-func (r *Resolver) IngressFrontend() gen.IngressFrontendResolver { return &ingressFrontendResolver{r} }
-
-type ingressFrontendResolver struct{ *Resolver }

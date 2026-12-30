@@ -10,7 +10,7 @@ import (
 	ingressaccesstokenstore "github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken"
 )
 
-// ingressAccessTokenSlot is the slot of the access tokens of the ingress frontends (REST tag
+// ingressAccessTokenSlot is the slot of the access tokens of the ingresses (REST tag
 // ingressaccesstokens).
 type ingressAccessTokenSlot struct {
 	emptySlot
