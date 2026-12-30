@@ -1,6 +1,6 @@
 // Package ingressaccesstokenstore is the store of the access tokens of the ingresses that
 // the API server uses (BEP-1092). A token is a field of its ingress and is valid on each address
-// of it: the row has no graph node, and every gate of the APIs is decided on the ingress.
+// of it: the row has no graph node, and every gate is decided on the ingress.
 //
 //   - IssueToken needs the UPDATE of the ingress. The answer is the only place the token text is;
 //     the database holds the SHA-256 of its secret part. An ingress whose deletion is wanted and
@@ -11,7 +11,7 @@
 //     They do not read the token hash.
 //   - PurgeToken needs the UPDATE of the ingress. A token of a deployment group is a conflict.
 //   - LookupAppFrontend, LookupAppCredential and LookupAppLogin read, with no gate
-//     (pipeline.ReadPublic), what judges an app request by the keys of the request, and CheckUse
-//     decides the USE of the user of a personal token or of an app cookie on the target. All read
-//     the primary, so a purge and a revoke apply to the next request.
+//     (pipeline.ReadPublic), what judges an app request by the keys of the request, and
+//     CheckOpenApp decides the UPDATE of the user of a personal token or of an app cookie on the
+//     ingress. All read the primary, so a purge and a revoke apply to the next request.
 package ingressaccesstokenstore

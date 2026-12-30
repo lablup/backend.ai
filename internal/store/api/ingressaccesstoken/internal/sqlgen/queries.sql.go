@@ -306,14 +306,13 @@ func (q *Queries) LookupAppAccessToken(ctx context.Context, db DBTX, arg LookupA
 }
 
 const lookupAppFrontend = `-- name: LookupAppFrontend :many
-SELECT f.id, f.ingress_id, b.entity_type, b.entity_id
+SELECT f.id, f.ingress_id
 FROM ingress_gateway_groups g
 JOIN ingress_gateways i ON i.ingress_gateway_group_id = g.id
 JOIN ingress_component_tokens c ON c.ingress_gateway_id = i.id
 JOIN ingress_frontend_subdomains s ON s.ingress_gateway_group_id = g.id
 JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_gateway_group_id = g.id
 JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE g.wildcard_domain = $1::text AND g.purpose = 'authenticated'
   AND c.token_hash = $2
   AND s.subdomain = $3 AND p.port = $4
@@ -328,10 +327,8 @@ type LookupAppFrontendParams struct {
 }
 
 type LookupAppFrontendRow struct {
-	ID         ingressfrontend.FrontendID
-	IngressID  ingress.IngressID
-	EntityType string
-	EntityID   uuid.UUID
+	ID        ingressfrontend.FrontendID
+	IngressID ingress.IngressID
 }
 
 // The frontend of an address in the authenticated group of the ingress gateway of a component token. The
@@ -350,12 +347,7 @@ func (q *Queries) LookupAppFrontend(ctx context.Context, db DBTX, arg LookupAppF
 	items := []LookupAppFrontendRow{}
 	for rows.Next() {
 		var i LookupAppFrontendRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.IngressID,
-			&i.EntityType,
-			&i.EntityID,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.IngressID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

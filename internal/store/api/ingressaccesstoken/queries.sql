@@ -51,14 +51,13 @@ WHERE id = @id;
 -- The frontend of an address in the authenticated group of the ingress gateway of a component token. The
 -- names and ports of the claims are the current and the previous ones.
 -- name: LookupAppFrontend :many
-SELECT f.id, f.ingress_id, b.entity_type, b.entity_id
+SELECT f.id, f.ingress_id
 FROM ingress_gateway_groups g
 JOIN ingress_gateways i ON i.ingress_gateway_group_id = g.id
 JOIN ingress_component_tokens c ON c.ingress_gateway_id = i.id
 JOIN ingress_frontend_subdomains s ON s.ingress_gateway_group_id = g.id
 JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_gateway_group_id = g.id
 JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE g.wildcard_domain = @domain::text AND g.purpose = 'authenticated'
   AND c.token_hash = @component_token_hash
   AND s.subdomain = @subdomain AND p.port = @port

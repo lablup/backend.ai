@@ -221,7 +221,7 @@ For `0079`, do one of these and run it again:
 
 - A project admin and a domain admin open the session apps of other users in their scope. `0119` gave them no USE on a session.
 - A role made by hand with the UPDATE of `session` or of `deployment` only opens the apps of the other type too.
-- A default admin preset and its roles get every operation on `ingress`, also after an UPDATE was removed from them.
+- The default admin and user presets (`domain_admin`, `project_admin`, `user_owner`) and their roles get every operation on `ingress`, also after an UPDATE was removed from them.
 
 To list them before the run, on the database of `main` or of `v2`:
 
@@ -251,13 +251,38 @@ FROM held h
 CROSS JOIN LATERAL (VALUES
     (h.admin, 'admin, opens the session apps of others'),
     (NOT h.admin AND NOT h.owner AND h.has_session <> h.has_deployment, 'UPDATE of one type, opens the apps of the other'),
-    (h.admin AND NOT (h.has_session AND h.has_deployment), 'admin without an UPDATE, gets every operation')
+    ((h.admin OR h.owner) AND NOT (h.has_session AND h.has_deployment), 'default preset without an UPDATE, gets every operation')
 ) AS w(applies, reason)
 WHERE w.applies
 ORDER BY w.reason, h.kind, h.name, h.id;
 ```
 
 On a database of `main` some domain admins have no role yet: `0079` makes it from the preset `domain_admin`.
+
+`0139` gives no `ingress` permission or share for the following. Give one after the upgrade where the apps are still needed:
+
+- A role made by hand whose UPDATE of `session` and `deployment` is of some fields only.
+- A pending share past its expiry.
+
+To list them before the run, on the database of `main` or of `v2`:
+
+```sql
+SELECT 'role' AS kind, r.id, r.name, 'UPDATE of some fields' AS reason
+FROM roles r
+WHERE EXISTS (SELECT 1 FROM permissions p WHERE p.role_id = r.id AND p.permission = 2 AND NOT p.all_fields
+        AND p.entity_type IN ('session', 'deployment', 'model_deployment'))
+    AND NOT EXISTS (SELECT 1 FROM permissions p WHERE p.role_id = r.id AND p.permission = 2 AND p.all_fields
+        AND p.entity_type IN ('session', 'deployment', 'model_deployment'))
+    AND NOT EXISTS (SELECT 1 FROM role_presets d WHERE d.id = r.role_preset_id AND d.scope_id IS NULL
+        AND (d.name, d.scope_type) IN (('domain_admin', 'domain'), ('project_admin', 'project'), ('user_owner', 'user')))
+UNION ALL
+SELECT 'share', s.id, s.target_entity_type, 'expired offer'
+FROM entity_shares s
+WHERE s.status = 'pending' AND s.expires_at <= now()
+    AND s.target_entity_type IN ('session', 'deployment', 'model_deployment')
+    AND (s.permission_cap IS NULL OR s.permission_cap & 2 <> 0)
+ORDER BY 1, 3, 2;
+```
 
 ## Splitting a resource group (`0094`)
 

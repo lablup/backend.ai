@@ -49,6 +49,13 @@ func (w ingressFrontendRows) provision(id entity.RuntimeID, project entity.Proje
 	}))
 }
 
+// provisionIngress puts the ingress of the frontend in the project, where its permissions are.
+func (w ingressFrontendRows) provisionIngress(frontend string, project entity.ProjectID) {
+	w.t.Helper()
+	of := w.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, frontend)
+	w.provision(entity.RuntimeID{Type: "ingress", UUID: of}, project)
+}
+
 type ingressFrontendRow struct {
 	target    entity.RuntimeID
 	app       *string

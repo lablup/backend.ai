@@ -161,7 +161,7 @@ These do not make an entity either:
   - Deleting a deployment access token and an auto scaling rule: HARD_DELETE of the parent entity
   - Adding and removing an image alias: global UPDATE of the image type
   - Reading a startup script by id and reading its revisions: UPDATE of the user
-  - Using the apps of a session or a deployment: USE of the target, to change to UPDATE of the ingress
+  - Using the apps of a session or a deployment: UPDATE of the ingress
   - `metric_chart`: only its creating user and a superadmin pass
   - Node log: only a superadmin and a monitor read it
 - The READ and UPDATE of a role or a share are to be limited by field paths ([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.md)). With no path, they apply to every field. The tables for the paths exist, but a decision counts only the permissions on every field, so a permission limited by a path allows nothing now.
@@ -178,7 +178,7 @@ These do not make an entity either:
 | Usage bucket | Dangling field | What a domain, a project or a user used in a resource group. A read checks only the READ of the resource group now |
 | Kernel | Field | The permission of the session decides it |
 | Ingress | Entity | The permission to open an app is given apart from changing the session or the deployment |
-| Ingress access login (`ingress_access_login`) | Field | It always belongs to an ingress. The UPDATE of the ingress decides it (USE of the target now). It refers to a login session too, but needs no permission of it, so it is no relation |
+| Ingress access login (`ingress_access_login`) | Field | It always belongs to an ingress. The UPDATE of the ingress decides it. It refers to a login session too, but needs no permission of it, so it is no relation |
 
 When a user without a permission on the parent entity must get one on a single row, change the field to an entity. An ingress is an example: one of several apps of a session must be shareable alone, so it is an entity, and the access login is a field of the ingress.
 
@@ -260,7 +260,7 @@ Reading the Go code of the repository takes most of the time of the command, so 
 
 Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit of the type for `superadmin` and READ for `monitor`.
 A model deployment has no permission type: the bits of `deployment` decide it.
-The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`. When the ingress becomes an entity, USE is removed and the UPDATE of the ingress decides.
+The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`. The UPDATE of the ingress decides the use of an app, and the bit USE is to be removed.
 A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
 `domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
 

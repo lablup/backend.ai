@@ -131,7 +131,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
   - deployment 접근 토큰과 auto scaling rule 의 삭제: 상위 엔티티의 HARD_DELETE
   - 이미지 별칭의 추가와 삭제: 이미지 타입의 전역 UPDATE
   - 시작 스크립트의 id 조회와 리비전 조회: 사용자의 UPDATE
-  - 세션과 deployment 의 앱 사용: 대상의 USE. ingress 의 UPDATE 로 변경할 예정
+  - 세션과 deployment 의 앱 사용: ingress 의 UPDATE
   - `metric_chart`: 만든 사용자 본인과 superadmin 만 통과
   - 노드 로그: superadmin 과 monitor 만 조회
 - 역할과 공유의 READ 와 UPDATE 를 field 경로로 제한할 예정입니다([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.ko.md)). 경로가 없으면 모든 field 에 적용됩니다. 경로를 저장하는 테이블은 있지만 권한 판정은 모든 field 에 적용되는 권한만 셉니다. 그래서 경로로 제한한 권한은 지금 아무것도 허용하지 않습니다.
@@ -148,7 +148,7 @@ v2 의 엔티티가 어떤 영역으로 나뉘어 이어지고 요청이 어떤 
 | 기간별 사용량 | dangling field | 도메인, 프로젝트, 사용자가 자원 그룹에서 사용한 양. 지금 조회는 자원 그룹의 READ 만 확인함 |
 | 커널 | field | 세션의 권한만으로 정해짐 |
 | ingress | 엔티티 | 앱을 여는 권한을 세션이나 deployment 의 수정과 따로 부여함 |
-| ingress 접근 로그인(`ingress_access_login`) | field | 항상 ingress 에 소속됨. ingress 의 UPDATE 만으로 정해짐(지금은 대상의 USE). 로그인 세션도 참조하지만 그 권한은 필요하지 않아 연결이 아님 |
+| ingress 접근 로그인(`ingress_access_login`) | field | 항상 ingress 에 소속됨. ingress 의 UPDATE 만으로 정해짐. 로그인 세션도 참조하지만 그 권한은 필요하지 않아 연결이 아님 |
 
 상위 엔티티의 권한이 없는 사용자에게 row 하나의 권한을 줘야 하면 field 를 엔티티로 변경합니다. ingress 가 그 예입니다. 세션의 앱 여러 개 중 하나만 공유할 수 있어야 하므로 엔티티이고, 접근 로그인은 ingress 의 field 입니다.
 
@@ -231,7 +231,7 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 `roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 그 타입의 모든 비트, `monitor` 는 READ 를 넣는다.
 비트가 없는 쌍은 내지 않는다. 권한 타입이 아닌 seed 의 타입은 `unclassified` 에 낸다.
 model deployment 는 권한 타입이 없고 `deployment` 의 비트로 판단한다.
-앱의 사용인 USE 비트는 `session` 과 `deployment` 에만 있다. `domain_admin` 과 `project_admin` 은 `session` 의 USE 를 갖지 않는다. ingress 가 엔티티가 되면 USE 를 제거하고 ingress 의 UPDATE 로 판정한다.
+앱의 사용인 USE 비트는 `session` 과 `deployment` 에만 있다. `domain_admin` 과 `project_admin` 은 `session` 의 USE 를 갖지 않는다. 앱의 사용은 ingress 의 UPDATE 로 판정하며 USE 비트는 제거할 예정이다.
 `domain_admin` 과 `project_admin` 은 `scope_admin` 의 UPDATE 를 가지며, 이것이 그 scope 의 관리자임을 나타낸다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)).
 
 `operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete`, `use` 다.
