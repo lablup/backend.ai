@@ -2,6 +2,7 @@ package deploymentstore
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -122,7 +123,8 @@ func (s *Store) loadModelRevisions(ctx context.Context, tx pgx.Tx, ids []deploym
 	}.load(ctx, tx, ids)
 }
 
-// fillModelRevisions sets the slots, the mounts and the preset values of the model revisions.
+// fillModelRevisions sets the slots, the mounts, the preset values and the activation time of
+// the model revisions.
 func (s *Store) fillModelRevisions(ctx context.Context, tx pgx.Tx, items []deployment.ModelRevision) error {
 	typ, op := deployment.Type(), errcode.Read
 	ids := make([]uuid.UUID, len(items))
@@ -170,6 +172,37 @@ func (s *Store) fillModelRevisions(ctx context.Context, tx pgx.Tx, items []deplo
 		items[i].PresetValues = append(items[i].PresetValues, deployment.PresetValue{
 			RuntimeVariantPresetID: v.RuntimeVariantPresetID, PresetTarget: v.PresetTarget, ValueType: v.ValueType, Key: v.Key, Value: v.Value,
 		})
+	}
+	return s.fillModelRevisionActivations(ctx, tx, items)
+}
+
+// fillModelRevisionActivations sets the activation time of the model revisions from their
+// deployment revisions.
+func (s *Store) fillModelRevisionActivations(ctx context.Context, tx pgx.Tx, items []deployment.ModelRevision) error {
+	revisions := make([]uuid.UUID, 0, len(items))
+	for _, v := range items {
+		if v.DeploymentRevisionID != nil {
+			revisions = append(revisions, v.DeploymentRevisionID.UUID())
+		}
+	}
+	if len(revisions) == 0 {
+		return nil
+	}
+	rows, err := s.q.ListRevisionActivations(ctx, tx, revisions)
+	if err != nil {
+		return db.TranslateError(err, deployment.Type(), errcode.Read)
+	}
+	at := make(map[uuid.UUID]time.Time, len(rows))
+	for _, r := range rows {
+		at[r.ID] = r.ActivatedAt.Time
+	}
+	for i, v := range items {
+		if v.DeploymentRevisionID == nil {
+			continue
+		}
+		if t, ok := at[v.DeploymentRevisionID.UUID()]; ok {
+			items[i].ActivatedAt = &t
+		}
 	}
 	return nil
 }

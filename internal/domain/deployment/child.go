@@ -181,7 +181,10 @@ type Revision struct {
 	// DeviceModelID is the device model the revision asks for; nil asks for no particular one.
 	DeviceModelID *devicemodelentity.DeviceModelID
 	CreatedAt     time.Time
-	Recipe        recipeentity.Source
+	// ActivatedAt is the time the revision last became the current revision of its deployment;
+	// nil when it never did.
+	ActivatedAt *time.Time
+	Recipe      recipeentity.Source
 }
 
 // SlotInput is a resource slot of a request: the name of a resource slot type and a quantity.

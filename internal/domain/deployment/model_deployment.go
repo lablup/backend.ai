@@ -57,7 +57,9 @@ type ModelRevision struct {
 	RevisionPresetID        *entity.DeploymentPresetID
 	DeviceModelID           *devicemodelentity.DeviceModelID
 	CreatedAt               time.Time
-	Recipe                  recipeentity.Source
+	// ActivatedAt is that of the deployment revision made from the model revision.
+	ActivatedAt *time.Time
+	Recipe      recipeentity.Source
 }
 
 // ValidateModel checks the input of the creation of a model deployment: the one of a

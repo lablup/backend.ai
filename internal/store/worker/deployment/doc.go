@@ -9,6 +9,9 @@
 //   - A move locks the rows, checks the condition of its phase again in a later statement,
 //     writes the effect and records the change once. A force ends the replica groups, the
 //     replicas and the sessions of the deployments in the same transaction.
+//   - A revision gets its activated_at in the transaction that makes it the current revision of
+//     the deployment: the move of the primary group to ready with a target revision, or the
+//     switch of the primary group to the target group.
 //   - A write wakes the Machines of the other types after the commit; a move of a deployment or
 //     of a replica also wake the deployment groups.
 //   - ComponentDeployments makes and ends the deployments of the components of the deployment

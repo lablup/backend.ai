@@ -38,7 +38,7 @@ func revisionColumns() []schema.AnyCol {
 		schema.DeploymentRevisionsMetricsPath, schema.DeploymentRevisionsDeviceModelID,
 		schema.DeploymentRevisionsCreatedAt, schema.DeploymentRevisionsRecipeRevisionID,
 		schema.DeploymentRevisionsRecipeConfigurationID, schema.DeploymentRevisionsRecipeChangedFields,
-		schema.DeploymentRevisionsCudaDevices,
+		schema.DeploymentRevisionsCudaDevices, schema.DeploymentRevisionsActivatedAt,
 	}
 }
 
@@ -55,7 +55,7 @@ func (revisionScanner) Scan(r search.Row) (deployment.Revision, error) {
 		&environ, &v.StartupCommand, &v.BootstrapScript, &v.CallbackURL, &v.TerminationGracePeriod,
 		&checks.port, &checks.path, &checks.interval, &checks.maxRetries, &checks.initialDelay,
 		&checks.maxWaitTime, &checks.statusCode, &checks.metricsPort, &checks.metricsPath, &v.DeviceModelID, &v.CreatedAt,
-		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields, &v.CudaDevices,
+		&v.Recipe.RevisionID, &v.Recipe.ConfigurationID, &v.Recipe.ChangedFields, &v.CudaDevices, &v.ActivatedAt,
 	); err != nil {
 		return deployment.Revision{}, err
 	}
@@ -221,6 +221,9 @@ func (s *Store) readRevision(ctx context.Context, tx pgx.Tx, id uuid.UUID, op er
 		Recipe: recipeentity.Source{
 			RevisionID: got.RecipeRevisionID, ConfigurationID: got.RecipeConfigurationID, ChangedFields: got.RecipeChangedFields,
 		},
+	}
+	if got.ActivatedAt.Valid {
+		v.ActivatedAt = &got.ActivatedAt.Time
 	}
 	checks := revisionChecks{
 		port: int4Ptr(got.HealthCheckPort), path: textPtr(got.HealthCheckPath), interval: float8Ptr(got.HealthCheckInterval),

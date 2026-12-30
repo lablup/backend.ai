@@ -49,7 +49,7 @@ func modelRevisionNode(v deployment.ModelRevision) *gen.ModelRevision {
 		CudaDevices:  int(v.CudaDevices),
 		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageID: uuidOf(v.ImageID),
 		RuntimeVariantID: uuidOf(v.RuntimeVariantID), RevisionPresetID: uuidOf(v.RevisionPresetID),
-		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), DeviceModelID: uuidOf(v.DeviceModelID), CreatedAt: v.CreatedAt,
+		ModelDefinitionOverride: jsonValue(v.ModelDefinitionOverride), DeviceModelID: uuidOf(v.DeviceModelID), CreatedAt: v.CreatedAt, ActivatedAt: v.ActivatedAt,
 		ModelMountConfig: &gen.ModelMountConfig{
 			VfolderID: uuidOf(m.VFolderID), MountDestination: m.Destination, Subpath: m.Subpath,
 			Permission: gen.VFolderMountPermission(upper(deployment.MountPermissionName(m.Permission))), DefinitionPath: m.DefinitionPath,

@@ -38,7 +38,7 @@ func revisionNode(v deployment.Revision) *gen.DeploymentRevision {
 		RevisionNumber: int(v.RevisionNumber), ClusterMode: gen.ClusterMode(upper(deployment.ClusterModeName(v.ClusterMode))), ClusterSize: int(v.ClusterSize),
 		CudaDevices: int(v.CudaDevices), ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ),
 		StartupCommand: v.StartupCommand, BootstrapScript: v.BootstrapScript, CallbackURL: v.CallbackURL,
-		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt,
+		TerminationGracePeriod: v.TerminationGracePeriod, CreatedAt: v.CreatedAt, ActivatedAt: v.ActivatedAt,
 		ResourceSlots: make([]*gen.ResourceSlotQuantity, 0, len(v.Slots)), Mounts: make([]*gen.DeploymentRevisionMount, 0, len(v.Mounts)),
 		RecipeSource: v.Recipe, RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 	}

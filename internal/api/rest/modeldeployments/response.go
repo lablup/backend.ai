@@ -50,7 +50,7 @@ func revisionResponse(v deployment.ModelRevision) gen.ModelRevision {
 		Id: v.ID.UUID(), ModelDeploymentId: v.ModelDeploymentID.UUID(), RevisionNumber: int(v.RevisionNumber),
 		ClusterMode: gen.ClusterMode(deployment.ClusterModeName(v.ClusterMode)), ClusterSize: int(v.ClusterSize), CudaDevices: int(v.CudaDevices),
 		ResourceOpts: jsonValue(v.ResourceOpts), Environ: jsonValue(v.Environ), ImageId: idPtr(v.ImageID),
-		RuntimeVariantId: idPtr(v.RuntimeVariantID), RevisionPresetId: idPtr(v.RevisionPresetID), DeviceModelId: idPtr(v.DeviceModelID), CreatedAt: v.CreatedAt,
+		RuntimeVariantId: idPtr(v.RuntimeVariantID), RevisionPresetId: idPtr(v.RevisionPresetID), DeviceModelId: idPtr(v.DeviceModelID), CreatedAt: v.CreatedAt, ActivatedAt: v.ActivatedAt,
 		RecipeChangedFields: recipeapi.ChangedFields(v.Recipe),
 		ModelMountConfig: gen.ModelMountConfig{
 			MountDestination: m.Destination, Subpath: m.Subpath, DefinitionPath: m.DefinitionPath,
