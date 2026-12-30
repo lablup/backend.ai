@@ -163,6 +163,38 @@ func (q *Queries) GetIngressGroups(ctx context.Context, db DBTX, ids []uuid.UUID
 	return items, nil
 }
 
+const getRelationDomain = `-- name: GetRelationDomain :one
+SELECT state, desired_state FROM domains WHERE id = $1::uuid FOR SHARE
+`
+
+type GetRelationDomainRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) GetRelationDomain(ctx context.Context, db DBTX, id uuid.UUID) (GetRelationDomainRow, error) {
+	row := db.QueryRow(ctx, getRelationDomain, id)
+	var i GetRelationDomainRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
+const getRelationProject = `-- name: GetRelationProject :one
+SELECT state, desired_state FROM projects WHERE id = $1::uuid FOR SHARE
+`
+
+type GetRelationProjectRow struct {
+	State        string
+	DesiredState pgtype.Text
+}
+
+func (q *Queries) GetRelationProject(ctx context.Context, db DBTX, id uuid.UUID) (GetRelationProjectRow, error) {
+	row := db.QueryRow(ctx, getRelationProject, id)
+	var i GetRelationProjectRow
+	err := row.Scan(&i.State, &i.DesiredState)
+	return i, err
+}
+
 const ingressGroupHasFrontends = `-- name: IngressGroupHasFrontends :one
 SELECT EXISTS (
     SELECT 1 FROM ingress_frontends

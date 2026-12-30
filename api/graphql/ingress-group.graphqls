@@ -210,6 +210,62 @@ input IngressGroupOrderBy @oneOf {
   createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
 }
 
+"""
+Added in 27.01.0. A domain that may use an ingress group.
+"""
+type DomainIngressGroup {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+"""
+input DomainIngressGroupPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. A project that may use an ingress group.
+"""
+type ProjectIngressGroup {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+"""
+input ProjectIngressGroupPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
 extend type Project {
   """
   Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. `filter` selects ingress groups; with no `limit` the page has 10 ingress groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
@@ -241,4 +297,20 @@ extend type Mutation {
   Added in 27.01.0. Delete an ingress group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress group. A default group, and a group with an ingress frontend or an ingress, answer a conflict.
   """
   purgeIngressGroup(id: UUID!): IngressGroup!
+  """
+  Added in 27.01.0. Allow a domain to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing domain or ingress group answers not found, and a domain whose purge is requested answers a conflict.
+  """
+  linkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found, and a domain whose purge is requested answers a conflict.
+  """
+  unlinkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Allow a project to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing project or ingress group answers not found, and a project whose purge is requested answers a conflict.
+  """
+  linkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
+  """
+  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found, and a project whose purge is requested answers a conflict.
+  """
+  unlinkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
 }

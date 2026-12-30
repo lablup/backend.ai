@@ -48,6 +48,42 @@ func (r *mutationResolver) PurgeIngressGroup(ctx context.Context, id uuid.UUID) 
 	return ingressGroupNode(v), nil
 }
 
+// LinkDomainIngressGroup is the resolver for the linkDomainIngressGroup field.
+func (r *mutationResolver) LinkDomainIngressGroup(ctx context.Context, input gen.DomainIngressGroupPairInput) (*gen.DomainIngressGroup, error) {
+	v, err := r.IngressGroups.LinkDomain(ctx, domainIngressGroup(input))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.DomainIngressGroup{DomainID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()}, nil
+}
+
+// UnlinkDomainIngressGroup is the resolver for the unlinkDomainIngressGroup field.
+func (r *mutationResolver) UnlinkDomainIngressGroup(ctx context.Context, input gen.DomainIngressGroupPairInput) (*gen.DomainIngressGroup, error) {
+	v, err := r.IngressGroups.UnlinkDomain(ctx, domainIngressGroup(input))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.DomainIngressGroup{DomainID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()}, nil
+}
+
+// LinkProjectIngressGroup is the resolver for the linkProjectIngressGroup field.
+func (r *mutationResolver) LinkProjectIngressGroup(ctx context.Context, input gen.ProjectIngressGroupPairInput) (*gen.ProjectIngressGroup, error) {
+	v, err := r.IngressGroups.LinkProject(ctx, projectIngressGroup(input))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ProjectIngressGroup{ProjectID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()}, nil
+}
+
+// UnlinkProjectIngressGroup is the resolver for the unlinkProjectIngressGroup field.
+func (r *mutationResolver) UnlinkProjectIngressGroup(ctx context.Context, input gen.ProjectIngressGroupPairInput) (*gen.ProjectIngressGroup, error) {
+	v, err := r.IngressGroups.UnlinkProject(ctx, projectIngressGroup(input))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.ProjectIngressGroup{ProjectID: v.HolderID.UUID(), IngressGroupID: v.IngressGroupID.UUID()}, nil
+}
+
 // UsableIngressGroups is the resolver for the usableIngressGroups field.
 func (r *projectResolver) UsableIngressGroups(ctx context.Context, obj *gen.Project, filter *gen.IngressGroupFilter, orderBy []*gen.IngressGroupOrderBy, limit *int, offset *int) (*gen.IngressGroupPage, error) {
 	in, err := ingressGroupSearch(ctx, orderBy, pageinput.Args{Limit: limit, Offset: offset})

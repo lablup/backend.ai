@@ -84,3 +84,9 @@ SELECT EXISTS (SELECT 1 FROM ingresses WHERE ingress_group_id = @ingress_group_i
 -- name: DeleteIngressGroup :execrows
 DELETE FROM ingress_groups
 WHERE id = @id;
+
+-- name: GetRelationDomain :one
+SELECT state, desired_state FROM domains WHERE id = @id::uuid FOR SHARE;
+
+-- name: GetRelationProject :one
+SELECT state, desired_state FROM projects WHERE id = @id::uuid FOR SHARE;

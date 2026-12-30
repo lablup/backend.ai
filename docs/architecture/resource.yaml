@@ -35,10 +35,13 @@ panels:
         label: {en: "Image access", ko: "이미지 허용"}
         note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
       - id: ingress_access
-        state: planned
+        type: DomainIngressGroup
+        state: partial
         kind: relation
+        with: [ProjectIngressGroup]
+        tables: [entity_ingress_group_relations]
         label: {en: Ingress access, ko: ingress 허용}
-        note: {en: Per domain or project, ko: "도메인, 프로젝트별"}
+        note: {en: "Per domain or project. No search yet", ko: "도메인, 프로젝트별. 검색은 아직 없음"}
       - id: group_assignment
         type: DomainResourceGroupAssignment
         state: exists

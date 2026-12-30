@@ -13,3 +13,20 @@ WHERE is_default AND purpose = @purpose;
 INSERT INTO entity_ingress_group_relations (ingress_group_id, entity_type, entity_id)
 VALUES (@ingress_group_id::uuid, @entity_type, @entity_id::uuid)
 ON CONFLICT DO NOTHING;
+
+-- name: LockRelationGroup :one
+-- It waits for the frontend creates and moves that hold the group FOR SHARE, and one that comes
+-- later waits for it and reads the relations it committed.
+SELECT id::uuid AS id
+FROM ingress_groups
+WHERE id = @id::uuid
+FOR NO KEY UPDATE;
+
+-- name: HasRelation :one
+SELECT EXISTS (
+    SELECT 1 FROM entity_ingress_group_relations
+    WHERE ingress_group_id = @ingress_group_id::uuid AND entity_type = @entity_type AND entity_id = @entity_id::uuid) AS found;
+
+-- name: DeleteRelation :execrows
+DELETE FROM entity_ingress_group_relations
+WHERE ingress_group_id = @ingress_group_id::uuid AND entity_type = @entity_type AND entity_id = @entity_id::uuid;

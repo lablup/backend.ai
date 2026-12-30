@@ -105,6 +105,52 @@ func (ec *executionContext) field_IngressGroup_ingresses_args(ctx context.Contex
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _DomainIngressGroup_domainId(ctx context.Context, field graphql.CollectedField, obj *DomainIngressGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainIngressGroup_domainId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DomainID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainIngressGroup_domainId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainIngressGroup", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _DomainIngressGroup_ingressGroupId(ctx context.Context, field graphql.CollectedField, obj *DomainIngressGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DomainIngressGroup_ingressGroupId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGroupID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DomainIngressGroup_ingressGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DomainIngressGroup", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _IngressGroup_id(ctx context.Context, field graphql.CollectedField, obj *IngressGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -524,6 +570,52 @@ func (ec *executionContext) fieldContext_IngressGroupPage_totalCount(_ context.C
 	return graphql.NewScalarFieldContext("IngressGroupPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ProjectIngressGroup_projectId(ctx context.Context, field graphql.CollectedField, obj *ProjectIngressGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectIngressGroup_projectId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ProjectID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectIngressGroup_projectId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectIngressGroup", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _ProjectIngressGroup_ingressGroupId(ctx context.Context, field graphql.CollectedField, obj *ProjectIngressGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectIngressGroup_ingressGroupId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGroupID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectIngressGroup_ingressGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectIngressGroup", field, false, false, "UUID")
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -707,6 +799,55 @@ func UnmarshalCreateIngressGroupInput(ctx context.Context, raw any) (CreateIngre
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputDomainIngressGroupPairInput(ctx context.Context, obj any) (DomainIngressGroupPairInput, error) {
+	var it DomainIngressGroupPairInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"domainId", "ingressGroupId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "domainId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("domainId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DomainID = data
+		case "ingressGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalDomainIngressGroupPairInput unmarshals raw into the DomainIngressGroupPairInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalDomainIngressGroupPairInput(ctx context.Context, raw any) (DomainIngressGroupPairInput, error) {
+	var out DomainIngressGroupPairInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "DomainIngressGroupPairInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputIngressGroupFilter(ctx context.Context, obj any) (IngressGroupFilter, error) {
 	var it IngressGroupFilter
 	if obj == nil {
@@ -882,6 +1023,55 @@ func UnmarshalIngressGroupPurposeEnumFilter(ctx context.Context, raw any) (Ingre
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputProjectIngressGroupPairInput(ctx context.Context, obj any) (ProjectIngressGroupPairInput, error) {
+	var it ProjectIngressGroupPairInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"projectId", "ingressGroupId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "projectId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("projectId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ProjectID = data
+		case "ingressGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalProjectIngressGroupPairInput unmarshals raw into the ProjectIngressGroupPairInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalProjectIngressGroupPairInput(ctx context.Context, raw any) (ProjectIngressGroupPairInput, error) {
+	var out ProjectIngressGroupPairInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ProjectIngressGroupPairInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUpdateIngressGroupInput(ctx context.Context, obj any) (UpdateIngressGroupInput, error) {
 	var it UpdateIngressGroupInput
 	if obj == nil {
@@ -973,6 +1163,44 @@ func UnmarshalUpdateIngressGroupInput(ctx context.Context, raw any) (UpdateIngre
 // endregion ************************** interface.gotpl ***************************
 
 // region    **************************** object.gotpl ****************************
+
+var domainIngressGroupImplementors = []string{"DomainIngressGroup"}
+
+func (ec *executionContext) _DomainIngressGroup(ctx context.Context, sel ast.SelectionSet, obj *DomainIngressGroup) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, domainIngressGroupImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DomainIngressGroup")
+		case "domainId":
+			out.Values[i] = ec._DomainIngressGroup_domainId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ingressGroupId":
+			out.Values[i] = ec._DomainIngressGroup_ingressGroupId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
 
 var ingressGroupImplementors = []string{"IngressGroup", "Node"}
 
@@ -1112,6 +1340,44 @@ func (ec *executionContext) _IngressGroupPage(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var projectIngressGroupImplementors = []string{"ProjectIngressGroup"}
+
+func (ec *executionContext) _ProjectIngressGroup(ctx context.Context, sel ast.SelectionSet, obj *ProjectIngressGroup) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, projectIngressGroupImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ProjectIngressGroup")
+		case "projectId":
+			out.Values[i] = ec._ProjectIngressGroup_projectId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ingressGroupId":
+			out.Values[i] = ec._ProjectIngressGroup_ingressGroupId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
@@ -1123,6 +1389,19 @@ func (ec *executionContext) unmarshalNAdminIngressGroupFilter2ᚖgithubᚗcomᚋ
 
 func (ec *executionContext) unmarshalNCreateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressGroupInput(ctx context.Context, v any) (CreateIngressGroupInput, error) {
 	res, err := ec.unmarshalInputCreateIngressGroupInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDomainIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroup(ctx context.Context, sel ast.SelectionSet, v *DomainIngressGroup) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DomainIngressGroup!")
+		return graphql.Null
+	}
+	return ec._DomainIngressGroup(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDomainIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐDomainIngressGroupPairInput(ctx context.Context, v any) (DomainIngressGroupPairInput, error) {
+	res, err := ec.unmarshalInputDomainIngressGroupPairInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -1181,6 +1460,19 @@ func (ec *executionContext) unmarshalNIngressGroupPurpose2githubᚗcomᚋlablup�
 
 func (ec *executionContext) marshalNIngressGroupPurpose2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupPurpose(ctx context.Context, sel ast.SelectionSet, v IngressGroupPurpose) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNProjectIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroup(ctx context.Context, sel ast.SelectionSet, v *ProjectIngressGroup) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ProjectIngressGroup!")
+		return graphql.Null
+	}
+	return ec._ProjectIngressGroup(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNProjectIngressGroupPairInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐProjectIngressGroupPairInput(ctx context.Context, v any) (ProjectIngressGroupPairInput, error) {
+	res, err := ec.unmarshalInputProjectIngressGroupPairInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpdateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressGroupInput(ctx context.Context, v any) (UpdateIngressGroupInput, error) {

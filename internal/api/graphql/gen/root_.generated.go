@@ -1307,6 +1307,11 @@ type ComplexityRoot struct {
 		Message       func(childComplexity int) int
 	}
 
+	DomainIngressGroup struct {
+		DomainID       func(childComplexity int) int
+		IngressGroupID func(childComplexity int) int
+	}
+
 	DomainPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
@@ -2282,9 +2287,11 @@ type ComplexityRoot struct {
 		LinkDeploymentAgent                          func(childComplexity int, input DeploymentAgentPairInput) int
 		LinkDomainContainerRegistry                  func(childComplexity int, input DomainContainerRegistryPairInput) int
 		LinkDomainIdleChecker                        func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
+		LinkDomainIngressGroup                       func(childComplexity int, input DomainIngressGroupPairInput) int
 		LinkDomainResourceGroup                      func(childComplexity int, input DomainResourceGroupPairInput) int
 		LinkProjectContainerRegistry                 func(childComplexity int, input ProjectContainerRegistryLinkInput) int
 		LinkProjectIdleChecker                       func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
+		LinkProjectIngressGroup                      func(childComplexity int, input ProjectIngressGroupPairInput) int
 		LinkProjectResourceGroup                     func(childComplexity int, input ProjectResourceGroupPairInput) int
 		LinkResourceGroupIdleChecker                 func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
 		LinkResourceGroupStorageVolume               func(childComplexity int, input LinkResourceGroupStorageVolumeInput) int
@@ -2562,9 +2569,11 @@ type ComplexityRoot struct {
 		UnlinkDeploymentAgent                        func(childComplexity int, input DeploymentAgentPairInput) int
 		UnlinkDomainContainerRegistry                func(childComplexity int, input DomainContainerRegistryPairInput) int
 		UnlinkDomainIdleChecker                      func(childComplexity int, id uuid.UUID, input IdleCheckerTargetInput) int
+		UnlinkDomainIngressGroup                     func(childComplexity int, input DomainIngressGroupPairInput) int
 		UnlinkDomainResourceGroup                    func(childComplexity int, input DomainResourceGroupPairInput) int
 		UnlinkProjectContainerRegistry               func(childComplexity int, input ProjectContainerRegistryPairInput) int
 		UnlinkProjectIdleChecker                     func(childComplexity int, id uuid.UUID, input IdleCheckerTargetInput) int
+		UnlinkProjectIngressGroup                    func(childComplexity int, input ProjectIngressGroupPairInput) int
 		UnlinkProjectResourceGroup                   func(childComplexity int, input ProjectResourceGroupPairInput) int
 		UnlinkResourceGroupIdleChecker               func(childComplexity int, id uuid.UUID, input IdleCheckerTargetInput) int
 		UnlinkResourceGroupStorageVolume             func(childComplexity int, input ResourceGroupStorageVolumePairInput) int
@@ -3425,6 +3434,11 @@ type ComplexityRoot struct {
 		IdleCheckerID func(childComplexity int) int
 		Message       func(childComplexity int) int
 		ProjectID     func(childComplexity int) int
+	}
+
+	ProjectIngressGroup struct {
+		IngressGroupID func(childComplexity int) int
+		ProjectID      func(childComplexity int) int
 	}
 
 	ProjectMembershipPayload struct {
@@ -10307,6 +10321,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DomainIdleCheckerFailure.Message(childComplexity), true
 
+	case "DomainIngressGroup.domainId":
+		if e.ComplexityRoot.DomainIngressGroup.DomainID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainIngressGroup.DomainID(childComplexity), true
+	case "DomainIngressGroup.ingressGroupId":
+		if e.ComplexityRoot.DomainIngressGroup.IngressGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DomainIngressGroup.IngressGroupID(childComplexity), true
+
 	case "DomainPage.items":
 		if e.ComplexityRoot.DomainPage.Items == nil {
 			break
@@ -15178,6 +15205,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.LinkDomainIdleChecker(childComplexity, args["id"].(uuid.UUID), args["input"].(LinkIdleCheckerInput)), true
+	case "Mutation.linkDomainIngressGroup":
+		if e.ComplexityRoot.Mutation.LinkDomainIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_linkDomainIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.LinkDomainIngressGroup(childComplexity, args["input"].(DomainIngressGroupPairInput)), true
 	case "Mutation.linkDomainResourceGroup":
 		if e.ComplexityRoot.Mutation.LinkDomainResourceGroup == nil {
 			break
@@ -15211,6 +15249,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.LinkProjectIdleChecker(childComplexity, args["id"].(uuid.UUID), args["input"].(LinkIdleCheckerInput)), true
+	case "Mutation.linkProjectIngressGroup":
+		if e.ComplexityRoot.Mutation.LinkProjectIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_linkProjectIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.LinkProjectIngressGroup(childComplexity, args["input"].(ProjectIngressGroupPairInput)), true
 	case "Mutation.linkProjectResourceGroup":
 		if e.ComplexityRoot.Mutation.LinkProjectResourceGroup == nil {
 			break
@@ -18258,6 +18307,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnlinkDomainIdleChecker(childComplexity, args["id"].(uuid.UUID), args["input"].(IdleCheckerTargetInput)), true
+	case "Mutation.unlinkDomainIngressGroup":
+		if e.ComplexityRoot.Mutation.UnlinkDomainIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unlinkDomainIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnlinkDomainIngressGroup(childComplexity, args["input"].(DomainIngressGroupPairInput)), true
 	case "Mutation.unlinkDomainResourceGroup":
 		if e.ComplexityRoot.Mutation.UnlinkDomainResourceGroup == nil {
 			break
@@ -18291,6 +18351,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnlinkProjectIdleChecker(childComplexity, args["id"].(uuid.UUID), args["input"].(IdleCheckerTargetInput)), true
+	case "Mutation.unlinkProjectIngressGroup":
+		if e.ComplexityRoot.Mutation.UnlinkProjectIngressGroup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unlinkProjectIngressGroup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnlinkProjectIngressGroup(childComplexity, args["input"].(ProjectIngressGroupPairInput)), true
 	case "Mutation.unlinkProjectResourceGroup":
 		if e.ComplexityRoot.Mutation.UnlinkProjectResourceGroup == nil {
 			break
@@ -21663,6 +21734,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectIdleCheckerFailure.ProjectID(childComplexity), true
+
+	case "ProjectIngressGroup.ingressGroupId":
+		if e.ComplexityRoot.ProjectIngressGroup.IngressGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectIngressGroup.IngressGroupID(childComplexity), true
+	case "ProjectIngressGroup.projectId":
+		if e.ComplexityRoot.ProjectIngressGroup.ProjectID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectIngressGroup.ProjectID(childComplexity), true
 
 	case "ProjectMembershipPayload.changedUserIds":
 		if e.ComplexityRoot.ProjectMembershipPayload.ChangedUserIds == nil {
@@ -32584,6 +32668,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("DomainFilter", ec.unmarshalInputDomainFilter),
 			graphql.NewInputUnmarshaler("DomainGroupBy", ec.unmarshalInputDomainGroupBy),
 			graphql.NewInputUnmarshaler("DomainIdleCheckerPairInput", ec.unmarshalInputDomainIdleCheckerPairInput),
+			graphql.NewInputUnmarshaler("DomainIngressGroupPairInput", ec.unmarshalInputDomainIngressGroupPairInput),
 			graphql.NewInputUnmarshaler("DomainOrderBy", ec.unmarshalInputDomainOrderBy),
 			graphql.NewInputUnmarshaler("DomainRelationFilter", ec.unmarshalInputDomainRelationFilter),
 			graphql.NewInputUnmarshaler("DomainResourceGroupFilter", ec.unmarshalInputDomainResourceGroupFilter),
@@ -32946,6 +33031,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ProjectFilter", ec.unmarshalInputProjectFilter),
 			graphql.NewInputUnmarshaler("ProjectGroupBy", ec.unmarshalInputProjectGroupBy),
 			graphql.NewInputUnmarshaler("ProjectIdleCheckerPairInput", ec.unmarshalInputProjectIdleCheckerPairInput),
+			graphql.NewInputUnmarshaler("ProjectIngressGroupPairInput", ec.unmarshalInputProjectIngressGroupPairInput),
 			graphql.NewInputUnmarshaler("ProjectOrderBy", ec.unmarshalInputProjectOrderBy),
 			graphql.NewInputUnmarshaler("ProjectRelationFilter", ec.unmarshalInputProjectRelationFilter),
 			graphql.NewInputUnmarshaler("ProjectResourceGroupFilter", ec.unmarshalInputProjectResourceGroupFilter),
@@ -48541,6 +48627,62 @@ input IngressGroupOrderBy @oneOf {
   createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name,excluded_with=Name")
 }
 
+"""
+Added in 27.01.0. A domain that may use an ingress group.
+"""
+type DomainIngressGroup {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+"""
+input DomainIngressGroupPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
+Added in 27.01.0. A project that may use an ingress group.
+"""
+type ProjectIngressGroup {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+"""
+input ProjectIngressGroupPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID! @goTag(key: "validate", value: "required")
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
 extend type Project {
   """
   Added in 27.01.0. The ingress groups the project may use: those allowed to both the project and its domain. A get by UUID also reads a group allowed to only one of them. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress groups; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress groups. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
@@ -48572,6 +48714,22 @@ extend type Mutation {
   Added in 27.01.0. Delete an ingress group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress group. A default group, and a group with an ingress frontend or an ingress, answer a conflict.
   """
   purgeIngressGroup(id: UUID!): IngressGroup!
+  """
+  Added in 27.01.0. Allow a domain to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing domain or ingress group answers not found, and a domain whose purge is requested answers a conflict.
+  """
+  linkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found, and a domain whose purge is requested answers a conflict.
+  """
+  unlinkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Allow a project to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing project or ingress group answers not found, and a project whose purge is requested answers a conflict.
+  """
+  linkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
+  """
+  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found, and a project whose purge is requested answers a conflict.
+  """
+  unlinkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress.graphqls", Input: `"""
@@ -73475,6 +73633,16 @@ func (ec *executionContext) childFields_DomainIdleCheckerFailure(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type DomainIdleCheckerFailure", field.Name)
 }
 
+func (ec *executionContext) childFields_DomainIngressGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "domainId":
+		return ec.fieldContext_DomainIngressGroup_domainId(ctx, field)
+	case "ingressGroupId":
+		return ec.fieldContext_DomainIngressGroup_ingressGroupId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DomainIngressGroup", field.Name)
+}
+
 func (ec *executionContext) childFields_DomainPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "items":
@@ -76743,6 +76911,16 @@ func (ec *executionContext) childFields_ProjectIdleCheckerFailure(ctx context.Co
 		return ec.fieldContext_ProjectIdleCheckerFailure_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectIdleCheckerFailure", field.Name)
+}
+
+func (ec *executionContext) childFields_ProjectIngressGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "projectId":
+		return ec.fieldContext_ProjectIngressGroup_projectId(ctx, field)
+	case "ingressGroupId":
+		return ec.fieldContext_ProjectIngressGroup_ingressGroupId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ProjectIngressGroup", field.Name)
 }
 
 func (ec *executionContext) childFields_ProjectMembershipPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
