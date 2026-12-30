@@ -49,7 +49,7 @@ func TestReleaseFrontendRecordsTheAppliedRatio(t *testing.T) {
 	recorded := e.text(`SELECT traffic_applied_at::text FROM deployments WHERE id = $1`, in.Target.UUID)
 	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
 		for _, id := range []uuid.UUID{first, second} {
-			if _, err := e.writer.RemoveReleased(t.Context(), tx, id); err != nil {
+			if _, err := e.writer.RemoveReleased(t.Context(), tx, id, running{}); err != nil {
 				return err
 			}
 		}
@@ -102,7 +102,7 @@ func TestAFrontendAddedAfterTheRatioIsWaitedFor(t *testing.T) {
 		if err := e.writer.ReleaseFrontend(t.Context(), tx, in.Target, first); err != nil {
 			return err
 		}
-		_, err := e.writer.RemoveReleased(t.Context(), tx, first)
+		_, err := e.writer.RemoveReleased(t.Context(), tx, first, running{})
 		return err
 	}); err != nil {
 		t.Fatal(err)

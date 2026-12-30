@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/rest/problem"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
@@ -34,7 +35,7 @@ type AppAccessStore interface {
 	// ingress gateway of the component token.
 	LookupAppFrontend(ctx context.Context, component ingressfrontend.TokenHash, address ingressfrontend.AppAddress) (ingressfrontend.AppFrontend, bool, error)
 	// LookupAppCredential reads the token row of the presented token.
-	LookupAppCredential(ctx context.Context, frontend ingressfrontendid.FrontendID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error)
+	LookupAppCredential(ctx context.Context, of ingress.IngressID, presented ingressfrontend.PresentedToken) (ingressfrontend.AccessCredential, bool, error)
 	// LookupAppLogin reads the login session of the app cookie of the frontend by its hash.
 	LookupAppLogin(ctx context.Context, frontend ingressfrontendid.FrontendID, cookieHash []byte) (entity.LoginSessionID, bool, error)
 	// CheckUse decides the USE of the acting user on target; a refusal is errcode Forbidden.
@@ -178,8 +179,8 @@ func (h *ExtAuthz) judgeAccessToken(r *http.Request, frontend ingressfrontend.Ap
 	if !ok {
 		return false, nil
 	}
-	cred, found, err := h.deps.Store.LookupAppCredential(ctx, frontend.ID, presented)
-	if err != nil || !found || !cred.Allows(frontend.ID, presented, h.deps.Now()) {
+	cred, found, err := h.deps.Store.LookupAppCredential(ctx, frontend.IngressID, presented)
+	if err != nil || !found || !cred.Allows(frontend.IngressID, presented, h.deps.Now()) {
 		return false, err
 	}
 	if cred.User == nil {

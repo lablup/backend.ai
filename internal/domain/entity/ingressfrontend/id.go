@@ -32,7 +32,7 @@ type AccessTokenKind struct{}
 // FieldType returns "ingress_access_token".
 func (AccessTokenKind) FieldType() entity.Type { return "ingress_access_token" }
 
-// AccessTokenID identifies an access token of an ingress frontend.
+// AccessTokenID identifies an access token of an ingress.
 type AccessTokenID = entity.FieldID[AccessTokenKind]
 
 // AccessLoginKind is the field kind of a row of ingress_access_logins.

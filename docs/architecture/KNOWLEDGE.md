@@ -219,7 +219,7 @@ Ingresses are read in the scope of a session, a deployment, a project, an ingres
 | Ingress gateway list of a domain, a project or an ingress gateway group | Ingress gateway READ in that scope | Left out of the list of the domain or the project |
 | Gateway and settings of an ingress gateway | Ingress gateway READ | Not read, unless another path gives the READ |
 
-This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens do not refer to it, no API reads it, and the permission of the session or the deployment decides frontends and backends.
+This structure is partly implemented. An ingress entity exists, and each ingress backend and frontend refers to one. Access tokens and access logins refer to it too, no API reads it, and the permission of the session or the deployment decides frontends and backends.
 
 | Name in this document | API type now | Table now | Table after the change |
 |---|---|---|---|

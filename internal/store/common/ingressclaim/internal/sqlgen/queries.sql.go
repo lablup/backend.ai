@@ -146,7 +146,7 @@ WHERE f.id = ANY($1::uuid[])
 `
 
 // A frontend is written outside once an external object is registered for it in
-// runtime_objects. The names, ports, tokens and logins go with the row.
+// runtime_objects. The names, ports and logins go with the row.
 func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteUnwrittenClaimFrontends, ids)
 	return err
@@ -211,6 +211,27 @@ func (q *Queries) GetSessionTargetScopes(ctx context.Context, db DBTX, id uuid.U
 	var i GetSessionTargetScopesRow
 	err := row.Scan(&i.DomainID, &i.ProjectID, &i.UserID)
 	return i, err
+}
+
+const hasBareClaimBackend = `-- name: HasBareClaimBackend :one
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid
+      AND b.port IS NOT DISTINCT FROM $2
+      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id))
+`
+
+type HasBareClaimBackendParams struct {
+	DeploymentID uuid.UUID
+	Port         pgtype.Int4
+}
+
+// Whether the deployment has a backend of the port with no frontend.
+func (q *Queries) HasBareClaimBackend(ctx context.Context, db DBTX, arg HasBareClaimBackendParams) (bool, error) {
+	row := db.QueryRow(ctx, hasBareClaimBackend, arg.DeploymentID, arg.Port)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const hasPortClaim = `-- name: HasPortClaim :one
@@ -509,26 +530,32 @@ func (q *Queries) ListClaimTargetIngresses(ctx context.Context, db DBTX, arg Lis
 }
 
 const listEmptyClaimBackendIngresses = `-- name: ListEmptyClaimBackendIngresses :many
-SELECT b.ingress_id::uuid AS id
+SELECT b.ingress_id::uuid AS id, (i.desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
 FROM ingress_backends b
+JOIN ingresses i ON i.id = b.ingress_id
 WHERE b.id = $1::uuid
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
 `
 
-// The ingress of the backend when it has no frontend.
-func (q *Queries) ListEmptyClaimBackendIngresses(ctx context.Context, db DBTX, id uuid.UUID) ([]uuid.UUID, error) {
+type ListEmptyClaimBackendIngressesRow struct {
+	ID     uuid.UUID
+	Purged bool
+}
+
+// The ingress of the backend when it has no frontend, and whether its deletion is wanted.
+func (q *Queries) ListEmptyClaimBackendIngresses(ctx context.Context, db DBTX, id uuid.UUID) ([]ListEmptyClaimBackendIngressesRow, error) {
 	rows, err := db.Query(ctx, listEmptyClaimBackendIngresses, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ListEmptyClaimBackendIngressesRow{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListEmptyClaimBackendIngressesRow
+		if err := rows.Scan(&i.ID, &i.Purged); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -577,6 +604,20 @@ func (q *Queries) LockClaimBackend(ctx context.Context, db DBTX, id uuid.UUID) (
 	var port pgtype.Int4
 	err := row.Scan(&port)
 	return port, err
+}
+
+const lockClaimDeployment = `-- name: LockClaimDeployment :one
+SELECT state
+FROM deployments
+WHERE id = $1::uuid
+FOR SHARE
+`
+
+func (q *Queries) LockClaimDeployment(ctx context.Context, db DBTX, id uuid.UUID) (string, error) {
+	row := db.QueryRow(ctx, lockClaimDeployment, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const lockClaimFrontends = `-- name: LockClaimFrontends :many

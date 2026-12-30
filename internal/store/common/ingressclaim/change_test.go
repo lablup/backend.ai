@@ -3,6 +3,7 @@ package ingressclaim_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -236,15 +237,16 @@ func TestDeleteFrontends(t *testing.T) {
 	}
 	kept := e.frontend(e.input(web), vpn).Frontend
 	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, move.Frontend)
-	e.exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, sha256('t'), now())`, move.Frontend)
+	e.exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('t'), now())`, move.Frontend)
 	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
 		return e.writer.DeleteFrontends(t.Context(), tx, move.Target)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(`SELECT count(*) FROM ingress_access_tokens`); n != 0 || len(e.held(move.Frontend)) != 0 {
-		t.Fatalf("tokens = %d and held %v, want none", n, e.held(move.Frontend))
+	// The token is of the ingress, which stays.
+	if n := e.count(`SELECT count(*) FROM ingress_access_tokens`); n != 1 || len(e.held(move.Frontend)) != 0 {
+		t.Fatalf("tokens = %d and held %v, want the token and nothing held", n, e.held(move.Frontend))
 	}
 	if n := e.count(`SELECT count(*) FROM ingress_frontends WHERE id = $1`, kept); n != 1 {
 		t.Fatal("the frontend of another target is gone")
@@ -376,5 +378,36 @@ func (e *env) rewrite(id uuid.UUID, through, group entity.RuntimeID) {
 	})
 	if err != nil {
 		e.t.Fatal(err)
+	}
+}
+
+// A port whose addresses were all released keeps its backend, so another cannot move to it.
+func TestSetTargetPortToAPortWithNoAddress(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	in := e.input(e.group("web"))
+	id, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eight := 8000
+	in.TargetPort = &eight
+	gone, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := ingressclaim.TargetPort{Target: in.Target, Frontend: id, Port: &eight}
+	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || strings.Contains(err.Error(), "no address") {
+		t.Errorf("the port of a backend with a frontend = %v, want its conflict", err)
+	}
+	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, gone)
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		_, err := e.writer.RemoveReleased(t.Context(), tx, gone, running{})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.setTargetPort(change); !errors.Is(err, errcode.Conflict) || !strings.Contains(err.Error(), "no address") {
+		t.Errorf("the port with no address = %v, want the conflict that says so", err)
 	}
 }

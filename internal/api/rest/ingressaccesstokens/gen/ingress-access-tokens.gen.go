@@ -34,7 +34,7 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
-// CreateIngressAccessTokenInput Input for creating an access token of an ingress frontend.
+// CreateIngressAccessTokenInput Input for creating an access token of the ingress of an ingress frontend.
 type CreateIngressAccessTokenInput struct {
 	// ExpiresAt Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
 	ExpiresAt *time.Time `json:"expires_at"`
@@ -42,7 +42,7 @@ type CreateIngressAccessTokenInput struct {
 
 // CreateIngressAccessTokenPayload The new access token and its token text.
 type CreateIngressAccessTokenPayload struct {
-	// AccessToken A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.
+	// AccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.
 	AccessToken IngressAccessToken `json:"access_token"`
 
 	// Token The token text. It is shown once.
@@ -76,7 +76,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressAccessToken A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.
+// IngressAccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.
 type IngressAccessToken struct {
 	// CreatedAt Time the token was created.
 	CreatedAt time.Time `json:"created_at"`
@@ -87,8 +87,8 @@ type IngressAccessToken struct {
 	// Id UUID of the access token.
 	Id openapi_types.UUID `json:"id"`
 
-	// IngressFrontendId UUID of the ingress frontend.
-	IngressFrontendId openapi_types.UUID `json:"ingress_frontend_id"`
+	// IngressId UUID of the ingress. The token is valid on each of its addresses.
+	IngressId openapi_types.UUID `json:"ingress_id"`
 }
 
 // IngressAccessTokenFilter Filter on the fields of an access token. The conditions that are set apply together.
@@ -114,7 +114,7 @@ type IngressAccessTokenOrderBy struct {
 	ExpiresAt *OrderDirection `json:"expires_at,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
 }
 
-// IngressAccessTokenPage One page of access tokens of an ingress frontend.
+// IngressAccessTokenPage One page of access tokens of an ingress.
 type IngressAccessTokenPage struct {
 	// Items The access tokens of the page.
 	Items []IngressAccessToken `json:"items"`
@@ -159,7 +159,7 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
-// SearchIngressAccessTokensInput The filter, the order and the page of the search of the access tokens of the ingress frontend. The page arguments are those of PageInput.
+// SearchIngressAccessTokensInput The filter, the order and the page of the search of the access tokens of the ingress of the ingress frontend. The page arguments are those of PageInput.
 type SearchIngressAccessTokensInput struct {
 	// Filter Filter on the fields of an access token. The conditions that are set apply together.
 	Filter *IngressAccessTokenFilter `json:"filter,omitempty"`
@@ -199,16 +199,16 @@ type SearchIngressAccessTokensJSONRequestBody = SearchIngressAccessTokensInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetIngressAccessToken Get an access token of an ingress frontend. The caller needs the read permission of the session or the deployment of the ingress frontend.
+	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission of the session or the deployment of the ingress.
 	// (GET /v2/ingress-access-tokens/{ingress_access_token_id})
 	GetIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressAccessTokenId openapi_types.UUID)
-	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend.
+	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress.
 	// (POST /v2/ingress-access-tokens/{ingress_access_token_id}/purge)
 	PurgeIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressAccessTokenId openapi_types.UUID)
-	// CreateIngressAccessToken Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once.
+	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
 	CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
-	// SearchIngressAccessTokens Search the access tokens of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
 	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressFrontendId openapi_types.UUID)
 }
@@ -714,16 +714,16 @@ func (response SearchIngressAccessTokens404ApplicationProblemPlusJSONResponse) V
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetIngressAccessToken Get an access token of an ingress frontend. The caller needs the read permission of the session or the deployment of the ingress frontend.
+	// GetIngressAccessToken Get an access token of an ingress. The caller needs the read permission of the session or the deployment of the ingress.
 	// (GET /v2/ingress-access-tokens/{ingress_access_token_id})
 	GetIngressAccessToken(ctx context.Context, request GetIngressAccessTokenRequestObject) (GetIngressAccessTokenResponseObject, error)
-	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend.
+	// PurgeIngressAccessToken Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress.
 	// (POST /v2/ingress-access-tokens/{ingress_access_token_id}/purge)
 	PurgeIngressAccessToken(ctx context.Context, request PurgeIngressAccessTokenRequestObject) (PurgeIngressAccessTokenResponseObject, error)
-	// CreateIngressAccessToken Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once.
+	// CreateIngressAccessToken Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens)
 	CreateIngressAccessToken(ctx context.Context, request CreateIngressAccessTokenRequestObject) (CreateIngressAccessTokenResponseObject, error)
-	// SearchIngressAccessTokens Search the access tokens of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+	// SearchIngressAccessTokens Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
 	// (POST /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search)
 	SearchIngressAccessTokens(ctx context.Context, request SearchIngressAccessTokensRequestObject) (SearchIngressAccessTokensResponseObject, error)
 }

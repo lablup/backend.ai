@@ -1,7 +1,7 @@
 package ingressfrontend
 
-// The access tokens of a frontend (BEP-1092). A token is a field of the frontend and takes the
-// permission of its target. Its text is `<row id>.<secret>` and the database holds the SHA-256
+// The access tokens of an ingress (BEP-1092). A token is a field of the ingress, is valid on each
+// address of it and takes the permission of its target. Its text is `<row id>.<secret>` and the database holds the SHA-256
 // of the text of the secret part only.
 
 import (
@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -107,10 +108,10 @@ func (l TokenLifetime) Expiry(now time.Time, requested *time.Time) (time.Time, e
 	return *requested, nil
 }
 
-// AccessToken is an access token of a frontend. It holds neither the text nor the hash.
+// AccessToken is an access token of an ingress. It holds neither the text nor the hash.
 type AccessToken struct {
-	ID         ingressfrontend.AccessTokenID
-	FrontendID ingressfrontend.FrontendID
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
 	// ExpiresAt is nil for a token of a deployment group only.
 	ExpiresAt *time.Time
 	// UserID is the user of a personal token. A token issued with the UPDATE of the target, and
@@ -128,6 +129,7 @@ type IssuedToken struct {
 
 // IssueTokenInput is the input of the issue of a token.
 type IssueTokenInput struct {
+	// FrontendID is an address of the ingress the token is of.
 	FrontendID ingressfrontend.FrontendID
 	// ExpiresAt is the expiry. Nil is the default lifetime.
 	ExpiresAt *time.Time
@@ -178,7 +180,7 @@ func GetTokenOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "get_ingress_access_token", errcode.Read)
 }
 
-// SearchTokensOperation is the search of the tokens of one frontend: the READ of the target.
+// SearchTokensOperation is the search of the tokens of the ingress of one frontend: the READ of the target.
 func SearchTokensOperation() rbac.SingleOp {
 	return tokenOperation(rbac.PermissionRead, "search_ingress_access_tokens", errcode.Search)
 }

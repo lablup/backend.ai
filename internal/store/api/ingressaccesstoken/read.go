@@ -19,7 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
-// GetToken reads one token with the READ of the target of its frontend. It reads from the
+// GetToken reads one token with the READ of the target of its ingress. It reads from the
 // primary and records no audit entry.
 func (s *Store) GetToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error) {
 	return pipeline.Read(ctx, s.env, getRead{s: s, id: id})
@@ -48,8 +48,8 @@ func (r getRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingre
 	return tokenOf(sqlgen.CreateIngressAccessTokenRow(got)), nil
 }
 
-// SearchTokens reads one page of the tokens of a frontend with the READ of its target. A
-// frontend that does not exist and one whose target the acting user may not read answer the
+// SearchTokens reads one page of the tokens of the ingress of a frontend with the READ of its
+// target. A frontend that does not exist and one whose target the acting user may not read answer the
 // same.
 func (s *Store) SearchTokens(ctx context.Context, frontend ingressfrontendid.FrontendID, in ingressfrontend.TokenSearchInput) (query.Result[ingressfrontend.AccessToken], error) {
 	return pipeline.Read(ctx, s.env, searchRead{s: s, frontend: frontend, in: in})
@@ -77,9 +77,15 @@ func (r searchRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (qu
 		return query.Result[ingressfrontend.AccessToken]{}, err
 	}
 	return r.s.searcher.Global(ctx, tx, search.Query{
-		Where: search.And(r.s.filters.Cond(r.in.Filter), search.Eq(schema.IngressAccessTokensIngressFrontendID, r.frontend)),
+		Where: search.And(r.s.filters.Cond(r.in.Filter), ofIngressOf(r.frontend)),
 		Order: order, Page: r.in.Page, Skip: r.in.Skip, Columns: columns(),
 	})
+}
+
+// ofIngressOf matches the tokens of the ingress of the frontend.
+func ofIngressOf(frontend ingressfrontendid.FrontendID) search.Cond {
+	link := search.Link{Child: schema.IngressFrontendsIngressID, Parent: schema.IngressAccessTokensIngressID}
+	return search.Reach([]search.Link{link}, search.Eq(schema.IngressFrontendsID, frontend))
 }
 
 // ownerOfFrontend is the session or the deployment of the backend of a frontend.
@@ -91,7 +97,7 @@ func (s *Store) ownerOfFrontend(ctx context.Context, tx pgx.Tx, id ingressfronte
 	return []entity.RuntimeID{{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, nil
 }
 
-// ownerOfToken is the session or the deployment of the frontend of a token.
+// ownerOfToken is the session or the deployment of the ingress of a token.
 func (s *Store) ownerOfToken(ctx context.Context, tx pgx.Tx, id ingressfrontendid.AccessTokenID, op errcode.Operation) ([]entity.RuntimeID, error) {
 	row, err := s.q.GetIngressAccessTokenTarget(ctx, tx, id)
 	if err != nil {
@@ -103,7 +109,7 @@ func (s *Store) ownerOfToken(ctx context.Context, tx pgx.Tx, id ingressfrontendi
 // tokenOf converts a row of ingress_access_tokens.
 func tokenOf(r sqlgen.CreateIngressAccessTokenRow) ingressfrontend.AccessToken {
 	t := ingressfrontend.AccessToken{
-		ID: r.ID, FrontendID: r.IngressFrontendID, UserID: r.UserID,
+		ID: r.ID, IngressID: r.IngressID, UserID: r.UserID,
 		DeploymentGroupID: r.DeploymentGroupID, CreatedAt: r.CreatedAt.Time,
 	}
 	if r.ExpiresAt != (pgtype.Timestamptz{}) {

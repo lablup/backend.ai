@@ -9468,7 +9468,7 @@ components:
         - initial_grace_period_seconds
       type: object
     CreateIngressAccessTokenInput:
-      description: Input for creating an access token of an ingress frontend.
+      description: Input for creating an access token of the ingress of an ingress frontend.
       properties:
         expires_at:
           description: 'Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.'
@@ -15559,7 +15559,7 @@ components:
         - failed
       type: object
     IngressAccessToken:
-      description: 'A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of the create only.'
+      description: 'A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.'
       properties:
         created_at:
           description: Time the token was created.
@@ -15574,14 +15574,14 @@ components:
           description: UUID of the access token.
           format: uuid
           type: string
-        ingress_frontend_id:
-          description: UUID of the ingress frontend.
+        ingress_id:
+          description: UUID of the ingress. The token is valid on each of its addresses.
           format: uuid
           type: string
       required:
         - created_at
         - id
-        - ingress_frontend_id
+        - ingress_id
       type: object
     IngressAccessTokenFilter:
       description: Filter on the fields of an access token. The conditions that are set apply together.
@@ -15605,7 +15605,7 @@ components:
           $ref: '#/components/schemas/OrderDirection'
       type: object
     IngressAccessTokenPage:
-      description: One page of access tokens of an ingress frontend.
+      description: One page of access tokens of an ingress.
       properties:
         items:
           description: The access tokens of the page.
@@ -32783,7 +32783,7 @@ components:
               minItems: 1
               type: array
           type: object
-      description: The filter, the order and the page of the search of the access tokens of the ingress frontend. The page arguments are those of PageInput.
+      description: The filter, the order and the page of the search of the access tokens of the ingress of the ingress frontend. The page arguments are those of PageInput.
     SearchIngressFrontendsOfDeploymentInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -52751,14 +52751,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No access token of this id, or the caller may not read the session or the deployment of its ingress frontend. The answer does not tell the two apart.
+          description: No access token of this id, or the caller may not read the session or the deployment of its ingress. The answer does not tell the two apart.
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such access token.
-      summary: Get an access token of an ingress frontend. The caller needs the read permission of the session or the deployment of the ingress frontend.
+      summary: Get an access token of an ingress. The caller needs the read permission of the session or the deployment of the ingress.
       tags:
         - ingress-access-tokens
   /v2/ingress-access-tokens/{ingress_access_token_id}/purge:
@@ -52783,7 +52783,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No access token of this id, or the caller may not read the session or the deployment of its ingress frontend. The answer does not tell the two apart.
+          description: No access token of this id, or the caller may not read the session or the deployment of its ingress. The answer does not tell the two apart.
         "403":
           content:
             application/problem+json:
@@ -52802,7 +52802,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A token a deployment group issued is purged with the group.
-      summary: Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend.
+      summary: Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress.
       tags:
         - ingress-access-tokens
   /v2/ingress-frontends/{ingress_frontend_id}:
@@ -52933,7 +52933,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The ingress frontend is being released.
-      summary: Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once.
+      summary: Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once.
       tags:
         - ingress-access-tokens
   /v2/ingress-frontends/{ingress_frontend_id}/access-tokens/search:
@@ -52958,7 +52958,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IngressAccessTokenPage'
-          description: A page of the access tokens of the ingress frontend.
+          description: A page of the access tokens of the ingress of the ingress frontend.
         "400":
           content:
             application/problem+json:
@@ -52971,7 +52971,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such ingress frontend.
-      summary: Search the access tokens of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
+      summary: Search the access tokens of the ingress of an ingress frontend, without the token text. The caller needs the read permission of its session or deployment.
       tags:
         - ingress-access-tokens
   /v2/ingress-frontends/{ingress_frontend_id}/purge:

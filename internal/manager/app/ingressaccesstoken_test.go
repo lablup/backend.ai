@@ -37,7 +37,7 @@ func (a namedAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
 }
 
-const accessTokenFields = `fieldId ingressFrontendId expiresAt createdAt`
+const accessTokenFields = `fieldId ingressId expiresAt createdAt`
 
 // accessTokenFixture holds a frontend of a deployment and one of a session in a project, and
 // one of a deployment in another project.
@@ -192,7 +192,7 @@ func ids(t *testing.T, a answer) []string {
 
 // restToken is a GraphQL token in the names of REST.
 func restToken(m map[string]any) map[string]any {
-	return map[string]any{"id": m["fieldId"], "ingress_frontend_id": m["ingressFrontendId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
+	return map[string]any{"id": m["fieldId"], "ingress_id": m["ingressId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
 }
 
 func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
@@ -261,8 +261,14 @@ func (f *accessTokenFixture) insert(frontend string, expires *time.Time, deploym
 		group = &id
 	}
 	sum := sha256.Sum256([]byte(uuid.Must(uuid.NewV7()).String()))
-	return f.rows.scan(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at, deployment_group_id)
-		VALUES ($1, $2, $3, $4) RETURNING id`, frontend, sum[:], expires, group).String()
+	return f.rows.scan(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, deployment_group_id)
+		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, $3, $4) RETURNING id`, frontend, sum[:], expires, group).String()
+}
+
+// ingressOf is the id of the ingress of a frontend.
+func (f *accessTokenFixture) ingressOf(frontend string) string {
+	f.t.Helper()
+	return f.rows.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, frontend).String()
 }
 
 // dump is the text of every row of a table.
@@ -315,7 +321,7 @@ func TestServerServesIngressAccessTokens(t *testing.T) {
 			expires, err := time.Parse(time.RFC3339, made["expires_at"].(string))
 			require.NoError(t, err)
 			require.WithinDuration(t, time.Now().Add(90*day), expires, time.Hour)
-			require.Equal(t, frontend, made["ingress_frontend_id"])
+			require.Equal(t, f.ingressOf(frontend), made["ingress_id"])
 		}
 		for _, user := range []string{"editor", "reader", "monitor"} {
 			rest, gql := f.get(user, restMade["id"].(string))

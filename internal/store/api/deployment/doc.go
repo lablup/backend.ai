@@ -70,7 +70,7 @@
 //     An update that changes OpenToPublic or RoutePort on a deployment that does not have
 //     exactly one frontend, the releasing ones left out, is a conflict.
 //     An activation of a revision with no HTTP port for the frontend is a conflict while the
-//     served revision has one, and removes the frontend and its tokens when it has none, so
+//     served revision has one, and removes the frontend when it has none (its tokens stay), so
 //     that a rollout canceled back to it removes the frontend the rollout made. With no served
 //     revision yet, it is a conflict while the deployment is open to the public or a replica
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main

@@ -7,28 +7,27 @@ WHERE f.id = @id;
 -- name: GetIngressAccessTokenTarget :one
 SELECT b.entity_type, b.entity_id
 FROM ingress_access_tokens t
-JOIN ingress_frontends f ON f.id = t.ingress_frontend_id
-JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+JOIN ingress_backends b ON b.ingress_id = t.ingress_id
 WHERE t.id = @id;
 
 -- name: LockIngressFrontendState :one
-SELECT state
+SELECT state, ingress_id
 FROM ingress_frontends
 WHERE id = @id
 FOR SHARE;
 
 -- name: CreateIngressAccessToken :one
-INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-VALUES (@ingress_frontend_id, @token_hash, @expires_at)
-RETURNING id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at;
+INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+VALUES (@ingress_id, @token_hash, @expires_at)
+RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at;
 
 -- name: GetIngressAccessToken :one
-SELECT id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
 FROM ingress_access_tokens
 WHERE id = @id;
 
 -- name: LockIngressAccessToken :one
-SELECT id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
 FROM ingress_access_tokens
 WHERE id = @id
 FOR UPDATE;
@@ -40,7 +39,7 @@ WHERE id = @id;
 -- The frontend of an address in the authenticated group of the ingress gateway of a component token. The
 -- names and ports of the claims are the current and the previous ones.
 -- name: LookupAppFrontend :many
-SELECT f.id, b.entity_type, b.entity_id
+SELECT f.id, f.ingress_id, b.entity_type, b.entity_id
 FROM ingress_gateway_groups g
 JOIN ingress_gateways i ON i.ingress_gateway_group_id = g.id
 JOIN ingress_component_tokens c ON c.ingress_gateway_id = i.id
@@ -54,14 +53,14 @@ WHERE g.wildcard_domain = @domain::text AND g.purpose = 'authenticated'
 LIMIT 1;
 
 -- name: GetAppAccessToken :many
-SELECT ingress_frontend_id, token_hash, expires_at, user_id
+SELECT ingress_id, token_hash, expires_at, user_id
 FROM ingress_access_tokens
 WHERE id = @id;
 
 -- name: LookupAppAccessToken :many
-SELECT ingress_frontend_id, token_hash, expires_at, user_id
+SELECT ingress_id, token_hash, expires_at, user_id
 FROM ingress_access_tokens
-WHERE ingress_frontend_id = @ingress_frontend_id AND token_hash = @token_hash;
+WHERE ingress_id = @ingress_id AND token_hash = @token_hash;
 
 -- name: GetAppTokenUser :many
 SELECT id, domain_id, role::text AS role, (is_active AND state = 'ready')::boolean AS active

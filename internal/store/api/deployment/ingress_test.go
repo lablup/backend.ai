@@ -125,8 +125,8 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	frontend := e.frontendID(t, d.ID)
-	e.exec(t, `INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-		VALUES ($1, sha256('token'), now() + interval '1 hour')`, frontend)
+	e.exec(t, `INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('token'), now() + interval '1 hour')`, frontend)
 	for _, c := range []struct {
 		open bool
 		want string
@@ -138,7 +138,7 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 			t.Fatalf("open %v: frontends = %q", c.open, got)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens WHERE ingress_frontend_id = $1`, frontend); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens WHERE ingress_id = (SELECT ingress_id FROM ingress_frontends WHERE id = $1)`, frontend); n != 1 {
 		t.Fatalf("tokens = %d", n)
 	}
 	e.exec(t, `UPDATE deployments SET state = 'terminated', desired_state = 'terminated', terminated_at = now() WHERE id = $1`, d.ID.UUID())

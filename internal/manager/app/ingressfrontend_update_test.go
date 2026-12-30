@@ -62,8 +62,8 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	id := made.body["id"].(string)
 	_, err := f.pool.Exec(t.Context(), `UPDATE ingress_frontends SET state = 'applied', url = 'https://p1.web.example.com:8443' WHERE id = $1`, id)
 	require.NoError(t, err)
-	_, err = f.pool.Exec(t.Context(), `INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at)
-		VALUES ($1, sha256('x'), now() + interval '1 day')`, id)
+	_, err = f.pool.Exec(t.Context(), `INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at)
+		VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('x'), now() + interval '1 day')`, id)
 	require.NoError(t, err)
 
 	moved := f.update("admin", id, map[string]any{"subdomain": "p2", "port": 8444})
@@ -75,7 +75,7 @@ func TestServerUpdatesIngressFrontends(t *testing.T) {
 	require.Equal(t, "https://p1.web.example.com:8443", moved.body["url"])
 	require.Equal(t, "p1:8443", f.previous(id))
 	var tokens int
-	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT count(*) FROM ingress_access_tokens WHERE ingress_frontend_id = $1`, id).Scan(&tokens))
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT count(*) FROM ingress_access_tokens WHERE ingress_id = (SELECT ingress_id FROM ingress_frontends WHERE id = $1)`, id).Scan(&tokens))
 	require.Equal(t, 1, tokens)
 
 	// The previous name and port stay held, and a later update keeps the first address.

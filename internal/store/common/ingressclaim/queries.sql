@@ -209,6 +209,14 @@ UPDATE ingress_backends
 SET port = sqlc.narg(port)
 WHERE id = @id::uuid;
 
+-- name: HasBareClaimBackend :one
+-- Whether the deployment has a backend of the port with no frontend.
+SELECT EXISTS (
+    SELECT 1 FROM ingress_backends b
+    WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid
+      AND b.port IS NOT DISTINCT FROM sqlc.narg(port)
+      AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id));
+
 -- name: PendClaimBackendFrontends :exec
 UPDATE ingress_frontends f
 SET state = 'pending',
@@ -281,7 +289,7 @@ FOR UPDATE OF f;
 
 -- name: DeleteUnwrittenClaimFrontends :exec
 -- A frontend is written outside once an external object is registered for it in
--- runtime_objects. The names, ports, tokens and logins go with the row.
+-- runtime_objects. The names, ports and logins go with the row.
 DELETE FROM ingress_frontends f
 WHERE f.id = ANY(@ids::uuid[])
   AND NOT EXISTS (
@@ -324,10 +332,17 @@ WHERE d.id = @id::uuid AND w.at IS NOT NULL AND (d.traffic_applied_at IS NULL OR
 DELETE FROM ingress_frontends
 WHERE id = @id::uuid AND state = 'releasing';
 
+-- name: LockClaimDeployment :one
+SELECT state
+FROM deployments
+WHERE id = @id::uuid
+FOR SHARE;
+
 -- name: ListEmptyClaimBackendIngresses :many
--- The ingress of the backend when it has no frontend.
-SELECT b.ingress_id::uuid AS id
+-- The ingress of the backend when it has no frontend, and whether its deletion is wanted.
+SELECT b.ingress_id::uuid AS id, (i.desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
 FROM ingress_backends b
+JOIN ingresses i ON i.id = b.ingress_id
 WHERE b.id = @id::uuid
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id);
 
