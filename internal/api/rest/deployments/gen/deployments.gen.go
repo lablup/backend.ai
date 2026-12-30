@@ -809,7 +809,7 @@ type Deployment struct {
 	Url *string `json:"url"`
 }
 
-// DeploymentAccessToken An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment.
+// DeploymentAccessToken An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: search `POST /v2/ingresses/{ingress_id}/access-tokens/search`.
 type DeploymentAccessToken struct {
 	// CreatedAt Time the token was created.
 	CreatedAt time.Time `json:"created_at"`
@@ -817,7 +817,7 @@ type DeploymentAccessToken struct {
 	// DeploymentId UUID of the deployment.
 	DeploymentId openapi_types.UUID `json:"deployment_id"`
 
-	// ExpiresAt Time the token expires. `null` is no expiry.
+	// ExpiresAt Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
 	ExpiresAt *time.Time `json:"expires_at"`
 
 	// Id UUID of the access token.
@@ -2627,7 +2627,7 @@ type ServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
 	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
 	SearchDeploymentAccessTokens(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.
@@ -5646,7 +5646,7 @@ type StrictServerInterface interface {
 	// UpdateDeployment Update a deployment. A field left out stays as it is.
 	// (PATCH /v2/deployments/{deployment_id})
 	UpdateDeployment(ctx context.Context, request UpdateDeploymentRequestObject) (UpdateDeploymentResponseObject, error)
-	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+	// SearchDeploymentAccessTokens Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).
 	// (POST /v2/deployments/{deployment_id}/access-tokens/search)
 	SearchDeploymentAccessTokens(ctx context.Context, request SearchDeploymentAccessTokensRequestObject) (SearchDeploymentAccessTokensResponseObject, error)
 	// ActivateDeploymentRevision Make a revision of the deployment its target revision.

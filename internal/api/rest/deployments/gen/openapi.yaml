@@ -623,7 +623,7 @@ components:
         - updated_at
       type: object
     DeploymentAccessToken:
-      description: An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment.
+      description: 'An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: search `POST /v2/ingresses/{ingress_id}/access-tokens/search`.'
       properties:
         created_at:
           description: Time the token was created.
@@ -634,7 +634,7 @@ components:
           format: uuid
           type: string
         expires_at:
-          description: Time the token expires. `null` is no expiry.
+          description: Time the token expires, as it was before the upgrade. `null` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
           format: date-time
           nullable: true
           type: string
@@ -3412,7 +3412,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: No such deployment.
-      summary: Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens.
+      summary: 'Search the access tokens of one deployment, without the token text. With no limit the page has 10 tokens. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (`POST /v2/ingresses/{ingress_id}/access-tokens/search`).'
       tags:
         - deployments
   /v2/deployments/{deployment_id}/activate-revision:

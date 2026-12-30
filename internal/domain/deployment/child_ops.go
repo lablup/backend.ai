@@ -8,9 +8,9 @@ import (
 )
 
 // The operations of the rows of a deployment the gate decides and the audit record names. A
-// revision, an access token, an auto scaling rule, a replica group and a replica are fields of
-// their deployment: a read of them is a READ of the deployment, a write an UPDATE of it, and
-// the purge of a token or a rule a HARD_DELETE of it.
+// revision, an old access token, an auto scaling rule, a replica group and a replica are fields
+// of their deployment: a read of them is a READ of the deployment, a write an UPDATE of it, and
+// the purge of a rule a HARD_DELETE of it. An old access token is read only.
 
 // CreateOperation is the create of a deployment in a project.
 func CreateOperation() rbac.ScopeOp {

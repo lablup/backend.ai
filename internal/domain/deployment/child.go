@@ -285,8 +285,8 @@ type ActivateInput struct {
 	RevisionID   RevisionID
 }
 
-// AccessToken is an access token of a deployment. The token text is not here: only the
-// creation answers it.
+// AccessToken is a row of the old access tokens of a deployment, read only and without the
+// token text. Tokens are issued and purged on ingresses (domain/ingressfrontend).
 type AccessToken struct {
 	ID           AccessTokenID
 	DeploymentID entity.DeploymentID

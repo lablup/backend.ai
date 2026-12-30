@@ -41339,7 +41339,7 @@ type Deployment implements Node {
   """
   replicas(filter: ReplicaFilter = null, orderBy: [ReplicaOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): ReplicaPage!
   """
-  The access tokens of the deployment, without the token text. With no ` + "`" + `limit` + "`" + ` the page has 10 tokens. The order is the creation time, newest first.
+  The access tokens of the deployment, without the token text. With no ` + "`" + `limit` + "`" + ` the page has 10 tokens. The order is the creation time, newest first. It reads the old tokens alone: one purged on the ingress stays here, and one issued on the ingress is not here (` + "`" + `Ingress.accessTokens` + "`" + `).
   """
   accessTokens(limit: Int = null, offset: Int = null): DeploymentAccessTokenPage!
   """
@@ -41589,7 +41589,7 @@ type PartialBulkUnlinkDeploymentAgentPayload {
 }
 
 """
-Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment.
+Added in 27.01.0. An access token of a deployment made before the access tokens of ingresses, read only. Issue and purge tokens on the ingress of the deployment. A token purged on the ingress stays here, and one issued on the ingress is not here: read ` + "`" + `Ingress.accessTokens` + "`" + `.
 """
 type DeploymentAccessToken implements Node {
   """
@@ -41605,7 +41605,7 @@ type DeploymentAccessToken implements Node {
   """
   deploymentId: UUID!
   """
-  Time the token expires. ` + "`" + `null` + "`" + ` is no expiry.
+  Time the token expires, as it was before the upgrade. ` + "`" + `null` + "`" + ` is no expiry here, but the access token it was moved to expires 365 days after the upgrade, unless a dependency of a deployment group uses it.
   """
   expiresAt: DateTime
   """
