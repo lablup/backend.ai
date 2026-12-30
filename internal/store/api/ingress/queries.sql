@@ -64,25 +64,32 @@ WHERE id = @id;
 -- name: PendIngressFrontends :exec
 -- The frontends of the group, by their current or previous address, whose target has a resource
 -- group of the execution environment wait for the worker again. A releasing one stays.
-UPDATE ingress_frontends f
+-- The rows are locked in the order of their ids, as every write of several frontends locks them.
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.state <> 'releasing'
+      AND (f.ingress_group_id = @ingress_group_id OR f.previous_ingress_group_id = @ingress_group_id::uuid)
+      AND EXISTS (
+          SELECT 1
+          FROM ingress_backends b
+          WHERE b.id = f.ingress_backend_id
+            AND (EXISTS (
+                    SELECT 1 FROM sessions s
+                    JOIN resource_groups g ON g.id = s.resource_group_id
+                    WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)
+              OR EXISTS (
+                    SELECT 1 FROM deployments d
+                    JOIN resource_groups g ON g.id = d.resource_group_id
+                    WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)))
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
+UPDATE ingress_frontends
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE f.state <> 'releasing'
-  AND (f.ingress_group_id = @ingress_group_id OR f.previous_ingress_group_id = @ingress_group_id::uuid)
-  AND EXISTS (
-      SELECT 1
-      FROM ingress_backends b
-      WHERE b.id = f.ingress_backend_id
-        AND (EXISTS (
-                SELECT 1 FROM sessions s
-                JOIN resource_groups g ON g.id = s.resource_group_id
-                WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)
-          OR EXISTS (
-                SELECT 1 FROM deployments d
-                JOIN resource_groups g ON g.id = d.resource_group_id
-                WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = @execution_environment_id::uuid)));
+WHERE id IN (SELECT id FROM locked);
 
 -- name: IngressHasFrontends :one
 -- Whether a frontend of the group, in any state and by its current or previous address, has a

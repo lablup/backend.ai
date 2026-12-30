@@ -274,6 +274,28 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 	return nil
 }
 
+// Frontend is a frontend of a target and its group.
+type Frontend struct {
+	ID    uuid.UUID
+	Group uuid.UUID
+}
+
+// Frontends returns the frontends of the target that are not being released, in the order of
+// their ids.
+func (w *Writer) Frontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) ([]Frontend, error) {
+	rows, err := w.q.ListClaimTargetFrontends(ctx, tx, sqlgen.ListClaimTargetFrontendsParams{
+		EntityType: string(target.Type), EntityID: target.UUID,
+	})
+	if err != nil {
+		return nil, db.TranslateError(err, target.Type, errcode.Read)
+	}
+	out := make([]Frontend, len(rows))
+	for i, r := range rows {
+		out[i] = Frontend{ID: r.ID, Group: r.IngressGroupID}
+	}
+	return out, nil
+}
+
 // Use is a group, and the domain and the project of a target that would use it.
 type Use struct {
 	Group   entity.RuntimeID

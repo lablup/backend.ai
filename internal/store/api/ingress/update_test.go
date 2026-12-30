@@ -359,3 +359,83 @@ END $$`)
 		t.Errorf("a purge during a claim = %v, want Conflict", purged)
 	}
 }
+
+// The frontends an ingress pends are locked in the order of their ids, so that a writer that
+// locks them in that order does not deadlock with the write of the ingress.
+func TestPendFrontendsInTheOrderOfTheirIDs(t *testing.T) {
+	e := newEnv(t)
+	web, other := e.group(t, "web"), e.group(t, "other")
+	here := e.cluster(t, "cluster-a", "backend-ai")
+	resourceGroup := e.resourceGroup(t, "rg-a", here)
+	o := e.targets(t)
+	var ids []uuid.UUID
+	for range 2 {
+		err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+			id, err := insertFrontend(t.Context(), tx, o, frontend{group: web, resourceGroup: resourceGroup, state: "applied"})
+			ids = append(ids, id)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	low, high := ids[0], ids[1]
+	// The frontend with the lower id is after the other one in the indexes and in the table.
+	err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		for _, group := range []ingressgroupid.IngressGroupID{other, web} {
+			const move = `UPDATE ingress_frontends SET ingress_group_id = $2 WHERE id = $1`
+			const claim = `INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
+				SELECT ingress_group_id, subdomain, id FROM ingress_frontends WHERE id = $1 ON CONFLICT DO NOTHING`
+			const port = `INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id)
+				SELECT ingress_group_id, port, id FROM ingress_frontends WHERE id = $1 ON CONFLICT DO NOTHING`
+			if _, err := tx.Exec(t.Context(), move, low, group.UUID()); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(t.Context(), claim, low); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(t.Context(), port, low); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// The store runs a write again after a deadlock, so this transaction finds one first.
+	if _, err := tx.Exec(t.Context(), `SET LOCAL deadlock_timeout = '10ms'`); err != nil {
+		t.Fatal(err)
+	}
+	const lock = `SELECT FROM ingress_frontends WHERE id = $1 FOR NO KEY UPDATE`
+	if _, err := tx.Exec(t.Context(), lock, low); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var created error
+	wg.Go(func() { _, created = e.store.Create(e.admin, input(target{group: web, cluster: here}, "apps")) })
+	e.exec(t, `DO $$ BEGIN
+	FOR i IN 1..1000 LOOP
+		EXIT WHEN EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock');
+		PERFORM pg_sleep(0.01);
+		PERFORM pg_stat_clear_snapshot();
+	END LOOP;
+	IF NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') THEN
+		RAISE EXCEPTION 'the create did not wait';
+	END IF;
+END $$`)
+	_, locked := tx.Exec(t.Context(), lock, high)
+	if err := errors.Join(locked, tx.Commit(t.Context())); err != nil {
+		t.Errorf("the writer of the frontends = %v", err)
+	}
+	wg.Wait()
+	if created != nil {
+		t.Errorf("Create = %v", created)
+	}
+}

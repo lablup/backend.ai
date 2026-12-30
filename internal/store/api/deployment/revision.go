@@ -472,6 +472,10 @@ func (s *Store) writeRevision(ctx context.Context, tx pgx.Tx, w revisionWrite) (
 		if err := s.setTarget(ctx, tx, cur.ID, out.revision); err != nil {
 			return out, err
 		}
+		route := routeOf{dep: cur.ID, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}
+		if err := s.activateFrontend(ctx, tx, route, out.revision); err != nil {
+			return out, err
+		}
 	}
 	if _, err := s.q.PruneRevisions(ctx, tx, sqlgen.PruneRevisionsParams{DeploymentID: cur.ID, Keep: cur.RevisionHistoryLimit}); err != nil {
 		return out, db.TranslateError(err, typ, op)

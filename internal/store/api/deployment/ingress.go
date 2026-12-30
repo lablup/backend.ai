@@ -1,0 +1,162 @@
+package deploymentstore
+
+import (
+	"context"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+)
+
+// The ingress frontends of a deployment (BEP-1092). Each write runs under the row lock of the
+// deployment, and reads the default group before it locks a group.
+
+const frontendField = "ingress_frontend"
+
+// routeOf is what the route of a deployment says of its ingress frontend.
+type routeOf struct {
+	dep  entity.DeploymentID
+	open bool
+	// port is the chosen port; nil is the first port of each revision.
+	port *int32
+}
+
+// defaultGroup is the default group the frontend of the route is in.
+func (s *Store) defaultGroup(ctx context.Context, tx pgx.Tx, open bool, op errcode.Operation) (entity.RuntimeID, error) {
+	id, found, err := s.defaults.Default(ctx, tx, string(ingressgroup.PurposeOf(open)))
+	if err != nil {
+		return entity.RuntimeID{}, db.TranslateError(err, deployment.Type(), op)
+	}
+	if !found {
+		return entity.RuntimeID{}, errcode.NewField(deployment.Type(), frontendField, op, errcode.InvalidInput).WithMsg("there is no default ingress group")
+	}
+	return entity.RuntimeID{Type: ingressgroup.Type(), UUID: id}, nil
+}
+
+// createFrontend makes the frontend of a deployment that has none, when one of serving, the
+// revisions that are active, can have an address.
+func (s *Store) createFrontend(ctx context.Context, tx pgx.Tx, r routeOf, serving []deployment.RevisionPorts) error {
+	if !slices.ContainsFunc(serving, func(p deployment.RevisionPorts) bool { return p.Addressable(r.port) }) {
+		return nil
+	}
+	group, err := s.defaultGroup(ctx, tx, r.open, errcode.Create)
+	if err != nil {
+		return err
+	}
+	_, err = s.claim.Create(ctx, tx, ingressclaim.Input{
+		Target: r.dep.Runtime(), TargetPort: intPort(r.port), Group: group, Protocol: ingressclaim.ProtocolHTTP,
+	})
+	return err
+}
+
+// checkDefaultGroup refuses a deployment of a component whose frontend the worker could not
+// make: the domain and the project do not both allow the default group.
+func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, r routeOf, use ingressclaim.Use, ports deployment.RevisionPorts) error {
+	if !ports.Addressable(r.port) {
+		return nil
+	}
+	group, err := s.defaultGroup(ctx, tx, r.open, errcode.Create)
+	if err != nil {
+		return err
+	}
+	use.Group = group
+	allowed, err := s.claim.Allowed(ctx, tx, use)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).
+			WithMsg("the domain and the project of the target do not both allow the ingress group")
+	}
+	return nil
+}
+
+// routeChange is the route of a deployment before and after an update, and the ports of its
+// active revisions.
+type routeChange struct {
+	before, after routeOf
+	serving       []deployment.RevisionPorts
+}
+
+// updateFrontend makes the frontend follow an update: a change of the public setting moves it
+// to the default group of the setting, and a change of the port changes its backend. A
+// deployment with none gets one when its port can have an address.
+func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) error {
+	open, port := c.before.open != c.after.open, !equalPorts(c.before.port, c.after.port)
+	if !open && !port {
+		return nil
+	}
+	target := c.after.dep.Runtime()
+	frontends, err := s.claim.Frontends(ctx, tx, target)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(frontends) == 0:
+		return s.createFrontend(ctx, tx, c.after, c.serving)
+	case len(frontends) > 1:
+		return deployment.Conflict(errcode.Update, "the deployment has more than one ingress frontend")
+	}
+	id := frontends[0].ID
+	if open {
+		group, err := s.defaultGroup(ctx, tx, c.after.open, errcode.Update)
+		if err != nil {
+			return err
+		}
+		move := ingressclaim.Regroup{Target: target, Frontend: id, Group: group, Protocol: ingressclaim.ProtocolHTTP}
+		if err := s.claim.Regroup(ctx, tx, move); err != nil {
+			return err
+		}
+	}
+	if !port {
+		return nil
+	}
+	if err := deployment.CheckAddressedPort(errcode.Update, c.after.port, c.serving); err != nil {
+		return err
+	}
+	return s.claim.SetTargetPort(ctx, tx, ingressclaim.TargetPort{Target: target, Frontend: id, Port: intPort(c.after.port)})
+}
+
+// activateFrontend makes a frontend for a deployment with none that activates revision, and
+// refuses a revision that the frontend of the deployment cannot send to.
+func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, r routeOf, revision uuid.UUID) error {
+	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: revision, Valid: true})
+	if err != nil {
+		return err
+	}
+	frontends, err := s.claim.Frontends(ctx, tx, r.dep.Runtime())
+	if err != nil {
+		return err
+	}
+	if len(frontends) == 0 {
+		return s.createFrontend(ctx, tx, r, next)
+	}
+	for _, p := range next {
+		if !p.Addressable(r.port) {
+			return deployment.Conflict(errcode.Update, "the deployment has an ingress frontend and the revision has no HTTP port for it")
+		}
+	}
+	return nil
+}
+
+func equalPorts(a, b *int32) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func intPort(p *int32) *int {
+	if p == nil {
+		return nil
+	}
+	v := int(*p)
+	return &v
+}

@@ -62,6 +62,12 @@
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
 //     checked by deployment.Activation. A change of it or of
 //     open_to_public sets route_changed_at.
+//   - A deployment whose active revision has an HTTP or preopen route port, or names a runtime
+//     variant and has no port yet, has one ingress frontend (BEP-1092) in the default ingress
+//     group of open_to_public: create, activation and add with activate make it, and an update
+//     of open_to_public moves the same frontend to the other default group. The domain and the
+//     project must both allow the group. A route port that is not HTTP makes none, cannot be
+//     open to the public, and is a conflict for a deployment that has one. Purge removes it.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

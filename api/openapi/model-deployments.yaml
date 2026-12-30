@@ -720,7 +720,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: min=1,max=256
         open_to_public:
-          description: Whether the deployment is open to the public.
+          description: "Whether the deployment is open to the public. `true` puts the ingress frontend of the deployment in the default public ingress group, `false` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public."
           type: boolean
         project_id:
           description: 'UUID of the project.'

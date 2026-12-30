@@ -95,6 +95,10 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 		if err := s.setTarget(ctx, tx, in.DeploymentID, in.RevisionID.UUID()); err != nil {
 			return activated{}, err
 		}
+		route := routeOf{dep: in.DeploymentID, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}
+		if err := s.activateFrontend(ctx, tx, route, in.RevisionID.UUID()); err != nil {
+			return activated{}, err
+		}
 	}
 	got, err := q.GetDeployment(ctx, tx, in.DeploymentID)
 	if err != nil {

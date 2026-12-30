@@ -34,14 +34,20 @@ func (w *Writer) LockDefault(ctx context.Context, tx pgx.Tx, purpose string) err
 	return w.q.LockDefaultExclusive(ctx, tx, lockPrefix+purpose)
 }
 
+// Default returns the default group of the purpose. It takes the lock of the default mark
+// shared, so a caller takes it before the lock of any group. It is false when there is none.
+func (w *Writer) Default(ctx context.Context, tx pgx.Tx, purpose string) (uuid.UUID, bool, error) {
+	if err := w.q.LockDefaultShared(ctx, tx, lockPrefix+purpose); err != nil {
+		return uuid.Nil, false, err
+	}
+	// A statement after the lock sees the default the writer that held it committed.
+	return db.Optional(w.q.GetDefaultGroup(ctx, tx, purpose))
+}
+
 // DefaultFor returns the relation that lets holder, a domain or a project, use the default
 // authenticated group, for row.LinkCreated. It is false when there is no such group.
 func (w *Writer) DefaultFor(ctx context.Context, tx pgx.Tx, holder entity.RuntimeID) (*Relation, bool, error) {
-	if err := w.q.LockDefaultShared(ctx, tx, lockPrefix+authenticated); err != nil {
-		return nil, false, db.TranslateError(err, holder.Type, errcode.Create)
-	}
-	// A statement after the lock sees the default the writer that held it committed.
-	group, found, err := db.Optional(w.q.GetDefaultGroup(ctx, tx, authenticated))
+	group, found, err := w.Default(ctx, tx, authenticated)
 	if err != nil {
 		return nil, false, db.TranslateError(err, holder.Type, errcode.Create)
 	}

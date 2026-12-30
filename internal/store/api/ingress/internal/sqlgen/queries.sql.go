@@ -232,25 +232,31 @@ func (q *Queries) LockIngressGroupOfWrite(ctx context.Context, db DBTX, id ingre
 }
 
 const pendIngressFrontends = `-- name: PendIngressFrontends :exec
-UPDATE ingress_frontends f
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.state <> 'releasing'
+      AND (f.ingress_group_id = $1 OR f.previous_ingress_group_id = $1::uuid)
+      AND EXISTS (
+          SELECT 1
+          FROM ingress_backends b
+          WHERE b.id = f.ingress_backend_id
+            AND (EXISTS (
+                    SELECT 1 FROM sessions s
+                    JOIN resource_groups g ON g.id = s.resource_group_id
+                    WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = $2::uuid)
+              OR EXISTS (
+                    SELECT 1 FROM deployments d
+                    JOIN resource_groups g ON g.id = d.resource_group_id
+                    WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = $2::uuid)))
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
+UPDATE ingress_frontends
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE f.state <> 'releasing'
-  AND (f.ingress_group_id = $1 OR f.previous_ingress_group_id = $1::uuid)
-  AND EXISTS (
-      SELECT 1
-      FROM ingress_backends b
-      WHERE b.id = f.ingress_backend_id
-        AND (EXISTS (
-                SELECT 1 FROM sessions s
-                JOIN resource_groups g ON g.id = s.resource_group_id
-                WHERE b.entity_type = 'session' AND s.id = b.entity_id AND g.execution_environment_id = $2::uuid)
-          OR EXISTS (
-                SELECT 1 FROM deployments d
-                JOIN resource_groups g ON g.id = d.resource_group_id
-                WHERE b.entity_type = 'deployment' AND d.id = b.entity_id AND g.execution_environment_id = $2::uuid)))
+WHERE id IN (SELECT id FROM locked)
 `
 
 type PendIngressFrontendsParams struct {
@@ -260,6 +266,7 @@ type PendIngressFrontendsParams struct {
 
 // The frontends of the group, by their current or previous address, whose target has a resource
 // group of the execution environment wait for the worker again. A releasing one stays.
+// The rows are locked in the order of their ids, as every write of several frontends locks them.
 func (q *Queries) PendIngressFrontends(ctx context.Context, db DBTX, arg PendIngressFrontendsParams) error {
 	_, err := db.Exec(ctx, pendIngressFrontends, arg.IngressGroupID, arg.ExecutionEnvironmentID)
 	return err

@@ -173,6 +173,21 @@ SET state = 'pending',
 WHERE ingress_backend_id = @ingress_backend_id::uuid AND state <> 'releasing';
 
 -- name: DeleteClaimTargetFrontends :exec
+-- The rows are locked in the order of their ids, as every write of several frontends locks them.
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
+    ORDER BY f.id
+    FOR UPDATE OF f)
 DELETE FROM ingress_frontends
-WHERE ingress_backend_id IN (
-    SELECT id FROM ingress_backends WHERE entity_type = @entity_type AND entity_id = @entity_id::uuid);
+WHERE id IN (SELECT id FROM locked);
+
+-- name: ListClaimTargetFrontends :many
+-- The frontends of the target that are not being released, with their groups.
+SELECT f.id::uuid AS id, f.ingress_group_id::uuid AS ingress_group_id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND f.state <> 'releasing'
+ORDER BY f.id;

@@ -53,3 +53,12 @@ type IngressGroup struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }
+
+// PurposeOf is the purpose of the default group of a deployment that is open to the public or
+// not.
+func PurposeOf(openToPublic bool) Purpose {
+	if openToPublic {
+		return PurposePublic
+	}
+	return PurposeAuthenticated
+}
