@@ -56,16 +56,25 @@ func (s *Store) createFrontend(ctx context.Context, tx pgx.Tx, r routeOf, servin
 	return err
 }
 
+// componentRoute is the route of the deployment of a component, its domain and project, and the
+// ports of its first revision.
+type componentRoute struct {
+	route routeOf
+	use   ingressclaim.Use
+	ports deployment.RevisionPorts
+}
+
 // checkDefaultGroup refuses a deployment of a component whose frontend the worker could not
 // make: the domain and the project do not both allow the default group.
-func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, r routeOf, use ingressclaim.Use, ports deployment.RevisionPorts) error {
-	if !ports.Addressable(r.port) {
+func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, c componentRoute) error {
+	if !c.ports.Addressable(c.route.port) {
 		return nil
 	}
-	group, err := s.defaultGroup(ctx, tx, r.open, errcode.Create)
+	group, err := s.defaultGroup(ctx, tx, c.route.open, errcode.Create)
 	if err != nil {
 		return err
 	}
+	use := c.use
 	use.Group = group
 	allowed, err := s.claim.Allowed(ctx, tx, use)
 	if err != nil {

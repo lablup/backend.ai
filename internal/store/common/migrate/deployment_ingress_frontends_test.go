@@ -37,11 +37,11 @@ func insertRoute(t *testing.T, db *sql.DB, c routeCase) string {
 		current = &revision
 	}
 	id := queryID(t, db, `INSERT INTO public.deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, route_port,
-			state, desired_state, state_changed_at, updated_at, replica_count, primary_replica_group_id, target_revision_id)
+			state, desired_state, state_changed_at, updated_at, replica_count, primary_replica_group_id, target_revision_id, terminated_at)
 		VALUES (public.uuid_generate_v7(), $1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), $2, $3,
-			$4, $5, now(), now(), 1, $6, $7) RETURNING id`, c.name, c.open, c.chosen, c.state, c.desired, group, target)
-	mustExec(t, db, `INSERT INTO public.replica_groups (id, deployment_id, current_revision_id, session_group_id)
-		VALUES ($1, $2, $3, gen_random_uuid())`, group, id, current)
+			$4, $5, now(), now(), 1, $6, $7, CASE WHEN $8::boolean THEN now() END) RETURNING id`, c.name, c.open, c.chosen, c.state, c.desired, group, target, c.state == "terminated")
+	mustExec(t, db, `INSERT INTO public.replica_groups (id, deployment_id, current_revision_id, session_group_id, state, state_changed_at)
+		VALUES ($1, $2, $3, gen_random_uuid(), 'ready', now())`, group, id, current)
 	mustExec(t, db, `INSERT INTO public.deployment_revisions (id, deployment_id, revision_number) VALUES ($1, $2, 1)`, revision, id)
 	for i, protocol := range c.ports {
 		mustExec(t, db, `INSERT INTO public.deployment_revision_ports (deployment_revision_id, position, port, protocol)

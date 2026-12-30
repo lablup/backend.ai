@@ -109,7 +109,7 @@ func TestOpenToPublicMovesTheFrontend(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens WHERE ingress_frontend_id = $1`, frontend); n != 1 {
 		t.Fatalf("tokens = %d", n)
 	}
-	e.exec(t, `UPDATE deployments SET state = 'terminated', desired_state = 'terminated' WHERE id = $1`, d.ID.UUID())
+	e.exec(t, `UPDATE deployments SET state = 'terminated', desired_state = 'terminated', terminated_at = now() WHERE id = $1`, d.ID.UUID())
 	if _, err := e.store.Purge(e.admin, d.ID); err != nil {
 		t.Fatal(err)
 	}

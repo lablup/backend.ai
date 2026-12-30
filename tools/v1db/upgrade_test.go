@@ -170,15 +170,17 @@ CROSS JOIN (SELECT 'domain' AS t, id FROM public.domains UNION ALL SELECT 'proje
 LEFT JOIN public.entity_ingress_group_relations r ON r.ingress_group_id = g.id AND r.entity_type = e.t AND r.entity_id = e.id
 WHERE r.entity_id IS NULL`)
 	checkQuery(t, pool, "2", "SELECT count(*)::text FROM public.ingress_groups WHERE is_default")
-	// Each deployment of v1 that is not terminating has one ingress frontend, in the default group
-	// of its public setting, waiting for the worker.
-	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.deployments d
+	// Each deployment of v1 with a revision that is not terminating has one ingress frontend, in the
+	// default group of its public setting, waiting for the worker.
+	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.open_to_public), ', ' ORDER BY d.id), '')
+FROM public.deployments d
 WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	FROM public.ingress_backends b
 	JOIN public.ingress_frontends f ON f.ingress_backend_id = b.id
 	JOIN public.ingress_groups g ON g.id = f.ingress_group_id
 	WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
-	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' THEN ''
+	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' OR (d.target_revision_id IS NULL AND NOT EXISTS (
+			SELECT FROM public.replica_groups r WHERE r.id = d.primary_replica_group_id AND r.current_revision_id IS NOT NULL)) THEN ''
 		WHEN d.open_to_public THEN 'public:pending' ELSE 'authenticated:pending' END`)
 	checkLines(t, describe(t, pool), empty)
 }

@@ -238,7 +238,8 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	}
 	route := routeOf{dep: id, open: st.params.OpenToPublic, port: r.in.Create.RoutePort}
 	use := ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()}
-	if err := s.checkDefaultGroup(ctx, tx, route, use, deployment.RevisionPorts{Ports: first.in.Ports}); err != nil {
+	component := componentRoute{route: route, use: use, ports: deployment.RevisionPorts{Ports: first.in.Ports}}
+	if err := s.checkDefaultGroup(ctx, tx, component); err != nil {
 		return none, err
 	}
 	if err := s.checkFolders(ctx, tx, op, first.in); err != nil {
