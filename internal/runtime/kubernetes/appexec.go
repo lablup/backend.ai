@@ -14,11 +14,13 @@ import (
 	"unicode"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
 	utilexec "k8s.io/client-go/util/exec"
+	"k8s.io/streaming/pkg/httpstream"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -92,8 +94,7 @@ func (r *Runtime) runApp(ctx context.Context, call appCall) (session.AppReply, e
 	defer cancel()
 	pod, err := r.appPod(ctx, call.target)
 	if err != nil {
-		reply, err := kernelReply(err)
-		return session.AppReply{Rejected: reply.Rejected, Code: reply.Code, Reason: r.cleanReason(reply.Message, nil)}, err
+		return r.appRefusal(err, call.hidden)
 	}
 	return r.execApp(ctx, pod, call)
 }
@@ -183,11 +184,40 @@ func (r *Runtime) execApp(ctx context.Context, pod *corev1.Pod, call appCall) (s
 	if err != nil {
 		exit, ok := err.(utilexec.CodeExitError)
 		if !ok {
-			return session.AppReply{}, fmt.Errorf("exec in the kernel %s: %w", call.target.Kernel, err)
+			return r.execFailure(call, err)
 		}
 		code = exit.Code
 	}
+	// The command always prints its Result. An API server that loses the connection to the node
+	// still answers success, with no output or a part of it.
+	if code == kernelentrypoint.ExitOK && cutShort(out) {
+		return session.AppReply{}, fmt.Errorf("exec in the kernel %s: the output ended before the result", call.target.Kernel)
+	}
 	return r.readAnswer(out, code, call.hidden), nil
+}
+
+// execFailure is the answer of an exec that ran no command to its end. A request the API server
+// refused with a Status is taken as the one of a list is; any other failure is tried again.
+func (r *Runtime) execFailure(call appCall, err error) (session.AppReply, error) {
+	if up, ok := err.(*httpstream.UpgradeFailureError); ok {
+		if status, ok := up.Cause.(*apierrors.StatusError); ok {
+			return r.appRefusal(classify(status), call.hidden)
+		}
+	}
+	return session.AppReply{}, fmt.Errorf("exec in the kernel %s: %w", call.target.Kernel, err)
+}
+
+// appRefusal splits err into the rejection of an app command and the error to retry.
+func (r *Runtime) appRefusal(err error, hidden []string) (session.AppReply, error) {
+	reply, err := kernelReply(err)
+	return session.AppReply{Rejected: reply.Rejected, Code: reply.Code, Reason: r.cleanReason(reply.Message, hidden)}, err
+}
+
+// cutShort reports whether out is empty or the start of a JSON value that does not end.
+func cutShort(out []byte) bool {
+	var value json.RawMessage
+	err := json.NewDecoder(bytes.NewReader(out)).Decode(&value)
+	return err == io.EOF || err == io.ErrUnexpectedEOF
 }
 
 // readAnswer reads the Result the command printed. It and the exit code have to agree.
@@ -214,14 +244,28 @@ func badAnswer(reason string) session.AppReply {
 }
 
 // cleanReason removes the control and format characters of a reason and cuts it to
-// Options.AppReasonLimit bytes. A reason that holds a value of the request is left out.
+// Options.AppReasonLimit bytes. A reason that holds a value of the request, as it came or without
+// those characters, is left out.
 func (r *Runtime) cleanReason(reason string, hidden []string) string {
+	cleaned := printable(reason)
 	for _, v := range hidden {
-		if len(v) >= minHiddenValue && strings.Contains(reason, v) {
+		if holds(reason, v) || holds(cleaned, printable(v)) {
 			return "the reason of the kernel is left out: it holds a value of the request"
 		}
 	}
-	reason = strings.Map(func(c rune) rune {
+	if len(cleaned) > r.opts.AppReasonLimit {
+		cleaned = strings.ToValidUTF8(cleaned[:r.opts.AppReasonLimit], "")
+	}
+	return cleaned
+}
+
+func holds(text, value string) bool {
+	return len(value) >= minHiddenValue && strings.Contains(text, value)
+}
+
+// printable is text on one line without its control and format characters.
+func printable(text string) string {
+	return strings.Map(func(c rune) rune {
 		switch {
 		case c == '\n' || c == '\t':
 			return ' '
@@ -229,11 +273,7 @@ func (r *Runtime) cleanReason(reason string, hidden []string) string {
 			return -1
 		}
 		return c
-	}, reason)
-	if len(reason) > r.opts.AppReasonLimit {
-		reason = strings.ToValidUTF8(reason[:r.opts.AppReasonLimit], "")
-	}
-	return reason
+	}, text)
 }
 
 // cappedBuffer keeps the first limit bytes written and calls stop on more. The streams of an

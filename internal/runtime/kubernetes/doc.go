@@ -92,9 +92,11 @@
 // Options.ExecTimeout. The user of a kernel can make any answer: each output is read up to
 // Options.ExecOutputLimit, the Result and the exit code have to agree, and a reason loses its
 // control characters, is cut to Options.AppReasonLimit and is left out when it holds a value of
-// the request. An AppReply is Rejected for a kernel that ended (also no Pod), a kernel without the
-// entrypoint (also exit code 126 or 127) and a bad answer. A connection that fails, a time limit
-// and a kernel that is not running yet are errors to retry.
+// the request, also one split by those characters. An AppReply is Rejected for a kernel that ended
+// (also no Pod), a kernel without the entrypoint (also exit code 126 or 127), a bad answer and a
+// request the API server refuses (the list or the upgrade of the exec). A connection that fails, a
+// time limit and a kernel that is not running yet are errors to retry. So is exit code 0 with no
+// output or a JSON value that does not end: an API server that loses the node answers success.
 //
 // Isolation: unless Options.DisableNetworkIsolation is set, the namespace has the NetworkPolicies
 // `bai-kernel-deny` (no ingress to the kernel Pods) and `bai-kernel-gateway` (ingress from
