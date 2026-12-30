@@ -19,7 +19,6 @@ from ai.backend.common.clients.valkey_client.valkey_artifact.client import (
 )
 from ai.backend.common.data.artifact.types import (
     ArtifactRegistryType,
-    VerificationStepResult,
 )
 from ai.backend.common.data.storage.registries.types import (
     FileObjectData,
@@ -555,7 +554,8 @@ class HuggingFaceService:
             HuggingFaceAPIError: If API call fails
         """
         success = False
-        verification_result: VerificationStepResult | None = None
+        # The VERIFY step leaves its result here even when it fails the import.
+        step_metadata: dict[str, Any] = {}
         try:
             # Create import context
             context = ImportStepContext(
@@ -563,16 +563,13 @@ class HuggingFaceService:
                 registry_name=registry_name,
                 storage_pool=self._storage_pool,
                 storage_step_mappings=storage_step_mappings,
-                step_metadata={},
+                step_metadata=step_metadata,
                 custom_storage_prefix=storage_prefix,
             )
 
             # Execute import pipeline
             await pipeline.execute(context)
             success = True
-
-            # Extract verification result from context (None if verification step was not executed)
-            verification_result = context.step_metadata.get("verification_result")
 
             log.debug("Model import completed: {}", model)
         except HuggingFaceModelNotFoundError:
@@ -599,7 +596,7 @@ class HuggingFaceService:
                     registry_name=registry_name,
                     registry_type=ArtifactRegistryType.HUGGINGFACE,
                     digest=commit_hash,
-                    verification_result=verification_result,
+                    verification_result=step_metadata.get("verification_result"),
                 )
             )
 
