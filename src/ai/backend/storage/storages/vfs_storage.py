@@ -132,14 +132,15 @@ class VFSStorage(AbstractStorage):
 
     def __init__(self, name: str, cfg: VFSStorageConfig) -> None:
         self._name = name
-        base_path = cfg.base_path
+        base_path = cfg.base_path.resolve()
         if cfg.subpath:
             base_path = base_path / cfg.subpath
-        self._base_path = base_path.resolve()
         self._temporary = cfg.temporary
 
-        # Ensure base path exists
-        self._base_path.mkdir(parents=True, exist_ok=True)
+        # Created before it is resolved, so that a subpath linked to a missing directory
+        # (such as an unmounted disk) fails here instead of being created on the local disk.
+        base_path.mkdir(parents=True, exist_ok=True)
+        self._base_path = base_path.resolve()
         self._upload_chunk_size = cfg.upload_chunk_size
         self._download_chunk_size = cfg.download_chunk_size
         self._max_file_size = cfg.max_file_size

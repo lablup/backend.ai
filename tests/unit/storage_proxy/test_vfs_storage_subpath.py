@@ -58,3 +58,15 @@ class TestSubpathThroughSymlink:
 
         await storage.delete_file("org/model/main")
         assert not stored_file.exists()
+
+    def test_missing_link_target_is_not_created(self, tmp_path: Path, models_dir: Path) -> None:
+        models_dir.rmdir()
+        config = VFSStorageConfig.model_validate({
+            "base-path": str(tmp_path / "base"),
+            "subpath": "linked",
+        })
+
+        with pytest.raises(FileExistsError):
+            VFSStorage("vfs", config)
+
+        assert not models_dir.exists()
