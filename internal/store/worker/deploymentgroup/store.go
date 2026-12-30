@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -60,6 +62,8 @@ type Store struct {
 	q       *sqlgen.Queries
 	history *history.Writer
 	token   *secretcol.Column
+
+	addresses *ingressaddress.Reader
 }
 
 // New returns a Store on the primary pool.
@@ -71,7 +75,7 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("worker deployment group store: %w", err)
 	}
-	return &Store{deps: d, q: sqlgen.New(), history: history.New(), token: token}, nil
+	return &Store{deps: d, q: sqlgen.New(), history: history.New(), token: token, addresses: ingressaddress.New()}, nil
 }
 
 // CurrentGroups returns the rows of the groups of ids that exist.
@@ -112,6 +116,10 @@ func (s *Store) facts(ctx context.Context, db sqlgen.DBTX, sc scan) ([]deploymen
 	if sc.due {
 		params.Due = sc.phase
 	}
+	var err error
+	if params.Addressed, err = s.addressed(ctx, db, params); err != nil {
+		return nil, err
+	}
 	rows, err := s.q.GroupFacts(ctx, db, params)
 	if err != nil {
 		return nil, fmt.Errorf("read the components of the deployment groups: %w", err)
@@ -125,6 +133,23 @@ func (s *Store) facts(ctx context.Context, db sqlgen.DBTX, sc scan) ([]deploymen
 		}
 	}
 	return out, nil
+}
+
+// addressed returns the deployments depended on in the groups of p that have a public URL.
+func (s *Store) addressed(ctx context.Context, db sqlgen.DBTX, p sqlgen.GroupFactsParams) ([]uuid.UUID, error) {
+	depended, err := s.q.DependedDeployments(ctx, db, sqlgen.DependedDeploymentsParams{State: p.State, Ids: p.Ids, Skip: p.Skip})
+	if err != nil {
+		return nil, fmt.Errorf("read the deployments depended on: %w", err)
+	}
+	ids := make([]uuid.UUID, len(depended))
+	for i, id := range depended {
+		ids[i] = id.UUID()
+	}
+	urls, err := s.publicURLs(ctx, db, ids)
+	if err != nil {
+		return nil, err
+	}
+	return slices.AppendSeq(make([]uuid.UUID, 0, len(urls)), maps.Keys(urls)), nil
 }
 
 // GroupCandidates returns at most Limit groups in from, not in Skip, on which phase has work.
