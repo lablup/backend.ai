@@ -53,11 +53,12 @@ func TestParseValues(t *testing.T) {
 	}
 	c, err = kernelentrypoint.Parse(lookup(map[string]string{
 		"BACKENDAI_USER_ENVIRON_NAMES": "BASH_ENV,LD_PRELOAD",
+		"BACKENDAI_STARTUP_COMMAND":    "echo $HOME",
 		"BACKENDAI_APPS":               `[{"name":"jupyter","protocol":"http","ports":[8080]}]`,
 		"BACKENDAI_MOUNTS":             `[{"path":"/home/work/data","kind":"vfolder"}]`,
 	}))
 	if err != nil || !slices.Equal(c.UserEnvironNames, []string{"BASH_ENV", "LD_PRELOAD"}) ||
-		len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder {
+		c.StartupCommand != "echo $HOME" || len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder {
 		t.Errorf("values: %+v, %v", c, err)
 	}
 }

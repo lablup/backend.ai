@@ -9,7 +9,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M193 246V266"/><path class="ah" d="M193 272l-4 -6h8z"/>
 <path class="ln" d="M784 246V266"/><path class="ah" d="M784 272l-4 -6h8z"/>
 <rect class="band" x="8" y="8" width="961" height="238" rx="8"/>
-<text class="t" x="18" y="27">Dangling fields</text>
+<text class="t" x="18" y="27">Records of the entities</text>
 <text class="s" x="18" y="44">Kept after the entity is purged. Whoever may read the entity may read them</text>
 <text class="s" x="18" y="61">Depends on: Metrics and logs, Rules of the records</text>
 <g id="audit_log"><rect class="box exists" x="16" y="71" width="227" height="67" rx="0"/><rect class="bar" x="16" y="71" width="4" height="67"/><text class="t" x="26" y="92">Audit log</text><text class="s" x="26" y="109">Of any entity. Who did what</text></g>
@@ -61,13 +61,13 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <rect class="band" x="599" y="658" width="370" height="219" rx="8"/>
 <text class="t" x="609" y="677">Label</text>
 <text class="s" x="609" y="694">On any entity</text>
-<g id="entity_label"><rect class="box exists" x="607" y="704" width="342" height="50" rx="0"/><text class="t" x="617" y="725">Label</text><text class="s" x="617" y="742">A key and a value on any entity</text></g>
+<g id="entity_label"><rect class="box exists" x="607" y="704" width="342" height="50" rx="0"/><rect class="bar" x="607" y="704" width="4" height="50"/><text class="t" x="617" y="725">Label</text><text class="s" x="617" y="742">A key and a value on any entity</text></g>
 <rect class="box exists" x="112" y="889" width="22" height="14" rx="3"/><text x="142" y="900">exists</text>
 <rect class="box partial" x="212" y="889" width="22" height="14" rx="3"/><text x="242" y="900">partial</text>
 <rect class="box planned" x="312" y="889" width="22" height="14" rx="3"/><text x="342" y="900">planned</text>
 <path class="ln" d="M418 889v8"/><path class="ah" d="M418 903l-4 -6h8z"/><text x="432" y="900">Depends on</text>
 <rect class="exists" x="112" y="913" width="22" height="14" rx="7"/><text x="142" y="924">Entity</text>
 <rect class="exists" x="212" y="913" width="22" height="14" rx="0"/><text x="242" y="924">Field</text>
-<rect class="exists" x="312" y="913" width="22" height="14" rx="0"/><rect class="bar" x="312" y="913" width="4" height="14"/><text x="342" y="924">Dangling field, kept after its entity</text>
-<rect class="exists" x="585" y="913" width="22" height="14" rx="0"/><rect class="ln" x="588" y="916" width="16" height="8"/><text x="615" y="924">Relation</text>
+<rect class="exists" x="312" y="913" width="22" height="14" rx="0"/><rect class="bar" x="312" y="913" width="4" height="14"/><text x="342" y="924">Dangling field, of several entity types</text>
+<rect class="exists" x="599" y="913" width="22" height="14" rx="0"/><rect class="ln" x="602" y="916" width="16" height="8"/><text x="629" y="924">Relation</text>
 </svg>

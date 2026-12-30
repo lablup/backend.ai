@@ -63,6 +63,6 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M418 1219v8"/><path class="ah" d="M418 1233l-4 -6h8z"/><text x="432" y="1230">Depends on</text>
 <rect class="exists" x="112" y="1243" width="22" height="14" rx="7"/><text x="142" y="1254">Entity</text>
 <rect class="exists" x="212" y="1243" width="22" height="14" rx="0"/><text x="242" y="1254">Field</text>
-<rect class="exists" x="312" y="1243" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1243" width="4" height="14"/><text x="342" y="1254">Dangling field, kept after its entity</text>
-<rect class="exists" x="585" y="1243" width="22" height="14" rx="0"/><rect class="ln" x="588" y="1246" width="16" height="8"/><text x="615" y="1254">Relation</text>
+<rect class="exists" x="312" y="1243" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1243" width="4" height="14"/><text x="342" y="1254">Dangling field, of several entity types</text>
+<rect class="exists" x="599" y="1243" width="22" height="14" rx="0"/><rect class="ln" x="602" y="1246" width="16" height="8"/><text x="629" y="1254">Relation</text>
 </svg>

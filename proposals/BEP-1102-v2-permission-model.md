@@ -15,7 +15,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Decision of dangling fields | Audit logs, transition history and metrics have no permission type and are read with READ on the parent entity (`internal/domain/permission/matrix.go`). Session and node log reads do not exist yet (BEP-1103) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | BAI-2617 |
+| Decision of dangling fields | Labels follow the bits of the labeled entity. Audit logs, transition history and metrics have no permission type and are read with READ on the parent entity (`internal/domain/permission/matrix.go`). Session and node log reads do not exist yet (BEP-1103) | Absent from the permission type list. A label follows the bits of the labeled entity, and a record is read with READ on the parent entity (node logs: superadmin, monitor) | BAI-2617 |
 
 ## Non-goals
 
@@ -47,15 +47,15 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field with an owner is decided by the owner's bit (`metric_chart` is an exception), and a dangling field by READ on the parent entity, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
+The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field is decided by the bit of its parent entity (`metric_chart` is an exception), and a dangling field by the parent entity of the row: a label by its bits, and a record by its READ, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|
-| `error_log`, `entity_label`, `kernel_group`, `metric_chart` | Field with an owner (reporting user, labeled entity, session, creating user) | None | Owner's bit. Read, update and delete of `metric_chart`: the creating user and superadmin |
-| `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on the entity type of a candidate owner |
+| `entity_label` | Dangling field (the labeled entity) | None | Bit of the labeled entity |
+| `error_log`, `kernel_group`, `metric_chart` | Field (parent entity: reporting user, session, creating user) | None | Bit of the parent entity. Read, update and delete of `metric_chart`: the creating user and superadmin |
+| `audit_log`, `transition_history` | Dangling field (the recorded entity) | None | READ on a candidate parent entity |
 | `session_metric`, `session_log` | Dangling field (session, BEP-1097, BEP-1103) | None | session READ. superadmin, monitor in agent, resource group and global scopes |
-| `agent_metric` | Dangling field (agent, BEP-1097) | None | agent READ |
-| `agent_log` | Dangling field (agent, BEP-1103) | None | superadmin, monitor (as a global operation) |
+| `agent_metric`, `agent_log` | Dangling field (agent, BEP-1097, BEP-1103) | None | `agent_metric`: agent READ. `agent_log`: superadmin, monitor (as a global operation) |
 | `entity_extension`, `metric_preset`, `metric_preset_category`, `data_source` | Neither field nor entity (global operation, BEP-1097) | None | Managed by superadmin. List READ: monitor too for `entity_extension`, authenticated users for the others |
 | `scope_admin` | Permission-only type (neither entity nor field) | UPDATE | The administrator mark |
 

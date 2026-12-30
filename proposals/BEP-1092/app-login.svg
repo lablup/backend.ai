@@ -10,7 +10,7 @@
 <text class="t" x="95" y="39" text-anchor="middle">Browser</text>
 <path class="ln" stroke-dasharray="3 4" d="M280 52 L280 480"/>
 <rect class="acc" x="215.0" y="16" width="130" height="36" rx="10"/>
-<text class="t" x="280" y="39" text-anchor="middle">ingress(Envoy)</text>
+<text class="t" x="280" y="39" text-anchor="middle">ingress gateway</text>
 <path class="ln" stroke-dasharray="3 4" d="M465 52 L465 480"/>
 <rect class="acc" x="400.0" y="16" width="130" height="36" rx="10"/>
 <text class="t" x="465" y="39" text-anchor="middle">Manager api</text>
@@ -19,51 +19,51 @@
 <text class="t" x="605" y="39" text-anchor="middle">App</text>
 <path class="ac" d="M95 86 L280 86"/>
 <polygon class="ah" points="273,80 273,92 280,86"/>
-<rect class="bg" x="110" y="67" width="155" height="16"/>
+<rect class="bg" x="138" y="67" width="98" height="16"/>
 <text class="s" x="187.5" y="79" text-anchor="middle">1. open the app address</text>
 <path class="ac" d="M280 110 L465 110"/>
 <polygon class="ah" points="458,104 458,116 465,110"/>
-<rect class="bg" x="340" y="91" width="66" height="16"/>
+<rect class="bg" x="347" y="91" width="51" height="16"/>
 <text class="s" x="372.5" y="103" text-anchor="middle">2. decide</text>
 <path class="ln" stroke-dasharray="5 4" d="M465 138 L95 138"/>
 <polygon class="al" points="102,132 102,144 95,138"/>
-<rect class="bg" x="145" y="119" width="270" height="16"/>
+<rect class="bg" x="156" y="119" width="248" height="16"/>
 <text class="s" x="280.0" y="131" text-anchor="middle">state cookie, redirect to the login check</text>
 <path class="ac" d="M95 184 L465 184"/>
 <polygon class="ah" points="458,178 458,190 465,184"/>
-<rect class="bg" x="183" y="165" width="194" height="16"/>
+<rect class="bg" x="195" y="165" width="169" height="16"/>
 <text class="s" x="280.0" y="177" text-anchor="middle">3. login check (login cookie)</text>
 <path class="ln" stroke-dasharray="5 4" d="M465 212 L95 212"/>
 <polygon class="al" points="102,206 102,218 95,212"/>
-<rect class="bg" x="161" y="193" width="238" height="16"/>
+<rect class="bg" x="184" y="193" width="192" height="16"/>
 <text class="s" x="280.0" y="205" text-anchor="middle">single-use code, redirect to the app</text>
 <path class="ac" d="M95 258 L280 258"/>
 <polygon class="ah" points="273,252 273,264 280,258"/>
-<rect class="bg" x="107" y="239" width="162" height="16"/>
+<rect class="bg" x="122" y="239" width="132" height="16"/>
 <text class="s" x="187.5" y="251" text-anchor="middle">4. code and state cookie</text>
 <path class="ac" d="M280 282 L465 282"/>
 <polygon class="ah" points="458,276 458,288 465,282"/>
-<rect class="bg" x="314" y="263" width="117" height="16"/>
+<rect class="bg" x="332" y="263" width="80" height="16"/>
 <text class="s" x="372.5" y="275" text-anchor="middle">5. check the code</text>
 <path class="ln" stroke-dasharray="5 4" d="M465 310 L95 310"/>
 <polygon class="al" points="102,304 102,316 95,310"/>
-<rect class="bg" x="154" y="291" width="251" height="16"/>
+<rect class="bg" x="167" y="291" width="227" height="16"/>
 <text class="s" x="280.0" y="303" text-anchor="middle">app cookie, redirect to the first path</text>
 <path class="ac" d="M95 356 L280 356"/>
 <polygon class="ah" points="273,350 273,362 280,356"/>
-<rect class="bg" x="97" y="337" width="181" height="16"/>
+<rect class="bg" x="126" y="337" width="123" height="16"/>
 <text class="s" x="187.5" y="349" text-anchor="middle">6. app request (app cookie)</text>
 <path class="ac" d="M280 380 L465 380"/>
 <polygon class="ah" points="458,374 458,386 465,380"/>
-<rect class="bg" x="301" y="361" width="142" height="16"/>
-<text class="s" x="372.5" y="373" text-anchor="middle">7. login session, USE</text>
+<rect class="bg" x="310" y="361" width="125" height="16"/>
+<text class="s" x="372.5" y="373" text-anchor="middle">7. login session, UPDATE</text>
 <path class="ln" stroke-dasharray="5 4" d="M465 408 L280 408"/>
 <polygon class="al" points="287,402 287,414 280,408"/>
-<rect class="bg" x="352" y="389" width="40" height="16"/>
+<rect class="bg" x="357" y="389" width="31" height="16"/>
 <text class="s" x="372.5" y="401" text-anchor="middle">allow</text>
 <path class="ac" d="M280 436 L605 436"/>
 <polygon class="ah" points="598,430 598,442 605,436"/>
-<rect class="bg" x="333" y="417" width="219" height="16"/>
+<rect class="bg" x="361" y="417" width="163" height="16"/>
 <text class="s" x="442.5" y="429" text-anchor="middle">8. forward without the app cookie</text>
 <text class="s" x="30" y="505" text-anchor="start">With a valid app cookie it starts at 6. A program sends an access token at 6 in place of the app cookie</text>
 </svg>

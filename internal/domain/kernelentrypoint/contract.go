@@ -55,6 +55,9 @@ const (
 	ExitFailure    = 1
 	ExitUsage      = 2
 	ExitSignalBase = 128
+	// The command of the kernel cannot be run, or is not found, as a shell tells it.
+	ExitNotExecutable = 126
+	ExitNotFound      = 127
 )
 
 // SessionType is the type of the session of the kernel.
@@ -99,6 +102,7 @@ type Config struct {
 	MainGID          uint32 // never 0: the data gid, else the gid
 	SupplementaryGID []uint32
 	UseSudo          bool
+	StartupCommand   string // empty for none
 	ReadinessPort    uint16
 	BootstrapDir     string
 	StopTimeout      time.Duration
@@ -128,6 +132,7 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 	c := Config{
 		UID:              p.id(EnvUID, DefaultID),
 		UseSudo:          getenv(EnvUseSudo) == "true",
+		StartupCommand:   getenv(EnvStartupCommand),
 		ReadinessPort:    DefaultReadinessPort,
 		BootstrapDir:     DefaultBootstrapDir,
 		StopTimeout:      DefaultStopTimeout,

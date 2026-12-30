@@ -1,0 +1,82 @@
+# The questions that decide the kind of data. `go generate ./tools/figure` draws it.
+title: {en: "The order that decides the kind of data", ko: "데이터의 종류를 나누는 순서"}
+sketch:
+  height: 420
+  boxes:
+    - id: does_it_need_the
+      kind: note
+      x: 20
+      y: 20
+      w: 400
+      h: 72
+      label: {en: "1. Does it need the permission of both entities?", ko: "1. 두 엔티티의 권한이 모두 있어야 다룰 수 있는가"}
+      notes:
+        - {en: "Joining them affects both sides", ko: "잇는 일이 양쪽 모두에 영향을 줌"}
+    - id: relation_permission_of_both
+      kind: relation
+      x: 520
+      y: 20
+      w: 420
+      h: 72
+      label: {en: "Relation: permission of both entities", ko: "연결: 양쪽 엔티티의 권한"}
+      notes:
+        - {en: "Role and user, project and registry namespace", ko: "예: 역할과 사용자, 프로젝트와 레지스트리 namespace"}
+    - id: does_the_permission_of
+      kind: note
+      x: 20
+      y: 120
+      w: 400
+      h: 72
+      label: {en: "2. Does the permission of one entity decide it?", ko: "2. 한 엔티티의 권한만으로 정해지는가"}
+      notes:
+        - {en: "Who may handle that entity may handle this", ko: "그 엔티티를 다룰 수 있으면 이것도 다룰 수 있음"}
+    - id: entity_its_own_permission
+      kind: entity
+      x: 520
+      y: 120
+      w: 420
+      h: 72
+      label: {en: "Entity: its own permission", ko: "엔티티: 자기 권한"}
+      notes:
+        - {en: "Session, vfolder. A project is a scope a permission applies to", ko: "예: 세션, vfolder. 프로젝트는 권한이 적용되는 범위"}
+    - id: is_the_table_for
+      kind: note
+      x: 20
+      y: 220
+      w: 400
+      h: 72
+      label: {en: "3. Is the table for several entity types?", ko: "3. 테이블의 데이터가 여러 엔티티 타입의 것인가"}
+      notes:
+        - {en: "Each row has one parent entity", ko: "row 마다 상위 엔티티는 하나"}
+    - id: dangling_field_parent_entity
+      kind: dangling
+      x: 520
+      y: 220
+      w: 420
+      h: 72
+      label: {en: "Dangling field: parent entity of the row", ko: "dangling field: row 의 상위 엔티티의 권한"}
+      notes:
+        - {en: "Label, audit log, transition history, metric, log", ko: "예: label, 감사 로그, 상태 변경 기록, 지표, 로그"}
+    - id: field_read_and_update
+      kind: field
+      x: 20
+      y: 320
+      w: 920
+      h: 72
+      label: {en: "Field: READ and UPDATE of the parent entity", ko: "field: 상위 엔티티의 READ, UPDATE"}
+      notes:
+        - {en: "Kernel, SSH key, ingress access token, ingress access login. The table fixes one type of parent entity", ko: "예: 커널, SSH 키, ingress 접근 토큰, ingress 접근 로그인. 상위 엔티티의 타입이 테이블에서 하나로 정해짐"}
+  lines:
+    - {kind: next, path: "M420 56 H518"}
+    - {kind: next, path: "M220 92 V118"}
+    - {kind: next, path: "M420 156 H518"}
+    - {kind: next, path: "M220 192 V218"}
+    - {kind: next, path: "M420 256 H518"}
+    - {kind: next, path: "M220 292 V318"}
+  texts:
+    - {x: 458, y: 48, label: {en: "Yes", ko: "예"}}
+    - {x: 230, y: 110, label: {en: "No", ko: "아니오"}}
+    - {x: 458, y: 148, label: {en: "No", ko: "아니오"}}
+    - {x: 230, y: 210, label: {en: "Yes", ko: "예"}}
+    - {x: 458, y: 248, label: {en: "Yes", ko: "예"}}
+    - {x: 230, y: 310, label: {en: "No", ko: "아니오"}}

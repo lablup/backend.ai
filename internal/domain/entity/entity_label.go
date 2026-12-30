@@ -7,5 +7,8 @@ type EntityLabelKind struct{}
 // FieldType returns "entity_label".
 func (EntityLabelKind) FieldType() Type { return "entity_label" }
 
+// Dangling implements DanglingFieldKind.
+func (EntityLabelKind) Dangling() {}
+
 // EntityLabelID identifies a row of entity_labels.
 type EntityLabelID = FieldID[EntityLabelKind]

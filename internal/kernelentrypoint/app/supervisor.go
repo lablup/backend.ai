@@ -18,6 +18,7 @@ var ErrStopped = errors.New("the kernel entrypoint is stopping")
 
 // command is one child to start.
 type command struct {
+	path string // the executable; argv[0] when empty
 	argv []string
 	env  []string
 	dir  string
@@ -121,13 +122,22 @@ func (s *supervisor) run(ctx context.Context, c command) (syscall.WaitStatus, er
 	if err != nil {
 		return 0, err
 	}
+	status, err := s.wait(ctx, ended)
+	if err != nil {
+		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], err)
+	}
+	return status, nil
+}
+
+// wait waits for a started child, after an end signal for no longer than the timeout.
+func (s *supervisor) wait(ctx context.Context, ended <-chan syscall.WaitStatus) (syscall.WaitStatus, error) {
 	select {
 	case status := <-ended:
 		return status, nil
 	case <-s.expired:
-		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ErrStopped)
+		return 0, ErrStopped
 	case <-ctx.Done():
-		return 0, fmt.Errorf("wait for %s: %w", c.argv[0], ctx.Err())
+		return 0, ctx.Err()
 	}
 }
 
@@ -147,14 +157,19 @@ func (s *supervisor) start(c command) (<-chan syscall.WaitStatus, error) {
 		files = append(files, make([]*os.File, dumpFD-len(files))...)
 		files = append(files, c.dump)
 	}
-	p, err := os.StartProcess(c.argv[0], c.argv, &os.ProcAttr{
+	path := c.path
+	if path == "" {
+		path = c.argv[0]
+	}
+	p, err := os.StartProcess(path, c.argv, &os.ProcAttr{
 		Dir:   c.dir,
 		Env:   c.env,
 		Files: files,
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("start %s: %w", c.argv[0], err)
+		// An *os.PathError, which names the path and the cause.
+		return nil, err
 	}
 	// reap waits for the pid, not the Process.
 	defer func() { _ = p.Release() }()
