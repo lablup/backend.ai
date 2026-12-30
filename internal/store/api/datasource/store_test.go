@@ -9,13 +9,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
@@ -226,7 +224,7 @@ func TestTheSchemaRejectsASecondDefaultAndANodeMappingOfAnotherSignal(t *testing
 	must(exec(`DELETE FROM data_sources WHERE name = 'a'`))
 }
 
-func TestASecretThatCannotBeReadAnswers503(t *testing.T) {
+func TestASecretThatCannotBeReadIsASecretErrorOfTheDefault(t *testing.T) {
 	pool := dbtest.New(t)
 	if _, err := newStore(t, pool).EnsureDefault(t.Context(), bootstrap(t, "http://reader:pa55word@prometheus:9090")); err != nil {
 		t.Fatal(err)
@@ -234,17 +232,8 @@ func TestASecretThatCannotBeReadAnswers503(t *testing.T) {
 	other := storeWith(t, pool, keyed(t, 2))
 	_, found, err := other.Default(t.Context(), datasource.SignalMetric)
 	var unreadable *datasource.SecretError
-	if !found || !errors.As(err, &unreadable) {
+	if !found || !errors.As(err, &unreadable) || !strings.Contains(err.Error(), "the secret cannot be read") {
 		t.Fatalf("found = %v, err = %v, want a SecretError", found, err)
-	}
-	metrics, err := datasourceplugin.NewDefaultMetrics(other, datasourceplugin.NewRegistry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = metrics.Instant(t.Context(), "1", time.Now())
-	var e *errcode.Error
-	if !errors.As(err, &e) || e.Code() != "metric-preset_read_unavailable" || !strings.Contains(err.Error(), "the secret cannot be read") {
-		t.Fatalf("err = %v, want unavailable with the secret as the reason", err)
 	}
 }
 
@@ -254,9 +243,13 @@ func TestANameThatIsTakenCreatesNoDefault(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `INSERT INTO data_sources (name, signal, kind) VALUES ($1, 'metric', 'prometheus')`, defaultName); err != nil {
 		t.Fatal(err)
 	}
-	done, err := datasourceplugin.EnsureDefault(t.Context(), newStore(t, pool), bootstrap(t, "http://first:9090"))
-	if err != nil || done {
-		t.Fatalf("done = %v, err = %v, want no default", done, err)
+	s := newStore(t, pool)
+	created, err := s.EnsureDefault(t.Context(), bootstrap(t, "http://first:9090"))
+	if err != nil || created {
+		t.Fatalf("created = %v, err = %v, want no default", created, err)
+	}
+	if _, found, err := s.Default(t.Context(), datasource.SignalMetric); err != nil || found {
+		t.Fatalf("found = %v, err = %v, want no default", found, err)
 	}
 }
 

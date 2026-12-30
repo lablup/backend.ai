@@ -1,4 +1,4 @@
-package ldap_test
+package app_test
 
 import (
 	"context"
@@ -18,57 +18,57 @@ import (
 )
 
 const (
-	serviceDN  = "cn=admin,dc=example,dc=org"
-	servicePW  = "service-pass"
-	baseDN     = "ou=people,dc=example,dc=org"
-	laraEntry  = "uid=lara,ou=people,dc=example,dc=org"
-	laraUUID   = "6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0001"
-	liamUUID   = "6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0002"
-	blockedUID = "uid=blocked,ou=people,dc=example,dc=org"
+	ldapServiceDN  = "cn=admin,dc=example,dc=org"
+	ldapServicePW  = "service-pass"
+	ldapBaseDN     = "ou=people,dc=example,dc=org"
+	ldapLaraEntry  = "uid=lara,ou=people,dc=example,dc=org"
+	ldapLaraUUID   = "6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0001"
+	ldapLiamUUID   = "6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0002"
+	ldapBlockedUID = "uid=blocked,ou=people,dc=example,dc=org"
 )
 
-func people() []dirEntry {
-	return []dirEntry{
-		{dn: laraEntry, password: "lara-pass", attrs: map[string][][]byte{
+func ldapPeople() []ldapEntry {
+	return []ldapEntry{
+		{dn: ldapLaraEntry, password: "lara-pass", attrs: map[string][][]byte{
 			"uid": {[]byte("lara")}, "mail": {[]byte("lara@example.org")}, "cn": {[]byte("Lara Tester")},
-			"entryUUID": {[]byte(laraUUID)}, "memberOf": {[]byte("cn=ml,ou=groups"), []byte("cn=dev,ou=groups")},
+			"entryUUID": {[]byte(ldapLaraUUID)}, "memberOf": {[]byte("cn=ml,ou=groups"), []byte("cn=dev,ou=groups")},
 		}},
 		{dn: "uid=liam,ou=people,dc=example,dc=org", password: "liam-pass", attrs: map[string][][]byte{
-			"uid": {[]byte("liam")}, "mail": {[]byte("liam@example.org")}, "entryUUID": {[]byte(liamUUID)},
+			"uid": {[]byte("liam")}, "mail": {[]byte("liam@example.org")}, "entryUUID": {[]byte(ldapLiamUUID)},
 		}},
-		{dn: blockedUID, password: "blocked-pass", attrs: map[string][][]byte{
+		{dn: ldapBlockedUID, password: "blocked-pass", attrs: map[string][][]byte{
 			"uid": {[]byte("blocked")}, "entryUUID": {[]byte("6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0003")}, "locked": {[]byte("yes")},
 		}},
 	}
 }
 
-type netDialer struct{}
+type ldapNetDialer struct{}
 
-func (netDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (ldapNetDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	var d net.Dialer
 	return d.DialContext(ctx, network, address)
 }
 
-func (netDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
+func (ldapNetDialer) DialTLSContext(ctx context.Context, network, address string, cfg *tls.Config) (net.Conn, error) {
 	d := tls.Dialer{Config: cfg}
 	return d.DialContext(ctx, network, address)
 }
 
-type rig struct {
-	dir *fakeDirectory
+type ldapRig struct {
+	dir *fakeLDAPDirectory
 	env authplugintest.Env
 }
 
-func newRig(t *testing.T, tlsOnConn bool) rig {
+func newLDAPRig(t *testing.T, tlsOnConn bool) ldapRig {
 	t.Helper()
-	d := newFakeDirectory(t, tlsOnConn)
-	d.set(people(), serviceDN, servicePW)
+	d := newFakeLDAPDirectory(t, tlsOnConn)
+	d.set(ldapPeople(), ldapServiceDN, ldapServicePW)
 	env := authplugintest.NewEnv()
-	env.Dialer = netDialer{}
-	return rig{dir: d, env: env}
+	env.Dialer = ldapNetDialer{}
+	return ldapRig{dir: d, env: env}
 }
 
-func (r rig) settings(t *testing.T, mutate func(map[string]any)) json.RawMessage {
+func (r ldapRig) settings(t *testing.T, mutate func(map[string]any)) json.RawMessage {
 	t.Helper()
 	scheme := "ldap"
 	if r.dir.tlsOnConn {
@@ -76,7 +76,7 @@ func (r rig) settings(t *testing.T, mutate func(map[string]any)) json.RawMessage
 	}
 	s := map[string]any{
 		"url":     fmt.Sprintf("%s://localhost:%s", scheme, r.dir.port()),
-		"ca_cert": r.dir.CAPEM, "bind_dn": serviceDN, "base_dn": baseDN,
+		"ca_cert": r.dir.CAPEM, "bind_dn": ldapServiceDN, "base_dn": ldapBaseDN,
 		"active_filter": "(!(locked=*))",
 	}
 	if mutate != nil {
@@ -89,9 +89,11 @@ func (r rig) settings(t *testing.T, mutate func(map[string]any)) json.RawMessage
 	return raw
 }
 
-func secret() json.RawMessage { return json.RawMessage(`{"bind_password":"` + servicePW + `"}`) }
+func ldapSecret() json.RawMessage {
+	return json.RawMessage(`{"bind_password":"` + ldapServicePW + `"}`)
+}
 
-func (r rig) method(t *testing.T, settings json.RawMessage, sec json.RawMessage) authplugin.Method {
+func (r ldapRig) method(t *testing.T, settings json.RawMessage, sec json.RawMessage) authplugin.Method {
 	t.Helper()
 	st, err := entityext.NewSettings(settings)
 	if err != nil {
@@ -104,14 +106,14 @@ func (r rig) method(t *testing.T, settings json.RawMessage, sec json.RawMessage)
 	return m
 }
 
-func TestContract(t *testing.T) {
+func TestLDAPContract(t *testing.T) {
 	t.Parallel()
 	for _, tlsOnConn := range []bool{false, true} {
 		t.Run(fmt.Sprintf("ldaps=%v", tlsOnConn), func(t *testing.T) {
 			t.Parallel()
-			r := newRig(t, tlsOnConn)
+			r := newLDAPRig(t, tlsOnConn)
 			authplugintest.RunCredential(t, authplugintest.CredentialCase{
-				Instance: authplugintest.Instance{Provider: ldap.Provider{Directory: ldapclientservice.New()}, Settings: r.settings(t, nil), Secret: secret(), Env: &r.env},
+				Instance: authplugintest.Instance{Provider: ldap.Provider{Directory: ldapclientservice.New()}, Settings: r.settings(t, nil), Secret: ldapSecret(), Env: &r.env},
 				Valid:    authplugin.Credential{Username: "lara", Password: "lara-pass"},
 				Invalid:  authplugin.Credential{Username: "lara", Password: "wrong"},
 				Unknown:  authplugin.Credential{Username: "nobody", Password: "lara-pass"},
@@ -120,21 +122,21 @@ func TestContract(t *testing.T) {
 	}
 }
 
-func TestAuthenticateAssertion(t *testing.T) {
+func TestLDAPAuthenticateAssertion(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	r := newLDAPRig(t, false)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	got, err := m.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Subject != laraUUID || got.Issuer != ldap.Issuer {
+	if got.Subject != ldapLaraUUID || got.Issuer != ldap.Issuer {
 		t.Errorf("issuer, subject = %q, %q", got.Issuer, got.Subject)
 	}
 	if p := got.Profile; p.Username != "lara" || p.Email != "lara@example.org" || p.FullName != "Lara Tester" || p.EmailVerified {
 		t.Errorf("profile = %+v, want the email unverified by default", p)
 	}
-	trusted := r.method(t, r.settings(t, func(s map[string]any) { s["email_verified"] = true }), secret()).(authplugin.CredentialMethod)
+	trusted := r.method(t, r.settings(t, func(s map[string]any) { s["email_verified"] = true }), ldapSecret()).(authplugin.CredentialMethod)
 	if got, err := trusted.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"}); err != nil || !got.Profile.EmailVerified {
 		t.Errorf("with email_verified: %+v, %v; want the email verified", got.Profile, err)
 	}
@@ -144,10 +146,10 @@ func TestAuthenticateAssertion(t *testing.T) {
 	}
 }
 
-func TestAuthenticateRefusals(t *testing.T) {
+func TestLDAPAuthenticateRefusals(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	r := newLDAPRig(t, false)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	tests := map[string]struct {
 		cred authplugin.Credential
 		want classify.Class
@@ -172,11 +174,11 @@ func TestAuthenticateRefusals(t *testing.T) {
 	}
 }
 
-func TestStartTLSRefusedNeverSendsAPassword(t *testing.T) {
+func TestLDAPStartTLSRefusedNeverSendsAPassword(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
+	r := newLDAPRig(t, false)
 	r.dir.refuseStartTLS()
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.CredentialMethod)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.CredentialMethod)
 	_, err := m.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if got := classify.Classify(err); got != classify.ClassUnavailable {
 		t.Fatalf("class = %s (%v), want unavailable", got, err)
@@ -189,9 +191,9 @@ func TestStartTLSRefusedNeverSendsAPassword(t *testing.T) {
 	}
 }
 
-func TestUnreachableAndServiceBind(t *testing.T) {
+func TestLDAPUnreachableAndServiceBind(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
+	r := newLDAPRig(t, false)
 	wrong := r.method(t, r.settings(t, nil), json.RawMessage(`{"bind_password":"wrong"}`)).(authplugin.CredentialMethod)
 	_, err := wrong.Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if got := classify.Classify(err); got != classify.ClassUnavailable {
@@ -200,27 +202,27 @@ func TestUnreachableAndServiceBind(t *testing.T) {
 	if err := wrong.Check(t.Context()); classify.Classify(err) != classify.ClassUnavailable {
 		t.Errorf("Check = %v, want unavailable", err)
 	}
-	if err := r.method(t, r.settings(t, nil), secret()).Check(t.Context()); err != nil {
+	if err := r.method(t, r.settings(t, nil), ldapSecret()).Check(t.Context()); err != nil {
 		t.Errorf("Check of a working instance: %v", err)
 	}
 
-	down := newRig(t, false)
-	m := down.method(t, down.settings(t, nil), secret())
-	shutDown(t, down.dir)
+	down := newLDAPRig(t, false)
+	m := down.method(t, down.settings(t, nil), ldapSecret())
+	shutDownLDAP(t, down.dir)
 	_, err = m.(authplugin.CredentialMethod).Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if got := classify.Classify(err); got != classify.ClassUnavailable {
 		t.Errorf("a directory that is down is %s (%v), want unavailable", got, err)
 	}
 }
 
-func TestRefresh(t *testing.T) {
+func TestLDAPRefresh(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
-	m := r.method(t, r.settings(t, nil), secret()).(authplugin.Refresher)
+	r := newLDAPRig(t, false)
+	m := r.method(t, r.settings(t, nil), ldapSecret()).(authplugin.Refresher)
 	session := func(subject string) authplugin.Session {
 		return authplugin.Session{Issuer: ldap.Issuer, Subject: subject}
 	}
-	if _, err := m.Refresh(t.Context(), session(laraUUID)); err != nil {
+	if _, err := m.Refresh(t.Context(), session(ldapLaraUUID)); err != nil {
 		t.Errorf("Refresh of an active entry: %v", err)
 	}
 	if _, err := m.Refresh(t.Context(), session("6f0a4a52-0d6b-4d28-a6f4-6c8d9d1a0003")); classify.Classify(err) != classify.ClassRevoked {
@@ -233,25 +235,25 @@ func TestRefresh(t *testing.T) {
 		t.Errorf("Refresh of a subject that is a wildcard = %v, want revoked", err)
 	}
 	r.dir.setEntries(nil)
-	if _, err := m.Refresh(t.Context(), session(laraUUID)); classify.Classify(err) != classify.ClassRevoked {
+	if _, err := m.Refresh(t.Context(), session(ldapLaraUUID)); classify.Classify(err) != classify.ClassRevoked {
 		t.Errorf("Refresh after the entry is deleted = %v, want revoked", err)
 	}
-	shutDown(t, r.dir)
-	if _, err := m.Refresh(t.Context(), session(laraUUID)); classify.Classify(err) != classify.ClassUnavailable {
+	shutDownLDAP(t, r.dir)
+	if _, err := m.Refresh(t.Context(), session(ldapLaraUUID)); classify.Classify(err) != classify.ClassUnavailable {
 		t.Errorf("Refresh with the directory down = %v, want unavailable, never revoked", err)
 	}
 }
 
-func TestObjectGUIDSubject(t *testing.T) {
+func TestLDAPObjectGUIDSubject(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
+	r := newLDAPRig(t, false)
 	// objectGUID is stored with the first three groups little-endian.
 	raw := string([]byte{0x78, 0x56, 0x34, 0x12, 0xab, 0x90, 0xef, 0xcd, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef})
-	entries := people()
+	entries := ldapPeople()
 	entries[0].attrs["objectGUID"] = [][]byte{[]byte(raw)}
 	r.dir.setEntries(entries)
 	settings := r.settings(t, func(s map[string]any) { s["subject_attribute"] = "objectGUID" })
-	m := r.method(t, settings, secret())
+	m := r.method(t, settings, ldapSecret())
 	got, err := m.(authplugin.CredentialMethod).Authenticate(t.Context(), authplugin.Credential{Username: "lara", Password: "lara-pass"})
 	if err != nil {
 		t.Fatal(err)
@@ -271,30 +273,8 @@ func TestObjectGUIDSubject(t *testing.T) {
 	}
 }
 
-func TestSettingsRules(t *testing.T) {
-	t.Parallel()
-	shape := ldap.Provider{}.Descriptor().Settings
-	ok := `{"url":"ldap://dir.example:389","base_dn":"dc=example,dc=org"}`
-	if err := shape.Validate(json.RawMessage(ok)); err != nil {
-		t.Fatalf("a valid setting: %v", err)
-	}
-	bad := map[string]string{
-		"a plain http url":       `{"url":"http://dir.example","base_dn":"dc=x"}`,
-		"a url with a path":      `{"url":"ldap://dir.example/dc=x","base_dn":"dc=x"}`,
-		"no base dn":             `{"url":"ldap://dir.example","base_dn":" "}`,
-		"a filter with no token": `{"url":"ldap://dir.example","base_dn":"dc=x","user_filter":"(uid=*)"}`,
-		"a CA that is no PEM":    `{"url":"ldap://dir.example","base_dn":"dc=x","ca_cert":"nope"}`,
-		"another subject":        `{"url":"ldap://dir.example","base_dn":"dc=x","subject_attribute":"dn"}`,
-	}
-	for name, raw := range bad {
-		if err := shape.Validate(json.RawMessage(raw)); err == nil {
-			t.Errorf("%s was accepted", name)
-		}
-	}
-}
-
 // shutDown stops the listener of the directory, so the next connection is refused.
-func shutDown(t *testing.T, d *fakeDirectory) {
+func shutDownLDAP(t *testing.T, d *fakeLDAPDirectory) {
 	t.Helper()
 	defer func() {
 		if err := d.Close(); err != nil {
@@ -303,9 +283,9 @@ func shutDown(t *testing.T, d *fakeDirectory) {
 	}()
 }
 
-func TestTheServiceAccountIsWholeOrAbsent(t *testing.T) {
+func TestTheLDAPServiceAccountIsWholeOrAbsent(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, false)
+	r := newLDAPRig(t, false)
 	st, err := entityext.NewSettings(r.settings(t, nil))
 	if err != nil {
 		t.Fatal(err)
@@ -318,7 +298,7 @@ func TestTheServiceAccountIsWholeOrAbsent(t *testing.T) {
 	for name, c := range map[string]authplugin.Config{
 		"a bind dn with no password":  {Slug: "ldap", Settings: st},
 		"a bind dn with an empty one": {Slug: "ldap", Settings: st, Secret: json.RawMessage(`{"bind_password":""}`)},
-		"a password with no bind dn":  {Slug: "ldap", Settings: anon, Secret: secret()},
+		"a password with no bind dn":  {Slug: "ldap", Settings: anon, Secret: ldapSecret()},
 	} {
 		if _, err := p.Configure(r.env.Env, c); err == nil {
 			t.Errorf("%s: Configure accepted the instance", name)
@@ -338,17 +318,5 @@ func TestTheServiceAccountIsWholeOrAbsent(t *testing.T) {
 		if strings.HasSuffix(b, "\x00") {
 			t.Errorf("a bind with an empty password was sent: %q", b)
 		}
-	}
-}
-
-func TestTheProviderNeedsAClient(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, false)
-	st, err := entityext.NewSettings(r.settings(t, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (ldap.Provider{}).Configure(r.env.Env, authplugin.Config{Slug: "ldap", Settings: st, Secret: secret()}); err == nil {
-		t.Error("Configure accepted a provider with no directory client")
 	}
 }

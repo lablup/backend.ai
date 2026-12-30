@@ -482,6 +482,22 @@ linters:
               desc: reconcile does not import the DB driver
             - pkg: database/sql
               desc: reconcile does not import the SQL packages
+        # No package of the worker imports a store or the DB driver. `app` is the assembly, which
+        # builds the stores. `historyimport` is deprecated and goes away with the history
+        # migration; it reads store/worker/historyimport until then.
+        worker:
+          files:
+            - ${base-path}/internal/worker/**
+            - "!${base-path}/internal/worker/app/**"
+            - "!${base-path}/internal/worker/historyimport/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/lablup/backend.ai/internal/store
+              desc: a worker package reaches the database through an interface it defines
+            - pkg: github.com/jackc/pgx
+              desc: a worker package does not import the DB driver
+            - pkg: database/sql
+              desc: a worker package does not import the SQL packages
         worker-machines:
           list-mode: lax
           files:
@@ -493,26 +509,16 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: a machine imports only reconcile and domain; it calls its store through an interface it defines
-            - pkg: github.com/jackc/pgx
-              desc: a machine does not import the DB driver
-            - pkg: database/sql
-              desc: a machine does not import the SQL packages
         worker-storageproxyclient:
           list-mode: lax
           files:
             - ${base-path}/internal/worker/storageproxyclient/**
             - "!$test"
           deny:
-            - pkg: github.com/lablup/backend.ai/internal/store
-              desc: the Storage Proxy client reads the worker keys through the key source interface it defines
             - pkg: github.com/lablup/backend.ai/internal/reconcile
               desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
             - pkg: github.com/lablup/backend.ai/internal/worker/machines
               desc: the Storage Proxy client does not import reconcile or a machine; the machine defines the interface it uses
-            - pkg: github.com/jackc/pgx
-              desc: the Storage Proxy client does not import the DB driver
-            - pkg: database/sql
-              desc: the Storage Proxy client does not import the SQL packages
         worker-environment:
           list-mode: lax
           files:
@@ -526,10 +532,6 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: worker/environment imports only domain, reconcile, routine and the fake runtime; it reaches the stores through the interfaces it defines
-            - pkg: github.com/jackc/pgx
-              desc: worker/environment does not import the DB driver
-            - pkg: database/sql
-              desc: worker/environment does not import the SQL packages
         worker-kubernetesenv:
           list-mode: lax
           files:
@@ -543,10 +545,6 @@ linters:
           deny:
             - pkg: github.com/lablup/backend.ai/internal
               desc: worker/kubernetesenv imports only domain, routine, the Kubernetes runtime and worker/environment; it reaches the stores through the interfaces it defines
-            - pkg: github.com/jackc/pgx
-              desc: worker/kubernetesenv does not import the DB driver
-            - pkg: database/sql
-              desc: worker/kubernetesenv does not import the SQL packages
         authplugin:
           list-mode: original
           files:

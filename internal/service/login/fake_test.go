@@ -13,7 +13,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/lablup/backend.ai/internal/authplugin"
 	"github.com/lablup/backend.ai/internal/authplugin/authplugintest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -496,7 +495,7 @@ func newWorld(t *testing.T) *world {
 	store.instances = []login.Instance{{
 		ID: entity.NewID[entity.AuthProviderKind](uuid.Must(uuid.NewV7())), Slug: "password", Name: "Password", Kind: "password", Enabled: true, Settings: settings,
 	}}
-	methods := &fakeMethods{store: store, plugins: map[string]authplugin.Method{}}
+	methods := &fakeMethods{store: store, plugins: map[string]login.Method{}}
 	identities := &fakeIdentities{store: store}
 	flow, err := loginservice.New(loginservice.Deps{
 		Store: store, Failures: failures, Methods: methods, Rand: env.Rand, Now: env.Clock.Now, Hasher: fakeHasher{t}, Identities: identities, Bcrypt: fakeBcrypt{}, Options: login.DefaultOptions(),
@@ -530,7 +529,7 @@ const externalKind = "external"
 // method for the kind external and the plugin configured for the slug for the kind oidc.
 type fakeMethods struct {
 	store   *fakeStore
-	plugins map[string]authplugin.Method
+	plugins map[string]login.Method
 }
 
 func (m *fakeMethods) Enabled(kind string) bool {
@@ -544,7 +543,7 @@ func (m *fakeMethods) Open(inst login.Instance) (login.Method, error) {
 	case externalKind:
 		return fakeExternal{}, nil
 	case "oidc":
-		return pluginMethod(m.plugins[inst.Slug]), nil
+		return m.plugins[inst.Slug], nil
 	}
 	return nil, fmt.Errorf("the kind %q is not registered", inst.Kind)
 }

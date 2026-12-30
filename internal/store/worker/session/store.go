@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -63,6 +64,8 @@ type Store struct {
 	resume atomic.Pointer[scheduleCursor]
 	// token decrypts the access tokens of the deployment group dependencies.
 	token *secretcol.Column
+	// addresses reads the public URLs of the dependencies of the components.
+	addresses *ingressaddress.Reader
 }
 
 // New returns a Store on the primary pool. The notifier wakes the Machine of the other entity
@@ -87,7 +90,7 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage}, nil
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New()}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

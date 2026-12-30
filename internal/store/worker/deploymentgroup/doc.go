@@ -11,8 +11,9 @@
 //   - A component is ready when its deployment is `ready`, a `running`, `active` replica of
 //     the current revision passes the health check the revision has (the `health_check` object
 //     of the replica is `healthy`), and, when a component depends on it, the deployment has a
-//     URL, which the deployment Machine writes once an address of the deployment is applied
-//     (BEP-1092).
+//     public URL from its ingress frontends (ingressfrontend.PublicAddressOf, the `url` of the
+//     API), which the session store puts in the environment of the dependent. The deployment
+//     Machine writes the URL of a frontend once its address is applied (BEP-1092).
 //   - The dependency timeout of a component is measured from its `created_at` when it depends
 //     on none, else from the latest `state_changed_at` of the components it depends on once
 //     each is `created` or `failed`, and never before its own `created_at` (a component added

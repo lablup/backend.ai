@@ -3,6 +3,7 @@ package datasourceplugin_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,33 @@ func TestADefaultDataSourceThatIsMissingOrHasNoPluginAnswers503(t *testing.T) {
 				t.Fatalf("err = %v, want code metric-preset_read_unavailable", err)
 			}
 		})
+	}
+}
+
+func TestADefaultDataSourceWithASecretThatCannotBeReadAnswers503(t *testing.T) {
+	unreadable := &datasource.SecretError{Name: "m", Err: errors.New("no key")}
+	m, err := datasourceplugin.NewDefaultMetrics(reader{found: true, err: unreadable}, datasourceplugin.NewRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Instant(t.Context(), "1", time.Now())
+	var e *errcode.Error
+	if !errors.As(err, &e) || e.Code() != "metric-preset_read_unavailable" || !strings.Contains(err.Error(), "the secret cannot be read") {
+		t.Fatalf("err = %v, want unavailable with the secret as the reason", err)
+	}
+}
+
+// notCreator creates no default data source and reads as reader.
+type notCreator struct{ reader }
+
+func (notCreator) EnsureDefault(context.Context, datasource.Bootstrap) (bool, error) {
+	return false, nil
+}
+
+func TestNothingCreatedAndNoDefaultFoundLeavesTheSignalWithoutOne(t *testing.T) {
+	done, err := datasourceplugin.EnsureDefault(t.Context(), notCreator{}, datasource.Bootstrap{Signal: datasource.SignalMetric})
+	if err != nil || done {
+		t.Fatalf("done = %v, err = %v, want no default", done, err)
 	}
 }
 

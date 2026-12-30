@@ -1,4 +1,4 @@
-package ldap_test
+package app_test
 
 import (
 	"crypto/ecdsa"
@@ -22,27 +22,27 @@ import (
 
 // Protocol numbers of the requests and responses the fake directory handles.
 const (
-	opBindRequest     = 0
-	opBindResponse    = 1
-	opUnbindRequest   = 2
-	opSearchRequest   = 3
-	opSearchEntry     = 4
-	opSearchDone      = 5
-	opExtendedRequest = 23
-	opExtendedResp    = 24
-	startTLSOID       = "1.3.6.1.4.1.1466.20037"
-	resultSuccess     = 0
-	resultInvalidCred = 49
+	ldapOpBindRequest     = 0
+	ldapOpBindResponse    = 1
+	ldapOpUnbindRequest   = 2
+	ldapOpSearchRequest   = 3
+	ldapOpSearchEntry     = 4
+	ldapOpSearchDone      = 5
+	ldapOpExtendedRequest = 23
+	ldapOpExtendedResp    = 24
+	ldapStartTLSOID       = "1.3.6.1.4.1.1466.20037"
+	ldapResultSuccess     = 0
+	ldapResultInvalidCred = 49
 )
 
-// dirEntry is an entry of the fake directory.
-type dirEntry struct {
+// ldapEntry is an entry of the fake directory.
+type ldapEntry struct {
 	dn       string
 	password string
 	attrs    map[string][][]byte
 }
 
-func (e dirEntry) has(attr, value string) bool {
+func (e ldapEntry) has(attr, value string) bool {
 	for name, vals := range e.attrs {
 		if !strings.EqualFold(name, attr) {
 			continue
@@ -56,7 +56,7 @@ func (e dirEntry) has(attr, value string) bool {
 	return false
 }
 
-func (e dirEntry) present(attr string) bool {
+func (e ldapEntry) present(attr string) bool {
 	for name, vals := range e.attrs {
 		if strings.EqualFold(name, attr) && len(vals) > 0 {
 			return true
@@ -65,9 +65,9 @@ func (e dirEntry) present(attr string) bool {
 	return false
 }
 
-// fakeDirectory is an in-memory LDAP server over TCP that does simple binds, searches with
+// fakeLDAPDirectory is an in-memory LDAP server over TCP that does simple binds, searches with
 // equality, presence, and, or and not filters, and StartTLS.
-type fakeDirectory struct {
+type fakeLDAPDirectory struct {
 	t         *testing.T
 	ln        net.Listener
 	cert      tls.Certificate
@@ -75,7 +75,7 @@ type fakeDirectory struct {
 	tlsOnConn bool
 
 	mu        sync.Mutex
-	entries   []dirEntry
+	entries   []ldapEntry
 	serviceDN string
 	servicePW string
 	binds     []string
@@ -83,7 +83,7 @@ type fakeDirectory struct {
 	refuseTLS bool
 }
 
-func newFakeDirectory(t *testing.T, tlsOnConn bool) *fakeDirectory {
+func newFakeLDAPDirectory(t *testing.T, tlsOnConn bool) *fakeLDAPDirectory {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -103,7 +103,7 @@ func newFakeDirectory(t *testing.T, tlsOnConn bool) *fakeDirectory {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &fakeDirectory{
+	d := &fakeLDAPDirectory{
 		t: t, ln: ln, tlsOnConn: tlsOnConn,
 		cert:  tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
 		CAPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
@@ -113,43 +113,43 @@ func newFakeDirectory(t *testing.T, tlsOnConn bool) *fakeDirectory {
 	return d
 }
 
-func (d *fakeDirectory) port() string {
+func (d *fakeLDAPDirectory) port() string {
 	_, port, _ := net.SplitHostPort(d.ln.Addr().String())
 	return port
 }
 
-func (d *fakeDirectory) set(entries []dirEntry, serviceDN, servicePW string) {
+func (d *fakeLDAPDirectory) set(entries []ldapEntry, serviceDN, servicePW string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.entries, d.serviceDN, d.servicePW = entries, serviceDN, servicePW
 }
 
-func (d *fakeDirectory) setEntries(entries []dirEntry) {
+func (d *fakeLDAPDirectory) setEntries(entries []ldapEntry) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.entries = entries
 }
 
-func (d *fakeDirectory) refuseStartTLS() {
+func (d *fakeLDAPDirectory) refuseStartTLS() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.refuseTLS = true
 }
 
 // bindAttempts are the binds the directory got, each as "dn NUL password".
-func (d *fakeDirectory) bindAttempts() []string {
+func (d *fakeLDAPDirectory) bindAttempts() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]string(nil), d.binds...)
 }
 
-func (d *fakeDirectory) userBindDNs() []string {
+func (d *fakeLDAPDirectory) userBindDNs() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]string(nil), d.userBinds...)
 }
 
-func (d *fakeDirectory) serve() {
+func (d *fakeLDAPDirectory) serve() {
 	for {
 		c, err := d.ln.Accept()
 		if err != nil {
@@ -159,7 +159,7 @@ func (d *fakeDirectory) serve() {
 	}
 }
 
-func (d *fakeDirectory) handle(c net.Conn) {
+func (d *fakeLDAPDirectory) handle(c net.Conn) {
 	defer func() { _ = c.Close() }()
 	if d.tlsOnConn {
 		c = tls.Server(c, &tls.Config{Certificates: []tls.Certificate{d.cert}, MinVersion: tls.VersionTLS12})
@@ -175,17 +175,17 @@ func (d *fakeDirectory) handle(c net.Conn) {
 		id, _ := p.Children[0].Value.(int64)
 		op := p.Children[1]
 		switch int(op.Tag) {
-		case opBindRequest:
+		case ldapOpBindRequest:
 			d.bind(c, id, op)
-		case opSearchRequest:
+		case ldapOpSearchRequest:
 			d.search(c, id, op)
-		case opExtendedRequest:
+		case ldapOpExtendedRequest:
 			next, ok := d.extended(c, id, op)
 			if !ok {
 				return
 			}
 			c = next
-		case opUnbindRequest:
+		case ldapOpUnbindRequest:
 			return
 		default:
 			return
@@ -193,14 +193,14 @@ func (d *fakeDirectory) handle(c net.Conn) {
 	}
 }
 
-func envelope(id int64, op *ber.Packet) *ber.Packet {
+func ldapEnvelope(id int64, op *ber.Packet) *ber.Packet {
 	p := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "LDAP Message")
 	p.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, id, "MessageID"))
 	p.AppendChild(op)
 	return p
 }
 
-func result(tag ber.Tag, code int64, msg string) *ber.Packet {
+func ldapResult(tag ber.Tag, code int64, msg string) *ber.Packet {
 	op := ber.Encode(ber.ClassApplication, ber.TypeConstructed, tag, nil, "Result")
 	op.AppendChild(ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, code, "resultCode"))
 	op.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, "", "matchedDN"))
@@ -208,25 +208,25 @@ func result(tag ber.Tag, code int64, msg string) *ber.Packet {
 	return op
 }
 
-func (d *fakeDirectory) send(c net.Conn, p *ber.Packet) {
+func (d *fakeLDAPDirectory) send(c net.Conn, p *ber.Packet) {
 	if _, err := c.Write(p.Bytes()); err != nil {
 		d.t.Logf("fake directory write: %v", err)
 	}
 }
 
-func (d *fakeDirectory) bind(c net.Conn, id int64, op *ber.Packet) {
+func (d *fakeLDAPDirectory) bind(c net.Conn, id int64, op *ber.Packet) {
 	dn := op.Children[1].Data.String()
 	pw := op.Children[2].Data.String()
 	ok := d.checkBind(dn, pw)
-	code := int64(resultSuccess)
+	code := int64(ldapResultSuccess)
 	if !ok {
-		code = resultInvalidCred
+		code = ldapResultInvalidCred
 	}
-	d.send(c, envelope(id, result(opBindResponse, code, "")))
+	d.send(c, ldapEnvelope(id, ldapResult(ldapOpBindResponse, code, "")))
 }
 
 // checkBind tells whether the bind succeeds and records a bind of a user.
-func (d *fakeDirectory) checkBind(dn, pw string) bool {
+func (d *fakeLDAPDirectory) checkBind(dn, pw string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.binds = append(d.binds, dn+"\x00"+pw)
@@ -246,7 +246,7 @@ func (d *fakeDirectory) checkBind(dn, pw string) bool {
 }
 
 // refuses tells whether StartTLS is refused.
-func (d *fakeDirectory) refuses() bool {
+func (d *fakeLDAPDirectory) refuses() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.refuseTLS
@@ -254,16 +254,16 @@ func (d *fakeDirectory) refuses() bool {
 
 // matching returns the entries a search reads: the base entry for a base scope, else the entries
 // the filter matches.
-func (d *fakeDirectory) matching(scope int64, base string, filter string) []dirEntry {
+func (d *fakeLDAPDirectory) matching(scope int64, base string, filter string) []ldapEntry {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var matched []dirEntry
+	var matched []ldapEntry
 	for _, e := range d.entries {
 		if scope == 0 {
-			matched = append(matched, dirEntry{dn: base})
+			matched = append(matched, ldapEntry{dn: base})
 			break
 		}
-		if evalFilter(e, filter) {
+		if evalLDAPFilter(e, filter) {
 			matched = append(matched, e)
 		}
 	}
@@ -271,22 +271,22 @@ func (d *fakeDirectory) matching(scope int64, base string, filter string) []dirE
 }
 
 // Close stops the listener.
-func (d *fakeDirectory) Close() error { return d.ln.Close() }
+func (d *fakeLDAPDirectory) Close() error { return d.ln.Close() }
 
-func (d *fakeDirectory) extended(c net.Conn, id int64, op *ber.Packet) (net.Conn, bool) {
+func (d *fakeLDAPDirectory) extended(c net.Conn, id int64, op *ber.Packet) (net.Conn, bool) {
 	oid := op.Children[0].Data.String()
-	if oid != startTLSOID || d.refuses() {
-		d.send(c, envelope(id, result(opExtendedResp, 2, "protocol error")))
+	if oid != ldapStartTLSOID || d.refuses() {
+		d.send(c, ldapEnvelope(id, ldapResult(ldapOpExtendedResp, 2, "protocol error")))
 		return c, false
 	}
-	d.send(c, envelope(id, result(opExtendedResp, resultSuccess, "")))
+	d.send(c, ldapEnvelope(id, ldapResult(ldapOpExtendedResp, ldapResultSuccess, "")))
 	return tls.Server(c, &tls.Config{Certificates: []tls.Certificate{d.cert}, MinVersion: tls.VersionTLS12}), true
 }
 
-func (d *fakeDirectory) search(c net.Conn, id int64, op *ber.Packet) {
+func (d *fakeLDAPDirectory) search(c net.Conn, id int64, op *ber.Packet) {
 	filter, err := goldap.DecompileFilter(op.Children[6])
 	if err != nil {
-		d.send(c, envelope(id, result(opSearchDone, 2, "bad filter")))
+		d.send(c, ldapEnvelope(id, ldapResult(ldapOpSearchDone, 2, "bad filter")))
 		return
 	}
 	wantAttrs := op.Children[7].Children
@@ -295,16 +295,16 @@ func (d *fakeDirectory) search(c net.Conn, id int64, op *ber.Packet) {
 	limit, _ := op.Children[3].Value.(int64)
 	for i, e := range matched {
 		if limit > 0 && int64(i) >= limit {
-			d.send(c, envelope(id, result(opSearchDone, goldap.LDAPResultSizeLimitExceeded, "")))
+			d.send(c, ldapEnvelope(id, ldapResult(ldapOpSearchDone, goldap.LDAPResultSizeLimitExceeded, "")))
 			return
 		}
-		d.send(c, envelope(id, entryPacket(e, wantAttrs)))
+		d.send(c, ldapEnvelope(id, ldapEntryPacket(e, wantAttrs)))
 	}
-	d.send(c, envelope(id, result(opSearchDone, resultSuccess, "")))
+	d.send(c, ldapEnvelope(id, ldapResult(ldapOpSearchDone, ldapResultSuccess, "")))
 }
 
-func entryPacket(e dirEntry, want []*ber.Packet) *ber.Packet {
-	op := ber.Encode(ber.ClassApplication, ber.TypeConstructed, opSearchEntry, nil, "Entry")
+func ldapEntryPacket(e ldapEntry, want []*ber.Packet) *ber.Packet {
+	op := ber.Encode(ber.ClassApplication, ber.TypeConstructed, ldapOpSearchEntry, nil, "Entry")
 	op.AppendChild(ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, e.dn, "DN"))
 	attrs := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSequence, nil, "Attributes")
 	for _, w := range want {
@@ -327,13 +327,13 @@ func entryPacket(e dirEntry, want []*ber.Packet) *ber.Packet {
 	return op
 }
 
-// evalFilter evaluates the text form of a filter that DecompileFilter writes.
-func evalFilter(e dirEntry, f string) bool {
-	ok, rest := evalTerm(e, f)
+// evalLDAPFilter evaluates the text form of a filter that DecompileFilter writes.
+func evalLDAPFilter(e ldapEntry, f string) bool {
+	ok, rest := evalLDAPTerm(e, f)
 	return ok && rest == ""
 }
 
-func evalTerm(e dirEntry, f string) (bool, string) {
+func evalLDAPTerm(e ldapEntry, f string) (bool, string) {
 	if !strings.HasPrefix(f, "(") {
 		return false, f
 	}
@@ -345,7 +345,7 @@ func evalTerm(e dirEntry, f string) (bool, string) {
 		result := and
 		for strings.HasPrefix(f, "(") {
 			var ok bool
-			ok, f = evalTerm(e, f)
+			ok, f = evalLDAPTerm(e, f)
 			if and {
 				result = result && ok
 			} else {
@@ -354,7 +354,7 @@ func evalTerm(e dirEntry, f string) (bool, string) {
 		}
 		return result, strings.TrimPrefix(f, ")")
 	case strings.HasPrefix(f, "!"):
-		ok, rest := evalTerm(e, f[1:])
+		ok, rest := evalLDAPTerm(e, f[1:])
 		return !ok, strings.TrimPrefix(rest, ")")
 	}
 	end := strings.Index(f, ")")
@@ -363,11 +363,11 @@ func evalTerm(e dirEntry, f string) (bool, string) {
 	if value == "*" {
 		return e.present(attr), f[end+1:]
 	}
-	return e.has(attr, unescape(value)), f[end+1:]
+	return e.has(attr, unescapeLDAP(value)), f[end+1:]
 }
 
 // unescape reads the \xx escapes of a filter value.
-func unescape(v string) string {
+func unescapeLDAP(v string) string {
 	var out []byte
 	for i := 0; i < len(v); i++ {
 		if v[i] == '\\' && i+2 < len(v) {

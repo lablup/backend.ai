@@ -3,10 +3,26 @@ SELECT id, state, desired_state
 FROM deployment_groups
 WHERE id = ANY(@ids::uuid[]);
 
+-- name: DependedDeployments :many
+-- The deployments of the components another one depends on, of the groups in state, not in skip,
+-- ids NULL meaning any, whose readiness is read: a creating group, and a ready one with a
+-- component that waits or was not ready yet.
+SELECT t.deployment_id
+FROM deployment_groups g
+JOIN deployment_group_components t ON t.deployment_group_id = g.id
+WHERE g.state = @state::text AND g.desired_state = 'ready'
+    AND (sqlc.narg(ids)::uuid[] IS NULL OR g.id = ANY(sqlc.narg(ids)::uuid[]))
+    AND NOT g.id = ANY(@skip::uuid[])
+    AND (g.state = 'creating' OR (g.state = 'ready' AND EXISTS (
+        SELECT 1 FROM deployment_group_components w
+        WHERE w.deployment_group_id = g.id AND w.state IN ('waiting', 'created') AND w.ready_at IS NULL)))
+    AND EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = t.id);
+
 -- name: GroupFacts :many
 -- At most lim groups in state, not in skip, with their components, ids NULL meaning any.
 -- backed_off is for the failures of phase. With due set, only the groups on which that phase
--- has work, as deployment.GroupFact.Due decides again from the rows.
+-- has work, as deployment.GroupFact.Due decides again from the rows. addressed are the
+-- deployments of DependedDeployments that have a public URL.
 SELECT g.id, g.state, g.desired_state, g.backed_off, g.components::jsonb AS components
 FROM (
     SELECT g.id, g.state, g.desired_state,
@@ -43,10 +59,10 @@ FROM (
                 'live', d.id IS NOT NULL AND d.state <> 'terminated',
                 'ending', COALESCE(d.desired_state = 'terminated', false),
                 -- Ready: the deployment is ready, a running replica of its current revision
-                -- takes traffic and passes the health check the revision has, and it has a URL
-                -- when a component depends on it.
+                -- takes traffic and passes the health check the revision has, and it has a public
+                -- URL when a component depends on it.
                 'ready', c.state = 'created' AND COALESCE(d.state = 'ready', false)
-                    AND (COALESCE(d.url, '') <> '' OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
+                    AND (d.id = ANY(@addressed::uuid[]) OR NOT EXISTS (SELECT 1 FROM deployment_group_dependencies e WHERE e.depends_on_component_id = c.id))
                     AND EXISTS (
                         SELECT 1
                         FROM replica_groups pg
