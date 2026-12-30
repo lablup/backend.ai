@@ -107,6 +107,20 @@ extend type Project {
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
 
+extend type Deployment {
+  """
+  Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Search all ingresses (a superadmin or a monitor). With no `limit` the page has 10 ingresses. The default order is `createdAt` descending.

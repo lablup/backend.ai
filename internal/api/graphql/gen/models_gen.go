@@ -5617,6 +5617,8 @@ type Deployment struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
+	// Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses *IngressPage `json:"ingresses"`
 }
 
 func (Deployment) IsNode() {}
@@ -16328,7 +16330,9 @@ type Session struct {
 	RecipeChangedFields []string `json:"recipeChangedFields"`
 	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
-	RecipeSource     recipe.Source        `json:"-"`
+	// Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	Ingresses    *IngressPage  `json:"ingresses"`
+	RecipeSource recipe.Source `json:"-"`
 }
 
 func (Session) IsNode() {}

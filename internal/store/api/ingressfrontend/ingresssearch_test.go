@@ -69,6 +69,10 @@ func TestIngressSearchPlan(t *testing.T) {
 			ownedByProject(entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))),
 			readableIngress(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))),
 		),
+		"deployment": search.And(
+			ofTarget(entity.NewID[entity.DeploymentKind](uuid.Must(uuid.NewV7())).Runtime()),
+			readableIngress(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7()))),
+		),
 	}
 	filters := map[string]ingressfrontend.IngressFilter{
 		"none":               {},

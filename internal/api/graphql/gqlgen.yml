@@ -207,6 +207,8 @@ models:
         resolver: true
   Deployment:
     fields:
+      ingresses:
+        resolver: true
       ingressFrontends:
         resolver: true
       sessions:
@@ -688,6 +690,8 @@ models:
         type: github.com/lablup/backend.ai/internal/domain/entity/recipe.Source
     fields:
       appRequests:
+        resolver: true
+      ingresses:
         resolver: true
       ingressFrontends:
         resolver: true

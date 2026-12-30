@@ -969,6 +969,7 @@ type ComplexityRoot struct {
 		EntityLabels            func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                      func(childComplexity int) int
 		IngressFrontends        func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
+		Ingresses               func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		ManagedBy               func(childComplexity int) int
 		Name                    func(childComplexity int) int
 		OpenToPublic            func(childComplexity int) int
@@ -4729,6 +4730,7 @@ type ComplexityRoot struct {
 		ID                   func(childComplexity int) int
 		IdleChecks           func(childComplexity int, limit *int, offset *int) int
 		IngressFrontends     func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
+		Ingresses            func(childComplexity int, filter *IngressFilter, orderBy []*IngressOrderBy, limit *int, offset *int) int
 		Interpolation        func(childComplexity int) int
 		IsPreemptible        func(childComplexity int) int
 		KernelGroups         func(childComplexity int, filter *KernelGroupFilter, orderBy []*KernelGroupOrderBy, limit *int, offset *int) int
@@ -8981,6 +8983,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Deployment.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Deployment.ingresses":
+		if e.ComplexityRoot.Deployment.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_Deployment_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Deployment.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Deployment.managedBy":
 		if e.ComplexityRoot.Deployment.ManagedBy == nil {
 			break
@@ -29198,6 +29211,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Session.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Session.ingresses":
+		if e.ComplexityRoot.Session.Ingresses == nil {
+			break
+		}
+
+		args, err := ec.field_Session_ingresses_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Session.Ingresses(childComplexity, args["filter"].(*IngressFilter), args["orderBy"].([]*IngressOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Session.interpolation":
 		if e.ComplexityRoot.Session.Interpolation == nil {
 			break
@@ -49665,6 +49689,20 @@ type IngressPage {
 extend type Project {
   """
   Added in 27.01.0. The ingresses the project owns that the caller may read; the others are left out of the page and the total, and one shared with the project is not listed. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Deployment {
+  """
+  Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type Session {
+  """
+  Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingresses; with no ` + "`" + `limit` + "`" + ` the page has 10 ingresses. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
@@ -73939,6 +73977,8 @@ func (ec *executionContext) childFields_Deployment(ctx context.Context, field gr
 		return ec.fieldContext_Deployment_entityLabels(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Deployment_ingressFrontends(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_Deployment_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Deployment", field.Name)
 }
@@ -79841,6 +79881,8 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 		return ec.fieldContext_Session_recipeChangedFields(ctx, field)
 	case "ingressFrontends":
 		return ec.fieldContext_Session_ingressFrontends(ctx, field)
+	case "ingresses":
+		return ec.fieldContext_Session_ingresses(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }
