@@ -1735,12 +1735,14 @@ class TestCleanupArtifactRevisionAction:
         with pytest.raises(ArtifactDeletionBadRequestError):
             await service.cleanup(action)
 
-    async def test_pulling_state_raises_bad_request(
+    @pytest.mark.parametrize("status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_importing_state_raises_bad_request(
         self,
+        status: ArtifactStatus,
         service: ArtifactRevisionService,
         mock_artifact_repository: MagicMock,
     ) -> None:
-        """PULLING state raises ArtifactDeletionBadRequestError"""
+        """A revision being imported raises ArtifactDeletionBadRequestError"""
         now = datetime.now(UTC)
         revision = ArtifactRevisionData(
             id=uuid.uuid4(),
@@ -1748,7 +1750,7 @@ class TestCleanupArtifactRevisionAction:
             version="v1",
             readme="",
             size=100,
-            status=ArtifactStatus.PULLING,
+            status=status,
             remote_status=None,
             created_at=now,
             updated_at=now,
@@ -1761,6 +1763,8 @@ class TestCleanupArtifactRevisionAction:
 
         with pytest.raises(ArtifactDeletionBadRequestError):
             await service.cleanup(action)
+
+        mock_artifact_repository.reset_artifact_revision_status.assert_not_called()
 
     async def test_vfs_storage_fallback(
         self,
