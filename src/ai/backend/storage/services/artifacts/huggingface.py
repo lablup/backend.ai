@@ -583,7 +583,13 @@ class HuggingFaceService:
             scanner = self._make_scanner(registry_name)
             commit_hash = None
             if success:
-                commit_hash = await scanner.get_model_commit_hash(model)
+                # The files are already stored, so the import is done even without the hash.
+                try:
+                    commit_hash = await scanner.get_model_commit_hash(model)
+                except HuggingFaceAPIError as e:
+                    log.warning(
+                        "model commit hash fetch failed", exc_info=e, model_id=model.model_id
+                    )
 
             await self._event_producer.anycast_event(
                 ModelImportDoneEvent(
