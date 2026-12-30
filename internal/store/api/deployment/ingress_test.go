@@ -77,15 +77,42 @@ func TestARoutePortThatIsNotHTTP(t *testing.T) {
 	}
 	_, err = e.store.Update(e.admin, d.ID, deployment.UpdateInput{OpenToPublic: patch.Set(true)})
 	wantKind(t, err, errcode.InvalidInput)
-	// Choosing the HTTP port makes the frontend, which then stays on an HTTP port.
-	if _, err := e.store.Update(e.admin, d.ID, deployment.UpdateInput{RoutePort: patch.Set(int32(8000))}); err != nil {
-		t.Fatal(err)
-	}
-	if got := e.frontends(t, d.ID); got != "authenticated:8000" {
+	// A deployment with no frontend takes no change of the route port.
+	_, err = e.store.Update(e.admin, d.ID, deployment.UpdateInput{RoutePort: patch.Set(int32(8000))})
+	wantKind(t, err, errcode.Conflict)
+	if got := e.frontends(t, d.ID); got != "" {
 		t.Fatalf("frontends = %q", got)
 	}
-	_, err = e.store.Update(e.admin, d.ID, deployment.UpdateInput{RoutePort: patch.Set(int32(5900))})
+	// A frontend stays on an HTTP port.
+	tcp.Ports = []deployment.Port{tcp.Ports[1], tcp.Ports[0]}
+	web, err := create("web", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.store.Update(e.admin, web.ID, deployment.UpdateInput{RoutePort: patch.Set(int32(5900))})
 	wantKind(t, err, errcode.InvalidInput)
+}
+
+// A deployment that has two frontends takes no change of the public setting or the port.
+func TestAnUpdateOfADeploymentWithTwoFrontends(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000, 9000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The frontend of the second port shares port 443 with the first one.
+	e.exec(t, `WITH b AS (
+			INSERT INTO ingress_backends (entity_type, entity_id, port) VALUES ('deployment', $1, 9000) RETURNING id),
+		f AS (INSERT INTO ingress_frontends (ingress_backend_id, ingress_group_id, subdomain, port)
+			SELECT b.id, g.id, 'second', 443 FROM b, ingress_groups g WHERE g.is_default AND g.purpose = 'authenticated'
+			RETURNING id, ingress_group_id, subdomain, port),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_group_id, subdomain, ingress_frontend_id)
+			SELECT ingress_group_id, subdomain, id FROM f)
+		INSERT INTO ingress_frontend_ports (ingress_group_id, port, ingress_frontend_id) SELECT ingress_group_id, port, id FROM f`, d.ID.UUID())
+	for _, in := range []deployment.UpdateInput{{OpenToPublic: patch.Set(true)}, {RoutePort: patch.Set(int32(9000))}} {
+		_, err = e.store.Update(e.admin, d.ID, in)
+		wantKind(t, err, errcode.Conflict)
+	}
 }
 
 // A change of the public setting moves the frontend to the other default group, and its tokens
