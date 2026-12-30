@@ -42,7 +42,7 @@ type CreateIngressAccessTokenInput struct {
 
 // CreateIngressAccessTokenPayload The new access token and its token text.
 type CreateIngressAccessTokenPayload struct {
-	// AccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.
+	// AccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of its create only.
 	AccessToken IngressAccessToken `json:"access_token"`
 
 	// Token The token text. It is shown once.
@@ -76,7 +76,7 @@ type FieldError struct {
 	Rule string `json:"rule"`
 }
 
-// IngressAccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of the create only.
+// IngressAccessToken A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of its create only.
 type IngressAccessToken struct {
 	// CreatedAt Time the token was created.
 	CreatedAt time.Time `json:"created_at"`
@@ -89,6 +89,9 @@ type IngressAccessToken struct {
 
 	// IngressId UUID of the ingress. The token is valid on each of its addresses.
 	IngressId openapi_types.UUID `json:"ingress_id"`
+
+	// UserId UUID of the user of a personal token, who created it with `POST /v2/ingresses/{ingress_id}/access-tokens/my`. null for another token.
+	UserId *openapi_types.UUID `json:"user_id"`
 }
 
 // IngressAccessTokenFilter Filter on the fields of an access token. The conditions that are set apply together.
@@ -194,6 +197,9 @@ type UUIDFilter struct {
 // CreateIngressAccessTokenJSONRequestBody defines body for CreateIngressAccessToken for application/json ContentType.
 type CreateIngressAccessTokenJSONRequestBody = CreateIngressAccessTokenInput
 
+// CreateMyIngressAccessTokenJSONRequestBody defines body for CreateMyIngressAccessToken for application/json ContentType.
+type CreateMyIngressAccessTokenJSONRequestBody = CreateIngressAccessTokenInput
+
 // SearchIngressAccessTokensJSONRequestBody defines body for SearchIngressAccessTokens for application/json ContentType.
 type SearchIngressAccessTokensJSONRequestBody = SearchIngressAccessTokensInput
 
@@ -208,6 +214,9 @@ type ServerInterface interface {
 	// CreateIngressAccessToken Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens)
 	CreateIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
+	// CreateMyIngressAccessToken Create a personal access token of an ingress, which records the caller as its user. The caller needs the update permission on the ingress. The token text is in the answer once.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens/my)
+	CreateMyIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
 	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
 	SearchIngressAccessTokens(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID)
@@ -291,6 +300,32 @@ func (siw *ServerInterfaceWrapper) CreateIngressAccessToken(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIngressAccessToken(w, r, ingressId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyIngressAccessToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyIngressAccessToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_id" -------------
+	var ingressId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_id", r.PathValue("ingress_id"), &ingressId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyIngressAccessToken(w, r, ingressId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -449,6 +484,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-access-tokens/{ingress_access_token_id}", wrapper.GetIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-access-tokens/{ingress_access_token_id}/purge", wrapper.PurgeIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens", wrapper.CreateIngressAccessToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens/my", wrapper.CreateMyIngressAccessToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingresses/{ingress_id}/access-tokens/search", wrapper.SearchIngressAccessTokens)
 
 	return m
@@ -661,6 +697,85 @@ func (response CreateIngressAccessToken409ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type CreateMyIngressAccessTokenRequestObject struct {
+	IngressId openapi_types.UUID `json:"ingress_id"`
+	Body      *CreateMyIngressAccessTokenJSONRequestBody
+}
+
+type CreateMyIngressAccessTokenResponseObject interface {
+	VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateMyIngressAccessToken201JSONResponse CreateIngressAccessTokenPayload
+
+func (response CreateMyIngressAccessToken201JSONResponse) VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyIngressAccessToken400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateMyIngressAccessToken400ApplicationProblemPlusJSONResponse) VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyIngressAccessToken403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateMyIngressAccessToken403ApplicationProblemPlusJSONResponse) VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyIngressAccessToken404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateMyIngressAccessToken404ApplicationProblemPlusJSONResponse) VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyIngressAccessToken409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateMyIngressAccessToken409ApplicationProblemPlusJSONResponse) VisitCreateMyIngressAccessTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchIngressAccessTokensRequestObject struct {
 	IngressId openapi_types.UUID `json:"ingress_id"`
 	Body      *SearchIngressAccessTokensJSONRequestBody
@@ -723,6 +838,9 @@ type StrictServerInterface interface {
 	// CreateIngressAccessToken Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens)
 	CreateIngressAccessToken(ctx context.Context, request CreateIngressAccessTokenRequestObject) (CreateIngressAccessTokenResponseObject, error)
+	// CreateMyIngressAccessToken Create a personal access token of an ingress, which records the caller as its user. The caller needs the update permission on the ingress. The token text is in the answer once.
+	// (POST /v2/ingresses/{ingress_id}/access-tokens/my)
+	CreateMyIngressAccessToken(ctx context.Context, request CreateMyIngressAccessTokenRequestObject) (CreateMyIngressAccessTokenResponseObject, error)
 	// SearchIngressAccessTokens Search the access tokens of an ingress, without the token text. The caller needs the read permission on the ingress.
 	// (POST /v2/ingresses/{ingress_id}/access-tokens/search)
 	SearchIngressAccessTokens(ctx context.Context, request SearchIngressAccessTokensRequestObject) (SearchIngressAccessTokensResponseObject, error)
@@ -848,6 +966,39 @@ func (sh *strictHandler) CreateIngressAccessToken(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIngressAccessTokenResponseObject); ok {
 		if err := validResponse.VisitCreateIngressAccessTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMyIngressAccessToken operation middleware
+func (sh *strictHandler) CreateMyIngressAccessToken(w http.ResponseWriter, r *http.Request, ingressId openapi_types.UUID) {
+	var request CreateMyIngressAccessTokenRequestObject
+
+	request.IngressId = ingressId
+
+	var body CreateMyIngressAccessTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateMyIngressAccessToken(ctx, request.(CreateMyIngressAccessTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMyIngressAccessToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMyIngressAccessTokenResponseObject); ok {
+		if err := validResponse.VisitCreateMyIngressAccessTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -7791,12 +7791,14 @@ func (Ingress) IsNode() {}
 // The Globally Unique ID of this object
 func (this Ingress) GetID() string { return this.ID }
 
-// Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+// Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of its create only.
 type IngressAccessToken struct {
 	// UUID of the access token.
 	FieldID uuid.UUID `json:"fieldId"`
 	// UUID of the ingress. The token is valid on each of its addresses.
 	IngressID uuid.UUID `json:"ingressId"`
+	// UUID of the user of a personal token, who created it with `createMyIngressAccessToken`. `null` for another token.
+	UserID *uuid.UUID `json:"userId,omitempty"`
 	// Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.

@@ -36,6 +36,15 @@ func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingress
 	return &gen.CreateIngressAccessTokenPayload{AccessToken: ingressAccessTokenNode(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}, nil
 }
 
+// CreateMyIngressAccessToken is the resolver for the createMyIngressAccessToken field.
+func (r *mutationResolver) CreateMyIngressAccessToken(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
+	res, err := r.IngressGatewayTokens.IssueMyToken(ctx, ingressAccessTokenIssue(ingressID, input))
+	if err != nil {
+		return nil, err
+	}
+	return &gen.CreateIngressAccessTokenPayload{AccessToken: ingressAccessTokenNode(res.AccessToken), Token: ingressaccesstokenapi.TokenText(res)}, nil
+}
+
 // PurgeIngressAccessToken is the resolver for the purgeIngressAccessToken field.
 func (r *mutationResolver) PurgeIngressAccessToken(ctx context.Context, id uuid.UUID) (*gen.IngressAccessToken, error) {
 	t, err := r.IngressGatewayTokens.PurgeToken(ctx, ingressAccessTokenID(id))

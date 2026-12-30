@@ -1708,6 +1708,7 @@ type ComplexityRoot struct {
 		ExpiresAt func(childComplexity int) int
 		FieldID   func(childComplexity int) int
 		IngressID func(childComplexity int) int
+		UserID    func(childComplexity int) int
 	}
 
 	IngressAccessTokenPage struct {
@@ -2258,6 +2259,7 @@ type ComplexityRoot struct {
 		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
+		CreateMyIngressAccessToken                   func(childComplexity int, ingressID uuid.UUID, input CreateIngressAccessTokenInput) int
 		CreateMyMetricChart                          func(childComplexity int, input CreateMyMetricChartInput) int
 		CreateMySSHKey                               func(childComplexity int, input CreateMySSHKeyInput) int
 		CreateNetwork                                func(childComplexity int, input CreateNetworkInput) int
@@ -12003,6 +12005,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressAccessToken.IngressID(childComplexity), true
+	case "IngressAccessToken.userId":
+		if e.ComplexityRoot.IngressAccessToken.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressAccessToken.UserID(childComplexity), true
 
 	case "IngressAccessTokenPage.items":
 		if e.ComplexityRoot.IngressAccessTokenPage.Items == nil {
@@ -14822,6 +14830,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateModelDeployment(childComplexity, args["input"].(CreateModelDeploymentInput)), true
+	case "Mutation.createMyIngressAccessToken":
+		if e.ComplexityRoot.Mutation.CreateMyIngressAccessToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMyIngressAccessToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMyIngressAccessToken(childComplexity, args["ingressId"].(uuid.UUID), args["input"].(CreateIngressAccessTokenInput)), true
 	case "Mutation.createMyMetricChart":
 		if e.ComplexityRoot.Mutation.CreateMyMetricChart == nil {
 			break
@@ -48587,7 +48606,7 @@ type ImageAggregate {
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/ingress-access-token.graphqls", Input: `"""
-Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of ` + "`" + `createIngressAccessToken` + "`" + ` only.
+Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of its create only.
 """
 type IngressAccessToken {
   """
@@ -48598,6 +48617,10 @@ type IngressAccessToken {
   UUID of the ingress. The token is valid on each of its addresses.
   """
   ingressId: UUID!
+  """
+  UUID of the user of a personal token, who created it with ` + "`" + `createMyIngressAccessToken` + "`" + `. ` + "`" + `null` + "`" + ` for another token.
+  """
+  userId: UUID
   """
   Time the token expires. An expired token is still answered. ` + "`" + `null` + "`" + ` is no expiry, which only a token a deployment group issued has.
   """
@@ -48685,6 +48708,10 @@ extend type Mutation {
   Added in 27.01.0. Create an access token of an ingress, valid on each address of the ingress. The caller needs the update permission on the ingress. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress being deleted and one whose session or deployment is terminated or being terminated answer a conflict.
   """
   createIngressAccessToken(ingressId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
+  """
+  Added in 27.01.0. Create a personal access token of an ingress, which records the caller as its user. The caller needs the update permission on the ingress. The expiry, the token text and the conflicts are those of ` + "`" + `createIngressAccessToken` + "`" + `. A request that runs as another user is forbidden.
+  """
+  createMyIngressAccessToken(ingressId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
   Added in 27.01.0. Delete an access token at once. The caller needs the update permission on its ingress. A token a deployment group issued answers a conflict.
   """
@@ -75307,6 +75334,8 @@ func (ec *executionContext) childFields_IngressAccessToken(ctx context.Context, 
 		return ec.fieldContext_IngressAccessToken_fieldId(ctx, field)
 	case "ingressId":
 		return ec.fieldContext_IngressAccessToken_ingressId(ctx, field)
+	case "userId":
+		return ec.fieldContext_IngressAccessToken_userId(ctx, field)
 	case "expiresAt":
 		return ec.fieldContext_IngressAccessToken_expiresAt(ctx, field)
 	case "createdAt":

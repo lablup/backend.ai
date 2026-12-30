@@ -125,6 +125,29 @@ func (ec *executionContext) fieldContext_IngressAccessToken_ingressId(_ context.
 	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _IngressAccessToken_userId(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressAccessToken_userId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IngressAccessToken_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _IngressAccessToken_expiresAt(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -442,6 +465,11 @@ func (ec *executionContext) _IngressAccessToken(ctx context.Context, sel ast.Sel
 		case "ingressId":
 			out.Values[i] = ec._IngressAccessToken_ingressId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userId":
+			out.Values[i] = ec._IngressAccessToken_userId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "expiresAt":

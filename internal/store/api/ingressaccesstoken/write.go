@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -23,9 +24,32 @@ func (s *Store) IssueToken(ctx context.Context, in ingressfrontend.IssueTokenInp
 	return pipeline.Write(ctx, s.env, issueWrite{s: s, in: in})
 }
 
+// IssueMyToken is IssueToken for a token that records the acting user. A request that runs as
+// another user than its requester is refused.
+func (s *Store) IssueMyToken(ctx context.Context, in ingressfrontend.IssueTokenInput) (ingressfrontend.IssuedToken, error) {
+	return pipeline.Write(ctx, s.env, issueMyWrite{issueWrite{s: s, in: in}})
+}
+
 type issueWrite struct {
 	s  *Store
 	in ingressfrontend.IssueTokenInput
+}
+
+type issueMyWrite struct{ issueWrite }
+
+func (issueMyWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.IssueMyTokenOperation(), Read: ingressfrontend.GetTokenOperation()}
+}
+
+// OwnActor implements pipeline.OwnActor.
+func (issueMyWrite) OwnActor() {}
+
+func (w issueMyWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.IssuedToken, error) {
+	u, ok := requestctx.ActingUser(ctx)
+	if !ok {
+		return ingressfrontend.IssuedToken{}, errcode.NewEntity(ingressfrontend.TokenType(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
+	}
+	return w.issue(ctx, tx, &u.ID)
 }
 
 func (issueWrite) Requirement() rbac.Requirement {
@@ -70,6 +94,11 @@ func (w issueWrite) checkOpen(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (w issueWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.IssuedToken, error) {
+	return w.issue(ctx, tx, nil)
+}
+
+// issue makes the token that records user, or no user when it is nil.
+func (w issueWrite) issue(ctx context.Context, tx pgx.Tx, user *entity.UserID) (ingressfrontend.IssuedToken, error) {
 	typ, op := ingressfrontend.TokenType(), errcode.Create
 	if err := w.checkOpen(ctx, tx); err != nil {
 		return ingressfrontend.IssuedToken{}, err
@@ -84,6 +113,7 @@ func (w issueWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (i
 	}
 	row, err := w.s.q.CreateIngressAccessToken(ctx, tx, sqlgen.CreateIngressAccessTokenParams{
 		IngressID: w.in.IngressID, TokenHash: secret.Hash, ExpiresAt: pgtype.Timestamptz{Time: expiry, Valid: true},
+		UserID: user,
 	})
 	if err != nil {
 		return ingressfrontend.IssuedToken{}, db.TranslateError(err, typ, op)
