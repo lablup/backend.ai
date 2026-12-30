@@ -12,7 +12,209 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
+
+const addressBackends = `-- name: AddressBackends :many
+SELECT id, port
+FROM ingress_backends
+WHERE entity_type = 'deployment' AND entity_id = $1::uuid
+ORDER BY id
+`
+
+type AddressBackendsRow struct {
+	ID   ingressfrontend.BackendID
+	Port pgtype.Int4
+}
+
+func (q *Queries) AddressBackends(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]AddressBackendsRow, error) {
+	rows, err := db.Query(ctx, addressBackends, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AddressBackendsRow{}
+	for rows.Next() {
+		var i AddressBackendsRow
+		if err := rows.Scan(&i.ID, &i.Port); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addressCandidates = `-- name: AddressCandidates :many
+SELECT d.id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+WHERE d.state = $1::text
+    AND ($2::uuid[] IS NULL OR NOT d.id = ANY($2::uuid[]))
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'write_address')
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
+            AND l.updated_at + LEAST($3::float8 * power(2, LEAST(l.attempts - 1, $4::int)), $5::float8) * interval '1 second' > now()
+    )
+GROUP BY d.id
+ORDER BY min(f.updated_at), d.id
+LIMIT $6
+`
+
+type AddressCandidatesParams struct {
+	FromState   string
+	Skip        []uuid.UUID
+	BaseSeconds float64
+	MaxExponent int32
+	MaxSeconds  float64
+	Lim         int32
+}
+
+// The deployments of the state with a pending ingress frontend, the one tried longest ago first.
+func (q *Queries) AddressCandidates(ctx context.Context, db DBTX, arg AddressCandidatesParams) ([]entity.DeploymentID, error) {
+	rows, err := db.Query(ctx, addressCandidates,
+		arg.FromState,
+		arg.Skip,
+		arg.BaseSeconds,
+		arg.MaxExponent,
+		arg.MaxSeconds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []entity.DeploymentID{}
+	for rows.Next() {
+		var id entity.DeploymentID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addressGroups = `-- name: AddressGroups :many
+SELECT g.id, g.traffic_weight,
+    EXISTS (SELECT 1 FROM replicas r WHERE r.replica_group_id = g.id AND r.state = 'running' AND r.traffic = 'active')::boolean AS receiving
+FROM replica_groups g
+WHERE g.deployment_id = $1::uuid AND g.state IN ('deploying', 'ready')
+ORDER BY g.id
+`
+
+type AddressGroupsRow struct {
+	ID            uuid.UUID
+	TrafficWeight int32
+	Receiving     bool
+}
+
+// The replica groups that take a share of the requests, and whether each has a replica to
+// receive them.
+func (q *Queries) AddressGroups(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]AddressGroupsRow, error) {
+	rows, err := db.Query(ctx, addressGroups, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AddressGroupsRow{}
+	for rows.Next() {
+		var i AddressGroupsRow
+		if err := rows.Scan(&i.ID, &i.TrafficWeight, &i.Receiving); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addressTarget = `-- name: AddressTarget :many
+SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployment_id,
+    (g.purpose = 'authenticated')::boolean AS authenticated, COALESCE(g.wildcard_domain, '')::text AS domain,
+    rg.execution_environment_id, (i.id IS NOT NULL)::boolean AS has_ingress,
+    COALESCE(i.gateway_namespace, '')::text AS gateway_namespace, COALESCE(i.gateway_name, '')::text AS gateway_name,
+    EXISTS (
+        SELECT 1 FROM ingress_gateway_auths a
+        WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
+            AND a.gateway_name = i.gateway_name AND a.ingress_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
+    )::boolean AS ext_authz_applied
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
+JOIN ingress_groups g ON g.id = f.ingress_group_id
+JOIN deployments d ON d.id = b.entity_id
+JOIN resource_groups rg ON rg.id = d.resource_group_id
+LEFT JOIN ingresses i ON i.ingress_group_id = f.ingress_group_id
+    AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
+WHERE f.id = $1 AND f.state <> 'releasing'
+`
+
+type AddressTargetRow struct {
+	State                  string
+	Subdomain              string
+	Port                   int32
+	BackendID              ingressfrontend.BackendID
+	DeploymentID           uuid.UUID
+	Authenticated          bool
+	Domain                 string
+	ExecutionEnvironmentID *entity.ExecutionEnvironmentID
+	HasIngress             bool
+	GatewayNamespace       string
+	GatewayName            string
+	ExtAuthzApplied        bool
+}
+
+// What one frontend is written from. has_ingress is false when the cluster of the deployment has
+// no ingress of the group. ext_authz_applied is whether the Gateway the ingress has now has its
+// settings applied.
+func (q *Queries) AddressTarget(ctx context.Context, db DBTX, id ingressfrontend.FrontendID) ([]AddressTargetRow, error) {
+	rows, err := db.Query(ctx, addressTarget, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AddressTargetRow{}
+	for rows.Next() {
+		var i AddressTargetRow
+		if err := rows.Scan(
+			&i.State,
+			&i.Subdomain,
+			&i.Port,
+			&i.BackendID,
+			&i.DeploymentID,
+			&i.Authenticated,
+			&i.Domain,
+			&i.ExecutionEnvironmentID,
+			&i.HasIngress,
+			&i.GatewayNamespace,
+			&i.GatewayName,
+			&i.ExtAuthzApplied,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const applyAutoScale = `-- name: ApplyAutoScale :execrows
 UPDATE deployments d
@@ -1648,6 +1850,31 @@ func (q *Queries) InsertTargetReplicaGroup(ctx context.Context, db DBTX, arg Ins
 	return id, err
 }
 
+const lockAddressDeployment = `-- name: LockAddressDeployment :exec
+SELECT d.id
+FROM deployments d
+WHERE d.id = $1
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockAddressDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) error {
+	_, err := db.Exec(ctx, lockAddressDeployment, id)
+	return err
+}
+
+const lockAddressFrontends = `-- name: LockAddressFrontends :exec
+SELECT f.id
+FROM ingress_frontends f
+WHERE f.id = ANY($1::uuid[])
+ORDER BY f.id
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockAddressFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
+	_, err := db.Exec(ctx, lockAddressFrontends, ids)
+	return err
+}
+
 const lockDeploying = `-- name: LockDeploying :many
 SELECT d.id
 FROM deployments d
@@ -2107,6 +2334,34 @@ func (q *Queries) MoveReplicasToTerminating(ctx context.Context, db DBTX, arg Mo
 	items := []uuid.UUID{}
 	for rows.Next() {
 		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingAddressFrontends = `-- name: PendingAddressFrontends :many
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = 'deployment' AND b.entity_id = $1::uuid AND f.state = 'pending'
+ORDER BY f.id
+`
+
+func (q *Queries) PendingAddressFrontends(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]ingressfrontend.FrontendID, error) {
+	rows, err := db.Query(ctx, pendingAddressFrontends, deploymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressfrontend.FrontendID{}
+	for rows.Next() {
+		var id ingressfrontend.FrontendID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -3172,6 +3427,51 @@ type SetComponentGroupAndRevisionParams struct {
 
 func (q *Queries) SetComponentGroupAndRevision(ctx context.Context, db DBTX, arg SetComponentGroupAndRevisionParams) error {
 	_, err := db.Exec(ctx, setComponentGroupAndRevision, arg.PrimaryReplicaGroupID, arg.TargetRevisionID, arg.ID)
+	return err
+}
+
+const setDeploymentURL = `-- name: SetDeploymentURL :execrows
+UPDATE deployments
+SET url = $1
+WHERE id = $2 AND url IS DISTINCT FROM $1
+`
+
+type SetDeploymentURLParams struct {
+	Url pgtype.Text
+	ID  entity.DeploymentID
+}
+
+func (q *Queries) SetDeploymentURL(ctx context.Context, db DBTX, arg SetDeploymentURLParams) (int64, error) {
+	result, err := db.Exec(ctx, setDeploymentURL, arg.Url, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setFrontendAddress = `-- name: SetFrontendAddress :exec
+UPDATE ingress_frontends
+SET state = $1::text, failure_reason = NULLIF($2::text, ''),
+    url = COALESCE(NULLIF($3::text, ''), url),
+    changed_at = CASE WHEN state = $1::text THEN changed_at ELSE now() END, updated_at = now()
+WHERE id = $4
+`
+
+type SetFrontendAddressParams struct {
+	State         string
+	FailureReason string
+	Url           string
+	ID            ingressfrontend.FrontendID
+}
+
+// An empty url keeps the one the frontend has. changed_at moves with the state.
+func (q *Queries) SetFrontendAddress(ctx context.Context, db DBTX, arg SetFrontendAddressParams) error {
+	_, err := db.Exec(ctx, setFrontendAddress,
+		arg.State,
+		arg.FailureReason,
+		arg.Url,
+		arg.ID,
+	)
 	return err
 }
 
