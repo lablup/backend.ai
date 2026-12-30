@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/ingressgroups/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -86,6 +87,56 @@ func (h *Handler) searchAllowed(ctx context.Context, scope ingressgroup.Scope, b
 		}
 	}
 	return h.ops.SearchAllowed(ctx, scope, in)
+}
+
+// SearchDomainsOfIngressGroup reads one page of the domains allowed to use the ingress group.
+func (h *Handler) SearchDomainsOfIngressGroup(ctx context.Context, req gen.SearchDomainsOfIngressGroupRequestObject) (gen.SearchDomainsOfIngressGroupResponseObject, error) {
+	var in ingressgroup.RelationSearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in.Page, err = (pageinput.Args{Limit: b.Limit, Offset: b.Offset}).Page(); err != nil {
+			return nil, err
+		}
+		if f := b.Filter; f != nil {
+			in.Filter = relationFilter((*restfilter.UUIDInput)(f.DomainId), (*restfilter.UUIDInput)(f.IngressGroupId))
+		}
+	}
+	res, err := h.ops.SearchDomains(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId), in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.DomainIngressGroupPage{Items: make([]gen.DomainIngressGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, gen.DomainIngressGroup{DomainId: v.HolderID.UUID(), IngressGroupId: v.IngressGroupID.UUID()})
+	}
+	return gen.SearchDomainsOfIngressGroup200JSONResponse(out), nil
+}
+
+// SearchProjectsOfIngressGroup reads one page of the projects allowed to use the ingress group.
+func (h *Handler) SearchProjectsOfIngressGroup(ctx context.Context, req gen.SearchProjectsOfIngressGroupRequestObject) (gen.SearchProjectsOfIngressGroupResponseObject, error) {
+	var in ingressgroup.RelationSearchInput
+	if b := req.Body; b != nil {
+		var err error
+		if in.Page, err = (pageinput.Args{Limit: b.Limit, Offset: b.Offset}).Page(); err != nil {
+			return nil, err
+		}
+		if f := b.Filter; f != nil {
+			in.Filter = relationFilter((*restfilter.UUIDInput)(f.ProjectId), (*restfilter.UUIDInput)(f.IngressGroupId))
+		}
+	}
+	res, err := h.ops.SearchProjects(ctx, entity.NewID[ingressgroupid.Kind](req.IngressGroupId), in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ProjectIngressGroupPage{Items: make([]gen.ProjectIngressGroup, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, gen.ProjectIngressGroup{ProjectId: v.HolderID.UUID(), IngressGroupId: v.IngressGroupID.UUID()})
+	}
+	return gen.SearchProjectsOfIngressGroup200JSONResponse(out), nil
+}
+
+func relationFilter(holder, group *restfilter.UUIDInput) ingressgroup.RelationFilter {
+	return ingressgroup.RelationFilter{HolderID: restfilter.UUID(holder), IngressGroupID: restfilter.UUID(group)}
 }
 
 // searchInput is the page and the order of a search; the caller sets the filter.
