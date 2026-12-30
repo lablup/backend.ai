@@ -32,7 +32,7 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="scaling_rule"><rect class="box exists" x="34" y="606" width="915" height="50" rx="0"/><text class="t" x="44" y="627">자동 확장 규칙</text><text class="s" x="44" y="644">지표 기준</text></g>
 <g id="access_token"><rect class="box exists" x="34" y="672" width="915" height="33" rx="0"/><text class="t" x="44" y="693">접근 토큰</text></g>
 <g id="designated_agent"><rect class="box exists" x="34" y="721" width="915" height="50" rx="0"/><rect class="ln" x="37" y="724" width="909" height="44"/><text class="t" x="44" y="742">지정한 agent</text><text class="s" x="44" y="759">연결</text></g>
-<g id="ingress_frontend"><rect class="box partial" x="16" y="787" width="933" height="50" rx="0"/><text class="t" x="26" y="808">ingress frontend, backend (일부)</text><text class="s" x="26" y="825">주소와 그 요청을 받는 포트나 앱. 조회만 되고 만드는 API 는 아직 없음</text></g>
+<g id="ingress_frontend"><rect class="box partial" x="16" y="787" width="933" height="50" rx="0"/><text class="t" x="26" y="808">ingress frontend, backend (일부)</text><text class="s" x="26" y="825">주소와 그 요청을 받는 포트나 앱. deployment 에는 생기고, session 앱의 것을 만드는 API 는 아직 없음</text></g>
 <g id="ingress_access_token"><rect class="box exists" x="34" y="853" width="915" height="50" rx="0"/><text class="t" x="44" y="874">ingress 접근 토큰</text><text class="s" x="44" y="891">프로그램이 앱에 접근할 때 보냄</text></g>
 <path class="ln" d="M25 375V416H34"/>
 <path class="ln" d="M25 375V482H34"/>

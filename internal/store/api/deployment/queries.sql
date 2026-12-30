@@ -743,3 +743,9 @@ JOIN recipe_revisions v ON v.recipe_id = r.id
 JOIN recipe_configurations c ON c.revision_id = v.id
 WHERE r.id = @id AND v.id = @revision_id AND c.id = @configuration_id
 FOR SHARE OF r;
+
+-- name: ListServingReplicaRevisions :many
+-- The revisions of the replicas of the deployment that take requests.
+SELECT DISTINCT r.revision_id
+FROM replicas r
+WHERE r.deployment_id = @deployment_id AND r.state = 'running' AND r.traffic = 'active';

@@ -5,6 +5,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/deployment/internal/sqlgen"
@@ -16,6 +17,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -37,10 +40,13 @@ type Deps struct {
 
 // Store runs the operations of the deployment entity. Build it with New.
 type Store struct {
-	std      standard.Env
-	rows     deploymentRows
-	q        *sqlgen.Queries
-	history  *history.Writer
+	std     standard.Env
+	rows    deploymentRows
+	q       *sqlgen.Queries
+	history *history.Writer
+	// claim writes the ingress frontends of a deployment and defaults reads the default groups.
+	claim    *ingressclaim.Writer
+	defaults *ingressuse.Writer
 	spec     *search.Spec
 	searcher *search.Searcher[deployment.Deployment]
 	orders   search.OrderMap[deployment.OrderField]
@@ -115,11 +121,17 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	claim, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	if err != nil {
+		return nil, err
+	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
 		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
 		q:        sqlgen.New(),
 		history:  d.History,
+		claim:    claim,
+		defaults: ingressuse.New(),
 		spec:     spec,
 		searcher: search.New(spec, deploymentScanner{}),
 		orders: search.OrderMap[deployment.OrderField]{

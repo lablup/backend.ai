@@ -57,14 +57,21 @@ SELECT EXISTS (
 -- name: PendIngressGroupFrontends :exec
 -- The frontends with an address in the group, or with one of the ports when every_port is false,
 -- wait for the worker again. A releasing one stays.
+-- The rows are locked in the order of their ids, as every write of several frontends locks them.
+WITH locked AS MATERIALIZED (
+    SELECT f.id
+    FROM ingress_frontends f
+    WHERE f.state <> 'releasing'
+      AND ((f.ingress_group_id = @ingress_group_id AND (@every_port::boolean OR f.port = ANY(@ports::integer[])))
+        OR (f.previous_ingress_group_id = @ingress_group_id::uuid AND (@every_port::boolean OR f.previous_port = ANY(@ports::integer[]))))
+    ORDER BY f.id
+    FOR NO KEY UPDATE OF f)
 UPDATE ingress_frontends
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE state <> 'releasing'
-  AND ((ingress_group_id = @ingress_group_id AND (@every_port::boolean OR port = ANY(@ports::integer[])))
-    OR (previous_ingress_group_id = @ingress_group_id::uuid AND (@every_port::boolean OR previous_port = ANY(@ports::integer[]))));
+WHERE id IN (SELECT id FROM locked);
 
 -- name: IngressGroupHasFrontends :one
 SELECT EXISTS (

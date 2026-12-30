@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/manager/app"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -64,6 +65,9 @@ func newRecipeStartEnv(t *testing.T) recipeStartEnv {
 		pgx.NamedArgs{"mem": w.Mem})
 	w.Scan(t, &folder, `INSERT INTO vfolders (name, project_id, unmanaged_path, quota_scope_id, usage_mode, cloneable, default_mount_permission, state)
 		VALUES ('secret-folder', @p, '/mnt/secret', 'project:x', 'general', false, 'rw', 'ready') RETURNING id`, pgx.NamedArgs{"p": w.Project})
+	var domain uuid.UUID
+	w.Scan(t, &domain, `SELECT domain_id FROM projects WHERE id = @id`, pgx.NamedArgs{"id": w.Project})
+	deploymentstoretest.AllowDefaultIngressGroups(t, pool, domain, project.UUID())
 	// A group the project can use and the caller cannot read.
 	hidden := w.NewGroup(t, true)
 
