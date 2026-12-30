@@ -64,6 +64,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `worker/gatewayauth` (package `workergatewayauth`) | the store of the ext_authz settings of the Gateways (BEP-1092). A token hash is saved before the cluster is written | `ingress_gateway_auths`, `ingress_component_tokens` |
 | `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition | `transition_history` |
 | `worker/history` | A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | the same |
+| `worker/sessionapp` (package `workersessionapp`) | the store of `worker/periodic/sessionapp`. `Claim` takes the next `pending` request with `FOR UPDATE SKIP LOCKED`; `Finish` writes only a `running` one | `session_app_requests` |
 | `store/worker/<entity>` | the store interface defined by `worker/machines/<entity>` (candidates, the current state, one transition in one transaction) | the tables of the entity |
 
 ## common

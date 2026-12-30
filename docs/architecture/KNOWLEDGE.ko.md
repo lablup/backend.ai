@@ -319,7 +319,7 @@ ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 �
 | ingress | 작업 | 세션이나 배포의 앱 하나를 여는 단위. 요청을 받을 backend 하나와 주소인 frontend 여러 개를 가짐 |
 | egress 정책 | 조직 | 도메인, 프로젝트, 사용자의 세션이 접속할 수 있는 외부 범위 |
 
-세션 앱의 시작과 중지는 API 가 요청으로 기록하고 조회하며, 커널에 전달하는 worker 는 아직 없습니다.
+세션 앱의 시작과 중지는 API 가 요청으로 기록하고 조회합니다. worker 가 요청을 커널에 전달하고 결과와 실패 이유를 요청에 저장합니다. 같은 커널과 앱의 요청은 하나씩 처리하고, 커널에 연결하지 못하면 정해진 기간까지 다시 시도합니다.
 
 - 클러스터 하나에 ingress gateway 가 여럿일 수 있습니다. ingress gateway group 하나는 클러스터마다 ingress gateway 를 하나까지 가지므로, 자원 그룹의 클러스터와 ingress gateway group 이 정해지면 ingress gateway 가 하나로 정해집니다.
 - 구현체의 이름(Envoy, Cilium 등)은 엔티티 이름으로 쓰지 않습니다.
