@@ -77,9 +77,16 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[ingress.
 		return row.Updated[ingress.Ingress]{}, err
 	}
 	if !changed {
-		return row.Updated[ingress.Ingress]{Value: held.ingress, Change: row.Unchanged}, nil
+		v, err := u.s.withAuth(ctx, tx, held.ingress, errcode.Update)
+		if err != nil {
+			return row.Updated[ingress.Ingress]{}, err
+		}
+		return row.Updated[ingress.Ingress]{Value: v, Change: row.Unchanged}, nil
 	}
 	if err := u.s.pendFrontends(ctx, tx, updated, errcode.Update); err != nil {
+		return row.Updated[ingress.Ingress]{}, err
+	}
+	if updated, err = u.s.withAuth(ctx, tx, updated, errcode.Update); err != nil {
 		return row.Updated[ingress.Ingress]{}, err
 	}
 	return row.Updated[ingress.Ingress]{Value: updated, Change: row.Changed}, nil
