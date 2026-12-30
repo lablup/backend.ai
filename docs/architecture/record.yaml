@@ -4,7 +4,7 @@ title: {en: "Records and settings", ko: "기록과 설정"}
 panels:
   - id: traces
     group: record
-    label: {en: "Dangling fields", ko: "dangling field"}
+    label: {en: "Records of the entities", ko: "엔티티의 기록"}
     note: {en: "Kept after the entity is purged. Whoever may read the entity may read them", ko: "엔티티가 삭제돼도 남는 데이터. 그 엔티티를 조회할 수 있으면 함께 조회"}
     col: 1
     row: 1
@@ -189,7 +189,7 @@ panels:
       - id: entity_label
         type: EntityLabel
         state: exists
-        kind: field
+        kind: dangling
         of: ["*"]
         label: {en: "Label", ko: "label"}
         note: {en: "A key and a value on any entity", ko: "모든 엔티티에 붙이는 이름과 값"}

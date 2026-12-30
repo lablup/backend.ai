@@ -47,6 +47,7 @@
 | `Exists(join, where)` | `join` is the column of the child table that equals the row id. The label filter and the aggregate use it; a relation filter uses `Relation` |
 | `SettingsContains` | Query keys (`domain/entityext/AGENTS.md`, "Query keys") |
 | `ReadableSession` | A session id column: the sessions a user holds READ on. A list takes it from `pipeline.ReadNestedSessions` |
+| `MatchReached(links, where, col, filter)` | A string column of the rows the links reach. A not operator matches a row that reaches no row its positive twin matches |
 
 - Do not use `Match` on an enum column: the list operators and `lower` fail on an enum. Build an enum filter from `Eq` and `NotOrNull`.
 - An empty `in` matches no row. An empty `notIn` matches every row for `Match` and `Int`; for `ArrayAny` it matches a row with at least one element.

@@ -39,7 +39,7 @@ func (f fakeHealth) ObserveHealth(context.Context, []session.KernelTarget) ([]se
 func TestOnlyTheReportedReplicasAreRecorded(t *testing.T) {
 	a, b := newID(), newID()
 	s := &healthStore{targets: map[deployment.ReplicaID]session.KernelTarget{a: {Name: "a"}, b: {Name: "b"}}}
-	m, err := replicamachine.New(s, fakeHealth{reports: []session.KernelHealthReport{{Name: "a", Health: session.KernelHealthy}}})
+	m, err := replicamachine.New(s, fakeHealth{reports: []session.KernelHealthReport{{Name: "a", Health: session.KernelHealthy}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestOnlyTheReportedReplicasAreRecorded(t *testing.T) {
 func TestAFailedReadOfTheHealthRecordsNothing(t *testing.T) {
 	a := newID()
 	s := &healthStore{targets: map[deployment.ReplicaID]session.KernelTarget{a: {Name: "a"}}}
-	m, err := replicamachine.New(s, fakeHealth{err: errors.New("unreachable")})
+	m, err := replicamachine.New(s, fakeHealth{err: errors.New("unreachable")}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

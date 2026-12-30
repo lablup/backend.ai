@@ -70,7 +70,7 @@ func registerDeployment(t *testing.T, collab workerdeployment.Collaborators) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workerdeployment.New(pool, wake, collab)
+	store, err := workerdeployment.New(pool, wake, collab, workerdeployment.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func registerDeployment(t *testing.T, collab workerdeployment.Collaborators) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replicas, err := replicamachine.New(store, nil)
+	replicas, err := replicamachine.New(store, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

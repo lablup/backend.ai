@@ -40,6 +40,10 @@ type Store struct {
 	searcher *search.Searcher[ingressgroup.IngressGroup]
 	orders   search.OrderMap[ingressgroup.OrderField]
 	filters  search.FilterSpec[ingressgroup.Filter]
+	// relationSpec is the spec of the relation table, which SearchDomains and SearchProjects read.
+	relationSpec *search.Spec
+	domains      holderSearch[entity.DomainKind]
+	projects     holderSearch[entity.ProjectKind]
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -63,6 +67,10 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	relationSpec, err := newRelationSpec()
+	if err != nil {
+		return nil, err
+	}
 	s := &Store{
 		std:    standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
 		graph:  d.Graph,
@@ -77,6 +85,10 @@ func New(d Deps) (*Store, error) {
 			ingressgroup.OrderCreatedAt: search.Col(schema.IngressGroupsCreatedAt),
 		},
 		filters: filterSpec(),
+
+		relationSpec: relationSpec,
+		domains:      newHolderSearch[entity.DomainKind](relationSpec),
+		projects:     newHolderSearch[entity.ProjectKind](relationSpec),
 	}
 	s.rows = groupRows{s: s}
 	return s, nil

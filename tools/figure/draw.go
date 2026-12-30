@@ -81,12 +81,14 @@ type canvas struct {
 func (f *figure) draw(l language, fields map[string][]belonging) string {
 	c := &canvas{lang: l, fields: fields}
 	var height int
-	if len(f.Panels) > 0 {
-		height = c.panels(f)
-	} else {
-		height = c.flow(f)
+	switch {
+	case f.Sketch != nil:
+		height = c.sketch(f.Sketch)
+	case len(f.Panels) > 0:
+		height = c.legend(c.panels(f), true, len(f.Start.To) > 0)
+	default:
+		height = c.legend(c.flow(f), false, len(f.Start.To) > 0)
 	}
-	height = c.legend(height, len(f.Panels) > 0, len(f.Start.To) > 0)
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %[1]d %[2]d" width="%[1]d" height="%[2]d" role="img" aria-label="%[3]s">%[4]s<rect class="bg" width="%[1]d" height="%[2]d"/>
 %[5]s</svg>
 `, width, height, escape(f.Title.in(l)), style, c.String())
@@ -688,7 +690,7 @@ func (c *canvas) legend(y int, line, start bool) int {
 	}{
 		{"", text{EN: "Entity", KO: "엔티티"}},
 		{kindField, text{EN: "Field", KO: "field"}},
-		{kindDangling, text{EN: "Dangling field, kept after its entity", KO: "dangling field. 엔티티가 삭제돼도 남음"}},
+		{kindDangling, text{EN: "Dangling field, of several entity types", KO: "dangling field. 여러 엔티티 타입의 field"}},
 		{kindRelation, text{EN: "Relation", KO: "연결"}},
 	} {
 		c.outline(stateExists, k.kind, area{x: x, y: y + 8, w: 22, h: 14})

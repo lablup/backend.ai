@@ -39,6 +39,6 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M418 667v8"/><path class="ah" d="M418 681l-4 -6h8z"/><text x="432" y="678">Depends on</text>
 <rect class="exists" x="112" y="691" width="22" height="14" rx="7"/><text x="142" y="702">Entity</text>
 <rect class="exists" x="212" y="691" width="22" height="14" rx="0"/><text x="242" y="702">Field</text>
-<rect class="exists" x="312" y="691" width="22" height="14" rx="0"/><rect class="bar" x="312" y="691" width="4" height="14"/><text x="342" y="702">Dangling field, kept after its entity</text>
-<rect class="exists" x="585" y="691" width="22" height="14" rx="0"/><rect class="ln" x="588" y="694" width="16" height="8"/><text x="615" y="702">Relation</text>
+<rect class="exists" x="312" y="691" width="22" height="14" rx="0"/><rect class="bar" x="312" y="691" width="4" height="14"/><text x="342" y="702">Dangling field, of several entity types</text>
+<rect class="exists" x="599" y="691" width="22" height="14" rx="0"/><rect class="ln" x="602" y="694" width="16" height="8"/><text x="629" y="702">Relation</text>
 </svg>

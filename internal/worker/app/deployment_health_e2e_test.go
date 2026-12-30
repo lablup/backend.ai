@@ -36,7 +36,7 @@ func newHealth(t *testing.T) *health {
 	if err := reg.Sync(h.ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	m, err := replicamachine.New(h.store, environment.NewSessionRouter(reg))
+	m, err := replicamachine.New(h.store, environment.NewSessionRouter(reg), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestReportsThatChangeNothingTakeTheSameQueriesForAnyNumberOfReplicas(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: fakeSessions{}})
+	store, err := workerdeployment.New(pool, wake, workerdeployment.Collaborators{Sessions: fakeSessions{}}, workerdeployment.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

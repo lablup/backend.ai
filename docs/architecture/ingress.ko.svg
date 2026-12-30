@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 616" width="980" height="616" role="img" aria-label="ingress 의 구조와 앱을 여는 판정"><style>
+text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
+.bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
+.exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
+.ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
+@media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
+</style>
+<rect class="bg" width="980" height="616"/>
+<style>
+.sb{stroke-width:1}.entity{fill:#eaf0fd;stroke:#2f5fd0}.field{fill:#fff4e0;stroke:#b36b00}.dangling{fill:#e8f6ee;stroke:#1f8a4c}.edge{fill:#1f8a4c}.relation{fill:#f0ecfb;stroke:#6b4fbb}.note{fill:#f7f7f7;stroke:#777}
+.sl{fill:none;stroke:#666;stroke-width:1.4}.refers{stroke-dasharray:5 4}.created{stroke:#2f5fd0;stroke-width:2.4}.belongs{stroke:#b36b00}.h{fill:#666}.hc{fill:#2f5fd0}
+@media (prefers-color-scheme: dark){.entity{fill:#16233f;stroke:#7aa2f7}.field{fill:#33260b;stroke:#e0a040}.dangling{fill:#12301f;stroke:#4fc07f}.edge{fill:#4fc07f}.relation{fill:#2a1f4d;stroke:#a78bfa}.note{fill:#1b2230;stroke:#94a3b8}.sl{stroke:#94a3b8}.created{stroke:#7aa2f7}.belongs{stroke:#e0a040}.h{fill:#94a3b8}.hc{fill:#7aa2f7}}
+</style>
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="h" d="M0 0L10 5L0 10z"/></marker><marker id="hc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="hc" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="sb entity" x="20" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="36" y="69">프로젝트, 사용자</text>
+<text x="36" y="87">역할이 적용되는 범위</text>
+<rect class="sb entity" x="345" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="361" y="69">ingress</text>
+<text x="361" y="87">세션이나 deployment 의 앱 하나를 엶</text>
+<rect class="sb entity" x="670" y="44" width="270" height="62" rx="10"/>
+<text class="t" x="686" y="69">ingress gateway</text>
+<text x="686" y="87">클러스터의 공용 입구</text>
+<rect class="sb entity" x="20" y="150" width="270" height="62" rx="10"/>
+<text class="t" x="36" y="175">세션, deployment</text>
+<text x="36" y="193">요청을 받는 대상</text>
+<rect class="sb entity" x="670" y="150" width="270" height="62" rx="10"/>
+<text class="t" x="686" y="175">클러스터</text>
+<text x="686" y="193">execution environment</text>
+<rect class="sb field" x="400" y="150" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="175">ingress backend</text>
+<text x="416" y="193">요청을 받을 앱이나 포트. 하나</text>
+<rect class="sb field" x="400" y="222" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="247">ingress frontend</text>
+<text x="416" y="265">주소. group 마다 하나까지</text>
+<rect class="sb field" x="400" y="294" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="319">접근 토큰</text>
+<text x="416" y="337">프로그램용. 모든 주소에 적용</text>
+<rect class="sb field" x="400" y="366" width="215" height="58" rx="0"/>
+<text class="t" x="416" y="391">접근 로그인</text>
+<text x="416" y="409">브라우저용. 로그인한 주소를 기록</text>
+<rect class="sb entity" x="670" y="222" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="247">ingress gateway group</text>
+<text x="686" y="265">용도, 도메인, 포트</text>
+<rect class="sb entity" x="670" y="294" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="319">사용자</text>
+<text x="686" y="337">본인용 토큰만</text>
+<rect class="sb entity" x="670" y="366" width="270" height="58" rx="10"/>
+<text class="t" x="686" y="391">로그인 세션</text>
+<text x="686" y="409">WebUI 의 로그인</text>
+<rect class="sb field" x="20" y="294" width="270" height="58" rx="0"/>
+<text class="t" x="36" y="319">배포 그룹의 의존 관계</text>
+<text x="36" y="337">구성 요소끼리의 접근</text>
+<rect class="sb note" x="20" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="36" y="523">1. 주소를 엶</text>
+<text x="36" y="541">ingress frontend 의 주소</text>
+<rect class="sb note" x="255" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="271" y="523">2. ingress 를 찾음</text>
+<text x="271" y="541">frontend 가 소속된 ingress</text>
+<rect class="sb note" x="490" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="506" y="523">3. 권한을 확인</text>
+<text x="506" y="541">브라우저: ingress 의 UPDATE</text>
+<text x="506" y="558">프로그램: 접근 토큰</text>
+<text x="506" y="575">공개 group, TCP 앱: 확인하지 않음</text>
+<rect class="sb note" x="725" y="498" width="215" height="98" rx="0"/>
+<text class="t" x="741" y="523">4. 앱에 전달</text>
+<text x="741" y="541">ingress backend 의 앱이나 포트</text>
+<text x="741" y="558">세션, deployment 의 권한은</text>
+<text x="741" y="575">보지 않음</text>
+<path class="sl created" d="M345 75 H294" marker-end="url(#hc)"/>
+<path class="sl created" d="M615 75 H666" marker-end="url(#hc)"/>
+<path class="sl created" d="M155 150 V110" marker-end="url(#hc)"/>
+<path class="sl refers" d="M380 106 V128 H320 V181 H294" marker-end="url(#h)"/>
+<path class="sl refers" d="M805 106 V146" marker-end="url(#h)"/>
+<path class="sl belongs" d="M600 106 V128 H385 V395 H400 M385 179 H400 M385 251 H400 M385 323 H400"/>
+<path class="sl refers" d="M615 251 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M615 323 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M615 395 H666" marker-end="url(#h)"/>
+<path class="sl refers" d="M290 323 H396" marker-end="url(#h)"/>
+<path class="sl created" d="M20 392 H60" marker-end="url(#hc)"/>
+<path class="sl refers" d="M20 414 H60" marker-end="url(#h)"/>
+<path class="sl belongs" d="M20 436 H60"/>
+<path class="sl next" d="M235 547 H251" marker-end="url(#h)"/>
+<path class="sl next" d="M470 547 H486" marker-end="url(#h)"/>
+<path class="sl next" d="M705 547 H721" marker-end="url(#h)"/>
+<text class="t" x="20" y="28">구조</text>
+<text x="70" y="396">created_in. 권한이 적용됨</text>
+<text x="70" y="418">참조. 권한이 적용되지 않음</text>
+<text x="70" y="440">field 의 소속</text>
+<text class="t" x="20" y="482">앱을 여는 판정</text>
+</svg>

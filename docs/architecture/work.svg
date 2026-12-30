@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1685" width="980" height="1685" role="img" aria-label="Workloads"><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1793" width="980" height="1793" role="img" aria-label="Workloads"><style>
 text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{font-size:13px;font-weight:600;fill:#0f172a}
 .bg{fill:#fff}.band{fill:#eef1f5}.zone{fill:#d9e2ec}.box{stroke-width:1.5}.bar{fill:#64748b}
 .exists{fill:#fff;stroke:#64748b}.partial{fill:#fef3c7;stroke:#b45309;stroke-dasharray:6 3}.planned{fill:#ede9fe;stroke:#6d28d9;stroke-dasharray:2 3}
 .ln{fill:none;stroke:#64748b;stroke-width:1.5}.go{stroke-dasharray:5 4}.frame{fill:none;stroke:#94a3b8}.ah{fill:#64748b}
 @media (prefers-color-scheme: dark){text{fill:#cbd5e1}.t{fill:#f1f5f9}.bg{fill:#0d1117}.band{fill:#1b2230}.zone{fill:#2b3648}.exists{fill:#0d1117;stroke:#94a3b8}.partial{fill:#3b2a06;stroke:#f59e0b}.planned{fill:#2a1f4d;stroke:#a78bfa}.ln{stroke:#94a3b8}.ah,.bar{fill:#94a3b8}}
 </style>
-<rect class="bg" width="980" height="1685"/>
+<rect class="bg" width="980" height="1793"/>
 <path class="ln" d="M328 212V232"/><path class="ah" d="M328 238l-4 -6h8z"/>
 <path class="ln" d="M648 212V232"/><path class="ah" d="M648 238l-4 -6h8z"/>
-<path class="ln" d="M488 911V931"/><path class="ah" d="M488 937l-4 -6h8z"/>
-<path class="ln" d="M488 1412V1432"/><path class="ah" d="M488 1438l-4 -6h8z"/>
+<path class="ln" d="M488 953V973"/><path class="ah" d="M488 979l-4 -6h8z"/>
+<path class="ln" d="M488 1520V1540"/><path class="ah" d="M488 1546l-4 -6h8z"/>
 <rect class="band" x="402" y="8" width="567" height="204" rx="8"/>
 <text class="t" x="412" y="27">Deployment group</text>
 <text class="s" x="412" y="44">Depends on: Deployment</text>
@@ -21,57 +21,62 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <g id="model_deployment"><rect class="box exists" x="16" y="71" width="342" height="50" rx="7"/><text class="t" x="26" y="92">Model deployment</text><text class="s" x="26" y="109">Owns the deployment of the same id</text></g>
 <g id="model_revision"><rect class="box exists" x="34" y="137" width="324" height="67" rx="0"/><text class="t" x="44" y="158">Model revision</text><text class="s" x="44" y="175">Makes one deployment revision</text><text class="s" x="44" y="192">Refers to: Deployment revision</text></g>
 <path class="ln" d="M25 121V170H34"/>
-<rect class="band" x="8" y="238" width="961" height="673" rx="8"/>
+<rect class="band" x="8" y="238" width="961" height="715" rx="8"/>
 <text class="t" x="18" y="257">Deployment</text>
 <text class="s" x="18" y="274">What runs, with or without a model</text>
 <text class="s" x="18" y="291">Depends on: Session</text>
-<g id="deployment"><rect class="box partial" x="16" y="301" width="933" height="74" rx="7"/><text class="t" x="26" y="322">Deployment (partial)</text><text class="s" x="26" y="339">The route to it is planned</text><rect class="partial" x="26" y="346" width="246" height="20" rx="0"/><text x="34" y="360">Ingress frontend, backend (partial)</text></g>
-<g id="deployment_revision"><rect class="box exists" x="34" y="391" width="915" height="50" rx="0"/><text class="t" x="44" y="412">Deployment revision</text><text class="s" x="44" y="429">The settings, which do not change</text></g>
-<g id="replica_group"><rect class="box exists" x="34" y="457" width="915" height="50" rx="0"/><text class="t" x="44" y="478">Replica group</text><text class="s" x="44" y="495">The number of replicas of each revision and the traffic weight</text></g>
-<g id="replica"><rect class="box exists" x="34" y="523" width="915" height="67" rx="0"/><text class="t" x="44" y="544">Replica</text><text class="s" x="44" y="561">One session</text><text class="s" x="44" y="578">Refers to: Session</text></g>
-<g id="scaling_rule"><rect class="box exists" x="34" y="606" width="915" height="50" rx="0"/><text class="t" x="44" y="627">Auto scaling rule</text><text class="s" x="44" y="644">By a metric</text></g>
-<g id="access_token"><rect class="box exists" x="34" y="672" width="915" height="33" rx="0"/><text class="t" x="44" y="693">Access token</text></g>
-<g id="designated_agent"><rect class="box exists" x="34" y="721" width="915" height="50" rx="0"/><rect class="ln" x="37" y="724" width="909" height="44"/><text class="t" x="44" y="742">Designated agent</text><text class="s" x="44" y="759">A relation</text></g>
-<g id="ingress_frontend"><rect class="box partial" x="16" y="787" width="933" height="50" rx="0"/><text class="t" x="26" y="808">Ingress frontend, backend (partial)</text><text class="s" x="26" y="825">An address and the port or app that takes its requests. A deployment gets one; no API makes one of a session app yet</text></g>
-<g id="ingress_access_token"><rect class="box exists" x="34" y="853" width="915" height="50" rx="0"/><text class="t" x="44" y="874">Ingress access token</text><text class="s" x="44" y="891">A program sends it to reach the app</text></g>
-<path class="ln" d="M25 375V416H34"/>
-<path class="ln" d="M25 375V482H34"/>
-<path class="ln" d="M25 375V556H34"/>
-<path class="ln" d="M491 507V517"/><path class="ah" d="M491 523l-4 -6h8z"/>
-<path class="ln" d="M25 375V631H34"/>
-<path class="ln" d="M25 375V688H34"/>
-<path class="ln" d="M25 375V746H34"/>
-<path class="ln" d="M25 837V878H34"/>
-<rect class="band" x="8" y="937" width="961" height="475" rx="8"/>
-<text class="t" x="18" y="956">Session</text>
-<text class="s" x="18" y="973">What runs</text>
-<text class="s" x="18" y="990">Depends on: Data and network</text>
-<g id="session"><rect class="box exists" x="16" y="1000" width="933" height="74" rx="7"/><text class="t" x="26" y="1021">Session</text><text class="s" x="26" y="1038">The request, and the state of the whole</text><rect class="partial" x="26" y="1045" width="246" height="20" rx="0"/><text x="34" y="1059">Ingress frontend, backend (partial)</text><rect class="partial" x="278" y="1045" width="167" height="20" rx="0"/><rect class="bar" x="278" y="1045" width="4" height="20"/><text x="286" y="1059">Session metric (partial)</text><rect class="planned" x="451" y="1045" width="149" height="20" rx="0"/><rect class="bar" x="451" y="1045" width="4" height="20"/><text x="459" y="1059">Session log (planned)</text></g>
-<g id="kernel_group"><rect class="box exists" x="34" y="1090" width="915" height="50" rx="0"/><text class="t" x="44" y="1111">Kernel group</text><text class="s" x="44" y="1128">Image, resources, environment and mounts of one role</text></g>
-<g id="kernel"><rect class="box exists" x="34" y="1156" width="915" height="50" rx="0"/><text class="t" x="44" y="1177">Kernel</text><text class="s" x="44" y="1194">One container</text></g>
-<g id="kernel_device"><rect class="box exists" x="34" y="1222" width="915" height="50" rx="0"/><text class="t" x="44" y="1243">Device of the kernel</text><text class="s" x="44" y="1260">A GPU the kernel got</text></g>
-<g id="allocation"><rect class="box exists" x="34" y="1288" width="915" height="50" rx="0"/><text class="t" x="44" y="1309">Resource allocation</text><text class="s" x="44" y="1326">Requested, reserved and used amount of a kernel</text></g>
-<g id="session_group"><rect class="box exists" x="16" y="1354" width="933" height="50" rx="7"/><text class="t" x="26" y="1375">Session group</text><text class="s" x="26" y="1392">Sessions placed together</text></g>
-<path class="ln" d="M949 1037H960V1379H955"/><path class="ah" d="M949 1379l6 -4v8z"/>
-<path class="ln" d="M25 1074V1115H34"/>
-<path class="ln" d="M25 1074V1181H34"/>
-<path class="ln" d="M491 1140V1150"/><path class="ah" d="M491 1156l-4 -6h8z"/>
-<path class="ln" d="M25 1074V1247H34"/>
-<path class="ln" d="M491 1206V1216"/><path class="ah" d="M491 1222l-4 -6h8z"/>
-<path class="ln" d="M25 1074V1313H34"/>
-<path class="ln" d="M949 1181H960V1313H955"/><path class="ah" d="M949 1313l6 -4v8z"/>
-<rect class="band" x="8" y="1438" width="961" height="187" rx="8"/>
-<text class="t" x="18" y="1457">Data and network</text>
-<text class="s" x="18" y="1474">Used by the sessions</text>
-<g id="vfolder"><rect class="box exists" x="16" y="1484" width="462" height="67" rx="7"/><text class="t" x="26" y="1505">VFolder</text><text class="s" x="26" y="1522">Makes outside: a directory on the volume</text></g>
-<g id="network"><rect class="box exists" x="486" y="1484" width="462" height="67" rx="7"/><text class="t" x="496" y="1505">Network</text><text class="s" x="496" y="1522">Between sessions</text><text class="s" x="496" y="1539">Makes outside: a Service and a NetworkPolicy</text></g>
-<g id="mount_policy"><rect class="box exists" x="34" y="1567" width="444" height="50" rx="0"/><text class="t" x="44" y="1588">Mount policy</text><text class="s" x="44" y="1605">How one user mounts the vfolder</text></g>
-<rect class="box exists" x="112" y="1637" width="22" height="14" rx="3"/><text x="142" y="1648">exists</text>
-<rect class="box partial" x="212" y="1637" width="22" height="14" rx="3"/><text x="242" y="1648">partial</text>
-<rect class="box planned" x="312" y="1637" width="22" height="14" rx="3"/><text x="342" y="1648">planned</text>
-<path class="ln" d="M418 1637v8"/><path class="ah" d="M418 1651l-4 -6h8z"/><text x="432" y="1648">Depends on</text>
-<rect class="exists" x="112" y="1661" width="22" height="14" rx="7"/><text x="142" y="1672">Entity</text>
-<rect class="exists" x="212" y="1661" width="22" height="14" rx="0"/><text x="242" y="1672">Field</text>
-<rect class="exists" x="312" y="1661" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1661" width="4" height="14"/><text x="342" y="1672">Dangling field, kept after its entity</text>
-<rect class="exists" x="585" y="1661" width="22" height="14" rx="0"/><rect class="ln" x="588" y="1664" width="16" height="8"/><text x="615" y="1672">Relation</text>
+<g id="deployment"><rect class="box partial" x="16" y="301" width="933" height="50" rx="7"/><text class="t" x="26" y="322">Deployment (partial)</text><text class="s" x="26" y="339">The route to it is planned</text></g>
+<g id="deployment_revision"><rect class="box exists" x="34" y="367" width="915" height="50" rx="0"/><text class="t" x="44" y="388">Deployment revision</text><text class="s" x="44" y="405">The settings, which do not change</text></g>
+<g id="replica_group"><rect class="box exists" x="34" y="433" width="915" height="50" rx="0"/><text class="t" x="44" y="454">Replica group</text><text class="s" x="44" y="471">The number of replicas of each revision and the traffic weight</text></g>
+<g id="replica"><rect class="box exists" x="34" y="499" width="915" height="67" rx="0"/><text class="t" x="44" y="520">Replica</text><text class="s" x="44" y="537">One session</text><text class="s" x="44" y="554">Refers to: Session</text></g>
+<g id="scaling_rule"><rect class="box exists" x="34" y="582" width="915" height="50" rx="0"/><text class="t" x="44" y="603">Auto scaling rule</text><text class="s" x="44" y="620">By a metric</text></g>
+<g id="access_token"><rect class="box exists" x="34" y="648" width="915" height="33" rx="0"/><text class="t" x="44" y="669">Access token</text></g>
+<g id="designated_agent"><rect class="box exists" x="34" y="697" width="915" height="50" rx="0"/><rect class="ln" x="37" y="700" width="909" height="44"/><text class="t" x="44" y="718">Designated agent</text><text class="s" x="44" y="735">A relation</text></g>
+<g id="app_ingress"><rect class="box planned" x="16" y="763" width="933" height="50" rx="7"/><text class="t" x="26" y="784">Ingress (planned)</text><text class="s" x="26" y="801">Opens one app of a session or a deployment</text></g>
+<g id="ingress_frontend"><rect class="box partial" x="34" y="829" width="915" height="50" rx="0"/><text class="t" x="44" y="850">Backend, frontend (partial)</text><text class="s" x="44" y="867">The app or port that takes the requests, and its addresses. No API makes one of a session app yet</text></g>
+<g id="ingress_access_token"><rect class="box exists" x="34" y="895" width="915" height="50" rx="0"/><text class="t" x="44" y="916">Ingress access token</text><text class="s" x="44" y="933">A program sends it to reach the app</text></g>
+<path class="ln" d="M25 351V392H34"/>
+<path class="ln" d="M25 351V458H34"/>
+<path class="ln" d="M25 351V532H34"/>
+<path class="ln" d="M491 483V493"/><path class="ah" d="M491 499l-4 -6h8z"/>
+<path class="ln" d="M25 351V607H34"/>
+<path class="ln" d="M25 351V664H34"/>
+<path class="ln" d="M25 351V722H34"/>
+<path class="ln" d="M25 813V854H34"/>
+<path class="ln" d="M25 813V920H34"/>
+<rect class="band" x="8" y="979" width="961" height="541" rx="8"/>
+<text class="t" x="18" y="998">Session</text>
+<text class="s" x="18" y="1015">What runs</text>
+<text class="s" x="18" y="1032">Depends on: Data and network</text>
+<g id="session"><rect class="box exists" x="16" y="1042" width="933" height="74" rx="7"/><text class="t" x="26" y="1063">Session</text><text class="s" x="26" y="1080">The request, and the state of the whole</text><rect class="partial" x="26" y="1087" width="167" height="20" rx="0"/><rect class="bar" x="26" y="1087" width="4" height="20"/><text x="34" y="1101">Session metric (partial)</text><rect class="planned" x="199" y="1087" width="149" height="20" rx="0"/><rect class="bar" x="199" y="1087" width="4" height="20"/><text x="207" y="1101">Session log (planned)</text></g>
+<g id="kernel_group"><rect class="box exists" x="34" y="1132" width="915" height="50" rx="0"/><text class="t" x="44" y="1153">Kernel group</text><text class="s" x="44" y="1170">Image, resources, environment and mounts of one role</text></g>
+<g id="kernel"><rect class="box exists" x="34" y="1198" width="915" height="50" rx="0"/><text class="t" x="44" y="1219">Kernel</text><text class="s" x="44" y="1236">One container</text></g>
+<g id="session_app_request"><rect class="box partial" x="34" y="1264" width="915" height="50" rx="0"/><text class="t" x="44" y="1285">App request (partial)</text><text class="s" x="44" y="1302">A start or stop of an app; nothing passes it to the kernel yet</text></g>
+<g id="kernel_device"><rect class="box exists" x="34" y="1330" width="915" height="50" rx="0"/><text class="t" x="44" y="1351">Device of the kernel</text><text class="s" x="44" y="1368">A GPU the kernel got</text></g>
+<g id="allocation"><rect class="box exists" x="34" y="1396" width="915" height="50" rx="0"/><text class="t" x="44" y="1417">Resource allocation</text><text class="s" x="44" y="1434">Requested, reserved and used amount of a kernel</text></g>
+<g id="session_group"><rect class="box exists" x="16" y="1462" width="933" height="50" rx="7"/><text class="t" x="26" y="1483">Session group</text><text class="s" x="26" y="1500">Sessions placed together</text></g>
+<path class="ln" d="M949 1079H960V1487H955"/><path class="ah" d="M949 1487l6 -4v8z"/>
+<path class="ln" d="M25 1116V1157H34"/>
+<path class="ln" d="M25 1116V1223H34"/>
+<path class="ln" d="M491 1182V1192"/><path class="ah" d="M491 1198l-4 -6h8z"/>
+<path class="ln" d="M25 1116V1289H34"/>
+<path class="ln" d="M491 1248V1258"/><path class="ah" d="M491 1264l-4 -6h8z"/>
+<path class="ln" d="M25 1116V1355H34"/>
+<path class="ln" d="M949 1223H960V1355H955"/><path class="ah" d="M949 1355l6 -4v8z"/>
+<path class="ln" d="M25 1116V1421H34"/>
+<path class="ln" d="M949 1223H960V1421H955"/><path class="ah" d="M949 1421l6 -4v8z"/>
+<rect class="band" x="8" y="1546" width="961" height="187" rx="8"/>
+<text class="t" x="18" y="1565">Data and network</text>
+<text class="s" x="18" y="1582">Used by the sessions</text>
+<g id="vfolder"><rect class="box exists" x="16" y="1592" width="462" height="67" rx="7"/><text class="t" x="26" y="1613">VFolder</text><text class="s" x="26" y="1630">Makes outside: a directory on the volume</text></g>
+<g id="network"><rect class="box exists" x="486" y="1592" width="462" height="67" rx="7"/><text class="t" x="496" y="1613">Network</text><text class="s" x="496" y="1630">Between sessions</text><text class="s" x="496" y="1647">Makes outside: a Service and a NetworkPolicy</text></g>
+<g id="mount_policy"><rect class="box exists" x="34" y="1675" width="444" height="50" rx="0"/><text class="t" x="44" y="1696">Mount policy</text><text class="s" x="44" y="1713">How one user mounts the vfolder</text></g>
+<rect class="box exists" x="112" y="1745" width="22" height="14" rx="3"/><text x="142" y="1756">exists</text>
+<rect class="box partial" x="212" y="1745" width="22" height="14" rx="3"/><text x="242" y="1756">partial</text>
+<rect class="box planned" x="312" y="1745" width="22" height="14" rx="3"/><text x="342" y="1756">planned</text>
+<path class="ln" d="M418 1745v8"/><path class="ah" d="M418 1759l-4 -6h8z"/><text x="432" y="1756">Depends on</text>
+<rect class="exists" x="112" y="1769" width="22" height="14" rx="7"/><text x="142" y="1780">Entity</text>
+<rect class="exists" x="212" y="1769" width="22" height="14" rx="0"/><text x="242" y="1780">Field</text>
+<rect class="exists" x="312" y="1769" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1769" width="4" height="14"/><text x="342" y="1780">Dangling field, of several entity types</text>
+<rect class="exists" x="599" y="1769" width="22" height="14" rx="0"/><rect class="ln" x="602" y="1772" width="16" height="8"/><text x="629" y="1780">Relation</text>
 </svg>

@@ -8,7 +8,9 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/project"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -98,7 +100,37 @@ func (r deploymentsRead) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted
 			res.Items[i].CurrentRevisionID = &id
 		}
 	}
+	if err := r.s.publishDeployments(ctx, tx, res.Items); err != nil {
+		return query.Result[deployment.Deployment]{}, err
+	}
 	return res, nil
+}
+
+// publishDeployments sets the public setting, the route port and the address of each deployment
+// of items from its ingress frontends, as the deployment store does
+// (ingressfrontend.PublicAddressOf).
+func (s *Store) publishDeployments(ctx context.Context, tx pgx.Tx, items []deployment.Deployment) error {
+	ids := make([]uuid.UUID, len(items))
+	for i, d := range items {
+		ids[i] = d.ID.UUID()
+	}
+	frontends, err := s.addresses.Frontends(ctx, tx, ids)
+	if err != nil {
+		return db.TranslateError(err, entity.DeploymentKind{}.Type(), errcode.Search)
+	}
+	for i := range items {
+		of := frontends[items[i].ID.UUID()]
+		publications := make([]ingressfrontend.Publication, len(of))
+		for j, f := range of {
+			publications[j] = ingressfrontend.Publication{
+				ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
+				Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
+			}
+		}
+		address := ingressfrontend.PublicAddressOf(publications)
+		items[i].OpenToPublic, items[i].RoutePort, items[i].URL = address.OpenToPublic, address.Port, address.URL
+	}
+	return nil
 }
 
 // deploymentCond turns a filter into a condition: the conditions that are set apply together.
@@ -126,10 +158,10 @@ func deploymentCond(f deployment.Filter) search.Cond {
 		cs = append(cs, search.Match(schema.DeploymentsStrategy, *f.Strategy))
 	}
 	if f.OpenToPublic != nil {
-		cs = append(cs, search.Eq(schema.DeploymentsOpenToPublic, *f.OpenToPublic))
+		cs = append(cs, openToPublicCond(*f.OpenToPublic))
 	}
 	if f.URL != nil {
-		cs = append(cs, search.MatchNullable(schema.DeploymentsURL, *f.URL))
+		cs = append(cs, urlCond(*f.URL))
 	}
 	if f.Tags != nil {
 		cs = append(cs, search.ArrayAny(schema.DeploymentsTags, *f.Tags))
@@ -176,8 +208,7 @@ func deploymentColumns() []schema.AnyCol {
 		schema.DeploymentsResourceGroupID, schema.DeploymentsCreatorID, schema.DeploymentsOwnerID, schema.DeploymentsTags,
 		schema.DeploymentsDesiredState, schema.DeploymentsState, schema.DeploymentsTargetRevisionID,
 		schema.DeploymentsPrimaryReplicaGroupID, schema.DeploymentsTargetReplicaGroupID, schema.DeploymentsReplicaCount,
-		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsRoutePort, schema.DeploymentsURL,
-		schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
+		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
 		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsManagedBy,
 		schema.DeploymentsCreatedAt,
 		schema.DeploymentsUpdatedAt, schema.DeploymentsTerminatedAt,
@@ -195,7 +226,7 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	if err := r.Scan(
 		&d.ID, &d.Name, &d.DomainID, &d.ProjectID, &d.ResourceGroupID, &creator, &d.OwnerID, &d.Tags,
 		&desired, &state, &d.TargetRevisionID, &d.PrimaryReplicaGroup, &d.TargetReplicaGroup, &d.ReplicaCount,
-		&d.DesiredReplicaCount, &d.OpenToPublic, &d.RoutePort, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
+		&d.DesiredReplicaCount, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
 		&d.DeployingTimeoutSecs, &policy, &managedBy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
 	); err != nil {
 		return deployment.Deployment{}, err

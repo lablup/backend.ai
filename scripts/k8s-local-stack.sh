@@ -51,6 +51,10 @@
 #   BAI_LOCAL_DB_IMAGE       image of the PostgreSQL container (default postgres:16.3-alpine)
 #   BAI_LOCAL_KERNEL_BASE    base image of the kernel image the script builds and loads into the
 #                            cluster; the image runs `sleep infinity` (default busybox:1.37)
+#   BAI_LOCAL_ENTRYPOINT     1 builds the entrypoint image (build-entrypoint-image.sh), loads it into
+#                            the cluster and sets it as the `entrypoint_image` of the execution
+#                            environment, so a kernel Pod runs the kernel entrypoint and not the
+#                            command of its image (default 0)
 set -euo pipefail
 
 # The binaries read BACKEND_AI_* variables of the shell: drop them, so nothing of a shell that
@@ -71,9 +75,11 @@ db_port=${BAI_LOCAL_DB_PORT:-18432}
 manager_port=${BAI_LOCAL_MANAGER_PORT:-18091}
 db_image=${BAI_LOCAL_DB_IMAGE:-postgres:16.3-alpine}
 kernel_base=${BAI_LOCAL_KERNEL_BASE:-busybox:1.37}
+entrypoint=${BAI_LOCAL_ENTRYPOINT:-0}
 
 db_name=bai-local-db-$cluster
 kernel_image=bai-local-kernel-$cluster:1
+entrypoint_image=bai-local-entrypoint-$cluster:1
 namespace=bai-kernel
 # The driver and the DeviceClass of the fake GPU of k8s-local.sh. The execution environment names
 # them; it is not the default GPU driver of the runtime.
@@ -119,6 +125,7 @@ validate() {
 	[[ $db_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_DB_PORT must be a number: $db_port"
 	[[ $manager_port =~ ^[0-9]+$ ]] || die "BAI_LOCAL_MANAGER_PORT must be a number: $manager_port"
 	[[ $cluster =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "BAI_K8S_CLUSTER must be a DNS label: $cluster"
+	[[ $entrypoint == [01] ]] || die "BAI_LOCAL_ENTRYPOINT must be 0 or 1: $entrypoint"
 }
 
 # pid_running returns 0 when the pid file names a live process of the binary of this stack, so a
@@ -236,6 +243,15 @@ EOF
 	kind load docker-image "$kernel_image" --name "$cluster" >/dev/null
 }
 
+# build_entrypoint_image builds the entrypoint image for the architecture of the nodes and loads it
+# into the cluster.
+build_entrypoint_image() {
+	local arch
+	arch=$(kc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
+	"$script_dir/build-entrypoint-image.sh" "$entrypoint_image" "$arch" >/dev/null
+	kind load docker-image "$entrypoint_image" --name "$cluster" >/dev/null
+}
+
 # bootstrap makes the rows the first superadmin needs: a domain, the policies and the user, all of
 # the name system. The rows have no node in the permission graph, so the superadmin only sets up:
 # the domain, the policies and the user of the stack are made through the API.
@@ -299,8 +315,9 @@ configure() {
 	k8s_api=$BAI_K8S_API_SERVER
 	k8s_ca=$(printf '%s' "$BAI_K8S_CA_CERT_BASE64" | base64 -d)
 	environment=$(call_api "$token" POST /execution-environments 201 "$(jq -n --arg a "$k8s_api" --arg ca "$k8s_ca" --arg c "$cred" \
-		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" \
-		'{name: "local", kind: "kubernetes", api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}')" | id_of)
+		--arg n "$namespace" --argjson gid "$BAI_STORAGE_DATA_GID" --arg d "$gpu_driver" --arg i "$([ "$entrypoint" = 0 ] || echo "$entrypoint_image")" \
+		'{name: "local", kind: "kubernetes", api_address: $a, ca_bundle: $ca, credential_id: $c, namespace: $n, data_gid: $gid, gpu_driver: $d, gpu_device_class: $d}
+		 + (if $i == "" then {} else {entrypoint_image: $i} end)')" | id_of)
 	# Each resource group selects the nodes of one value of the default node label key: the two nodes
 	# of the cluster of k8s-local.sh.
 	group=$(call_api "$token" POST /resource-groups 201 "$(jq -n --arg e "$environment" \
@@ -403,6 +420,9 @@ up() {
 	# it valid for the days the stack runs.
 	(umask 077 && BAI_K8S_TOKEN_TTL=${BAI_K8S_TOKEN_TTL:-720h} "$k8s_local" env >"$stack_dir/k8s.env")
 	build_kernel_image
+	if [ "$entrypoint" = 1 ]; then
+		build_entrypoint_image
+	fi
 	start_db
 	build_binaries
 	"$bin_dir/manager" migrate up | tail -n 1
@@ -444,6 +464,9 @@ down() {
 	fi
 	if docker image inspect "$kernel_image" >/dev/null 2>&1; then
 		docker rmi "$kernel_image" >/dev/null
+	fi
+	if docker image inspect "$entrypoint_image" >/dev/null 2>&1; then
+		docker rmi "$entrypoint_image" >/dev/null
 	fi
 	"$k8s_local" down
 	rm -rf "$stack_dir"

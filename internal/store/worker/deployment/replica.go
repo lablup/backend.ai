@@ -227,7 +227,7 @@ func (s *Store) applyReplicaMove(ctx context.Context, tx pgx.Tx, step deployment
 		return nil, fmt.Errorf("move the replicas of %s: %d of %d moved after the check", step.Phase, len(moved), len(met))
 	}
 	if step.To == deployment.ReplicaTerminated {
-		if err := s.purgeHealthChecks(ctx, tx, moved); err != nil {
+		if err := s.purgeReplicaObjects(ctx, tx, moved); err != nil {
 			return nil, err
 		}
 	}
@@ -251,7 +251,9 @@ func replicaChanges(step deployment.ReplicaStep, met []ReplicaHit) []history.Sta
 }
 
 // TerminateCandidates returns at most limit terminating replicas whose session is still
-// live and whose grace period passed, or that never ran.
+// live and whose grace period passed, or that never ran. The grace period counts from the
+// record of the label that stops the requests; a label that has failed for
+// Options.LabelGiveUp counts as written at the end of that time.
 func (s *Store) TerminateCandidates(ctx context.Context, in deployment.Scan[deployment.ReplicaKind]) ([]deployment.ReplicaID, error) {
 	ids, err := s.terminateScan(ctx, s.pool, candidates(nil, replicaUUIDs(in.Skip), in.Backoff, in.Limit))
 	if err != nil {
@@ -262,7 +264,8 @@ func (s *Store) TerminateCandidates(ctx context.Context, in deployment.Scan[depl
 
 func (s *Store) terminateScan(ctx context.Context, db sqlgen.DBTX, sc scan) ([]uuid.UUID, error) {
 	return s.q.ReplicaTerminateTargets(ctx, db, sqlgen.ReplicaTerminateTargetsParams{
-		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim})
+		Ids: sc.ids, Skip: sc.skip, BaseSeconds: sc.base, MaxExponent: maxExponent, MaxSeconds: sc.max, Lim: sc.lim,
+		LabelKind: deployment.TrafficLabelObjectKind, GiveUpSeconds: s.labelGiveUp.Seconds()})
 }
 
 // TerminateSessions asks the sessions of the terminating replicas of ids to end. It returns

@@ -1,6 +1,8 @@
 package deployment
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -65,6 +67,33 @@ const MaxTrafficWeight int32 = 100
 // replica is made, and its observed_state is the health state of the replica.
 const HealthCheckObjectKind = "health_check"
 
+// TrafficLabelObjectKind is the external_kind of the runtime object of the traffic label of a
+// replica's Pod; its name (external_id) is the replica id. Its observed_state is the label the
+// worker last wrote, writing while a write of receiving is not confirmed, and there is none
+// before the first write.
+const TrafficLabelObjectKind = "traffic_label"
+
+// The values of a traffic label.
+const (
+	TrafficLabelReceiving    = "receiving"
+	TrafficLabelNotReceiving = "not_receiving"
+	TrafficLabelWriting      = "writing"
+)
+
+// TrafficLabel is what the Pod of the main kernel of a replica is to be labelled with.
+type TrafficLabel struct {
+	ID      ReplicaID
+	GroupID uuid.UUID
+	// Receiving is whether the replica takes requests.
+	Receiving bool
+	// Kernel is the name of the main kernel. It is empty when no kernel is on an agent, so
+	// there is no Pod to label.
+	Kernel        string
+	EnvironmentID *entity.ExecutionEnvironmentID
+	// Timeout is the most the write may take.
+	Timeout time.Duration
+}
+
 // Error codes of the transitions the worker records with a failure result.
 const (
 	// CodeDeployingTimeout is the code of a deployment that rolls back because the target
@@ -81,6 +110,8 @@ const (
 	// CodeReplicaSessionEnded is the code of a running replica whose session ended or is
 	// ending.
 	CodeReplicaSessionEnded = "session_ended"
+	// CodeTrafficLabelFailed is the code of a replica whose traffic label could not be written.
+	CodeTrafficLabelFailed = "traffic_label_failed"
 )
 
 // Slot is a requested quantity of a resource slot of a replica session.
@@ -147,6 +178,7 @@ const (
 	PhaseScale            = "scale"
 	PhaseTerminateSession = "terminate_session"
 	PhaseObserveHealth    = "observe_health"
+	PhaseLabelTraffic     = "label_traffic"
 )
 
 // SessionResult is what the session creation function returns for one replica: the id of the

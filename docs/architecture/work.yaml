@@ -93,19 +93,23 @@ panels:
         label: {en: "Designated agent", ko: "지정한 agent"}
         note: {en: "A relation", ko: "연결"}
         tables: [agent_deployment_relations]
+      - id: app_ingress
+        state: planned
+        label: {en: "Ingress", ko: "ingress"}
+        note: {en: "Opens one app of a session or a deployment", ko: "세션이나 배포의 앱 하나를 엶"}
       - id: ingress_frontend
         type: IngressFrontend
         state: partial
         kind: field
-        of: [Deployment, Session]
-        label: {en: "Ingress frontend, backend", ko: "ingress frontend, backend"}
-        note: {en: "An address and the port or app that takes its requests. A deployment gets one; no API makes one of a session app yet", ko: "주소와 그 요청을 받는 포트나 앱. deployment 에는 생기고, session 앱의 것을 만드는 API 는 아직 없음"}
+        owner: app_ingress
+        label: {en: "Backend, frontend", ko: "backend, frontend"}
+        note: {en: "The app or port that takes the requests, and its addresses. No API makes one of a session app yet", ko: "요청을 받는 앱이나 포트와 그 주소. 세션 앱의 것을 만드는 API 는 아직 없음"}
         tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: ingress_access_token
         type: IngressAccessToken
         state: exists
         kind: field
-        owner: ingress_frontend
+        owner: app_ingress
         label: {en: "Ingress access token", ko: "ingress 접근 토큰"}
         note: {en: "A program sends it to reach the app", ko: "프로그램이 앱에 접근할 때 보냄"}
         tables: [ingress_access_tokens]
@@ -140,6 +144,14 @@ panels:
         label: {en: "Kernel", ko: "커널"}
         note: {en: "One container", ko: "컨테이너 하나"}
         refs: [{field: kernelGroupId, to: kernel_group, member: true}]
+      - id: session_app_request
+        type: SessionAppRequest
+        state: partial
+        kind: field
+        owner: session
+        label: {en: "App request", ko: "앱 요청"}
+        note: {en: "A start or stop of an app; nothing passes it to the kernel yet", ko: "앱의 시작이나 중지. 커널에 전달하는 곳은 아직 없음"}
+        refs: [{field: kernelId, to: kernel, member: true}]
       - id: kernel_device
         type: KernelDevice
         state: exists

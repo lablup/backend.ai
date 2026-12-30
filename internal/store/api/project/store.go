@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
@@ -49,6 +50,8 @@ type Store struct {
 	orders   search.OrderMap[project.OrderField]
 	// deployments reads the rows of the deployments table that belong to a project.
 	deployments deploymentSearch
+	// addresses reads the ingress frontends of those deployments.
+	addresses *ingressaddress.Reader
 	// candidates list the related rows of a scoped search.
 	candidates candidates
 }
@@ -90,14 +93,15 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
-		global:   d.Gate.GlobalID(),
-		graph:    d.Graph,
-		history:  d.History,
-		q:        sqlgen.New(),
-		uses:     ingressuse.New(),
-		spec:     spec,
-		searcher: search.New(spec, projectScanner{}),
+		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		global:    d.Gate.GlobalID(),
+		graph:     d.Graph,
+		history:   d.History,
+		q:         sqlgen.New(),
+		addresses: ingressaddress.New(),
+		uses:      ingressuse.New(),
+		spec:      spec,
+		searcher:  search.New(spec, projectScanner{}),
 		orders: search.OrderMap[project.OrderField]{
 			project.OrderCreatedAt: search.Col(schema.ProjectsCreatedAt),
 			project.OrderUpdatedAt: search.Col(schema.ProjectsUpdatedAt),

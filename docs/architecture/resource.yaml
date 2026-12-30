@@ -36,12 +36,12 @@ panels:
         note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
       - id: ingress_access
         type: DomainIngressGroup
-        state: partial
+        state: exists
         kind: relation
         with: [ProjectIngressGroup]
         tables: [entity_ingress_group_relations]
-        label: {en: Ingress access, ko: ingress 허용}
-        note: {en: "Per domain or project. No search yet", ko: "도메인, 프로젝트별. 검색은 아직 없음"}
+        label: {en: Ingress gateway access, ko: ingress gateway 허용}
+        note: {en: "Per domain or project", ko: "도메인, 프로젝트별"}
       - id: group_assignment
         type: DomainResourceGroupAssignment
         state: exists
@@ -129,13 +129,13 @@ panels:
       - id: ingress_group
         type: IngressGroup
         state: exists
-        label: {en: Ingress group, ko: ingress group}
-        note: {en: "Ingresses of one purpose, at most one per cluster", ko: "같은 용도의 ingress 를 묶음. 클러스터마다 하나까지"}
+        label: {en: Ingress gateway group, ko: ingress gateway group}
+        note: {en: "Ingress gateways of one purpose, at most one per cluster", ko: "같은 용도의 ingress gateway 를 묶음. 클러스터마다 하나까지"}
       - id: ingress
         type: Ingress
         state: exists
         external: true
-        label: {en: Ingress, ko: ingress}
+        label: {en: Ingress gateway, ko: ingress gateway}
         note: {en: Where the app requests from outside enter a cluster. Replaces the App Proxy, ko: 외부의 앱 요청이 클러스터로 들어오는 지점. App Proxy 를 대체}
         refs: [{field: ingressGroupId, to: ingress_group, member: true}, {field: executionEnvironmentId, to: cluster, member: true}]
   - id: images
