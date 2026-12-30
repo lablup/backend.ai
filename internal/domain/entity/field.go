@@ -6,11 +6,13 @@ import (
 	"github.com/google/uuid"
 )
 
-// FieldKind is a marker for one kind of field row owned by an entity.
+// FieldKind is a marker for one kind of field row that belongs to an entity.
 type FieldKind interface{ FieldType() Type }
 
-// DanglingFieldKind is a field kind whose rows outlive their target, so a row has no owner
-// entity. It has no permission type: the READ of the entity a row records decides.
+// DanglingFieldKind is a field kind whose table holds the fields of several entity types: a row
+// records its one parent entity, and the permission of that entity decides. Whether
+// a row stays after the parent entity is purged is not part of the kind: a record stays, and a
+// label is deleted.
 type DanglingFieldKind interface {
 	FieldKind
 	Dangling()
