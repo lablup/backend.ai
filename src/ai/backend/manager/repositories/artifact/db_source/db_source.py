@@ -538,11 +538,17 @@ class ArtifactDBSource:
     async def reject_artifact(self, revision_id: uuid.UUID) -> ArtifactRevisionData:
         async with self._db.begin_session() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRevisionRow).where(ArtifactRevisionRow.id == revision_id)
+                sa.select(ArtifactRevisionRow)
+                .where(ArtifactRevisionRow.id == revision_id)
+                .with_for_update()
             )
             row = result.scalar_one_or_none()
             if row is None:
                 raise ArtifactRevisionNotFoundError()
+            if row.status in ArtifactStatus.import_in_progress():
+                raise ArtifactRevisionImportInProgressError(
+                    f"Artifact revision {revision_id} is being imported"
+                )
 
             update_stmt = (
                 sa.update(ArtifactRevisionRow)

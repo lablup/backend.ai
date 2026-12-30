@@ -803,6 +803,36 @@ class TestArtifactRevisionRepository:
 
         assert rejected_revision.status == ArtifactStatus.REJECTED
 
+    @pytest.mark.parametrize("status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_reject_artifact_revision_being_imported(
+        self,
+        artifact_repository: ArtifactRepository,
+        sample_revision_id: uuid.UUID,
+        status: ArtifactStatus,
+    ) -> None:
+        """A revision being imported cannot be rejected and keeps its status"""
+        await artifact_repository.update_artifact_revision_status(sample_revision_id, status)
+
+        with pytest.raises(ArtifactRevisionImportInProgressError):
+            await artifact_repository.reject_artifact(sample_revision_id)
+
+        revision = await artifact_repository.get_artifact_revision_by_id(sample_revision_id)
+        assert revision.status == status
+
+    async def test_reject_available_artifact_revision(
+        self,
+        artifact_repository: ArtifactRepository,
+        sample_revision_id: uuid.UUID,
+    ) -> None:
+        """An approved revision can still be rejected"""
+        await artifact_repository.update_artifact_revision_status(
+            sample_revision_id, ArtifactStatus.AVAILABLE
+        )
+
+        rejected_revision = await artifact_repository.reject_artifact(sample_revision_id)
+
+        assert rejected_revision.status == ArtifactStatus.REJECTED
+
     async def test_reset_artifact_revision_status(
         self,
         artifact_repository: ArtifactRepository,
