@@ -12,6 +12,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearClaimPrevious = `-- name: ClearClaimPrevious :execrows
+UPDATE ingress_frontends
+SET previous_ingress_gateway_group_id = NULL, previous_subdomain = NULL, previous_port = NULL, updated_at = now()
+WHERE id = $1::uuid AND previous_ingress_gateway_group_id IS NOT NULL
+`
+
+func (q *Queries) ClearClaimPrevious(ctx context.Context, db DBTX, id uuid.UUID) (int64, error) {
+	result, err := db.Exec(ctx, clearClaimPrevious, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countClaimGroupHolders = `-- name: CountClaimGroupHolders :one
 SELECT count(*)
 FROM entity_ingress_gateway_group_relations

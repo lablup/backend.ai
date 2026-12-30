@@ -60,6 +60,10 @@ func (*stuckAddresses) ObserveAppAddress(context.Context, *entity.ExecutionEnvir
 	return appaddress.Status{State: appaddress.StateApplied}, nil
 }
 
+func (*stuckAddresses) DeleteAppPreviousRoute(context.Context, *entity.ExecutionEnvironmentID, ingressfrontend.FrontendID) error {
+	return nil
+}
+
 func TestAnEnvironmentThatTimesOutDoesNotDelayTheOthers(t *testing.T) {
 	stuck := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
 	healthy := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))

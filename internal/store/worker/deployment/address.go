@@ -86,6 +86,13 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 		Authenticated: t.Authenticated, HasIngressGateway: t.HasIngressGateway, GatewayNamespace: t.GatewayNamespace,
 		GatewayName: t.GatewayName, ExtAuthzApplied: t.ExtAuthzApplied, Backend: t.BackendID, Timeout: s.addressTimeout,
 	}
+	if t.PreviousSubdomain != "" {
+		target.Previous = &appaddress.PreviousTarget{
+			Subdomain: t.PreviousSubdomain, Domain: t.PreviousDomain, Port: t.PreviousPort, Authenticated: t.PreviousAuthenticated,
+			HasIngressGateway: t.PreviousHasIngressGateway, GatewayNamespace: t.PreviousGatewayNamespace,
+			GatewayName: t.PreviousGatewayName, ExtAuthzApplied: t.PreviousExtAuthzApplied,
+		}
+	}
 	for _, b := range backends {
 		backend := appaddress.Backend{ID: b.ID}
 		if b.Port.Valid {
@@ -101,7 +108,8 @@ func (s *Store) readAddress(ctx context.Context, db sqlgen.DBTX, id ingressfront
 
 // RecordAddresses records what writing the frontends of a deployment of state gave. A frontend
 // whose plan is no longer the one written is left pending, one another writer had applied too,
-// so that it is written again. A cluster that could not be asked writes the failure row of the
+// so that it is written again. An applied one gives up its previous address, which is closed by
+// then, with the name and port held for it. A cluster that could not be asked writes the failure row of the
 // deployment. The URL of the deployment follows its frontends. While a deployment of the state,
 // this one too, has a frontend not tried yet, it wakes the deployment Machine, so that the ones past the
 // limit of a scan do not wait for the poll.
@@ -136,6 +144,11 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			}
 			if err := s.q.SetFrontendAddress(ctx, tx, set); err != nil {
 				return fmt.Errorf("record the address: %w", err)
+			}
+			if set.State == string(appaddress.FrontendApplied) {
+				if err := s.claim.ClosePrevious(ctx, tx, set.ID.UUID()); err != nil {
+					return err
+				}
 			}
 			if w.Unreached {
 				unreached = w.Reason

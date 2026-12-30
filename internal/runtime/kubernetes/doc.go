@@ -153,7 +153,9 @@
 //
 // App addresses (BEP-1092, package domain/appaddress): ApplyAppAddress writes one Service
 // `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the
-// ingress frontend with the ratio of the groups. A Service has one port for each ingress backend
+// ingress frontend with the ratio of the groups. An address with Previous is written as the
+// HTTPRoute `app-<frontend id>-previous`, so that both addresses take requests until
+// DeleteAppPreviousRoute. A Service has one port for each ingress backend
 // of the deployment, whose number comes from the id of the backend and stays when the port of the
 // backend changes, and selects the Pods LabelReplica labelled as receiving. Every rule of the
 // HTTPRoute has no request timeout and removes the header of the component token, and the CORS of
@@ -161,7 +163,8 @@
 // a rule of its own with an `Origin` header match. An object with the name that Backend.AI did not
 // make is a rejection and is not deleted. The spec of an object is compared with the wanted one, so
 // a change made in the cluster is reverted. ObserveAppAddress answers applied once Envoy Gateway
-// accepted the HTTPRoute and resolved its backends at its generation. DeleteAppRoute and
+// accepted the HTTPRoute and resolved its backends at its generation; a backend it has not found
+// is pending, as it may read the route before the new Service. DeleteAppRoute, both routes, and
 // DeleteAppServices delete the objects.
 //
 // The container receives the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID and

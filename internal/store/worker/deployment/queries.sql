@@ -1276,7 +1276,8 @@ ORDER BY f.id;
 -- name: AddressTarget :many
 -- What one frontend is written from. has_ingress_gateway is false when the cluster of the deployment has
 -- no ingress gateway of the group. ext_authz_applied is whether the Gateway the ingress gateway has now has its
--- settings applied.
+-- settings applied. The previous_ columns are the same of the previous address, previous_subdomain
+-- empty with none.
 SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployment_id,
     (g.purpose = 'authenticated')::boolean AS authenticated, COALESCE(g.wildcard_domain, '')::text AS domain,
     rg.execution_environment_id, (i.id IS NOT NULL)::boolean AS has_ingress_gateway,
@@ -1285,7 +1286,17 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
         SELECT 1 FROM ingress_gateway_auths a
         WHERE a.execution_environment_id = i.execution_environment_id AND a.gateway_namespace = i.gateway_namespace
             AND a.gateway_name = i.gateway_name AND a.ingress_gateway_id = i.id AND a.state = 'applied' AND a.unused_since IS NULL
-    )::boolean AS ext_authz_applied
+    )::boolean AS ext_authz_applied,
+    COALESCE(f.previous_subdomain, '')::text AS previous_subdomain, COALESCE(f.previous_port, 0)::integer AS previous_port,
+    COALESCE(pg.purpose = 'authenticated', false)::boolean AS previous_authenticated,
+    COALESCE(pg.wildcard_domain, '')::text AS previous_domain, (pi.id IS NOT NULL)::boolean AS previous_has_ingress_gateway,
+    COALESCE(pi.gateway_namespace, '')::text AS previous_gateway_namespace,
+    COALESCE(pi.gateway_name, '')::text AS previous_gateway_name,
+    EXISTS (
+        SELECT 1 FROM ingress_gateway_auths a
+        WHERE a.execution_environment_id = pi.execution_environment_id AND a.gateway_namespace = pi.gateway_namespace
+            AND a.gateway_name = pi.gateway_name AND a.ingress_gateway_id = pi.id AND a.state = 'applied' AND a.unused_since IS NULL
+    )::boolean AS previous_ext_authz_applied
 FROM ingress_frontends f
 JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
@@ -1293,6 +1304,9 @@ JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
 LEFT JOIN ingress_gateways i ON i.ingress_gateway_group_id = f.ingress_gateway_group_id
     AND i.execution_environment_id = rg.execution_environment_id AND i.kind = 'kubernetes'
+LEFT JOIN ingress_gateway_groups pg ON pg.id = f.previous_ingress_gateway_group_id
+LEFT JOIN ingress_gateways pi ON pi.ingress_gateway_group_id = f.previous_ingress_gateway_group_id
+    AND pi.execution_environment_id = rg.execution_environment_id AND pi.kind = 'kubernetes'
 WHERE f.id = @id AND f.state <> 'releasing';
 
 -- name: AddressBackends :many

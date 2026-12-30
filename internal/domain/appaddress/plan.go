@@ -51,8 +51,22 @@ type Target struct {
 	Backends []Backend
 	// Groups are the replica groups that take a share of the requests.
 	Groups []TargetGroup
+	// Previous is the address the frontend had before the current one and keeps open until the
+	// current one is applied, nil when there is none.
+	Previous *PreviousTarget
 	// Timeout is the most the requests of the write may take.
 	Timeout time.Duration
+}
+
+// PreviousTarget is what was read of the previous address of a frontend, as the fields of the same
+// names of Target.
+type PreviousTarget struct {
+	Subdomain, Domain             string
+	Port                          int32
+	Authenticated                 bool
+	HasIngressGateway             bool
+	GatewayNamespace, GatewayName string
+	ExtAuthzApplied               bool
 }
 
 // TargetGroup is a replica group as it was read.
@@ -65,7 +79,8 @@ type TargetGroup struct {
 
 // Plan decides what the frontend is written as, or the state it is left in without a write: it
 // fails with no ingress gateway or no domain, and waits for the ext_authz settings of a frontend of
-// authenticated use or for a replica group.
+// authenticated use or for a replica group. The previous address is planned beside it, whatever
+// becomes of the current one.
 func (t Target) Plan() Plan {
 	host := t.Subdomain + "." + t.Domain
 	p := Plan{
@@ -88,7 +103,24 @@ func (t Target) Plan() Plan {
 	case len(t.Groups) == 0:
 		p.State, p.Reason = FrontendPending, ReasonNoGroups
 	}
+	p.Previous, p.PreviousAuthenticated = t.previous()
 	return p
+}
+
+// previous is the previous address as it is written and whether it is of authenticated use. It is
+// nil with none, and when it cannot be written: with no ingress gateway, domain or replica group,
+// and for authenticated use without the ext_authz settings, as it would take requests unchecked.
+func (t Target) previous() (*Address, bool) {
+	old := t.Previous
+	if old == nil || !old.HasIngressGateway || old.Domain == "" || len(t.Groups) == 0 ||
+		(old.Authenticated && !old.ExtAuthzApplied) {
+		return nil, false
+	}
+	return &Address{
+		Frontend: t.Frontend, Previous: true, Hostname: old.Subdomain + "." + old.Domain,
+		Backend: t.Backend, Backends: t.Backends, Groups: t.shares(),
+		Gateway: Gateway{Namespace: old.GatewayNamespace, Name: old.GatewayName, Port: old.Port},
+	}, old.Authenticated
 }
 
 // shares gives each group its ratio. A group with no replica to receive requests gets 0 when
@@ -114,7 +146,11 @@ type Plan struct {
 	Authenticated bool
 	// Address has no AllowedOrigins.
 	Address Address
-	URL     string
+	// Previous is the previous address to keep open, nil for none, with no AllowedOrigins;
+	// PreviousAuthenticated is whether it is of authenticated use.
+	Previous              *Address
+	PreviousAuthenticated bool
+	URL                   string
 	// State, when set, is recorded with Reason and nothing is written.
 	State  FrontendState
 	Reason string
