@@ -70,8 +70,9 @@ const defaultAddressTimeout = 10 * time.Second
 // interval, so that the poll after a write finds the frontend due and not one poll later.
 const defaultAddressRecheck = 45 * time.Second
 
-// labelHoldTimeouts is how many label timeouts an unconfirmed write of receiving keeps the
-// terminating side away from the replica: the call ends within one, and the other is margin.
+// labelHoldTimeouts is how many label timeouts an unconfirmed write of a label keeps the other
+// label from the replica, running or terminating: the call ends within one, and the other is
+// margin.
 const labelHoldTimeouts = 2
 
 // Options tunes the Store.
