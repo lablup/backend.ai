@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -614,8 +615,15 @@ class TestScanArtifactsAction:
             type=ArtifactRegistryType.HUGGINGFACE,
         )
 
+    @pytest.mark.parametrize(
+        ("limit", "order"),
+        [(None, None), (0, ModelSortKey.DOWNLOADS), (10, None)],
+        ids=["neither", "zero-limit", "no-order"],
+    )
     async def test_huggingface_without_limit_order_raises(
         self,
+        limit: int | None,
+        order: ModelSortKey | None,
         artifact_service: ArtifactService,
         mock_artifact_registry_repository: MagicMock,
         mock_object_storage_repository: MagicMock,
@@ -639,12 +647,13 @@ class TestScanArtifactsAction:
         action = ScanArtifactsAction(
             artifact_type=ArtifactType.MODEL,
             registry_id=registry_id,
-            limit=None,
-            order=None,
+            limit=limit,
+            order=order,
             search=None,
         )
-        with pytest.raises(ArtifactRegistryBadScanRequestError):
+        with pytest.raises(ArtifactRegistryBadScanRequestError) as exc_info:
             await artifact_service.scan(action)
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
     async def test_huggingface_valid_scan_upserts(
         self,
@@ -989,6 +998,41 @@ class TestDelegateScanArtifactsAction:
         )
         with pytest.raises(ServerMisconfiguredError):
             await service.delegate_scan_artifacts(action)
+
+    async def test_delegation_to_non_reservoir_raises_bad_request(
+        self,
+        mock_artifact_repository: MagicMock,
+        mock_artifact_registry_repository: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        mock_config_provider_delegator: MagicMock,
+    ) -> None:
+        """Delegating a scan to a non-Reservoir registry raises ArtifactRegistryBadScanRequestError"""
+        mock_artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=ArtifactRegistryID(uuid4()),
+                registry_id=uuid4(),
+                name="hf-registry",
+                type=ArtifactRegistryType.HUGGINGFACE,
+            )
+        )
+        service = self._build_service(
+            mock_artifact_repository,
+            mock_artifact_registry_repository,
+            mock_reservoir_repository,
+            mock_config_provider_delegator,
+        )
+
+        action = DelegateScanArtifactsAction(
+            delegator_reservoir_id=uuid4(),
+            artifact_type=ArtifactType.MODEL,
+            search=None,
+            order=ModelSortKey.DOWNLOADS,
+            delegatee_target=None,
+            limit=10,
+        )
+        with pytest.raises(ArtifactRegistryBadScanRequestError) as exc_info:
+            await service.delegate_scan_artifacts(action)
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
 
 class TestRetrieveModelAction:
