@@ -95,9 +95,11 @@ RETURNING id, name, session_type, tier, priority, is_preemptible, cluster_mode, 
     project_id, user_id, resource_group_id, session_group_id, replica_id;
 
 -- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES (@session_id, @role, @replica_count, sqlc.narg(image_id), sqlc.narg(image_name), sqlc.narg(architecture), sqlc.narg(shmem),
-    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id))
+    sqlc.narg(startup_command), sqlc.narg(bootstrap_script), @preopen_ports::integer[], @cuda_devices, sqlc.narg(device_model_id),
+    @runs_image_command, sqlc.narg(image_command)::text[])
 RETURNING id;
 
 -- name: CreateKernelGroupEnviron :exec
@@ -263,7 +265,7 @@ ORDER BY rank;
 
 -- name: GetCreateImage :one
 -- service_ports is the label an administrator set, or else the scanned one.
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
 FROM images
 WHERE id = @id;
@@ -318,7 +320,7 @@ FROM sessions
 WHERE user_id = @user_id AND name = @name AND state NOT IN ('terminated', 'cancelled');
 
 -- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, runs_image_command, created_at
 FROM kernel_groups
 WHERE session_id = ANY(@session_ids::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role;

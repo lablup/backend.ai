@@ -5020,6 +5020,8 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
+	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
+	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`
 	// Number of kernels. Left out is 1.
 	ClusterSize *int `json:"clusterSize,omitempty" validate:"omitnil,min=1"`
 	// The kernel groups, instead of the values above.
@@ -8246,6 +8248,8 @@ type KernelGroup struct {
 	Shmem *BinarySizeInfo `json:"shmem,omitempty"`
 	// Command the kernel runs.
 	StartupCommand *string `json:"startupCommand,omitempty"`
+	// Added in 27.01.0. Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+	RunsImageCommand bool `json:"runsImageCommand"`
 	// Bootstrap script.
 	BootstrapScript *string `json:"bootstrapScript,omitempty"`
 	// Ports opened before the kernel runs.

@@ -1827,28 +1827,29 @@ type ComplexityRoot struct {
 	}
 
 	KernelGroup struct {
-		Architecture    func(childComplexity int) int
-		BootstrapScript func(childComplexity int) int
-		CreatedAt       func(childComplexity int) int
-		CudaDevices     func(childComplexity int) int
-		DeviceModel     func(childComplexity int) int
-		DeviceModelID   func(childComplexity int) int
-		Environ         func(childComplexity int, filter *KernelGroupEnvironFilter, orderBy []*KernelGroupEnvironOrderBy, limit *int, offset *int) int
-		FieldID         func(childComplexity int) int
-		ID              func(childComplexity int) int
-		Image           func(childComplexity int) int
-		ImageID         func(childComplexity int) int
-		ImageName       func(childComplexity int) int
-		Kernels         func(childComplexity int, filter *KernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) int
-		PreopenPorts    func(childComplexity int) int
-		ReplicaCount    func(childComplexity int) int
-		ResourceSlots   func(childComplexity int, filter *KernelGroupResourceSlotFilter, orderBy []*KernelGroupResourceSlotOrderBy, limit *int, offset *int) int
-		Role            func(childComplexity int) int
-		Session         func(childComplexity int) int
-		SessionID       func(childComplexity int) int
-		Shmem           func(childComplexity int) int
-		StartupCommand  func(childComplexity int) int
-		VfolderMounts   func(childComplexity int, filter *KernelGroupVFolderMountFilter, limit *int, offset *int) int
+		Architecture     func(childComplexity int) int
+		BootstrapScript  func(childComplexity int) int
+		CreatedAt        func(childComplexity int) int
+		CudaDevices      func(childComplexity int) int
+		DeviceModel      func(childComplexity int) int
+		DeviceModelID    func(childComplexity int) int
+		Environ          func(childComplexity int, filter *KernelGroupEnvironFilter, orderBy []*KernelGroupEnvironOrderBy, limit *int, offset *int) int
+		FieldID          func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Image            func(childComplexity int) int
+		ImageID          func(childComplexity int) int
+		ImageName        func(childComplexity int) int
+		Kernels          func(childComplexity int, filter *KernelFilter, orderBy []*KernelOrderBy, limit *int, offset *int) int
+		PreopenPorts     func(childComplexity int) int
+		ReplicaCount     func(childComplexity int) int
+		ResourceSlots    func(childComplexity int, filter *KernelGroupResourceSlotFilter, orderBy []*KernelGroupResourceSlotOrderBy, limit *int, offset *int) int
+		Role             func(childComplexity int) int
+		RunsImageCommand func(childComplexity int) int
+		Session          func(childComplexity int) int
+		SessionID        func(childComplexity int) int
+		Shmem            func(childComplexity int) int
+		StartupCommand   func(childComplexity int) int
+		VfolderMounts    func(childComplexity int, filter *KernelGroupVFolderMountFilter, limit *int, offset *int) int
 	}
 
 	KernelGroupEnviron struct {
@@ -12643,6 +12644,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.KernelGroup.Role(childComplexity), true
+	case "KernelGroup.runsImageCommand":
+		if e.ComplexityRoot.KernelGroup.RunsImageCommand == nil {
+			break
+		}
+
+		return e.ComplexityRoot.KernelGroup.RunsImageCommand(childComplexity), true
 	case "KernelGroup.session":
 		if e.ComplexityRoot.KernelGroup.Session == nil {
 			break
@@ -49554,6 +49561,10 @@ type KernelGroup implements Node {
   """
   startupCommand: String
   """
+  Added in 27.01.0. Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+  """
+  runsImageCommand: Boolean!
+  """
   Bootstrap script.
   """
   bootstrapScript: String
@@ -66100,6 +66111,10 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
   """
+  Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for ` + "`" + `INTERACTIVE` + "`" + `. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is ` + "`" + `false` + "`" + `.
+  """
+  runsImageCommand: Boolean = null
+  """
   Number of kernels. Left out is 1.
   """
   clusterSize: Int = null @goTag(key: "validate", value: "omitnil,min=1")
@@ -75244,6 +75259,8 @@ func (ec *executionContext) childFields_KernelGroup(ctx context.Context, field g
 		return ec.fieldContext_KernelGroup_shmem(ctx, field)
 	case "startupCommand":
 		return ec.fieldContext_KernelGroup_startupCommand(ctx, field)
+	case "runsImageCommand":
+		return ec.fieldContext_KernelGroup_runsImageCommand(ctx, field)
 	case "bootstrapScript":
 		return ec.fieldContext_KernelGroup_bootstrapScript(ctx, field)
 	case "preopenPorts":

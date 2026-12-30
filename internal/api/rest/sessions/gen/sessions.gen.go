@@ -752,6 +752,9 @@ type CreateSessionInput struct {
 	// Resources Requested resource slots. The GPU is asked as one of `cuda.mem` (bytes, a whole number), `cuda.shares` (becomes `cuda.mem` of the number times the `cuda_share_unit_memory` of the scheduling profile, rounded up to a byte) or `cuda.device` (a whole number of GPU devices, each kernel takes the whole devices of a node); a request that gives more than one of them is rejected.
 	Resources *[]KernelGroupResourceSlotInput `json:"resources,omitempty" validate:"omitnil,unique=SlotName,dive"`
 
+	// RunsImageCommand Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `interactive`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected with 409, scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
+	RunsImageCommand *bool `json:"runs_image_command,omitempty"`
+
 	// SessionGroupId UUID of a session group of the same owner and project.
 	SessionGroupId *openapi_types.UUID `json:"session_group_id,omitempty"`
 
@@ -1084,6 +1087,9 @@ type KernelGroup struct {
 
 	// Role Role of the group, unique in the session.
 	Role string `json:"role"`
+
+	// RunsImageCommand Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+	RunsImageCommand bool `json:"runs_image_command"`
 
 	// SessionId UUID of the session.
 	SessionId openapi_types.UUID `json:"session_id"`

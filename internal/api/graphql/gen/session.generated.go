@@ -3382,7 +3382,7 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId", "recipe"}
+	fieldsInOrder := [...]string{"projectId", "userId", "name", "sessionType", "imageId", "deviceModelId", "resources", "shmem", "environ", "mounts", "preopenPorts", "bootstrapScript", "runsImageCommand", "clusterSize", "kernelGroups", "clusterMode", "tier", "priority", "isPreemptible", "agentSelectionPolicy", "interpolation", "resourceGroupId", "agentIds", "dependencies", "networkId", "sessionGroupId", "tag", "callbackUrl", "batch", "sessionTemplateId", "recipe"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3473,6 +3473,13 @@ func (ec *executionContext) unmarshalInputCreateSessionInput(ctx context.Context
 				return it, err
 			}
 			it.BootstrapScript = data
+		case "runsImageCommand":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("runsImageCommand"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RunsImageCommand = data
 		case "clusterSize":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clusterSize"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
