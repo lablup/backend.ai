@@ -261,7 +261,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | 결정 | 고정된 위치 |
 |---|---|
 | lease `released_ingress_frontend` 의 작업이 15초마다, 해제 대기가 된 지 1분이 지난 frontend 의 route 를 삭제한 뒤 row 를 삭제한다. 1분은 해제 전에 읽은 값으로 route 를 작성하는 호출(제한 10초)이 끝나는 시간이다. 대상의 종류와 상태는 보지 않는다 | `internal/worker/periodic/releasedfrontend/job.go` |
-| 이름과 포트의 확보 row 는 route 를 삭제한 뒤에 frontend 와 함께 삭제한다. frontend 가 남지 않은 backend 는 그 ingress 와 함께 삭제한다 | `internal/store/common/ingressclaim/change.go` |
+| 이름과 포트의 확보 row 는 route 를 삭제한 뒤에 frontend 와 함께 삭제한다. frontend 가 남지 않은 backend 는 그 ingress 와 함께 삭제하고, 그 deployment 의 나머지 frontend 를 반영 대기로 변경한다. 실행 환경이 없고 worker 에 기본 실행 환경도 없으면 route 가 없는 것으로 본다 | `internal/store/common/ingressclaim/change.go` |
 | route 삭제에 실패한 frontend 는 남기고 다음 주기에 다시 시도한다. 실행 환경에 접근할 수 없거나 그 환경이 등록되지 않았으면 그동안 frontend 와 이름, 포트가 남는다. 요청이 시간 초과된 실행 환경의 나머지 frontend 는 다음 주기에 처리한다 | `internal/worker/periodic/releasedfrontend/job.go` |
 
 ## Gateway 의 ext_authz 설정은 worker 의 주기 작업이 유지한다

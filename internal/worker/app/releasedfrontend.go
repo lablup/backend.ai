@@ -9,16 +9,24 @@ import (
 	releasedfrontendjob "github.com/lablup/backend.ai/internal/worker/periodic/releasedfrontend"
 )
 
+// releasedFrontendDeps are what the routine of the released frontends is built from.
+type releasedFrontendDeps struct {
+	pool     *pgxpool.Pool
+	runtimes *environment.Registry
+	wake     workerreleasedfrontend.Waker
+	opts     releasedfrontendjob.Options
+}
+
 // registerReleasedFrontends registers the routine that closes the addresses of the releasing
 // ingress frontends.
-func registerReleasedFrontends(w *reconcile.Worker, pool *pgxpool.Pool, runtimes *environment.Registry, o releasedfrontendjob.Options) error {
-	store, err := workerreleasedfrontend.New(pool)
+func registerReleasedFrontends(w *reconcile.Worker, d releasedFrontendDeps) error {
+	store, err := workerreleasedfrontend.New(d.pool, d.wake)
 	if err != nil {
 		return err
 	}
 	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{
-		Store: store, Routes: environment.NewAppAddressRouter(runtimes), Runtimes: runtimes, Clock: reconcile.SystemClock{},
-	}, o)
+		Store: store, Routes: environment.NewAppAddressRouter(d.runtimes), Runtimes: d.runtimes, Clock: reconcile.SystemClock{},
+	}, d.opts)
 	if err != nil {
 		return err
 	}

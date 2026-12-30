@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -30,17 +31,25 @@ type releasedEnv struct {
 	refused ingressid.FrontendID
 	// failRemove fails the next removal, as a worker that dies after the routes are deleted.
 	failRemove bool
+	// woken counts the wake-ups of the deployment Machine.
+	woken int
+	// batch is Options.Batch of the job, zero for the default.
+	batch int
 }
+
+func (e *releasedEnv) Notify(entity.Type) { e.woken++ }
 
 // newReleasedEnv builds the job on a test database; the test is skipped under -short.
 func newReleasedEnv(t *testing.T) *releasedEnv {
 	t.Helper()
 	pool := dbtest.New(t)
-	store, err := workerreleasedfrontend.New(pool)
+	e := &releasedEnv{t: t, pool: pool, cluster: environment.NewFakeEnvironment("default")}
+	store, err := workerreleasedfrontend.New(pool, e)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &releasedEnv{t: t, pool: pool, store: store, cluster: environment.NewFakeEnvironment("default")}
+	e.store = store
+	return e
 }
 
 func (e *releasedEnv) DeleteAppRoute(ctx context.Context, _ *entity.ExecutionEnvironmentID, id ingressid.FrontendID) error {
@@ -71,7 +80,7 @@ func (e *releasedEnv) Defer(ctx context.Context, id ingressid.FrontendID) error 
 func (e *releasedEnv) job() *releasedfrontendjob.Job {
 	e.t.Helper()
 	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{Store: e, Routes: e, Runtimes: e, Clock: reconcile.SystemClock{}},
-		releasedfrontendjob.Options{})
+		releasedfrontendjob.Options{Batch: e.batch})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -103,12 +112,33 @@ func (e *releasedEnv) exec(query string, args ...any) {
 // backend adds the ingress, its node and its backend of a session.
 func (e *releasedEnv) backend() uuid.UUID {
 	e.t.Helper()
-	target := uuid.Must(uuid.NewV7())
-	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
-	ingress := e.id(`INSERT INTO ingresses (entity_type, entity_id) VALUES ('session', $1) RETURNING id`, target)
+	return e.backendOf("session", e.target("session"), "app")
+}
+
+// target adds the node of a session or a deployment.
+func (e *releasedEnv) target(typ string) uuid.UUID {
+	e.t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ($1, $2)`, typ, id)
+	return id
+}
+
+// backendOf adds the ingress, its node and its backend of an app of a session.
+func (e *releasedEnv) backendOf(typ string, target uuid.UUID, app string) uuid.UUID {
+	e.t.Helper()
+	ingress := e.id(`INSERT INTO ingresses (entity_type, entity_id) VALUES ($1, $2) RETURNING id`, typ, target)
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress', $1)`, ingress)
-	return e.id(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) VALUES ('session', $1, 'app', $2) RETURNING id`,
-		target, ingress)
+	return e.id(`INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+		typ, target, app, ingress)
+}
+
+// backendOfPort adds the ingress, its node and its backend of a port of the deployment.
+func (e *releasedEnv) backendOfPort(deployment uuid.UUID, port int) uuid.UUID {
+	e.t.Helper()
+	ingress := e.id(`INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id`, deployment)
+	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress', $1)`, ingress)
+	return e.id(`INSERT INTO ingress_backends (entity_type, entity_id, port, ingress_id) VALUES ('deployment', $1, $2, $3) RETURNING id`,
+		deployment, port, ingress)
 }
 
 // frontend adds a frontend of the backend in the default group of purpose, in the state for two
@@ -277,7 +307,7 @@ func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t
 	if n := a.calls(frontend); n != 0 {
 		t.Fatalf("%d writes of a releasing frontend", n)
 	}
-	store, err := workerreleasedfrontend.New(a.pool)
+	store, err := workerreleasedfrontend.New(a.pool, releasedWaker{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,3 +324,143 @@ func TestAReleasedFrontendOfADeploymentIsNotWrittenAndIsClosedInItsEnvironment(t
 		t.Fatalf("routes deleted in %s, %v; want %s", got, ok, a.cluster)
 	}
 }
+
+// A deployment that lost a backend has its other frontends written again, so that the Services
+// stop naming it. One that kept the backend has nothing to write.
+func TestARemovedBackendPendsTheOtherFrontendsOfItsDeployment(t *testing.T) {
+	e := newReleasedEnv(t)
+	dep := e.target("deployment")
+	lost, kept := e.backendOfPort(dep, 8000), e.backendOfPort(dep, 8001)
+	e.frontend(lost, "public", "releasing")
+	other := e.frontend(kept, "public", "applied")
+	state := func() (out string) {
+		if err := e.pool.QueryRow(t.Context(), `SELECT state FROM ingress_frontends WHERE id = $1`, other.UUID()).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	shared := e.frontend(kept, "authenticated", "releasing")
+	e.refused = shared
+	e.pass()
+	if state() != "pending" || e.woken != 1 {
+		t.Fatalf("state = %s, %d wake-ups after the backend went; want pending and one", state(), e.woken)
+	}
+
+	e.exec(`UPDATE ingress_frontends SET state = 'applied' WHERE id = $1`, other.UUID())
+	e.refused = ingressid.FrontendID{}
+	e.pass()
+	e.wantKept(shared, false, "released")
+	if state() != "applied" || e.woken != 1 {
+		t.Fatalf("state = %s, %d wake-ups with the backend left; want applied and one", state(), e.woken)
+	}
+}
+
+// A frontend that cannot be removed goes behind the others, so a pass of one reaches them.
+func TestAFailedFrontendGoesBehindTheOthers(t *testing.T) {
+	e := newReleasedEnv(t)
+	stuck := e.frontend(e.backend(), "public", "releasing")
+	other := e.frontend(e.backend(), "public", "releasing")
+	e.refused, e.batch = stuck, 1
+	e.pass()
+	e.wantKept(other, true, "behind the first of the pass")
+	e.pass()
+	e.wantKept(other, false, "after the failed one went back")
+	e.wantKept(stuck, true, "its routes cannot be deleted")
+}
+
+// A frontend of a session with no execution environment in a worker with no default one has no
+// route, and its row goes.
+func TestAReleasedFrontendWithNoEnvironmentAndNoDefaultIsRemoved(t *testing.T) {
+	e := newReleasedEnv(t)
+	released := e.frontend(e.backend(), "public", "releasing")
+	reg, err := environment.NewRegistry(environment.Options{Concurrency: 1}, nil, environment.FakeFactory{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Sync(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{
+		Store: e.store, Routes: environment.NewAppAddressRouter(reg), Runtimes: reg, Clock: reconcile.SystemClock{},
+	}, releasedfrontendjob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := e.pool.QueryRow(t.Context(), `SELECT count(*) FROM ingress_frontends WHERE id = $1`, released.UUID()).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatal("the frontend is left")
+	}
+}
+
+// releasedPass is a pass of fixed frontends in which the environment silent does not answer.
+type releasedPass struct {
+	due                      []ingressfrontend.Released
+	silent                   entity.ExecutionEnvironmentID
+	asked, removed, deferred []ingressid.FrontendID
+}
+
+func (p *releasedPass) Due(context.Context, time.Duration, int) ([]ingressfrontend.Released, error) {
+	return p.due, nil
+}
+
+func (p *releasedPass) Remove(_ context.Context, id ingressid.FrontendID) error {
+	p.removed = append(p.removed, id)
+	return nil
+}
+
+func (p *releasedPass) Defer(_ context.Context, id ingressid.FrontendID) error {
+	p.deferred = append(p.deferred, id)
+	return nil
+}
+
+// DeleteAppRoute returns when the time of the request ran out for the silent environment.
+func (p *releasedPass) DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, id ingressid.FrontendID) error {
+	p.asked = append(p.asked, id)
+	if *env != p.silent {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (*releasedPass) Loaded() bool { return true }
+
+func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForReleasedFrontends(t *testing.T) {
+	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	released := func(env *entity.ExecutionEnvironmentID) ingressfrontend.Released {
+		return ingressfrontend.Released{Frontend: entity.NewFieldID[ingressid.Kind](uuid.Must(uuid.NewV7())), EnvironmentID: env}
+	}
+	first, second, third := released(&silent), released(&silent), released(&answering)
+	p := &releasedPass{due: []ingressfrontend.Released{first, second, third}, silent: silent}
+	// The time of a request is over as soon as it starts, so nothing waits.
+	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{Store: p, Routes: p, Runtimes: p, Clock: reconcile.SystemClock{}},
+		releasedfrontendjob.Options{CallTimeout: time.Nanosecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []ingressid.FrontendID{first.Frontend, third.Frontend}; !slices.Equal(p.asked, want) {
+		t.Errorf("asked = %v, want %v", p.asked, want)
+	}
+	if want := []ingressid.FrontendID{third.Frontend}; !slices.Equal(p.removed, want) {
+		t.Errorf("removed = %v, want %v", p.removed, want)
+	}
+	if want := []ingressid.FrontendID{first.Frontend, second.Frontend}; !slices.Equal(p.deferred, want) {
+		t.Errorf("deferred = %v, want %v", p.deferred, want)
+	}
+}
+
+// releasedWaker ignores the wake-ups.
+type releasedWaker struct{}
+
+func (releasedWaker) Notify(entity.Type) {}

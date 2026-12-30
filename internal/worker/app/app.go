@@ -474,7 +474,7 @@ func New(ctx context.Context, c Completed) (_ *Worker, err error) {
 		deps.labels, deps.addresses, deps.webUIOrigins = addresses, addresses, c.gatewayConfig.WebUIOrigins
 		runtimes = append(runtimes, syncer)
 		envRegistry = c.environments.registry
-		if err := registerReleasedFrontends(rec, pool, envRegistry, c.released); err != nil {
+		if err := registerReleasedFrontends(rec, releasedFrontendDeps{pool: pool, runtimes: envRegistry, wake: wake, opts: c.released}); err != nil {
 			return nil, err
 		}
 		if err := registerSessionApps(rec, pool, environment.NewAppRouter(envRegistry), c.appRequests); err != nil {

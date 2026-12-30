@@ -310,3 +310,12 @@ SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
 WHERE b.id = @id::uuid
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id);
+
+-- name: LockClaimTargetFrontends :exec
+-- Every frontend of the target, locked in the order of their ids.
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
+ORDER BY f.id
+FOR NO KEY UPDATE OF f;

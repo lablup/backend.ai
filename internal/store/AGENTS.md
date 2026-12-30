@@ -61,6 +61,7 @@ The worker's store packages are under `store/worker/`. `lease`, `listen` and `hi
 | `worker/identityrecheck` (package `workeridentityrecheck`) | the store of `worker/identityrecheck`, static SQL because the worker has no acting user | `user_identities`, `auth_providers`, `login_sessions`, `user_tokens`, `login_history` |
 | `worker/identityrecheck` | `Claim` takes the due identities with `FOR UPDATE SKIP LOCKED` and moves `rechecked_at` | the same |
 | `worker/identityrecheck` | `ReplaceToken` writes a refresh token only while the stored value is the one read. `Revoke` revokes the sessions and tokens of the user in the lock order user, session, token | the same |
+| `worker/releasedfrontend` (package `workerreleasedfrontend`) | the store of `worker/periodic/releasedfrontend`. `Remove` is called once the routes are deleted | `ingress_frontends`, `ingress_backends`, `ingresses` |
 | `worker/gatewayauth` (package `workergatewayauth`) | the store of the ext_authz settings of the Gateways (BEP-1092). A token hash is saved before the cluster is written | `ingress_gateway_auths`, `ingress_component_tokens` |
 | `worker/history` (package `workerhistory`) | `reconcile.FailureStore`. Records a failure without a condition | `transition_history` |
 | `worker/history` | A repeated failure of an attempt that did not move the row (`from_state` equal to `to_state`) raises `attempts` of the last failure row of its phase after the last state change instead of adding a row | the same |

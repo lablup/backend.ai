@@ -715,6 +715,26 @@ func (q *Queries) LockClaimTargetBackend(ctx context.Context, db DBTX, arg LockC
 	return id, err
 }
 
+const lockClaimTargetFrontends = `-- name: LockClaimTargetFrontends :exec
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+WHERE b.entity_type = $1 AND b.entity_id = $2::uuid
+ORDER BY f.id
+FOR NO KEY UPDATE OF f
+`
+
+type LockClaimTargetFrontendsParams struct {
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// Every frontend of the target, locked in the order of their ids.
+func (q *Queries) LockClaimTargetFrontends(ctx context.Context, db DBTX, arg LockClaimTargetFrontendsParams) error {
+	_, err := db.Exec(ctx, lockClaimTargetFrontends, arg.EntityType, arg.EntityID)
+	return err
+}
+
 const moveClaimFrontend = `-- name: MoveClaimFrontend :exec
 UPDATE ingress_frontends
 SET ingress_gateway_group_id = $1::uuid,
