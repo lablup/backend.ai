@@ -27,7 +27,10 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -36,15 +39,21 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/routine"
+	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/devicemodel/devicemodelstoretest"
+	ingressaccesstokenstore "github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken"
+	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/writepos"
+	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerdeployment "github.com/lablup/backend.ai/internal/store/worker/deployment"
 	workerdeploymentgroup "github.com/lablup/backend.ai/internal/store/worker/deploymentgroup"
+	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 	deploymentgroupmachine "github.com/lablup/backend.ai/internal/worker/machines/deploymentgroup"
 )
 
@@ -423,24 +432,28 @@ func TestDeploymentGroupIsCreatedInTheOrderOfItsDependenciesAndEndsInReverse(t *
 }
 
 // checkTokens checks the token of each dependency: encrypted in the dependency with its row id,
-// and only the hash of its secret with the token row of the deployment depended on.
+// only the hash of its secret with a token row of the ingress of the deployment depended on, and
+// a request with it accepted on that ingress and on no other.
 func (w *groupWorker) checkTokens(t *testing.T, id deploymentgroup.DeploymentGroupID, want int) {
 	t.Helper()
 	col, err := secretcol.NewRowBound(w.secrets, schema.DeploymentGroupDependenciesToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := w.e.Pool.Query(t.Context(), `SELECT e.id, e.token, k.id, k.token_hash, k.expires_at IS NULL AND k.deployment_group_id = $1 AND k.deployment_id = t.deployment_id
+	rows, err := w.e.Pool.Query(t.Context(), `SELECT e.id, e.token, k.id, k.ingress_id, k.token_hash,
+			k.expires_at IS NULL AND k.user_id IS NULL AND i.entity_type = 'deployment' AND i.entity_id = t.deployment_id
 		FROM deployment_group_dependencies e
 		JOIN deployment_group_components c ON c.id = e.component_id
 		JOIN deployment_group_components t ON t.id = e.depends_on_component_id
-		JOIN deployment_access_tokens k ON k.id = e.access_token_id
+		JOIN ingress_access_tokens k ON k.id = e.access_token_id
+		JOIN ingresses i ON i.id = k.ingress_id
 		WHERE c.deployment_group_id = $1`, id.UUID())
 	if err != nil {
 		t.Fatal(err)
 	}
 	type row struct {
 		id, token uuid.UUID
+		ingress   ingress.IngressID
 		stored    string
 		hash      []byte
 		ok        bool
@@ -448,7 +461,7 @@ func (w *groupWorker) checkTokens(t *testing.T, id deploymentgroup.DeploymentGro
 	var got []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.id, &r.stored, &r.token, &r.hash, &r.ok); err != nil {
+		if err := rows.Scan(&r.id, &r.stored, &r.token, &r.ingress, &r.hash, &r.ok); err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, r)
@@ -469,7 +482,59 @@ func (w *groupWorker) checkTokens(t *testing.T, id deploymentgroup.DeploymentGro
 		if !r.ok || prefix != r.token.String() || string(hash[:]) != string(r.hash) || strings.Contains(r.stored, text) {
 			t.Fatalf("token row %s does not match its dependency", r.token)
 		}
+		w.checkAllowed(t, r.ingress, plain)
 	}
+}
+
+// checkAllowed checks a request with the token as ext_authz judges it.
+func (w *groupWorker) checkAllowed(t *testing.T, of ingress.IngressID, token string) {
+	t.Helper()
+	presented, ok := ingressfrontend.ParseAuthorization([]string{"Bearer " + token})
+	if !ok {
+		t.Fatal("the token is not read")
+	}
+	credential, found, err := w.tokens(t).LookupAppCredential(t.Context(), of, presented)
+	if err != nil || !found {
+		t.Fatalf("credential of the ingress %s: %v, %v", of, found, err)
+	}
+	if !credential.Allows(of, presented, time.Now()) {
+		t.Fatalf("a request on the ingress %s is refused", of)
+	}
+	if credential.Allows(entity.NewID[ingress.Kind](uuid.Must(uuid.NewV7())), presented, time.Now()) {
+		t.Fatal("a request on another ingress is allowed")
+	}
+}
+
+// tokens is the store ext_authz reads the access tokens with.
+func (w *groupWorker) tokens(t *testing.T) *ingressaccesstokenstore.Store {
+	t.Helper()
+	singletons, err := rbacstore.LoadSingletons(t.Context(), w.e.Pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{
+		Pools: db.NewPools(w.e.Pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
+		Audit: noTokenAudit{}, Positions: writepos.New(),
+	}, ingressaccesstokenstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+// noTokenAudit records nothing: the reads of ext_authz write no audit entry.
+type noTokenAudit struct{}
+
+func (noTokenAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
+
+// tokenCount is the tokens without an expiry on the ingresses of the deployments of the
+// components of the group.
+func (e *storeDeploymentEnv) tokenCount(t *testing.T, id deploymentgroup.DeploymentGroupID) int {
+	t.Helper()
+	return e.count(t, `SELECT count(*) FROM ingress_access_tokens k
+		JOIN ingresses i ON i.id = k.ingress_id
+		JOIN deployment_group_components c ON c.deployment_id = i.entity_id
+		WHERE c.deployment_group_id = $1 AND k.expires_at IS NULL`, id.UUID())
 }
 
 // backdate puts the creation and the state changes of the components of the group past the
@@ -554,12 +619,121 @@ func TestDeploymentGroupRemovesAComponentAfterItsDeploymentEnded(t *testing.T) {
 	w.end(t, id, "api")
 	w.pass(t)
 	w.check(t, w.components(t, id), "db:created+", "components")
-	if n := e.count(t, `SELECT count(*) FROM deployment_access_tokens WHERE deployment_group_id = $1`, id.UUID()); n != 0 {
+	if n := e.tokenCount(t, id); n != 0 {
 		t.Fatalf("%d tokens are left", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM deployments WHERE id = $1`, dep); n != 1 {
 		t.Fatalf("the deployment of the removed component: %d rows", n)
 	}
+}
+
+// The token of a dependency goes with the ingress of the deployment depended on, once the
+// addresses of that deployment are closed after the group ended it.
+func TestDeploymentGroupTokenGoesWithTheTargetIngress(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	id := e.ready(t, w)
+	db := w.componentText(t, id, "db", "d.id")
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.pass(t)
+	w.end(t, id, "api")
+	w.pass(t)
+	w.end(t, id, "db")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "terminated", "group")
+	// The address is releasing and the token stays until the worker closes it.
+	w.checkTokens(t, id, 1)
+
+	released, err := workerreleasedfrontend.New(e.Pool, releasedWaker{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frontend := e.scan(t, `SELECT f.id FROM ingress_frontends f JOIN ingress_backends b ON b.ingress_id = f.ingress_id WHERE b.entity_id = $1`, db)
+	if err := released.Remove(w.ctx, entity.NewFieldID[ingressentity.Kind](frontend)); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.tokenCount(t, id); n != 0 {
+		t.Fatalf("%d tokens are left", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM deployment_group_dependencies WHERE access_token_id IS NULL AND token IS NOT NULL`); n != 1 {
+		t.Fatalf("dependencies with no token row = %d, want 1", n)
+	}
+}
+
+// A group that ended is purged with the tokens of its dependencies.
+func TestDeploymentGroupPurgeRemovesItsTokens(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	id := e.ready(t, w)
+	if _, err := e.store.TerminateDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	w.pass(t)
+	w.end(t, id, "api")
+	w.pass(t)
+	w.end(t, id, "db")
+	w.pass(t)
+	w.check(t, w.groupState(t, id), "terminated", "group")
+	w.checkTokens(t, id, 1)
+
+	if _, err := e.store.PurgeDeploymentGroup(e.admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens`); n != 0 {
+		t.Fatalf("%d tokens are left", n)
+	}
+}
+
+// releasingTargets releases the addresses of the other deployments after it creates one, as a
+// release that commits between the read of the readiness and the issue of the tokens does.
+type releasingTargets struct {
+	*workerdeployment.ComponentDeployments
+}
+
+func (r releasingTargets) Create(ctx context.Context, tx pgx.Tx, id entity.DeploymentID, spec deployment.DeploymentGroupSpec) (string, error) {
+	reason, err := r.ComponentDeployments.Create(ctx, tx, id, spec)
+	if err != nil || reason != "" {
+		return reason, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE ingress_frontends f SET state = 'releasing' FROM ingress_backends b
+		WHERE b.ingress_id = f.ingress_id AND b.entity_id <> $1`, id.UUID())
+	return "", err
+}
+
+// A component whose dependency has no address when its token is issued is not made and records
+// no failure; it is made once the address is there.
+func TestDeploymentGroupWaitsForATargetAddress(t *testing.T) {
+	e := newStoreDeploymentEnv(t)
+	w := e.worker(t)
+	in := e.GroupOf(t, "svc", e.PlainComponent(t, "db", []int32{5432}), e.PlainComponent(t, "api", nil, "db"))
+	id := e.createGroup(t, in, nil).ID
+	w.pass(t)
+	w.serve(t, id, "db", "http://db.example.com")
+	deployments, err := workerdeployment.NewComponentDeployments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := workerdeploymentgroup.New(workerdeploymentgroup.Deps{Pool: e.Pool, Wake: w.wake, Secrets: w.secrets,
+		Deployments: releasingTargets{ComponentDeployments: deployments}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := store.CreateComponents(w.ctx, deployment.DeploymentGroupCreating, []deploymentgroup.DeploymentGroupID{id})
+	if err != nil || len(created.Done) != 0 || len(created.Failed) != 0 {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	w.check(t, w.components(t, id), "api:waiting db:created+", "components")
+	if n := e.count(t, `SELECT count(*) FROM ingress_access_tokens`); n != 0 {
+		t.Fatalf("%d tokens were made", n)
+	}
+	w.pass(t)
+	w.check(t, w.components(t, id), "api:created+ db:created+", "components")
+	w.checkTokens(t, id, 1)
 }
 
 // createRoutine runs run as a routine.
@@ -1011,9 +1185,7 @@ func TestDeploymentGroupBatchChangesTheDueGroupsOnly(t *testing.T) {
 		w.check(t, w.groupState(t, id), "ready", "group")
 		ids = append(ids, id)
 	}
-	tokens := func(id deploymentgroup.DeploymentGroupID) int {
-		return e.count(t, `SELECT count(*) FROM deployment_access_tokens WHERE deployment_group_id = $1`, id.UUID())
-	}
+	tokens := func(id deploymentgroup.DeploymentGroupID) int { return e.tokenCount(t, id) }
 	for i, n := range []string{"one", "two"} {
 		if _, err := e.store.RemoveDeploymentGroupComponent(e.admin, deployment.RemoveDeploymentGroupComponentInput{GroupID: ids[i], Name: "api-" + n}); err != nil {
 			t.Fatal(err)

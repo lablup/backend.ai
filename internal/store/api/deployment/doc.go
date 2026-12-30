@@ -166,7 +166,8 @@
 //   - The lock order is the group row, then the project row.
 //   - While a group is not terminated, a termination of the deployment of a component and a
 //     purge of it or of its model deployment are a conflict. A purge of an access token a group issued is
-//     a conflict.
+//     a conflict. A purge of a group and a removal of a component with no deployment delete the
+//     ingress access tokens of the dependencies first.
 //
 // It imports internal/domain and internal/store/common and internal/store/api.
 package deploymentstore

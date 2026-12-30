@@ -57,16 +57,20 @@ func startedServerOn(t *testing.T, pool *pgxpool.Pool) string {
 // startedServerAs is startedServerOn with the authenticator of the test.
 func startedServerAs(t *testing.T, pool *pgxpool.Pool, auth middleware.Authenticator) string {
 	t.Helper()
-	c, err := app.Options{
-		ListenAddr: "127.0.0.1:0",
-		Postgres: db.Options{
-			URL:                    dbtest.URL(t, pool),
-			StandbyURL:             unreachableURL,
-			StandbyApplicationName: "standby-1",
-			StandbyProbeInterval:   time.Second,
-		},
-		Authenticator: auth,
-	}.Complete()
+	return startedServerWith(t, pool, app.Options{Authenticator: auth})
+}
+
+// startedServerWith is startedServerOn with the options of the test.
+func startedServerWith(t *testing.T, pool *pgxpool.Pool, o app.Options) string {
+	t.Helper()
+	o.ListenAddr = "127.0.0.1:0"
+	o.Postgres = db.Options{
+		URL:                    dbtest.URL(t, pool),
+		StandbyURL:             unreachableURL,
+		StandbyApplicationName: "standby-1",
+		StandbyProbeInterval:   time.Second,
+	}
+	c, err := o.Complete()
 	if err != nil {
 		t.Fatal(err)
 	}

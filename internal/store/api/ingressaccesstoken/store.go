@@ -91,7 +91,7 @@ func New(d Deps, o Options) (*Store, error) {
 func columns() []schema.AnyCol {
 	return []schema.AnyCol{
 		schema.IngressAccessTokensID, schema.IngressAccessTokensIngressID, schema.IngressAccessTokensExpiresAt,
-		schema.IngressAccessTokensUserID, schema.IngressAccessTokensDeploymentGroupID, schema.IngressAccessTokensCreatedAt,
+		schema.IngressAccessTokensUserID, schema.IngressAccessTokensCreatedAt,
 	}
 }
 
@@ -100,6 +100,6 @@ type scanner struct{}
 
 func (scanner) Scan(r search.Row) (ingressfrontend.AccessToken, error) {
 	var t ingressfrontend.AccessToken
-	err := r.Scan(&t.ID, &t.IngressID, &t.ExpiresAt, &t.UserID, &t.DeploymentGroupID, &t.CreatedAt)
+	err := r.Scan(&t.ID, &t.IngressID, &t.ExpiresAt, &t.UserID, &t.CreatedAt)
 	return t, err
 }

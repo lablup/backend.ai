@@ -107,7 +107,7 @@ func (r *mutationResolver) PartialBulkAddRolePresetPermission(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return permissionPresetAddPayload(res), nil
+	return permissionPresetAddPayload(res)
 }
 
 // PartialBulkRemoveRolePresetPermission is the resolver for the partialBulkRemoveRolePresetPermission field.
@@ -116,7 +116,7 @@ func (r *mutationResolver) PartialBulkRemoveRolePresetPermission(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
-	return permissionPresetRemovePayload(res), nil
+	return permissionPresetRemovePayload(res)
 }
 
 // ReplaceRolePresetPermissions is the resolver for the replaceRolePresetPermissions field.

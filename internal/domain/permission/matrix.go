@@ -46,27 +46,12 @@ func entityKinds() []entity.Kind {
 	}
 }
 
-// Bits are the operations a permission can give, in the order of the bits. An entity type has
-// those of BitsOf.
+// Bits are the five operations a permission can give, in the order of the bits.
 func Bits() []rbac.Permission {
 	return []rbac.Permission{
 		rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionCreate,
-		rbac.PermissionSoftDelete, rbac.PermissionHardDelete, rbac.PermissionUse,
+		rbac.PermissionSoftDelete, rbac.PermissionHardDelete,
 	}
-}
-
-// BitsOf returns the operations of a permission type, in the order of the bits: `scope_admin`
-// has UPDATE, `session` and `deployment` have every operation of Bits, any other entity type
-// has every one but USE, and a type that is not a permission type has none.
-func BitsOf(permissionType string) []rbac.Permission {
-	if permissionType == ScopeAdmin {
-		return []rbac.Permission{rbac.PermissionUpdate}
-	}
-	if !Known(permissionType) {
-		return nil
-	}
-	uses := permissionType == string(entity.SessionKind{}.Type()) || permissionType == string(entity.DeploymentKind{}.Type())
-	return slices.DeleteFunc(Bits(), func(b rbac.Permission) bool { return b == rbac.PermissionUse && !uses })
 }
 
 // EntityTypes returns the entity kinds a label or a share may name, sorted.
@@ -100,9 +85,13 @@ func PermissionTypes() []string {
 	return out
 }
 
-// Allowed reports whether the matrix has the pair of a permission type and an operation.
+// Allowed reports whether the matrix has the pair of a permission type and an operation:
+// `scope_admin` has UPDATE and an entity type has every operation.
 func Allowed(permissionType string, bit rbac.Permission) bool {
-	return slices.Contains(BitsOf(permissionType), bit)
+	if permissionType == ScopeAdmin {
+		return bit == rbac.PermissionUpdate
+	}
+	return Known(permissionType) && slices.Contains(Bits(), bit)
 }
 
 // Known reports whether a permission may name the type.

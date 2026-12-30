@@ -2,7 +2,6 @@ package entitysharestore
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -11,7 +10,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/entityshare/internal/sqlgen"
@@ -52,17 +50,12 @@ func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.Runtime
 	return nil
 }
 
-// capOrFull is the mask the graph edge of a share takes: every operation of the target type when
-// the share has no cap.
-func capOrFull(c *rbac.Permission, target entity.Type) rbac.Permission {
-	if c != nil {
-		return *c
+// capOrFull is the mask the graph edge of a share takes: every operation when the share has no cap.
+func capOrFull(c *rbac.Permission) rbac.Permission {
+	if c == nil {
+		return rbac.PermissionFull()
 	}
-	full := rbac.PermissionFull()
-	if !permission.Allowed(string(target), rbac.PermissionUse) {
-		full &^= rbac.PermissionUse
-	}
-	return full
+	return *c
 }
 
 // graphScope is the scope of the permission graph a share to the recipient is added to: the
@@ -89,9 +82,6 @@ func (s *Store) graphScope(ctx context.Context, tx pgx.Tx, recipient entity.Runt
 func (s *Store) Create(ctx context.Context, in entityshare.CreateInput) (entityshare.EntityShare, error) {
 	if err := in.Validate(); err != nil {
 		return entityshare.EntityShare{}, err
-	}
-	if in.Cap != nil && in.Cap.Covers(rbac.PermissionUse) && !permission.Allowed(string(in.Target.Type), rbac.PermissionUse) {
-		return entityshare.EntityShare{}, s.invalid(errcode.Create, fmt.Sprintf("%q has no operation %d", in.Target.Type, rbac.PermissionUse))
 	}
 	return pipeline.Write(ctx, s.env, createWrite{s: s, in: in})
 }
@@ -228,7 +218,7 @@ func (s *Store) replaceOffer(ctx context.Context, tx pgx.Tx, id entity.EntitySha
 	}
 	if !owns {
 		link := graph.Link{Scope: *scope, Entity: in.Target}
-		if err := s.graph.ResetShare(ctx, tx, link, capOrFull(in.Cap, in.Target.Type)); err != nil {
+		if err := s.graph.ResetShare(ctx, tx, link, capOrFull(in.Cap)); err != nil {
 			return entityshare.EntityShare{}, err
 		}
 	}
@@ -477,7 +467,7 @@ func (s *Store) applyEffect(ctx context.Context, tx pgx.Tx, cur entityshare.Enti
 	}
 	link := graph.Link{Scope: scope, Entity: cur.Target}
 	if t.effect == effectShare {
-		return s.graph.WidenShare(ctx, tx, link, capOrFull(cur.Cap, cur.Target.Type))
+		return s.graph.WidenShare(ctx, tx, link, capOrFull(cur.Cap))
 	}
 	return s.graph.Unshare(ctx, tx, link)
 }

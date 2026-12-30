@@ -11,15 +11,42 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	deploymentgroup "github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
+const createIngressAccessLogin = `-- name: CreateIngressAccessLogin :exec
+INSERT INTO ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, code_hash, code_expires_at, state_hash, return_path)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateIngressAccessLoginParams struct {
+	IngressFrontendID ingressfrontend.FrontendID
+	IngressID         ingress.IngressID
+	LoginSessionID    uuid.UUID
+	CodeHash          []byte
+	CodeExpiresAt     pgtype.Timestamptz
+	StateHash         []byte
+	ReturnPath        string
+}
+
+func (q *Queries) CreateIngressAccessLogin(ctx context.Context, db DBTX, arg CreateIngressAccessLoginParams) error {
+	_, err := db.Exec(ctx, createIngressAccessLogin,
+		arg.IngressFrontendID,
+		arg.IngressID,
+		arg.LoginSessionID,
+		arg.CodeHash,
+		arg.CodeExpiresAt,
+		arg.StateHash,
+		arg.ReturnPath,
+	)
+	return err
+}
+
 const createIngressAccessToken = `-- name: CreateIngressAccessToken :one
 INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at, user_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+RETURNING id, ingress_id, expires_at, user_id, created_at
 `
 
 type CreateIngressAccessTokenParams struct {
@@ -30,12 +57,11 @@ type CreateIngressAccessTokenParams struct {
 }
 
 type CreateIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg CreateIngressAccessTokenParams) (CreateIngressAccessTokenRow, error) {
@@ -51,7 +77,6 @@ func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg Cre
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -134,18 +159,17 @@ func (q *Queries) GetAppTokenUser(ctx context.Context, db DBTX, id entity.UserID
 }
 
 const getIngressAccessToken = `-- name: GetIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = $1
 `
 
 type GetIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) GetIngressAccessToken(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (GetIngressAccessTokenRow, error) {
@@ -156,7 +180,6 @@ func (q *Queries) GetIngressAccessToken(ctx context.Context, db DBTX, id ingress
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -194,20 +217,30 @@ func (q *Queries) GetTokenIngress(ctx context.Context, db DBTX, id ingress.Ingre
 	return i, err
 }
 
+const ingressAccessTokenReferred = `-- name: IngressAccessTokenReferred :one
+SELECT EXISTS (SELECT 1 FROM deployment_group_dependencies WHERE access_token_id = $1::uuid) AS found
+`
+
+func (q *Queries) IngressAccessTokenReferred(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	row := db.QueryRow(ctx, ingressAccessTokenReferred, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const lockIngressAccessToken = `-- name: LockIngressAccessToken :one
-SELECT id, ingress_id, expires_at, user_id, deployment_group_id, created_at
+SELECT id, ingress_id, expires_at, user_id, created_at
 FROM ingress_access_tokens
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockIngressAccessTokenRow struct {
-	ID                ingressfrontend.AccessTokenID
-	IngressID         ingress.IngressID
-	ExpiresAt         pgtype.Timestamptz
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         pgtype.Timestamptz
+	ID        ingressfrontend.AccessTokenID
+	IngressID ingress.IngressID
+	ExpiresAt pgtype.Timestamptz
+	UserID    *entity.UserID
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) LockIngressAccessToken(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) (LockIngressAccessTokenRow, error) {
@@ -218,7 +251,6 @@ func (q *Queries) LockIngressAccessToken(ctx context.Context, db DBTX, id ingres
 		&i.IngressID,
 		&i.ExpiresAt,
 		&i.UserID,
-		&i.DeploymentGroupID,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -390,6 +422,50 @@ func (q *Queries) LookupAppLogin(ctx context.Context, db DBTX, arg LookupAppLogi
 			return nil, err
 		}
 		items = append(items, login_session_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupAuthenticatedFrontend = `-- name: LookupAuthenticatedFrontend :many
+SELECT f.id, f.ingress_id
+FROM ingress_gateway_groups g
+JOIN ingress_frontend_subdomains s ON s.ingress_gateway_group_id = g.id
+JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_gateway_group_id = g.id
+JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
+WHERE g.wildcard_domain = $1::text AND g.purpose = 'authenticated'
+  AND s.subdomain = $2 AND p.port = $3
+LIMIT 1
+`
+
+type LookupAuthenticatedFrontendParams struct {
+	Domain    string
+	Subdomain string
+	Port      int32
+}
+
+type LookupAuthenticatedFrontendRow struct {
+	ID        ingressfrontend.FrontendID
+	IngressID ingress.IngressID
+}
+
+// The frontend of an address in an authenticated group, for a login check, which has no
+// component token. A wildcard domain is that of one group.
+func (q *Queries) LookupAuthenticatedFrontend(ctx context.Context, db DBTX, arg LookupAuthenticatedFrontendParams) ([]LookupAuthenticatedFrontendRow, error) {
+	rows, err := db.Query(ctx, lookupAuthenticatedFrontend, arg.Domain, arg.Subdomain, arg.Port)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupAuthenticatedFrontendRow{}
+	for rows.Next() {
+		var i LookupAuthenticatedFrontendRow
+		if err := rows.Scan(&i.ID, &i.IngressID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

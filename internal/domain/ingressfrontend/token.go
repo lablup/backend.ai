@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -112,14 +111,11 @@ func (l TokenLifetime) Expiry(now time.Time, requested *time.Time) (time.Time, e
 type AccessToken struct {
 	ID        ingressfrontend.AccessTokenID
 	IngressID ingress.IngressID
-	// ExpiresAt is nil for a token of a deployment group only.
+	// ExpiresAt is nil for a token a dependency of a deployment group refers to only.
 	ExpiresAt *time.Time
-	// UserID is the user of a personal token, the one who issued it. Another token issued with the
-	// UPDATE of the ingress, and one moved from an earlier version, has neither UserID nor
-	// DeploymentGroupID.
-	UserID            *entity.UserID
-	DeploymentGroupID *deploymentgroup.DeploymentGroupID
-	CreatedAt         time.Time
+	// UserID is the user of a personal token, the one who issued it, and nil for another token.
+	UserID    *entity.UserID
+	CreatedAt time.Time
 }
 
 // IssuedToken is the token an issue made and its text, which no read answers.

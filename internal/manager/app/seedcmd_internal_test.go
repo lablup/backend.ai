@@ -112,8 +112,8 @@ func TestUserOwnerSeedGivesEveryOperationOnACredential(t *testing.T) {
 				got = append(got, p.Bit)
 			}
 		}
-		if len(got) != len(permission.BitsOf("credential")) {
-			t.Fatalf("user_owner credential bits = %v, want %v", got, permission.BitsOf("credential"))
+		if len(got) != len(permission.Bits()) {
+			t.Fatalf("user_owner credential bits = %v, want %v", got, permission.Bits())
 		}
 		return
 	}

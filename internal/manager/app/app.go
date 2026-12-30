@@ -88,7 +88,8 @@ type Options struct {
 	StorageProxies vfolderservice.Config
 	// PublicURL is the address the browsers and the IdPs reach the API server at, such as
 	// https://api.example.com: scheme and host with no path. The addresses an administrator
-	// registers at an IdP are made from it. Empty means a login method instance shows none.
+	// registers at an IdP and the login check address of the apps are made from it. Empty means a
+	// login method instance shows none and a browser cannot open an app of an authenticated group.
 	PublicURL string
 	// ExportMaxRows is the number of rows a CSV export with no limit may match; an export that
 	// matches more is rejected with 400 before it sends a row. Zero means exportapi.DefaultMaxRows.

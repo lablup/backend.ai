@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressentity "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deploymentgroup/internal/sqlgen"
 )
 
@@ -26,16 +27,21 @@ func (s *Store) publicURLs(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID)
 		return nil, fmt.Errorf("read the addresses of the dependencies: %w", err)
 	}
 	for id, of := range frontends {
-		publications := make([]ingressfrontend.Publication, len(of))
-		for i, f := range of {
-			publications[i] = ingressfrontend.Publication{
-				ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
-				Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
-			}
-		}
-		if url := ingressfrontend.PublicAddressOf(publications).URL; url != nil && *url != "" {
+		if url := ingressfrontend.PublicAddressOf(publications(of)).URL; url != nil && *url != "" {
 			out[id] = *url
 		}
 	}
 	return out, nil
+}
+
+// publications are the frontends of a deployment as the rule of the public address reads them.
+func publications(of []ingressaddress.Frontend) []ingressfrontend.Publication {
+	out := make([]ingressfrontend.Publication, len(of))
+	for i, f := range of {
+		out[i] = ingressfrontend.Publication{
+			ID: entity.NewFieldID[ingressentity.Kind](f.ID), Port: f.Port, Position: f.Position,
+			Public: f.Public, Default: f.Default, Releasing: f.Releasing, URL: f.URL,
+		}
+	}
+	return out
 }

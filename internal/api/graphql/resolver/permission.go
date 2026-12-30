@@ -28,13 +28,17 @@ func (*permissionResolvers) addNodeLoaders(*Resolver, []dataloadgen.Option, map[
 // permissionTypeName is the GraphQL type name of a permission, the type name of its Relay id.
 const permissionTypeName = "Permission"
 
-func permissionNode(p permission.Permission) *gen.Permission {
+func permissionNode(p permission.Permission) (*gen.Permission, error) {
+	bit, err := permissionBitName(int(p.Bit))
+	if err != nil {
+		return nil, err
+	}
 	out := &gen.Permission{
 		ID:         compat.EncodeRelayID(permissionTypeName, p.ID),
 		FieldID:    p.ID,
 		RoleID:     p.RoleID.UUID(),
 		EntityType: p.EntityType,
-		Permission: permissionBitName(int(p.Bit)),
+		Permission: bit,
 		AllFields:  p.AllFields,
 		FieldPaths: p.FieldPaths,
 		CreatedAt:  p.CreatedAt,
@@ -42,7 +46,19 @@ func permissionNode(p permission.Permission) *gen.Permission {
 	if out.FieldPaths == nil {
 		out.FieldPaths = []string{}
 	}
-	return out
+	return out, nil
+}
+
+func permissionNodes(ps []permission.Permission) ([]*gen.Permission, error) {
+	out := make([]*gen.Permission, len(ps))
+	for i, p := range ps {
+		node, err := permissionNode(p)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = node
+	}
+	return out, nil
 }
 
 func permissionItems(in []*gen.RolePermissionInput) []permission.Item {
@@ -55,12 +71,16 @@ func permissionItems(in []*gen.RolePermissionInput) []permission.Item {
 
 func bitOf(b gen.PermissionBit) rbac.Permission { return rbac.Permission(permissionBit(b)) }
 
-func permissionFailures(failed []permission.Failure) []*gen.PartialBulkPermissionFailure {
+func permissionFailures(failed []permission.Failure) ([]*gen.PartialBulkPermissionFailure, error) {
 	out := make([]*gen.PartialBulkPermissionFailure, 0, len(failed))
 	for _, f := range failed {
 		item := &gen.PartialBulkPermissionFailure{Message: permissionapi.FailureMessage(f.Err)}
 		if f.EntityType != "" {
-			et, bit := f.EntityType, permissionBitName(int(f.Bit))
+			bit, err := permissionBitName(int(f.Bit))
+			if err != nil {
+				return nil, err
+			}
+			et := f.EntityType
 			item.EntityType, item.Permission = &et, &bit
 		}
 		if f.ID != uuid.Nil {
@@ -69,35 +89,40 @@ func permissionFailures(failed []permission.Failure) []*gen.PartialBulkPermissio
 		}
 		out = append(out, item)
 	}
-	return out
+	return out, nil
 }
 
-func permissionAddPayload(res permission.AddResult) *gen.PartialBulkRolePermissionPayload {
-	out := &gen.PartialBulkRolePermissionPayload{Successes: make([]*gen.Permission, len(res.Successes)), Failed: permissionFailures(res.Failed)}
-	for i, p := range res.Successes {
-		out.Successes[i] = permissionNode(p)
+func permissionAddPayload(res permission.AddResult) (*gen.PartialBulkRolePermissionPayload, error) {
+	successes, err := permissionNodes(res.Successes)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	failed, err := permissionFailures(res.Failed)
+	if err != nil {
+		return nil, err
+	}
+	return &gen.PartialBulkRolePermissionPayload{Successes: successes, Failed: failed}, nil
 }
 
-func permissionRemovePayload(res permission.RemoveResult) *gen.PartialBulkRolePermissionPayload {
-	out := &gen.PartialBulkRolePermissionPayload{Successes: make([]*gen.Permission, len(res.Successes)), Failed: make([]*gen.PartialBulkPermissionFailure, 0, len(res.Failed))}
-	for i, p := range res.Successes {
-		out.Successes[i] = permissionNode(p)
+func permissionRemovePayload(res permission.RemoveResult) (*gen.PartialBulkRolePermissionPayload, error) {
+	successes, err := permissionNodes(res.Successes)
+	if err != nil {
+		return nil, err
 	}
+	out := &gen.PartialBulkRolePermissionPayload{Successes: successes, Failed: make([]*gen.PartialBulkPermissionFailure, 0, len(res.Failed))}
 	for _, f := range res.Failed {
 		id := f.ID
 		out.Failed = append(out.Failed, &gen.PartialBulkPermissionFailure{PermissionID: &id, Message: permissionapi.FailureMessage(f.Err)})
 	}
-	return out
+	return out, nil
 }
 
-func permissionPage(res query.Result[permission.Permission]) *gen.PermissionPage {
-	out := &gen.PermissionPage{Items: make([]*gen.Permission, 0, len(res.Items)), TotalCount: res.Total}
-	for _, p := range res.Items {
-		out.Items = append(out.Items, permissionNode(p))
+func permissionPage(res query.Result[permission.Permission]) (*gen.PermissionPage, error) {
+	items, err := permissionNodes(res.Items)
+	if err != nil {
+		return nil, err
 	}
-	return out
+	return &gen.PermissionPage{Items: items, TotalCount: res.Total}, nil
 }
 
 func permissionOrders(keys []*gen.PermissionOrderBy) []query.Order[permission.OrderField] {

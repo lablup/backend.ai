@@ -228,13 +228,12 @@ API 에 있는 엔티티와 field 를 모두 그립니다. 세션 기본값의 �
 집계는 `search`, 활성화와 비활성화는 `update` 입니다.
 저장소의 Go 코드를 읽는 일이 이 명령의 시간 대부분을 차지하므로, 저장소의 출력을 확인하는 새 테스트는 `TestStructureOfTheRepository` 의 helper 로 작성하고 명령을 다시 실행하지 않습니다. `-race` 빌드에는 이 테스트가 없습니다.
 
-`roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 그 타입의 모든 비트, `monitor` 는 READ 를 넣는다.
+`roles` 는 기본 역할마다 엔티티별 권한 비트다. 역할 프리셋 seed(`seeds/manager/role_preset/`)의 값이며, 권한 타입이 있는 엔티티에는 `superadmin` 은 모든 비트, `monitor` 는 READ 를 넣는다.
 비트가 없는 쌍은 내지 않는다. 권한 타입이 아닌 seed 의 타입은 `unclassified` 에 낸다.
 model deployment 는 권한 타입이 없고 `deployment` 의 비트로 판단한다.
-앱의 사용인 USE 비트는 `session` 과 `deployment` 에만 있다. `domain_admin` 과 `project_admin` 은 `session` 의 USE 를 갖지 않는다. 앱의 사용은 ingress 의 UPDATE 로 판정하며 USE 비트는 제거할 예정이다.
 `domain_admin` 과 `project_admin` 은 `scope_admin` 의 UPDATE 를 가지며, 이것이 그 scope 의 관리자임을 나타낸다([BEP-1102](../../proposals/BEP-1102-v2-permission-model.ko.md)).
 
-`operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete`, `use` 다.
+`operations` 의 `permissions` 는 모든 요청에서 검사하는 `<엔티티 타입>:<비트 이름>` 이다. 비트 이름은 `read`, `update`, `create`, `soft_delete`, `hard_delete` 다.
 resolver 와 REST handler 가 호출하는 store 메서드의 `Requirement()` 를 코드에서 읽는다. 입력에 따라 달라지는 `References()` 는 넣지 않는다.
 gate 를 거치는 호출도 있는 store 메서드의 `ReadPublic` 은 그 호출에 필요한 값을 읽는 것이라 빼고, gate 호출이 없는 메서드는 "권한 비트가 필요 없음" 으로 남긴다.
 store 를 embed 한 타입과 service 를 거치는 호출은 그 안에서 호출하는 store 메서드까지 따라가며, 그 검사가 서로 다르거나 `References()` 를 읽지 못하면 `unknown` 이다.

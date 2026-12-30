@@ -161,9 +161,27 @@ JOIN deployment_group_components t ON t.id = e.depends_on_component_id
 WHERE e.component_id = @component_id AND e.token IS NULL
 ORDER BY e.id;
 
+-- name: LockTokenTargets :exec
+-- The deployments depended on, which a termination updates: the share lock makes the termination
+-- wait for the issue to commit, and the issue wait for the termination and read what it wrote.
+SELECT id
+FROM deployments
+WHERE id = ANY(@ids::uuid[])
+ORDER BY id
+FOR SHARE;
+
+-- name: LockTokenIngresses :many
+-- The ingresses of ids that take a token: one whose deletion is wanted is left out.
+SELECT id
+FROM ingresses
+WHERE id = ANY(@ids::uuid[]) AND desired_state IS DISTINCT FROM 'purged'
+ORDER BY id
+FOR SHARE;
+
 -- name: InsertGroupAccessToken :exec
-INSERT INTO deployment_access_tokens (id, deployment_id, token_hash, deployment_group_id)
-VALUES (@id, @deployment_id, @token_hash, @deployment_group_id);
+-- A token without an expiry, which the dependency has to refer to at the commit.
+INSERT INTO ingress_access_tokens (id, ingress_id, token_hash)
+VALUES (@id, @ingress_id, @token_hash);
 
 -- name: SetDependencyToken :exec
 UPDATE deployment_group_dependencies
@@ -172,18 +190,12 @@ WHERE id = @id;
 
 -- name: DeleteDependencyTokens :exec
 -- The tokens of the dependencies of the components and of the ones on them.
-DELETE FROM deployment_access_tokens
+DELETE FROM ingress_access_tokens
 WHERE id = ANY(ARRAY(
     SELECT e.access_token_id FROM deployment_group_dependencies e
     WHERE (e.component_id = ANY(@component_ids::uuid[]) OR e.depends_on_component_id = ANY(@component_ids::uuid[]))
         AND e.access_token_id IS NOT NULL
 ));
-
--- name: DeleteIssuedTokens :exec
--- The tokens the groups issued for the deployments of their components. A group issues tokens
--- only for its own components, so the two lists do not mix the groups.
-DELETE FROM deployment_access_tokens
-WHERE deployment_id = ANY(@deployment_ids::uuid[]) AND deployment_group_id = ANY(@deployment_group_ids::uuid[]);
 
 -- name: DeleteComponents :exec
 DELETE FROM deployment_group_components WHERE id = ANY(@ids::uuid[]);

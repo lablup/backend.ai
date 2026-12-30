@@ -227,8 +227,6 @@ func bit(b gen.PermissionBit) (int, error) {
 		return int(rbac.PermissionSoftDelete), nil
 	case gen.HardDelete:
 		return int(rbac.PermissionHardDelete), nil
-	case gen.Use:
-		return int(rbac.PermissionUse), nil
 	}
 	return 0, roleapi.InvalidFilter(fmt.Sprintf("%q is not a permission", string(b)))
 }

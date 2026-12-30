@@ -8,4 +8,8 @@
 // reads it and takes the cookies of the login off the request of the app, and
 // AppAddress.AllowsSource refuses a request of another origin. OpenAppOperation is the permission
 // the user of a personal token or of an app cookie needs: the UPDATE of the ingress.
+//
+// A page no credential allows goes to the login check. LoginCheck is its address, IsReturnPath
+// keeps the path to return to on the app address, and AccessLogin is the row of the one-time code
+// (AccessLoginOperation).
 package ingressfrontend

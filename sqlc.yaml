@@ -83,6 +83,7 @@ overrides:
       - {column: deployment_auto_scaling_rules.metric_preset_id, go_type: &metric_preset_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: MetricPresetID}}
       - {column: deployment_group_components.deployment_group_id, go_type: &deployment_group_id {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup}}
       - {column: deployment_group_components.deployment_id, go_type: *deployment_id}
+      - {column: deployment_group_dependencies.access_token_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessTokenID, pointer: true}}
       - {column: deployment_groups.creator_id, go_type: *user_id_ptr}
       - {column: deployment_groups.id, go_type: *deployment_group_id}
       - {column: deployment_revision_mounts.vfolder_id, go_type: *v_folder_id_ptr}
@@ -104,7 +105,6 @@ overrides:
       - {column: ingress_access_logins.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessLoginID}}
       - {column: ingress_access_logins.ingress_id, go_type: &ingress_id {import: github.com/lablup/backend.ai/internal/domain/entity/ingress, type: IngressID}}
       - {column: ingress_access_logins.ingress_frontend_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: FrontendID}}
-      - {column: ingress_access_tokens.deployment_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup, type: DeploymentGroupID, package: deploymentgroup, pointer: true}}
       - {column: ingress_access_tokens.id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend, type: AccessTokenID}}
       - {column: ingress_access_tokens.ingress_id, go_type: *ingress_id}
       - {column: ingress_access_tokens.user_id, go_type: *user_id_ptr}
