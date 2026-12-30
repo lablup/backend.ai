@@ -84,3 +84,19 @@ WHERE id = @id;
 SELECT login_session_id
 FROM ingress_access_logins
 WHERE cookie_hash = @cookie_hash AND ingress_frontend_id = @ingress_frontend_id;
+
+-- The frontend of an address in an authenticated group, for a login check, which has no
+-- component token. A wildcard domain is that of one group.
+-- name: LookupAuthenticatedFrontend :many
+SELECT f.id, f.ingress_id
+FROM ingress_gateway_groups g
+JOIN ingress_frontend_subdomains s ON s.ingress_gateway_group_id = g.id
+JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_gateway_group_id = g.id
+JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
+WHERE g.wildcard_domain = @domain::text AND g.purpose = 'authenticated'
+  AND s.subdomain = @subdomain AND p.port = @port
+LIMIT 1;
+
+-- name: CreateIngressAccessLogin :exec
+INSERT INTO ingress_access_logins (ingress_frontend_id, ingress_id, login_session_id, code_hash, code_expires_at, state_hash, return_path)
+VALUES (@ingress_frontend_id, @ingress_id, @login_session_id, @code_hash, @code_expires_at, @state_hash, @return_path);

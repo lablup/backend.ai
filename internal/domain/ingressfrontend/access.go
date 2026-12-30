@@ -18,6 +18,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
+// AccessLoginOperation is the creation of the access login of an app: the open of the app, with
+// the UPDATE of the ingress.
+func AccessLoginOperation() rbac.SingleOp {
+	op := OpenAppOperation()
+	op.CodeOperation = errcode.Create
+	return op
+}
+
 // AppAddress is the address an app request names. Domain is the wildcard domain of a group.
 type AppAddress struct {
 	Subdomain string

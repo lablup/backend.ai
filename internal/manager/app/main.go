@@ -60,7 +60,7 @@ func run(ctx context.Context, args []string, p process) int {
 	}
 	log.Info("manager: secret encryption", "secret-encryption", opts.SecretEncryption)
 	if c.publicURL == "" {
-		log.Info("manager: no public url, so a login method instance shows no callback address", "flag", "public-url")
+		log.Info("manager: no public url, so a login method instance shows no callback address and a browser cannot open an app of an authenticated group", "flag", "public-url")
 	}
 	s, err := New(ctx, c)
 	if err != nil {
@@ -141,7 +141,7 @@ func parseOptionsWith(args []string, getenv func(string) string, stderr io.Write
 	fs.StringVar(&o.MetricStoreURL, "metric-store-url", getenv("BACKEND_AI_METRIC_STORE_URL"), "Prometheus query API address the default metric data source is created with when there is none (env BACKEND_AI_METRIC_STORE_URL)")
 	fs.IntVar(&o.SessionMetricMaxSessions, "session-metric-max-sessions", 0, "most session ids a metric query of a user that reads only some sessions of a scope holds (default 200); raise -session-metric-max-rewritten-bytes with it")
 	fs.IntVar(&o.SessionMetricMaxRewrittenBytes, "session-metric-max-rewritten-bytes", 0, "longest metric query sent to the metric store with the conditions of the server (default 16384); a query by session ids takes about 37 bytes per session for each series selector, and the store has to take this length (-search.maxQueryLen of VictoriaMetrics)")
-	fs.StringVar(&o.PublicURL, "public-url", getenv("BACKEND_AI_PUBLIC_URL"), "origin of the API server (scheme and host, no path; the server adds /api), from which the callback addresses of the login methods are made (env BACKEND_AI_PUBLIC_URL)")
+	fs.StringVar(&o.PublicURL, "public-url", getenv("BACKEND_AI_PUBLIC_URL"), "origin of the API server (scheme and host, no path; the server adds /api), from which the callback addresses of the login methods and the login check address of the apps are made; without it a browser cannot open an app of an authenticated group (env BACKEND_AI_PUBLIC_URL)")
 	trusted := fs.String("trusted-origin", getenv("BACKEND_AI_TRUSTED_ORIGIN"), "origins (scheme://host[:port], comma separated) of the WebUIs served from another host whose write requests are accepted (env BACKEND_AI_TRUSTED_ORIGIN)")
 	proxiesFile := fs.String("storage-proxies-file", getenv("BACKEND_AI_STORAGE_PROXIES_FILE"), "JSON file of the Storage Proxies and their file token keys (env BACKEND_AI_STORAGE_PROXIES_FILE)")
 	secretFile := fs.String("secret-encryption-file", getenv("BACKEND_AI_SECRET_ENCRYPTION_FILE"), "JSON file of the secret-encryption section (env BACKEND_AI_SECRET_ENCRYPTION_FILE)")

@@ -87,12 +87,18 @@ type BrowserSource struct {
 	Origins []string
 }
 
+// OpensPage reports whether a request of a browser with the method and Sec-Fetch-Mode opens a
+// page: a GET of a navigation.
+func OpensPage(method, fetchMode string) bool {
+	return method == methodGet && fetchMode == "navigate"
+}
+
 // AllowsSource reports whether the app cookie authenticates a request from the source. It does for
 // a request of the origin of the app, and for a GET that opens a page from another origin. A
 // request that tells neither Sec-Fetch-Site nor Origin is refused.
 func (a AppAddress) AllowsSource(s BrowserSource) bool {
 	sameOrigin := len(s.Origins) == 1 && s.Origins[0] == a.Origin()
-	opensPage := s.Method == methodGet && s.FetchMode == "navigate"
+	opensPage := OpensPage(s.Method, s.FetchMode)
 	switch s.FetchSite {
 	case "same-origin", "none":
 		return len(s.Origins) == 0 || sameOrigin || opensPage
