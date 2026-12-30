@@ -525,7 +525,7 @@ func TestCreateHoldsTheResourceGroupOfTheTarget(t *testing.T) {
 			if _, err := e.writer.Create(t.Context(), tx, in); err != nil {
 				return err
 			}
-			_, locked := e.pool.Exec(t.Context(), `SELECT 1 FROM resource_groups WHERE id = $1 FOR UPDATE NOWAIT`, resourceGroup)
+			_, locked := e.pool.Exec(t.Context(), `SELECT 1 FROM resource_groups WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, resourceGroup)
 			var held *pgconn.PgError
 			if !errors.As(locked, &held) || held.Code != "55P03" {
 				t.Errorf("%s: lock of the group during the claim = %v, want not available", kind, locked)
