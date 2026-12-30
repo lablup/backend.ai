@@ -186,6 +186,7 @@ from ai.backend.manager.models.utils import (
     sql_json_merge,
 )
 from ai.backend.manager.models.vfolder_auto_mount.searchers import VFolderAutoMountSearcher
+from ai.backend.manager.repositories.ops.v2.reconciler.conditions import ReconcileHistoryConditions
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.reconciler.write import BatchReconcileTransition
 from ai.backend.manager.repositories.resource_slot.types import (
@@ -4612,7 +4613,7 @@ class ScheduleDBSource:
                 .select(SessionSchedulingHistoryRow)
                 .where(
                     SessionSchedulingHistoryRow.session_id.in_(session_ids),
-                    SessionSchedulingHistoryRow.counted_condition(),
+                    ReconcileHistoryConditions.counted(SessionSchedulingHistoryRow)(),
                 )
                 .distinct(SessionSchedulingHistoryRow.session_id)
                 .order_by(

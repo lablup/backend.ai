@@ -51,11 +51,6 @@ class SessionSchedulingHistoryRow(ReconcileHistoryMixin, Base):
     )
 
     @override
-    @classmethod
-    def counted_condition(cls) -> sa.ColumnElement[bool]:
-        return cls.error_code.is_distinct_from(KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE)
-
-    @override
     def counts_attempts(self) -> bool:
         return self.error_code != KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE
 

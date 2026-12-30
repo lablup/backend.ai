@@ -34,6 +34,7 @@ from ai.backend.manager.models.clauses import QueryCondition
 from ai.backend.manager.models.mixins.history import ReconcileHistoryMixin
 from ai.backend.manager.models.specs.creator import FieldCreator, FieldToCreate
 from ai.backend.manager.models.specs.updater import DataBatchUpdater, GuardedDataUpdater
+from ai.backend.manager.repositories.ops.v2.reconciler.conditions import ReconcileHistoryConditions
 from ai.backend.manager.repositories.ops.v2.write import V2WriteOps
 
 
@@ -240,7 +241,10 @@ class ReconcileWriteOps(V2WriteOps):
         latest: dict[Any, ReconcileHistoryMixin] = {}
         if counted_owner_ids:
             latest |= await self._latest_history_per_owner(
-                history_class, owner_column, counted_owner_ids, history_class.counted_condition()
+                history_class,
+                owner_column,
+                counted_owner_ids,
+                ReconcileHistoryConditions.counted(history_class)(),
             )
         if uncounted_owner_ids:
             latest |= await self._latest_history_per_owner(
