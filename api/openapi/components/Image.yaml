@@ -60,6 +60,18 @@ Image:
     customized:
       description: Whether a session commit made the image.
       type: boolean
+    entrypoint:
+      description: The ENTRYPOINT of the image config as the last scan read it. Read only. Null where no scan has read it or the value cannot be stored, empty where the image has none.
+      items:
+        type: string
+      nullable: true
+      type: array
+    cmd:
+      description: The CMD of the image config as the last scan read it. Read only. Null where no scan has read it or the value cannot be stored, empty where the image has none.
+      items:
+        type: string
+      nullable: true
+      type: array
     creator_id:
       description: UUID of the user a customized image was committed for. Null where the image is not customized or the user is gone.
       format: uuid

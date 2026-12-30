@@ -177,6 +177,42 @@ func TestScanningTheSamePageAgainUpdatesTheImagesInPlace(t *testing.T) {
 	}
 }
 
+func TestScanningAgainFillsTheEntrypointAndCmd(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())
+	f := scanstoretest.New(t, pool)
+	fake := registryclient.NewFake()
+	img := registryclient.Image{Repository: "python", Tag: "3.12", Architecture: "x86_64", ConfigDigest: "sha256:aaa", SizeBytes: 1}
+	fake.QueuePages(f.Server, "", registryclient.Page{Images: []registryclient.Image{img}})
+	m := newStoreScanMachine(t, pool, fake)
+	for range 3 {
+		driveStoreScan(t, ctx, m)
+	}
+	read := func() (entrypoint, cmd []string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT entrypoint, cmd FROM images WHERE namespace_id = $1`, f.Namespace).Scan(&entrypoint, &cmd); err != nil {
+			t.Fatal(err)
+		}
+		return entrypoint, cmd
+	}
+	if entrypoint, cmd := read(); entrypoint != nil || cmd != nil {
+		t.Fatalf("entrypoint = %#v, cmd = %#v, want NULL", entrypoint, cmd)
+	}
+
+	// The same digest is scanned again.
+	img.Entrypoint, img.Cmd = []string{}, []string{"/bin/sh", "-c", "serve"}
+	if _, err := pool.Exec(ctx, `INSERT INTO container_registry_namespace_scans (namespace_id, desired_state, state) VALUES ($1, 'succeeded', 'pending')`, f.Namespace); err != nil {
+		t.Fatal(err)
+	}
+	fake.QueuePages(f.Server, "", registryclient.Page{Images: []registryclient.Image{img}})
+	for range 3 {
+		driveStoreScan(t, ctx, m)
+	}
+	if entrypoint, cmd := read(); entrypoint == nil || len(entrypoint) != 0 || !slices.Equal(cmd, img.Cmd) {
+		t.Fatalf("entrypoint = %#v, cmd = %#v, want empty and %v", entrypoint, cmd, img.Cmd)
+	}
+}
+
 func TestAStopFailsTheScanAndATransientErrorDoesNot(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := requestctx.WithActor(t.Context(), requestctx.WorkerActor())

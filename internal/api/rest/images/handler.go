@@ -384,6 +384,8 @@ func response(img image.Image) gen.Image {
 		LabelOverrides: make([]gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]gen.ImageResourceLimit, len(img.ResourceLimits)),
 		Customized:     img.Customized,
+		Entrypoint:     imageapi.OptionalList(img.Entrypoint),
+		Cmd:            imageapi.OptionalList(img.Cmd),
 		NamespaceId:    img.NamespaceID.UUID(),
 		State:          gen.ImageState(img.State),
 		LastUsedAt:     img.LastUsedAt,

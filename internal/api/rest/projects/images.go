@@ -99,6 +99,8 @@ func imageResponse(img image.Image) gen.Image {
 		Labels:         make([]gen.ImageLabel, len(img.Labels)),
 		LabelOverrides: make([]gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]gen.ImageResourceLimit, len(img.ResourceLimits)),
+		Entrypoint:     imageapi.OptionalList(img.Entrypoint),
+		Cmd:            imageapi.OptionalList(img.Cmd),
 	}
 	if out.Accelerators == nil {
 		out.Accelerators = []string{}
