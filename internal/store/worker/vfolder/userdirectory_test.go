@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 )
 
@@ -68,7 +69,7 @@ func TestLoadUserDirectoriesReadsTheFolderAndTheUIDOfTheUser(t *testing.T) {
 	for _, w := range got {
 		want := uint32(2001)
 		if w.ID == b {
-			want = 0
+			want = session.DefaultKernelUID
 		}
 		if w.UID != want || w.Folder.RelativePath != "ab/cd/folder" || w.Folder.VFolderID != id || w.Folder.VolumeName == "" {
 			t.Errorf("work = %+v, want the uid %d and the folder of the vfolder", w, want)
@@ -263,5 +264,65 @@ func TestTheRegistrationAndTheFailOfAUserDirectoryExcludeEachOther(t *testing.T)
 	}
 	if st, _ := directoryStateOf(t, pool, registerFirst); st != "creating" {
 		t.Errorf("the registered row is %s, want creating", st)
+	}
+}
+
+// addMountingKernel makes a session of the user in state, created age ago, whose current kernel
+// has the uid and mounts the vfolder; the foreign keys of its rows are not checked.
+func addMountingKernel(t *testing.T, pool *pgxpool.Pool, m mountingKernel) {
+	t.Helper()
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `WITH s AS (INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, created_at, updated_at, terminated_at)
+				VALUES (gen_random_uuid(), gen_random_uuid()::text, 'interactive', 0, 1, gen_random_uuid(), gen_random_uuid(), @user, @state::text, 'strict', '{}', 'running', now(), now() - make_interval(secs => @age), now(), CASE WHEN @state::text = 'terminated' THEN now() END) RETURNING id),
+			g AS (INSERT INTO kernel_groups (id, session_id, role, replica_count, image_name, architecture) SELECT gen_random_uuid(), id, 'main', 1, 'img', 'x86_64' FROM s RETURNING id, session_id),
+			k AS (INSERT INTO kernels (id, session_id, kernel_group_id, cluster_idx, local_rank, cluster_hostname, uid, state, state_changed_at, updated_at)
+				SELECT gen_random_uuid(), session_id, id, 1, 0, 'main1', @uid, 'pending', now(), now() FROM g)
+			INSERT INTO kernel_group_vfolder_mounts (kernel_group_id, vfolder_id, subpath, mount_destination, mount_perm)
+				SELECT id, @vfolder, '', '/home/work/.local', 'rw' FROM g`,
+			pgx.NamedArgs{"user": m.user, "state": m.state, "age": m.age.Seconds(), "uid": m.uid, "vfolder": m.vfolder.UUID()})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type mountingKernel struct {
+	vfolder entity.VFolderID
+	user    uuid.UUID
+	state   string
+	age     time.Duration
+	uid     *int32
+}
+
+// The directory has the uid of the kernels that mount it, not the container uid of the user: of
+// the newest unfinished session, and the default of the kernel entrypoint without one.
+func TestLoadUserDirectoriesReadsTheUIDOfTheMountingKernel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		uid  *int32
+		want uint32
+	}{
+		"set by a profile": {uid: new(int32(3001)), want: 3001},
+		"none":             {want: session.DefaultKernelUID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := dbtest.New(t)
+			id := newVFolder(t, pool, shape{state: "ready"})
+			user := newUser(t, pool, 2001)
+			dir := newDirectory(t, pool, id, user)
+			other := new(int32(4001))
+			addMountingKernel(t, pool, mountingKernel{vfolder: id, user: user, state: "pending", age: time.Hour, uid: other})
+			addMountingKernel(t, pool, mountingKernel{vfolder: id, user: user, state: "creating", age: time.Minute, uid: tc.uid})
+			addMountingKernel(t, pool, mountingKernel{vfolder: id, user: user, state: "terminated", uid: other})
+			addMountingKernel(t, pool, mountingKernel{vfolder: id, user: newUser(t, pool, 2002), state: "pending", uid: other})
+
+			got, err := newStore(t, pool).LoadUserDirectories(t.Context(), []entity.UserDirectoryID{dir})
+			if err != nil || len(got) != 1 || got[0].UID != tc.want {
+				t.Fatalf("load = %+v, %v, want the uid %d", got, err, tc.want)
+			}
+		})
 	}
 }
