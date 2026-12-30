@@ -119,7 +119,9 @@ func TestServerSearchesIngressesOfATarget(t *testing.T) {
 	for _, kind := range []string{"deployment", "session"} {
 		path := kind + "s/" + uuid.Must(uuid.NewV7()).String() + "/ingresses/search"
 		require.Equal(t, http.StatusForbidden, f.rest("both", http.MethodPost, path, `{}`).status, "missing %s", kind)
-		require.Empty(t, entityIDs(t, f.rest("admin", http.MethodPost, path, `{}`)), "missing %s", kind)
+		for _, user := range []string{"admin", "monitor"} {
+			require.Empty(t, entityIDs(t, f.rest(user, http.MethodPost, path, `{}`)), "missing %s: %s", kind, user)
+		}
 	}
 
 	// One ingress holds both addresses.
