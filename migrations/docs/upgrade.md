@@ -62,7 +62,7 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
 
 ## Terminated deployments with an ingress
 
-The purge of a terminated deployment is a conflict while it has an ingress. One that ended before a termination released them, as one of `main`, keeps it until its termination is requested again.
+The purge of a terminated deployment is a conflict while it has an ingress. One that ended on v2 after `0124` and before terminations released them keeps it until its termination is requested again.
 
 ## Before the run
 

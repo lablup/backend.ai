@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -82,6 +83,18 @@ func (e *releasedEnv) Remove(ctx context.Context, id ingressid.FrontendID) error
 
 func (e *releasedEnv) Defer(ctx context.Context, id ingressid.FrontendID) error {
 	return e.store.Defer(ctx, id)
+}
+
+func (e *releasedEnv) DueGroups(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedGroup, error) {
+	return e.store.DueGroups(ctx, grace, limit)
+}
+
+func (e *releasedEnv) RecordGroup(ctx context.Context, group ingressfrontend.EndedGroup, deleted bool) error {
+	return e.store.RecordGroup(ctx, group, deleted)
+}
+
+func (e *releasedEnv) DeleteAppServices(ctx context.Context, _ *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+	return e.cluster.AppAddress.DeleteAppServices(ctx, groups)
 }
 
 func (e *releasedEnv) job() *releasedfrontendjob.Job {
@@ -348,6 +361,10 @@ func (r releasedRoutes) DeleteAppRoute(_ context.Context, env *entity.ExecutionE
 	return nil
 }
 
+func (releasedRoutes) DeleteAppServices(context.Context, *entity.ExecutionEnvironmentID, []appaddress.Group) error {
+	return nil
+}
+
 func (releasedRoutes) Loaded() bool { return true }
 
 // The deployment Machine does not write a releasing frontend, and its routes are deleted in the
@@ -466,6 +483,33 @@ type releasedPass struct {
 	due                      []ingressfrontend.Released
 	silent                   entity.ExecutionEnvironmentID
 	asked, removed, deferred []ingressid.FrontendID
+
+	groups []ingressfrontend.EndedGroup
+	// serviceAsked and recorded are the groups asked of the cluster and the result recorded.
+	serviceAsked []uuid.UUID
+	recorded     map[uuid.UUID]bool
+}
+
+func (p *releasedPass) DueGroups(context.Context, time.Duration, int) ([]ingressfrontend.EndedGroup, error) {
+	return p.groups, nil
+}
+
+func (p *releasedPass) RecordGroup(_ context.Context, group ingressfrontend.EndedGroup, deleted bool) error {
+	if p.recorded == nil {
+		p.recorded = map[uuid.UUID]bool{}
+	}
+	p.recorded[group.ID] = deleted
+	return nil
+}
+
+// DeleteAppServices is DeleteAppRoute for Services.
+func (p *releasedPass) DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error {
+	p.serviceAsked = append(p.serviceAsked, groups[0].ID)
+	if *env != p.silent {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (p *releasedPass) Due(context.Context, time.Duration, int) ([]ingressfrontend.Released, error) {
@@ -519,6 +563,32 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForReleasedFrontends(t *t
 	}
 	if want := []ingressid.FrontendID{first.Frontend, second.Frontend}; !slices.Equal(p.deferred, want) {
 		t.Errorf("deferred = %v, want %v", p.deferred, want)
+	}
+}
+
+// A silent environment is asked once a pass for Services too, and the others are recorded as
+// not deleted.
+func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForServices(t *testing.T) {
+	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	group := func(env *entity.ExecutionEnvironmentID) ingressfrontend.EndedGroup {
+		return ingressfrontend.EndedGroup{ID: uuid.Must(uuid.NewV7()), EnvironmentID: env}
+	}
+	first, second, third := group(&silent), group(&silent), group(&answering)
+	p := &releasedPass{groups: []ingressfrontend.EndedGroup{first, second, third}, silent: silent}
+	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{Store: p, Routes: p, Runtimes: p, Clock: reconcile.SystemClock{}},
+		releasedfrontendjob.Options{CallTimeout: time.Nanosecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := job.Once(workerContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []uuid.UUID{first.ID, third.ID}; !slices.Equal(p.serviceAsked, want) {
+		t.Errorf("asked = %v, want %v", p.serviceAsked, want)
+	}
+	if want := (map[uuid.UUID]bool{first.ID: false, second.ID: false, third.ID: true}); !maps.Equal(p.recorded, want) {
+		t.Errorf("recorded = %v, want %v", p.recorded, want)
 	}
 }
 

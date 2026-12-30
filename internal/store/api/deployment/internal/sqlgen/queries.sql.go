@@ -1614,6 +1614,30 @@ func (q *Queries) InsertSessionGroup(ctx context.Context, db DBTX, arg InsertSes
 	return id, err
 }
 
+const keepGroupServices = `-- name: KeepGroupServices :exec
+WITH gone AS (
+    DELETE FROM runtime_objects o
+    USING replica_groups g
+    WHERE g.deployment_id = $1::uuid AND o.external_kind = 'app_service' AND o.external_id = g.id::text
+        AND o.observed_state = 'deleted'
+)
+INSERT INTO runtime_objects (external_kind, external_id, target_type, target_id, observed)
+SELECT 'app_service', g.id::text, 'replica_group', g.id,
+    jsonb_build_object('execution_environment_id', rg.execution_environment_id)
+FROM replica_groups g
+JOIN deployments d ON d.id = g.deployment_id
+LEFT JOIN resource_groups rg ON rg.id = d.resource_group_id
+WHERE d.id = $1::uuid
+ON CONFLICT (external_kind, external_id) DO NOTHING
+`
+
+// Before the replica groups of a deployment go with it: keeps for the worker where the app
+// Service of each is, unless it is recorded as deleted, and drops the records of the others.
+func (q *Queries) KeepGroupServices(ctx context.Context, db DBTX, deploymentID uuid.UUID) error {
+	_, err := db.Exec(ctx, keepGroupServices, deploymentID)
+	return err
+}
+
 const linkedAgentPairs = `-- name: LinkedAgentPairs :many
 SELECT l.deployment_id, l.agent_id
 FROM agent_deployment_relations l

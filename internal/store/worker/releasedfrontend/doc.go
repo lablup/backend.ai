@@ -8,4 +8,9 @@
 //     name and port. One that is gone is success. A deployment that lost a backend has its other
 //     frontends pended and its Machine woken.
 //   - Defer puts a frontend that was not removed behind the others.
+//   - DueGroups returns the replica groups whose app Service is to be deleted: those terminating
+//     or terminated for a grace time that no route sends to, and the purged ones that the purge
+//     left a record of. A group of before this record is due too.
+//   - RecordGroup records the result in runtime_objects (kind `app_service`); the record of a
+//     purged group goes once its Service is deleted.
 package workerreleasedfrontend

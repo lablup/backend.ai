@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -54,12 +55,15 @@ type Store interface {
 	Due(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.Released, error)
 	Remove(ctx context.Context, id ingressid.FrontendID) error
 	Defer(ctx context.Context, id ingressid.FrontendID) error
+	DueGroups(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedGroup, error)
+	RecordGroup(ctx context.Context, group ingressfrontend.EndedGroup, deleted bool) error
 }
 
-// Routes deletes the routes of a frontend; `environment.AppAddressRouter` implements it. An
-// absent route is success.
+// Routes deletes the routes of a frontend and the Services of replica groups;
+// `environment.AppAddressRouter` implements it. An absent one is success.
 type Routes interface {
 	DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressid.FrontendID) error
+	DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error
 }
 
 // Runtimes says whether the execution environments are read; `environment.Registry` implements it.
@@ -119,16 +123,12 @@ func (j *Job) Once(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// The zero id is the default environment.
 	stalled := map[entity.ExecutionEnvironmentID]bool{}
 	for _, f := range due {
 		if ctx.Err() != nil {
 			return nil
 		}
-		var env entity.ExecutionEnvironmentID
-		if f.EnvironmentID != nil {
-			env = *f.EnvironmentID
-		}
+		env := environmentOf(f.EnvironmentID)
 		if !stalled[env] {
 			stalled[env] = j.remove(ctx, f)
 			continue
@@ -137,7 +137,53 @@ func (j *Job) Once(ctx context.Context) error {
 			return err
 		}
 	}
+	return j.services(ctx, stalled)
+}
+
+// services deletes the app Services of the ended replica groups.
+func (j *Job) services(ctx context.Context, stalled map[entity.ExecutionEnvironmentID]bool) error {
+	groups, err := j.deps.Store.DueGroups(ctx, j.opts.Grace, j.opts.Batch)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if ctx.Err() != nil {
+			return nil
+		}
+		env := environmentOf(g.EnvironmentID)
+		if !stalled[env] {
+			stalled[env] = j.deleteService(ctx, g)
+			continue
+		}
+		if err := j.deps.Store.RecordGroup(ctx, g, false); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// deleteService deletes the app Service of one group and records the result. It reports whether
+// the environment did not answer in time.
+func (j *Job) deleteService(ctx context.Context, g ingressfrontend.EndedGroup) bool {
+	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
+	defer cancel()
+	err := j.deps.Routes.DeleteAppServices(call, g.EnvironmentID, []appaddress.Group{{ID: g.ID}})
+	timedOut := err != nil && call.Err() != nil
+	if err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "delete the app Service of the replica group failed", "replica_group", g.ID, "error", err)
+	}
+	if recordErr := j.deps.Store.RecordGroup(ctx, g, err == nil); recordErr != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "record the app Service of the replica group failed", "replica_group", g.ID, "error", recordErr)
+	}
+	return timedOut
+}
+
+// environmentOf is the key of an environment; the zero id is the default one.
+func environmentOf(id *entity.ExecutionEnvironmentID) entity.ExecutionEnvironmentID {
+	if id == nil {
+		return entity.ExecutionEnvironmentID{}
+	}
+	return *id
 }
 
 // remove closes the address of one frontend and removes it, or defers it. It reports whether the

@@ -9,4 +9,6 @@
 //     frontends of that environment wait for the next pass.
 //   - A release is never undone, so a pass that is repeated or runs beside another one deletes
 //     the same routes, and an absent one is success.
+//   - Then it deletes the app Service of each replica group that ended, once no route can send
+//     to it, and records the result. A group never goes back from terminating.
 package releasedfrontendjob
