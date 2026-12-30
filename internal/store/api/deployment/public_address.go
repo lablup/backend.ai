@@ -48,3 +48,13 @@ func (s *Store) published(ctx context.Context, tx pgx.Tx, op errcode.Operation, 
 	}
 	return items[0], nil
 }
+
+// publishedRoute is the public setting and the chosen port of a deployment as it is read, which
+// the writes start from. A deployment with no frontend is private with no chosen port.
+func (s *Store) publishedRoute(ctx context.Context, tx pgx.Tx, op errcode.Operation, id entity.DeploymentID) (routeOf, error) {
+	d, err := s.published(ctx, tx, op, deployment.Deployment{ID: id})
+	if err != nil {
+		return routeOf{}, err
+	}
+	return routeOf{dep: id, open: d.OpenToPublic, port: d.RoutePort}, nil
+}
