@@ -115,3 +115,16 @@ func TestOperationsAreOnTheShareAndTheUser(t *testing.T) {
 		t.Fatalf("my search = %+v", op)
 	}
 }
+
+func TestIngressTargetNameNamesTheTargetAndTheAppOrThePort(t *testing.T) {
+	app, port := "jupyter", int32(8000)
+	for want, got := range map[string]string{
+		"s:jupyter": entityshare.IngressTargetName("s", &app, nil),
+		"d:8000":    entityshare.IngressTargetName("d", nil, &port),
+		"d":         entityshare.IngressTargetName("d", nil, nil),
+	} {
+		if got != want {
+			t.Errorf("IngressTargetName = %q, want %q", got, want)
+		}
+	}
+}
