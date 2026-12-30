@@ -169,7 +169,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress group 과 ingress 의 생성과 조회, ingress frontend 의 조회는 API 에 있습니다. ingress frontend 를 만드는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress group 의 생성, 조회, 수정, 삭제와 ingress 의 생성, 조회, ingress frontend 의 조회는 API 에 있습니다. ingress frontend 를 만드는 API 는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|

@@ -18133,6 +18133,24 @@ type UpdateImageInput struct {
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
 }
 
+// Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
+type UpdateIngressGroupInput struct {
+	// New name, 1 to 64 characters. The name of another group answers a conflict.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+	// The network the addresses of the group are reached from.
+	Network *IngressGroupNetwork `json:"network,omitempty"`
+	// The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. `null` clears it. The domain of another group answers a conflict. A changed domain makes every ingress frontend of the group that is not releasing pending.
+	WildcardDomain graphql.Omittable[*string] `json:"wildcardDomain,omitempty" validate:"omitnil,max=189"`
+	// The ports of the pool whose listener takes HTTPS. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+	HTTPSPorts []int `json:"httpsPorts,omitempty"`
+	// The ports of the pool whose listener takes TCP. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+	TCPPorts []int `json:"tcpPorts,omitempty"`
+	// The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. An empty list admits every address, and answers a conflict while an ingress frontend uses a TCP port. A changed list makes the ingress frontends of TCP ports pending.
+	AllowedClientIps []string `json:"allowedClientIps,omitempty"`
+	// `true` makes the group the default of its purpose, and the previous default stops being one. `false` answers a conflict for the default.
+	IsDefault *bool `json:"isDefault,omitempty"`
+}
+
 // Added in 27.01.0. Input for updating a login client type. A field left out stays as it is and a field sent as `null` is cleared where the field allows it.
 type UpdateLoginClientTypeInput struct {
 	// New name, 1 to 64 characters, unique. A taken name answers a conflict.

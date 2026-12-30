@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -157,8 +158,35 @@ type ProblemData struct {
 	Errors *[]FieldError `json:"errors,omitempty"`
 }
 
+// UpdateIngressGroupInput Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change: a body with `purpose` is rejected with 400.
+type UpdateIngressGroupInput struct {
+	// AllowedClientIps The client networks the group admits: addresses or CIDR networks with no bit set after the prefix, each once. An empty list admits every address, and answers a conflict while an ingress frontend uses a TCP port. A changed list makes the ingress frontends of TCP ports pending.
+	AllowedClientIps *[]string `json:"allowed_client_ips,omitempty"`
+
+	// HttpsPorts The ports of the pool whose listener takes HTTPS. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+	HttpsPorts *[]int `json:"https_ports,omitempty"`
+
+	// IsDefault true makes the group the default of its purpose, and the previous default stops being one. false answers a conflict for the default.
+	IsDefault *bool `json:"is_default,omitempty"`
+
+	// Name New name, 1 to 64 characters. The name of another group answers a conflict.
+	Name *string `json:"name,omitempty" validate:"omitnil,min=1,max=64"`
+
+	// Network The network the addresses of an ingress group are reached from.
+	Network *IngressGroupNetwork `json:"network,omitempty"`
+
+	// TcpPorts The ports of the pool whose listener takes TCP. An empty list clears them. Removing from the pool a port an ingress frontend uses answers a conflict.
+	TcpPorts *[]int `json:"tcp_ports,omitempty"`
+
+	// WildcardDomain The domain the addresses of the group are under, without `*.`: two or more DNS labels in lower case, at most 189 characters. null clears it. The domain of another group answers a conflict. A changed domain makes every ingress frontend of the group that is not releasing pending.
+	WildcardDomain patch.Value[string] `json:"wildcard_domain,omitzero" validate:"omitnil,max=189"`
+}
+
 // AdminCreateIngressGroupJSONRequestBody defines body for AdminCreateIngressGroup for application/json ContentType.
 type AdminCreateIngressGroupJSONRequestBody = CreateIngressGroupInput
+
+// UpdateIngressGroupJSONRequestBody defines body for UpdateIngressGroup for application/json ContentType.
+type UpdateIngressGroupJSONRequestBody = UpdateIngressGroupInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -168,6 +196,12 @@ type ServerInterface interface {
 	// GetIngressGroup Get an ingress group.
 	// (GET /v2/ingress-groups/{ingress_group_id})
 	GetIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// UpdateIngressGroup Update an ingress group. A field left out stays as it is.
+	// (PATCH /v2/ingress-groups/{ingress_group_id})
+	UpdateIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
+	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
+	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
+	PurgeIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -210,6 +244,58 @@ func (siw *ServerInterfaceWrapper) GetIngressGroup(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_group_id" -------------
+	var ingressGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIngressGroup(w, r, ingressGroupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeIngressGroup operation middleware
+func (siw *ServerInterfaceWrapper) PurgeIngressGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ingress_group_id" -------------
+	var ingressGroupId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ingress_group_id", r.PathValue("ingress_group_id"), &ingressGroupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ingress_group_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeIngressGroup(w, r, ingressGroupId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -341,6 +427,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups", wrapper.AdminCreateIngressGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.GetIngressGroup)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}", wrapper.UpdateIngressGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/ingress-groups/{ingress_group_id}/purge", wrapper.PurgeIngressGroup)
 
 	return m
 }
@@ -459,6 +547,149 @@ func (response GetIngressGroup404ApplicationProblemPlusJSONResponse) VisitGetIng
 	return err
 }
 
+type UpdateIngressGroupRequestObject struct {
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+	Body           *UpdateIngressGroupJSONRequestBody
+}
+
+type UpdateIngressGroupResponseObject interface {
+	VisitUpdateIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type UpdateIngressGroup200JSONResponse IngressGroup
+
+func (response UpdateIngressGroup200JSONResponse) VisitUpdateIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngressGroup400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngressGroup400ApplicationProblemPlusJSONResponse) VisitUpdateIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngressGroup403ApplicationProblemPlusJSONResponse) VisitUpdateIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngressGroup404ApplicationProblemPlusJSONResponse) VisitUpdateIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIngressGroup409ApplicationProblemPlusJSONResponse) VisitUpdateIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngressGroupRequestObject struct {
+	IngressGroupId openapi_types.UUID `json:"ingress_group_id"`
+}
+
+type PurgeIngressGroupResponseObject interface {
+	VisitPurgeIngressGroupResponse(w http.ResponseWriter) error
+}
+
+type PurgeIngressGroup200JSONResponse IngressGroup
+
+func (response PurgeIngressGroup200JSONResponse) VisitPurgeIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngressGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngressGroup403ApplicationProblemPlusJSONResponse) VisitPurgeIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngressGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngressGroup404ApplicationProblemPlusJSONResponse) VisitPurgeIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeIngressGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response PurgeIngressGroup409ApplicationProblemPlusJSONResponse) VisitPurgeIngressGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// AdminCreateIngressGroup Create an ingress group (a superadmin, or a role with the global create permission).
@@ -467,6 +698,12 @@ type StrictServerInterface interface {
 	// GetIngressGroup Get an ingress group.
 	// (GET /v2/ingress-groups/{ingress_group_id})
 	GetIngressGroup(ctx context.Context, request GetIngressGroupRequestObject) (GetIngressGroupResponseObject, error)
+	// UpdateIngressGroup Update an ingress group. A field left out stays as it is.
+	// (PATCH /v2/ingress-groups/{ingress_group_id})
+	UpdateIngressGroup(ctx context.Context, request UpdateIngressGroupRequestObject) (UpdateIngressGroupResponseObject, error)
+	// PurgeIngressGroup Delete an ingress group for good, with its relations to domains and projects.
+	// (POST /v2/ingress-groups/{ingress_group_id}/purge)
+	PurgeIngressGroup(ctx context.Context, request PurgeIngressGroupRequestObject) (PurgeIngressGroupResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -561,6 +798,65 @@ func (sh *strictHandler) GetIngressGroup(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIngressGroupResponseObject); ok {
 		if err := validResponse.VisitGetIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIngressGroup operation middleware
+func (sh *strictHandler) UpdateIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
+	var request UpdateIngressGroupRequestObject
+
+	request.IngressGroupId = ingressGroupId
+
+	var body UpdateIngressGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIngressGroup(ctx, request.(UpdateIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIngressGroupResponseObject); ok {
+		if err := validResponse.VisitUpdateIngressGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeIngressGroup operation middleware
+func (sh *strictHandler) PurgeIngressGroup(w http.ResponseWriter, r *http.Request, ingressGroupId openapi_types.UUID) {
+	var request PurgeIngressGroupRequestObject
+
+	request.IngressGroupId = ingressGroupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeIngressGroup(ctx, request.(PurgeIngressGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeIngressGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeIngressGroupResponseObject); ok {
+		if err := validResponse.VisitPurgeIngressGroupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

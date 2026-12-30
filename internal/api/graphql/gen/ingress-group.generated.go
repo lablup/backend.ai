@@ -485,6 +485,90 @@ func UnmarshalCreateIngressGroupInput(ctx context.Context, raw any) (CreateIngre
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputUpdateIngressGroupInput(ctx context.Context, obj any) (UpdateIngressGroupInput, error) {
+	var it UpdateIngressGroupInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "network", "wildcardDomain", "httpsPorts", "tcpPorts", "allowedClientIps", "isDefault"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "network":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("network"))
+			data, err := ec.unmarshalOIngressGroupNetwork2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupNetwork(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Network = data
+		case "wildcardDomain":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("wildcardDomain"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.WildcardDomain = graphql.OmittableOf(data)
+		case "httpsPorts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("httpsPorts"))
+			data, err := ec.unmarshalOInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.HTTPSPorts = data
+		case "tcpPorts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tcpPorts"))
+			data, err := ec.unmarshalOInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TCPPorts = data
+		case "allowedClientIps":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowedClientIps"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowedClientIps = data
+		case "isDefault":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsDefault = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateIngressGroupInput unmarshals raw into the UpdateIngressGroupInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateIngressGroupInput(ctx context.Context, raw any) (UpdateIngressGroupInput, error) {
+	var out UpdateIngressGroupInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateIngressGroupInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -624,11 +708,32 @@ func (ec *executionContext) marshalNIngressGroupPurpose2githubᚗcomᚋlablupᚋ
 	return v
 }
 
+func (ec *executionContext) unmarshalNUpdateIngressGroupInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressGroupInput(ctx context.Context, v any) (UpdateIngressGroupInput, error) {
+	res, err := ec.unmarshalInputUpdateIngressGroupInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOIngressGroup2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroup(ctx context.Context, sel ast.SelectionSet, v *IngressGroup) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	return ec._IngressGroup(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOIngressGroupNetwork2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupNetwork(ctx context.Context, v any) (*IngressGroupNetwork, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IngressGroupNetwork)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIngressGroupNetwork2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGroupNetwork(ctx context.Context, sel ast.SelectionSet, v *IngressGroupNetwork) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 // endregion ***************************** type.gotpl *****************************

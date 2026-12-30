@@ -46,6 +46,10 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 
 ## After the run
 
+- `0113` makes the default ingress groups `default-public` and `default-authenticated` with no domain name, so an existing deployment cannot be reached. The three steps below, in this order, prepare the groups. They do not make the address of an existing deployment: this version has no step that does.
+  1. As a superadmin, set the wildcard domain of each of the two groups (GraphQL `updateIngressGroup`, REST `PATCH /v2/ingress-groups/{id}`). `SELECT id, name FROM ingress_groups WHERE is_default;` answers their ids.
+  2. Point a wildcard DNS record of each domain at the ingress of its group. A group with ingresses in several clusters needs a DNS record for each hostname instead.
+  3. Register the ingress of each group on each cluster (GraphQL `adminCreateIngress`, REST `POST /v2/ingresses`).
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
