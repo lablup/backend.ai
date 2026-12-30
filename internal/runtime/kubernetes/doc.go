@@ -146,7 +146,7 @@
 // Gateway answers 500. The ClientTrafficPolicy holds the component token in clear text, and a
 // Gateway takes one policy of each kind, so the Gateway is one that Backend.AI alone configures.
 // DeleteGatewayAuth deletes both, and nothing while an HTTPRoute of the Gateway remains other than
-// those of the public frontends the caller confirmed. An HTTPRoute with a ListenerSet parent
+// those of the public frontends the caller confirmed with the public host name alone. An HTTPRoute with a ListenerSet parent
 // counts as one of the Gateway, since the Role does not read the ListenerSets. It lists the
 // HTTPRoutes of the kernel namespace alone: the Role does not read the other namespaces, so a route there or of another
 // route kind on the Gateway is not seen and takes requests without the check after the deletion.

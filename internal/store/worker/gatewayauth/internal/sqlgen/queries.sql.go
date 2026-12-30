@@ -208,15 +208,13 @@ func (q *Queries) ListGatewayAuthTargets(ctx context.Context, db DBTX, rotateAft
 }
 
 const listPublicFrontends = `-- name: ListPublicFrontends :many
-SELECT f.id
+SELECT f.id, f.subdomain, g.wildcard_domain::text AS domain
 FROM ingress_gateways i
 JOIN ingress_gateway_groups g ON g.id = i.ingress_gateway_group_id
 JOIN ingress_frontends f ON f.ingress_gateway_group_id = i.ingress_gateway_group_id
 WHERE i.execution_environment_id = $1 AND i.gateway_namespace = $2::text
     AND i.gateway_name = $3::text AND i.kind = 'kubernetes' AND g.purpose = 'public'
-    AND NOT EXISTS (
-        SELECT 1 FROM ingress_gateway_groups pg
-        WHERE pg.id = f.previous_ingress_gateway_group_id AND pg.purpose = 'authenticated')
+    AND g.wildcard_domain IS NOT NULL
 ORDER BY f.id
 `
 
@@ -226,22 +224,27 @@ type ListPublicFrontendsParams struct {
 	GatewayName            string
 }
 
-// The frontends of the public group whose ingress gateway is the Gateway. One whose previous
-// address is of authenticated use is left out: its route may keep that address open until the
-// current one is applied.
-func (q *Queries) ListPublicFrontends(ctx context.Context, db DBTX, arg ListPublicFrontendsParams) ([]ingressfrontend.FrontendID, error) {
+type ListPublicFrontendsRow struct {
+	ID        ingressfrontend.FrontendID
+	Subdomain string
+	Domain    string
+}
+
+// The frontends of the public group whose ingress gateway is the Gateway, with the name and the
+// domain of their current address.
+func (q *Queries) ListPublicFrontends(ctx context.Context, db DBTX, arg ListPublicFrontendsParams) ([]ListPublicFrontendsRow, error) {
 	rows, err := db.Query(ctx, listPublicFrontends, arg.ExecutionEnvironmentID, arg.GatewayNamespace, arg.GatewayName)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ingressfrontend.FrontendID{}
+	items := []ListPublicFrontendsRow{}
 	for rows.Next() {
-		var id ingressfrontend.FrontendID
-		if err := rows.Scan(&id); err != nil {
+		var i ListPublicFrontendsRow
+		if err := rows.Scan(&i.ID, &i.Subdomain, &i.Domain); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

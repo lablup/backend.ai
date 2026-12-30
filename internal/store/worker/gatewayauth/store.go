@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/gatewayauth/internal/sqlgen"
 )
@@ -200,11 +202,11 @@ func (s *Store) Forget(ctx context.Context, at gatewayauth.Location) error {
 }
 
 // PublicFrontends returns the deletion of the settings of the Gateway, with the frontends of the
-// public group whose ingress gateway is that Gateway now, whose routes may stay. A frontend whose
-// previous address is of authenticated use is not one of them.
+// public group whose ingress gateway is that Gateway now, each with the host name of its current
+// address, whose routes may stay.
 func (s *Store) PublicFrontends(ctx context.Context, at gatewayauth.Location) (gatewayauth.Deletion, error) {
 	deletion := gatewayauth.Deletion{Gateway: at.Name}
-	ids, err := s.q.ListPublicFrontends(ctx, s.pool, sqlgen.ListPublicFrontendsParams{
+	rows, err := s.q.ListPublicFrontends(ctx, s.pool, sqlgen.ListPublicFrontendsParams{
 		ExecutionEnvironmentID: at.Environment,
 		GatewayNamespace:       at.Namespace,
 		GatewayName:            at.Name,
@@ -212,7 +214,10 @@ func (s *Store) PublicFrontends(ctx context.Context, at gatewayauth.Location) (g
 	if err != nil {
 		return deletion, fmt.Errorf("find the public frontends of the Gateway %s: %w", at.Name, err)
 	}
-	deletion.PublicFrontends = ids
+	deletion.PublicHosts = make(map[ingressfrontend.FrontendID]string, len(rows))
+	for _, r := range rows {
+		deletion.PublicHosts[r.ID] = appaddress.Hostname(r.Subdomain, r.Domain)
+	}
 	return deletion, nil
 }
 
