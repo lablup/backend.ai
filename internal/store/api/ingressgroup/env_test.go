@@ -104,8 +104,8 @@ func (e *env) defaults(t *testing.T) []string {
 	return names
 }
 
-// allow is the relation that lets holder, a domain or a project, use group. The API that
-// writes it does not exist yet, so the test writes it as a relation of the row package.
+// allow is the relation that lets holder, a domain or a project, use group. The tests of the
+// reads write it as a relation of the row package.
 type allow struct {
 	group  ingressgroupid.IngressGroupID
 	holder entity.RuntimeID

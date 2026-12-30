@@ -6532,6 +6532,22 @@ type DomainIdleCheckerPairInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 }
 
+// Added in 27.01.0. A domain that may use an ingress group.
+type DomainIngressGroup struct {
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+}
+
+// Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+type DomainIngressGroupPairInput struct {
+	// UUID of the domain.
+	DomainID uuid.UUID `json:"domainId" validate:"required"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
+}
+
 // Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 type DomainOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=UpdatedAt Name,excluded_with=UpdatedAt Name"`
@@ -12282,6 +12298,22 @@ type ProjectIdleCheckerPairInput struct {
 	ProjectID uuid.UUID `json:"projectId" validate:"required"`
 	// UUID of the idle checker.
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
+}
+
+// Added in 27.01.0. A project that may use an ingress group.
+type ProjectIngressGroup struct {
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId"`
+}
+
+// Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+type ProjectIngressGroupPairInput struct {
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId" validate:"required"`
+	// UUID of the ingress group.
+	IngressGroupID uuid.UUID `json:"ingressGroupId" validate:"required"`
 }
 
 // Added in 27.01.0. Result of a join or a leave. A user outside the domain of the project, or not changed, is not in the list.

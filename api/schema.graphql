@@ -11045,6 +11045,34 @@ input DomainIdleCheckerPairInput {
 }
 
 """
+Added in 27.01.0. A domain that may use an ingress group.
+"""
+type DomainIngressGroup {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One domain and one ingress group, the two ends of a relation.
+"""
+input DomainIngressGroupPairInput {
+  """
+  UUID of the domain.
+  """
+  domainId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
 Added in 27.01.0. Order of the domain search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DomainOrderBy @oneOf {
@@ -20984,6 +21012,34 @@ input ProjectIdleCheckerPairInput {
   UUID of the idle checker.
   """
   idleCheckerId: UUID!
+}
+
+"""
+Added in 27.01.0. A project that may use an ingress group.
+"""
+type ProjectIngressGroup {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. One project and one ingress group, the two ends of a relation.
+"""
+input ProjectIngressGroupPairInput {
+  """
+  UUID of the project.
+  """
+  projectId: UUID!
+  """
+  UUID of the ingress group.
+  """
+  ingressGroupId: UUID!
 }
 
 """
@@ -34921,6 +34977,22 @@ extend type Mutation {
   Added in 27.01.0. Delete an ingress group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress group. A default group, and a group with an ingress frontend or an ingress, answer a conflict.
   """
   purgeIngressGroup(id: UUID!): IngressGroup!
+  """
+  Added in 27.01.0. Allow a domain to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing domain or ingress group answers not found, and a domain whose purge is requested answers a conflict.
+  """
+  linkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Stop a domain from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the domain any more. A pair that is not linked answers not found.
+  """
+  unlinkDomainIngressGroup(input: DomainIngressGroupPairInput!): DomainIngressGroup!
+  """
+  Added in 27.01.0. Allow a project to use an ingress group (a superadmin, or a role with the global create permission on ingress groups). A pair that is linked already succeeds and changes nothing. A missing project or ingress group answers not found, and a project whose purge is requested answers a conflict.
+  """
+  linkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
+  """
+  Added in 27.01.0. Stop a project from using an ingress group (a superadmin, or a role with the global soft delete permission on ingress groups). The ingress frontends and access tokens that exist stay, and no ingress frontend is created in the group or moved to it for the project any more. A pair that is not linked answers not found.
+  """
+  unlinkProjectIngressGroup(input: ProjectIngressGroupPairInput!): ProjectIngressGroup!
 }
 
 extend type Mutation {
