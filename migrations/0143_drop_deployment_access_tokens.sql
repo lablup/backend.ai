@@ -3,12 +3,13 @@
 --
 -- It stops when the table has a token written since 0140 applied that 0140 would have moved: not
 -- expired, of a deployment with an ingress frontend that is not releasing, and no ingress access
--- token of its id. Only an old manager writes one. The message gives the count only.
+-- token of its id. After 0140 only an old manager writes one. The message gives the count only.
 --
 -- The goose table keeps the time of 0140 without a zone, in that of the session that applied it.
 -- It is read as UTC less 14 hours, the largest offset east of UTC, so no token written after 0140
--- is left out whatever the zones. A token 0140 moved and a user purged afterwards also stops the
--- file when it was written within 26 hours before 0140.
+-- is left out whatever the zones. A row written up to 26 hours before 0140 can stop the file too:
+-- a moved token purged since, one of a dependency removed since, and one not moved whose
+-- deployment has an ingress frontend since (migrations/docs/upgrade.md).
 --
 -- Stop the manager: an old one reads the table.
 

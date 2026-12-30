@@ -174,7 +174,7 @@ The list is not complete. A migration that stops names what it found.
 | `0136` | An ingress frontend whose ingress backend has no row (the frontend ids), which only a write around the foreign key leaves | Delete the frontend and run it again |
 | `0138` | An access token or login whose ingress frontend has no row (the row ids), which only a write around the foreign key leaves, or access tokens of one ingress with the same hash and different users (the token ids) | Delete the rows of the listed ids, keeping the token of one user, and run it again |
 | `0140` | An ingress access token with the id of a deployment token to move, or with its hash on the same ingress (the token ids). The upgrade path does not make one | Delete the ingress access tokens that have the listed ids or hashes, and run it again |
-| `0143` | A row of `deployment_access_tokens` written since `0140` applied that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). Only an old manager writes one, and app requests do not take it | Create a token on the ingress of the deployment, delete the rows and run it again (see below) |
+| `0143` | A row of `deployment_access_tokens` written since `0140` applied, or up to 26 hours before it, that is not expired, of a deployment with an ingress frontend that is not releasing, with no ingress access token of its id (the count). An old manager writes one after `0140`, and app requests do not take it. One written before `0140` is a token it did not move or whose access token was removed since | Delete the rows, after creating a token for those that need one (see below), and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -240,9 +240,21 @@ WHERE t.created_at > (
         WHERE b.entity_type = 'deployment' AND b.entity_id = t.deployment_id AND f.state <> 'releasing');
 ```
 
-The time `0140` applied is read with a margin of up to 26 hours, so the list may hold a token that `0140` moved and a user purged afterwards. Delete that one without a new token.
+The time `0140` applied is read with a margin of up to 26 hours. Tell the rows apart by `created_at`:
 
-Delete them with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)`.
+1. Read the time `0140` applied. It has no zone: it is in the time zone of the session that applied `0140`, so run `SET TimeZone` to that zone before you compare it with `created_at`.
+
+   ```sql
+   SELECT v.tstamp FROM public.goose_db_version AS v
+   WHERE v.version_id = 140 AND v.is_applied ORDER BY v.id DESC LIMIT 1;
+   ```
+
+2. A row written before that time needs no new token when it is one of these:
+   - A token `0140` moved and a user purged afterwards.
+   - The token of a dependency of a deployment group, removed with the delete of the component or the group.
+3. A row written before that time can also be a token `0140` did not move because its deployment had no ingress frontend, which has one now. Create a token with `createIngressAccessToken` if it is still needed.
+4. For a row written after that time, an old manager wrote it. Create a token with `createIngressAccessToken` on the ingress of the deployment.
+5. Delete the listed rows with `DELETE FROM public.deployment_access_tokens WHERE id IN (...)` and run `manager migrate up` again.
 
 For `0079`, do one of these and run it again:
 
