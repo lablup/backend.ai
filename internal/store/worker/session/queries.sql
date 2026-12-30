@@ -908,9 +908,12 @@ WHERE e.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY e.kernel_group_id, e.key;
 
 -- name: KernelGroupMounts :many
-SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, v.relative_path, m.subpath, m.mount_destination, m.mount_perm
+SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, v.relative_path, m.subpath, m.mount_destination, m.mount_perm,
+    -- A `.local` vfolder of a project that is not personal, as in CreateKernelsCandidates.
+    (v.name = '.local' AND COALESCE(p.type, 'personal') <> 'personal')::bool AS user_directory
 FROM kernel_group_vfolder_mounts m
 JOIN vfolders v ON v.id = m.vfolder_id
+LEFT JOIN projects p ON p.id = v.project_id
 WHERE m.kernel_group_id = ANY(@group_ids::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination;
 

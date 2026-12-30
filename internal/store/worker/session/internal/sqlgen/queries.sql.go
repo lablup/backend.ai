@@ -2025,9 +2025,12 @@ func (q *Queries) KernelGroupEnviron(ctx context.Context, db DBTX, groupIds []uu
 }
 
 const kernelGroupMounts = `-- name: KernelGroupMounts :many
-SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, v.relative_path, m.subpath, m.mount_destination, m.mount_perm
+SELECT m.kernel_group_id, m.vfolder_id, v.storage_volume_id, v.relative_path, m.subpath, m.mount_destination, m.mount_perm,
+    -- A ` + "`" + `.local` + "`" + ` vfolder of a project that is not personal, as in CreateKernelsCandidates.
+    (v.name = '.local' AND COALESCE(p.type, 'personal') <> 'personal')::bool AS user_directory
 FROM kernel_group_vfolder_mounts m
 JOIN vfolders v ON v.id = m.vfolder_id
+LEFT JOIN projects p ON p.id = v.project_id
 WHERE m.kernel_group_id = ANY($1::uuid[])
 ORDER BY m.kernel_group_id, m.mount_destination
 `
@@ -2040,6 +2043,7 @@ type KernelGroupMountsRow struct {
 	Subpath          string
 	MountDestination string
 	MountPerm        string
+	UserDirectory    bool
 }
 
 func (q *Queries) KernelGroupMounts(ctx context.Context, db DBTX, groupIds []uuid.UUID) ([]KernelGroupMountsRow, error) {
@@ -2059,6 +2063,7 @@ func (q *Queries) KernelGroupMounts(ctx context.Context, db DBTX, groupIds []uui
 			&i.Subpath,
 			&i.MountDestination,
 			&i.MountPerm,
+			&i.UserDirectory,
 		); err != nil {
 			return nil, err
 		}
