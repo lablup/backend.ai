@@ -692,3 +692,79 @@ func TestAppAddressesReachOnlyTheRuntimeOfTheirEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func appAddress() appaddress.Address {
+	backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
+	return appaddress.Address{
+		Frontend: entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7())),
+		Gateway:  appaddress.Gateway{Name: "apps", Port: 443}, Hostname: "model.apps.example.com",
+		Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
+		Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
+	}
+}
+
+func TestAppAddressCallsReachOnlyTheRuntimeOfTheirEnvironment(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewAppAddressRouter(f.reg)
+	main := request("kernel-a", &f.aID)
+	main.ClusterRole = session.MainRole
+	if _, err := environment.NewSessionRouter(f.reg).CreateKernel(t.Context(), main); err != nil {
+		t.Fatal(err)
+	}
+	address := appAddress()
+	written := func(e *environment.FakeEnvironment) bool {
+		_, ok := e.AppAddress.Address(address.Frontend)
+		return ok
+	}
+
+	if reply, err := router.ApplyAppAddress(t.Context(), &f.aID, address); err != nil || reply.Rejected {
+		t.Fatalf("apply = %+v, %v", reply, err)
+	}
+	if !written(f.a) || written(f.b) || written(f.def) {
+		t.Fatal("the address is not written in its environment alone")
+	}
+	if err := f.a.AppAddress.SetStatus(address.Frontend, appaddress.Status{State: appaddress.StateApplied}); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := router.ObserveAppAddress(t.Context(), &f.aID, address.Frontend); err != nil || status.State != appaddress.StateApplied {
+		t.Fatalf("observe = %+v, %v", status, err)
+	}
+	replica := appaddress.Replica{Kernel: "kernel-a", Group: address.Groups[0].ID, Receiving: true}
+	if reply, err := router.LabelReplica(t.Context(), &f.aID, replica); err != nil || reply.Rejected {
+		t.Fatalf("label = %+v, %v", reply, err)
+	}
+	if got, ok := f.a.AppAddress.Replica("kernel-a"); !ok || got != replica {
+		t.Fatalf("labels = %+v, %v", got, ok)
+	}
+	if err := router.DeleteAppRoute(t.Context(), &f.aID, address.Frontend); err != nil || written(f.a) {
+		t.Fatalf("delete the route = %v", err)
+	}
+	if err := router.DeleteAppServices(t.Context(), &f.aID, address.Groups); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.a.AppAddress.Service(address.Groups[0]); ok {
+		t.Fatal("the Service is left")
+	}
+
+	if _, err := router.ApplyAppAddress(t.Context(), nil, address); err != nil {
+		t.Fatal(err)
+	}
+	if !written(f.def) || written(f.a) || written(f.b) {
+		t.Fatal("an address of no environment is not written in the default one alone")
+	}
+}
+
+func TestAnAppAddressCallOfAnUnregisteredEnvironmentFails(t *testing.T) {
+	f := fakeRegistry(t, 4)
+	router := environment.NewAppAddressRouter(f.reg)
+	missing, address := newID(), appAddress()
+	if _, err := router.ApplyAppAddress(t.Context(), &missing, address); err == nil {
+		t.Error("apply succeeded")
+	}
+	if err := router.DeleteAppRoute(t.Context(), &missing, address.Frontend); err == nil {
+		t.Error("delete succeeded")
+	}
+	if _, ok := f.def.AppAddress.Address(address.Frontend); ok {
+		t.Error("the default runtime has the address")
+	}
+}

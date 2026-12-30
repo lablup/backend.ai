@@ -65,6 +65,42 @@ func TestAChangedRouteIsPendingAgain(t *testing.T) {
 	}
 }
 
+func TestAChangeOfTheServicesAloneKeepsTheRouteApplied(t *testing.T) {
+	for name, change := range map[string]func(*appaddress.Address){
+		"port": func(a *appaddress.Address) {
+			a.Backends = []appaddress.Backend{{ID: a.Backends[0].ID, Port: new(int32(90))}, a.Backends[1]}
+		},
+		"list": func(a *appaddress.Address) { a.Backends = a.Backends[:1] },
+		"order": func(a *appaddress.Address) {
+			a.Backends = []appaddress.Backend{a.Backends[1], a.Backends[0]}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+			applied(t, apps, address)
+			change(&address)
+			if reply, err := apps.ApplyAppAddress(t.Context(), address); err != nil || reply.Rejected {
+				t.Fatalf("apply = %+v, %v", reply, err)
+			}
+			wantState(t, apps, address.Frontend, appaddress.StateApplied)
+		})
+	}
+}
+
+func TestTheBackendsOfAServiceAreACopy(t *testing.T) {
+	apps, address := fake.NewAppAddresses(fake.NewKernels()), appAddress()
+	address.Backends[0].Port = new(int32(80))
+	applied(t, apps, address)
+	got, ok := apps.Service(address.Groups[0])
+	if !ok {
+		t.Fatal("no Service of the group")
+	}
+	*got[0].Port = 90
+	if again, _ := apps.Service(address.Groups[0]); *again[0].Port != 80 {
+		t.Errorf("port = %d, want 80", *again[0].Port)
+	}
+}
+
 // A route left while its backend or its Service goes is refused, and served again with them.
 func TestARouteWhoseServiceLostTheBackendIsRefused(t *testing.T) {
 	apps, first := fake.NewAppAddresses(fake.NewKernels()), appAddress()

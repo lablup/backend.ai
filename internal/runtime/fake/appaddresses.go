@@ -163,7 +163,7 @@ func (a *AppAddresses) Service(group appaddress.Group) ([]appaddress.Backend, bo
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	backends, ok := a.services[group.ID.String()]
-	return slices.Clone(backends), ok
+	return cloneBackends(backends), ok
 }
 
 // Replica returns the labels of the Pod of the kernel, false when it has no Pod or no label.
@@ -188,7 +188,8 @@ func invalidApp(message string) appaddress.Reply {
 	return appaddress.Reply{Rejected: true, Code: codeInvalid, Message: message}
 }
 
-// sameRoute reports whether the two addresses of a frontend make the same HTTPRoute.
+// sameRoute reports whether the two addresses of a frontend make the same HTTPRoute. A change
+// of the backends changes the Services alone.
 func sameRoute(a, b appaddress.Address) bool {
 	return a.Gateway == b.Gateway && a.Hostname == b.Hostname && a.Backend == b.Backend &&
 		slices.Equal(a.Groups, b.Groups) && slices.Equal(a.AllowedOrigins, b.AllowedOrigins)
@@ -196,13 +197,18 @@ func sameRoute(a, b appaddress.Address) bool {
 
 // cloneAddress copies the address so that a caller does not change what is recorded.
 func cloneAddress(address appaddress.Address) appaddress.Address {
-	address.Backends = slices.Clone(address.Backends)
-	for i, b := range address.Backends {
-		if b.Port != nil {
-			address.Backends[i].Port = new(*b.Port)
-		}
-	}
+	address.Backends = cloneBackends(address.Backends)
 	address.Groups = slices.Clone(address.Groups)
 	address.AllowedOrigins = slices.Clone(address.AllowedOrigins)
 	return address
+}
+
+func cloneBackends(backends []appaddress.Backend) []appaddress.Backend {
+	backends = slices.Clone(backends)
+	for i, b := range backends {
+		if b.Port != nil {
+			backends[i].Port = new(*b.Port)
+		}
+	}
+	return backends
 }

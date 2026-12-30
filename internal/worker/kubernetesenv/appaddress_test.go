@@ -1,6 +1,7 @@
 package kubernetesenv
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -177,6 +178,14 @@ func testAddressRules(t *testing.T, c cluster) {
 	c.decide(t, address.Frontend, true)
 	if reply := apply(t, apps, address); reply.Rejected {
 		t.Fatalf("the same input: %+v", reply)
+	}
+	wantState(t, apps, address.Frontend, appaddress.StateApplied)
+	// A change of a backend port changes the Services alone, so the route stays applied.
+	moved := address
+	moved.Backends = slices.Clone(address.Backends)
+	moved.Backends[0].Port = new(int32(9100))
+	if reply := apply(t, apps, moved); reply.Rejected {
+		t.Fatalf("a changed backend port: %+v", reply)
 	}
 	wantState(t, apps, address.Frontend, appaddress.StateApplied)
 	c.decide(t, address.Frontend, false)
