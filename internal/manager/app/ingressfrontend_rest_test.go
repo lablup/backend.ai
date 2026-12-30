@@ -218,6 +218,52 @@ func TestServerServesIngressFrontendsOverREST(t *testing.T) {
 	require.Equal(t, "web", f.get("user", f.pending).body["ingress_group_name"])
 }
 
+func (f ingressFrontendFixture) searchProject(token string, id uuid.UUID, body string) reply {
+	f.t.Helper()
+	return as(f.t, token).do(http.MethodPost, f.base+"/v2/projects/"+id.String()+"/ingress-frontends/search", body)
+}
+
+func TestServerSearchesIngressFrontendsOfAProject(t *testing.T) {
+	f := newIngressFrontendFixture(t)
+	f.keepsPreviousAddressAndToken()
+	const byPort = `{"order_by":[{"port":"asc"}]}`
+	project := f.project.UUID()
+
+	page := f.searchProject("user", project, byPort)
+	wantStatus(t, "search of a project", page, http.StatusOK)
+	require.Equal(t, []string{f.pending, f.failed, f.ofSession}, restIDs(page))
+	require.EqualValues(t, 3, page.body["total_count"])
+	require.Equal(t, f.graphqlNodes("user", "project", project), page.body["items"].([]any))
+	require.NotContains(t, page.body["items"].([]any)[0].(map[string]any), "token_hash")
+
+	for name, c := range map[string]struct {
+		body string
+		want []string
+	}{
+		"entity type":   {`{"filter":{"entity_type":{"equals":"session"}}}`, []string{f.ofSession}},
+		"purpose":       {`{"filter":{"ingress_group_purpose":{"equals":"public"}}}`, []string{f.pending}},
+		"purpose in":    {`{"filter":{"ingress_group_purpose":{"in":["public"]}},"order_by":[{"port":"asc"}]}`, []string{f.pending}},
+		"all three":     {`{"filter":{"entity_type":{"equals":"deployment"},"ingress_group_purpose":{"equals":"authenticated"},"state":{"equals":"failed"}}}`, []string{f.failed}},
+		"second of all": {`{"order_by":[{"port":"asc"}],"limit":1,"offset":1}`, []string{f.failed}},
+	} {
+		r := f.searchProject("user", project, c.body)
+		wantStatus(t, name, r, http.StatusOK)
+		require.Equal(t, c.want, restIDs(r), name)
+	}
+	wantStatus(t, "unknown purpose", f.searchProject("user", project, `{"filter":{"ingress_group_purpose":{"equals":"x"}}}`), http.StatusBadRequest)
+	wantStatus(t, "empty in", f.searchProject("user", project, `{"filter":{"ingress_group_purpose":{"in":[]}}}`), http.StatusBadRequest)
+	refused := f.searchProject("user", uuid.Must(uuid.NewV7()), byPort)
+	wantStatus(t, "search of an unreadable project", refused, http.StatusForbidden)
+
+	// GraphQL takes the same filters.
+	body := `{"query":"{ project(id: \"` + project.String() + `\") { ingressFrontends(filter: {entityType: {equals: \"deployment\"}, ingressGroupPurpose: {equals: AUTHENTICATED}, state: {equals: FAILED}}) { totalCount items { fieldId } } } }"}`
+	r := as(t, "user").do(http.MethodPost, f.base+"/admin/gql", body)
+	wantStatus(t, "filtered query", r, http.StatusOK)
+	require.Nil(t, r.body["errors"], "%v", r.body)
+	require.Equal(t, map[string]any{"totalCount": 1.0, "items": []any{map[string]any{"fieldId": f.failed}}},
+		r.body["data"].(map[string]any)["project"].(map[string]any)["ingressFrontends"])
+}
+
 func keys(m map[string]any) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

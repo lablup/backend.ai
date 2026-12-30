@@ -29,3 +29,14 @@ JOIN ingress_backends b ON b.id = f.ingress_backend_id
 JOIN unnest(@entity_types::text[]) WITH ORDINALITY AS t(entity_type, n) ON t.entity_type = b.entity_type
 JOIN unnest(@entity_ids::uuid[]) WITH ORDINALITY AS i(entity_id, n) ON i.entity_id = b.entity_id AND i.n = t.n
 WHERE f.ingress_group_id = @ingress_group_id;
+
+-- name: ListIngressBackendsOfProject :many
+SELECT b.id, b.entity_type, b.entity_id
+FROM sessions s
+JOIN ingress_backends b ON b.entity_type = 'session' AND b.entity_id = s.id
+WHERE s.project_id = @project_id
+UNION ALL
+SELECT b.id, b.entity_type, b.entity_id
+FROM deployments d
+JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
+WHERE d.project_id = @project_id;

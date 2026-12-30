@@ -16,7 +16,7 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 		Fields: []search.Field[ingressfrontend.Filter]{
 			func(f ingressfrontend.Filter) search.Cond { return idCond(f.ID) },
 			search.UUIDField(schema.IngressFrontendsIngressGroupID, func(f ingressfrontend.Filter) *query.UUIDFilter { return f.IngressGroupID }),
-			func(f ingressfrontend.Filter) search.Cond { return stateCond(f.State) },
+			func(f ingressfrontend.Filter) search.Cond { return enumCond(schema.IngressFrontendsState, f.State) },
 			search.StringField(schema.IngressFrontendsSubdomain, func(f ingressfrontend.Filter) *query.StringFilter { return f.Subdomain }),
 			func(f ingressfrontend.Filter) search.Cond {
 				if f.Port == nil {
@@ -25,6 +25,8 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 				return search.Int(schema.IngressFrontendsPort, *f.Port)
 			},
 			search.TimeField(schema.IngressFrontendsCreatedAt, func(f ingressfrontend.Filter) *query.TimeFilter { return f.CreatedAt }),
+			func(f ingressfrontend.Filter) search.Cond { return entityTypeCond(f.EntityType) },
+			func(f ingressfrontend.Filter) search.Cond { return purposeCond(f.IngressGroupPurpose) },
 		},
 		Nested: func(f ingressfrontend.Filter) search.Nested[ingressfrontend.Filter] {
 			return search.Nested[ingressfrontend.Filter]{And: f.And, Or: f.Or, Not: f.Not}
@@ -63,19 +65,37 @@ func idCond(f *query.UUIDFilter) search.Cond {
 	return search.And(cs...)
 }
 
-// stateCond is the condition of the state. A filter with no operator is invalid input, as an
-// empty string filter is.
-func stateCond(f *query.EnumFilter[ingressfrontend.State]) search.Cond {
+// entityTypeCond is the condition of the type of the target, a column of the backend.
+func entityTypeCond(f *query.StringFilter) search.Cond {
 	if f == nil {
 		return search.Cond{}
 	}
-	eq := func(s ingressfrontend.State) search.Cond {
-		return search.Eq(schema.IngressFrontendsState, string(s))
+	return search.Reach([]search.Link{{Child: schema.IngressBackendsID, Parent: schema.IngressFrontendsIngressBackendID}},
+		search.Match(schema.IngressBackendsEntityType, *f))
+}
+
+// purposeCond is the condition of the purpose of the ingress group.
+func purposeCond(f *query.EnumFilter[ingressfrontend.GroupPurpose]) search.Cond {
+	if f == nil {
+		return search.Cond{}
 	}
-	anyOf := func(states []ingressfrontend.State) search.Cond {
-		cs := make([]search.Cond, len(states))
-		for i, s := range states {
-			cs[i] = eq(s)
+	return search.Reach([]search.Link{{Child: schema.IngressGroupsID, Parent: schema.IngressFrontendsIngressGroupID}},
+		enumCond(schema.IngressGroupsPurpose, f))
+}
+
+// enumCond is the condition of an enum column. A filter with no operator is invalid input, as an
+// empty string filter is.
+func enumCond[T ~string](col schema.Col[string], f *query.EnumFilter[T]) search.Cond {
+	if f == nil {
+		return search.Cond{}
+	}
+	eq := func(v T) search.Cond {
+		return search.Eq(col, string(v))
+	}
+	anyOf := func(values []T) search.Cond {
+		cs := make([]search.Cond, len(values))
+		for i, v := range values {
+			cs[i] = eq(v)
 		}
 		return search.Or(cs...)
 	}

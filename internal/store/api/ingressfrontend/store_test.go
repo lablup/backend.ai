@@ -312,3 +312,88 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 		}
 	}
 }
+
+// deploymentRow writes the row of a deployment whose node exists, which names its project.
+func (e *env) deploymentRow(id entity.RuntimeID, project entity.ProjectID, group entity.ResourceGroupID) {
+	e.exec(`INSERT INTO deployments
+		(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
+		SELECT @id, 'd-'||gen_random_uuid()::text, p.domain_id, p.id, @group, @owner, 'ready', 'ready', now(), 1, false, now()
+		FROM projects p WHERE p.id = @project`,
+		pgx.NamedArgs{"id": id.UUID, "project": project.UUID(), "group": group.UUID(), "owner": e.userID.UUID()})
+}
+
+// appFrontend writes a frontend of one app of the session.
+func (e *env) appFrontend(session entity.SessionID, r frontendRow) ingressfrontendid.FrontendID {
+	r.backend = entity.NewFieldID[ingressfrontendid.BackendKind](uuid.Must(uuid.NewV7()))
+	e.exec(`INSERT INTO ingress_backends (id, entity_type, entity_id, app_name) VALUES (@id, 'session', @entity, 'jupyter')`,
+		pgx.NamedArgs{"id": r.backend.UUID(), "entity": session.UUID()})
+	return e.frontend(r)
+}
+
+// The project has the two frontends of its deployment and one of each of two sessions. The
+// other project has a deployment and a session in the same groups.
+func TestSearchOfProject(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	domain := e.f.Domain()
+	rg := e.f.Group("rg")
+	otherProject := e.f.Project(domain)
+	e.deploymentRow(e.mine, e.project, rg)
+	e.deploymentRow(e.theirs, otherProject, rg)
+	session := func(project entity.ProjectID) entity.SessionID {
+		return e.f.Session(sessionstoretest.SessionSpec{Project: project, User: e.userID, Group: rg})
+	}
+	shared, hidden := session(e.project), session(e.project)
+	ofShared := e.appFrontend(shared, frontendRow{group: e.public, subdomain: "d", port: 444, state: "applied"})
+	ofHidden := e.appFrontend(hidden, frontendRow{group: e.private, subdomain: "e", port: 445, state: "failed"})
+	e.appFrontend(session(otherProject), frontendRow{group: e.public, subdomain: "f", port: 446, state: "applied"})
+
+	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
+	for name, project := range map[string]entity.ProjectID{"unreadable": e.project, "missing": missing} {
+		if _, err := e.store.SearchOfProject(e.user, project, ingressfrontend.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
+			t.Errorf("SearchOfProject of a %s project = %v, want forbidden", name, err)
+		}
+	}
+	e.f.Grant(e.userID, e.project.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
+	// One session is shared with the user; no role gives the sessions of the project.
+	e.f.Grant(e.userID, e.userID.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	e.f.Share(shared.Runtime(), e.userID, rbac.PermissionRead)
+
+	sessionType, deploymentType := "session", "deployment"
+	public, authenticated := ingressfrontend.GroupPurposePublic, ingressfrontend.GroupPurposeAuthenticated
+	failed := ingressfrontend.StateFailed
+	targetType := func(name *string) ingressfrontend.Filter {
+		return ingressfrontend.Filter{EntityType: &query.StringFilter{Equals: name}}
+	}
+	purpose := func(p *ingressfrontend.GroupPurpose) ingressfrontend.Filter {
+		return ingressfrontend.Filter{IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: p}}
+	}
+	all := []ingressfrontendid.FrontendID{e.pending, e.failed, ofShared, ofHidden}
+	for name, c := range map[string]struct {
+		ctx    context.Context
+		filter ingressfrontend.Filter
+		want   []ingressfrontendid.FrontendID
+	}{
+		"readable targets": {ctx: e.user, want: all[:3]},
+		"superadmin":       {ctx: e.admin, want: all},
+		"sessions":         {ctx: e.user, filter: targetType(&sessionType), want: []ingressfrontendid.FrontendID{ofShared}},
+		"deployments":      {ctx: e.admin, filter: targetType(&deploymentType), want: all[:2]},
+		"public groups":    {ctx: e.admin, filter: purpose(&public), want: []ingressfrontendid.FrontendID{e.pending, ofShared}},
+		"not public":       {ctx: e.admin, filter: ingressfrontend.Filter{Not: []ingressfrontend.Filter{purpose(&public)}}, want: []ingressfrontendid.FrontendID{e.failed, ofHidden}},
+		"three filters": {ctx: e.admin, filter: ingressfrontend.Filter{
+			EntityType:          &query.StringFilter{Equals: &deploymentType},
+			IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &authenticated},
+			State:               &query.EnumFilter[ingressfrontend.State]{Equals: &failed},
+		}, want: []ingressfrontendid.FrontendID{e.failed}},
+	} {
+		res, err := e.store.SearchOfProject(c.ctx, e.project, ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain()})
+		if err != nil || res.Total != len(c.want) || !slices.Equal(ids(res), c.want) {
+			t.Errorf("%s = %v, total %d, %v; want %v", name, ids(res), res.Total, err, c.want)
+		}
+	}
+
+	res, err := e.store.SearchOfProject(e.user, e.project, ingressfrontend.SearchInput{Order: bySubdomain(), Page: query.Page{Limit: new(1), Offset: new(1)}})
+	if err != nil || res.Total != 3 || !res.HasNext || !res.HasPrevious || !slices.Equal(ids(res), all[1:2]) {
+		t.Fatalf("second page = %+v, %v; want the second of three", res, err)
+	}
+}

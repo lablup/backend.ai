@@ -7794,6 +7794,10 @@ type IngressFrontendFilter struct {
 	Subdomain      *StringFilter                   `json:"subdomain,omitempty"`
 	Port           *IntFilter                      `json:"port,omitempty"`
 	CreatedAt      *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// Type of the target: `session` or `deployment`.
+	EntityType *StringFilter `json:"entityType,omitempty"`
+	// Purpose of the ingress group.
+	IngressGroupPurpose *IngressGroupPurposeEnumFilter `json:"ingressGroupPurpose,omitempty"`
 }
 
 // Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
@@ -7872,6 +7876,16 @@ func (IngressGroup) IsNode() {}
 
 // The Globally Unique ID of this object
 func (this IngressGroup) GetID() string { return this.ID }
+
+// Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type IngressGroupPurposeEnumFilter struct {
+	Equals *IngressGroupPurpose `json:"equals,omitempty"`
+	// At least one value.
+	In        []IngressGroupPurpose `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *IngressGroupPurpose  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []IngressGroupPurpose `json:"notIn,omitempty" validate:"omitnil,min=1"`
+}
 
 // Added in 27.01.0. The first revision of a deployment, made with it. It is always activated.
 type InitialDeploymentRevisionInput struct {
@@ -11926,6 +11940,8 @@ type Project struct {
 	Vfolders *VFolderPage `json:"vfolders"`
 	// Added in 27.01.0. The labels of the project. `filter` selects labels; with no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
+	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 }
 
 func (Project) IsNode() {}
