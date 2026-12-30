@@ -56,6 +56,30 @@ type KernelMount struct {
 	Subpath     string
 	Destination string
 	Permission  string
+	Kind        MountKind
+}
+
+// MountKind is what a mount takes of its vfolder.
+type MountKind string
+
+const (
+	// MountVFolder is the root of the vfolder. An empty kind is the same.
+	MountVFolder MountKind = "vfolder"
+	// MountUserDirectory is the directory of the owner of the session in the vfolder
+	// (storageproxy.UserDirectoryPath of VolumePath and KernelRequest.OwnerID).
+	MountUserDirectory MountKind = "user-directory"
+)
+
+// DefaultKernelUID is the uid of a kernel whose request names none: the default of the kernel
+// entrypoint.
+const DefaultKernelUID uint32 = 1000
+
+// KernelUID returns the uid a kernel runs as, from the uid of its request, nil for none.
+func KernelUID(uid *int32) uint32 {
+	if uid == nil {
+		return DefaultKernelUID
+	}
+	return uint32(max(*uid, 0))
 }
 
 // KernelDevice is the GPU the placement settled for a kernel: the memory in bytes of one device

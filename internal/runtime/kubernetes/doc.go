@@ -19,6 +19,12 @@
 // With a key, the key, the values, the excluded nodes and the node pool are not in the hash of the
 // object, so that a change of the label of the cluster or of a node is no spec conflict and an
 // object that exists is left as it is.
+//
+// A mount of the kind user directory (session.MountUserDirectory) takes the subPath of the
+// directory of the session owner in the vfolder (storageproxy.UserDirectoryPath), and any other
+// mount the root of the vfolder. A Pod or Job that an earlier version made with the root for such a
+// mount is kept by a repeated CreateKernel.
+//
 // An object of an earlier version, whose hash has the node pool, is compared with the pool of its
 // node selector, or with the key of its node condition and the current pool value: for the latter,
 // a change of the pool value is a spec conflict.

@@ -212,11 +212,11 @@ func (s failUserDirectory) Apply(ctx context.Context, rows []Row) ([]reconcile.R
 }
 
 // requestUserDirectory asks the Storage Proxy for the creation of the user directory of w. A
-// user with no container uid is a failed status with no request.
+// uid of root is a failed status with no request.
 func requestUserDirectory(ctx context.Context, proxy UserDirectoryProxy, w vfolder.UserDirectoryWork) (vfolder.Status, error) {
 	id := w.OperationID()
 	if w.UID == 0 {
-		return vfolder.Status{ID: id, State: vfolder.ObservedFailed, Code: vfolder.CodeUIDMissing, Message: "the user has no container uid"}, nil
+		return vfolder.Status{ID: id, State: vfolder.ObservedFailed, Code: vfolder.CodeUIDMissing, Message: "the kernels of the user run as root"}, nil
 	}
 	return proxy.CreateUserDirectory(ctx, vfolder.UserDirectoryRequest{OperationID: id, Folder: w.Folder, UserID: w.UserID, UID: w.UID})
 }

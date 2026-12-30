@@ -36,7 +36,7 @@ func UserDirectoryTransitions() []worker.Transition[lifecycle.State, lifecycle.D
 }
 
 // UserDirectoryRequest is a request to make the directory of a user in the folder of a vfolder.
-// UID is the uid of the user, the owner of the directory.
+// UID is the owner of the directory, the uid of the kernels that mount it.
 type UserDirectoryRequest struct {
 	OperationID string
 	Folder      Folder
@@ -45,7 +45,8 @@ type UserDirectoryRequest struct {
 }
 
 // UserDirectoryWork is what the worker needs to request the creation of a user directory: the
-// folder of its vfolder, its user and the container uid of the user, 0 when the user has none.
+// folder of its vfolder, its user and the uid of the kernels that mount it (session.KernelUID),
+// 0 for root.
 type UserDirectoryWork struct {
 	ID     entity.UserDirectoryID
 	UserID entity.UserID

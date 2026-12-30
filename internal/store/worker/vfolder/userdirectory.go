@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
@@ -85,8 +86,12 @@ func (s *Store) LoadUserDirectories(ctx context.Context, ids []entity.UserDirect
 	}
 	out := make([]vfolder.UserDirectoryWork, 0, len(rows))
 	for _, r := range rows {
+		var uid *int32
+		if r.Uid >= 0 {
+			uid = &r.Uid
+		}
 		out = append(out, vfolder.UserDirectoryWork{
-			ID: r.ID, UserID: r.UserID, UID: uint32(max(r.Uid, 0)),
+			ID: r.ID, UserID: r.UserID, UID: session.KernelUID(uid),
 			Folder: vfolder.Folder{VolumeName: r.VolumeName.String, QuotaScopeID: r.QuotaScopeID, VFolderID: r.VfolderID, RelativePath: r.RelativePath.String},
 		})
 	}
