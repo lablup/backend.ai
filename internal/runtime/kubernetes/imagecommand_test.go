@@ -28,6 +28,28 @@ func TestTheCommandOfTheImageIsTheArgumentsOfTheEntrypoint(t *testing.T) {
 	}
 }
 
+func TestASessionThatChoosesTheCommandOfItsImageGetsItAsArguments(t *testing.T) {
+	startup := "python serve.py"
+	for name, tc := range map[string]struct {
+		change func(*session.KernelRequest)
+		args   []string
+	}{
+		"chosen":            {change: func(*session.KernelRequest) {}, args: []string{"--", "/entry", "serve"}},
+		"not chosen":        {change: func(r *session.KernelRequest) { r.RunsImageCommand, r.ImageCommand = false, nil }},
+		"a startup command": {change: func(r *session.KernelRequest) { r.StartupCommand = &startup }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, withEntrypoint)
+			req := replicaKernel(e, []string{"/entry", "serve"})
+			req.SessionType = session.KindInteractive
+			tc.change(&req)
+			if args := createdPod(t, e, req).Spec.Containers[0].Args; !slices.Equal(args, tc.args) {
+				t.Errorf("args = %q, want %q", args, tc.args)
+			}
+		})
+	}
+}
+
 func TestAKernelThatRunsNoCommandOfTheImageHasNoArguments(t *testing.T) {
 	startup := "python serve.py"
 	for name, tc := range map[string]struct {
