@@ -18,4 +18,6 @@
 //     address (FOR SHARE) waits for.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     ingressRows. The gate is the READ of the ingress.
+//   - Every ingress answered holds the settings of its Gateway that the worker saved, read in one
+//     statement for all of them.
 package ingressstore

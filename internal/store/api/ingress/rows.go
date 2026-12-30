@@ -40,7 +40,7 @@ func (r ingressRows) Read(ctx context.Context, tx pgx.Tx, id ingressid.IngressID
 	if err != nil {
 		return ingress.Ingress{}, db.TranslateError(err, ingress.Type(), op)
 	}
-	return toIngress(got), nil
+	return r.s.withAuth(ctx, tx, toIngress(got), op)
 }
 
 // Lock takes the lock of the ingress group before that of the ingress. The group of an
@@ -57,7 +57,7 @@ func (r ingressRows) Lock(ctx context.Context, tx pgx.Tx, id ingressid.IngressID
 	if err != nil {
 		return ingress.Ingress{}, db.TranslateError(err, ingress.Type(), op)
 	}
-	return toIngress(sqlgen.Ingress(got)), nil
+	return r.s.withAuth(ctx, tx, toIngress(sqlgen.Ingress(got)), op)
 }
 
 func (r ingressRows) PurgeRow(id ingressid.IngressID) row.Purger {
@@ -83,5 +83,40 @@ func (r ingressRows) ReadMany(ctx context.Context, tx pgx.Tx, ids []ingressid.In
 	for _, got := range rows {
 		out[got.ID] = toIngress(got)
 	}
+	auths, err := r.s.auths(ctx, tx, args, op)
+	if err != nil {
+		return nil, err
+	}
+	for id, auth := range auths {
+		v := out[id]
+		v.Auth = &auth
+		out[id] = v
+	}
 	return out, nil
+}
+
+// auths reads the settings of the Gateways of the authenticated ingresses among ids in one
+// statement.
+func (s *Store) auths(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, op errcode.Operation) (map[ingressid.IngressID]ingress.AuthStatus, error) {
+	rows, err := s.q.GetIngressAuths(ctx, tx, ids)
+	if err != nil {
+		return nil, db.TranslateError(err, ingress.Type(), op)
+	}
+	out := make(map[ingressid.IngressID]ingress.AuthStatus, len(rows))
+	for _, got := range rows {
+		out[got.ID] = ingress.AuthStatus{State: ingress.AuthState(got.State), Reason: got.FailureReason}
+	}
+	return out, nil
+}
+
+// withAuth is v with the settings of its Gateway.
+func (s *Store) withAuth(ctx context.Context, tx pgx.Tx, v ingress.Ingress, op errcode.Operation) (ingress.Ingress, error) {
+	auths, err := s.auths(ctx, tx, []uuid.UUID{v.ID.UUID()}, op)
+	if err != nil {
+		return ingress.Ingress{}, err
+	}
+	if auth, ok := auths[v.ID]; ok {
+		v.Auth = &auth
+	}
+	return v, nil
 }

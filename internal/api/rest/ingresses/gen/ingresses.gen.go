@@ -17,6 +17,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for IngressAuthState.
+const (
+	Applied IngressAuthState = "applied"
+	Failed  IngressAuthState = "failed"
+	Pending IngressAuthState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the IngressAuthState enum.
+func (e IngressAuthState) Valid() bool {
+	switch e {
+	case Applied:
+		return true
+	case Failed:
+		return true
+	case Pending:
+		return true
+	default:
+		return false
+	}
+}
+
 // CreateIngressInput Input for creating an ingress. An ingress group has one ingress in a cluster; a second one answers a conflict.
 type CreateIngressInput struct {
 	// ExecutionEnvironmentId UUID of the execution environment, the cluster of the ingress.
@@ -49,6 +70,12 @@ type FieldError struct {
 
 // Ingress The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
 type Ingress struct {
+	// AuthFailureReason Why the settings are not applied. null when `auth_state` is null or `applied`, and while there is no reason to give.
+	AuthFailureReason *string `json:"auth_failure_reason"`
+
+	// AuthState Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+	AuthState *IngressAuthState `json:"auth_state"`
+
 	// CreatedAt Time the ingress was created.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -73,6 +100,9 @@ type Ingress struct {
 	// UpdatedAt Time the ingress was last updated.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// IngressAuthState Whether the Gateway of an authenticated ingress checks every request with ext_authz: `pending` is not applied yet, `applied` is checked, and `failed` could not be written.
+type IngressAuthState string
 
 // IngressGateway The Gateway of a Kubernetes cluster that an ingress of the kind `kubernetes` is.
 type IngressGateway struct {

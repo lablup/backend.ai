@@ -21,7 +21,30 @@ type Ingress struct {
 	Kind                   entityext.Name
 	Settings               entityext.Settings
 	// Gateway is the Gateway of a KindKubernetes ingress, and nil for a kind without one.
-	Gateway   *Gateway
+	Gateway *Gateway
+	// Auth is the ext_authz settings of the Gateway of an authenticated ingress, and nil for a
+	// public one.
+	Auth      *AuthStatus
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// AuthState is how far the Gateway of an ingress checks its requests with ext_authz.
+type AuthState string
+
+// The states hold the values the worker saves (domain/gatewayauth.State).
+const (
+	// AuthPending is for settings the Gateway does not apply yet.
+	AuthPending AuthState = "pending"
+	// AuthApplied is for settings the Gateway applies.
+	AuthApplied AuthState = "applied"
+	// AuthFailed is for settings that could not be written.
+	AuthFailed AuthState = "failed"
+)
+
+// AuthStatus is the state of the ext_authz settings of the Gateway of an ingress.
+type AuthStatus struct {
+	State AuthState
+	// Reason says why the settings are not applied, empty with none to give.
+	Reason string
 }

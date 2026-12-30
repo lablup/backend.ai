@@ -79,7 +79,7 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.s.pendFrontends(ctx, tx, created, errcode.Create); err != nil {
 		return ingress.Ingress{}, err
 	}
-	return created, nil
+	return w.s.withAuth(ctx, tx, created, errcode.Create)
 }
 
 // checkCluster locks the execution environment until the end of the transaction and checks the

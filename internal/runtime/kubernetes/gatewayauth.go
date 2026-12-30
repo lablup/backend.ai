@@ -301,19 +301,23 @@ func (r *Runtime) refused(security, traffic *unstructured.Unstructured, gateway 
 		return "", err
 	}
 	if reason := r.notApplied(state, gateway); reason != "" {
-		return kindSecurityPolicy + ": " + reason, nil
+		return kindSecurityPolicy + ": " + conditionReason(reason), nil
 	}
 	state, err = decodePolicyState(traffic)
 	if err != nil {
 		return "", err
 	}
-	reason := r.notApplied(state, gateway)
-	if reason == "" {
-		return "", nil
+	if reason := r.notApplied(state, gateway); reason != "" {
+		return kindClientTrafficPolicy + ": " + conditionReason(reason), nil
 	}
-	// The message is left out: one about an invalid header may quote the token.
+	return "", nil
+}
+
+// conditionReason drops the message of a condition: the reason is saved and served by the API,
+// and a message may quote the token or name an internal address.
+func conditionReason(reason string) string {
 	reason, _, _ = strings.Cut(reason, ": ")
-	return kindClientTrafficPolicy + ": " + reason, nil
+	return reason
 }
 
 // clusterToken is the value the policy sets in the header of the component token, empty when the
