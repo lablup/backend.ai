@@ -390,7 +390,6 @@ overrides:
       - {column: users.session_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionProfileID, pointer: true}}
       - {column: users.storage_policy_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StoragePolicyID}}
       - {column: users.storage_profile_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageProfileID, pointer: true}}
-      - {column: v1_access_token_hashes.deployment_id, go_type: *deployment_id}
       - {column: vfolder_auto_mounts.id, go_type: &v_folder_auto_mount_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderAutoMountID}}
       - {column: vfolder_auto_mounts.project_id, go_type: *project_id_ptr}
       - {column: vfolder_auto_mounts.user_id, go_type: *user_id_ptr}
@@ -663,6 +662,13 @@ sql:
       go:
         <<: *go
         out: internal/store/common/devicecount/internal/sqlgen
+
+  - <<: *store
+    queries: internal/store/common/ingressaddress/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/ingressaddress/internal/sqlgen
 
   - <<: *store
     queries: internal/store/common/ingressclaim/queries.sql

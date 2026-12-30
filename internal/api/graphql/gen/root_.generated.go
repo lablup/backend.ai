@@ -1596,6 +1596,7 @@ type ComplexityRoot struct {
 		Accelerators    func(childComplexity int) int
 		Aliases         func(childComplexity int, filter *ImageAliasFilter, limit *int, offset *int) int
 		Architecture    func(childComplexity int) int
+		Cmd             func(childComplexity int) int
 		ConfigDigest    func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		CreatorID       func(childComplexity int) int
@@ -1603,6 +1604,7 @@ type ComplexityRoot struct {
 		DesiredState    func(childComplexity int) int
 		EntityID        func(childComplexity int) int
 		EntityLabels    func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
+		Entrypoint      func(childComplexity int) int
 		ID              func(childComplexity int) int
 		Image           func(childComplexity int) int
 		InstalledAgents func(childComplexity int, limit *int, offset *int) int
@@ -11482,6 +11484,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Image.Architecture(childComplexity), true
+	case "Image.cmd":
+		if e.ComplexityRoot.Image.Cmd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Image.Cmd(childComplexity), true
 	case "Image.configDigest":
 		if e.ComplexityRoot.Image.ConfigDigest == nil {
 			break
@@ -11529,6 +11537,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Image.EntityLabels(childComplexity, args["filter"].(*EntityLabelFilter), args["orderBy"].([]*EntityLabelOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Image.entrypoint":
+		if e.ComplexityRoot.Image.Entrypoint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Image.Entrypoint(childComplexity), true
 	case "Image.id":
 		if e.ComplexityRoot.Image.ID == nil {
 			break
@@ -40879,11 +40893,11 @@ type Deployment implements Node {
   """
   desiredReplicaCount: Int
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether an ingress frontend of the deployment is in an ingress group of the public purpose. Setting ` + "`" + `true` + "`" + ` puts the ingress frontend in the default public ingress group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment with no ingress frontend is ` + "`" + `false` + "`" + `. A deployment whose route port is not HTTP cannot be open to the public.
   """
   openToPublic: Boolean!
   """
-  The port the route opens, one of the ports of the active revision. ` + "`" + `null` + "`" + ` chooses none, and each replica takes the first port of its revision. A revision activated before its ports were filled may lack the port, and the route takes its first port.
+  The port of the ingress backend whose address ` + "`" + `url` + "`" + ` is. ` + "`" + `null` + "`" + ` is the first port of each revision, or a deployment with no ingress frontend left to use.
   """
   routePort: Int
   """
@@ -40891,7 +40905,7 @@ type Deployment implements Node {
   """
   managedBy: DeploymentManager
   """
-  URL of the deployment. It is set after the route is recorded.
+  Address of an ingress frontend of the deployment: that of the first port, and of an authenticated group before a public one. ` + "`" + `null` + "`" + ` until the address is written. While the frontend moves to another group, or the move failed, it is the previous address, so ` + "`" + `openToPublic` + "`" + ` can be ` + "`" + `false` + "`" + ` while ` + "`" + `url` + "`" + ` is still the previous public address.
   """
   url: String
   """
@@ -47447,6 +47461,14 @@ type Image implements Node {
   Whether a session commit made the image.
   """
   customized: Boolean!
+  """
+  Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. ` + "`" + `null` + "`" + ` where no scan has read it or the value cannot be stored, empty where the image has none.
+  """
+  entrypoint: [String!]
+  """
+  Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. ` + "`" + `null` + "`" + ` where no scan has read it or the value cannot be stored, empty where the image has none.
+  """
+  cmd: [String!]
   """
   UUID of the user a customized image was committed for. ` + "`" + `null` + "`" + ` where the image is not customized or the user is gone.
   """
@@ -74355,6 +74377,10 @@ func (ec *executionContext) childFields_Image(ctx context.Context, field graphql
 		return ec.fieldContext_Image_resourceLimits(ctx, field)
 	case "customized":
 		return ec.fieldContext_Image_customized(ctx, field)
+	case "entrypoint":
+		return ec.fieldContext_Image_entrypoint(ctx, field)
+	case "cmd":
+		return ec.fieldContext_Image_cmd(ctx, field)
 	case "creatorId":
 		return ec.fieldContext_Image_creatorId(ctx, field)
 	case "namespaceId":

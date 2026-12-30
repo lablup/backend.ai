@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
@@ -47,9 +48,11 @@ type Store struct {
 	// claim writes the ingress frontends of a deployment and defaults reads the default groups.
 	claim    *ingressclaim.Writer
 	defaults *ingressuse.Writer
-	spec     *search.Spec
-	searcher *search.Searcher[deployment.Deployment]
-	orders   search.OrderMap[deployment.OrderField]
+	// addresses reads the ingress frontends a deployment shows its address from.
+	addresses *ingressaddress.Reader
+	spec      *search.Spec
+	searcher  *search.Searcher[deployment.Deployment]
+	orders    search.OrderMap[deployment.OrderField]
 
 	agentSpec     *search.Spec
 	agentSearcher *search.Searcher[deployment.Agent]
@@ -127,13 +130,14 @@ func New(d Deps) (*Store, error) {
 	}
 	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		std:      standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
-		q:        sqlgen.New(),
-		history:  d.History,
-		claim:    claim,
-		defaults: ingressuse.New(),
-		spec:     spec,
-		searcher: search.New(spec, deploymentScanner{}),
+		std:       standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup, Graph: d.Graph},
+		q:         sqlgen.New(),
+		history:   d.History,
+		claim:     claim,
+		defaults:  ingressuse.New(),
+		addresses: ingressaddress.New(),
+		spec:      spec,
+		searcher:  search.New(spec, deploymentScanner{}),
 		orders: search.OrderMap[deployment.OrderField]{
 			deployment.OrderCreatedAt:    search.Col(schema.DeploymentsCreatedAt),
 			deployment.OrderUpdatedAt:    search.Col(schema.DeploymentsUpdatedAt),
@@ -221,9 +225,6 @@ func toDeployment(r sqlgen.GetDeploymentRow) deployment.Deployment {
 	if r.DesiredReplicaCount.Valid {
 		d.DesiredReplicaCount = &r.DesiredReplicaCount.Int32
 	}
-	if r.Url.Valid {
-		d.URL = &r.Url.String
-	}
 	if r.TerminatedAt.Valid {
 		d.TerminatedAt = &r.TerminatedAt.Time
 	}
@@ -245,7 +246,7 @@ func searchColumns() []schema.AnyCol {
 		schema.DeploymentsResourceGroupID, schema.DeploymentsCreatorID, schema.DeploymentsOwnerID, schema.DeploymentsTags,
 		schema.DeploymentsDesiredState, schema.DeploymentsState, schema.DeploymentsTargetRevisionID,
 		schema.DeploymentsPrimaryReplicaGroupID, schema.DeploymentsTargetReplicaGroupID, schema.DeploymentsReplicaCount,
-		schema.DeploymentsDesiredReplicaCount, schema.DeploymentsOpenToPublic, schema.DeploymentsRoutePort, schema.DeploymentsURL,
+		schema.DeploymentsDesiredReplicaCount,
 		schema.DeploymentsStrategy, schema.DeploymentsStrategySettings, schema.DeploymentsRevisionHistoryLimit,
 		schema.DeploymentsDeployingTimeoutSeconds, schema.DeploymentsAgentSelectionPolicy, schema.DeploymentsManagedBy,
 		schema.DeploymentsCreatedAt,
@@ -264,7 +265,7 @@ func (deploymentScanner) Scan(r search.Row) (deployment.Deployment, error) {
 	if err := r.Scan(
 		&d.ID, &d.Name, &d.DomainID, &d.ProjectID, &d.ResourceGroupID, &creator, &d.OwnerID, &d.Tags,
 		&desired, &state, &d.TargetRevisionID, &d.PrimaryReplicaGroup, &d.TargetReplicaGroup, &d.ReplicaCount,
-		&d.DesiredReplicaCount, &d.OpenToPublic, &d.RoutePort, &d.URL, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
+		&d.DesiredReplicaCount, &d.Strategy, &d.StrategySettings, &d.RevisionHistoryLimit,
 		&d.DeployingTimeoutSecs, &policy, &managedBy, &d.CreatedAt, &d.UpdatedAt, &d.TerminatedAt,
 	); err != nil {
 		return deployment.Deployment{}, err

@@ -14,6 +14,10 @@
 //     continues from that repository; the starting repository of a call that does not finish
 //     in time is counted in Failed and skipped. Reach, quota and tag delete end within
 //     Options.CallLimit.
+//   - The ENTRYPOINT and the CMD of an image are those of `config` in its config blob (not of
+//     `container_config`). One the image does not have is empty. One that cannot be
+//     kept is nil and the image is still read: not a list of strings (a null element included),
+//     text that is not valid UTF-8, a NUL character or longer than 64 KiB.
 //   - The repositories come from the catalog (docker, ocp), the Harbor API (harbor, harbor2),
 //     the GitHub packages API (github), the GitLab registry API (gitlab, with the
 //     `api_endpoint` of the server settings) or DescribeRepositories signed with the AWS

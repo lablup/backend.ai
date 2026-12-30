@@ -88,7 +88,12 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.s.lockStartRecipe(ctx, tx, errcode.Create, w.in.Started); err != nil {
 		return deployment.Deployment{}, err
 	}
-	return row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
+	d, err := row.Create(ctx, w.s.std.Graph, tx, createSpec{s: w.s, in: w.in, user: w.user, images: w.images})
+	if err != nil {
+		return deployment.Deployment{}, err
+	}
+	// The frontend is made after the row is read, in the record of the creation.
+	return w.s.published(ctx, tx, errcode.Create, d)
 }
 
 func (createWrite) AuditTargets(d deployment.Deployment) []entity.RuntimeID {

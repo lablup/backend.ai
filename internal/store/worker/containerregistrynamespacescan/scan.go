@@ -414,6 +414,8 @@ func imageParams(t registryclient.ScanTarget, img registryclient.Image) (sqlgen.
 		ConfigDigest: img.ConfigDigest,
 		SizeBytes:    img.SizeBytes,
 		Labels:       raw,
+		Entrypoint:   img.Entrypoint,
+		Cmd:          img.Cmd,
 	}
 	if t.Server.Namespace != "" {
 		p.Project = pgtype.Text{String: t.Server.Namespace, Valid: true}

@@ -166,7 +166,12 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 	}
 	mountsOf := map[uuid.UUID][]session.KernelMount{}
 	for _, r := range mounts {
+		kind := session.MountVFolder
+		if r.UserDirectory {
+			kind = session.MountUserDirectory
+		}
 		mountsOf[r.KernelGroupID] = append(mountsOf[r.KernelGroupID], session.KernelMount{
+			Kind:      kind,
 			VFolderID: r.VfolderID, VolumeID: r.StorageVolumeID, VolumePath: r.RelativePath.String, Subpath: r.Subpath, Destination: r.MountDestination, Permission: r.MountPerm,
 		})
 	}

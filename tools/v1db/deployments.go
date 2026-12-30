@@ -714,7 +714,8 @@ func dpTokenRows() []row {
 	for i, c := range []struct {
 		deployment int
 		token      string
-		// expiry is the expiry 0051 stores, and gone why it stores nothing.
+		// expiry is the expiry of the access token, and gone why there is none. A JWT with no
+		// expiry gets one that depends on the time of the migration.
 		expiry any
 		gone   string
 	}{
@@ -732,8 +733,8 @@ func dpTokenRows() []row {
 	} {
 		d := deployments[c.deployment-1]
 		hash := sha256.Sum256([]byte(c.token))
-		kept := want{table: "v1_access_token_hashes", key: values{"deployment_id": d.id(), "token_hash": hash[:]}, gone: c.gone}
-		if c.gone == "" {
+		kept := want{table: "ingress_access_tokens", key: values{"token_hash": hash[:]}, gone: c.gone}
+		if c.gone == "" && c.expiry != nil {
 			kept.values = values{"expires_at": c.expiry}
 		}
 		rows = append(rows, row{

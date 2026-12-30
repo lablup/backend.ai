@@ -98,7 +98,11 @@ WHERE status IN ('delete-ongoing', 'delete-error') AND COALESCE(unmanaged_path, 
   3. Register the ingress of each group on each cluster (GraphQL `adminCreateIngress`, REST `POST /v2/ingresses`).
 - `0125`: a session created before it has no apps, and no step fills them. Create the session again to have them.
 - `0124`: a new project, a personal project included, may use the default authenticated ingress group. A public deployment with an HTTP port is invalid input there. After the default authenticated mark moves to another group, every new deployment with an HTTP port is invalid input in a project that may not use that group.
-- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. Its public setting and route port cannot be changed (conflict).
+- `0124`: a public deployment of `main` whose route port is not HTTP gets no ingress frontend. A change of `openToPublic` or `routePort` is a conflict on a deployment that does not have exactly one ingress frontend: make one with `createIngressFrontend`.
+- `0124`: `openToPublic`, `routePort` and `url` of a deployment are read from its ingress frontends, not from its columns.
+  - A public deployment of `main` with no ingress frontend, one whose route port is not HTTP or one with no current and target revision, reads `openToPublic` false.
+  - `url` of an upgraded deployment is `null` until the worker writes the address of its ingress frontend. The address of `main` is not copied.
+  - A deployment with no ingress frontend reads `routePort` `null`, one whose chosen route port is TCP included. That choice and the public setting are not kept: the next activation may give its first HTTP port an authenticated ingress frontend, and no activation checks that the new revision has the chosen port. To open it to the public, make an ingress frontend in a public ingress group with `createIngressFrontend`.
 - `0116`: the worker replaces every running replica of a revision that has ports, in steps of the rolling settings (the default ones for another strategy), so it needs room for the surge replicas. A new replica that finds no room on an agent waits with its session `pending`, and the serving replicas stay at the replica count less `max_unavailable` or more. If both settings round to zero, `max_unavailable` counts as 1, so a deployment of one replica does not serve until its new replica runs.
 - `0097`: no GPU is placed on a node while a GPU kernel on it has no recorded device. The worker records the devices of running kernels from their claims; a kernel it cannot record holds its node until it ends.
 - `0046` moves `notification_channels.config` to `settings` and `secret`. `secret` is plaintext JSON until the secret re-encryption encrypts it.
@@ -250,7 +254,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0049` | A revision preset whose image does not exist is deleted with its resource slots and values, and a revision made from it names no preset. This includes a preset that was used on `main` by naming an image in the deployment request (`NOTICE`) |
 | `0049` | A preset resource slot of quantity 0 is deleted, a repeated resource option name keeps its last value, a `revision_history_limit` of 0 or less becomes 2147483647, and a `preset_values` entry with no runtime variant preset or repeating one is left out (`NOTICE`) |
 | `0050` | A model card whose domain is not the domain of its project takes the one of the project (`NOTICE`) |
-| `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), for a later migration. The token itself is not stored |
+| `0051` | An access token of main (JWT) is deleted. `v1_access_token_hashes` keeps its deployment, the SHA-256 hash of the whole token and its `exp` (NULL without one), which `0127` moves. The token itself is not stored |
 | `0051` | No hash is kept, and a `NOTICE` gives the number for each reason, of a token that is expired, is not a JWT signed with HS256, is signed with an example `jwt_secret` (`some_jwt_secret`, `JWT_SECRET`), repeats another, or belongs to a deployment `0051` deletes. Issue a new token for it |
 | `0051` | A deployment whose creator is not a user keeps no creator (`NOTICE`) |
 | `0051` | A destroyed deployment whose owner is not a user is deleted with its revisions, replicas and auto scaling rules (`NOTICE`) |
@@ -274,6 +278,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
 | `0122` | A domain or a project that may use no ingress group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 | `0124` | A deployment that is not terminating, with an HTTP or preopen route port or a model with ports to fill, gets an ingress frontend in the default group of its public setting, whether or not its domain and project may use the group. One whose route port is not HTTP gets none (`NOTICE` with both numbers) |
+| `0127` | The hash of each JWT of `main` becomes an access token of the ingress frontend the `url` of its deployment is of, and `v1_access_token_hashes` is dropped. One without an expiry gets 365 days from the run. One that has expired or whose deployment has no ingress frontend is left out (`NOTICE` with the numbers): issue a new token for it |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

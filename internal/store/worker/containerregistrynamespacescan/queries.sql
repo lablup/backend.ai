@@ -160,10 +160,11 @@ FOR SHARE OF n;
 
 -- name: UpsertImage :one
 -- An image with the same identity in another namespace is left as it is and returns no row.
-INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels)
-VALUES (@name, @registry, @project, @image, @tag, @namespace_id, @architecture, left(@config_digest::text, 72), @size_bytes, 'COMPUTE', @labels::json)
+INSERT INTO images (name, registry, project, image, tag, namespace_id, architecture, config_digest, size_bytes, type, labels, entrypoint, cmd)
+VALUES (@name, @registry, @project, @image, @tag, @namespace_id, @architecture, left(@config_digest::text, 72), @size_bytes, 'COMPUTE', @labels::json, @entrypoint, @cmd)
 ON CONFLICT (registry, project, name, tag, architecture) DO UPDATE
-SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels, updated_at = now()
+SET config_digest = EXCLUDED.config_digest, size_bytes = EXCLUDED.size_bytes, labels = EXCLUDED.labels,
+    entrypoint = EXCLUDED.entrypoint, cmd = EXCLUDED.cmd, updated_at = now()
 WHERE images.namespace_id = EXCLUDED.namespace_id AND images.desired_state IS NULL
 RETURNING id;
 

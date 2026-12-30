@@ -77,6 +77,8 @@ func imageNode(img image.Image) *gen.Image {
 		LabelOverrides: make([]*gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]*gen.ImageResourceLimit, len(img.ResourceLimits)),
 		Customized:     img.Customized,
+		Entrypoint:     img.Entrypoint,
+		Cmd:            img.Cmd,
 		NamespaceID:    img.NamespaceID.UUID(),
 		State:          gen.ImageState(strings.ToUpper(string(img.State))),
 		LastUsedAt:     img.LastUsedAt,

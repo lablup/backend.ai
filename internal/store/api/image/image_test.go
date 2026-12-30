@@ -759,3 +759,26 @@ func TestSearchOfAMissingProjectHasNoProjectOrDomainImages(t *testing.T) {
 	_, err = e.Store.SearchOfProject(e.User, missing, image.SearchInput{})
 	wantKind(t, err, errcode.Forbidden)
 }
+
+func TestReadsReturnTheEntrypointAndCmd(t *testing.T) {
+	e := newEnv(t)
+	id := e.Image(t, e.Namespace(t, "reg"), "python", scanned)
+	check := func(entrypoint, cmd []string) {
+		t.Helper()
+		got, err := e.Store.Get(e.Admin, id)
+		require.NoError(t, err)
+		found, err := e.Store.GlobalSearch(e.Admin, image.SearchInput{})
+		require.NoError(t, err)
+		require.Len(t, found.Items, 1)
+		for _, img := range []image.Image{got, found.Items[0]} {
+			require.Equal(t, entrypoint, img.Entrypoint)
+			require.Equal(t, cmd, img.Cmd)
+		}
+	}
+	// A row no scan has written since the columns were added.
+	check(nil, nil)
+
+	_, err := e.Pool.Exec(t.Context(), `UPDATE images SET entrypoint = '{}', cmd = '{run,--all}' WHERE id = $1`, id.UUID())
+	require.NoError(t, err)
+	check([]string{}, []string{"run", "--all"})
+}
