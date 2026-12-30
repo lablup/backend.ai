@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="14" width="960" height="400" viewBox="0 0 960 400">
+<title>How the permission of a field is decided</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="960" height="400" fill="#fff"/>
+<text x="20" y="28" font-size="14" text-anchor="start" fill="#222" font-weight="bold">What a field belongs to</text>
+<text x="520" y="28" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Deciding a request that opens an app</text>
+<rect x="20" y="45" width="400" height="66" rx="12" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="38" y="74.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Ingress</text>
+<text x="38" y="92.0" font-size="12" text-anchor="start" fill="#444">Entity. A role or a share gives the permission</text>
+<rect x="50" y="140" width="370" height="66" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="169.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Ingress backend, ingress frontend</text>
+<text x="68" y="187.0" font-size="12" text-anchor="start" fill="#444">Fields. The app that receives requests, and the address</text>
+<rect x="50" y="235" width="370" height="60" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="261.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Ingress access token</text>
+<text x="68" y="279.0" font-size="12" text-anchor="start" fill="#444">Field. Access of a program</text>
+<rect x="50" y="320" width="370" height="60" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="346.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Ingress access login</text>
+<text x="68" y="364.0" font-size="12" text-anchor="start" fill="#444">Field. Access of a browser</text>
+<path d="M35,111 V350 H50 M35,173 H50 M35,265 H50" fill="none" stroke="#b36b00"/>
+<rect x="520" y="320" width="420" height="60" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="346.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">1. A user opens the app</text>
+<text x="538" y="364.0" font-size="12" text-anchor="start" fill="#444">There is no access login row yet</text>
+<rect x="520" y="235" width="420" height="60" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="261.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">2. Find the parent entity</text>
+<text x="538" y="279.0" font-size="12" text-anchor="start" fill="#444">The ingress the frontend of the address belongs to</text>
+<rect x="520" y="140" width="420" height="66" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="169.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">3. Check UPDATE on that entity</text>
+<text x="538" y="187.0" font-size="12" text-anchor="start" fill="#444">The bits of roles and shares. The code checks USE of the target now</text>
+<rect x="520" y="45" width="420" height="66" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="65.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">4. Check the field path (planned)</text>
+<text x="538" y="83.0" font-size="12" text-anchor="start" fill="#444">With no path, every field passes.</text>
+<text x="538" y="101.0" font-size="12" text-anchor="start" fill="#444">With paths, only when ingress_access_login is one</text>
+<path d="M730,320 V297" fill="none" stroke="#555" marker-end="url(#a)"/>
+<path d="M730,235 V208" fill="none" stroke="#555" marker-end="url(#a)"/>
+<path d="M730,140 V113" fill="none" stroke="#555" marker-end="url(#a)"/>
+</svg>

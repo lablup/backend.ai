@@ -6,15 +6,15 @@
 </style>
 <rect class="bg" width="680" height="270" rx="12"/>
 <rect class="ext" x="30" y="20" width="180" height="70" rx="10"/>
-<text class="t" x="120.0" y="41.0" text-anchor="middle">ingress backend</text>
-<text class="s" x="120.0" y="59.0" text-anchor="middle">session app</text>
-<text class="s" x="120.0" y="77.0" text-anchor="middle">deployment port</text>
+<text class="t" x="120.0" y="41.0" text-anchor="middle">ingress</text>
+<text class="s" x="120.0" y="59.0" text-anchor="middle">one app of a session</text>
+<text class="s" x="120.0" y="77.0" text-anchor="middle">or a deployment</text>
 <rect class="acc" x="260" y="20" width="180" height="70" rx="10"/>
 <text class="t" x="350.0" y="41.0" text-anchor="middle">ingress frontend</text>
 <text class="s" x="350.0" y="59.0" text-anchor="middle">address, state</text>
 <text class="s" x="350.0" y="77.0" text-anchor="middle">ingress_frontends</text>
 <rect class="box" x="490" y="20" width="160" height="70" rx="10"/>
-<text class="t" x="570.0" y="50.0" text-anchor="middle">ingress group</text>
+<text class="t" x="570.0" y="50.0" text-anchor="middle">ingress gateway group</text>
 <text class="s" x="570.0" y="68.0" text-anchor="middle">purpose, domain</text>
 <path class="ac" d="M260 55 L210 55"/>
 <polygon class="ah" points="217,49 217,61 210,55"/>
@@ -24,8 +24,8 @@
 <text class="t" x="120.0" y="161.0" text-anchor="middle">Access token</text>
 <text class="s" x="120.0" y="179.0" text-anchor="middle">hash, expiry</text>
 <text class="s" x="120.0" y="197.0" text-anchor="middle">ingress_access_tokens</text>
-<path class="ln" d="M120 140 L120 115 L300 115 L300 90"/>
-<polygon class="al" points="294,97 306,97 300,90"/>
+<path class="ln" d="M120 140 L120 90"/>
+<polygon class="al" points="114,97 126,97 120,90"/>
 <rect class="ext" x="260" y="140" width="390" height="70" rx="10"/>
 <text class="t" x="455.0" y="170.0" text-anchor="middle">https://&lt;name&gt;.&lt;group domain&gt;[:&lt;port&gt;]</text>
 <text class="s" x="455.0" y="188.0" text-anchor="middle">name and port can be chosen, found by host</text>

@@ -81,7 +81,7 @@ Each area states its question first, then splits **✅ what exists** from **➕ 
 | ➕ | Global search checks permission on the global singleton and attaches no row condition (5.8). User data loaders are replaced with permission-aware bulk queries |
 | ➕ | Backfill existing resource entities into the graph and **remove every path that is not `scope -> virtual_scope -> entity`**: the legacy recursive path, `association_scopes_entities`, `object_permissions`, `RBACElementType` (BA-7204) |
 | ➕ | The graph has two relations, own and govern. Creation (`created_in`) writes both; a share writes a capped own only. Projects and users are created in their domain and in global. A user's virtual entity is governed by its domain and global, never by a project; a user on a project roster is a READ-capped share |
-| ➕ | Add a `field_permissions` table as a child of permission rows, and declare a catalog (fields, default-visible set) per entity. Checks always name the owning entity — the former colon sub-target names are fields |
+| ➕ | Add a `field_permissions` table as a child of permission rows, and declare a catalog (fields, default-visible set) per entity. Checks always name the parent entity — the former colon sub-target names are fields |
 | ➕ | Switch the list-membership condition from the owner column to graph enrollment, and add rows shared via `replace_share` to the accessible set |
 | ➕ | Blank unreadable fields and reject filtering or sorting by them. Replace the data loaders with permission-aware bulk queries |
 
@@ -157,7 +157,7 @@ Relations with resource groups and container registries go on the graph per the 
 
 ### 5.2 FieldPermission
 
-Permission below the entity kind is field-level. What the colon declarations named as sub-target types (`deployment:token`, `vfolder:data`, ...) are fields of their owning entity — token rows, folder contents, session environment — and none is promoted to an entity type. Checks always name the owning entity. The colon declarations, wired nowhere, retire together with `RBACElementType` (BA-7204).
+Permission below the entity kind is field-level. What the colon declarations named as sub-target types (`deployment:token`, `vfolder:data`, ...) are fields of their parent entity — token rows, folder contents, session environment — and none is promoted to an entity type. Checks always name the parent entity. The colon declarations, wired nowhere, retire together with `RBACElementType` (BA-7204).
 
 A permission row without `FieldPermission` covers all fields. With `FieldPermission` attached, it covers only the listed fields, per operation (read and update). Adding and removing a field's rows — issuing a token — is update on that field. The catalog's default-visible set is the base list presets reference when opening only part.
 
@@ -261,12 +261,12 @@ A target must pass three checks: does ownership differ per instance, does the ow
 | Entity | |
 |---|---|
 | Virtual folder, deployment, model card | Target |
-| Session | Observation only; entering excluded |
+| Session, ingress | Target. Sharing the ingress, not the session, allows the use of an app |
 | Image | Target after ownership moves to a column |
 | Keypair, secret | Not a target |
 | Kernel, route, session group | Not a target |
 
-Entering sessions is excluded because mounts bypass access control. Mounting a personal folder is allowed only when no one but the owner can enter that session, checked at mount time. Mountability is an ownership-based check independent of enrollment; enrollment answers exposure only.
+A share applies to its entity only. Sharing a session or a deployment does not share its ingresses, so the sharing screen shows the target with its ingresses and each entity gets its own share record. Handling a mounted folder through an app of a session is part of using the app and is not limited separately. Mountability is an ownership-based check independent of enrollment; enrollment answers exposure only.
 
 An invisible target cannot be named.
 
@@ -336,7 +336,7 @@ Resource-group allowance is checked against the submitting subject and stays own
 | Entity | Ownership | Access | Sharing | Migration |
 |---|---|---|---|---|
 | Virtual folder | Personal folders in personal projects, project folders in their project | Folder data served as a field; members get all operations on project folders | New; includes cap-0 enrollment | Move personal folders' ownership and enrollment to personal projects |
-| Session | Already project | Members create only; detail and environment split as fields | Observation only | None |
+| Session | Already project | Members create only; detail and environment split as fields | Target | None |
 | Deployment | Already project | Members create only; token and revision served as fields | New | None |
 | Image | Label to column; committed images owned by personal projects | Nothing to split | After the column migration | Label backfill |
 | Model card | Already project | Nothing to split | New | None |
@@ -452,7 +452,7 @@ Deleting a singleton node removes that scope's roles, role assignments, and link
 - Turning public off purges the relation immediately.
 - The source of per-instance public is the column (`is_global`, `scaling_group_name`). Recovery and query conditions read the column.
 - project and user are also members of global, so permission resolution stays two steps (membership and govern) while global roles reach resources owned by projects and users. No recursive queries.
-- Sub-resources (kernel, revision, replica, route, ...) get no node and stay field checks against the owning entity.
+- Sub-resources (kernel, revision, replica, route, ...) get no node and stay field checks against the parent entity.
 - Creating a global entity uses the same creation specs and scope checks as any entity, with `global` as the target scope.
 
 **Roles**
@@ -548,7 +548,7 @@ Validators switch after role assignment and membership backfill (5.7).
 | Credential secrets | Never readable by any administrator; administration is reissue and disable. The secret is shown once to its owner at issuance |
 | relation | The scope governs the target under READ; the target holds the scope under a READ share. Resource groups and container registries alike. Quota is answered by the relation table |
 | The `created_in` rows | Not removed by unsharing, and carry no cap |
-| Former colon sub-targets | Fields of their owning entity — none is promoted to an entity type; the colon declarations retire with `RBACElementType` |
+| Former colon sub-targets | Fields of their parent entity — none is promoted to an entity type; the colon declarations retire with `RBACElementType` |
 | Fields | `FieldPermission` — child of a permission row, read and update. Absent means all fields; present means only the list |
 | Catalog | Declared per entity; unlisted names get no permission and unlisted fields are invisible |
 | Visibility | Roles answer. Resource entities use the permission axis only; person fields use permission or the subject's disclosure range |

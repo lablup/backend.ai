@@ -63,6 +63,6 @@ text{font:12px -apple-system,Pretendard,system-ui,sans-serif;fill:#475569}.t{fon
 <path class="ln" d="M418 1202v8"/><path class="ah" d="M418 1216l-4 -6h8z"/><text x="432" y="1213">의존함</text>
 <rect class="exists" x="112" y="1226" width="22" height="14" rx="7"/><text x="142" y="1237">엔티티</text>
 <rect class="exists" x="212" y="1226" width="22" height="14" rx="0"/><text x="242" y="1237">field</text>
-<rect class="exists" x="312" y="1226" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1226" width="4" height="14"/><text x="342" y="1237">dangling field. 엔티티가 삭제돼도 남음</text>
-<rect class="exists" x="567" y="1226" width="22" height="14" rx="0"/><rect class="ln" x="570" y="1229" width="16" height="8"/><text x="597" y="1237">연결</text>
+<rect class="exists" x="312" y="1226" width="22" height="14" rx="0"/><rect class="bar" x="312" y="1226" width="4" height="14"/><text x="342" y="1237">dangling field. 여러 엔티티 타입의 field</text>
+<rect class="exists" x="578" y="1226" width="22" height="14" rx="0"/><rect class="ln" x="581" y="1229" width="16" height="8"/><text x="608" y="1237">연결</text>
 </svg>

@@ -62,7 +62,7 @@ When they differ:
 - The organization and the resources do not depend on each other. The access and the share that join them are a link (`link`), and no entity depends on a link.
 - Credentials are not shared among the workloads, so they are not resources. The login data and the SSH keys of a user identify the user, so they stay in the organization.
 - Records and settings (`record`) are outside the groups. They may refer to every group. No entity depends on a record, except the two references to a metric preset below.
-- Inside a group, what groups others depends on them: a resource group on its agents, a storage group on its volumes.
+- Inside a group, what groups others depends on them: a resource group on its agents, a storage group on its volumes, an ingress gateway group on its ingress gateways.
 
 Decide the group of a new entity with the questions above. When two questions fit, check first whether it can be split into two entities. When a reference that breaks the rule is needed, agree on it in a BEP and add it with the reason to `exceptions` in `overview.yaml`. The exceptions now:
 
@@ -87,38 +87,168 @@ Decide the group of a new entity with the questions above. When two questions fi
 
 | Kind | Mark in the figures | Examples | When the entity is purged |
 |---|---|---|---|
-| Only in Backend.AI | None | Project, policy, resource group, storage group | Only the row is deleted |
+| Only in Backend.AI | None | Project, policy, resource group, storage group, ingress gateway group | Only the row is deleted |
 | Backend.AI makes the real thing outside | "Makes outside" | Session, vfolder, network | The real thing is deleted too. The directory of a vfolder registered with an existing path (`unmanaged_path`) stays |
 | It exists outside and is only registered | The "External" area | Cluster, agent, storage volume, image, container registry | Only the registration is deleted; the real thing stays |
 
 ## Data is an entity, a field, a dangling field or a relation
 
-| Kind | Question | Permission | When the entity is purged | Shape in the figures |
-|---|---|---|---|---|
-| Entity | Is a permission given on it | Its own | Deleted | Round corners |
-| Field | Does it belong to one entity | That of its entity | Deleted with it | Square corners |
-| Dangling field | Must it stay after its entity is purged | READ of the entity it is about | Kept | Square corners with a thick line at the left |
-| Relation | Does it only join two entities | Those of both entities | Deleted with either | Two lines |
+A kind follows from which entity's permission is needed to handle the data.
 
-A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source belong to no other entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The dangling fields are:
+| Kind | Question | Permission | Shape in the figures |
+|---|---|---|---|
+| Relation | Does handling it need the permission of both entities | Those of both entities | Two lines |
+| Entity | Is a permission given on it | Its own | Round corners |
+| Field | Does the permission of one entity decide it, and is the parent entity of one type | READ and UPDATE of the parent entity | Square corners |
+| Dangling field | Is it a field whose table can hold the fields of several entity types | READ and UPDATE of the parent entity of the row | Square corners with a thick line at the left |
 
-| Dangling field | About | Stored in | State |
+![The order that decides the kind of data](data-kinds.svg)
+
+- **Relation**: joining the two entities affects both. The READ of an entity that a create refers to does not count as a permission of both. The rule is to ask the same bit of both sides; the table below lists the operations that differ now.
+- **Entity**: the unit a role or a share gives a permission on.
+- **Field**: who may handle the parent entity may handle the field. It is a column or a row of its own table. A field of a field is decided at the topmost entity.
+- **Dangling field**: a kind of field. A row has one parent entity, as a field has. The table does not fix the type of the parent entity; each row records it. For metrics and logs, the store takes the place of the table.
+
+| Relation that differs from the rule | Decided now by |
+|---|---|
+| Designated agent | UPDATE of the deployment and READ of the agent |
+| Removing, enabling and disabling an idle checker binding | SOFT_DELETE of the scope it applies to |
+| Excluding a session from an idle checker and including it again | UPDATE of the session |
+| Policy and defaults per resource group | Global UPDATE of the resource policy type |
+| Policy and defaults per storage group | Global UPDATE of the storage group type |
+| Linking and unlinking a domain or a project with an ingress gateway group | Global CREATE and SOFT_DELETE of the ingress gateway group type |
+
+Whether data stays after its entity is purged does not decide the kind. An audit log stays and a label is deleted with its entity, and both are dangling fields.
+
+### Own, govern, belong to and refer to are different
+
+| Term | Between | Meaning | Example |
+|---|---|---|---|
+| own | A scope and an entity | The scope has the entity | The user a vfolder is shared to, and the vfolder |
+| govern | A scope and a scope | The roles of the scope reach the entities the other owns | Domain and project |
+| created in (`created_in`) | A scope and an entity | The create of the entity records own and govern together | Project and session, resource group and agent |
+| belong to | A field and its parent entity | The permission of the parent entity decides the field | Kernel and session |
+| refer to | An entity or a field, and another entity | It only names the other. No permission applies | Session and resource group, deployment and domain |
+
+- The permission graph records own and govern ([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.md)). A share records a capped own only. A relation records a govern of one side and an own of the other, both capped at READ.
+- A field is not in the permission graph. The entity it belongs to is its parent entity; own and owner are not used for a field.
+- A foreign key alone does not tell created_in from a reference. A deployment has a foreign key to a domain, but it is created in the project and the user. The roles of the domain reach it through the project the domain governs.
+- A resource that several projects share is created only in the entity that groups it. A project or a domain reads it through the relation to that entity. An agent is created in a resource group, and an ingress gateway in an ingress gateway group. An ingress gateway is created in global now; this is to change to the ingress gateway group.
+- A permission from a relation reaches only the grouping entity and the resources in it. An entity of a user that runs on a resource is created in the resource, not in the grouping entity, where the other related projects would read it. An ingress is created in an ingress gateway.
+- A superadmin and a monitor read an entity whatever it is created in. Do not add global for the reads of an administrator.
+
+### Being in a project does not make a field
+
+A session and a vfolder are in a project, but they are entities. A project is a scope a permission applies to, and the bits of the type `session` or `vfolder` decide, not those of the project. Who may update a project may not handle its sessions for that reason. A kernel is a field because the bits of `session` decide it.
+
+These do not make an entity either:
+
+| Not a reason | Field that has it |
+|---|---|
+| It has an id, a table and an API of its own | Ingress access token, SSH key |
+| It has a state or a real thing outside | Kernel, ingress frontend |
+| Its parent entity can be of several types | Label, audit log. Dangling fields |
+| Only some users may have it | Ingress access token. The field path limits it |
+
+### The READ and UPDATE of the parent entity decide a field
+
+![How the permission of a field is decided](field-permission.svg)
+
+- A read of a field needs the READ of the parent entity. Creating, updating and deleting a field changes the parent entity, so it needs the UPDATE. These operations differ now:
+  - Deleting the two kinds of access token and an auto scaling rule: HARD_DELETE of the parent entity
+  - Adding and removing an image alias: global UPDATE of the image type
+  - Reading a startup script by id and reading its revisions: UPDATE of the user
+  - Using the apps of a session or a deployment: USE of the target, to change to UPDATE of the ingress
+  - `metric_chart`: only its creating user and a superadmin pass
+  - Node log: only a superadmin and a monitor read it
+- The READ and UPDATE of a role or a share are to be limited by field paths ([BEP-1077](../../proposals/BEP-1077-project-scoped-ownership.md)). With no path, they apply to every field. The tables for the paths exist, but a decision counts only the permissions on every field, so a permission limited by a path allows nothing now.
+- Do not add a permission kind for a field.
+
+### The kinds at the border
+
+| Data | Kind | Reason |
+|---|---|---|
+| Session, vfolder | Entity | A permission of its own type is given apart from that of the project, and each one is shared |
+| Role and user | Relation | It needs the permission of the role and of the user |
+| Audit log, transition history, label | Dangling field | It can belong to an entity of any type. One for each row |
+| Metric, log | Dangling field | One store holds the data of sessions, deployments and agents. The READ of a deployment decides the reads of that deployment. A read in a project, a user or a domain is decided by the session READ of that scope, so the scope is no parent entity |
+| Usage bucket | Dangling field | What a domain, a project or a user used in a resource group. A read checks only the READ of the resource group now |
+| Kernel | Field | The permission of the session decides it |
+| Ingress | Entity | The permission to open an app is given apart from changing the session or the deployment |
+| Ingress access login (`ingress_access_login`) | Field | It always belongs to an ingress. The UPDATE of the ingress decides it (USE of the target now). It refers to a login session too, but needs no permission of it, so it is no relation |
+
+When a user without a permission on the parent entity must get one on a single row, change the field to an entity. An ingress is an example: one of several apps of a session must be shareable alone, so it is an entity, and the access login is a field of the ingress.
+
+### An ingress is the entity that opens one app
+
+![What an ingress belongs to and its permission](ingress.svg)
+
+| Name | Kind | Meaning | Relations |
+|---|---|---|---|
+| Ingress gateway group | Entity | Purpose, network, domain, ports, allowed IPs. The access of a domain and a project is a relation to it | Created in global |
+| Ingress gateway | Entity | The shared entrance of one cluster. A Gateway of Kubernetes | Created in the ingress gateway group. Refers to one cluster |
+| Ingress | Entity | The unit that opens one app of a session or a deployment | Created in the project, the user and the ingress gateway. Refers to the session or the deployment |
+| Ingress backend | Field | The app or port that receives requests. One per ingress | Belongs to the ingress |
+| Ingress frontend | Field | One address. An HTTPRoute of Kubernetes. At most one per ingress gateway group | Belongs to the ingress. Refers to the ingress gateway group |
+| Ingress access token, ingress access login | Field | The access of a program and of a browser. A token is valid at every address of the ingress | Belongs to the ingress. A personal token refers to its user, and an access login to the login session and the frontend of the address logged in at |
+
+| Operation | Permission it needs |
+|---|---|
+| Create | Ingress CREATE of the project, UPDATE of the session or the deployment, and access to the group for both the domain and the project. When it is created with the session or the deployment, the CREATE of that takes the place of the UPDATE |
+| Read | Ingress READ |
+| Open the app, add and change an address, issue and delete a token | Ingress UPDATE |
+| Delete | Ingress HARD_DELETE |
+
+An address of a public group and a TCP app are reached without a check of the permission or a token. The IP allow list and the authentication of the app limit a TCP app.
+
+- The default roles of project admin, domain admin and the user themselves have every permission on an ingress. A project member has CREATE only, and handles their own ingresses with the role of the user. The user of an ingress is the user of the session or the deployment, not its creator.
+- A share of a session or a deployment does not apply to its ingresses. An ingress is shared on its own and limited by a cap. The sharing screen shows a session or a deployment with its ingresses.
+- Because an ingress is created in an ingress gateway, an administrator with a role on the ingress gateway or its group reads, updates and deletes the ingress as far as the role allows. A role of this scope cannot be made yet.
+- An ingress is created in no wider scope than the ingress gateway. It is not created in the ingress gateway group: the roles of every project with access to the group would read the ingresses of each other.
+- The ingress gateway refers to the cluster. An ingress and its fields do not store a cluster.
+- The ingress gateway group of a frontend and the cluster of the target decide the ingress gateway an ingress is created in. The same transaction updates it when a frontend is added or removed, its group changes, an ingress gateway is registered or deleted, or the cluster of the resource group changes. Until a previous address is closed, the ingress stays created in the previous ingress gateway too.
+
+Ingresses are read in the scope of a session, a deployment, a project, an ingress gateway group or an ingress gateway. After the READ of the scope is checked, the list holds only the ingresses the requesting user has READ on. Unlinking a domain or a project from an ingress gateway group keeps the existing ingresses, and they stay readable.
+
+| Information | Permission | After the unlink |
+|---|---|---|
+| App name or port, address, state, failure reason, name, purpose and network of the ingress gateway group, and id, kind and cluster of the ingress gateway in use | Ingress READ | Read |
+| Ingress gateway list of a domain, a project or an ingress gateway group | Ingress gateway READ in that scope | Left out of the list of the domain or the project |
+| Gateway and settings of an ingress gateway | Ingress gateway READ | Not read, unless another path gives the READ |
+
+This structure is planned. There is no ingress entity now, and the permission of the session or the deployment decides its frontends and backends.
+
+| Name in this document | API type now | Table now | Table after the change |
+|---|---|---|---|
+| Ingress gateway group | `IngressGroup` | `ingress_groups` | `ingress_gateway_groups` |
+| Ingress gateway | `Ingress` | `ingresses` | `ingress_gateways` |
+| Ingress | None | None | `ingresses` |
+| Ingress backend | None | `ingress_backends` | Same |
+| Ingress frontend | `IngressFrontend` | `ingress_frontends` | Same |
+| Ingress access token | `IngressAccessToken` | `ingress_access_tokens` | Same |
+| Access to an ingress gateway group | `DomainIngressGroup`, `ProjectIngressGroup` | `entity_ingress_group_relations` | `entity_ingress_gateway_group_relations` |
+
+### Permission type exceptions, and data kept after a purge
+
+A field and a dangling field have no permission type ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)). Storage backend type, metric preset, metric preset category and data source are no field of another entity, so the figures draw them as entities, but as an exception they have no permission type and are managed with the global permission. A model deployment has no permission type either; the bits of `deployment` decide it. A new entity has a permission type. Of the fields, `metric_chart` is read, updated and purged by its creating user and superadmin only. The data kept after its entity is purged is:
+
+| Data | Parent entity | Stored in | State |
 |---|---|---|---|
 | Audit log | Every entity | Manager DB | Exists |
 | Transition history | Every entity with a state | Manager DB | Exists |
-| Usage bucket | Resource group | Manager DB | Exists. The code still declares it as a field |
-| Session metric, node metric | Session, agent | Metric store | Partial. The query API exists, the collection on Kubernetes does not ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
-| Session log, node log | Session, agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
+| Usage bucket | Domain, project, user, resource group | Manager DB | Exists. The code still declares it as a field |
+| Session metric, node metric | Session and deployment, agent | Metric store | Partial. The query API exists, the collection on Kubernetes does not ([BEP-1097](../../proposals/BEP-1097-v2-metrics.md)) |
+| Session log, node log | Session and deployment, agent | Log store | Planned ([BEP-1103](../../proposals/BEP-1103-v2-logs.md)) |
 
-- After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. An audit log can also be read with the READ of another entity it names.
-- The metrics of a purged session are also read in the scope of its user, project or domain, with the session READ of that scope.
+- After the entity is purged, a superadmin or a monitor reads its audit logs, transition history and usage buckets through the global search. The parent entity of an audit log is the target of the operation, and it can also be read with the READ of another entity it names.
+- The metrics of a purged session are also read in the scope of the user, project or domain it was created in, with the session READ of that scope.
 - The metric and log stores are registered as data sources. Their data is not copied into the manager DB.
 - The node log is an exception: only a superadmin or a monitor reads it, because it holds content of other projects.
 - The metrics and logs of a kernel are dangling fields of its session. The kernel is a condition of the query.
 
 ## The figure of each group has every entity and field
 
-The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
+The figures have every entity and field of the API. The parts of an entity that the API does not identify on their own, such as the mounts of a session profile, are not drawn. A field in the same panel as its parent entity is drawn below it, set in. A field drawn in another panel or figure is named by a small box in the box of its entity. A field every entity has (label, audit log, transition history) is not repeated in each box.
 
 `go run ./tools/figure structure` prints these boxes with their tables, the foreign keys between them and the operations of both APIs as JSON.
 An operation is linked to an entity and an action by its name, and one outside the naming rules is written in `api/operations.yaml`. An operation in neither is listed in `unclassified`.
@@ -126,7 +256,7 @@ An aggregate is a `search`, and enable and disable are an `update`.
 
 Its `roles` are the bits of each default role on each entity: the role preset seeds (`seeds/manager/role_preset/`), and on each entity with a permission type every bit of the type for `superadmin` and READ for `monitor`.
 A model deployment has no permission type: the bits of `deployment` decide it.
-The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`.
+The bit USE, the use of an app, is on `session` and `deployment` only. `domain_admin` and `project_admin` have no USE on `session`. When the ingress becomes an entity, USE is removed and the UPDATE of the ingress decides.
 A pair without a bit is left out. A type of a seed that is no permission type is listed in `unclassified`.
 `domain_admin` and `project_admin` hold UPDATE on `scope_admin`, which says that the role is the administrator of its scope ([BEP-1102](../../proposals/BEP-1102-v2-permission-model.md)).
 
@@ -172,7 +302,15 @@ GraphQL and REST create a recipe, read one by id, search them by scope, rename, 
 
 ![Resources and access](resource.svg)
 
-A session can use a volume or an ingress only when it is connected to the cluster of the resource group. An ingress belongs to one cluster (`executionEnvironmentId`) and one ingress group (`ingressGroupId`), as an agent belongs to a resource group. A BEP decides where the connection of a volume is recorded.
+A resource group, a storage group and an ingress gateway group are all tied to clusters. The tie to a cluster is on the agent, the volume and the ingress gateway, not on what groups them. Only a resource group has one cluster of its own.
+
+| Groups | Grouped | Tie to a cluster |
+|---|---|---|
+| Resource group | Agent | One per agent. One per resource group too |
+| Ingress gateway group | Ingress gateway | One per ingress gateway. At most one ingress gateway per cluster in a group |
+| Storage group | Volume | Not recorded yet. It goes on the volume, and a BEP decides the details |
+
+A session can use only the volumes and ingress gateways tied to the cluster of its resource group. Whether a volume is tied is not checked yet. An ingress gateway that sends requests to several clusters is not a goal now.
 
 ### Records and settings
 
@@ -192,21 +330,21 @@ Agree in a BEP before a PR breaks one of these.
 | The manager api sends no request to a cluster. Only the manager worker does | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The GPU and Pod settings of a cluster, the device attribute names included, are on its execution environment | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md) |
 | The Kubernetes implementation writes the ext_authz settings and the component token of an authenticated Gateway to the cluster. Only the Kubernetes implementation imports the Envoy Gateway API | [BEP-1099](../../proposals/BEP-1099-v2-kubernetes-runtime.md), `internal/runtime/kubernetes`, `depguard` |
-| A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingresses. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
+| A periodic job of the Manager worker observes and keeps the ext_authz settings of the authenticated ingress gateways. It saves the hash of a component token in the DB before it writes the cluster, and checks the lease right before it deletes settings | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/periodic/gatewayauth` |
 | The address of a deployment app (a route and Services) and the labels of replicas are written through the app address runtime of the execution environment. Only the Kubernetes implementation imports the Gateway API | [BEP-1092](../../proposals/BEP-1092-v2-app-access.md), `internal/worker/environment`, `internal/runtime/kubernetes`, `depguard` |
 
 ## Connections in are points, connections out are policies
 
-Creating, getting, searching, updating and deleting an ingress group, linking and unlinking a domain or a project with an ingress group, reading the ingress groups allowed to a domain or a project, creating, getting, searching, updating and deleting an ingress, reading ingress frontends, and creating, reading and purging the access tokens of an ingress frontend are in the API. Writing a deployment makes and removes its ingress frontend. No API makes one of a session app yet. The rest of this structure is planned. BEPs decide the details.
+Creating, getting, searching, updating and deleting an ingress gateway group, linking and unlinking a domain or a project with an ingress gateway group, reading the ingress gateway groups allowed to a domain or a project, creating, getting, searching, updating and deleting an ingress gateway, reading ingress frontends, and creating, reading and purging ingress access tokens are in the API. Writing a deployment makes and removes its ingress frontend. No API makes one of a session app yet, and there is no ingress entity yet. The rest of this structure is planned. BEPs decide the details.
 
 | Name | Group | Decides |
 |---|---|---|
-| ingress | Resources | The point where the app requests from outside enter a cluster. Its kind selects the implementation |
-| ingress group | Resources | The ingresses of one purpose, such as public or internal. Domains and projects get access to it |
-| route | Workloads. An attribute of a session or a deployment | The path from an ingress to one session or deployment |
+| ingress gateway | Resources | The point where the app requests from outside enter a cluster. Its kind selects the implementation |
+| ingress gateway group | Resources | The ingress gateways of one purpose, such as public or internal. The access of a domain and a project is a relation to it |
+| ingress | Workloads | The unit that opens one app of a session or a deployment. It has one backend that receives requests and several frontends, its addresses |
 | egress policy | Organization | Where the sessions of a domain, a project or a user may connect to outside |
 
-- A cluster can have several ingresses. An ingress group has at most one ingress in each cluster, so the cluster of the resource group and the ingress group decide the ingress.
+- A cluster can have several ingress gateways. An ingress gateway group has at most one ingress gateway in each cluster, so the cluster of the resource group and the ingress gateway group decide the ingress gateway.
 - The name of an implementation (Envoy, Cilium) is not the name of an entity.
 - With several egress policies, a session connects only where all of them allow. A session only narrows the range.
 - How far egress can be limited differs by cluster. A cluster shows the level it supports, and a session is placed only on a cluster that supports the level its policies require.

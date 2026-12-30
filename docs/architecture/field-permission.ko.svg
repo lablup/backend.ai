@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="14" width="960" height="400" viewBox="0 0 960 400">
+<title>field 의 권한 판정</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+<rect width="960" height="400" fill="#fff"/>
+<text x="20" y="28" font-size="14" text-anchor="start" fill="#222" font-weight="bold">field 의 소속</text>
+<text x="520" y="28" font-size="14" text-anchor="start" fill="#222" font-weight="bold">앱을 여는 요청의 판정</text>
+<rect x="20" y="45" width="400" height="66" rx="12" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="38" y="74.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">ingress</text>
+<text x="38" y="92.0" font-size="12" text-anchor="start" fill="#444">엔티티. 역할과 공유로 권한을 부여</text>
+<rect x="50" y="140" width="370" height="66" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="169.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">ingress backend, frontend</text>
+<text x="68" y="187.0" font-size="12" text-anchor="start" fill="#444">field. 요청을 받을 앱과 주소</text>
+<rect x="50" y="235" width="370" height="60" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="261.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">ingress 접근 토큰</text>
+<text x="68" y="279.0" font-size="12" text-anchor="start" fill="#444">field. 프로그램의 접근</text>
+<rect x="50" y="320" width="370" height="60" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="68" y="346.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">ingress 접근 로그인</text>
+<text x="68" y="364.0" font-size="12" text-anchor="start" fill="#444">field. 브라우저의 접근</text>
+<path d="M35,111 V350 H50 M35,173 H50 M35,265 H50" fill="none" stroke="#b36b00"/>
+<rect x="520" y="320" width="420" height="60" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="346.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">1. 사용자가 앱을 엶</text>
+<text x="538" y="364.0" font-size="12" text-anchor="start" fill="#444">접근 로그인 row 는 아직 없음</text>
+<rect x="520" y="235" width="420" height="60" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="261.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">2. 상위 엔티티를 찾음</text>
+<text x="538" y="279.0" font-size="12" text-anchor="start" fill="#444">주소의 frontend 가 소속된 ingress</text>
+<rect x="520" y="140" width="420" height="66" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="169.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">3. 그 엔티티의 UPDATE 를 확인</text>
+<text x="538" y="187.0" font-size="12" text-anchor="start" fill="#444">역할과 공유의 비트. 지금 코드는 대상의 USE 를 확인</text>
+<rect x="520" y="45" width="420" height="66" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="538" y="65.0" font-size="14" text-anchor="start" fill="#222" font-weight="bold">4. field 경로를 확인 (예정)</text>
+<text x="538" y="83.0" font-size="12" text-anchor="start" fill="#444">경로가 없으면 모든 field,</text>
+<text x="538" y="101.0" font-size="12" text-anchor="start" fill="#444">있으면 ingress_access_login 이 있을 때만 통과</text>
+<path d="M730,320 V297" fill="none" stroke="#555" marker-end="url(#a)"/>
+<path d="M730,235 V208" fill="none" stroke="#555" marker-end="url(#a)"/>
+<path d="M730,140 V113" fill="none" stroke="#555" marker-end="url(#a)"/>
+</svg>

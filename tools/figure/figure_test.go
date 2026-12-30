@@ -104,7 +104,7 @@ func TestCheckReportsWhatTheSchemaDoesNotHave(t *testing.T) {
 		{"group that may not depend on the other", testPanels(), func(f *figure) { f.Panels[0].Group = groupResource }, []string{"top: the group resource may not depend on organization"}},
 		{"owner that is not above", testPanels(), func(f *figure) { low(f).Kind, low(f).Owner = kindField, "last" }, []string{`project: the owner "last" is not above it, or it is an entity`}},
 		{"field of nothing", testPanels(), func(f *figure) { low(f).Kind = kindField }, []string{"project: a field has either an owner or of"}},
-		{"dangling field in another group", testPanels(), func(f *figure) { low(f).Kind, low(f).Of = kindDangling, []string{"Session"} }, []string{"project: a dangling field is in the group record"}},
+		{"dangling field in another group", testPanels(), func(f *figure) { low(f).Type, low(f).Kind, low(f).Of = "Part", kindDangling, []string{"Session"} }, nil},
 		{"removed type of a field", testPanels(), func(f *figure) { low(f).Kind, low(f).Of = kindField, []string{"Gone"} }, []string{"project: the schema has no type Gone"}},
 		{"unknown kind", testPanels(), func(f *figure) { low(f).Kind = "gone" }, []string{`project: unknown kind "gone"`}},
 		{"contained boxes", testPanels(), contain, nil},
@@ -240,5 +240,15 @@ func TestTheBoxOfAnEntityNamesTheFieldsDrawnElsewhere(t *testing.T) {
 	}
 	if strings.Contains(svg, "the label") {
 		t.Error("a field of every entity is named in the box of one")
+	}
+}
+
+func TestAFieldOfAnEntityWithoutATypeMarksNoOtherBox(t *testing.T) {
+	f := &figure{Panels: []panel{{Boxes: []box{
+		{ID: "planned"},
+		{ID: "part", Kind: kindField, Owner: "planned"},
+	}}}}
+	if got := belongings([]*figure{f}); len(got) != 0 {
+		t.Errorf("belongings = %v, want none", got)
 	}
 }

@@ -43,8 +43,8 @@ const (
 const (
 	// kindField: a row that belongs to one entity. The entity decides who may read and change it.
 	kindField = "field"
-	// kindDangling: a row that is kept after the entity it is about is purged, such as a log. The
-	// READ of that entity decides who may read it.
+	// kindDangling: a field whose table holds the fields of several entity types, such as a label.
+	// The entity a row records decides who may read and change it.
 	kindDangling = "dangling"
 	// kindRelation: a row that joins two entities.
 	kindRelation = "relation"
@@ -251,7 +251,7 @@ func belongings(figures []*figure) map[string][]belonging {
 					of = []string{p.Boxes[i].Type}
 				}
 				for _, t := range of {
-					if t != every && !slices.ContainsFunc(out[t], func(o belonging) bool { return o.id == b.ID }) {
+					if t != "" && t != every && !slices.ContainsFunc(out[t], func(o belonging) bool { return o.id == b.ID }) {
 						out[t] = append(out[t], belonging{id: b.ID, kind: b.Kind, state: b.State, label: b.Label})
 					}
 				}

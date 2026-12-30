@@ -688,7 +688,7 @@ func (c *canvas) legend(y int, line, start bool) int {
 	}{
 		{"", text{EN: "Entity", KO: "엔티티"}},
 		{kindField, text{EN: "Field", KO: "field"}},
-		{kindDangling, text{EN: "Dangling field, kept after its entity", KO: "dangling field. 엔티티가 삭제돼도 남음"}},
+		{kindDangling, text{EN: "Dangling field, of several entity types", KO: "dangling field. 여러 엔티티 타입의 field"}},
 		{kindRelation, text{EN: "Relation", KO: "연결"}},
 	} {
 		c.outline(stateExists, k.kind, area{x: x, y: y + 8, w: 22, h: 14})

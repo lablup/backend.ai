@@ -80,7 +80,7 @@
 | ➕ | 전역 검색은 global singleton 에서 권한을 검사하고 row 조건을 붙이지 않는다 (5.8). 사용자 DataLoader 는 권한을 인식하는 bulk 질의로 대체한다 |
 | ➕ | 기존 자원 엔티티를 graph 에 backfill 하고 **`scope -> virtual_scope -> entity` 가 아닌 모든 경로를 제거한다.** legacy 재귀 경로, `association_scopes_entities`, `object_permissions`, `RBACElementType` (BA-7204) |
 | ➕ | graph 에 own 과 govern 두 relation 이 있다. 생성(`created_in`)은 둘 다 기록하고, 공유는 cap 이 걸린 own 만 기록한다. 프로젝트와 사용자는 자기 domain 과 global 에 생성된다. 사용자의 가상 엔티티는 domain 과 global 이 govern 하며 프로젝트는 절대 govern 하지 않는다. 프로젝트 멤버 목록의 사용자는 READ cap 이 걸린 공유다 |
-| ➕ | permission row 의 자식으로 `field_permissions` 테이블을 추가하고, 엔티티마다 catalog(field, 기본 가시 집합)를 선언한다. 검사는 항상 소유 엔티티를 지정한다. 예전 colon 하위 대상 이름은 field 다 |
+| ➕ | permission row 의 자식으로 `field_permissions` 테이블을 추가하고, 엔티티마다 catalog(field, 기본 가시 집합)를 선언한다. 검사는 항상 상위 엔티티를 지정한다. 예전 colon 하위 대상 이름은 field 다 |
 | ➕ | 목록 포함 조건을 소유자 column 에서 graph 등재로 전환하고, `replace_share` 로 공유된 row 를 접근 가능 집합에 추가한다 |
 | ➕ | 읽을 수 없는 field 를 비우고 그 field 로 필터링하거나 정렬하는 것을 거부한다. DataLoader 를 권한을 인식하는 bulk 질의로 대체한다 |
 
@@ -180,8 +180,8 @@ field})`. domain 멤버 목록은 없다. 사용자는 자기 domain 에 생성�
 ### 5.2 FieldPermission
 
 엔티티 종류 아래의 권한은 field 수준이다. colon 선언이 하위 대상 유형으로 지정한 것
-(`deployment:token`, `vfolder:data`, ...)은 소유 엔티티의 field(token row, vfolder 내용, 세션
-환경)이고, 어느 것도 엔티티 유형으로 승격하지 않는다. 검사는 항상 소유 엔티티를 지정한다. 어디에도
+(`deployment:token`, `vfolder:data`, ...)은 상위 엔티티의 field(token row, vfolder 내용, 세션
+환경)이고, 어느 것도 엔티티 유형으로 승격하지 않는다. 검사는 항상 상위 엔티티를 지정한다. 어디에도
 연결되지 않은 colon 선언은 `RBACElementType` 과 함께 은퇴한다 (BA-7204).
 
 `FieldPermission` 이 없는 permission row 는 모든 field 에 적용된다. `FieldPermission` 이 붙으면
@@ -311,14 +311,15 @@ scoped read action 은 거부 대신 필터한다. 기록 성격의 scoped actio
 | 엔티티 | |
 |---|---|
 | vfolder, 배포, 모델 카드 | 대상 |
-| 세션 | 관찰만. 입장은 제외 |
+| 세션, ingress | 대상. 앱의 사용은 세션이 아니라 ingress 의 공유로 허용한다 |
 | 이미지 | 소유가 column 으로 옮겨간 뒤 대상 |
 | 키페어, secret | 대상 아님 |
 | 커널, route, 세션 그룹 | 대상 아님 |
 
-세션 입장은 제외한다. mount 가 접근 제어를 우회하기 때문이다. 개인 vfolder mount 는 소유자 외에는
-그 세션에 입장할 수 없을 때만 허용하고, mount 시점에 검사한다. mount 가능성은 등재와 무관한 소유
-기반 검사이고, 등재는 노출만 응답한다.
+공유는 그 엔티티에만 적용된다. 세션이나 배포를 공유해도 ingress 는 공유되지 않으므로, 공유 화면은 대상과
+그 ingress 를 함께 보여 주고 공유는 엔티티마다 기록한다. 세션의 앱에서 mount 된 vfolder 를 다루는 것은
+앱의 사용에 포함되며 따로 제한하지 않는다. mount 가능성은 등재와 무관한 소유 기반 검사이고, 등재는
+노출만 응답한다.
 
 보이지 않는 대상은 지정할 수 없다.
 
@@ -405,7 +406,7 @@ action 은 소유 프로젝트에 대해 검사한다.
 | 엔티티 | 소유 | 접근 | 공유 | 마이그레이션 |
 |---|---|---|---|---|
 | vfolder | 개인 vfolder 는 개인 프로젝트에, 프로젝트 vfolder 는 그 프로젝트에 | vfolder 데이터는 field 로 제공하고, 멤버는 프로젝트 vfolder 에 모든 동작을 받는다 | 신규. cap 0 등재 포함 | 개인 vfolder 의 소유와 등재를 개인 프로젝트로 옮긴다 |
-| 세션 | 이미 프로젝트 | 멤버는 create 만. 상세와 환경은 field 로 나뉜다 | 관찰만 | 없음 |
+| 세션 | 이미 프로젝트 | 멤버는 create 만. 상세와 환경은 field 로 나뉜다 | 대상 | 없음 |
 | 배포 | 이미 프로젝트 | 멤버는 create 만. token 과 revision 은 field 로 제공한다 | 신규 | 없음 |
 | 이미지 | 레이블에서 column 으로. 커밋된 이미지는 개인 프로젝트 소유 | 나눌 것 없음 | column 마이그레이션 뒤 | 레이블 backfill |
 | 모델 카드 | 이미 프로젝트 | 나눌 것 없음 | 신규 | 없음 |
@@ -530,7 +531,7 @@ singleton node 를 삭제하면 FK cascade 로 그 scope 의 역할, 역할 할�
 - public 을 비활성화하면 relation 을 즉시 purge 한다.
 - instance 별 public 의 원천은 column(`is_global`, `scaling_group_name`)이다. 복구와 질의 조건이 column 을 읽는다.
 - 프로젝트와 사용자도 global 의 멤버이므로, global 역할이 프로젝트와 사용자가 own 하는 자원에 접근하면서도 권한 해석은 두 단계(멤버십과 govern)로 유지된다. 재귀 질의는 없다.
-- 하위 자원(커널, revision, replica, route, ...)은 node 를 받지 않고 소유 엔티티에 대한 field 검사로 남는다.
+- 하위 자원(커널, revision, replica, route, ...)은 node 를 받지 않고 상위 엔티티에 대한 field 검사로 남는다.
 - global 엔티티 생성은 다른 엔티티와 같은 생성 spec 과 scope 검사를 사용하고, 대상 scope 는 `global` 이다.
 
 **역할**
@@ -626,7 +627,7 @@ validator 는 역할 할당과 멤버십 backfill 뒤에 전환한다 (5.7 이�
 | 자격 증명 secret | 어떤 관리자도 읽을 수 없다. 관리는 재발급과 비활성화다. secret 은 발급 시 소유자에게 한 번 보여준다 |
 | relation (자원 그룹, registry) | scope 가 READ 로 target 을 govern 하고, target 은 READ 공유로 scope 를 보유한다. 자원 그룹과 컨테이너 레지스트리 모두 같다. quota 는 relation 테이블이 응답한다 |
 | `created_in` row | 공유 해제로 제거되지 않고 cap 을 담지 않는다 |
-| 예전 colon 하위 대상 | 소유 엔티티의 field 다. 어느 것도 엔티티 유형으로 승격하지 않고 colon 선언은 `RBACElementType` 과 함께 은퇴한다 |
+| 예전 colon 하위 대상 | 상위 엔티티의 field 다. 어느 것도 엔티티 유형으로 승격하지 않고 colon 선언은 `RBACElementType` 과 함께 은퇴한다 |
 | field | `FieldPermission`. permission row 의 자식이고 read 와 update. 없으면 모든 field, 있으면 목록만 |
 | catalog | 엔티티마다 선언한다. 목록에 없는 이름은 권한을 받지 못하고 목록에 없는 field 는 보이지 않는다 |
 | 가시성 | 역할이 응답한다. 자원 엔티티는 권한 축만, 사용자 field 는 권한이나 대상자의 공개 범위를 사용한다 |

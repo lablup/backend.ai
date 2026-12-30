@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="616" viewBox="0 0 960 616" role="img" aria-label="ingress 의 구조와 앱을 여는 판정" font-family="-apple-system, Apple SD Gothic Neo, sans-serif">
+<title>ingress 의 구조와 앱을 여는 판정</title>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f5fd0"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#666"/></marker></defs>
+<rect width="960" height="616" fill="#fff"/>
+<text x="20" y="28" font-size="15" fill="#222" text-anchor="start" font-weight="bold">구조</text>
+<rect x="20" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="36" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">프로젝트, 사용자</text>
+<text x="36" y="89" font-size="12" fill="#444" text-anchor="start">역할이 적용되는 범위</text>
+<rect x="345" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="361" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">ingress</text>
+<text x="361" y="89" font-size="12" fill="#444" text-anchor="start">세션이나 deployment 의 앱 하나를 엶</text>
+<rect x="670" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">ingress gateway</text>
+<text x="686" y="89" font-size="12" fill="#444" text-anchor="start">클러스터의 공용 입구</text>
+<path d="M345 75 H294" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<path d="M615 75 H666" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<rect x="20" y="150" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="36" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">세션, deployment</text>
+<text x="36" y="195" font-size="12" fill="#444" text-anchor="start">요청을 받는 대상</text>
+<path d="M155 150 V110" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<path d="M380 106 V128 H320 V181 H294" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="150" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">클러스터</text>
+<text x="686" y="195" font-size="12" fill="#444" text-anchor="start">execution environment</text>
+<path d="M805 106 V146" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="400" y="150" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">ingress backend</text>
+<text x="416" y="195" font-size="12" fill="#444" text-anchor="start">요청을 받을 앱이나 포트. 하나</text>
+<rect x="400" y="222" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="247" font-size="14" fill="#222" text-anchor="start" font-weight="bold">ingress frontend</text>
+<text x="416" y="267" font-size="12" fill="#444" text-anchor="start">주소. group 마다 하나까지</text>
+<rect x="400" y="294" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">접근 토큰</text>
+<text x="416" y="339" font-size="12" fill="#444" text-anchor="start">프로그램용. 모든 주소에 적용</text>
+<rect x="400" y="366" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="391" font-size="14" fill="#222" text-anchor="start" font-weight="bold">접근 로그인</text>
+<text x="416" y="411" font-size="12" fill="#444" text-anchor="start">브라우저용. 로그인한 주소를 기록</text>
+<path d="M600 106 V128 H385 V395 H400 M385 179 H400 M385 251 H400 M385 323 H400" fill="none" stroke="#b36b00" stroke-width="1.4"/>
+<rect x="670" y="222" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="247" font-size="14" fill="#222" text-anchor="start" font-weight="bold">ingress gateway group</text>
+<text x="686" y="267" font-size="12" fill="#444" text-anchor="start">용도, 도메인, 포트</text>
+<path d="M615 251 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="294" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">사용자</text>
+<text x="686" y="339" font-size="12" fill="#444" text-anchor="start">본인용 토큰만</text>
+<path d="M615 323 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="366" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="391" font-size="14" fill="#222" text-anchor="start" font-weight="bold">로그인 세션</text>
+<text x="686" y="411" font-size="12" fill="#444" text-anchor="start">WebUI 의 로그인</text>
+<path d="M615 395 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="20" y="294" width="270" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="36" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">배포 그룹의 의존 관계</text>
+<text x="36" y="339" font-size="12" fill="#444" text-anchor="start">구성 요소끼리의 접근</text>
+<path d="M290 323 H396" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<path d="M20 392 H60" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<text x="70" y="396" font-size="12" fill="#444" text-anchor="start">created_in. 권한이 적용됨</text>
+<path d="M20 414 H60" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<text x="70" y="418" font-size="12" fill="#444" text-anchor="start">참조. 권한이 적용되지 않음</text>
+<path d="M20 436 H60" stroke="#b36b00" stroke-width="1.4"/>
+<text x="70" y="440" font-size="12" fill="#444" text-anchor="start">field 의 소속</text>
+<text x="20" y="482" font-size="15" fill="#222" text-anchor="start" font-weight="bold">앱을 여는 판정</text>
+<rect x="20" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="36" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">1. 주소를 엶</text>
+<text x="36" y="543" font-size="12" fill="#444" text-anchor="start">ingress frontend 의 주소</text>
+<path d="M235 547 H251" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="255" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="271" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">2. ingress 를 찾음</text>
+<text x="271" y="543" font-size="12" fill="#444" text-anchor="start">frontend 가 소속된 ingress</text>
+<path d="M470 547 H486" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="490" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="506" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">3. 권한을 확인</text>
+<text x="506" y="543" font-size="12" fill="#444" text-anchor="start">브라우저: ingress 의 UPDATE</text>
+<text x="506" y="561" font-size="12" fill="#444" text-anchor="start">프로그램: 접근 토큰</text>
+<text x="506" y="579" font-size="12" fill="#444" text-anchor="start">공개 group, TCP 앱: 확인하지 않음</text>
+<path d="M705 547 H721" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="725" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="741" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">4. 앱에 전달</text>
+<text x="741" y="543" font-size="12" fill="#444" text-anchor="start">ingress backend 의 앱이나 포트</text>
+<text x="741" y="561" font-size="12" fill="#444" text-anchor="start">세션, deployment 의 권한은</text>
+<text x="741" y="579" font-size="12" fill="#444" text-anchor="start">보지 않음</text>
+</svg>

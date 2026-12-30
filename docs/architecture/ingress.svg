@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="616" viewBox="0 0 960 616" role="img" aria-label="Structure of an ingress and the decision that opens an app" font-family="-apple-system, Apple SD Gothic Neo, sans-serif">
+<title>Structure of an ingress and the decision that opens an app</title>
+<defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f5fd0"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#666"/></marker></defs>
+<rect width="960" height="616" fill="#fff"/>
+<text x="20" y="28" font-size="15" fill="#222" text-anchor="start" font-weight="bold">Structure</text>
+<rect x="20" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="36" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Project, user</text>
+<text x="36" y="89" font-size="12" fill="#444" text-anchor="start">The scope a role applies to</text>
+<rect x="345" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="361" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Ingress</text>
+<text x="361" y="89" font-size="12" fill="#444" text-anchor="start">Opens one app of a session or deployment</text>
+<rect x="670" y="44" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="69" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Ingress gateway</text>
+<text x="686" y="89" font-size="12" fill="#444" text-anchor="start">The shared entrance of a cluster</text>
+<path d="M345 75 H294" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<path d="M615 75 H666" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<rect x="20" y="150" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="36" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Session, deployment</text>
+<text x="36" y="195" font-size="12" fill="#444" text-anchor="start">The target of requests</text>
+<path d="M155 150 V110" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<path d="M380 106 V128 H320 V181 H294" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="150" width="270" height="62" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Cluster</text>
+<text x="686" y="195" font-size="12" fill="#444" text-anchor="start">execution environment</text>
+<path d="M805 106 V146" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="400" y="150" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="175" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Ingress backend</text>
+<text x="416" y="195" font-size="12" fill="#444" text-anchor="start">The app or port. One</text>
+<rect x="400" y="222" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="247" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Ingress frontend</text>
+<text x="416" y="267" font-size="12" fill="#444" text-anchor="start">Address. At most one per group</text>
+<rect x="400" y="294" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Access token</text>
+<text x="416" y="339" font-size="12" fill="#444" text-anchor="start">For programs. Every address</text>
+<rect x="400" y="366" width="215" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="416" y="391" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Access login</text>
+<text x="416" y="411" font-size="12" fill="#444" text-anchor="start">For browsers. Records its address</text>
+<path d="M600 106 V128 H385 V395 H400 M385 179 H400 M385 251 H400 M385 323 H400" fill="none" stroke="#b36b00" stroke-width="1.4"/>
+<rect x="670" y="222" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="247" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Ingress gateway group</text>
+<text x="686" y="267" font-size="12" fill="#444" text-anchor="start">Purpose, domain, ports</text>
+<path d="M615 251 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="294" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">User</text>
+<text x="686" y="339" font-size="12" fill="#444" text-anchor="start">Personal tokens only</text>
+<path d="M615 323 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="670" y="366" width="270" height="58" rx="10" fill="#eaf0fd" stroke="#2f5fd0"/>
+<text x="686" y="391" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Login session</text>
+<text x="686" y="411" font-size="12" fill="#444" text-anchor="start">The login of the WebUI</text>
+<path d="M615 395 H666" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<rect x="20" y="294" width="270" height="58" rx="0" fill="#fff4e0" stroke="#b36b00"/>
+<text x="36" y="319" font-size="14" fill="#222" text-anchor="start" font-weight="bold">Dependency of a deployment group</text>
+<text x="36" y="339" font-size="12" fill="#444" text-anchor="start">Access between components</text>
+<path d="M290 323 H396" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<path d="M20 392 H60" fill="none" stroke="#2f5fd0" stroke-width="2.4" marker-end="url(#b)"/>
+<text x="70" y="396" font-size="12" fill="#444" text-anchor="start">created_in. Permissions apply</text>
+<path d="M20 414 H60" fill="none" stroke="#666" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#g)"/>
+<text x="70" y="418" font-size="12" fill="#444" text-anchor="start">Refers to. No permission applies</text>
+<path d="M20 436 H60" stroke="#b36b00" stroke-width="1.4"/>
+<text x="70" y="440" font-size="12" fill="#444" text-anchor="start">Field belongs to</text>
+<text x="20" y="482" font-size="15" fill="#222" text-anchor="start" font-weight="bold">Deciding a request that opens an app</text>
+<rect x="20" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="36" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">1. Open the address</text>
+<text x="36" y="543" font-size="12" fill="#444" text-anchor="start">Address of an ingress frontend</text>
+<path d="M235 547 H251" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="255" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="271" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">2. Find the ingress</text>
+<text x="271" y="543" font-size="12" fill="#444" text-anchor="start">The frontend belongs to it</text>
+<path d="M470 547 H486" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="490" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="506" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">3. Check the permission</text>
+<text x="506" y="543" font-size="12" fill="#444" text-anchor="start">Browser: UPDATE of the ingress</text>
+<text x="506" y="561" font-size="12" fill="#444" text-anchor="start">Program: access token</text>
+<text x="506" y="579" font-size="12" fill="#444" text-anchor="start">Public group, TCP app: not checked</text>
+<path d="M705 547 H721" fill="none" stroke="#666" stroke-width="1.4" marker-end="url(#g)"/>
+<rect x="725" y="498" width="215" height="98" rx="0" fill="#f7f7f7" stroke="#777"/>
+<text x="741" y="523" font-size="14" fill="#222" text-anchor="start" font-weight="bold">4. Forward to the app</text>
+<text x="741" y="543" font-size="12" fill="#444" text-anchor="start">App or port of the backend</text>
+<text x="741" y="561" font-size="12" fill="#444" text-anchor="start">The permission of the session or</text>
+<text x="741" y="579" font-size="12" fill="#444" text-anchor="start">deployment is not checked</text>
+</svg>
