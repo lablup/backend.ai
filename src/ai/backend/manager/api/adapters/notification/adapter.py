@@ -576,22 +576,12 @@ class NotificationAdapter(BaseAdapter):
             enabled=OptionalState.from_unset(input.enabled),
         )
 
-    @staticmethod
-    def _convert_channel_filter(f: NotificationChannelFilter) -> list[QueryCondition]:
+    def _convert_channel_filter(self, f: NotificationChannelFilter) -> list[QueryCondition]:
         """Convert NotificationChannelFilter DTO to QueryCondition list."""
         fields = NotificationChannelSearchableFields.own
         conditions: list[QueryCondition] = []
 
-        if f.name:
-            cond = f.name.build_query_condition(
-                contains_factory=fields.name.filter.contains,
-                equals_factory=fields.name.filter.equals,
-                starts_with_factory=fields.name.filter.starts_with,
-                ends_with_factory=fields.name.filter.ends_with,
-                in_factory=fields.name.filter.in_,
-            )
-            if cond:
-                conditions.append(cond)
+        conditions.extend(self.apply_string_filter(f.name, fields.name.filter))
 
         if f.channel_type is not None:
             ct = f.channel_type
@@ -621,22 +611,16 @@ class NotificationAdapter(BaseAdapter):
         if f.enabled is not None:
             conditions.append(fields.enabled.filter.equals(f.enabled))
 
-        if f.entity_id:
-            cond = f.entity_id.build_query_condition(
-                equals_factory=fields.id.filter.equals,
-                in_factory=fields.id.filter.in_,
-            )
-            if cond:
-                conditions.append(cond)
+        conditions.extend(self.apply_uuid_filter(f.entity_id, fields.id.filter))
 
         if f.AND:
             for sub in f.AND:
-                conditions.extend(NotificationAdapter._convert_channel_filter(sub))
+                conditions.extend(self._convert_channel_filter(sub))
 
         if f.OR:
             or_conditions: list[QueryCondition] = []
             for sub in f.OR:
-                sub_conditions = NotificationAdapter._convert_channel_filter(sub)
+                sub_conditions = self._convert_channel_filter(sub)
                 if sub_conditions:
                     or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
@@ -644,7 +628,7 @@ class NotificationAdapter(BaseAdapter):
 
         if f.NOT:
             for sub in f.NOT:
-                sub_conditions = NotificationAdapter._convert_channel_filter(sub)
+                sub_conditions = self._convert_channel_filter(sub)
                 if sub_conditions:
                     conditions.append(negate_conditions(sub_conditions))
 
@@ -668,22 +652,12 @@ class NotificationAdapter(BaseAdapter):
                     assert_never(o.field)
         return result
 
-    @staticmethod
-    def _convert_rule_filter(f: NotificationRuleFilter) -> list[QueryCondition]:
+    def _convert_rule_filter(self, f: NotificationRuleFilter) -> list[QueryCondition]:
         """Convert NotificationRuleFilter DTO to QueryCondition list."""
         fields = NotificationRuleSearchableFields.own
         conditions: list[QueryCondition] = []
 
-        if f.name:
-            cond = f.name.build_query_condition(
-                contains_factory=fields.name.filter.contains,
-                equals_factory=fields.name.filter.equals,
-                starts_with_factory=fields.name.filter.starts_with,
-                ends_with_factory=fields.name.filter.ends_with,
-                in_factory=fields.name.filter.in_,
-            )
-            if cond:
-                conditions.append(cond)
+        conditions.extend(self.apply_string_filter(f.name, fields.name.filter))
 
         if f.rule_type is not None:
             rt = f.rule_type
@@ -709,22 +683,16 @@ class NotificationAdapter(BaseAdapter):
         if f.enabled is not None:
             conditions.append(fields.enabled.filter.equals(f.enabled))
 
-        if f.entity_id:
-            cond = f.entity_id.build_query_condition(
-                equals_factory=fields.id.filter.equals,
-                in_factory=fields.id.filter.in_,
-            )
-            if cond:
-                conditions.append(cond)
+        conditions.extend(self.apply_uuid_filter(f.entity_id, fields.id.filter))
 
         if f.AND:
             for sub in f.AND:
-                conditions.extend(NotificationAdapter._convert_rule_filter(sub))
+                conditions.extend(self._convert_rule_filter(sub))
 
         if f.OR:
             or_conditions: list[QueryCondition] = []
             for sub in f.OR:
-                sub_conditions = NotificationAdapter._convert_rule_filter(sub)
+                sub_conditions = self._convert_rule_filter(sub)
                 if sub_conditions:
                     or_conditions.append(combine_conditions_and(sub_conditions))
             if or_conditions:
@@ -732,7 +700,7 @@ class NotificationAdapter(BaseAdapter):
 
         if f.NOT:
             for sub in f.NOT:
-                sub_conditions = NotificationAdapter._convert_rule_filter(sub)
+                sub_conditions = self._convert_rule_filter(sub)
                 if sub_conditions:
                     conditions.append(negate_conditions(sub_conditions))
 

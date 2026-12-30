@@ -269,34 +269,46 @@ class TestApplyStringFilter:
         [
             (
                 {"i_equals": "a", "equals": "b"},
-                Recorded("equals", StringMatchSpec("b", False, False)),
+                [
+                    Recorded("equals", StringMatchSpec("b", False, False)),
+                    Recorded("equals", StringMatchSpec("a", True, False)),
+                ],
             ),
             (
                 {"contains": "a", "i_not_equals": "b"},
-                Recorded("equals", StringMatchSpec("b", True, True)),
+                [
+                    Recorded("equals", StringMatchSpec("b", True, True)),
+                    Recorded("contains", StringMatchSpec("a", False, False)),
+                ],
             ),
             (
                 {"in": ["a"], "i_not_ends_with": "b"},
-                Recorded("ends_with", StringMatchSpec("b", True, True)),
+                [
+                    Recorded("ends_with", StringMatchSpec("b", True, True)),
+                    Recorded("in_", StringInMatchSpec(["a"], False, False)),
+                ],
             ),
             (
                 {"i_in": ["a"], "not_in": ["b"]},
-                Recorded("in_", StringInMatchSpec(["b"], False, True)),
+                [
+                    Recorded("in_", StringInMatchSpec(["b"], False, True)),
+                    Recorded("in_", StringInMatchSpec(["a"], True, False)),
+                ],
             ),
         ],
     )
-    def test_only_the_first_set_field_applies(
+    def test_every_set_field_applies_in_order(
         self,
         adapter: BaseFilterAdapter,
         column: sa.sql.expression.ColumnClause[Any],
         filter_input: dict[str, Any],
-        expected: Recorded,
+        expected: list[Recorded],
     ) -> None:
         applied = adapter.apply_string_filter(
             StringFilter.model_validate(filter_input), RecordingStringConditions(column)
         )
 
-        assert applied == [expected]
+        assert applied == expected
 
     def test_empty_string_is_a_set_value(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]
@@ -346,30 +358,39 @@ class TestApplyUUIDFilter:
         [
             (
                 {"not_equals": SECOND_ID, "equals": FIRST_ID},
-                Recorded("equals", UUIDEqualMatchSpec(FIRST_ID, False)),
+                [
+                    Recorded("equals", UUIDEqualMatchSpec(FIRST_ID, False)),
+                    Recorded("equals", UUIDEqualMatchSpec(SECOND_ID, True)),
+                ],
             ),
             (
                 {"in": [SECOND_ID], "not_equals": FIRST_ID},
-                Recorded("equals", UUIDEqualMatchSpec(FIRST_ID, True)),
+                [
+                    Recorded("equals", UUIDEqualMatchSpec(FIRST_ID, True)),
+                    Recorded("in_", UUIDInMatchSpec([SECOND_ID], False)),
+                ],
             ),
             (
                 {"not_in": [SECOND_ID], "in": [FIRST_ID]},
-                Recorded("in_", UUIDInMatchSpec([FIRST_ID], False)),
+                [
+                    Recorded("in_", UUIDInMatchSpec([FIRST_ID], False)),
+                    Recorded("in_", UUIDInMatchSpec([SECOND_ID], True)),
+                ],
             ),
         ],
     )
-    def test_only_the_first_set_field_applies(
+    def test_every_set_field_applies_in_order(
         self,
         adapter: BaseFilterAdapter,
         column: sa.sql.expression.ColumnClause[Any],
         filter_input: dict[str, Any],
-        expected: Recorded,
+        expected: list[Recorded],
     ) -> None:
         applied = adapter.apply_uuid_filter(
             UUIDFilter.model_validate(filter_input), RecordingUUIDConditions(column)
         )
 
-        assert applied == [expected]
+        assert applied == expected
 
     def test_none_applies_nothing(
         self, adapter: BaseFilterAdapter, column: sa.sql.expression.ColumnClause[Any]

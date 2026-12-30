@@ -67,6 +67,8 @@ from ai.backend.manager.models.condition_utils import (
     negate_conditions,
 )
 from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
+from ai.backend.manager.models.specs.conditions.string import StringConditions
+from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.services.app_config.actions.allow_list.admin_search import (
     AdminSearchAppConfigAllowListAction,
@@ -262,17 +264,11 @@ class AppConfigAllowListAdapter(BaseAdapter):
 
     def _convert_filter(self, filter_: AppConfigAllowListFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
-        if filter_.config_name:
-            condition = self.convert_string_filter(
-                filter_.config_name,
-                contains_factory=AppConfigAllowListConditions.by_config_name_contains,
-                equals_factory=AppConfigAllowListConditions.by_config_name_equals,
-                starts_with_factory=AppConfigAllowListConditions.by_config_name_starts_with,
-                ends_with_factory=AppConfigAllowListConditions.by_config_name_ends_with,
-                in_factory=AppConfigAllowListConditions.by_config_name_in,
+        conditions.extend(
+            self.apply_string_filter(
+                filter_.config_name, StringConditions(AppConfigAllowListRow.config_name)
             )
-            if condition:
-                conditions.append(condition)
+        )
         if filter_.scope_type:
             conditions.extend(self._convert_scope_type_filter(filter_.scope_type))
         conditions.extend(
@@ -285,14 +281,9 @@ class AppConfigAllowListAdapter(BaseAdapter):
                 filter_.updated_at, DateTimeConditions(AppConfigAllowListRow.updated_at)
             )
         )
-        if filter_.entity_id:
-            condition = self.convert_uuid_filter(
-                filter_.entity_id,
-                equals_factory=AppConfigAllowListConditions.by_id_equals,
-                in_factory=AppConfigAllowListConditions.by_id_in,
-            )
-            if condition:
-                conditions.append(condition)
+        conditions.extend(
+            self.apply_uuid_filter(filter_.entity_id, UUIDConditions(AppConfigAllowListRow.id))
+        )
         if filter_.AND:
             for sub_filter in filter_.AND:
                 conditions.extend(self._convert_filter(sub_filter))
