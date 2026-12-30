@@ -63,8 +63,8 @@ type Image struct {
 	Labels         []Label
 	LabelOverrides []LabelOverride
 	ResourceLimits []ResourceLimit
-	// Entrypoint and Cmd are those of the image config. Nil is a value no scan has read; an
-	// image that has none has an empty list.
+	// Entrypoint and Cmd are those of the image config. Nil is a value no scan has read or one
+	// that cannot be kept; an image that has none has an empty list.
 	Entrypoint []string
 	Cmd        []string
 	Customized bool

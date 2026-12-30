@@ -12568,11 +12568,11 @@ type Image implements Node {
   """
   customized: Boolean!
   """
-  Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. `null` where no scan has read it, empty where the image has none.
+  Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
   """
   entrypoint: [String!]
   """
-  Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. `null` where no scan has read it, empty where the image has none.
+  Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
   """
   cmd: [String!]
   """

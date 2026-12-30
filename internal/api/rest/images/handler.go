@@ -384,8 +384,8 @@ func response(img image.Image) gen.Image {
 		LabelOverrides: make([]gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]gen.ImageResourceLimit, len(img.ResourceLimits)),
 		Customized:     img.Customized,
-		Entrypoint:     optionalList(img.Entrypoint),
-		Cmd:            optionalList(img.Cmd),
+		Entrypoint:     imageapi.OptionalList(img.Entrypoint),
+		Cmd:            imageapi.OptionalList(img.Cmd),
 		NamespaceId:    img.NamespaceID.UUID(),
 		State:          gen.ImageState(img.State),
 		LastUsedAt:     img.LastUsedAt,
@@ -410,14 +410,6 @@ func response(img image.Image) gen.Image {
 		out.DesiredState = &s
 	}
 	return out
-}
-
-// optionalList is nil, a null in the answer, for a value that is not known.
-func optionalList(list []string) *[]string {
-	if list == nil {
-		return nil
-	}
-	return &list
 }
 
 func nonNil(list []string) []string {

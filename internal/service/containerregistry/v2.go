@@ -3,6 +3,7 @@ package containerregistryservice
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"mime"
 	"net/http"
@@ -230,27 +231,30 @@ func (c imageConfig) labels() map[string]string {
 
 // commandOf reads the ENTRYPOINT or the CMD of a config, as written: the shell form is not
 // taken apart. One the config leaves out or writes as null is empty. One that cannot be kept is
-// nil, so it fails no scan: not a list of strings, a NUL character (the database refuses it) or
-// longer than maxCommandBytes.
+// nil, so it fails no scan: not a list of strings (a null element included), text that is not
+// valid UTF-8, a NUL character (the database refuses it) or longer than maxCommandBytes.
 func commandOf(raw json.RawMessage) []string {
 	if len(raw) == 0 {
 		return []string{}
 	}
-	var args []string
-	if err := json.Unmarshal(raw, &args); err != nil {
+	// encoding/json/v2 refuses invalid UTF-8, where encoding/json would replace it with U+FFFD.
+	var args []*string
+	if err := jsonv2.Unmarshal(raw, &args); err != nil {
 		return nil
 	}
+	out := make([]string, 0, len(args))
 	size := 0
 	for _, a := range args {
-		size += len(a) + 1
-		if strings.ContainsRune(a, 0) || size > maxCommandBytes {
+		if a == nil {
 			return nil
 		}
+		size += len(*a) + 1
+		if strings.ContainsRune(*a, 0) || size > maxCommandBytes {
+			return nil
+		}
+		out = append(out, *a)
 	}
-	if args == nil {
-		return []string{}
-	}
-	return args
+	return out
 }
 
 // tagResult is what the read of one tag found.

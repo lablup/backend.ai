@@ -8,6 +8,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/lablup/backend.ai/internal/api/agentapi"
+	"github.com/lablup/backend.ai/internal/api/imageapi"
 	"github.com/lablup/backend.ai/internal/api/kernelapi"
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
@@ -307,12 +308,8 @@ func imageResponse(img image.Image) gen.Image {
 		Labels:         make([]gen.ImageLabel, len(img.Labels)),
 		LabelOverrides: make([]gen.ImageLabelOverride, len(img.LabelOverrides)),
 		ResourceLimits: make([]gen.ImageResourceLimit, len(img.ResourceLimits)),
-	}
-	if img.Entrypoint != nil {
-		out.Entrypoint = &img.Entrypoint
-	}
-	if img.Cmd != nil {
-		out.Cmd = &img.Cmd
+		Entrypoint:     imageapi.OptionalList(img.Entrypoint),
+		Cmd:            imageapi.OptionalList(img.Cmd),
 	}
 	if out.Accelerators == nil {
 		out.Accelerators = []string{}

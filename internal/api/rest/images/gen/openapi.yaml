@@ -419,7 +419,7 @@ components:
           description: CPU architecture.
           type: string
         cmd:
-          description: The CMD of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+          description: The CMD of the image config as the last scan read it. Read only. Null where no scan has read it or the value cannot be stored, empty where the image has none.
           items:
             type: string
           nullable: true
@@ -445,7 +445,7 @@ components:
           description: The purge request the worker handles. Absent while there is none.
           nullable: true
         entrypoint:
-          description: The ENTRYPOINT of the image config as the last scan read it. Read only. Null where no scan has read it, empty where the image has none.
+          description: The ENTRYPOINT of the image config as the last scan read it. Read only. Null where no scan has read it or the value cannot be stored, empty where the image has none.
           items:
             type: string
           nullable: true

@@ -44,6 +44,9 @@ func TestScanPageReadsTheEntrypointAndCmd(t *testing.T) {
 		"one":       {map[string]any{"Cmd": []string{"run"}}, command{[]string{}, []string{"run"}}},
 		"no-config": {nil, command{[]string{}, []string{}}},
 		"not-list":  {map[string]any{"Entrypoint": "/entry", "Cmd": []any{1}}, command{}},
+		"null-item": {map[string]any{"Entrypoint": []any{nil}, "Cmd": []any{"run", nil}}, command{}},
+		"bad-utf8":  {map[string]any{"Cmd": json.RawMessage("[\"a\xff\"]")}, command{[]string{}, nil}},
+		"replaced":  {map[string]any{"Cmd": []string{"a\ufffd"}}, command{[]string{}, []string{"a\ufffd"}}},
 		"nul":       {map[string]any{"Entrypoint": []string{"a\x00b"}, "Cmd": []string{"run"}}, command{nil, []string{"run"}}},
 		"too-long":  {map[string]any{"Cmd": []string{strings.Repeat("a", 64<<10)}}, command{[]string{}, nil}},
 	}

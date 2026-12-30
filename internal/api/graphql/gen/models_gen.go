@@ -7417,9 +7417,9 @@ type Image struct {
 	ResourceLimits []*ImageResourceLimit `json:"resourceLimits"`
 	// Whether a session commit made the image.
 	Customized bool `json:"customized"`
-	// Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. `null` where no scan has read it, empty where the image has none.
+	// Added in 27.01.0. The ENTRYPOINT of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
 	Entrypoint []string `json:"entrypoint,omitempty"`
-	// Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. `null` where no scan has read it, empty where the image has none.
+	// Added in 27.01.0. The CMD of the image config as the last scan read it. Read only. `null` where no scan has read it or the value cannot be stored, empty where the image has none.
 	Cmd []string `json:"cmd,omitempty"`
 	// UUID of the user a customized image was committed for. `null` where the image is not customized or the user is gone.
 	CreatorID *uuid.UUID `json:"creatorId,omitempty"`
