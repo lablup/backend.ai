@@ -67,9 +67,13 @@ func ingressFrontendSearch(ctx context.Context, f *gen.IngressFrontendFilter, or
 		Subdomain:      stringFilter(f.Subdomain),
 		Port:           intFilter(f.Port),
 		CreatedAt:      timeFilter(f.CreatedAt),
+		EntityType:     stringFilter(f.EntityType),
 	}
 	if s := f.State; s != nil {
 		in.Filter.State = enumFilter[gen.IngressFrontendState, ingressfrontend.State](s.Equals, s.NotEquals, s.In, s.NotIn)
+	}
+	if p := f.IngressGroupPurpose; p != nil {
+		in.Filter.IngressGroupPurpose = enumFilter[gen.IngressGroupPurpose, ingressfrontend.GroupPurpose](p.Equals, p.NotEquals, p.In, p.NotIn)
 	}
 	return in, nil
 }

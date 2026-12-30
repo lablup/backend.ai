@@ -3288,6 +3288,7 @@ type ComplexityRoot struct {
 		ID                       func(childComplexity int) int
 		IdleCheckers             func(childComplexity int, filter *IdleCheckerBindingFilter, orderBy []*IdleCheckerBindingOrderBy, limit *int, offset *int) int
 		Images                   func(childComplexity int, filter *ImageFilter, orderBy []*ImageOrderBy, limit *int, offset *int) int
+		IngressFrontends         func(childComplexity int, filter *IngressFrontendFilter, orderBy []*IngressFrontendOrderBy, limit *int, offset *int) int
 		IntegrationName          func(childComplexity int) int
 		ModelCards               func(childComplexity int, filter *ModelCardFilter, orderBy []*ModelCardOrderBy, limit *int, offset *int) int
 		Name                     func(childComplexity int) int
@@ -21009,6 +21010,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Project.Images(childComplexity, args["filter"].(*ImageFilter), args["orderBy"].([]*ImageOrderBy), args["limit"].(*int), args["offset"].(*int)), true
+	case "Project.ingressFrontends":
+		if e.ComplexityRoot.Project.IngressFrontends == nil {
+			break
+		}
+
+		args, err := ec.field_Project_ingressFrontends_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Project.IngressFrontends(childComplexity, args["filter"].(*IngressFrontendFilter), args["orderBy"].([]*IngressFrontendOrderBy), args["limit"].(*int), args["offset"].(*int)), true
 	case "Project.integrationName":
 		if e.ComplexityRoot.Project.IntegrationName == nil {
 			break
@@ -32377,6 +32389,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IngressFrontendOrderBy", ec.unmarshalInputIngressFrontendOrderBy),
 			graphql.NewInputUnmarshaler("IngressFrontendStateEnumFilter", ec.unmarshalInputIngressFrontendStateEnumFilter),
 			graphql.NewInputUnmarshaler("IngressGatewayInput", ec.unmarshalInputIngressGatewayInput),
+			graphql.NewInputUnmarshaler("IngressGroupPurposeEnumFilter", ec.unmarshalInputIngressGroupPurposeEnumFilter),
 			graphql.NewInputUnmarshaler("InitialDeploymentRevisionInput", ec.unmarshalInputInitialDeploymentRevisionInput),
 			graphql.NewInputUnmarshaler("InitialModelRevisionInput", ec.unmarshalInputInitialModelRevisionInput),
 			graphql.NewInputUnmarshaler("IntFilter", ec.unmarshalInputIntFilter),
@@ -47805,6 +47818,22 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
+Added in 27.01.0. Filter for ` + "`" + `IngressGroupPurpose` + "`" + `: ` + "`" + `equals` + "`" + `, ` + "`" + `in` + "`" + `, ` + "`" + `notEquals` + "`" + ` and ` + "`" + `notIn` + "`" + `. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
@@ -47902,6 +47931,14 @@ input IngressFrontendFilter {
   subdomain: StringFilter = null
   port: IntFilter = null
   createdAt: DateTimeFilter = null
+  """
+  Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
+  """
+  entityType: StringFilter = null
+  """
+  Purpose of the ingress group.
+  """
+  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
 }
 
 """
@@ -47924,6 +47961,13 @@ extend type Deployment {
 extend type IngressGroup {
   """
   Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -75925,6 +75969,8 @@ func (ec *executionContext) childFields_Project(ctx context.Context, field graph
 		return ec.fieldContext_Project_vfolders(ctx, field)
 	case "entityLabels":
 		return ec.fieldContext_Project_entityLabels(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_Project_ingressFrontends(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Project", field.Name)
 }

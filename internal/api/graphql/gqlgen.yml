@@ -436,6 +436,8 @@ models:
         resolver: true
   Project:
     fields:
+      ingressFrontends:
+        resolver: true
       domain:
         resolver: true
       resourcePolicy:

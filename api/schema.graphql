@@ -13124,6 +13124,14 @@ input IngressFrontendFilter {
   subdomain: StringFilter = null
   port: IntFilter = null
   createdAt: DateTimeFilter = null
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  entityType: StringFilter = null
+  """
+  Purpose of the ingress group.
+  """
+  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
 }
 
 """
@@ -13272,6 +13280,22 @@ Added in 27.01.0. How the requests of the apps of an ingress group are admitted.
 enum IngressGroupPurpose {
   PUBLIC
   AUTHENTICATED
+}
+
+"""
+Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null
 }
 
 """
@@ -35862,6 +35886,13 @@ extend type Mutation {
   Added in 27.01.0. Purge several auto mounts. Each item is answered for separately, and `successes` holds the auto mounts as they were before the removal. An auto mount that is not soft deleted is a conflict.
   """
   partialBulkPurgeVFolderAutoMount(input: PartialBulkPurgeVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Query {

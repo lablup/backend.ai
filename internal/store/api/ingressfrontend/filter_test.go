@@ -30,6 +30,7 @@ func TestFilterColumns(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
 	name, port, at := "app", int64(8443), time.Unix(0, 0)
 	state := ingressfrontend.StatePending
+	entityType, purpose := "session", ingressfrontend.GroupPurposePublic
 	searchtest.CheckFilterColumns(t, s.spec, s.filters, map[string]searchtest.FilterCase[ingressfrontend.Filter]{
 		"ID": {
 			Filter: ingressfrontend.Filter{ID: &query.UUIDFilter{Equals: &id}},
@@ -54,6 +55,16 @@ func TestFilterColumns(t *testing.T) {
 		"CreatedAt": {
 			Filter: ingressfrontend.Filter{CreatedAt: &query.TimeFilter{After: &at}},
 			Want:   search.Time(schema.IngressFrontendsCreatedAt, query.TimeFilter{After: &at}),
+		},
+		"EntityType": {
+			Filter: ingressfrontend.Filter{EntityType: &query.StringFilter{Equals: &entityType}},
+			Want: search.Reach([]search.Link{{Child: schema.IngressBackendsID, Parent: schema.IngressFrontendsIngressBackendID}},
+				search.Match(schema.IngressBackendsEntityType, query.StringFilter{Equals: &entityType})),
+		},
+		"IngressGroupPurpose": {
+			Filter: ingressfrontend.Filter{IngressGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &purpose}},
+			Want: search.Reach([]search.Link{{Child: schema.IngressGroupsID, Parent: schema.IngressFrontendsIngressGroupID}},
+				search.Eq(schema.IngressGroupsPurpose, string(purpose))),
 		},
 	})
 }

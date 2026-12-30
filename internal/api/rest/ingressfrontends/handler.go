@@ -64,6 +64,23 @@ func (h *Handler) SearchIngressFrontendsOfDeployment(ctx context.Context, req ge
 	return gen.SearchIngressFrontendsOfDeployment200JSONResponse(page(res)), nil
 }
 
+// SearchIngressFrontendsOfProject reads one page of the ingress frontends of a project.
+func (h *Handler) SearchIngressFrontendsOfProject(ctx context.Context, req gen.SearchIngressFrontendsOfProjectRequestObject) (gen.SearchIngressFrontendsOfProjectResponseObject, error) {
+	var body searchBody
+	if req.Body != nil {
+		body = searchBody(*req.Body)
+	}
+	in, err := searchInput(body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchOfProject(ctx, entity.NewID[entity.ProjectKind](req.ProjectId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressFrontendsOfProject200JSONResponse(page(res)), nil
+}
+
 // SearchIngressFrontendsOfIngressGroup reads one page of the ingress frontends of an ingress
 // group.
 func (h *Handler) SearchIngressFrontendsOfIngressGroup(ctx context.Context, req gen.SearchIngressFrontendsOfIngressGroupRequestObject) (gen.SearchIngressFrontendsOfIngressGroupResponseObject, error) {
@@ -86,7 +103,7 @@ func deploymentTarget(id uuid.UUID) entity.RuntimeID {
 	return entity.NewID[entity.DeploymentKind](id).Runtime()
 }
 
-// searchBody is the body of both searches.
+// searchBody is the body of the searches.
 type searchBody struct {
 	Filter  *gen.IngressFrontendFilter    `json:"filter,omitempty"`
 	Limit   *int                          `json:"limit,omitempty"`
@@ -119,10 +136,14 @@ func filter(f gen.IngressFrontendFilter) (ingressfrontend.Filter, error) {
 		Subdomain:      restfilter.String((*restfilter.StringInput)(f.Subdomain)),
 		Port:           restfilter.Int((*restfilter.IntInput)(f.Port)),
 		CreatedAt:      restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+		EntityType:     restfilter.String((*restfilter.StringInput)(f.EntityType)),
 	}
 	var err error
 	if f.State != nil {
 		out.State, err = restfilter.EnumFilter[gen.IngressFrontendState, ingressfrontend.State](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressFrontendState])(f.State))
+	}
+	if err == nil && f.IngressGroupPurpose != nil {
+		out.IngressGroupPurpose, err = restfilter.EnumFilter[gen.IngressGroupPurpose, ingressfrontend.GroupPurpose](ingressfrontendapi.InvalidFilter, (*restfilter.EnumInput[gen.IngressGroupPurpose])(f.IngressGroupPurpose))
 	}
 	return out, err
 }

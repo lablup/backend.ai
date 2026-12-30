@@ -25,6 +25,22 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
+Added in 27.01.0. Filter for `IngressGroupPurpose`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input IngressGroupPurposeEnumFilter {
+  equals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  in: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+  notEquals: IngressGroupPurpose = null
+  """
+  At least one value.
+  """
+  notIn: [IngressGroupPurpose!] = null @goTag(key: "validate", value: "omitnil,min=1")
+}
+
+"""
 Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress group. The read permission of the session or the deployment shows it.
 """
 type IngressFrontend {
@@ -122,6 +138,14 @@ input IngressFrontendFilter {
   subdomain: StringFilter = null
   port: IntFilter = null
   createdAt: DateTimeFilter = null
+  """
+  Type of the target: `session` or `deployment`.
+  """
+  entityType: StringFilter = null
+  """
+  Purpose of the ingress group.
+  """
+  ingressGroupPurpose: IngressGroupPurposeEnumFilter = null
 }
 
 """
@@ -144,6 +168,13 @@ extend type Deployment {
 extend type IngressGroup {
   """
   Added in 27.01.0. The ingress frontends of the ingress group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }

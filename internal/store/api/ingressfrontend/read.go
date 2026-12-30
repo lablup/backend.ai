@@ -149,6 +149,78 @@ func (r groupRead) Read(ctx context.Context, tx pgx.Tx, _ []ingressgroup.Ingress
 	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
 }
 
+// SearchOfProject reads one page of the frontends of the sessions and deployments of a project,
+// with the READ of the project. A frontend whose target the acting user may not read is left out
+// before the page is cut.
+func (s *Store) SearchOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error) {
+	res, err := pipeline.ReadNested(ctx, s.env, projectRead{s: s, project: project, in: in})
+	if err != nil {
+		return query.Result[ingressfrontend.FrontendInfo]{}, err
+	}
+	if len(res.Failed) > 0 {
+		return query.Result[ingressfrontend.FrontendInfo]{}, res.Failed[0].Err
+	}
+	return res.Successes[0], nil
+}
+
+type projectRead struct {
+	s       *Store
+	project entity.ProjectID
+	in      ingressfrontend.SearchInput
+}
+
+func (projectRead) Requirement() rbac.NestedRequirement {
+	return rbac.NestedRequirement{Op: ingressfrontend.SearchOfProjectOperation()}
+}
+
+func (projectRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
+
+func (r projectRead) Parents() []entity.ProjectID { return []entity.ProjectID{r.project} }
+
+func (r projectRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID) ([]entity.RuntimeID, error) {
+	rows, err := r.backends(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.RuntimeID, len(rows))
+	for i, row := range rows {
+		out[i] = entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}
+	}
+	return out, nil
+}
+
+func (r projectRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
+	rows, err := r.backends(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make(map[entity.RuntimeID]bool, len(readable.IDs))
+	for _, id := range readable.IDs {
+		allowed[id] = true
+	}
+	backends := make([]ingressfrontendid.BackendID, 0, len(rows))
+	for _, row := range rows {
+		if readable.All || allowed[entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}] {
+			backends = append(backends, row.ID)
+		}
+	}
+	res, err := r.s.page(ctx, tx, pageOf{owner: entity.ProjectKind{}.Type(), in: r.in, parent: search.In(schema.IngressFrontendsIngressBackendID, backends)})
+	if err != nil {
+		return nil, err
+	}
+	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
+}
+
+// backends reads the backends of the sessions and deployments of the project, by the project of
+// their rows.
+func (r projectRead) backends(ctx context.Context, tx pgx.Tx) ([]sqlgen.ListIngressBackendsOfProjectRow, error) {
+	rows, err := r.s.q.ListIngressBackendsOfProject(ctx, tx, r.project)
+	if err != nil {
+		return nil, db.TranslateError(err, entity.ProjectKind{}.Type(), errcode.Search)
+	}
+	return rows, nil
+}
+
 // pageOf is a page of the frontends under the condition of the parent. owner is the entity type
 // an error names.
 type pageOf struct {

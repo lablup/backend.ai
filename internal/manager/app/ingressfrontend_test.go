@@ -76,11 +76,12 @@ func (w ingressFrontendRows) add(r ingressFrontendRow) string {
 const ingressFrontendFields = `fieldId entityType entityId appName targetPort ingressGroupId ingressGroupName ingressGroupPurpose ingressGroupNetwork subdomain port url state failureReason changedAt createdAt updatedAt`
 
 // ingressFrontendFixture is a started server with the frontends of two deployments and a session.
-// The user reads the targets of the project, not those of the other one. The project may use web.
+// The user reads the project and its targets, not those of the other one. The project may use web.
 type ingressFrontendFixture struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	base string
+	t       *testing.T
+	pool    *pgxpool.Pool
+	base    string
+	project entity.ProjectID
 	// mine is a deployment the user reads and theirs one it does not.
 	mine, theirs entity.RuntimeID
 	web, vpn     uuid.UUID
@@ -98,6 +99,7 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	admin := seed.NewUser(t, pool, seed.User{Domain: domain})
 	member := seed.NewUser(t, pool, seed.User{Domain: domain})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member}, Grants: []seed.Grant{
+		{On: entity.ProjectKind{}.Type(), Perm: rbac.PermissionRead},
 		{On: ingressgroup.Type(), Perm: rbac.PermissionRead},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 		{On: entity.SessionKind{}.Type(), Perm: rbac.PermissionRead},
@@ -117,6 +119,9 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	}
 	mine, theirs := deployment("mine", project), deployment("theirs", other)
 	session := entity.RuntimeID{Type: entity.SessionKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
+	rows.scan(`INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, user_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at)
+		VALUES ($1, 's', 'interactive', 0, 1, $2, $3, $4, 'running', 'strict', '{}', 'running', now(), now()) RETURNING id`,
+		session.UUID, resourceGroup, project.UUID(), admin.UUID())
 	rows.provision(session, project)
 
 	group := func(name, purpose, network string) uuid.UUID {
@@ -138,7 +143,7 @@ func newIngressFrontendFixture(t *testing.T) ingressFrontendFixture {
 	appName := "jupyter"
 	ofSession := rows.add(ingressFrontendRow{target: session, app: &appName, group: vpn, subdomain: "d", listen: 9443, state: "applied"})
 	return ingressFrontendFixture{
-		t: t, pool: pool, base: base, mine: mine, theirs: theirs, web: web, vpn: vpn, use: use(web),
+		t: t, pool: pool, base: base, project: project, mine: mine, theirs: theirs, web: web, vpn: vpn, use: use(web),
 		pending: pending, failed: failed, hidden: hidden, ofSession: ofSession,
 	}
 }
