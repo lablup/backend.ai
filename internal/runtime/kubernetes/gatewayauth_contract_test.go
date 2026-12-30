@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
@@ -25,11 +27,14 @@ import (
 type authCluster struct {
 	auths environment.GatewayAuthRuntime
 	// appRoute adds a route of an ingress frontend to the Gateway.
-	appRoute func(t *testing.T, gateway string) ingressfrontend.FrontendID
-	// otherRoute adds a route that Backend.AI did not make to the Gateway `apps`.
-	otherRoute func(t *testing.T, name string)
-	// foreign puts a policy that Backend.AI did not make at the name of the Gateway `apps`.
-	foreign func(t *testing.T)
+	appRoute func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID
+	// otherRoute adds a route of the parent that Backend.AI did not make.
+	otherRoute func(t *testing.T, name string, parent fake.Parent)
+	// foreign puts a policy of the kind that Backend.AI did not make in place of the one of the
+	// Gateway `apps`.
+	foreign func(t *testing.T, kind string)
+	// secured reports whether the SecurityPolicy of the Gateway `apps` is there.
+	secured func(t *testing.T) bool
 	// failRoutes makes the next listing of the routes fail.
 	failRoutes func()
 }
@@ -43,12 +48,12 @@ func fakeCluster(*testing.T) authCluster {
 	auths := fake.NewGatewayAuths(apps)
 	return authCluster{
 		auths: auths,
-		appRoute: func(t *testing.T, gateway string) ingressfrontend.FrontendID {
+		appRoute: func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID {
 			t.Helper()
 			backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
 			frontend := newFrontend()
 			reply, err := apps.ApplyAppAddress(t.Context(), appaddress.Address{
-				Frontend: frontend, Gateway: appaddress.Gateway{Name: gateway, Port: 443}, Hostname: "app.example.com",
+				Frontend: frontend, Gateway: gateway, Hostname: "app.example.com",
 				Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
 				Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
 			})
@@ -57,8 +62,12 @@ func fakeCluster(*testing.T) authCluster {
 			}
 			return frontend
 		},
-		otherRoute: func(_ *testing.T, name string) { auths.AddRoute("apps", name) },
-		foreign:    func(*testing.T) { auths.SetForeign("apps") },
+		otherRoute: func(_ *testing.T, name string, parent fake.Parent) { auths.AddRoute(name, parent) },
+		foreign:    func(_ *testing.T, kind string) { auths.SetForeign("apps", kind) },
+		secured: func(*testing.T) bool {
+			_, ok := auths.Settings("apps")
+			return ok
+		},
 		failRoutes: func() { auths.FailNext(errors.New("no answer")) },
 	}
 }
@@ -68,39 +77,72 @@ func kubeCluster(t *testing.T) authCluster {
 	rt, objects := gatewayRuntime(t)
 	return authCluster{
 		auths: rt,
-		appRoute: func(t *testing.T, gateway string) ingressfrontend.FrontendID {
+		appRoute: func(t *testing.T, gateway appaddress.Gateway) ingressfrontend.FrontendID {
 			t.Helper()
 			frontend := newFrontend()
-			createRoute(t, objects, routeObject("app-"+frontend.String(), gateway, map[string]any{
+			parent := fake.Parent{Name: gateway.Name, Namespace: gateway.Namespace}
+			createRoute(t, objects, routeObject("app-"+frontend.String(), parent, map[string]any{
 				kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindAppRoute,
 				kubernetes.LabelFrontend: frontend.String(),
 			}))
 			return frontend
 		},
-		otherRoute: func(t *testing.T, name string) {
+		otherRoute: func(t *testing.T, name string, parent fake.Parent) {
 			t.Helper()
-			createRoute(t, objects, routeObject(name, "apps", map[string]any{}))
+			createRoute(t, objects, routeObject(name, parent, map[string]any{}))
 		},
-		foreign: func(t *testing.T) {
+		foreign: func(t *testing.T, kind string) {
 			t.Helper()
+			resource := securityRes
+			if kind == "ClientTrafficPolicy" {
+				resource = trafficRes
+			}
 			obj := &unstructured.Unstructured{Object: map[string]any{
-				"apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": "SecurityPolicy",
+				"apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": kind,
 				"metadata": map[string]any{"name": policyName, "namespace": "bai-kernel"},
 			}}
-			gvr := obj.GroupVersionKind().GroupVersion().WithResource(securityRes)
-			if _, err := objects.Resource(gvr).Namespace("bai-kernel").Create(t.Context(), obj, metav1.CreateOptions{}); err != nil {
+			client := objects.Resource(egResource(resource)).Namespace("bai-kernel")
+			if err := client.Delete(t.Context(), policyName, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 				t.Fatal(err)
 			}
+			if _, err := client.Create(t.Context(), obj, metav1.CreateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		secured: func(t *testing.T) bool {
+			t.Helper()
+			client := objects.Resource(egResource(securityRes)).Namespace("bai-kernel")
+			_, err := client.Get(t.Context(), policyName, metav1.GetOptions{})
+			if err != nil && !apierrors.IsNotFound(err) {
+				t.Fatal(err)
+			}
+			return err == nil
 		},
 		failRoutes: func() { objects.PrependReactor("list", "httproutes", failWith(errors.New("no answer"))) },
 	}
 }
 
-func routeObject(name, gateway string, labels map[string]any) *unstructured.Unstructured {
+func egResource(resource string) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: "gateway.envoyproxy.io", Version: "v1alpha1", Resource: resource}
+}
+
+// routeObject is an HTTPRoute of the kernel namespace with the parent. A namespace of the parent
+// is another one than the kernel namespace, and a Service is of the core group.
+func routeObject(name string, parent fake.Parent, labels map[string]any) *unstructured.Unstructured {
+	ref := map[string]any{"name": parent.Name}
+	if parent.Kind != "" {
+		ref["kind"] = parent.Kind
+	}
+	if parent.Kind == "Service" {
+		ref["group"] = ""
+	}
+	if parent.Namespace != "" {
+		ref["namespace"] = parent.Namespace
+	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
 		"metadata": map[string]any{"name": name, "namespace": "bai-kernel", "labels": labels},
-		"spec":     map[string]any{"parentRefs": []any{map[string]any{"name": gateway}}},
+		"spec":     map[string]any{"parentRefs": []any{ref}},
 	}}
 }
 
@@ -166,7 +208,10 @@ func TestGatewayAuthContract(t *testing.T) {
 		"a bad token writes nothing":            testAuthBadToken,
 		"routes keep the settings":              testAuthRoutes,
 		"a failed listing deletes nothing":      testAuthFailedListing,
-		"a policy of another maker stays":       testAuthForeign,
+		"a SecurityPolicy of another maker":     testAuthForeignSecurity,
+		"a ClientTrafficPolicy of another":      testAuthForeignTraffic,
+		"a replaced policy is left":             testAuthReplaced,
+		"routes of other parents":               testAuthParents,
 	}
 	for name, cluster := range clusters {
 		for what, contract := range contracts {
@@ -214,14 +259,15 @@ func testAuthBadToken(t *testing.T, c authCluster) {
 
 func testAuthRoutes(t *testing.T, c authCluster) {
 	c.apply(t, testAuth())
-	c.appRoute(t, "another-gateway")
-	public := c.appRoute(t, "apps")
+	c.appRoute(t, appaddress.Gateway{Name: "another-gateway"})
+	c.appRoute(t, appaddress.Gateway{Name: "apps", Namespace: "elsewhere"})
+	public := c.appRoute(t, appaddress.Gateway{Name: "apps"})
 	removal := c.delete(t)
 	if len(removal.Kept) != 1 || removal.Kept[0].Frontend == nil || *removal.Kept[0].Frontend != public {
 		t.Fatalf("removal = %+v, want the route of %s", removal, public)
 	}
 	c.wantHash(t, testToken)
-	c.otherRoute(t, "by-hand")
+	c.otherRoute(t, "by-hand", fake.Parent{Name: "apps"})
 	removal = c.delete(t, public)
 	if len(removal.Kept) != 1 || removal.Kept[0].Name != "by-hand" || removal.Kept[0].Frontend != nil {
 		t.Fatalf("removal = %+v, want the route made by hand", removal)
@@ -238,24 +284,67 @@ func testAuthFailedListing(t *testing.T, c authCluster) {
 	c.wantHash(t, testToken)
 }
 
-func testAuthForeign(t *testing.T, c authCluster) {
-	c.foreign(t)
+// A policy of another maker, of either kind, keeps apply from writing and is not deleted.
+func testAuthForeign(t *testing.T, c authCluster, kind string) {
+	c.foreign(t, kind)
 	if reply := c.apply(t, testAuth()); !reply.Rejected || reply.Code != kubernetes.CodeSpecConflict {
 		t.Errorf("reply = %+v, want a spec conflict", reply)
 	}
-	if _, err := c.auths.DeleteGatewayAuth(t.Context(), gatewayauth.Deletion{Gateway: "apps"}); err == nil {
-		t.Error("the deletion of a policy of another maker succeeded")
+	// Nothing of Backend.AI was written, so nothing is deleted.
+	for range 2 {
+		if removal := c.delete(t); !removal.Deleted() || !slices.Equal(removal.Foreign, []string{kind}) {
+			t.Errorf("removal = %+v, want the %s left", removal, kind)
+		}
 	}
-	if got := c.observe(t, testAuth()); got.Applied {
+	if got := c.observe(t, testAuth()); got.Applied || got.TokenHash != nil {
 		t.Errorf("status = %+v", got)
 	}
+}
+
+func testAuthForeignSecurity(t *testing.T, c authCluster) {
+	testAuthForeign(t, c, "SecurityPolicy")
+}
+
+func testAuthForeignTraffic(t *testing.T, c authCluster) {
+	testAuthForeign(t, c, "ClientTrafficPolicy")
+}
+
+// The SecurityPolicy of Backend.AI is deleted when the ClientTrafficPolicy was replaced by
+// another maker.
+func testAuthReplaced(t *testing.T, c authCluster) {
+	c.apply(t, testAuth())
+	c.foreign(t, "ClientTrafficPolicy")
+	foreign := []string{"ClientTrafficPolicy"}
+	public := c.appRoute(t, appaddress.Gateway{Name: "apps"})
+	if removal := c.delete(t); removal.Deleted() || !slices.Equal(removal.Foreign, foreign) || !c.secured(t) {
+		t.Fatalf("removal = %+v, want the route kept", removal)
+	}
+	if removal := c.delete(t, public); !removal.Deleted() || !slices.Equal(removal.Foreign, foreign) || c.secured(t) {
+		t.Fatalf("removal = %+v, want the ClientTrafficPolicy alone left", removal)
+	}
+	if got := c.observe(t, testAuth()); got.Applied || got.TokenHash != nil {
+		t.Errorf("status = %+v", got)
+	}
+}
+
+// A parent of another namespace or kind is not the Gateway; a ListenerSet may be one of it.
+func testAuthParents(t *testing.T, c authCluster) {
+	c.apply(t, testAuth())
+	c.otherRoute(t, "elsewhere", fake.Parent{Name: "apps", Namespace: "elsewhere"})
+	c.otherRoute(t, "mesh", fake.Parent{Kind: "Service", Name: "apps"})
+	c.otherRoute(t, "listeners", fake.Parent{Kind: "ListenerSet", Name: "extra"})
+	removal := c.delete(t)
+	if len(removal.Kept) != 1 || removal.Kept[0].Name != "listeners" {
+		t.Fatalf("removal = %+v, want the route of the ListenerSet", removal)
+	}
+	c.wantHash(t, testToken)
 }
 
 // The routes of the public frontends that are confirmed do not stop the deletion.
 func TestDeleteGatewayAuthWithThePublicRoutes(t *testing.T) {
 	c := kubeCluster(t)
 	c.apply(t, testAuth())
-	public := c.appRoute(t, "apps")
+	public := c.appRoute(t, appaddress.Gateway{Name: "apps"})
 	if removal := c.delete(t, public); !removal.Deleted() {
 		t.Fatalf("removal = %+v", removal)
 	}

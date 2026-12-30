@@ -21,10 +21,12 @@ type Route struct {
 
 // Removal is the result of a deletion.
 type Removal struct {
-	// Kept are the routes that stopped the deletion, in the order of their names. It is empty when
-	// the Gateway has no settings left.
+	// Kept are the routes that stopped the deletion, in the order of their names.
 	Kept []Route
+	// Foreign are the kinds of the policies of the name of the settings that Backend.AI did not
+	// make, which are left.
+	Foreign []string
 }
 
-// Deleted reports whether the Gateway has no settings left.
+// Deleted reports whether the Gateway has no settings of Backend.AI left.
 func (r Removal) Deleted() bool { return len(r.Kept) == 0 }

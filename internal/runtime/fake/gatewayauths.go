@@ -16,6 +16,27 @@ import (
 // codeSpecConflict is the code of the Kubernetes runtime for an object it did not make.
 const codeSpecConflict = "spec_conflict"
 
+// The kinds of the two policies of the settings, as the Kubernetes runtime names them.
+const (
+	kindSecurityPolicy      = "SecurityPolicy"
+	kindClientTrafficPolicy = "ClientTrafficPolicy"
+)
+
+// Parent is a parent of a route that Backend.AI did not make.
+type Parent struct {
+	// Kind is Gateway when empty.
+	Kind string
+	Name string
+	// Namespace is the kernel namespace when empty.
+	Namespace string
+}
+
+// otherRoute is a route that Backend.AI did not make.
+type otherRoute struct {
+	name   string
+	parent Parent
+}
+
 // gatewaySettings is what the fake cluster holds of one Gateway.
 type gatewaySettings struct {
 	auth   gatewayauth.Auth
@@ -29,17 +50,18 @@ type GatewayAuths struct {
 
 	mu       sync.Mutex
 	settings map[string]gatewaySettings
-	// foreign are the Gateways with a policy of the name that Backend.AI did not make.
-	foreign map[string]bool
-	// routes holds the names of the routes of each Gateway that Backend.AI did not make.
-	routes   map[string][]string
+	// foreign holds, for each Gateway, the kinds of the policies of the name that Backend.AI did
+	// not make.
+	foreign map[string]map[string]bool
+	// routes are the routes that Backend.AI did not make.
+	routes   []otherRoute
 	failNext error
 }
 
 // NewGatewayAuths returns an empty runtime whose routes are those of apps.
 func NewGatewayAuths(apps *AppAddresses) *GatewayAuths {
 	return &GatewayAuths{
-		apps: apps, settings: map[string]gatewaySettings{}, foreign: map[string]bool{}, routes: map[string][]string{},
+		apps: apps, settings: map[string]gatewaySettings{}, foreign: map[string]map[string]bool{},
 	}
 }
 
@@ -54,7 +76,7 @@ func (g *GatewayAuths) ApplyGatewayAuth(_ context.Context, auth gatewayauth.Auth
 	if !regexp.MustCompile(gatewayauth.TokenPattern).MatchString(string(auth.Token)) {
 		return gatewayauth.Reply{Rejected: true, Code: codeInvalid, Message: "the component token is not allowed"}, nil
 	}
-	if g.foreign[auth.Gateway] {
+	if len(g.foreign[auth.Gateway]) > 0 {
 		return gatewayauth.Reply{Rejected: true, Code: codeSpecConflict, Message: foreignMessage(auth.Gateway)}, nil
 	}
 	if cur, ok := g.settings[auth.Gateway]; !ok || cur.auth != auth {
@@ -71,25 +93,28 @@ func (g *GatewayAuths) ObserveGatewayAuth(_ context.Context, want gatewayauth.Au
 	if err := g.takeFailure(); err != nil {
 		return gatewayauth.Status{}, err
 	}
-	if g.foreign[want.Gateway] {
-		return gatewayauth.Status{Reason: foreignMessage(want.Gateway)}, nil
-	}
 	cur, ok := g.settings[want.Gateway]
-	if !ok {
-		return gatewayauth.Status{Reason: "the settings are absent"}, nil
+	status := gatewayauth.Status{Reason: "the settings are absent"}
+	if ok {
+		status = cur.status
+		want.Token = cur.auth.Token
+		if cur.auth != want {
+			status = gatewayauth.Status{Reason: "the settings were changed"}
+		}
 	}
-	status := cur.status
-	want.Token = cur.auth.Token
-	if cur.auth != want {
-		status = gatewayauth.Status{Reason: "the settings were changed"}
+	foreign := g.foreign[want.Gateway]
+	if len(foreign) > 0 {
+		status = gatewayauth.Status{Reason: foreignMessage(want.Gateway)}
 	}
-	sum := sha256.Sum256([]byte(cur.auth.Token))
-	status.TokenHash = sum[:]
+	if ok && !foreign[kindClientTrafficPolicy] {
+		sum := sha256.Sum256([]byte(cur.auth.Token))
+		status.TokenHash = sum[:]
+	}
 	return status, nil
 }
 
 // DeleteGatewayAuth forgets the settings of the Gateway, unless a route other than those of the
-// public frontends still sends through it.
+// public frontends may still send through it.
 func (g *GatewayAuths) DeleteGatewayAuth(_ context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -97,10 +122,14 @@ func (g *GatewayAuths) DeleteGatewayAuth(_ context.Context, deletion gatewayauth
 	if err := g.takeFailure(); err != nil {
 		return removal, err
 	}
-	if g.foreign[deletion.Gateway] {
-		return removal, fmt.Errorf("%s: %s", codeSpecConflict, foreignMessage(deletion.Gateway))
+	foreign := g.foreign[deletion.Gateway]
+	for _, kind := range []string{kindClientTrafficPolicy, kindSecurityPolicy} {
+		if foreign[kind] {
+			removal.Foreign = append(removal.Foreign, kind)
+		}
 	}
-	if _, ok := g.settings[deletion.Gateway]; !ok {
+	// The settings are of Backend.AI as long as one of the two policies is.
+	if _, ok := g.settings[deletion.Gateway]; !ok || len(removal.Foreign) == 2 {
 		return removal, nil
 	}
 	removal.Kept = g.keptRoutes(deletion)
@@ -117,20 +146,30 @@ func (g *GatewayAuths) keptRoutes(deletion gatewayauth.Deletion) []gatewayauth.R
 			kept = append(kept, gatewayauth.Route{Name: "app-" + frontend.String(), Frontend: &frontend})
 		}
 	}
-	for _, name := range g.routes[deletion.Gateway] {
-		kept = append(kept, gatewayauth.Route{Name: name})
+	for _, route := range g.routes {
+		if route.parent.maySendThrough(deletion.Gateway) {
+			kept = append(kept, gatewayauth.Route{Name: route.name})
+		}
 	}
 	slices.SortFunc(kept, func(a, b gatewayauth.Route) int { return strings.Compare(a.Name, b.Name) })
 	return kept
 }
 
-// frontendsOf returns the frontends whose routes are of the Gateway.
+// maySendThrough reports whether the parent is the Gateway, or a ListenerSet of any Gateway.
+func (p Parent) maySendThrough(gateway string) bool {
+	if p.Kind == "ListenerSet" {
+		return true
+	}
+	return (p.Kind == "" || p.Kind == "Gateway") && p.Name == gateway && p.Namespace == ""
+}
+
+// frontendsOf returns the frontends whose routes are of the Gateway of the kernel namespace.
 func (a *AppAddresses) frontendsOf(gateway string) []ingressfrontend.FrontendID {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []ingressfrontend.FrontendID
 	for id, route := range a.routes {
-		if route.address.Gateway.Name == gateway {
+		if route.address.Gateway.Name == gateway && route.address.Gateway.Namespace == "" {
 			out = append(out, id)
 		}
 	}
@@ -158,18 +197,22 @@ func (g *GatewayAuths) Settings(gateway string) (gatewayauth.Auth, bool) {
 	return cur.auth, ok
 }
 
-// SetForeign makes the Gateway have a policy of the name that Backend.AI did not make.
-func (g *GatewayAuths) SetForeign(gateway string) {
+// SetForeign makes the policy of the kind (SecurityPolicy, ClientTrafficPolicy) of the Gateway one
+// that Backend.AI did not make.
+func (g *GatewayAuths) SetForeign(gateway, kind string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.foreign[gateway] = true
+	if g.foreign[gateway] == nil {
+		g.foreign[gateway] = map[string]bool{}
+	}
+	g.foreign[gateway][kind] = true
 }
 
-// AddRoute adds a route of the Gateway that Backend.AI did not make.
-func (g *GatewayAuths) AddRoute(gateway, name string) {
+// AddRoute adds a route of the parent that Backend.AI did not make.
+func (g *GatewayAuths) AddRoute(name string, parent Parent) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.routes[gateway] = append(g.routes[gateway], name)
+	g.routes = append(g.routes, otherRoute{name: name, parent: parent})
 }
 
 // FailNext makes the next call fail with err.

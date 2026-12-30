@@ -223,15 +223,21 @@ func applyGatewayAuth(t *testing.T, rt *kubernetesruntime.Runtime, auth gatewaya
 	}
 }
 
-func waitApplied(t *testing.T, rt *kubernetesruntime.Runtime, want bool) gatewayauth.Status {
+// gatewayState is whether the settings are to be applied on the Gateway.
+type gatewayState struct {
+	auth    gatewayauth.Auth
+	applied bool
+}
+
+func waitApplied(t *testing.T, rt *kubernetesruntime.Runtime, want gatewayState) gatewayauth.Status {
 	t.Helper()
 	var status gatewayauth.Status
 	waitUntil(t, "the settings of the Gateway to change their state", gatewayWait, func() bool {
 		var err error
-		if status, err = rt.ObserveGatewayAuth(t.Context(), authGateway); err != nil {
+		if status, err = rt.ObserveGatewayAuth(t.Context(), want.auth); err != nil {
 			t.Fatal(err)
 		}
-		return status.Applied == want
+		return status.Applied == want.applied
 	})
 	return status
 }
@@ -251,10 +257,11 @@ func TestKubernetesGatewayAuth(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), cleanupWithin)
 		defer cancel()
-		if err := rt.DeleteGatewayAuth(ctx, authGateway); err != nil {
-			t.Error(err)
-		}
+		// The routes are deleted first: the settings are kept while one remains.
 		g.kubectl(ctx, manifest, "-n", k8sNamespace, "delete", "--ignore-not-found", "-f", "-")
+		if removal, err := rt.DeleteGatewayAuth(ctx, gatewayauth.Deletion{Gateway: authGateway}); err != nil || !removal.Deleted() {
+			t.Errorf("removal = %+v, %v", removal, err)
+		}
 		g.kubectl(ctx, "", "-n", k8sNamespace, "delete", "--ignore-not-found", "secret/it-auth-token")
 	})
 	g.kubectl(ctx, "", "-n", k8sNamespace, "wait", "--for=condition=Available",
@@ -264,7 +271,7 @@ func TestKubernetesGatewayAuth(t *testing.T) {
 		Gateway: authGateway, Service: "it-auth-authz", Port: 8000, Path: "/check", Token: token,
 	}
 	applyGatewayAuth(t, rt, auth)
-	waitApplied(t, rt, true)
+	waitApplied(t, rt, gatewayState{auth: auth, applied: true})
 	g.forward()
 	g.waitStatus("/plain/allow", http.StatusOK)
 
@@ -313,12 +320,12 @@ spec:
   targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: it-auth-plain}]
   cors: {allowOrigins: ["https://app.example.com"]}
 `, "-n", k8sNamespace, "apply", "-f", "-")
-		status := waitApplied(t, rt, false)
+		status := waitApplied(t, rt, gatewayState{auth: auth})
 		if !strings.Contains(status.Reason, "Overridden") {
 			t.Errorf("reason = %q", status.Reason)
 		}
 		g.kubectl(t.Context(), "", "-n", k8sNamespace, "delete", "securitypolicy", "it-auth-route")
-		waitApplied(t, rt, true)
+		waitApplied(t, rt, gatewayState{auth: auth, applied: true})
 	})
 	t.Run("a changed token replaces the one Envoy sends", func(t *testing.T) {
 		next := auth
@@ -330,19 +337,25 @@ spec:
 	})
 	t.Run("a stopped ext_authz server rejects the requests", func(t *testing.T) {
 		g.kubectl(t.Context(), "", "-n", k8sNamespace, "scale", "deployment/it-auth-authz", "--replicas=0")
-		waitApplied(t, rt, false)
+		waitApplied(t, rt, gatewayState{auth: auth})
 		waitUntil(t, "the requests to be rejected", gatewayWait, func() bool {
 			got := g.request(http.MethodGet, "/plain/allow", nil)
 			return got.status >= http.StatusForbidden && got.app == nil
 		})
 		g.kubectl(t.Context(), "", "-n", k8sNamespace, "scale", "deployment/it-auth-authz", "--replicas=1")
-		waitApplied(t, rt, true)
+		waitApplied(t, rt, gatewayState{auth: auth, applied: true})
 		g.waitStatus("/plain/allow", http.StatusOK)
 	})
 	t.Run("deleting the settings leaves them not applied", func(t *testing.T) {
-		if err := rt.DeleteGatewayAuth(t.Context(), authGateway); err != nil {
-			t.Fatal(err)
+		deletion := gatewayauth.Deletion{Gateway: authGateway}
+		removal, err := rt.DeleteGatewayAuth(t.Context(), deletion)
+		if err != nil || len(removal.Kept) != 2 {
+			t.Fatalf("removal = %+v, %v, want the two routes kept", removal, err)
 		}
-		waitApplied(t, rt, false)
+		g.kubectl(t.Context(), "", "-n", k8sNamespace, "delete", "httproute", "it-auth-plain", "it-auth-filtered")
+		if removal, err = rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
+			t.Fatalf("removal = %+v, %v", removal, err)
+		}
+		waitApplied(t, rt, gatewayState{auth: auth})
 	})
 }

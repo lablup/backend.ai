@@ -55,11 +55,18 @@ func (r *Runtime) applyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) e
 	if !regexp.MustCompile(gatewayauth.TokenPattern).MatchString(string(auth.Token)) {
 		return rejected(CodeInvalid, "the component token is shorter than 16 characters or has a character that is not allowed")
 	}
-	security := r.securityPolicy(auth)
+	security, traffic := r.securityPolicy(auth), r.clientTrafficPolicy(auth)
+	// Both are read before either is written: nothing is written when one is of another maker.
+	if _, err := r.madePolicy(ctx, r.securityPolicies(), security); err != nil {
+		return err
+	}
+	if _, err := r.madePolicy(ctx, r.clientTrafficPolicies(), traffic); err != nil {
+		return err
+	}
 	if err := r.writePolicy(ctx, r.securityPolicies(), security); err != nil {
 		return err
 	}
-	return withoutToken(r.writePolicy(ctx, r.clientTrafficPolicies(), r.clientTrafficPolicy(auth)), string(auth.Token))
+	return withoutToken(r.writePolicy(ctx, r.clientTrafficPolicies(), traffic), string(auth.Token))
 }
 
 // withoutToken removes the token from an error: the kube API quotes the value of an invalid
@@ -106,25 +113,36 @@ func sameSpecFields(cur, want *unstructured.Unstructured) bool {
 	return equality.Semantic.DeepEqual(cur.Object["spec"], want.Object["spec"])
 }
 
-// DeleteGatewayAuth deletes the two policies of the Gateway, the ClientTrafficPolicy first, so
-// that the token is not added once the check is gone. Nothing is deleted while an HTTPRoute of the
-// kernel namespace other than those of Deletion.PublicFrontends sends requests through the
-// Gateway, since without the SecurityPolicy it takes every request; Removal names those routes.
-// A route of another namespace or of another kind is not seen. It fails when the routes cannot be
-// listed or a policy of the name is not made by Backend.AI. Absent policies are success.
+// DeleteGatewayAuth deletes the policies of the Gateway that Backend.AI made, the
+// ClientTrafficPolicy first, so that the token is not added once the check is gone. Removal names
+// a policy of the name of another maker, which is left. Nothing is deleted while an HTTPRoute of
+// the kernel namespace other than those of Deletion.PublicFrontends sends requests through the
+// Gateway, since without the SecurityPolicy it takes every request; Removal names those routes. A
+// route with a ListenerSet parent is one of them, as its Gateway is not read. A route of another
+// namespace or of another kind is not seen. It fails when the routes cannot be listed. Absent
+// policies are success.
 func (r *Runtime) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
 	var removal gatewayauth.Removal
 	if r.opts.DynamicClient == nil {
 		return removal, ErrNoDynamicClient
 	}
 	named := gatewayauth.Auth{Gateway: deletion.Gateway}
-	traffic, err := r.madePolicy(ctx, r.clientTrafficPolicies(), r.clientTrafficPolicy(named))
+	traffic, foreign, err := r.ownPolicy(ctx, r.clientTrafficPolicies(), r.clientTrafficPolicy(named))
 	if err != nil {
 		return removal, err
 	}
-	security, err := r.madePolicy(ctx, r.securityPolicies(), r.securityPolicy(named))
-	if err != nil || (traffic == nil && security == nil) {
+	if foreign {
+		removal.Foreign = append(removal.Foreign, kindClientTrafficPolicy)
+	}
+	security, foreign, err := r.ownPolicy(ctx, r.securityPolicies(), r.securityPolicy(named))
+	if err != nil {
 		return removal, err
+	}
+	if foreign {
+		removal.Foreign = append(removal.Foreign, kindSecurityPolicy)
+	}
+	if traffic == nil && security == nil {
+		return removal, nil
 	}
 	removal.Kept, err = r.keptRoutes(ctx, deletion)
 	if err != nil || !removal.Deleted() {
@@ -136,17 +154,26 @@ func (r *Runtime) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.De
 	return removal, r.dropPolicy(ctx, r.securityPolicies(), security)
 }
 
-// madePolicy reads the policy of the name of want, nil when it is absent. One that Backend.AI did
-// not make is a rejection.
-func (r *Runtime) madePolicy(ctx context.Context, objects dynamicObjects, want metav1.Object) (*unstructured.Unstructured, error) {
+// ownPolicy reads the policy of the name of want that Backend.AI made, nil when it is absent.
+// foreign is true when the one of the name is of another maker, and the policy is then nil.
+func (r *Runtime) ownPolicy(ctx context.Context, objects dynamicObjects, want metav1.Object) (*unstructured.Unstructured, bool, error) {
 	cur, found, err := find(ctx, r.limit, objects, want.GetName())
 	if err != nil || !found {
-		return nil, err
+		return nil, false, err
 	}
 	if !madeAs(cur, want) {
+		return nil, true, nil
+	}
+	return cur, false, nil
+}
+
+// madePolicy is ownPolicy, with a policy of another maker as a rejection.
+func (r *Runtime) madePolicy(ctx context.Context, objects dynamicObjects, want metav1.Object) (*unstructured.Unstructured, error) {
+	cur, foreign, err := r.ownPolicy(ctx, objects, want)
+	if err == nil && foreign {
 		return nil, foreignObject(want.GetName())
 	}
-	return cur, nil
+	return cur, err
 }
 
 // dropPolicy deletes the policy that was read, and no other of its name. A nil one is absent.
@@ -171,7 +198,7 @@ func (r *Runtime) keptRoutes(ctx context.Context, deletion gatewayauth.Deletion)
 		if err != nil {
 			return nil, err
 		}
-		if !r.sendsThrough(route, deletion.Gateway) {
+		if !r.maySendThrough(route, deletion.Gateway) {
 			continue
 		}
 		got := r.gatewayRoute(route)
@@ -184,11 +211,17 @@ func (r *Runtime) keptRoutes(ctx context.Context, deletion gatewayauth.Deletion)
 	return kept, nil
 }
 
-// sendsThrough reports whether a parent of the route is the Gateway.
-func (r *Runtime) sendsThrough(route gwapiv1.HTTPRoute, gateway string) bool {
+// maySendThrough reports whether a parent of the route is the Gateway, or a ListenerSet, whose
+// Gateway the Role does not read.
+func (r *Runtime) maySendThrough(route gwapiv1.HTTPRoute, gateway string) bool {
 	return slices.ContainsFunc(route.Spec.ParentRefs, func(ref gwapiv1.ParentReference) bool {
-		return (ref.Group == nil || string(*ref.Group) == gwapiv1.GroupName) &&
-			(ref.Kind == nil || *ref.Kind == "Gateway") && string(ref.Name) == gateway &&
+		if ref.Group != nil && string(*ref.Group) != gwapiv1.GroupName {
+			return false
+		}
+		if ref.Kind != nil && *ref.Kind == "ListenerSet" {
+			return true
+		}
+		return (ref.Kind == nil || *ref.Kind == "Gateway") && string(ref.Name) == gateway &&
 			(ref.Namespace == nil || string(*ref.Namespace) == r.opts.Namespace)
 	})
 }

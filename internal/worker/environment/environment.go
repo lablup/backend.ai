@@ -76,14 +76,15 @@ type AppAddressRuntime interface {
 // environment (BEP-1092). Every request is idempotent. It takes the component token in plain text,
 // and no result or error of it shows the token.
 type GatewayAuthRuntime interface {
-	// ApplyGatewayAuth writes the settings of the Gateway, or replaces them when they differ. An
-	// object of their name that Backend.AI did not make is a rejection.
+	// ApplyGatewayAuth writes the settings of the Gateway, or replaces them when they differ. With
+	// an object of their name that Backend.AI did not make, it writes nothing and rejects.
 	ApplyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) (gatewayauth.Reply, error)
 	// ObserveGatewayAuth returns whether the Gateway enforces the settings of want, whose Token is
 	// not compared, and the hash of the token the cluster sets.
 	ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error)
-	// DeleteGatewayAuth deletes the settings of the Gateway. While a route other than those of
-	// Deletion.PublicFrontends sends through the Gateway, it deletes nothing and names the routes.
+	// DeleteGatewayAuth deletes the settings of the Gateway that Backend.AI made and names what
+	// another maker has of them. While a route other than those of Deletion.PublicFrontends may
+	// send through the Gateway, it deletes nothing and names the routes.
 	DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error)
 }
 
