@@ -1,6 +1,7 @@
-// Package ingressaccesstokenstore is the store of the access tokens of the ingress frontends
-// that the API server uses (BEP-1092). A token is a field of its frontend: the row has no graph
-// node, and every gate is decided on the session or the deployment of the frontend's backend.
+// Package ingressaccesstokenstore is the store of the access tokens of the ingresses that
+// the API server uses (BEP-1092). A token is a field of its ingress and is valid on each address
+// of it: the row has no graph node, and every gate is decided on the session or the deployment of
+// the ingress's backend.
 //
 //   - IssueToken needs the UPDATE of the target. The answer is the only place the token text is;
 //     the database holds the SHA-256 of its secret part. A releasing frontend is a conflict: the

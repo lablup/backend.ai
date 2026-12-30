@@ -54,7 +54,7 @@ func TestReleaseSessionFrontends(t *testing.T) {
 	if err := e.regroup(gone); err != nil {
 		t.Fatal(err)
 	}
-	e.exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, sha256('t'), now())`, gone.Frontend)
+	e.exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), sha256('t'), now())`, gone.Frontend)
 	// A written one, a releasing one and one of another session.
 	kept := unwritten
 	other := "other"

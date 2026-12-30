@@ -433,7 +433,8 @@ func (w *Writer) lockGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]
 }
 
 // DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
-// ports, tokens and logins. The backends and their ingresses stay: DeleteIngresses removes them.
+// ports and logins. The backends and their ingresses, with the tokens, stay: DeleteIngresses
+// removes them.
 func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
 	claim := Input{Target: target, op: errcode.Purge}
 	of := sqlgen.ListClaimTargetGroupsParams{EntityType: string(target.Type), EntityID: target.UUID}
@@ -463,8 +464,8 @@ func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.Runt
 
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
 // no external object registered for it in runtime_objects, under the target ingress_frontend and
-// its id, is deleted with its names, ports, tokens and logins, and a backend left with no
-// frontend goes with its ingress. A registered one becomes releasing and keeps its address until it is
+// its id, is deleted with its names, ports and logins, and a backend left with no frontend goes
+// with its ingress and the tokens of the ingress. A registered one becomes releasing and keeps its address until it is
 // removed outside; a releasing one stays as it is. The caller holds the row locks of the
 // sessions, and the writer of an external object registers it under the same locks.
 func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {

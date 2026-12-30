@@ -89,8 +89,12 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) VALUES ($1, 8443, $2))
 		UPDATE ingress_frontends SET previous_ingress_gateway_group_id = $1, previous_subdomain = 'old', previous_port = 8443 WHERE id = $2`, web, a)
 
+	// Two more addresses of the ingress of a: one in an authenticated group and one in a public one.
+	rows.address(a, group("lan", "authenticated", component), "a2")
+	rows.address(a, open, "a3")
+
 	var secrets []string
-	// token adds a token of the frontend and returns its Authorization value.
+	// token adds a token of the ingress of the frontend and returns its Authorization value.
 	token := func(frontend string, expires time.Duration, user *entity.UserID) string {
 		id := uuid.Must(uuid.NewV7())
 		secret := "secret-" + uuid.NewSHA1(id, nil).String()
@@ -101,7 +105,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 			u := user.UUID()
 			userID = &u
 		}
-		exec(`INSERT INTO ingress_access_tokens (id, ingress_frontend_id, token_hash, expires_at, user_id) VALUES ($1, $2, $3, $4, $5)`,
+		exec(`INSERT INTO ingress_access_tokens (id, ingress_id, token_hash, expires_at, user_id) VALUES ($1, (SELECT ingress_id FROM ingress_frontends WHERE id = $2), $3, $4, $5)`,
 			id, frontend, hash[:], time.Now().Add(expires), userID)
 		return "Bearer " + id.String() + "." + secret
 	}
@@ -111,7 +115,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	exec(`UPDATE users SET is_active = false WHERE id = $1`, inactive.UUID())
 	const jwt, unmoved = "header.payload.signature", "header.payload.unmoved"
 	jwtHash := sha256.Sum256([]byte(jwt))
-	exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, a, jwtHash[:])
+	exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ((SELECT ingress_id FROM ingress_frontends WHERE id = $1), $2, now() + interval '1 hour')`, a, jwtHash[:])
 	secrets = append(secrets, jwt, unmoved, component, rotated, ofOther, ofPublic)
 
 	do := func(in appRequest) appReply {
@@ -143,7 +147,8 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	allowed := func(name string, in appRequest) { check(name, in, http.StatusOK, both) }
 	refused := func(name string, in appRequest) { check(name, in, http.StatusUnauthorized, "") }
 
-	allowed("a token of the frontend", request(nil))
+	allowed("a token of the ingress", request(nil))
+	allowed("another address of the ingress", request(func(in *appRequest) { in.host = "a2.lan.example.com" }))
 	for _, method := range []string{http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions} {
 		allowed(method, request(func(in *appRequest) { in.method = method }))
 	}
@@ -158,7 +163,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	allowed("a moved JWT with BackendAI", auth("BackendAI "+jwt))
 	allowed("a personal token", auth(personal))
 
-	refused("a token of another frontend", request(func(in *appRequest) { in.path, in.authorization = "/app-secret-path", []string{ofB} }))
+	refused("a token of another ingress", request(func(in *appRequest) { in.path, in.authorization = "/app-secret-path", []string{ofB} }))
 	refused("an expired token", auth(expired))
 	allowed("a token before its purge", auth(purged))
 	exec(`DELETE FROM ingress_access_tokens WHERE id = $1`, strings.TrimPrefix(purged, "Bearer ")[:36])
@@ -168,6 +173,15 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("the secret with no row id", auth("Bearer "+valid[len("Bearer ")+37:]))
 	refused("a frontend of a public group", request(func(in *appRequest) {
 		in.host, in.component, in.authorization = "c.open.example.com", ofPublic, []string{ofC}
+	}))
+	refused("an address of the ingress in a public group", request(func(in *appRequest) {
+		in.host, in.component = "a3.open.example.com", ofPublic
+	}))
+	refused("an expired token on another address", request(func(in *appRequest) {
+		in.host, in.authorization = "a2.lan.example.com", []string{expired}
+	}))
+	refused("a purged token on another address", request(func(in *appRequest) {
+		in.host, in.authorization = "a2.lan.example.com", []string{purged}
 	}))
 	refused("no Authorization", auth())
 	refused("an empty Authorization", auth(""))
@@ -216,6 +230,19 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 		require.False(t, strings.Contains(logs.String(), secret), "the log has a token")
 		require.False(t, strings.Contains(strings.Join(bodies, ""), secret), "a response has a token")
 	}
+}
+
+// address adds another address of the ingress of the frontend of, in group, and returns its id.
+func (r ingressFrontendRows) address(of string, group uuid.UUID, subdomain string) string {
+	r.t.Helper()
+	var id string
+	require.NoError(r.t, r.pool.QueryRow(r.t.Context(), `WITH f AS (
+			INSERT INTO ingress_frontends (ingress_id, ingress_gateway_group_id, subdomain, port, state)
+			SELECT ingress_id, $2, $3, 443, 'applied' FROM ingress_frontends WHERE id = $1 RETURNING id),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT $2, $3, id FROM f),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT $2, 443, id FROM f)
+		SELECT id::text FROM f`, of, group, subdomain).Scan(&id))
+	return id
 }
 
 // sendAppRequest sends the ext_authz request in to the server at base.

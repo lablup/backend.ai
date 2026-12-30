@@ -36,7 +36,7 @@ func ingressAccessTokenIssue(frontend uuid.UUID, input gen.CreateIngressAccessTo
 
 func ingressAccessTokenNode(t ingressfrontend.AccessToken) *gen.IngressAccessToken {
 	return &gen.IngressAccessToken{
-		FieldID: t.ID.UUID(), IngressFrontendID: t.FrontendID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt,
+		FieldID: t.ID.UUID(), IngressID: t.IngressID.UUID(), ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt,
 	}
 }
 

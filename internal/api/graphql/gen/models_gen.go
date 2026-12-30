@@ -4464,7 +4464,7 @@ type CreateIdleCheckerInput struct {
 	InitialGracePeriodSeconds int `json:"initialGracePeriodSeconds" validate:"min=0"`
 }
 
-// Added in 27.01.0. Input for creating an access token of an ingress frontend.
+// Added in 27.01.0. Input for creating an access token of the ingress of an ingress frontend.
 type CreateIngressAccessTokenInput struct {
 	// Time the token expires: after now and at most 365 days from now. Leave it out for 90 days from now.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -7766,12 +7766,12 @@ type IncludeSessionIdleChecksPayload struct {
 	Failed []*SessionIdleCheckTargetFailure `json:"failed"`
 }
 
-// Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+// Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
 type IngressAccessToken struct {
 	// UUID of the access token.
 	FieldID uuid.UUID `json:"fieldId"`
-	// UUID of the ingress frontend.
-	IngressFrontendID uuid.UUID `json:"ingressFrontendId"`
+	// UUID of the ingress. The token is valid on each of its addresses.
+	IngressID uuid.UUID `json:"ingressId"`
 	// Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	// Time the token was created.
@@ -7792,7 +7792,7 @@ type IngressAccessTokenOrderBy struct {
 	ExpiresAt *OrderDirection `json:"expiresAt,omitempty" validate:"required_without_all=CreatedAt,excluded_with=CreatedAt"`
 }
 
-// Added in 27.01.0. One page of access tokens of an ingress frontend.
+// Added in 27.01.0. One page of access tokens of an ingress.
 type IngressAccessTokenPage struct {
 	// The access tokens of the page.
 	Items []*IngressAccessToken `json:"items"`
@@ -7836,7 +7836,7 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	AccessTokens *IngressAccessTokenPage `json:"accessTokens"`
 }
 

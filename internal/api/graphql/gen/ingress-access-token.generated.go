@@ -102,16 +102,16 @@ func (ec *executionContext) fieldContext_IngressAccessToken_fieldId(_ context.Co
 	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
 }
 
-func (ec *executionContext) _IngressAccessToken_ingressFrontendId(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
+func (ec *executionContext) _IngressAccessToken_ingressId(ctx context.Context, field graphql.CollectedField, obj *IngressAccessToken) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IngressAccessToken_ingressFrontendId(ctx, field)
+			return ec.fieldContext_IngressAccessToken_ingressId(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IngressFrontendID, nil
+			return obj.IngressID, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
@@ -121,7 +121,7 @@ func (ec *executionContext) _IngressAccessToken_ingressFrontendId(ctx context.Co
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IngressAccessToken_ingressFrontendId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_IngressAccessToken_ingressId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IngressAccessToken", field, false, false, "UUID")
 }
 
@@ -439,8 +439,8 @@ func (ec *executionContext) _IngressAccessToken(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "ingressFrontendId":
-			out.Values[i] = ec._IngressAccessToken_ingressFrontendId(ctx, field, obj)
+		case "ingressId":
+			out.Values[i] = ec._IngressAccessToken_ingressId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

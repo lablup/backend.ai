@@ -7394,7 +7394,7 @@ input CreateIdleCheckerInput {
 }
 
 """
-Added in 27.01.0. Input for creating an access token of an ingress frontend.
+Added in 27.01.0. Input for creating an access token of the ingress of an ingress frontend.
 """
 input CreateIngressAccessTokenInput {
   """
@@ -13150,7 +13150,7 @@ type IncludeSessionIdleChecksPayload {
 }
 
 """
-Added in 27.01.0. A token a program uses to reach an ingress frontend. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
+Added in 27.01.0. A token a program uses to reach the addresses of an ingress. It holds neither the token text nor its hash: the text is in the answer of `createIngressAccessToken` only.
 """
 type IngressAccessToken {
   """
@@ -13158,9 +13158,9 @@ type IngressAccessToken {
   """
   fieldId: UUID!
   """
-  UUID of the ingress frontend.
+  UUID of the ingress. The token is valid on each of its addresses.
   """
-  ingressFrontendId: UUID!
+  ingressId: UUID!
   """
   Time the token expires. An expired token is still answered. `null` is no expiry, which only a token a deployment group issued has.
   """
@@ -13192,7 +13192,7 @@ input IngressAccessTokenOrderBy @oneOf {
 }
 
 """
-Added in 27.01.0. One page of access tokens of an ingress frontend.
+Added in 27.01.0. One page of access tokens of an ingress.
 """
 type IngressAccessTokenPage {
   """
@@ -34454,7 +34454,7 @@ extend type ExecutionEnvironment {
 
 extend type IngressFrontend {
   """
-  Added in 27.01.0. The access tokens of the ingress frontend, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The access tokens of the ingress of this frontend, which are valid on this address, without the token text. `filter` selects tokens; with no `limit` the page has 10 tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   accessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
@@ -35301,11 +35301,11 @@ extend type Mutation {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an access token of an ingress frontend. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
+  Added in 27.01.0. Create an access token of the ingress of an ingress frontend, valid on each address of the ingress. The caller needs the update permission of its session or deployment. The token text is in the answer once. A time that is not after now or is more than 365 days from now answers a bad request. An ingress frontend being released answers a conflict.
   """
   createIngressAccessToken(ingressFrontendId: UUID!, input: CreateIngressAccessTokenInput!): CreateIngressAccessTokenPayload!
   """
-  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress frontend. A token a deployment group issued answers a conflict.
+  Added in 27.01.0. Delete an access token at once. The caller needs the permission to purge the session or the deployment of its ingress. A token a deployment group issued answers a conflict.
   """
   purgeIngressAccessToken(id: UUID!): IngressAccessToken!
 }
@@ -37173,7 +37173,7 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an access token of an ingress frontend by its UUID. The caller needs the read permission of the session or the deployment of the ingress frontend.
+  Added in 27.01.0. Get an access token of an ingress by its UUID. The caller needs the read permission of the session or the deployment of the ingress.
   """
   ingressAccessToken(id: UUID!): IngressAccessToken
 }

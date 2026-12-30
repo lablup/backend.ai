@@ -18,6 +18,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
@@ -129,6 +130,52 @@ func (e *env) newFrontend(r frontendRow) ingressfrontendid.FrontendID {
 	return id
 }
 
+func (e *env) ingressOf(frontend ingressfrontendid.FrontendID) ingress.IngressID {
+	e.f.T.Helper()
+	var id ingress.IngressID
+	if err := e.pool.QueryRow(e.f.T.Context(), `SELECT ingress_id FROM ingress_frontends WHERE id = $1`, frontend.UUID()).Scan(&id); err != nil {
+		e.f.T.Fatal(err)
+	}
+	return id
+}
+
+// address adds another address of the ingress of the frontend of, in the same group.
+func (e *env) address(of ingressfrontendid.FrontendID, subdomain string) ingressfrontendid.FrontendID {
+	id := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
+	group := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network) VALUES (@id, @name, 'authenticated', 'external')`,
+		pgx.NamedArgs{"id": group, "name": subdomain})
+	e.exec(`WITH f AS (
+			INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+			SELECT @id, ingress_id, @group, @subdomain, 443 FROM ingress_frontends WHERE id = @of RETURNING id),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
+		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, 443, id FROM f`,
+		pgx.NamedArgs{"id": id.UUID(), "of": of.UUID(), "group": group, "subdomain": subdomain})
+	return id
+}
+
+// A token is of the ingress: each of its addresses finds it, and it stays when a frontend goes.
+func TestATokenIsOfTheIngress(t *testing.T) {
+	e := newEnv(t)
+	e.grant(rbac.PermissionRead)
+	second := e.address(e.frontend, "c")
+	token := e.insert(tokenRow{expiresAt: new(e.now.Add(time.Hour))})
+	search := func(f ingressfrontendid.FrontendID) []ingressfrontendid.AccessTokenID {
+		res, err := e.store.SearchTokens(e.user, f, ingressfrontend.TokenSearchInput{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids(res)
+	}
+	if got := search(second); !slices.Equal(got, []ingressfrontendid.AccessTokenID{token}) {
+		t.Fatalf("search of the second address = %v", got)
+	}
+	e.exec(`DELETE FROM ingress_frontends WHERE id = @id`, pgx.NamedArgs{"id": e.frontend.UUID()})
+	if got := search(second); !slices.Equal(got, []ingressfrontendid.AccessTokenID{token}) {
+		t.Fatalf("search after the first frontend went = %v", got)
+	}
+}
+
 type tokenRow struct {
 	expiresAt         *time.Time
 	userID, groupOfID *uuid.UUID
@@ -138,8 +185,8 @@ type tokenRow struct {
 func (e *env) insert(r tokenRow) ingressfrontendid.AccessTokenID {
 	id := entity.NewFieldID[ingressfrontendid.AccessTokenKind](uuid.Must(uuid.NewV7()))
 	hash := sha256.Sum256([]byte(id.String()))
-	e.exec(`INSERT INTO ingress_access_tokens (id, ingress_frontend_id, token_hash, expires_at, user_id, deployment_group_id)
-		VALUES (@id, @frontend, @hash, @expires, @user, @group)`,
+	e.exec(`INSERT INTO ingress_access_tokens (id, ingress_id, token_hash, expires_at, user_id, deployment_group_id)
+		VALUES (@id, (SELECT ingress_id FROM ingress_frontends WHERE id = @frontend), @hash, @expires, @user, @group)`,
 		pgx.NamedArgs{"id": id.UUID(), "frontend": e.frontend.UUID(), "hash": hash[:], "expires": r.expiresAt, "user": r.userID, "group": r.groupOfID})
 	return id
 }
@@ -180,7 +227,7 @@ func TestIssueToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := issued.AccessToken
-	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(e.now.AddDate(0, 0, 90)) || got.UserID != nil || got.DeploymentGroupID != nil || got.FrontendID != e.frontend {
+	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(e.now.AddDate(0, 0, 90)) || got.UserID != nil || got.DeploymentGroupID != nil || got.IngressID != e.ingressOf(e.frontend) {
 		t.Errorf("issued = %+v", got)
 	}
 	row, secret, _ := strings.Cut(string(issued.Token), ".")

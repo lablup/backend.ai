@@ -281,7 +281,7 @@ FOR UPDATE OF f;
 
 -- name: DeleteUnwrittenClaimFrontends :exec
 -- A frontend is written outside once an external object is registered for it in
--- runtime_objects. The names, ports, tokens and logins go with the row.
+-- runtime_objects. The names, ports and logins go with the row.
 DELETE FROM ingress_frontends f
 WHERE f.id = ANY(@ids::uuid[])
   AND NOT EXISTS (

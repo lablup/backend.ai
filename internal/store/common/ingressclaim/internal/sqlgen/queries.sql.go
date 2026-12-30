@@ -133,7 +133,7 @@ WHERE f.id = ANY($1::uuid[])
 `
 
 // A frontend is written outside once an external object is registered for it in
-// runtime_objects. The names, ports, tokens and logins go with the row.
+// runtime_objects. The names, ports and logins go with the row.
 func (q *Queries) DeleteUnwrittenClaimFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
 	_, err := db.Exec(ctx, deleteUnwrittenClaimFrontends, ids)
 	return err
