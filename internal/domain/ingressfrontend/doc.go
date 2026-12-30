@@ -1,4 +1,11 @@
 // Package ingressfrontend holds the types of the ingress backends and ingress frontends of a
 // session or a deployment, the format rules of the name and port of an address, and the reads of
 // the frontends (BEP-1092).
+//
+// The package also holds the rules that judge an app request of an authenticated group.
+// ParseAppHost reads the address of the request. ParseAuthorization and AccessCredential.Allows
+// judge an access token. A request no token allows is judged by the app cookie: SplitAppCookies
+// reads it and takes the cookies of the login off the request of the app, and
+// AppAddress.AllowsSource refuses a request of another origin. UseOperation is the permission the
+// user of a personal token or of an app cookie needs on the target.
 package ingressfrontend

@@ -208,6 +208,13 @@ FROM login_sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = @token_hash;
 
+-- name: LookupLoginSessionByID :many
+SELECT s.id, s.user_id, (s.status = 'active') AS session_active, s.expires_at, s.last_accessed_at, s.created_at,
+       u.role, u.domain_id, u.is_active AS user_active, (u.state = 'ready') AS user_ready, u.email_verified AS user_email_verified
+FROM login_sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.id = @id;
+
 -- name: TouchLoginSession :exec
 UPDATE login_sessions
 SET last_accessed_at = @now

@@ -6,6 +6,7 @@ package ingressaccesstokenstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -104,6 +105,28 @@ func (r appCredentialRead) rows(ctx context.Context, tx pgx.Tx) ([]sqlgen.GetApp
 		out[i] = sqlgen.GetAppAccessTokenRow(row)
 	}
 	return out, nil
+}
+
+// LookupAppLogin returns the login session of the app cookie of the frontend with the hash. The
+// bool is false when the frontend has no such app cookie. The caller decides whether the session
+// is valid.
+func (s *Store) LookupAppLogin(ctx context.Context, frontend ingressfrontendid.FrontendID, cookieHash []byte) (entity.LoginSessionID, bool, error) {
+	rows, err := pipeline.ReadPublic(ctx, s.env, appLoginRead{q: s.q, frontend: frontend, hash: cookieHash})
+	if err != nil || len(rows) == 0 {
+		return entity.LoginSessionID{}, false, err
+	}
+	return entity.NewFieldID[entity.LoginSessionKind](rows[0]), true, nil
+}
+
+type appLoginRead struct {
+	appRead
+	q        *sqlgen.Queries
+	frontend ingressfrontendid.FrontendID
+	hash     []byte
+}
+
+func (r appLoginRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) ([]uuid.UUID, error) {
+	return r.q.LookupAppLogin(ctx, tx, sqlgen.LookupAppLoginParams{CookieHash: r.hash, IngressFrontendID: r.frontend})
 }
 
 // CheckUse decides the USE of the acting user on the session or the deployment target. A refusal

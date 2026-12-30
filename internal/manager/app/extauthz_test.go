@@ -21,8 +21,8 @@ import (
 
 // appReply is the reply of an ext_authz request.
 type appReply struct {
-	status       int
-	remove, body string
+	status               int
+	remove, cookie, body string
 }
 
 // appRequest is an ext_authz request. Empty fields are not sent.
@@ -114,32 +114,9 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	exec(`INSERT INTO ingress_access_tokens (ingress_frontend_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, a, jwtHash[:])
 	secrets = append(secrets, jwt, unmoved, component, rotated, ofOther, ofPublic)
 
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	do := func(in appRequest) appReply {
 		t.Helper()
-		if in.method == "" {
-			in.method = http.MethodGet
-		}
-		req, err := http.NewRequestWithContext(t.Context(), in.method, base, nil)
-		require.NoError(t, err)
-		// Opaque sends the path as it is written.
-		req.URL.Opaque = gatewayauth.AuthPath + in.path
-		req.Host = in.host
-		if in.component != "" {
-			req.Header.Set(gatewayauth.TokenHeader, in.component)
-		}
-		for _, v := range in.authorization {
-			req.Header.Add("Authorization", v)
-		}
-		for k, v := range in.headers {
-			req.Header.Set(k, v)
-		}
-		res, err := client.Do(req)
-		require.NoError(t, err)
-		defer func() { _ = res.Body.Close() }()
-		body, err := io.ReadAll(res.Body)
-		require.NoError(t, err)
-		return appReply{status: res.StatusCode, remove: res.Header.Get("x-envoy-auth-headers-to-remove"), body: string(body)}
+		return sendAppRequest(t, base, in)
 	}
 
 	const host = "a.web.example.com"
@@ -221,7 +198,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("a preflight of an unknown host", options(preflight, func(in *appRequest) { in.host = "c.web.example.com" }))
 
 	// The path is bounded: a longer name is not the check.
-	res, err := client.Get(base + gatewayauth.AuthPath + "foo")
+	res, err := http.Get(base + gatewayauth.AuthPath + "foo")
 	require.NoError(t, err)
 	defer func() { _ = res.Body.Close() }()
 	require.Equal(t, http.StatusNotFound, res.StatusCode)
@@ -238,5 +215,37 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	for _, secret := range secrets {
 		require.False(t, strings.Contains(logs.String(), secret), "the log has a token")
 		require.False(t, strings.Contains(strings.Join(bodies, ""), secret), "a response has a token")
+	}
+}
+
+// sendAppRequest sends the ext_authz request in to the server at base.
+func sendAppRequest(t *testing.T, base string, in appRequest) appReply {
+	t.Helper()
+	if in.method == "" {
+		in.method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(t.Context(), in.method, base, nil)
+	require.NoError(t, err)
+	// Opaque sends the path as it is written.
+	req.URL.Opaque = gatewayauth.AuthPath + in.path
+	req.Host = in.host
+	if in.component != "" {
+		req.Header.Set(gatewayauth.TokenHeader, in.component)
+	}
+	for _, v := range in.authorization {
+		req.Header.Add("Authorization", v)
+	}
+	for k, v := range in.headers {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	return appReply{
+		status: res.StatusCode, remove: res.Header.Get("x-envoy-auth-headers-to-remove"),
+		cookie: res.Header.Get("Cookie"), body: string(body),
 	}
 }

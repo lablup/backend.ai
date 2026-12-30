@@ -181,12 +181,36 @@ func (r lookupSession) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	if err != nil || len(rows) == 0 {
 		return found[login.SessionCredential]{}, err
 	}
-	row := rows[0]
-	return found[login.SessionCredential]{ok: true, v: login.SessionCredential{
+	return found[login.SessionCredential]{ok: true, v: sessionCredentialOf(rows[0])}, nil
+}
+
+// LookupSessionByID reads a session and its user on the primary, so a revoke applies to the next
+// request. The bool is false when no such session exists.
+func (s *Store) LookupSessionByID(ctx context.Context, id entity.LoginSessionID) (login.SessionCredential, bool, error) {
+	r, err := read(ctx, s, "read a session", lookupSessionByID{s: s, id: id})
+	return r.v, r.ok, err
+}
+
+type lookupSessionByID struct {
+	publicRead
+	s  *Store
+	id entity.LoginSessionID
+}
+
+func (r lookupSessionByID) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (found[login.SessionCredential], error) {
+	rows, err := r.s.q.LookupLoginSessionByID(ctx, tx, r.id.UUID())
+	if err != nil || len(rows) == 0 {
+		return found[login.SessionCredential]{}, err
+	}
+	return found[login.SessionCredential]{ok: true, v: sessionCredentialOf(sqlgen.LookupLoginSessionByTokenRow(rows[0]))}, nil
+}
+
+func sessionCredentialOf(row sqlgen.LookupLoginSessionByTokenRow) login.SessionCredential {
+	return login.SessionCredential{
 		ID: sessionID(row.ID), UserID: row.UserID, Active: row.SessionActive, ExpiresAt: row.ExpiresAt.Time,
 		LastAccessedAt: timePtr(row.LastAccessedAt), UserRole: row.Role, DomainID: row.DomainID, UserActive: row.UserActive, UserReady: row.UserReady, UserEmailVerified: row.UserEmailVerified,
 		CreatedAt: row.CreatedAt.Time,
-	}}, nil
+	}
 }
 
 // ActiveSessions lists the active sessions of the user, the newest first. The client address is
