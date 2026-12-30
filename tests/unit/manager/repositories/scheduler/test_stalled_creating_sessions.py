@@ -24,6 +24,7 @@ from ai.backend.manager.defs import START_SESSION_TIMEOUT_SEC
 from ai.backend.manager.models.kernel.row import KernelRow
 from ai.backend.manager.models.scheduling_history.row import SessionSchedulingHistoryRow
 from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session.updaters import SessionStatusBatchUpdater
 from ai.backend.manager.models.utils import ExtendedAsyncSAEngine
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.scheduler.db_source.db_source import ScheduleDBSource
@@ -228,6 +229,61 @@ class TestRescheduleStalledCreatingSessions:
                 .where(KernelRow.id == kernel_ids[0])
                 .values(status=KernelStatus.RUNNING)
             )
+
+        moved = await controller.reschedule_stalled_creating_sessions([session_id], _PHASE)
+
+        assert moved == []
+        assert await _session_status(db_with_cleanup, session_id) == SessionStatus.CREATING
+
+    @pytest.mark.parametrize(
+        "status_history",
+        [
+            {},
+            {"CREATING": "yesterday"},
+            {"CREATING": "2026-02-30T00:00:00+00:00"},
+        ],
+        ids=["no-time", "not-a-timestamp", "no-such-date"],
+    )
+    async def test_unreadable_entry_time_leaves_out_only_that_session(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        controller: SchedulingController,
+        creating_session: SessionFactory,
+        status_history: dict[str, str],
+    ) -> None:
+        unreadable_id, _ = await creating_session(_STALE)
+        stalled_id, _ = await creating_session(_STALE)
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(SessionRow)
+                .where(SessionRow.id == unreadable_id)
+                .values(status_history=status_history)
+            )
+
+        moved = await controller.reschedule_stalled_creating_sessions(
+            [unreadable_id, stalled_id], _PHASE
+        )
+
+        assert moved == [stalled_id]
+        assert await _session_status(db_with_cleanup, unreadable_id) == SessionStatus.CREATING
+
+    async def test_second_creating_entry_counts_from_the_latest_time(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        db_source: ScheduleDBSource,
+        controller: SchedulingController,
+        creating_session: SessionFactory,
+    ) -> None:
+        session_id, _ = await creating_session(_STALE, session_status=SessionStatus.PREPARED)
+        await db_source.update_with_history(
+            SessionStatusBatchUpdater(
+                session_ids=[session_id],
+                to_status=SessionStatus.CREATING,
+                status_changed_at=await db_source.get_db_now(),
+            ),
+            [],
+        )
 
         moved = await controller.reschedule_stalled_creating_sessions([session_id], _PHASE)
 
