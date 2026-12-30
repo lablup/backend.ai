@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -31,15 +33,25 @@ func (u userCommand) resolve() (command, error) {
 	path, err := exec.LookPath(u.image[0])
 	// A path with an error is one found in a relative directory of PATH, which a shell runs.
 	if err != nil && path == "" {
-		// A name with a slash is a path: what is there cannot be run.
+		// What is there cannot be run, as a shell tells it. A name with a slash is a path.
 		if strings.Contains(u.image[0], "/") {
 			if _, statErr := os.Stat(u.image[0]); !os.IsNotExist(statErr) {
 				return command{}, &os.PathError{Op: "exec", Path: u.image[0], Err: syscall.EACCES}
 			}
+		} else if onPath(u.image[0]) {
+			return command{}, &os.PathError{Op: "exec", Path: u.image[0], Err: syscall.EACCES}
 		}
 		return command{}, &os.PathError{Op: "exec", Path: u.image[0], Err: syscall.ENOENT}
 	}
 	return command{path: path, argv: u.image, env: os.Environ()}, nil
+}
+
+// onPath reports whether a directory of PATH holds a file of the name.
+func onPath(name string) bool {
+	return slices.ContainsFunc(filepath.SplitList(os.Getenv("PATH")), func(dir string) bool {
+		info, err := os.Stat(filepath.Join(dir, name))
+		return err == nil && !info.IsDir()
+	})
 }
 
 // endsWithCommand reports whether the entrypoint ends when the command does: a batch session and

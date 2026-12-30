@@ -73,22 +73,54 @@ func TestInteractiveResidentOutlivesItsCommand(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("the resident stage does not run as root")
 	}
-	done := fifo(t)
 	sup, release := newSupervisor()
 	defer release()
+	cfg := kernelentrypoint.Config{
+		SessionType: kernelentrypoint.SessionInteractive, StartupCommand: "exit 3", BootstrapDir: t.TempDir(),
+	}
+	stays := make(chan struct{}, 1)
+	r := resident{cfg: cfg, sup: sup, home: cfg.BootstrapDir, addr: "127.0.0.1:0", stays: stays}
 	code := make(chan int, 1)
-	go func() {
-		code <- runResident(t, sup, kernelentrypoint.Config{
-			SessionType: kernelentrypoint.SessionInteractive, StartupCommand: ": > " + done + "; exit 3",
-		})
-	}()
-	// Reading the pipe ends once the command closed it.
-	if _, err := os.ReadFile(done); err != nil {
-		t.Fatal(err)
+	go func() { code <- supervise(context.Background(), sup, r.run) }()
+	// The resident stays once the command was waited for, so the signal comes after it.
+	select {
+	case <-stays:
+	case got := <-code:
+		t.Fatalf("the resident ended with its command: %d", got)
 	}
 	sup.stop(os.Interrupt)
-	// The code of the signal, not the one of the command.
 	if got := <-code; got != kernelentrypoint.ExitSignalBase+2 {
 		t.Errorf("exit code = %d", got)
+	}
+}
+
+func TestRunCommandSearchesThePath(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(first, "plain"), "#!/bin/sh\n", 0o644)
+	writeFile(t, filepath.Join(first, "both"), "#!/bin/sh\nexit 6\n", 0o644)
+	writeFile(t, filepath.Join(second, "both"), "#!/bin/sh\nexit 7\n", 0o755)
+	if err := os.Mkdir(filepath.Join(first, "directory"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := resident{sup: running(t)}
+	path := first + string(os.PathListSeparator) + second
+	for name, tc := range map[string]struct {
+		path, command string
+		want          int
+		permission    bool
+	}{
+		"a file that is not executable": {path, "plain", kernelentrypoint.ExitNotExecutable, true},
+		"an executable one behind it":   {path, "both", 7, false},
+		"a directory":                   {path, "directory", kernelentrypoint.ExitNotFound, false},
+		"an empty PATH":                 {"", "both", kernelentrypoint.ExitNotFound, false},
+	} {
+		t.Setenv("PATH", tc.path)
+		cmd := userCommand{image: []string{tc.command}}
+		if _, err := cmd.resolve(); os.IsPermission(err) != tc.permission {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := r.runCommand(t.Context(), cmd); got != tc.want {
+			t.Errorf("%s: exit code = %d, want %d", name, got, tc.want)
+		}
 	}
 }

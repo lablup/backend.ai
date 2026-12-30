@@ -168,6 +168,8 @@ type resident struct {
 	image []string
 	// ready receives the address of the readiness port; nil in production.
 	ready chan<- net.Addr
+	// stays is told that the resident goes on to wait for an end signal; nil in production.
+	stays chan<- struct{}
 }
 
 func (r resident) run(ctx context.Context, g *routine.Group) int {
@@ -206,6 +208,9 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 		if code := r.runCommand(ctx, cmd); ends {
 			return code
 		}
+	}
+	if r.stays != nil {
+		r.stays <- struct{}{}
 	}
 	select {
 	case <-r.sup.stopped:
