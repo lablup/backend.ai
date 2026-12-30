@@ -68,6 +68,8 @@
 //     of open_to_public moves the same frontend to the other default group. The domain and the
 //     project must both allow the group. A route port that is not HTTP makes none and cannot be
 //     open to the public, and an update to it on a deployment with a frontend is InvalidInput.
+//     An update that changes open_to_public or route_port on a deployment that does not have
+//     exactly one frontend, the releasing ones left out, is a conflict.
 //     An activation of a revision with no HTTP port for the frontend is a conflict while the
 //     served revision has one, and removes the frontend and its tokens when it has none, so
 //     that a rollout canceled back to it removes the frontend the rollout made. With no served

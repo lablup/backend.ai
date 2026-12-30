@@ -58,6 +58,31 @@ type FrontendInfo struct {
 	UpdatedAt     time.Time
 }
 
+// PortEnforcement is what a write does when another frontend holds the port asked for.
+type PortEnforcement string
+
+// The enforcements.
+const (
+	// PortStrict refuses the write.
+	PortStrict PortEnforcement = "strict"
+	// PortPreferred takes a free port of the pool.
+	PortPreferred PortEnforcement = "preferred"
+)
+
+// CreateInput is a new frontend of a deployment.
+type CreateInput struct {
+	DeploymentID entity.DeploymentID
+	GroupID      ingressgroup.IngressGroupID
+	// TargetPort is the port of the deployment that takes the requests.
+	TargetPort int
+	// Subdomain is the name. Nil assigns the id of the frontend without `-`.
+	Subdomain *string
+	// Port is the port of the address. Nil is DefaultHTTPSPort.
+	Port *int
+	// Enforcement is strict when empty.
+	Enforcement PortEnforcement
+}
+
 // Filter is the filter of a frontend search. The conditions that are set apply together, and
 // And, Or and Not nest filters.
 type Filter struct {

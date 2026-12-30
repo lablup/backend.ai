@@ -40,3 +40,24 @@ SELECT b.id, b.entity_type, b.entity_id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
 WHERE d.project_id = @project_id;
+
+-- name: LockDeploymentOfFrontend :one
+-- The row lock of the deployment, which every write of its frontends holds, and its active
+-- revisions.
+SELECT d.desired_state, d.target_revision_id, rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = @id
+FOR UPDATE OF d;
+
+-- name: ListFrontendRevisionModels :many
+-- Whether each revision names a model, for the port rules.
+SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY(@revision_ids::uuid[]);
+
+-- name: ListFrontendRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
+ORDER BY p.deployment_revision_id, p.position;

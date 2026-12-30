@@ -107,8 +107,8 @@ type routeChange struct {
 }
 
 // updateFrontend makes the frontend follow an update: a change of the public setting moves it
-// to the default group of the setting, and a change of the port changes its backend. A
-// deployment with none gets one when its port can have an address.
+// to the default group of the setting, and a change of the port changes its backend. A change
+// on a deployment that does not have exactly one frontend is a conflict.
 func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) error {
 	open, port := c.before.open != c.after.open, !equalPorts(c.before.port, c.after.port)
 	if !open && !port {
@@ -122,11 +122,8 @@ func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) er
 	if err != nil {
 		return err
 	}
-	switch {
-	case len(frontends) == 0:
-		return s.createFrontend(ctx, tx, c.after, c.serving)
-	case len(frontends) > 1:
-		return deployment.Conflict(errcode.Update, "the deployment has more than one ingress frontend")
+	if len(frontends) != 1 {
+		return deployment.Conflict(errcode.Update, "the deployment does not have exactly one ingress frontend")
 	}
 	id := frontends[0].ID
 	if open {

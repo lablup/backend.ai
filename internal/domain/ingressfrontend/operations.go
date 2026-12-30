@@ -8,6 +8,14 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
 
+// CreateOperation is the create of a frontend of a deployment: the UPDATE of the deployment.
+func CreateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: entity.DeploymentKind{}.Type(), Permission: rbac.PermissionUpdate,
+		ActionName: "create_ingress_frontend", CodeOperation: errcode.Create,
+	}}
+}
+
 // The operations of the reads of the frontends. A frontend is a field of the session or the
 // deployment of its backend, so the READ of that target decides.
 

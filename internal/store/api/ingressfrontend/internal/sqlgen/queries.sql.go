@@ -34,6 +34,71 @@ func (q *Queries) GetIngressFrontendTarget(ctx context.Context, db DBTX, id ingr
 	return i, err
 }
 
+const listFrontendRevisionModels = `-- name: ListFrontendRevisionModels :many
+SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
+FROM deployment_revisions v
+WHERE v.id = ANY($1::uuid[])
+`
+
+type ListFrontendRevisionModelsRow struct {
+	ID         uuid.UUID
+	NamesModel bool
+}
+
+// Whether each revision names a model, for the port rules.
+func (q *Queries) ListFrontendRevisionModels(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListFrontendRevisionModelsRow, error) {
+	rows, err := db.Query(ctx, listFrontendRevisionModels, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFrontendRevisionModelsRow{}
+	for rows.Next() {
+		var i ListFrontendRevisionModelsRow
+		if err := rows.Scan(&i.ID, &i.NamesModel); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFrontendRevisionPorts = `-- name: ListFrontendRevisionPorts :many
+SELECT p.deployment_revision_id, p.port, p.protocol
+FROM deployment_revision_ports p
+WHERE p.deployment_revision_id = ANY($1::uuid[])
+ORDER BY p.deployment_revision_id, p.position
+`
+
+type ListFrontendRevisionPortsRow struct {
+	DeploymentRevisionID uuid.UUID
+	Port                 int32
+	Protocol             string
+}
+
+func (q *Queries) ListFrontendRevisionPorts(ctx context.Context, db DBTX, revisionIds []uuid.UUID) ([]ListFrontendRevisionPortsRow, error) {
+	rows, err := db.Query(ctx, listFrontendRevisionPorts, revisionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFrontendRevisionPortsRow{}
+	for rows.Next() {
+		var i ListFrontendRevisionPortsRow
+		if err := rows.Scan(&i.DeploymentRevisionID, &i.Port, &i.Protocol); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIngressBackendsOfProject = `-- name: ListIngressBackendsOfProject :many
 SELECT b.id, b.entity_type, b.entity_id
 FROM sessions s
@@ -234,4 +299,27 @@ func (q *Queries) ListIngressFrontendsOfGroupTargets(ctx context.Context, db DBT
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDeploymentOfFrontend = `-- name: LockDeploymentOfFrontend :one
+SELECT d.desired_state, d.target_revision_id, rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = $1
+FOR UPDATE OF d
+`
+
+type LockDeploymentOfFrontendRow struct {
+	DesiredState      string
+	TargetRevisionID  uuid.NullUUID
+	CurrentRevisionID uuid.NullUUID
+}
+
+// The row lock of the deployment, which every write of its frontends holds, and its active
+// revisions.
+func (q *Queries) LockDeploymentOfFrontend(ctx context.Context, db DBTX, id entity.DeploymentID) (LockDeploymentOfFrontendRow, error) {
+	row := db.QueryRow(ctx, lockDeploymentOfFrontend, id)
+	var i LockDeploymentOfFrontendRow
+	err := row.Scan(&i.DesiredState, &i.TargetRevisionID, &i.CurrentRevisionID)
+	return i, err
 }

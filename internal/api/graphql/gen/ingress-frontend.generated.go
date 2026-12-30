@@ -560,6 +560,76 @@ func (ec *executionContext) fieldContext_IngressFrontendPage_totalCount(_ contex
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputCreateIngressFrontendInput(ctx context.Context, obj any) (CreateIngressFrontendInput, error) {
+	var it CreateIngressFrontendInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ingressGroupId", "targetPort", "subdomain", "port", "portEnforcement"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ingressGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGroupID = data
+		case "targetPort":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetPort"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetPort = data
+		case "subdomain":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("subdomain"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Subdomain = data
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "portEnforcement":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("portEnforcement"))
+			data, err := ec.unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PortEnforcement = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalCreateIngressFrontendInput unmarshals raw into the CreateIngressFrontendInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalCreateIngressFrontendInput(ctx context.Context, raw any) (CreateIngressFrontendInput, error) {
+	var out CreateIngressFrontendInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "CreateIngressFrontendInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputIngressFrontendFilter(ctx context.Context, obj any) (IngressFrontendFilter, error) {
 	var it IngressFrontendFilter
 	if obj == nil {
@@ -946,6 +1016,11 @@ func (ec *executionContext) _IngressFrontendPage(ctx context.Context, sel ast.Se
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) unmarshalNCreateIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐCreateIngressFrontendInput(ctx context.Context, v any) (CreateIngressFrontendInput, error) {
+	res, err := ec.unmarshalInputCreateIngressFrontendInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendᚄ(ctx context.Context, sel ast.SelectionSet, v []*IngressFrontend) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -1083,6 +1158,22 @@ func (ec *executionContext) unmarshalOIngressFrontendStateEnumFilter2ᚖgithub�
 	}
 	res, err := ec.unmarshalInputIngressFrontendStateEnumFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx context.Context, v any) (*IngressPortEnforcement, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IngressPortEnforcement)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx context.Context, sel ast.SelectionSet, v *IngressPortEnforcement) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 // endregion ***************************** type.gotpl *****************************
