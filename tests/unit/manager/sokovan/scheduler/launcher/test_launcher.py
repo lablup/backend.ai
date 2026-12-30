@@ -15,12 +15,13 @@ import logging
 from dataclasses import dataclass
 from enum import StrEnum
 from unittest.mock import AsyncMock, MagicMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from callosum.rpc import RPCUserError
 
 from ai.backend.common.types import AgentId, AutoPullBehavior
+from ai.backend.manager.data.session.options import SessionClusterSSH
 from ai.backend.manager.errors.agent import AgentConnectionUnavailable
 from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
@@ -549,6 +550,13 @@ class TestSessionLauncherStartResult:
         ]
 
 
+@dataclass(frozen=True)
+class _AgentAnswersCase:
+    name: str
+    answers: tuple[str, str]
+    expected: str
+
+
 # =============================================================================
 # TestSessionLauncherNetworkSetup (SC-LA-009 ~ SC-LA-015)
 # =============================================================================
@@ -633,6 +641,135 @@ class TestSessionLauncherNetworkSetup:
         mock_client = mock_agent_client_pool._mock_client
         # assign_port called for each kernel in host mode
         assert mock_client.assign_port.await_count == 2
+
+    async def test_stored_cluster_ssh_setup_is_reused(
+        self,
+        launcher: SessionLauncher,
+        mock_repository: AsyncMock,
+        mock_agent_client_pool: MagicMock,
+        session_for_start_host_network: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+    ) -> None:
+        stored = SessionClusterSSH(
+            public_key="stored-public",
+            private_key="stored-private",
+            port_mapping={"node-a": ("agent-1", 30000)},
+        )
+        mock_repository.get_session_cluster_ssh.return_value = stored
+
+        session_ids = [session_for_start_host_network.session_id]
+        with RecorderContext.scope("test", entity_ids=session_ids):
+            await launcher.start_sessions_for_handler(
+                [session_for_start_host_network], image_config_default
+            )
+
+        mock_client = mock_agent_client_pool._mock_client
+        mock_client.assign_port.assert_not_awaited()
+        mock_repository.store_session_cluster_ssh.assert_not_awaited()
+        for call in mock_client.create_kernels.call_args_list:
+            cluster_info = call[0][3]
+            assert cluster_info["ssh_keypair"] == {
+                "public_key": "stored-public",
+                "private_key": "stored-private",
+            }
+            assert cluster_info["cluster_ssh_port_mapping"] == stored.port_mapping
+
+    async def test_setup_stored_by_an_overlapping_attempt_wins(
+        self,
+        launcher: SessionLauncher,
+        mock_repository: AsyncMock,
+        mock_agent_client_pool: MagicMock,
+        session_for_start_host_network: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+    ) -> None:
+        winner = SessionClusterSSH(
+            public_key="first-public",
+            private_key="first-private",
+            port_mapping={"node-a": ("agent-1", 30000)},
+        )
+        mock_repository.store_session_cluster_ssh.side_effect = None
+        mock_repository.store_session_cluster_ssh.return_value = winner
+
+        session_ids = [session_for_start_host_network.session_id]
+        with RecorderContext.scope("test", entity_ids=session_ids):
+            await launcher.start_sessions_for_handler(
+                [session_for_start_host_network], image_config_default
+            )
+
+        cluster_info = mock_agent_client_pool._mock_client.create_kernels.call_args[0][3]
+        assert cluster_info["ssh_keypair"]["private_key"] == "first-private"
+        assert cluster_info["cluster_ssh_port_mapping"] == winner.port_mapping
+        assert cluster_info["report_kernel_creation_states"] is True
+
+    async def test_kernels_already_created_on_the_agent_start_the_session(
+        self,
+        launcher: SessionLauncher,
+        mock_agent_client_pool: MagicMock,
+        mock_valkey_schedule: AsyncMock,
+        session_for_start_single_kernel: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+    ) -> None:
+        mock_agent_client_pool._mock_client.create_kernels.return_value = [
+            {"id": str(uuid4()), "creation_state": "already_created"},
+        ]
+
+        session_ids = [session_for_start_single_kernel.session_id]
+        with RecorderContext.scope("test", entity_ids=session_ids):
+            result = await launcher.start_sessions_for_handler(
+                [session_for_start_single_kernel], image_config_default
+            )
+
+        assert result.started_session_ids == session_ids
+        mock_valkey_schedule.record_session_failed_agents.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            _AgentAnswersCase("in-progress-and-created", ("in_progress", "created"), "in_progress"),
+            _AgentAnswersCase(
+                "in-progress-and-already", ("already_created", "in_progress"), "in_progress"
+            ),
+            _AgentAnswersCase("old-agent-in-progress", ("error", "created"), "in_progress"),
+            _AgentAnswersCase("in-progress-and-failed", ("in_progress", "failed"), "failed"),
+            _AgentAnswersCase("old-agent-and-failed", ("error", "failed"), "failed"),
+            _AgentAnswersCase("created-and-already", ("created", "already_created"), "started"),
+        ],
+        ids=lambda case: case.name,
+    )
+    async def test_the_answers_of_the_agents_decide_the_start(
+        self,
+        launcher: SessionLauncher,
+        mock_agent_client_pool: MagicMock,
+        mock_repository: AsyncMock,
+        session_for_start_multi_node: SessionDataForStart,
+        image_config_default: dict[UUID, ImageConfigData],
+        case: _AgentAnswersCase,
+    ) -> None:
+        answers: dict[str, list[dict[str, str]] | Exception] = {
+            "created": [{"id": str(uuid4())}],
+            "already_created": [{"id": str(uuid4()), "creation_state": "already_created"}],
+            "in_progress": [{"id": str(uuid4()), "creation_state": "in_progress"}],
+            "error": RPCUserError("KernelCreationInProgress", "KernelCreationInProgress()", ""),
+            "failed": RPCUserError("InsufficientResource", "InsufficientResource()", ""),
+        }
+        mock_agent_client_pool._mock_client.create_kernels.side_effect = [
+            answers[answer] for answer in case.answers
+        ]
+
+        session_id = session_for_start_multi_node.session_id
+        with RecorderContext.scope("test", entity_ids=[session_id]):
+            result = await launcher.start_sessions_for_handler(
+                [session_for_start_multi_node], image_config_default
+            )
+
+        assert result.started_session_ids == ([session_id] if case.expected == "started" else [])
+        assert result.in_progress_session_ids == (
+            [session_id] if case.expected == "in_progress" else []
+        )
+        assert [f.session_id for f in result.failures] == (
+            [session_id] if case.expected == "failed" else []
+        )
+        assert mock_repository.update_session_error_info.await_count == (case.expected == "failed")
 
     async def test_network_id_persisted(
         self,

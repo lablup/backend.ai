@@ -1855,6 +1855,13 @@ class ServicePort(TypedDict):
 ClusterSSHPortMapping = NewType("ClusterSSHPortMapping", Mapping[str, tuple[str, int]])
 
 
+class KernelCreationState(enum.StrEnum):
+    """State of a requested kernel that the agent did not create in this request."""
+
+    ALREADY_CREATED = "already_created"
+    IN_PROGRESS = "in_progress"
+
+
 class ClusterInfo(TypedDict):
     mode: ClusterMode
     size: int
@@ -1862,6 +1869,8 @@ class ClusterInfo(TypedDict):
     network_config: Mapping[str, Any]
     ssh_keypair: ClusterSSHKeyPair | None
     cluster_ssh_port_mapping: ClusterSSHPortMapping | None
+    # Asks the agent to answer skipped kernels with a `creation_state` entry, not an error.
+    report_kernel_creation_states: NotRequired[bool]
 
 
 class ClusterSSHKeyPair(TypedDict):
