@@ -80,7 +80,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | `history` | 전이 기록 쓰기. 전이하지 못한 시도의 같은 실패가 반복되면 대상의 마지막 state 변경 이후 그 phase 의 마지막 실패 row 의 `attempts` 를 올림 | desired state 요청, soft delete, restore | 전이 성공, 실패 |
 | `runtimeobject` | 대상의 외부 객체 등록, 보고 기록(`observed_at` 이 새로운 때만 최신 값, state 가 바뀔 때만 이력 row), 대상으로 읽기, purge 때 삭제, 보고를 남기지 않는 작업(사용량 계산)이 끝나면 key 로 삭제 | 보고 기록, 객체의 첫 보고 등록 | 등록, 보고 기록(놓친 보고 비교), 읽기, purge, key 로 삭제 |
 | `devicecount` | agent 의 장치와 커널이 잡은 GPU 읽기(BEP-1105). entity store 가 `domain/gpufit` 으로 셈. 묶음도 장치도 기록이 없는 GPU 커널이 있는 agent 는 남은 수 0, GPU 를 배치하지 않음 | 배치 계산, 자원 그룹의 장치 수 | 배치 |
-| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, deployment backend 의 포트 변경, 대상의 frontend 삭제, 사용 허용 확인도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김 | 생성 | 생성 |
+| `ingressclaim` | 세션, deployment 앱의 ingress backend 와 frontend 를 생성하고 주소의 이름과 포트를 확보(BEP-1092). frontend 의 group 교체, 이름과 포트 변경, 해제, deployment backend 의 포트 변경, 대상의 frontend 삭제, 사용 허용 확인도 담당. `domain/<entity>` 를 import 하지 않아 id 는 `entity.RuntimeID` 와 `uuid.UUID` 이고, 이름, 포트, 앱 이름, 대상 포트의 형식 규칙은 호출한 쪽이 `Rules` 로 넘김 | 생성 | 생성 |
 | `ingressaddress` | 공개 주소 규칙(`ingressfrontend.PublicAddressOf`)을 위해 deployment 의 ingress frontend 를 읽음. 여러 개를 문장 하나로 읽음. `domain/<entity>` 를 import 하지 않아 row 는 호출한 쪽이 규칙에 넘김 | 조회 | 없음 |
 | `wakeup` | 쓰기 후 entity 종류를 NOTIFY | 보냄 (커밋 후, 자기 연결) | LISTEN 연결로 받음 |
 | `db` | pool, 트랜잭션, standby 선택, LISTEN 연결, 에러 변환 | 모두 | standby 선택 제외 |

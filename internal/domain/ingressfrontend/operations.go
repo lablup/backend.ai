@@ -16,6 +16,22 @@ func CreateOperation() rbac.SingleOp {
 	}}
 }
 
+// UpdateOperation is the change of the name and port of a frontend: the UPDATE of its target.
+func UpdateOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
+		ActionName: "update_ingress_frontend", CodeOperation: errcode.Update,
+	}}
+}
+
+// PurgeOperation is the release of a frontend: the UPDATE of its target.
+func PurgeOperation() rbac.SingleOp {
+	return rbac.SingleOp{Operation: rbac.Operation{
+		EntityType: ingressfrontendid.Kind{}.FieldType(), Permission: rbac.PermissionUpdate,
+		ActionName: "purge_ingress_frontend", CodeOperation: errcode.Purge,
+	}}
+}
+
 // The operations of the reads of the frontends. A frontend is a field of the session or the
 // deployment of its backend, so the READ of that target decides.
 

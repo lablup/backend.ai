@@ -2491,6 +2491,7 @@ type ComplexityRoot struct {
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
 		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
+		PurgeIngressFrontend                         func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
 		PurgeMetricChart                             func(childComplexity int, id uuid.UUID) int
@@ -2610,6 +2611,7 @@ type ComplexityRoot struct {
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
 		UpdateIngress                                func(childComplexity int, id uuid.UUID, input UpdateIngressInput) int
+		UpdateIngressFrontend                        func(childComplexity int, id uuid.UUID, input UpdateIngressFrontendInput) int
 		UpdateIngressGroup                           func(childComplexity int, id uuid.UUID, input UpdateIngressGroupInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
 		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
@@ -17451,6 +17453,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeIngressAccessToken(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngressFrontend":
+		if e.ComplexityRoot.Mutation.PurgeIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngressFrontend(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressGroup":
 		if e.ComplexityRoot.Mutation.PurgeIngressGroup == nil {
 			break
@@ -18760,6 +18773,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateIngress(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressInput)), true
+	case "Mutation.updateIngressFrontend":
+		if e.ComplexityRoot.Mutation.UpdateIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIngressFrontend(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressFrontendInput)), true
 	case "Mutation.updateIngressGroup":
 		if e.ComplexityRoot.Mutation.UpdateIngressGroup == nil {
 			break
@@ -33385,6 +33409,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateExecutionEnvironmentInput", ec.unmarshalInputUpdateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
+			graphql.NewInputUnmarshaler("UpdateIngressFrontendInput", ec.unmarshalInputUpdateIngressFrontendInput),
 			graphql.NewInputUnmarshaler("UpdateIngressGroupInput", ec.unmarshalInputUpdateIngressGroupInput),
 			graphql.NewInputUnmarshaler("UpdateIngressInput", ec.unmarshalInputUpdateIngressInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
@@ -48512,11 +48537,37 @@ input CreateIngressFrontendInput {
   portEnforcement: IngressPortEnforcement = null
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+"""
+input UpdateIngressFrontendInput {
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
   """
   createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and a releasing ingress frontend answers a conflict. An ingress group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  """
+  updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Release an ingress frontend of a deployment: it becomes ` + "`" + `RELEASING` + "`" + ` and is removed once its address is closed. The caller needs the update permission of the deployment. A releasing ingress frontend answers a conflict.
+  """
+  purgeIngressFrontend(id: UUID!): IngressFrontend!
 }
 
 extend type Deployment {

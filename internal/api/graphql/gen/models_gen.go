@@ -18348,6 +18348,16 @@ type UpdateImageInput struct {
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
 }
 
+// Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+type UpdateIngressFrontendInput struct {
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+}
+
 // Added in 27.01.0. Input for updating an ingress group. A field left out stays as it is, and a list replaces the list of the group. The purpose does not change.
 type UpdateIngressGroupInput struct {
 	// New name, 1 to 64 characters. The name of another group answers a conflict.

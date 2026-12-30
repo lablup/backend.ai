@@ -216,6 +216,24 @@ func TestActivationMakesTheFrontend(t *testing.T) {
 	}
 }
 
+// A releasing frontend holds its place, so an activation makes no other one.
+func TestAnActivationWithAReleasingFrontend(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, d.ID))
+	in := revisionOfPorts(e.image(t), 8000)
+	in.Activate = true
+	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.frontends(t, d.ID); got != "authenticated:first" {
+		t.Fatalf("frontends = %q", got)
+	}
+}
+
 // serve makes revision the one the primary replica group of the deployment serves.
 func (e *env) serve(t *testing.T, id entity.DeploymentID, revision uuid.UUID) {
 	t.Helper()
