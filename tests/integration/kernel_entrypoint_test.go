@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,7 +47,8 @@ func buildEntrypoint(t *testing.T, files map[string]string) string {
 }
 
 // startKernel runs the entrypoint in a container and returns its name. image is the directory
-// of the script of the image.
+// of the script of the image. args are options of docker run, then from "--" the command of the
+// image.
 func startKernel(t *testing.T, dir, image string, args ...string) string {
 	t.Helper()
 	name := "bai-entrypoint-" + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -57,7 +59,11 @@ func startKernel(t *testing.T, dir, image string, args ...string) string {
 		"-v", dir + "/user:/etc/backend.ai/bootstrap:ro",
 		"--entrypoint", "/entrypoint",
 	}
-	docker(t, append(append(run, args...), entrypointImage)...)
+	at := slices.Index(args, "--")
+	if at < 0 {
+		at = len(args)
+	}
+	docker(t, slices.Concat(run, args[:at], []string{entrypointImage}, args[at:])...)
 	return name
 }
 
@@ -161,4 +167,96 @@ func TestKernelEntrypointInContainer(t *testing.T) {
 	if log := docker(t, "logs", stuck); strings.Contains(log, "env=") {
 		t.Errorf("the script of the user ran: %s", log)
 	}
+}
+
+// kernelCase is a kernel that runs a command to its end.
+type kernelCase struct {
+	sessionType string
+	startup     string
+	image       []string
+	code        string
+	log         []string
+}
+
+// commandKernel starts a kernel of the session type with a variable of the user.
+func commandKernel(t *testing.T, dir string, tc kernelCase, options ...string) string {
+	t.Helper()
+	args := []string{
+		"-e", "BACKENDAI_USER_ENVIRON_NAMES=SECRET", "-e", "SECRET=s3cret-value",
+		"-e", "BACKENDAI_SESSION_TYPE=" + tc.sessionType, "-e", "BACKENDAI_STARTUP_COMMAND=" + tc.startup,
+	}
+	args = append(args, options...)
+	if tc.image != nil {
+		args = append(append(args, "--"), tc.image...)
+	}
+	return startKernel(t, dir, "image", args...)
+}
+
+func TestKernelEntrypointCommandInContainer(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not on the PATH")
+	}
+	dir := buildEntrypoint(t, map[string]string{"image/none": "", "user/none": ""})
+	user := `id; grep -E "^Cap(Prm|Eff)" /proc/self/status; echo fds; ls /proc/$$/fd; echo fds-end`
+	output := "echo to-stdout; echo to-stderr >&2; yes line | head -n 100000; echo the-end"
+	for name, tc := range map[string]kernelCase{
+		"exit 0":            {sessionType: "batch", startup: "true # hidden-command", code: "0"},
+		"exit 3":            {sessionType: "batch", startup: "exit 3", code: "3"},
+		"SIGKILL":           {sessionType: "batch", startup: "kill -KILL $$", code: "137"},
+		"replica":           {sessionType: "inference", image: []string{"sh", "-c", "exit 5"}, code: "5"},
+		"replica without":   {sessionType: "inference", code: "1", log: []string{"no command to run"}},
+		"not found":         {sessionType: "batch", image: []string{"hidden-command"}, code: "127"},
+		"not executable":    {sessionType: "batch", image: []string{"/etc/passwd"}, code: "126"},
+		"startup not found": {sessionType: "batch", startup: "no-such-command", code: "127"},
+		"the user": {sessionType: "batch", image: []string{"sh", "-c", user}, code: "0", log: []string{
+			"uid=1000(work) gid=1000(work)", "CapPrm:\t0000000000000000", "CapEff:\t0000000000000000", "fds\n0\n1\n2\nfds-end",
+		}},
+		"output": {sessionType: "batch", startup: output, code: "0", log: []string{"to-stdout", "to-stderr", "the-end"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kernel := commandKernel(t, dir, tc)
+			code := strings.TrimSpace(docker(t, "wait", kernel))
+			log := docker(t, "logs", kernel)
+			if code != tc.code {
+				t.Errorf("exit code = %s, want %s: %s", code, tc.code, log)
+			}
+			for _, want := range tc.log {
+				if !strings.Contains(log, want) {
+					t.Errorf("no %q in the log: %s", want, log)
+				}
+			}
+			if lines := strings.Count(log, "line\n"); name == "output" && lines != 100000 {
+				t.Errorf("%d lines of output", lines)
+			}
+			if strings.Contains(log, "s3cret-value") || strings.Contains(log, "hidden-command") {
+				t.Errorf("a value or a command is in the log: %s", log)
+			}
+		})
+	}
+
+	// An interactive kernel outlives its command and reaps what the command left.
+	interactive := commandKernel(t, dir, kernelCase{sessionType: "interactive", startup: "(sleep 1 &); exit 3"})
+	waitLog(t, interactive, "the command ended")
+	docker(t, "exec", interactive, "sleep", "2")
+	if states := docker(t, "exec", interactive, "sh", "-c", "cat /proc/[0-9]*/status | grep ^State"); strings.Contains(states, "Z (") {
+		t.Errorf("a zombie is left: %s", states)
+	}
+	stopped(t, interactive)
+
+	// The end signal reaches the command and its children.
+	trapped := commandKernel(t, dir, kernelCase{sessionType: "batch", startup: "(trap 'echo child-term; exit' TERM; echo child-up; sleep 60 & wait) & " +
+		"trap 'echo command-term; exit 0' TERM; wait"})
+	waitLog(t, trapped, "child-up")
+	stopped(t, trapped)
+	for _, want := range []string{"command-term", "child-term"} {
+		if log := docker(t, "logs", trapped); !strings.Contains(log, want) {
+			t.Errorf("no %q in the log: %s", want, log)
+		}
+	}
+
+	// A command that ignores the signal ends at the timeout.
+	deaf := commandKernel(t, dir, kernelCase{sessionType: "batch", startup: "trap '' TERM; echo deaf; sleep 300"},
+		"-e", "BACKENDAI_STOP_TIMEOUT=1")
+	waitLog(t, deaf, "deaf\n")
+	stopped(t, deaf)
 }
