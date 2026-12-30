@@ -13,6 +13,16 @@ SELECT id, ingress_group_id, execution_environment_id, kind, settings, gateway_n
 FROM ingresses
 WHERE id = ANY(@ids::uuid[]);
 
+-- name: GetIngressAuths :many
+-- The settings of the Gateway of each authenticated ingress. They are of the ingress only in the
+-- row of the Gateway it has now that names it: with no such row they are pending.
+SELECT i.id, COALESCE(r.state, 'pending')::text AS state, COALESCE(r.failure_reason, '')::text AS failure_reason
+FROM ingresses i
+JOIN ingress_groups g ON g.id = i.ingress_group_id
+LEFT JOIN ingress_gateway_auths r ON r.execution_environment_id = i.execution_environment_id
+    AND r.gateway_namespace = i.gateway_namespace AND r.gateway_name = i.gateway_name AND r.ingress_id = i.id
+WHERE i.id = ANY(@ids::uuid[]) AND g.purpose = 'authenticated' AND i.gateway_name IS NOT NULL;
+
 -- name: LockIngressCluster :one
 -- The lock of a create and of an update. It blocks an update and a purge of the execution environment.
 SELECT kind, namespace

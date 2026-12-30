@@ -91,6 +91,43 @@ func (q *Queries) GetIngress(ctx context.Context, db DBTX, id ingress.IngressID)
 	return i, err
 }
 
+const getIngressAuths = `-- name: GetIngressAuths :many
+SELECT i.id, COALESCE(r.state, 'pending')::text AS state, COALESCE(r.failure_reason, '')::text AS failure_reason
+FROM ingresses i
+JOIN ingress_groups g ON g.id = i.ingress_group_id
+LEFT JOIN ingress_gateway_auths r ON r.execution_environment_id = i.execution_environment_id
+    AND r.gateway_namespace = i.gateway_namespace AND r.gateway_name = i.gateway_name AND r.ingress_id = i.id
+WHERE i.id = ANY($1::uuid[]) AND g.purpose = 'authenticated' AND i.gateway_name IS NOT NULL
+`
+
+type GetIngressAuthsRow struct {
+	ID            ingress.IngressID
+	State         string
+	FailureReason string
+}
+
+// The settings of the Gateway of each authenticated ingress. They are of the ingress only in the
+// row of the Gateway it has now that names it: with no such row they are pending.
+func (q *Queries) GetIngressAuths(ctx context.Context, db DBTX, ids []uuid.UUID) ([]GetIngressAuthsRow, error) {
+	rows, err := db.Query(ctx, getIngressAuths, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetIngressAuthsRow{}
+	for rows.Next() {
+		var i GetIngressAuthsRow
+		if err := rows.Scan(&i.ID, &i.State, &i.FailureReason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getIngresses = `-- name: GetIngresses :many
 SELECT id, ingress_group_id, execution_environment_id, kind, settings, gateway_namespace, gateway_name, created_at, updated_at
 FROM ingresses

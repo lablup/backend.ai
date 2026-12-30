@@ -260,11 +260,17 @@ func (j *Job) issue(ctx context.Context, s *settings) error {
 func (j *Job) write(ctx context.Context, s *settings, token gatewayauth.Token) error {
 	auth := j.auth(s.target.Location, token)
 	reply, err := s.runtime.ApplyGatewayAuth(ctx, auth)
+	// The API serves the saved reason, and an error of a cluster may hold its address or an
+	// account name: the text goes to the log alone.
 	if err != nil {
-		return j.save(ctx, s, gatewayauth.StateFailed, redact("write the settings: "+err.Error(), token))
+		slog.WarnContext(ctx, "write the settings of the Gateway failed",
+			"ingress", s.target.IngressID, "gateway", s.target.Location.Name, "error", redact(err.Error(), token))
+		return j.save(ctx, s, gatewayauth.StateFailed, "write the settings: the request to the cluster failed")
 	}
 	if reply.Rejected {
-		return j.save(ctx, s, gatewayauth.StateFailed, redact(reply.Code+": "+reply.Message, token))
+		slog.WarnContext(ctx, "the cluster refused the settings of the Gateway", "ingress", s.target.IngressID,
+			"gateway", s.target.Location.Name, "code", reply.Code, "message", redact(reply.Message, token))
+		return j.save(ctx, s, gatewayauth.StateFailed, "the cluster refused the settings: "+reply.Code)
 	}
 	status, err := s.runtime.ObserveGatewayAuth(ctx, auth)
 	if err != nil {

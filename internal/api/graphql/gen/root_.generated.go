@@ -1678,6 +1678,8 @@ type ComplexityRoot struct {
 	}
 
 	Ingress struct {
+		AuthFailureReason      func(childComplexity int) int
+		AuthState              func(childComplexity int) int
 		CreatedAt              func(childComplexity int) int
 		EntityID               func(childComplexity int) int
 		ExecutionEnvironment   func(childComplexity int) int
@@ -11765,6 +11767,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IncludeSessionIdleChecksPayload.Successes(childComplexity), true
 
+	case "Ingress.authFailureReason":
+		if e.ComplexityRoot.Ingress.AuthFailureReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.AuthFailureReason(childComplexity), true
+	case "Ingress.authState":
+		if e.ComplexityRoot.Ingress.AuthState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Ingress.AuthState(childComplexity), true
 	case "Ingress.createdAt":
 		if e.ComplexityRoot.Ingress.CreatedAt == nil {
 			break
@@ -48518,6 +48532,15 @@ type IngressGateway {
 }
 
 """
+Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: ` + "`" + `PENDING` + "`" + ` is not applied yet, ` + "`" + `APPLIED` + "`" + ` is checked, and ` + "`" + `FAILED` + "`" + ` could not be written.
+"""
+enum IngressAuthState {
+  PENDING
+  APPLIED
+  FAILED
+}
+
+"""
 Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
 """
 type Ingress implements Node {
@@ -48549,6 +48572,14 @@ type Ingress implements Node {
   The Gateway of an ingress of the kind ` + "`" + `kubernetes` + "`" + `. null for a kind without one.
   """
   gateway: IngressGateway
+  """
+  Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+  """
+  authState: IngressAuthState
+  """
+  Why the settings are not applied. null when ` + "`" + `authState` + "`" + ` is null or ` + "`" + `APPLIED` + "`" + `, and while there is no reason to give.
+  """
+  authFailureReason: String
   """
   Time the ingress was created.
   """
@@ -74063,6 +74094,10 @@ func (ec *executionContext) childFields_Ingress(ctx context.Context, field graph
 		return ec.fieldContext_Ingress_settings(ctx, field)
 	case "gateway":
 		return ec.fieldContext_Ingress_gateway(ctx, field)
+	case "authState":
+		return ec.fieldContext_Ingress_authState(ctx, field)
+	case "authFailureReason":
+		return ec.fieldContext_Ingress_authFailureReason(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Ingress_createdAt(ctx, field)
 	case "updatedAt":

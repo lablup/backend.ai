@@ -146,5 +146,12 @@ func response(v ingress.Ingress) gen.Ingress {
 	if g := v.Gateway; g != nil {
 		out.Gateway = &gen.IngressGateway{Namespace: g.Namespace, Name: g.Name}
 	}
+	if a := v.Auth; a != nil {
+		state := gen.IngressAuthState(a.State)
+		out.AuthState = &state
+		if a.Reason != "" {
+			out.AuthFailureReason = &a.Reason
+		}
+	}
 	return out
 }

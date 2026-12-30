@@ -199,6 +199,52 @@ func (ec *executionContext) fieldContext_Ingress_gateway(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _Ingress_authState(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Ingress_authState(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AuthState, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressAuthState) graphql.Marshaler {
+			return ec.marshalOIngressAuthState2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAuthState(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Ingress_authState(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Ingress", field, false, false, "IngressAuthState")
+}
+
+func (ec *executionContext) _Ingress_authFailureReason(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Ingress_authFailureReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AuthFailureReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Ingress_authFailureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Ingress", field, false, false, "String")
+}
+
 func (ec *executionContext) _Ingress_createdAt(ctx context.Context, field graphql.CollectedField, obj *Ingress) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -588,6 +634,16 @@ func (ec *executionContext) _Ingress(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "authState":
+			out.Values[i] = ec._Ingress_authState(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "authFailureReason":
+			out.Values[i] = ec._Ingress_authFailureReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "createdAt":
 			out.Values[i] = ec._Ingress_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -692,6 +748,22 @@ func (ec *executionContext) marshalOIngress2ᚖgithubᚗcomᚋlablupᚋbackend�
 		return graphql.Null
 	}
 	return ec._Ingress(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOIngressAuthState2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAuthState(ctx context.Context, v any) (*IngressAuthState, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(IngressAuthState)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOIngressAuthState2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressAuthState(ctx context.Context, sel ast.SelectionSet, v *IngressAuthState) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGateway(ctx context.Context, sel ast.SelectionSet, v *IngressGateway) graphql.Marshaler {

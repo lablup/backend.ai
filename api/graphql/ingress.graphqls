@@ -13,6 +13,15 @@ type IngressGateway {
 }
 
 """
+Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+"""
+enum IngressAuthState {
+  PENDING
+  APPLIED
+  FAILED
+}
+
+"""
 Added in 27.01.0. The point where one cluster takes the app requests of one ingress group. Only a superadmin and a monitor read it.
 """
 type Ingress implements Node {
@@ -44,6 +53,14 @@ type Ingress implements Node {
   The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
   """
   gateway: IngressGateway
+  """
+  Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+  """
+  authState: IngressAuthState
+  """
+  Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+  """
+  authFailureReason: String
   """
   Time the ingress was created.
   """

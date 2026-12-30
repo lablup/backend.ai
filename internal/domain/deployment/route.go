@@ -95,7 +95,7 @@ func CheckRouteRequest(op errcode.Operation, s RouteSettings, serving []Revision
 }
 
 // Activation is the activation of the revision next on a deployment with the settings Route and
-// the active revisions Serving.
+// the served revisions Serving.
 type Activation struct {
 	Route   RouteSettings
 	Serving []RevisionPorts

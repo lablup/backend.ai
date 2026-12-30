@@ -7711,6 +7711,10 @@ type Ingress struct {
 	Settings any `json:"settings"`
 	// The Gateway of an ingress of the kind `kubernetes`. null for a kind without one.
 	Gateway *IngressGateway `json:"gateway,omitempty"`
+	// Whether the Gateway checks every request with ext_authz. null for an ingress of a public ingress group.
+	AuthState *IngressAuthState `json:"authState,omitempty"`
+	// Why the settings are not applied. null when `authState` is null or `APPLIED`, and while there is no reason to give.
+	AuthFailureReason *string `json:"authFailureReason,omitempty"`
 	// Time the ingress was created.
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress was last updated.
@@ -22409,6 +22413,64 @@ func (e *ImageType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ImageType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. Whether the Gateway of an authenticated ingress checks every request with ext_authz: `PENDING` is not applied yet, `APPLIED` is checked, and `FAILED` could not be written.
+type IngressAuthState string
+
+const (
+	IngressAuthStatePending IngressAuthState = "PENDING"
+	IngressAuthStateApplied IngressAuthState = "APPLIED"
+	IngressAuthStateFailed  IngressAuthState = "FAILED"
+)
+
+var AllIngressAuthState = []IngressAuthState{
+	IngressAuthStatePending,
+	IngressAuthStateApplied,
+	IngressAuthStateFailed,
+}
+
+func (e IngressAuthState) IsValid() bool {
+	switch e {
+	case IngressAuthStatePending, IngressAuthStateApplied, IngressAuthStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e IngressAuthState) String() string {
+	return string(e)
+}
+
+func (e *IngressAuthState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = IngressAuthState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid IngressAuthState", str)
+	}
+	return nil
+}
+
+func (e IngressAuthState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *IngressAuthState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e IngressAuthState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

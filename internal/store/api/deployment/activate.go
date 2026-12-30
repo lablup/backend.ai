@@ -86,7 +86,7 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 	if changed {
 		if err := s.checkActivation(ctx, tx, activationOf{
 			route:    deployment.RouteSettings{OpenToPublic: cur.OpenToPublic, Port: int4Ptr(cur.RoutePort)},
-			serving:  []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID},
+			serving:  []uuid.NullUUID{cur.CurrentRevisionID},
 			current:  active.CurrentRevisionID,
 			revision: in.RevisionID.UUID(), group: cur.ResourceGroupID,
 		}); err != nil {
@@ -96,7 +96,8 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 			return activated{}, err
 		}
 		route := routeOf{dep: in.DeploymentID, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}
-		if err := s.activateFrontend(ctx, tx, route, in.RevisionID.UUID()); err != nil {
+		activation := frontendActivation{route: route, current: cur.CurrentRevisionID, next: in.RevisionID.UUID()}
+		if err := s.activateFrontend(ctx, tx, activation); err != nil {
 			return activated{}, err
 		}
 	}
@@ -108,7 +109,7 @@ func (s *Store) activate(ctx context.Context, tx pgx.Tx, in deployment.ActivateI
 }
 
 // activationOf is the revision an activation makes the target of a deployment, with the route
-// settings and the revisions that are active.
+// settings and the revisions that are served: a target that was never served keeps no route.
 type activationOf struct {
 	route    deployment.RouteSettings
 	serving  []uuid.NullUUID

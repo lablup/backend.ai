@@ -268,18 +268,22 @@ func TestObserveGatewayAuth(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a message of the ClientTrafficPolicy is left out", func(t *testing.T) {
-		rt, objects := gatewayRuntime(t)
-		applyAuth(t, rt, testAuth())
-		refused := condition("Accepted", metav1.ConditionFalse, 2)
-		refused.Message = "invalid value " + testToken
-		setStatus(t, objects, securityRes, ours(accepted))
-		setStatus(t, objects, trafficRes, ours(refused))
-		got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())
-		if err != nil || got.Applied || strings.Contains(got.Reason, testToken) {
-			t.Errorf("applied = %v, token in the reason = %v, %v", got.Applied, strings.Contains(got.Reason, testToken), err)
-		}
-	})
+	// The API serves the reason: a message may quote the token or name an internal address.
+	for _, resource := range []string{securityRes, trafficRes} {
+		t.Run("a message is left out: "+resource, func(t *testing.T) {
+			rt, objects := gatewayRuntime(t)
+			applyAuth(t, rt, testAuth())
+			refused := condition("Accepted", metav1.ConditionFalse, 2)
+			refused.Message = "invalid value " + testToken
+			setStatus(t, objects, securityRes, ours(accepted))
+			setStatus(t, objects, trafficRes, ours(accepted))
+			setStatus(t, objects, resource, ours(refused))
+			got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())
+			if err != nil || got.Applied || !strings.HasSuffix(got.Reason, ": Accepted") {
+				t.Errorf("applied = %v, token in the reason = %v, %v", got.Applied, strings.Contains(got.Reason, testToken), err)
+			}
+		})
+	}
 	t.Run("absent", func(t *testing.T) {
 		rt, _ := gatewayRuntime(t)
 		got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())

@@ -87,6 +87,18 @@ func (s *Store) checkDefaultGroup(ctx context.Context, tx pgx.Tx, c componentRou
 	return nil
 }
 
+// lockDefaults takes the locks of both default marks, the authenticated one first, before the
+// write of an item locks a group. A bulk update runs its items in one transaction: an item that
+// waited for a mark while an earlier one held a group would deadlock with the move of that mark.
+func (s *Store) lockDefaults(ctx context.Context, tx pgx.Tx) error {
+	for _, purpose := range []ingressgroup.Purpose{ingressgroup.PurposeAuthenticated, ingressgroup.PurposePublic} {
+		if _, _, err := s.defaults.Default(ctx, tx, string(purpose)); err != nil {
+			return db.TranslateError(err, deployment.Type(), errcode.Update)
+		}
+	}
+	return nil
+}
+
 // routeChange is the route of a deployment before and after an update, and the ports of its
 // active revisions.
 type routeChange struct {
@@ -101,6 +113,9 @@ func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) er
 	open, port := c.before.open != c.after.open, !equalPorts(c.before.port, c.after.port)
 	if !open && !port {
 		return nil
+	}
+	if err := s.lockDefaults(ctx, tx); err != nil {
+		return err
 	}
 	target := c.after.dep.Runtime()
 	frontends, err := s.claim.Frontends(ctx, tx, target)
@@ -133,26 +148,43 @@ func (s *Store) updateFrontend(ctx context.Context, tx pgx.Tx, c routeChange) er
 	return s.claim.SetTargetPort(ctx, tx, ingressclaim.TargetPort{Target: target, Frontend: id, Port: intPort(c.after.port)})
 }
 
-// activateFrontend makes a frontend for a deployment with none that activates revision, and
-// refuses a revision that the frontend of the deployment cannot send to.
-func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, r routeOf, revision uuid.UUID) error {
-	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: revision, Valid: true})
+// frontendActivation is the activation of the revision next of the deployment of route, which
+// serves current.
+type frontendActivation struct {
+	route   routeOf
+	current uuid.NullUUID
+	next    uuid.UUID
+}
+
+// activateFrontend makes a frontend for a deployment with none that activates a revision. A
+// revision that the frontend of the deployment cannot send to is a conflict while the served
+// revision can take the frontend; otherwise the frontend goes, as only a revision that was
+// never served had an address.
+func (s *Store) activateFrontend(ctx context.Context, tx pgx.Tx, a frontendActivation) error {
+	next, err := s.revisionPorts(ctx, tx, errcode.Update, uuid.NullUUID{UUID: a.next, Valid: true})
 	if err != nil {
 		return err
 	}
-	frontends, err := s.claim.Frontends(ctx, tx, r.dep.Runtime())
+	target := a.route.dep.Runtime()
+	frontends, err := s.claim.Frontends(ctx, tx, target)
 	if err != nil {
 		return err
 	}
 	if len(frontends) == 0 {
-		return s.createFrontend(ctx, tx, r, next)
+		return s.createFrontend(ctx, tx, a.route, next)
 	}
-	for _, p := range next {
-		if !p.Addressable(r.port) {
-			return deployment.Conflict(errcode.Update, "the deployment has an ingress frontend and the revision has no HTTP port for it")
-		}
+	addressable := func(p deployment.RevisionPorts) bool { return p.Addressable(a.route.port) }
+	if !slices.ContainsFunc(next, func(p deployment.RevisionPorts) bool { return !addressable(p) }) {
+		return nil
 	}
-	return nil
+	served, err := s.revisionPorts(ctx, tx, errcode.Update, a.current)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(served, addressable) {
+		return deployment.Conflict(errcode.Update, "the deployment has an ingress frontend and the revision has no HTTP port for it")
+	}
+	return s.claim.DeleteFrontends(ctx, tx, target)
 }
 
 func equalPorts(a, b *int32) bool {

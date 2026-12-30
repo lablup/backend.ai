@@ -1,6 +1,9 @@
 package deploymentstore_test
 
 import (
+	"context"
+	"errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 )
 
 // frontends is the frontends of the deployment as purpose:port of the backend.
@@ -158,6 +162,7 @@ func TestActivationMakesTheFrontend(t *testing.T) {
 	if got := e.frontends(t, d.ID); got != "authenticated:first" {
 		t.Fatalf("frontends = %q", got)
 	}
+	e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
 	rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t))})
 	if err != nil {
 		t.Fatal(err)
@@ -181,5 +186,127 @@ func TestActivationMakesTheFrontend(t *testing.T) {
 	}
 	if got := e.frontends(t, other.ID); got != "authenticated:first" {
 		t.Fatalf("frontends = %q", got)
+	}
+}
+
+// serve makes revision the one the primary replica group of the deployment serves.
+func (e *env) serve(t *testing.T, id entity.DeploymentID, revision uuid.UUID) {
+	t.Helper()
+	e.exec(t, `UPDATE replica_groups SET current_revision_id = $2
+		WHERE id = (SELECT primary_replica_group_id FROM deployments WHERE id = $1)`, id.UUID(), revision)
+}
+
+// A deployment that serves no HTTP port drops the frontend that an HTTP revision it did not come
+// to serve made, when it takes a revision with no HTTP port again.
+func TestARevisionThatWasNotServedLeavesNoFrontend(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// reverted puts the target back before the activation, as after a failed rollout.
+		reverted bool
+	}{{"the rollout is canceled", false}, {"the rollout was reverted", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			d, err := e.createOfPorts(t, portsOf{name: "web"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			served := e.targetRevision(t, d.ID)
+			e.serve(t, d.ID, served.UUID())
+			in := revisionOfPorts(e.image(t), 8000)
+			in.Activate = true
+			if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
+				t.Fatal(err)
+			}
+			next := served
+			if c.reverted {
+				e.exec(t, `UPDATE deployments SET target_revision_id = $2 WHERE id = $1`, d.ID.UUID(), served.UUID())
+				rev, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: revisionOfPorts(e.image(t))})
+				if err != nil {
+					t.Fatal(err)
+				}
+				next = rev.ID
+			}
+			if _, err := e.store.ActivateRevision(e.admin, deployment.ActivateInput{DeploymentID: d.ID, RevisionID: next}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.frontends(t, d.ID); got != "" {
+				t.Fatalf("frontends = %q", got)
+			}
+		})
+	}
+}
+
+// A public deployment whose port is not HTTP has no frontend, as the migration leaves it, and
+// still takes revisions.
+func TestAPublicDeploymentWithNoFrontendTakesARevisionThatIsNotHTTP(t *testing.T) {
+	e := newEnv(t)
+	d, err := e.createOfPorts(t, portsOf{name: "web", open: true, ports: []int32{8000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `DELETE FROM ingress_frontends`)
+	e.exec(t, `UPDATE deployment_revision_ports SET protocol = 'tcp'`)
+	e.serve(t, d.ID, e.targetRevision(t, d.ID).UUID())
+	image := e.image(t)
+	in := deployment.RevisionInput{ImageID: &image, Activate: true, Ports: []deployment.Port{{Port: 5900, Protocol: deployment.PortTCP}}}
+	if _, err := e.store.AddRevision(e.admin, deployment.AddRevisionInput{DeploymentID: d.ID, Revision: in}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.frontends(t, d.ID); got != "" {
+		t.Fatalf("frontends = %q", got)
+	}
+}
+
+// A bulk update that moves frontends both ways takes the locks of both default marks before the
+// lock of any group, so that a move of a default mark does not deadlock with it.
+func TestABulkUpdateAndADefaultMoveDoNotDeadlock(t *testing.T) {
+	e := newEnv(t)
+	var ids []entity.DeploymentID
+	for _, c := range []portsOf{{name: "opened", ports: []int32{8000}}, {name: "closed", open: true, ports: []int32{8000}}} {
+		d, err := e.createOfPorts(t, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, d.ID)
+	}
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// The store runs a write again after a deadlock, so this transaction finds one first.
+	if _, err := tx.Exec(t.Context(), `SET LOCAL deadlock_timeout = '10ms'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ingressuse.New().LockDefault(t.Context(), tx, "authenticated"); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var updated error
+	var failed int
+	wg.Go(func() {
+		res, err := e.store.PartialBulkUpdate(e.admin, []deployment.UpdateItem{
+			{ID: ids[0], Input: deployment.UpdateInput{OpenToPublic: patch.Set(true)}},
+			{ID: ids[1], Input: deployment.UpdateInput{OpenToPublic: patch.Set(false)}},
+		})
+		updated, failed = err, len(res.Failed)
+	})
+	e.exec(t, `DO $$ BEGIN
+	FOR i IN 1..1000 LOOP
+		EXIT WHEN EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock');
+		PERFORM pg_sleep(0.01);
+		PERFORM pg_stat_clear_snapshot();
+	END LOOP;
+	IF NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') THEN
+		RAISE EXCEPTION 'the update did not wait';
+	END IF;
+END $$`)
+	_, locked := tx.Exec(t.Context(), `SELECT FROM ingress_groups WHERE is_default AND purpose = 'authenticated' FOR UPDATE`)
+	if err := errors.Join(locked, tx.Commit(t.Context())); err != nil {
+		t.Errorf("the move of the default mark = %v", err)
+	}
+	wg.Wait()
+	if updated != nil || failed != 0 {
+		t.Errorf("update = %v, failed = %d", updated, failed)
 	}
 }
