@@ -70,6 +70,8 @@ graphql:
       - partialBulkUnlinkUserResourceGroup
   role_user:
     link: [unlinkRoleUser, partialBulkUnlinkRoleUser]
+  session_app_request:
+    create: [startSessionApp, stopSessionApp]
   transition_history:
     search: [adminTransitionHistoryConnection, scopedTransitionHistoryConnection]
   user:
@@ -159,5 +161,7 @@ rest:
     link: [unlinkRoleUser, partialBulkUnlinkRoleUser]
   runtime_variant_preset:
     search: [searchRuntimeVariantPresetsOfVariant]
+  session_app_request:
+    create: [startSessionApp, stopSessionApp]
   transition_history:
     search: [adminSearchTransitionHistoryCursor, scopedSearchTransitionHistoryCursor]

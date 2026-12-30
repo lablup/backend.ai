@@ -142,6 +142,43 @@ func sessionResponse(s session.Session, d session.Detail) gen.Session {
 	return out
 }
 
+func startAppInput(in gen.StartSessionAppInput) session.StartAppInput {
+	out := session.StartAppInput{Name: in.Name}
+	if in.Arguments != nil {
+		for _, a := range *in.Arguments {
+			argument := session.AppArgument{Name: a.Name}
+			if a.Values != nil {
+				argument.Values = *a.Values
+			}
+			out.Arguments = append(out.Arguments, argument)
+		}
+	}
+	if in.Environ != nil {
+		for _, e := range *in.Environ {
+			out.Environ = append(out.Environ, session.EnvironInput{Key: e.Key, Value: e.Value})
+		}
+	}
+	return out
+}
+
+// appRequestResponse converts a request without the values of its arguments and environment
+// variables.
+func appRequestResponse(v session.AppRequest) gen.SessionAppRequest {
+	return gen.SessionAppRequest{
+		Id:            v.ID.UUID(),
+		SessionId:     v.SessionID.UUID(),
+		KernelId:      v.KernelID.UUID(),
+		AppName:       v.AppName,
+		Operation:     gen.SessionAppOperation(v.Operation),
+		Status:        gen.SessionAppRequestStatus(v.Status),
+		ArgumentNames: v.ArgumentNames(),
+		EnvironNames:  v.EnvironNames(),
+		ErrorMessage:  v.ErrorMessage,
+		CreatedAt:     v.CreatedAt,
+		UpdatedAt:     v.UpdatedAt,
+	}
+}
+
 func appResponses(apps []session.App) []gen.SessionApp {
 	out := make([]gen.SessionApp, len(apps))
 	for i, a := range apps {
