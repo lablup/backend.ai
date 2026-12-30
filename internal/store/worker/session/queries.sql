@@ -1515,12 +1515,11 @@ WHERE id = ANY(@ids::uuid[]);
 -- name: ComponentEnviron :many
 -- What each deployment that is a component of a deployment group gets for the components it
 -- depends on.
-SELECT c.deployment_id, t.name, e.id AS dependency_id, e.token::text AS token, d.url::text AS url
+SELECT c.deployment_id, t.deployment_id AS target_deployment_id, t.name, e.id AS dependency_id, e.token::text AS token
 FROM deployment_group_components c
 JOIN deployment_group_dependencies e ON e.component_id = c.id
 JOIN deployment_group_components t ON t.id = e.depends_on_component_id
-JOIN deployments d ON d.id = t.deployment_id
-WHERE c.deployment_id = ANY(@deployment_ids::uuid[]) AND e.token IS NOT NULL AND d.url IS NOT NULL;
+WHERE c.deployment_id = ANY(@deployment_ids::uuid[]) AND e.token IS NOT NULL;
 
 -- name: RecordKernelDevices :many
 -- Records the reported devices of each kernel: all of them or none, so nothing is written while
