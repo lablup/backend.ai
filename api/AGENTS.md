@@ -146,6 +146,7 @@ A schema change runs `apischema compat` and `scripts/check-webui-relay.sh`. Neit
 
 - A field that answers a `<Y>Page` or `<Y>Connection` of another entity under a parent is non-null.
 - When the user may read the parent but lacks the READ of the child type in it, the field answers an empty page, not Forbidden. The resolver uses `ListUnder` of the child (`pipeline.ReadUnder`), not the scoped search.
+- A child that is in the global scope only, not in the parent scope, is decided by the READ in the global scope: deciding in the parent shows ids and counts to a user who cannot get one.
 - A list under a parent has no `orderBy` when its row has no column to order by other than ids; it is read in the order of its key.
 - The offset search answers `<X>Page { items: [<X>!]!, totalCount: Int! }` (REST `items`, `total_count`). The arguments are `limit`, `offset` in this order, defaulting to `null`; a REST body takes `PageInput`.
 - The cursor search follows `proposals/BEP-1086/operations.md`: `admin<X>Connection` and `scoped<X>Connection` with `first`, `after`; REST `POST /v2/<tag>/search/cursor` and `/scoped/search/cursor` with `limit`, `after`. REST references the shared `PageInfo` schema by `$ref`.

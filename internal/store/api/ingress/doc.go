@@ -18,6 +18,11 @@
 //     address (FOR SHARE) waits for.
 //   - Get and BulkGet are one line each that calls internal/store/api/standard with
 //     ingressRows. The gate is the READ of the ingress.
+//   - GlobalSearch is one line that calls internal/store/api/standard. SearchOfGroup and
+//     SearchOfExecutionEnvironment are the same search under one parent. The gate of the three
+//     is the global READ of ingresses.
+//   - ListUnderGroup and ListUnderExecutionEnvironment are the list fields under a parent. The
+//     gate is the global READ of ingresses, and without it the page is empty.
 //   - Every ingress answered holds the settings of its Gateway that the worker saved, read in one
 //     statement for all of them.
 package ingressstore
