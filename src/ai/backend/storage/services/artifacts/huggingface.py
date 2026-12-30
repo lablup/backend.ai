@@ -43,6 +43,7 @@ from ai.backend.storage.config.unified import HuggingfaceConfig
 from ai.backend.storage.context_types import ArtifactVerifierContext
 from ai.backend.storage.data.storage.types import ImportStepContext, StorageTarget
 from ai.backend.storage.errors import (
+    ArtifactImportError,
     HuggingFaceAPIError,
     HuggingFaceModelNotFoundError,
     RegistryNotFoundError,
@@ -214,11 +215,24 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
             )
 
             while True:
-                headers = dict(headers_base)
-                if offset and accept_ranges:
-                    headers["Range"] = f"bytes={offset}-"
-
                 try:
+                    if retries:
+                        # Refresh metadata before retry
+                        probe_info = await self._probe_head()
+                        # Resuming here would append bytes that do not continue the ones already read.
+                        if offset and (not probe_info.accept_ranges or probe_info.etag != etag):
+                            raise ArtifactImportError(
+                                f"Cannot resume downloading {self._url} at offset={offset}: "
+                                "the file has changed or the server does not support ranges"
+                            )
+                        total = probe_info.total
+                        etag = probe_info.etag
+                        accept_ranges = probe_info.accept_ranges
+
+                    headers = dict(headers_base)
+                    if offset and accept_ranges:
+                        headers["Range"] = f"bytes={offset}-"
+
                     async with self._session.get(
                         self._url, headers=headers, allow_redirects=True
                     ) as resp:
@@ -244,7 +258,9 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     # Unexpected early EOF → retry
                     raise aiohttp.ClientPayloadError("Early EOF before Content-Length")
 
-                except _DOWNLOAD_RETRIABLE_ERROR as e:
+                except (*_DOWNLOAD_RETRIABLE_ERROR, aiohttp.ClientResponseError) as e:
+                    if isinstance(e, aiohttp.ClientResponseError) and e.status < 500:
+                        raise
                     retries += 1
                     if retries > self._max_retries:
                         raise aiohttp.ClientPayloadError(
@@ -261,12 +277,6 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     )
                     await asyncio.sleep(backoff)
                     backoff = min(backoff * 2, 30.0)
-
-                    # Refresh metadata before retry
-                    probe_info = await self._probe_head()
-                    total = probe_info.total
-                    etag = probe_info.etag
-                    accept_ranges = probe_info.accept_ranges
                     continue
         except Exception as e:
             # Update Redis with error status
