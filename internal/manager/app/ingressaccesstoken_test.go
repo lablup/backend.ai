@@ -37,7 +37,7 @@ func (a namedAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 	return requestctx.ActorUser{}, errcode.NewSystem("auth", "authenticate", errcode.Unauthorized).WithMsg("unknown token")
 }
 
-const accessTokenFields = `fieldId ingressFrontendId expiresAt createdAt`
+const accessTokenFields = `fieldId ingressFrontendId userId expiresAt createdAt`
 
 // accessTokenFixture holds a frontend of a deployment and one of a session in a project, and
 // one of a deployment in another project.
@@ -192,7 +192,7 @@ func ids(t *testing.T, a answer) []string {
 
 // restToken is a GraphQL token in the names of REST.
 func restToken(m map[string]any) map[string]any {
-	return map[string]any{"id": m["fieldId"], "ingress_frontend_id": m["ingressFrontendId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
+	return map[string]any{"id": m["fieldId"], "ingress_frontend_id": m["ingressFrontendId"], "user_id": m["userId"], "expires_at": m["expiresAt"], "created_at": m["createdAt"]}
 }
 
 func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
@@ -204,7 +204,7 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 	other := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	users := map[string]entity.UserID{}
 	auth := namedAuth{}
-	for name, role := range map[string]rbac.SystemRole{"admin": rbac.Superadmin, "monitor": rbac.Monitor, "editor": rbac.User, "reader": rbac.User, "outsider": rbac.User} {
+	for name, role := range map[string]rbac.SystemRole{"admin": rbac.Superadmin, "monitor": rbac.Monitor, "editor": rbac.User, "reader": rbac.User, "outsider": rbac.User, "app": rbac.User, "peer": rbac.User} {
 		users[name] = seed.NewUser(t, pool, seed.User{Domain: domain})
 		auth[name] = requestctx.ActorUser{ID: users[name], Role: role}
 	}
@@ -217,6 +217,15 @@ func newAccessTokenFixture(t *testing.T) *accessTokenFixture {
 	}
 	grants("editor", []rbac.Permission{rbac.PermissionRead, rbac.PermissionUpdate, rbac.PermissionHardDelete})
 	grants("reader", []rbac.Permission{rbac.PermissionRead})
+	// app and peer have the USE only, and the bits a user has on itself.
+	for _, name := range []string{"app", "peer"} {
+		seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{users[name]}, Grants: []seed.Grant{
+			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUse}, {On: entity.SessionKind{}.Type(), Perm: rbac.PermissionUse},
+		}})
+		seed.NewRole(t, pool, seed.Role{Scope: users[name].Runtime(), Users: []entity.UserID{users[name]}, Grants: []seed.Grant{
+			{On: entity.UserKind{}.Type(), Perm: rbac.PermissionRead}, {On: entity.UserKind{}.Type(), Perm: rbac.PermissionUpdate},
+		}})
+	}
 	f := &accessTokenFixture{t: t, logs: logs, project: project, admin: users["admin"], rows: ingressFrontendRows{t: t, pool: pool}}
 	f.base = startedServerAs(t, pool, auth) + app.APIPrefix
 
@@ -478,4 +487,77 @@ func TestServerSearchesIngressAccessTokens(t *testing.T) {
 		require.NotEmpty(t, a.code, "%v", variables)
 		require.Nil(t, a.data, "%v", variables)
 	}
+}
+
+// issueMine creates a personal token over both APIs.
+func (f *accessTokenFixture) issueMine(user, frontend string) (answer, answer) {
+	f.t.Helper()
+	const mutation = `mutation($id: UUID!, $input: CreateMyIngressAccessTokenInput!) { createMyIngressAccessToken(ingressFrontendId: $id, input: $input) { token accessToken { ` + accessTokenFields + ` } } }`
+	return f.rest(user, http.MethodPost, "ingress-frontends/"+frontend+"/access-tokens/my", `{}`),
+		f.gql(user, mutation, map[string]any{"id": frontend, "input": map[string]any{}})
+}
+
+// searchMine lists the personal tokens of the user over both APIs.
+func (f *accessTokenFixture) searchMine(user, frontend string) (answer, answer) {
+	f.t.Helper()
+	const query = `query($id: UUID!) { myIngressAccessTokens(ingressFrontendId: $id) { totalCount items { ` + accessTokenFields + ` } } }`
+	return f.rest(user, http.MethodPost, "ingress-frontends/"+frontend+"/access-tokens/my/search", `{}`),
+		f.gql(user, query, map[string]any{"id": frontend})
+}
+
+func TestServerServesPersonalIngressAccessTokens(t *testing.T) {
+	f := newAccessTokenFixture(t)
+	general, _ := f.issue("admin", f.deployment, "")
+	require.Equal(t, http.StatusCreated, general.status, "code %q", general.code)
+	require.Nil(t, general.data["access_token"].(map[string]any)["user_id"])
+
+	restIssued, gqlIssued := f.issueMine("app", f.deployment)
+	require.Equal(t, http.StatusCreated, restIssued.status, "code %q", restIssued.code)
+	require.Empty(t, gqlIssued.code)
+	restMade, gqlMade := restIssued.data["access_token"].(map[string]any), gqlIssued.data["accessToken"].(map[string]any)
+	require.NotEmpty(t, restMade["user_id"])
+	require.Equal(t, restMade["user_id"], gqlMade["userId"])
+
+	// The issue needs the USE; a frontend that does not exist is refused the same way.
+	missing := uuid.Must(uuid.NewV7()).String()
+	for _, c := range []struct{ user, frontend string }{
+		{"reader", f.deployment}, {"editor", f.deployment}, {"outsider", f.deployment}, {"monitor", f.deployment},
+		{"app", f.hidden}, {"app", missing},
+	} {
+		rest, gql := f.issueMine(c.user, c.frontend)
+		f.refused(c.user+" issue", refusal{http.StatusForbidden, "ingress-access-token_create_forbidden"}, rest, gql)
+	}
+
+	// The user reads its token; another user of the USE does not.
+	id := restMade["id"].(string)
+	rest, gql := f.get("app", id)
+	require.Equal(t, restMade, rest.data)
+	require.Equal(t, restMade, restToken(gql.data))
+	rest, gql = f.get("peer", id)
+	f.refused("peer get", refusal{http.StatusBadRequest, "ingress-access-token_read_bad-request"}, rest, gql)
+	rest, gql = f.purge("peer", id)
+	f.refused("peer purge", refusal{http.StatusBadRequest, "ingress-access-token_purge_bad-request"}, rest, gql)
+
+	// The list of a user has its tokens only; a frontend of another target and a missing one
+	// answer the same empty page.
+	rest, gql = f.searchMine("app", f.deployment)
+	require.Equal(t, []string{gqlMade["fieldId"].(string), id}, ids(t, rest))
+	require.Equal(t, ids(t, rest), ids(t, gql))
+	require.EqualValues(t, 2, rest.data["total_count"])
+	require.EqualValues(t, 2, gql.data["totalCount"])
+	for _, c := range []struct{ user, frontend string }{{"peer", f.deployment}, {"app", f.hidden}, {"app", missing}} {
+		rest, gql = f.searchMine(c.user, c.frontend)
+		require.Empty(t, ids(t, rest))
+		require.Empty(t, ids(t, gql))
+		require.EqualValues(t, 0, rest.data["total_count"])
+		require.EqualValues(t, 0, gql.data["totalCount"])
+	}
+
+	purged := f.rest("app", http.MethodPost, "ingress-access-tokens/"+id+"/purge", "")
+	require.Equal(t, http.StatusOK, purged.status, "code %q", purged.code)
+	require.Equal(t, restMade, purged.data)
+	purged = f.gql("app", `mutation($id: UUID!) { purgeIngressAccessToken(id: $id) { fieldId } }`, map[string]any{"id": gqlMade["fieldId"]})
+	require.Equal(t, gqlMade["fieldId"], purged.data["fieldId"])
+
+	f.noSecrets()
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/manager/app"
 )
 
 // appReply is the reply of an ext_authz request.
@@ -47,7 +48,7 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	role := seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{member, inactive}, Grants: []seed.Grant{
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUse},
 	}})
-	base := startedServerAs(t, pool, bearerAuth{})
+	base := startedServerAs(t, pool, bearerAuth{user: member})
 	rows := ingressFrontendRows{t: t, pool: pool}
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -107,7 +108,15 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	}
 	valid, ofB, ofC := token(a, time.Hour, nil), token(b, time.Hour, nil), token(c, time.Hour, nil)
 	expired, purged := token(a, -time.Second, nil), token(a, time.Hour, nil)
-	personal, ofInactive := token(a, time.Hour, &member), token(a, time.Hour, &inactive)
+	ofInactive := token(a, time.Hour, &inactive)
+	// The personal token of member is the one the API issues with its USE.
+	issued := as(t, "user").do(http.MethodPost, base+app.APIPrefix+"/v2/ingress-frontends/"+a+"/access-tokens/my", `{}`)
+	require.Equal(t, http.StatusCreated, issued.status)
+	personal, isText := issued.body["token"].(string)
+	require.True(t, isText)
+	_, secret, _ := strings.Cut(personal, ".")
+	secrets = append(secrets, secret)
+	personal = "Bearer " + personal
 	exec(`UPDATE users SET is_active = false WHERE id = $1`, inactive.UUID())
 	const jwt, unmoved = "header.payload.signature", "header.payload.unmoved"
 	jwtHash := sha256.Sum256([]byte(jwt))
