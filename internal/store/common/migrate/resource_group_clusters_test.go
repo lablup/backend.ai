@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
-	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/migrate"
 )
 
@@ -42,7 +42,7 @@ func kubernetesCluster(t *testing.T, db *sql.DB, name string, label *string) {
 
 func TestTheNodePoolLabelsBecomeKeysAndValuesOfTheResourceGroups(t *testing.T) {
 	t.Parallel()
-	key, value := executionenvironment.DefaultNodeLabelKey, executionenvironment.DefaultNodeLabelValue
+	key, value := ruletest.DefaultNodeLabelKey, ruletest.DefaultNodeLabelValue
 	cases := []struct {
 		name  string
 		label *string

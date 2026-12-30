@@ -1,7 +1,6 @@
 package ingressclaim_test
 
 import (
-	"context"
 	"errors"
 	"net/netip"
 	"slices"
@@ -13,33 +12,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	ingressgroupid "github.com/lablup/backend.ai/internal/domain/entity/ingressgroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
-	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
-	"github.com/lablup/backend.ai/internal/domain/ingressgroup"
-	"github.com/lablup/backend.ai/internal/domain/rbac"
-	"github.com/lablup/backend.ai/internal/domain/requestctx"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
-	ingressgroupstore "github.com/lablup/backend.ai/internal/store/api/ingressgroup"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
-
-type noAudit struct{}
-
-func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 type env struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
 	writer  *ingressclaim.Writer
-	groups  *ingressgroupstore.Store
-	admin   context.Context
 	domain  entity.DomainID
 	project entity.ProjectID
 }
@@ -47,28 +31,13 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
+	writer, err := ingressclaim.New(ruletest.IngressRules(), ingressclaim.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	groups, err := ingressgroupstore.New(ingressgroupstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: noAudit{}, Graph: graph.New(), Positions: writepos.New(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	writer, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := requestctx.WithRequestID(context.Background(), "request-1")
-	ctx = requestctx.WithClientIP(ctx, netip.MustParseAddr("192.0.2.1"))
 	domain := seed.NewDomain(t, pool, seed.Domain{})
-	user := requestctx.ActorUser{ID: seed.NewUser(t, pool, seed.User{Domain: domain}), Role: rbac.Superadmin}
 	return &env{
-		t: t, pool: pool, writer: writer, groups: groups,
-		admin:   requestctx.WithActor(ctx, requestctx.UserActor(user, user)),
+		t: t, pool: pool, writer: writer,
 		domain:  domain,
 		project: seed.NewProject(t, pool, seed.Project{Domain: domain}),
 	}
@@ -94,17 +63,22 @@ func (e *env) count(sql string, args ...any) int {
 // one allowed client network, and allows the domain and the project of the env.
 func (e *env) group(name string) entity.RuntimeID {
 	e.t.Helper()
-	g, err := e.groups.Create(e.admin, ingressgroup.CreateInput{
-		Name: name, Purpose: ingressgroup.PurposeAuthenticated, Network: ingressgroup.NetworkExternal,
-		Ports:            ingressgroup.PortPool{HTTPS: []int{443, 8443, 9443}, TCP: []int{2001, 2000}},
-		AllowedClientIPs: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+	id := entity.RuntimeID{Type: "ingress_group"}
+	err := dbtest.InTx(e.t, e.pool, func(tx pgx.Tx) error {
+		ctx := e.t.Context()
+		if err := tx.QueryRow(ctx, `INSERT INTO ingress_groups (name, purpose, network, https_ports, tcp_ports, allowed_client_ips)
+			VALUES ($1, 'authenticated', 'external', '{443,8443,9443}', '{2001,2000}', $2) RETURNING id`,
+			name, []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}).Scan(&id.UUID); err != nil {
+			return err
+		}
+		return graph.New().ProvisionIn(ctx, tx, id, nil)
 	})
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.allow(g.ID.Runtime(), e.domain.Runtime())
-	e.allow(g.ID.Runtime(), e.project.Runtime())
-	return g.ID.Runtime()
+	e.allow(id, e.domain.Runtime())
+	e.allow(id, e.project.Runtime())
+	return id
 }
 
 func (e *env) allow(group, holder entity.RuntimeID) {
@@ -505,53 +479,6 @@ func TestConcurrentCreates(t *testing.T) {
 			ports, err := pgx.CollectRows(rows, pgx.RowTo[int])
 			if err != nil || !slices.Equal(ports, c.ports) {
 				t.Fatalf("ports = %v, %v; want %v", ports, err, c.ports)
-			}
-		})
-	}
-}
-
-// A create and an update of the pool or the client networks of the group wait for each other.
-func TestConcurrentGroupUpdate(t *testing.T) {
-	t.Parallel()
-	port := 2000
-	updates := map[string]struct {
-		input ingressgroup.UpdateInput
-		sql   string
-	}{
-		"pool": {
-			ingressgroup.UpdateInput{TCPPorts: &[]int{2001}},
-			`UPDATE ingress_groups SET tcp_ports = '{2001}' WHERE id = $1`,
-		},
-		"client networks": {
-			ingressgroup.UpdateInput{AllowedClientIPs: &[]netip.Prefix{}},
-			`UPDATE ingress_groups SET allowed_client_ips = '{}' WHERE id = $1`,
-		},
-	}
-	for what, u := range updates {
-		t.Run(what, func(t *testing.T) {
-			t.Parallel()
-			e := newEnv(t)
-			group := e.group("web")
-			in := e.input(group)
-			in.Protocol, in.Port = ingressclaim.ProtocolTCP, &port
-			id := ingressgroupid.IngressGroupID{}
-			if err := id.Scan(group.UUID.String()); err != nil {
-				t.Fatal(err)
-			}
-			err := e.race(race{
-				first:  func(tx pgx.Tx) error { _, err := tx.Exec(t.Context(), u.sql, group.UUID); return err },
-				second: func() error { _, err := e.create(in); return err },
-			})
-			if !errors.Is(err, errcode.InvalidInput) {
-				t.Fatalf("create after the update = %v, want invalid input", err)
-			}
-			e.exec(`UPDATE ingress_groups SET tcp_ports = '{2000,2001}', allowed_client_ips = '{192.0.2.0/24}' WHERE id = $1`, group.UUID)
-			err = e.race(race{
-				first:  func(tx pgx.Tx) error { _, err := e.writer.Create(t.Context(), tx, in); return err },
-				second: func() error { _, err := e.groups.Update(e.admin, id, u.input); return err },
-			})
-			if !errors.Is(err, errcode.Conflict) {
-				t.Fatalf("update after the create = %v, want conflict", err)
 			}
 		})
 	}

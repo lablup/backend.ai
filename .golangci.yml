@@ -395,8 +395,8 @@ linters:
             - ${base-path}/internal/store/api/standard/**
             - ${base-path}/internal/store/api/audit/**
             - ${base-path}/internal/store/api/writepos/**
-            # The test files of pipeline, search, standard, audit and writepos are under the rule too.
-            - "!${base-path}/internal/store/common/**_test.go"
+            # The test files of the shared stores are under the rule too.
+            - ${base-path}/internal/store/api/rbac/**
           allow:
             - github.com/lablup/backend.ai/internal/domain/entity$
             - github.com/lablup/backend.ai/internal/domain/query$
@@ -419,6 +419,8 @@ linters:
             - ${base-path}/internal/store/api/pipeline/**
             - ${base-path}/internal/store/api/search/**
             - ${base-path}/internal/store/api/standard/**
+            # The tests of rbac alone: its code imports its own sqlc package.
+            - ${base-path}/internal/store/api/rbac/**_test.go
           allow:
             - github.com/lablup/backend.ai/internal/store/api/audit$
             - github.com/lablup/backend.ai/internal/store/api/pipeline$
@@ -430,7 +432,7 @@ linters:
             - github.com/lablup/backend.ai/internal/store/api/writepos$
           deny:
             - pkg: github.com/lablup/backend.ai/internal/store/api
-              desc: pipeline, search and standard, their tests included, import no entity store
+              desc: pipeline, search and standard, their tests included, and the tests of rbac import no entity store
         store-common-graph:
           files:
             - ${base-path}/internal/store/common/**
@@ -443,7 +445,6 @@ linters:
         store-common:
           files:
             - ${base-path}/internal/store/common/**
-            - "!$test"
           deny:
             - pkg: github.com/lablup/backend.ai/internal/store/api
               desc: store/common is used by both servers and imports neither server store
