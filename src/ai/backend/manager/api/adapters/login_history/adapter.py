@@ -37,6 +37,8 @@ from ai.backend.manager.models.condition_utils import (
 from ai.backend.manager.models.login_session.row import LoginHistoryRow
 from ai.backend.manager.models.login_session.searchers import LoginHistorySearcher
 from ai.backend.manager.models.specs.conditions.datetime import DateTimeConditions
+from ai.backend.manager.models.specs.conditions.string import StringConditions
+from ai.backend.manager.models.specs.conditions.uuid import UUIDConditions
 from ai.backend.manager.models.specs.searcher import GlobalSearcher
 from ai.backend.manager.repositories.auth.options import LoginHistoryConditions, LoginHistoryOrders
 from ai.backend.manager.services.auth.actions.bulk_get_login_history import (
@@ -137,24 +139,10 @@ class LoginHistoryAdapter(BaseAdapter):
 
     def _convert_filter(self, f: LoginHistoryFilter) -> list[QueryCondition]:
         conditions: list[QueryCondition] = []
-        if f.field_id is not None:
-            condition = f.field_id.build_query_condition(
-                equals_factory=LoginHistoryConditions.by_id_equals,
-                in_factory=LoginHistoryConditions.by_id_in,
-            )
-            if condition is not None:
-                conditions.append(condition)
-        if f.domain_name is not None:
-            condition = self.convert_string_filter(
-                f.domain_name,
-                contains_factory=LoginHistoryConditions.by_domain_name_contains,
-                equals_factory=LoginHistoryConditions.by_domain_name_equals,
-                starts_with_factory=LoginHistoryConditions.by_domain_name_starts_with,
-                ends_with_factory=LoginHistoryConditions.by_domain_name_ends_with,
-                in_factory=LoginHistoryConditions.by_domain_name_in,
-            )
-            if condition is not None:
-                conditions.append(condition)
+        conditions.extend(self.apply_uuid_filter(f.field_id, UUIDConditions(LoginHistoryRow.id)))
+        conditions.extend(
+            self.apply_string_filter(f.domain_name, StringConditions(LoginHistoryRow.domain_name))
+        )
         if f.result is not None:
             self._apply_result_filter(f.result, conditions)
         conditions.extend(
