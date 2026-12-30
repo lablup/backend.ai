@@ -30,9 +30,9 @@ const (
 // caller holds the row lock of the target. Pend is the exception: it changes the state alone, so
 // it locks only the frontends, and its caller needs no lock of the target. ReleaseSessionFrontends
 // deletes the backends after the frontends: the one other writer of a backend of a session is
-// Create, and the row lock of the session orders the two. RemoveReleased locks no row of the target:
-// it locks the groups and the backend, then the frontends of the target in the order of their
-// ids, and deletes the backend left with no frontend.
+// Create, and the row lock of the session orders the two. RemoveReleased locks the row of the
+// target FOR SHARE, so that its state does not change under it, then the groups and the backend,
+// then the frontends of the target in the order of their ids.
 
 // Regroup is the move of a frontend to another group.
 type Regroup struct {
@@ -453,14 +453,21 @@ func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.R
 	return nil
 }
 
+// Targets judges the state of a session or a deployment.
+type Targets interface {
+	// Ended reports whether the session or the deployment in the state has ended.
+	Ended(target entity.Type, state string) bool
+}
+
 // RemoveReleased removes a releasing frontend whose address is closed, with its names, ports
-// and logins, and the ingress of a backend left with no frontend, with the tokens of the ingress.
-// A frontend that is gone or not releasing stays as it is.
+// and logins. The ingress of a backend left with no frontend stays with its tokens, unless its
+// deletion is wanted or its session or deployment has ended: then it goes with them. A frontend
+// that is gone or not releasing stays as it is.
 //
-// A deployment that lost a backend has its other frontends made pending, as a write of one has to
+// A deployment that lost a backend with the ingress has its other frontends made pending, as a write of one has to
 // follow (appaddress.Address.Backends), and the call reports true: wake the deployment Machine
 // after the commit.
-func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) (bool, error) {
+func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID, targets Targets) (bool, error) {
 	claim := Input{op: errcode.Purge}
 	of, found, err := db.Optional(w.q.GetClaimFrontendBackend(ctx, tx, frontend))
 	if err != nil {
@@ -470,6 +477,10 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 		return false, nil
 	}
 	claim.Target = entity.RuntimeID{Type: entity.Type(of.EntityType), UUID: of.EntityID}
+	state, err := w.lockTarget(ctx, tx, claim.Target)
+	if err != nil {
+		return false, translate(err, claim)
+	}
 	groups, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
 	if err != nil {
 		return false, translate(err, claim)
@@ -498,13 +509,31 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 	if err != nil {
 		return false, translate(err, claim)
 	}
-	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+	ended := targets.Ended(claim.Target.Type, state)
+	var gone []uuid.UUID
+	for _, e := range empty {
+		if e.Purged || ended {
+			gone = append(gone, e.ID)
+		}
+	}
+	if err := w.purgeIngresses(ctx, tx, gone); err != nil {
 		return false, err
 	}
-	if len(empty) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {
+	if len(gone) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {
 		return false, nil
 	}
 	return true, w.Pend(ctx, tx, []uuid.UUID{of.EntityID})
+}
+
+// lockTarget locks the row of the session or the deployment FOR SHARE and returns its state,
+// empty for one with no row.
+func (w *Writer) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (string, error) {
+	lock := w.q.LockClaimDeployment
+	if target.Type == (entity.SessionKind{}).Type() {
+		lock = w.q.LockClaimSession
+	}
+	state, _, err := db.Optional(lock(ctx, tx, target.UUID))
+	return state, err
 }
 
 // HasFrontends reports whether the target has a frontend, a releasing one included.
@@ -520,8 +549,8 @@ func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.Runt
 
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
 // no external object registered for it in runtime_objects, under the target ingress_frontend and
-// its id, is deleted with its names, ports and logins, and a backend left with no frontend goes
-// with its ingress and the tokens of the ingress. A registered one becomes releasing and keeps its address until it is
+// its id, is deleted with its names, ports and logins. A backend left with no frontend, one whose
+// addresses were released before too, goes with its ingress and the tokens of the ingress. A registered one becomes releasing and keeps its address until it is
 // removed outside; a releasing one stays as it is. The caller holds the row locks of the
 // sessions, and the writer of an external object registers it under the same locks.
 func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
@@ -533,9 +562,6 @@ func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, session
 	groups, err := w.q.ListClaimSessionGroups(ctx, tx, ids)
 	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
-	}
-	if len(groups) == 0 {
-		return nil
 	}
 	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
 		return db.TranslateError(err, typ, errcode.Update)

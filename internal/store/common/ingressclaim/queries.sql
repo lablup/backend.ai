@@ -308,10 +308,17 @@ ORDER BY b.ingress_id;
 DELETE FROM ingress_frontends
 WHERE id = @id::uuid AND state = 'releasing';
 
+-- name: LockClaimDeployment :one
+SELECT state
+FROM deployments
+WHERE id = @id::uuid
+FOR SHARE;
+
 -- name: ListEmptyClaimBackendIngresses :many
--- The ingress of the backend when it has no frontend.
-SELECT b.ingress_id::uuid AS id
+-- The ingress of the backend when it has no frontend, and whether its deletion is wanted.
+SELECT b.ingress_id::uuid AS id, (i.desired_state IS NOT DISTINCT FROM 'purged')::boolean AS purged
 FROM ingress_backends b
+JOIN ingresses i ON i.id = b.ingress_id
 WHERE b.id = @id::uuid
   AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id);
 

@@ -10,13 +10,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	workerreleasedfrontend "github.com/lablup/backend.ai/internal/store/worker/releasedfrontend"
 )
 
 // appReply is the reply of an ext_authz request.
@@ -211,6 +216,35 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 	refused("a preflight with no component token", options(preflight, func(in *appRequest) { in.component = "" }))
 	refused("a preflight of an unknown host", options(preflight, func(in *appRequest) { in.host = "c.web.example.com" }))
 
+	// With every address released and removed, the ingress and its tokens stay, and an address added
+	// again to the same app takes them.
+	ingressOfA := rows.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, a)
+	exec(`UPDATE ingress_gateway_groups SET https_ports = '{443}' WHERE id = $1`, web)
+	exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
+		VALUES ($1, 'domain', $2), ($1, 'project', $3)`, web, domain.UUID(), project.UUID())
+	writer, err := ingressclaim.New(ingressfrontend.Rules{}, ingressclaim.Options{})
+	require.NoError(t, err)
+	released, err := workerreleasedfrontend.New(pool, noWake{})
+	require.NoError(t, err)
+	exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE ingress_id = $1`, ingressOfA)
+	of, err := pool.Query(t.Context(), `SELECT id FROM ingress_frontends WHERE ingress_id = $1`, ingressOfA)
+	require.NoError(t, err)
+	ids, err := pgx.CollectRows(of, pgx.RowTo[ingressid.FrontendID])
+	require.NoError(t, err)
+	for _, id := range ids {
+		require.NoError(t, released.Remove(t.Context(), id))
+	}
+	refused("a token of an ingress with no address", request(nil))
+	name := "a"
+	require.NoError(t, pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		_, err := writer.Create(t.Context(), tx, ingressclaim.Input{
+			Target: deployment, TargetPort: &port, Group: entity.RuntimeID{Type: "ingress_gateway_group", UUID: web},
+			Protocol: ingressclaim.ProtocolHTTP, Subdomain: &name,
+		})
+		return err
+	}))
+	allowed("a token after its address is added again", request(nil))
+
 	// The path is bounded: a longer name is not the check.
 	res, err := http.Get(base + gatewayauth.AuthPath + "foo")
 	require.NoError(t, err)
@@ -231,6 +265,11 @@ func TestServerJudgesAppRequestsByAccessToken(t *testing.T) {
 		require.False(t, strings.Contains(strings.Join(bodies, ""), secret), "a response has a token")
 	}
 }
+
+// noWake marks no Machine.
+type noWake struct{}
+
+func (noWake) Notify(entity.Type) {}
 
 // address adds another address of the ingress of the frontend of, in group, and returns its id.
 func (r ingressFrontendRows) address(of string, group uuid.UUID, subdomain string) string {

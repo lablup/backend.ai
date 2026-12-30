@@ -59,28 +59,41 @@ func TestIngressAccessMigrationTakeTheIngressOfTheirFrontend(t *testing.T) {
 // nothing. The message names row ids and no hash.
 func TestIngressAccessMigrationStops(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct{ change, want string }{
+	for name, c := range map[string]struct{ change, want, named string }{
 		"a token with no frontend": {
 			change: `SET session_replication_role = replica;
 				UPDATE public.ingress_access_tokens SET ingress_frontend_id = gen_random_uuid() WHERE token_hash = sha256('two');
 				SET session_replication_role = origin`,
 			want: "ingress access tokens whose ingress frontend has no row: ",
 		},
-		"one hash on one ingress": {
-			change: `UPDATE public.ingress_access_tokens SET token_hash = sha256('one') WHERE token_hash = sha256('two')`,
-			want:   "ingress access tokens of one ingress with the same hash: ",
+		"a login with no frontend": {
+			change: `SET session_replication_role = replica;
+				UPDATE public.ingress_access_logins SET ingress_frontend_id = gen_random_uuid();
+				SET session_replication_role = origin`,
+			want:  "ingress access logins whose ingress frontend has no row: ",
+			named: `SELECT id::text FROM public.ingress_access_logins`,
+		},
+		"one hash of two users on one ingress": {
+			change: `SET session_replication_role = replica;
+				UPDATE public.ingress_access_tokens SET token_hash = sha256('one'), user_id = gen_random_uuid() WHERE token_hash = sha256('two');
+				SET session_replication_role = origin`,
+			want: "ingress access tokens of one ingress with the same hash and different users: ",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			db, _ := accessRows(t)
 			mustExec(t, db, c.change)
-			named := queryText(t, db, `SELECT id::text FROM public.ingress_access_tokens t WHERE t.ingress_frontend_id NOT IN (SELECT id FROM public.ingress_frontends)
+			query := c.named
+			if query == "" {
+				query = `SELECT id::text FROM public.ingress_access_tokens t WHERE t.ingress_frontend_id NOT IN (SELECT id FROM public.ingress_frontends)
 				UNION SELECT t.id::text FROM public.ingress_access_tokens t WHERE t.created_at IS NOT NULL AND EXISTS (
 					SELECT 1 FROM public.ingress_access_tokens o JOIN public.ingress_frontends a ON a.id = o.ingress_frontend_id
 					JOIN public.ingress_frontends b ON b.ingress_id = a.ingress_id
 					WHERE b.id = t.ingress_frontend_id AND o.id <> t.id AND o.token_hash = t.token_hash)
-				ORDER BY 1 LIMIT 1`)
+				ORDER BY 1 LIMIT 1`
+			}
+			named := queryText(t, db, query)
 			hash := queryText(t, db, `SELECT encode(sha256('one'), 'hex')`)
 
 			err := upThrough(t, db, accessIngressStep)
@@ -91,6 +104,30 @@ func TestIngressAccessMigrationStops(t *testing.T) {
 				t.Fatal("the message has a hash")
 			}
 			wantText(t, db, "4", `SELECT count(ingress_frontend_id)::text FROM public.ingress_access_tokens`)
+		})
+	}
+}
+
+// Of the tokens of one ingress with one hash, the one that expires last stays, one without an
+// expiry being the last.
+func TestIngressAccessMigrationKeepsOneOfAHash(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]string{
+		"a later expiry": `expires_at = now() + interval '30 days'`,
+		"no expiry":      `expires_at = NULL, deployment_group_id = gen_random_uuid()`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db, second := accessRows(t)
+			mustExec(t, db, `SET session_replication_role = replica;
+				UPDATE public.ingress_access_tokens SET token_hash = sha256('one'), `+change+` WHERE ingress_frontend_id = '`+second+`';
+				SET session_replication_role = origin`)
+			kept := queryText(t, db, `SELECT id::text FROM public.ingress_access_tokens WHERE ingress_frontend_id = '`+second+`'`)
+
+			mustUpThrough(t, db, accessIngressStep)
+
+			wantText(t, db, "3", `SELECT count(*)::text FROM public.ingress_access_tokens`)
+			wantText(t, db, "1", `SELECT count(*)::text FROM public.ingress_access_tokens WHERE id = '`+kept+`'`)
 		})
 	}
 }

@@ -2,7 +2,8 @@
 // whose addresses the worker closes before their rows go.
 //
 //   - Due returns those releasing for a grace time or longer, the one tried longest ago first.
-//   - Remove deletes a releasing frontend, and the ingress of a backend left with none
+//   - Remove deletes a releasing frontend, and the ingress of a backend left with none if its
+//     deletion is wanted or its target has ended
 //     (ingressclaim.Writer.RemoveReleased). Call it once the routes are deleted: it gives up the
 //     name and port. One that is gone is success. A deployment that lost a backend has its other
 //     frontends pended and its Machine woken.

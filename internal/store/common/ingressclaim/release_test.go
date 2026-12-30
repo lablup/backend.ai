@@ -177,3 +177,36 @@ func TestReleaseWaitsForTheGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An ingress left with no address stays while its session runs and goes when the session ends.
+func TestTheEndOfASessionTakesAnIngressWithNoAddress(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	in := e.sessionInput(e.group("web"), "bare")
+	id, err := e.create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, id)
+	if err := dbtest.InTx(t, e.pool, func(tx pgx.Tx) error {
+		_, err := e.writer.RemoveReleased(t.Context(), tx, id, running{})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, nodes := e.ingresses(); rows != 1 || nodes != 1 {
+		t.Fatalf("%d ingresses and %d nodes of a running session, want 1 and 1", rows, nodes)
+	}
+
+	if err := e.release(in.Target, "terminated"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, nodes := e.ingresses(); rows != 0 || nodes != 0 {
+		t.Errorf("%d ingresses and %d nodes of an ended session, want none", rows, nodes)
+	}
+}
+
+// running judges every target as not ended.
+type running struct{}
+
+func (running) Ended(entity.Type, string) bool { return false }

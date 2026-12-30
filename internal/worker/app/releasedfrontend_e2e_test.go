@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
@@ -226,12 +227,12 @@ func TestTheAddressOfAReleasedFrontendIsClosedAndItsRowsGo(t *testing.T) {
 	if n := e.ingressRows(shared, sharedIngress); n != 3 {
 		t.Errorf("%d rows of the ingress with a frontend left, want 3", n)
 	}
-	if n := e.ingressRows(alone, aloneIngress); n != 0 {
-		t.Errorf("%d rows of the ingress with no frontend, want none", n)
+	// The ingress of an app of a session that has not ended stays with no address.
+	if n := e.ingressRows(alone, aloneIngress); n != 3 {
+		t.Errorf("%d rows of the ingress with no frontend, want 3", n)
 	}
-	// The token stays with its ingress and goes with it.
-	if got := e.id(`SELECT ingress_id FROM ingress_access_tokens`); got != sharedIngress {
-		t.Errorf("the token left is of %s, want %s", got, sharedIngress)
+	if got := e.id(`SELECT ingress_id FROM ingress_access_tokens WHERE ingress_id = $1`, aloneIngress); got != aloneIngress {
+		t.Errorf("the token is of %s, want %s", got, aloneIngress)
 	}
 	e.pass()
 	if err := e.store.Remove(t.Context(), released); err != nil {
@@ -241,6 +242,46 @@ func TestTheAddressOfAReleasedFrontendIsClosedAndItsRowsGo(t *testing.T) {
 		t.Errorf("remove a live frontend: %v", err)
 	}
 	e.wantKept(sibling, true, "after a removal of a live frontend")
+}
+
+// The ingress left with no address goes with its tokens when its deletion is wanted or its
+// session or deployment has ended.
+func TestTheLastAddressOfAnEndedTargetOrAPurgedIngressTakesTheIngress(t *testing.T) {
+	e := newReleasedEnv(t)
+	wanted := e.backend()
+	e.exec(`UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, e.ingressOf(wanted))
+	session, deployment := e.target("session"), e.target("deployment")
+	err := pgx.BeginFunc(t.Context(), e.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SET LOCAL session_replication_role = replica`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `INSERT INTO sessions (id, name, session_type, tier, cluster_size, resource_group_id, project_id, state, agent_selection_policy, handler_options, desired_state, state_changed_at, updated_at, terminated_at)
+			VALUES ($1, 's', 'interactive', 0, 1, gen_random_uuid(), gen_random_uuid(), 'terminated', 'strict', '{}', 'terminated', now(), now(), now())`, session); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count, terminated_at)
+			VALUES ($1, 'd', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'terminated', 'terminated', now(), now(), 1, now())`, deployment)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backends := []uuid.UUID{wanted, e.backendOf("session", session, "app"), e.backendOfPort(deployment, 8000)}
+	ingresses := make([]uuid.UUID, len(backends))
+	for i, backend := range backends {
+		ingresses[i] = e.ingressOf(backend)
+		e.exec(`INSERT INTO ingress_access_tokens (ingress_id, token_hash, expires_at) VALUES ($1, sha256('t'), now() + interval '1 day')`, ingresses[i])
+		e.frontend(backend, "public", "releasing")
+	}
+
+	e.pass()
+
+	for i, backend := range backends {
+		if n := e.ingressRows(backend, ingresses[i]); n != 0 {
+			t.Errorf("ingress %d: %d rows left, want none", i, n)
+		}
+	}
+	e.exec(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM ingress_access_tokens) THEN RAISE EXCEPTION 'a token is left'; END IF; END $$`)
 }
 
 // A failed delete of the routes and a worker that dies between the delete and the removal both
