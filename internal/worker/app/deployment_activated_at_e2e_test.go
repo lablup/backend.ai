@@ -150,3 +150,26 @@ func TestABlueGreenGivesTheActivationTimeAtTheSwitchOfThePrimaryGroup(t *testing
 		t.Fatalf("activated_at of the previous revision = %v, want %s unchanged", got, before)
 	}
 }
+
+func TestABlueGreenRolledBackBeforeTheSwitchGivesNoActivationTime(t *testing.T) {
+	h := newHarness(t)
+	d := h.newDeployed(deployment.StrategyBlueGreen, `{}`, 2)
+	before := h.activatedBefore(d.current)
+	h.exec(`UPDATE deployments SET deploying_timeout_seconds = 1 WHERE id = $1`, d.id)
+	next := h.activate(d.id, 2, deployment.StrategyBlueGreen, `{}`)
+	h.settle(true, func() bool {
+		tg := h.targetGroup(d.id)
+		return tg != uuid.Nil && h.text(`SELECT state FROM replica_groups WHERE id = $1`, tg) == "ready"
+	})
+	h.exec(`UPDATE deployments SET state_changed_at = now() - interval '1 hour' WHERE id = $1`, d.id)
+	h.settle(true, func() bool { return h.depState(d.id) == "ready" })
+	if tg := h.targetGroup(d.id); tg != uuid.Nil {
+		t.Fatalf("target group after the rollback = %s, want none", tg)
+	}
+	if at := h.activatedAt(next); at != nil {
+		t.Fatalf("activated_at of the revision rolled back before the switch = %s, want NULL", at)
+	}
+	if got := h.activatedAt(d.current); got == nil || !got.Equal(before) {
+		t.Fatalf("activated_at of the revision that stayed current = %v, want %s unchanged", got, before)
+	}
+}
