@@ -58,6 +58,9 @@ type authCluster struct {
 	failRoutes func()
 }
 
+// appRouteHost is the host name of the routes of appRoute.
+const appRouteHost = "app.example.com"
+
 func newFrontend() ingressfrontend.FrontendID {
 	return entity.NewFieldID[ingressfrontend.Kind](uuid.Must(uuid.NewV7()))
 }
@@ -72,7 +75,7 @@ func fakeAuthCluster(*testing.T) authCluster {
 			backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
 			frontend := newFrontend()
 			reply, err := apps.ApplyAppAddress(t.Context(), appaddress.Address{
-				Frontend: frontend, Gateway: gateway, Hostname: "app.example.com",
+				Frontend: frontend, Gateway: gateway, Hostname: appRouteHost,
 				Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
 				Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
 			})
@@ -112,10 +115,14 @@ func kubernetesAuthCluster(t *testing.T) authCluster {
 			t.Helper()
 			frontend := newFrontend()
 			parent := fake.Parent{Name: gateway.Name, Namespace: gateway.Namespace}
-			createRoute(t, objects, routeObject("app-"+frontend.String(), parent, map[string]any{
+			route := routeObject("app-"+frontend.String(), parent, map[string]any{
 				kubernetes.LabelManaged: "true", kubernetes.LabelKind: kubernetes.KindAppRoute,
 				kubernetes.LabelFrontend: frontend.String(),
-			}))
+			})
+			if err := unstructured.SetNestedStringSlice(route.Object, []string{appRouteHost}, "spec", "hostnames"); err != nil {
+				t.Fatal(err)
+			}
+			createRoute(t, objects, route)
 			return frontend
 		},
 		otherRoute: func(t *testing.T, name string, parent fake.Parent) {
@@ -217,7 +224,11 @@ func (c authCluster) observe(t *testing.T, want gatewayauth.Auth) gatewayauth.St
 
 func (c authCluster) delete(t *testing.T, public ...ingressfrontend.FrontendID) gatewayauth.Removal {
 	t.Helper()
-	removal, err := c.auths.DeleteGatewayAuth(t.Context(), gatewayauth.Deletion{Gateway: "apps", PublicFrontends: public})
+	hosts := map[ingressfrontend.FrontendID]string{}
+	for _, frontend := range public {
+		hosts[frontend] = appRouteHost
+	}
+	removal, err := c.auths.DeleteGatewayAuth(t.Context(), gatewayauth.Deletion{Gateway: "apps", PublicHosts: hosts})
 	if err != nil {
 		t.Fatal(err)
 	}
