@@ -22,11 +22,24 @@ func filterSpec() search.FilterSpec[ingressfrontend.TokenFilter] {
 				return search.TimeNullable(schema.IngressAccessTokensExpiresAt, *f.ExpiresAt)
 			},
 			search.TimeField(schema.IngressAccessTokensCreatedAt, func(f ingressfrontend.TokenFilter) *query.TimeFilter { return f.CreatedAt }),
+			func(f ingressfrontend.TokenFilter) search.Cond { return userCond(f.HasUser) },
 		},
 		Nested: func(f ingressfrontend.TokenFilter) search.Nested[ingressfrontend.TokenFilter] {
 			return search.Nested[ingressfrontend.TokenFilter]{And: f.And, Or: f.Or, Not: f.Not}
 		},
 	}
+}
+
+// userCond is the condition that a token records a user, or that it records none.
+func userCond(has *bool) search.Cond {
+	if has == nil {
+		return search.Cond{}
+	}
+	none := search.IsNull(schema.IngressAccessTokensUserID)
+	if *has {
+		return search.Not(none)
+	}
+	return none
 }
 
 // idCond is the condition of the id, a field id that search.UUIDField does not take.

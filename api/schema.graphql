@@ -13207,6 +13207,10 @@ type IngressAccessToken {
   Time the token was created.
   """
   createdAt: DateTime!
+  """
+  The ingress of the token. `null` when the caller may not read it.
+  """
+  ingress: Ingress
 }
 
 """
@@ -13219,6 +13223,10 @@ input IngressAccessTokenFilter {
   """
   expiresAt: DateTimeFilter = null
   createdAt: DateTimeFilter = null
+  """
+  `true` for a personal token, which records a user, `false` for a token that records none.
+  """
+  hasUser: Boolean = null
 }
 
 """
@@ -13255,6 +13263,10 @@ type IngressFrontend {
   UUID of the ingress.
   """
   ingressId: UUID!
+  """
+  The ingress of the ingress frontend. `null` when the caller may not read it.
+  """
+  ingress: Ingress
   """
   Type of the target the requests go to: `session` or `deployment`.
   """
@@ -36637,6 +36649,13 @@ extend type Mutation {
   Added in 27.01.0. Purge several auto mounts. Each item is answered for separately, and `successes` holds the auto mounts as they were before the removal. An auto mount that is not soft deleted is a conflict.
   """
   partialBulkPurgeVFolderAutoMount(input: PartialBulkPurgeVFolderAutoMountInput!): PartialBulkVFolderAutoMountPayload!
+}
+
+extend type Project {
+  """
+  Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects access tokens; with no `limit` the page has 10 access tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingressAccessTokens(filter: IngressAccessTokenFilter = null, orderBy: [IngressAccessTokenOrderBy!] = null, limit: Int = null, offset: Int = null): IngressAccessTokenPage!
 }
 
 extend type Project {

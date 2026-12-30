@@ -11,6 +11,9 @@
 //     another user than its requester is refused.
 //   - GetToken and SearchTokens need the READ of the ingress. Expired tokens are answered too.
 //     They do not read the token hash.
+//   - SearchTokensOfProject needs the READ of the project and answers the tokens of the ingresses
+//     the project owns that the acting user may read. The READ of each ingress is a condition of
+//     the statement, so it reads no ingress id first.
 //   - PurgeToken needs the UPDATE of the ingress. A token a dependency of a deployment group
 //     refers to is a conflict.
 //   - LookupAppFrontend, LookupAppCredential and LookupAppLogin read, with no gate

@@ -26,6 +26,11 @@ func (r *deploymentResolver) IngressFrontends(ctx context.Context, obj *gen.Depl
 	return ingressFrontendPage(res), nil
 }
 
+// Ingress is the resolver for the ingress field.
+func (r *ingressFrontendResolver) Ingress(ctx context.Context, obj *gen.IngressFrontend) (*gen.Ingress, error) {
+	return r.ingressOf(ctx, obj.IngressID)
+}
+
 // IngressFrontends is the resolver for the ingressFrontends field.
 func (r *ingressGatewayGroupResolver) IngressFrontends(ctx context.Context, obj *gen.IngressGatewayGroup, filter *gen.IngressFrontendFilter, orderBy []*gen.IngressFrontendOrderBy, limit *int, offset *int) (*gen.IngressFrontendPage, error) {
 	in, err := ingressFrontendSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
@@ -100,3 +105,8 @@ func (r *sessionResolver) IngressFrontends(ctx context.Context, obj *gen.Session
 	}
 	return ingressFrontendPage(res), nil
 }
+
+// IngressFrontend returns gen.IngressFrontendResolver implementation.
+func (r *Resolver) IngressFrontend() gen.IngressFrontendResolver { return &ingressFrontendResolver{r} }
+
+type ingressFrontendResolver struct{ *Resolver }

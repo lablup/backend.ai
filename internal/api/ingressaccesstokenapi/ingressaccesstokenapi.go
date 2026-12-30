@@ -5,6 +5,7 @@ package ingressaccesstokenapi
 import (
 	"context"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -19,6 +20,7 @@ type Ops interface {
 	IssueMyToken(ctx context.Context, in ingressfrontend.IssueTokenInput) (ingressfrontend.IssuedToken, error)
 	GetToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error)
 	SearchTokens(ctx context.Context, of ingress.IngressID, in ingressfrontend.TokenSearchInput) (query.Result[ingressfrontend.AccessToken], error)
+	SearchTokensOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.TokenSearchInput) (query.Result[ingressfrontend.AccessToken], error)
 	PurgeToken(ctx context.Context, id ingressfrontendid.AccessTokenID) (ingressfrontend.AccessToken, error)
 }
 

@@ -27,6 +27,11 @@ func (r *ingressResolver) AccessTokens(ctx context.Context, obj *gen.Ingress, fi
 	return ingressAccessTokenPage(res), nil
 }
 
+// Ingress is the resolver for the ingress field.
+func (r *ingressAccessTokenResolver) Ingress(ctx context.Context, obj *gen.IngressAccessToken) (*gen.Ingress, error) {
+	return r.ingressOf(ctx, obj.IngressID)
+}
+
 // CreateIngressAccessToken is the resolver for the createIngressAccessToken field.
 func (r *mutationResolver) CreateIngressAccessToken(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressAccessTokenInput) (*gen.CreateIngressAccessTokenPayload, error) {
 	res, err := r.IngressGatewayTokens.IssueToken(ctx, ingressAccessTokenIssue(ingressID, input))
@@ -54,6 +59,19 @@ func (r *mutationResolver) PurgeIngressAccessToken(ctx context.Context, id uuid.
 	return ingressAccessTokenNode(t), nil
 }
 
+// IngressAccessTokens is the resolver for the ingressAccessTokens field.
+func (r *projectResolver) IngressAccessTokens(ctx context.Context, obj *gen.Project, filter *gen.IngressAccessTokenFilter, orderBy []*gen.IngressAccessTokenOrderBy, limit *int, offset *int) (*gen.IngressAccessTokenPage, error) {
+	in, err := ingressAccessTokenSearch(ctx, filter, orderBy, pageinput.Args{Limit: limit, Offset: offset})
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.IngressGatewayTokens.SearchTokensOfProject(ctx, projectID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	return ingressAccessTokenPage(res), nil
+}
+
 // IngressAccessToken is the resolver for the ingressAccessToken field.
 func (r *queryResolver) IngressAccessToken(ctx context.Context, id uuid.UUID) (*gen.IngressAccessToken, error) {
 	t, err := r.IngressGatewayTokens.GetToken(ctx, ingressAccessTokenID(id))
@@ -62,3 +80,10 @@ func (r *queryResolver) IngressAccessToken(ctx context.Context, id uuid.UUID) (*
 	}
 	return ingressAccessTokenNode(t), nil
 }
+
+// IngressAccessToken returns gen.IngressAccessTokenResolver implementation.
+func (r *Resolver) IngressAccessToken() gen.IngressAccessTokenResolver {
+	return &ingressAccessTokenResolver{r}
+}
+
+type ingressAccessTokenResolver struct{ *Resolver }
