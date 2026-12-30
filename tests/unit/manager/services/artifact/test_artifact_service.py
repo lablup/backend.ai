@@ -20,6 +20,23 @@ from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_registry import ArtifactRegistryID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.data.storage.registries.types import ModelSortKey, ModelTarget
+from ai.backend.common.dto.manager.artifact.response import (
+    ArtifactRevisionDTO,
+    GetRevisionReadmeResponse,
+)
+from ai.backend.common.dto.manager.artifact_registry.response import (
+    ArtifactDTO,
+    SearchArtifactsResponse,
+)
+from ai.backend.common.dto.manager.v2.artifact.types import (
+    ArtifactAvailability as ArtifactAvailabilityDTO,
+)
+from ai.backend.common.dto.manager.v2.artifact.types import (
+    ArtifactStatus as ArtifactStatusDTO,
+)
+from ai.backend.common.dto.manager.v2.artifact.types import (
+    ArtifactType as ArtifactTypeDTO,
+)
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -769,6 +786,96 @@ class TestScanArtifactsAction:
                 await artifact_service.scan(action)
 
             assert mock_client_instance.search_artifacts.call_count == 3
+
+    @pytest.mark.parametrize(
+        ("remote_readme", "stored_readme", "expected"),
+        [
+            ("# New", "# Stored", "# New"),
+            (None, "# Stored", None),
+            (TimeoutError(), "# Stored", "# Stored"),
+            (TimeoutError(), None, None),
+        ],
+        ids=["fetched", "removed-on-remote", "fetch-failed", "fetch-failed-nothing-stored"],
+    )
+    async def test_reservoir_scan_keeps_stored_readme_when_fetch_fails(
+        self,
+        artifact_service: ArtifactService,
+        mock_artifact_repository: MagicMock,
+        mock_artifact_registry_repository: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        registry_id: UUID,
+        remote_readme: str | Exception | None,
+        stored_readme: str | None,
+        expected: str | None,
+    ) -> None:
+        """A failed README request does not clear the stored README"""
+        now = datetime.now(UTC)
+        artifact_id = uuid4()
+        remote_artifacts = SearchArtifactsResponse(
+            artifacts=[
+                ArtifactDTO(
+                    id=artifact_id,
+                    name="model",
+                    type=ArtifactTypeDTO.MODEL,
+                    registry_id=uuid4(),
+                    source_registry_id=uuid4(),
+                    registry_type=ArtifactRegistryType.HUGGINGFACE,
+                    source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+                    availability=ArtifactAvailabilityDTO.ALIVE,
+                    scanned_at=now,
+                    updated_at=now,
+                    readonly=True,
+                    revisions=[
+                        ArtifactRevisionDTO(
+                            id=uuid4(),
+                            artifact_id=artifact_id,
+                            version="main",
+                            status=ArtifactStatusDTO.AVAILABLE,
+                        )
+                    ],
+                )
+            ]
+        )
+        mock_artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=ArtifactRegistryID(uuid4()),
+                registry_id=registry_id,
+                name="reservoir-default",
+                type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        mock_reservoir_repository.get_reservoir_registry_data_by_id = AsyncMock()
+        mock_artifact_repository.get_artifact_revision_readme = AsyncMock(
+            return_value=stored_readme
+        )
+        mock_artifact_repository.upsert_artifacts = AsyncMock(side_effect=lambda data: data)
+        mock_artifact_repository.upsert_artifact_revisions = AsyncMock(
+            side_effect=lambda revisions: revisions
+        )
+
+        with patch(
+            "ai.backend.manager.services.artifact.service.ReservoirRegistryClient"
+        ) as mock_client_cls:
+            client = mock_client_cls.return_value
+            client.search_artifacts = AsyncMock(return_value=remote_artifacts)
+            client.get_readme = AsyncMock(
+                side_effect=[
+                    remote_readme
+                    if isinstance(remote_readme, Exception)
+                    else GetRevisionReadmeResponse(readme=remote_readme)
+                ]
+            )
+            result = await artifact_service.scan(
+                ScanArtifactsAction(
+                    artifact_type=ArtifactType.MODEL,
+                    registry_id=registry_id,
+                    limit=None,
+                    order=None,
+                    search=None,
+                )
+            )
+
+        assert result.result[0].revisions[0].readme == expected
 
     async def test_registry_id_none_uses_default_registry(
         self,

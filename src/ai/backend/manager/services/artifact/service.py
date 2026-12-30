@@ -267,7 +267,12 @@ class ArtifactService:
                                 )
                                 readme = readme_resp.readme
                             except Exception:
-                                readme = None
+                                # None would clear the stored README.
+                                readme = (
+                                    await self._artifact_repository.get_artifact_revision_readme(
+                                        response_revision.id
+                                    )
+                                )
 
                             # Determine remote_status based on remote artifact status
                             # This allows delegate_import operations to be tracked properly
