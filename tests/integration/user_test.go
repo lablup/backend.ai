@@ -317,7 +317,7 @@ func (a userAPI) purge(ctx context.Context, id string) error {
 }
 
 // list returns the users that match the filter, in any state: the search leaves all but the ready
-// ones out without a state. match holds keys of the protocol's filter.
+// ones out without a state. match holds keys of the REST filter; GraphQL names id entityId.
 func (a userAPI) list(ctx context.Context, match map[string]any) ([]scenarioUser, error) {
 	states := []string{userReady, userDeleted, userPurging}
 	if a.protocol == ProtocolGraphQL {
