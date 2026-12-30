@@ -226,6 +226,10 @@ func prepareHome(root string, cfg kernelentrypoint.Config) error {
 // prepareSocketDir makes the directory of the app socket, which the user alone enters. The user
 // cannot replace it, for only root writes its parent.
 func prepareSocketDir(root string, cfg kernelentrypoint.Config) error {
+	// Before anything is made there: a mounted folder is shared, and keeps its owner and mode.
+	if err := refuseMountedSocketDir(root, cfg.Mounts); err != nil {
+		return err
+	}
 	dir, err := openDir(root, strings.TrimPrefix(kernelentrypoint.SocketDir, "/"))
 	if err != nil {
 		return fmt.Errorf("prepare the socket directory: %w", err)

@@ -24,10 +24,12 @@ var (
 	ErrAppTimeout  = errors.New("the port of the app did not open in time")
 	ErrAppRemains  = errors.New("processes of the app did not end")
 	ErrUnsupported = errors.New("the app cannot be started")
+	// ErrServedByUser tells that the port of an app without a process of ours is open already. It
+	// is no failure of a start.
+	ErrServedByUser = errors.New("the port of the app is open already")
 )
 
 const (
-	preopenProtocol = "preopen"
 	// appMarker is set for the process of an app and inherited by the processes it starts.
 	appMarker = "BACKENDAI_APP_PROCESS"
 )
@@ -59,6 +61,7 @@ type app struct {
 	abort   chan struct{} // closed by the one that stops the app
 	settled chan struct{} // closed once err tells how the start went
 	gone    chan struct{} // set by the one that stops the app, closed once it is removed
+	removed error         // how the removal went, set before gone is closed
 	err     error
 	process child // the zero value until started
 	exited  bool
@@ -69,32 +72,41 @@ type apps struct {
 	mu       sync.Mutex
 	byName   map[string]*app
 	known    []kernelentrypoint.App
+	preopen  []uint16
 	sup      *supervisor
 	commands appCommands
 	waits    appWaits
 }
 
-func newApps(known []kernelentrypoint.App, sup *supervisor, commands appCommands) *apps {
-	return &apps{byName: map[string]*app{}, known: known, sup: sup, commands: commands, waits: defaultWaits()}
+func newApps(cfg kernelentrypoint.Config, sup *supervisor, commands appCommands) *apps {
+	return &apps{
+		byName: map[string]*app{}, known: cfg.Apps, preopen: cfg.PreopenPorts,
+		sup: sup, commands: commands, waits: defaultWaits(),
+	}
 }
 
-// The port of ttyd, which the list of apps of a session does not hold.
+// The port of ttyd in a kernel whose list of apps is empty: the list of a main kernel always
+// holds it, and only the other kernels of a session have no list.
 const ttydPort = 7681
 
-// lookup returns the ports of an app and whether it has no process.
-func (m *apps) lookup(name string) ([]int, bool) {
+// lookup returns the ports of an app.
+func (m *apps) lookup(name string) []int {
 	var ports []int
-	preopen := false
 	for _, a := range m.known {
 		if a.Name == name {
 			ports = append(ports, a.Ports...)
-			preopen = a.Protocol == preopenProtocol
 		}
 	}
 	if len(ports) == 0 && name == ttydName {
 		ports = []int{ttydPort}
 	}
-	return ports, preopen
+	return ports
+}
+
+// isPreopen reports whether name is the app of a preopen port, which is named by its number. The
+// protocol of the list does not tell: it says http.
+func (m *apps) isPreopen(name string) bool {
+	return slices.ContainsFunc(m.preopen, func(p uint16) bool { return strconv.Itoa(int(p)) == name })
 }
 
 // step is what a start does with the app it finds.
@@ -111,12 +123,12 @@ const (
 // start starts the app unless it is running. A request for one that is starting gets the result
 // of that start.
 func (m *apps) start(name string, req kernelentrypoint.StartAppRequest) error {
-	ports, preopen := m.lookup(name)
+	if m.isPreopen(name) {
+		return nil // the user runs the server of a preopen port
+	}
+	ports := m.lookup(name)
 	if len(ports) == 0 {
 		return ErrUnknownApp
-	}
-	if preopen {
-		return nil // the user runs the server of a preopen port
 	}
 	for {
 		a, next := m.claim(name, ports[0])
@@ -125,7 +137,7 @@ func (m *apps) start(name string, req kernelentrypoint.StartAppRequest) error {
 			return nil
 		case stepJoin:
 			<-a.settled
-			return a.err
+			return startResult(a.err)
 		case stepWait:
 			<-a.gone
 		case stepSweep:
@@ -135,9 +147,17 @@ func (m *apps) start(name string, req kernelentrypoint.StartAppRequest) error {
 		case stepLaunch:
 			err := m.launch(a, req)
 			m.settle(a, err)
-			return err
+			return startResult(err)
 		}
 	}
+}
+
+// startResult is what the requester of a start gets.
+func startResult(err error) error {
+	if err == ErrServedByUser {
+		return nil
+	}
+	return err
 }
 
 func (m *apps) claim(name string, port int) (*app, step) {
@@ -193,6 +213,10 @@ func (m *apps) settle(a *app, err error) {
 // unless the app is being stopped, which ends them.
 func (m *apps) launch(a *app, req kernelentrypoint.StartAppRequest) error {
 	c, err := m.commands.command(a.name, a.port, req)
+	// Such as a preopen app of the image, which comes as an http app: the user runs its server.
+	if err == ErrUnsupported && portOpen(a.port) {
+		return ErrServedByUser
+	}
 	if err != nil {
 		return err
 	}
@@ -284,13 +308,12 @@ func portOpen(port int) bool {
 // stop ends the processes of the app. An app that is not running is stopped too: a process its
 // earlier run left ends.
 func (m *apps) stop(name string) error {
-	if _, preopen := m.lookup(name); preopen {
+	if m.isPreopen(name) {
 		return nil
 	}
 	a, mine := m.claimStop(name)
 	if !mine {
-		<-a.gone
-		return nil
+		return a.removal()
 	}
 	return m.remove(a)
 }
@@ -312,12 +335,19 @@ func (m *apps) claimStop(name string) (*app, bool) {
 	return a, true
 }
 
+// removal waits for the one that removes the app and returns its result.
+func (a *app) removal() error {
+	<-a.gone
+	return a.removed
+}
+
 // remove ends the processes of an app the caller claimed and forgets it.
 func (m *apps) remove(a *app) error {
 	defer m.forget(a)
 	close(a.abort)
 	<-a.settled
-	return m.terminate(a)
+	a.removed = m.terminate(a)
+	return a.removed
 }
 
 func (m *apps) forget(a *app) {
@@ -366,8 +396,7 @@ func (m *apps) ended(t appProcesses, deadline <-chan time.Time, again syscall.Si
 func (m *apps) list() []kernelentrypoint.RunningApp {
 	var out []kernelentrypoint.RunningApp
 	for _, name := range m.runningNames() {
-		ports, _ := m.lookup(name)
-		out = append(out, kernelentrypoint.RunningApp{Name: name, Ports: ports})
+		out = append(out, kernelentrypoint.RunningApp{Name: name, Ports: m.lookup(name)})
 	}
 	return out
 }

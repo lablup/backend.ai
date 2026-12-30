@@ -109,6 +109,7 @@ type Config struct {
 	BootstrapDir     string
 	StopTimeout      time.Duration
 	UserEnvironNames []string
+	PreopenPorts     []uint16 // the ports whose servers the user runs
 	SessionType      SessionType
 	RuntimePath      string
 	Apps             []App
@@ -161,6 +162,13 @@ func Parse(lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("%s is not a port: %q", EnvReadinessPort, text)
 		}
 		c.ReadinessPort = uint16(port)
+	}
+	for _, text := range splitList(getenv(EnvPreopenPorts)) {
+		port, err := strconv.ParseUint(text, 10, 16)
+		if err != nil || port == 0 {
+			return Config{}, fmt.Errorf("%s is not a list of ports: %q", EnvPreopenPorts, text)
+		}
+		c.PreopenPorts = append(c.PreopenPorts, uint16(port))
 	}
 	if text := getenv(EnvStopTimeout); text != "" {
 		seconds, err := strconv.ParseUint(text, 10, 16)

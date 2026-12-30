@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/kernelentrypoint"
+	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // scripts runs a shell script as the process of every app. The processes of the apps inherit
@@ -47,10 +48,14 @@ func newAppTest(t *testing.T, script string) appTest {
 	})
 	port := freePort(t)
 	commands := scripts{script: script, hold: write, made: make(chan struct{}, 10)}
-	m := newApps([]kernelentrypoint.App{
-		{Name: "web", Protocol: "http", Ports: []int{port}},
-		{Name: "8000", Protocol: "preopen", Ports: []int{8000}},
-	}, running(t), commands)
+	// The list as the runtime writes it from the apps of a session: a preopen port is http.
+	var known []kernelentrypoint.App
+	image := []session.App{session.ImageApp("web", "http", int32(port)), session.ImageApp("viewer", "preopen", 1)}
+	for _, a := range session.Apps([]int32{8000}, image) {
+		known = append(known, kernelentrypoint.App{Name: a.Name, Protocol: string(a.Protocol), Ports: []int{int(a.Port)}})
+	}
+	cfg := kernelentrypoint.Config{Apps: known, PreopenPorts: []uint16{8000}}
+	m := newApps(cfg, running(t), commands)
 	m.waits = appWaits{launch: never, grace: never, poll: time.Millisecond}
 	t.Cleanup(func() {
 		if err := m.stop("web"); err != nil {
@@ -262,6 +267,46 @@ func TestAppsWithoutAProcess(t *testing.T) {
 	if len(a.commands.made) != 0 || len(a.byName) != 0 {
 		t.Errorf("processes = %d, apps = %d", len(a.commands.made), len(a.byName))
 	}
+}
+
+func TestAnAppTheUserServes(t *testing.T) {
+	a := newAppTest(t, "exit 1")
+	// The image declares viewer as preopen, which the list does not tell, and nothing starts it.
+	a.apps.commands = builtinApps{}
+	start := func() error { return a.start("viewer", kernelentrypoint.StartAppRequest{}) }
+	a.known = []kernelentrypoint.App{{Name: "viewer", Protocol: "http", Ports: []int{a.port}}}
+	if err := start(); err != ErrUnsupported {
+		t.Errorf("a closed port: %v", err)
+	}
+	a.open(t)
+	if err := start(); err != nil || len(a.list()) != 0 {
+		t.Errorf("an open port: %v, list = %v", err, a.list())
+	}
+}
+
+func TestEveryStopGetsTheResultOfTheRemoval(t *testing.T) {
+	a := newAppTest(t, "")
+	ready := fifo(t)
+	a.apps.commands = scripts{script: "trap '' TERM; echo >" + ready + "; exec sleep 100", hold: a.commands.hold, made: a.commands.made}
+	a.open(t)
+	if err := a.start("web", kernelentrypoint.StartAppRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(ready); err != nil {
+		t.Fatal(err)
+	}
+	// Both waits pass at once, so the removal gives up on the process.
+	a.waits.grace = passed
+	owner, mine := a.claimStop("web")
+	waiter, second := a.claimStop("web")
+	if !mine || second || owner != waiter {
+		t.Fatalf("claims = %v, %v", mine, second)
+	}
+	if first, other := a.remove(owner), waiter.removal(); first != ErrAppRemains || other != ErrAppRemains {
+		t.Errorf("results = %v, %v", first, other)
+	}
+	a.waits.grace = never
+	a.allEnded(t)
 }
 
 func TestAppEnviron(t *testing.T) {

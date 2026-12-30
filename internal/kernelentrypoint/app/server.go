@@ -37,7 +37,7 @@ func (r resident) appServer() (appServer, error) {
 	if err != nil {
 		return appServer{}, err
 	}
-	m := newApps(r.cfg.Apps, r.sup, builtinApps{dir: filepath.Dir(self), home: r.home})
+	m := newApps(r.cfg, r.sup, builtinApps{dir: filepath.Dir(self), home: r.home})
 	return newAppServer(ln, m), nil
 }
 
