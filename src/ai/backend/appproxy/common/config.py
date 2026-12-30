@@ -178,6 +178,27 @@ class RedisConfig(BaseSchema):
             composite=CompositeType.FIELD,
         ),
     ]
+    use_tls: Annotated[
+        bool,
+        Field(default=False),
+        BackendAIConfigMeta(
+            description="Whether to use TLS for Redis connections.",
+            added_version="26.10.4",
+            example=ConfigExample(local="false", prod="false"),
+        ),
+    ]
+    tls_skip_verify: Annotated[
+        bool,
+        Field(default=False),
+        BackendAIConfigMeta(
+            description=(
+                "Whether to skip TLS certificate verification. "
+                "Set to True for self-signed certificates or development environments."
+            ),
+            added_version="26.10.4",
+            example=ConfigExample(local="true", prod="false"),
+        ),
+    ]
 
     def to_dict(self) -> dict[str, Any]:
         base = self.model_dump()
