@@ -157,6 +157,24 @@ func (e OrderDirection) Valid() bool {
 	}
 }
 
+// Defines values for SessionAppOperation.
+const (
+	Start SessionAppOperation = "start"
+	Stop  SessionAppOperation = "stop"
+)
+
+// Valid indicates whether the value is a known member of the SessionAppOperation enum.
+func (e SessionAppOperation) Valid() bool {
+	switch e {
+	case Start:
+		return true
+	case Stop:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionAppProtocol.
 const (
 	Http SessionAppProtocol = "http"
@@ -169,6 +187,33 @@ func (e SessionAppProtocol) Valid() bool {
 	case Http:
 		return true
 	case Tcp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SessionAppRequestStatus.
+const (
+	SessionAppRequestStatusFailed     SessionAppRequestStatus = "failed"
+	SessionAppRequestStatusPending    SessionAppRequestStatus = "pending"
+	SessionAppRequestStatusRunning    SessionAppRequestStatus = "running"
+	SessionAppRequestStatusSucceeded  SessionAppRequestStatus = "succeeded"
+	SessionAppRequestStatusSuperseded SessionAppRequestStatus = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the SessionAppRequestStatus enum.
+func (e SessionAppRequestStatus) Valid() bool {
+	switch e {
+	case SessionAppRequestStatusFailed:
+		return true
+	case SessionAppRequestStatusPending:
+		return true
+	case SessionAppRequestStatusRunning:
+		return true
+	case SessionAppRequestStatusSucceeded:
+		return true
+	case SessionAppRequestStatusSuperseded:
 		return true
 	default:
 		return false
@@ -1828,8 +1873,68 @@ type SessionApp struct {
 	Protocol SessionAppProtocol `json:"protocol"`
 }
 
+// SessionAppArgumentInput One option of the command of an app.
+type SessionAppArgumentInput struct {
+	// Name Name of the option. 1 to 256 characters.
+	Name string `json:"name" validate:"min=1,max=256"`
+
+	// Values Values that follow the name, at most 64. Left out passes the name alone.
+	Values *[]string `json:"values,omitempty" validate:"omitnil,max=64"`
+}
+
+// SessionAppEnvironInput One environment variable of an app.
+type SessionAppEnvironInput struct {
+	// Key Name of the variable: a letter or `_` followed by letters, digits and `_`, 1 to 256 characters. The variables of the kernel entrypoint are rejected.
+	Key string `json:"key" validate:"min=1,max=256"`
+
+	// Value Value of the variable, at most 4096 characters.
+	Value string `json:"value" validate:"max=4096"`
+}
+
+// SessionAppOperation What a request asks of an app.
+type SessionAppOperation string
+
 // SessionAppProtocol The protocol of an app of a session.
 type SessionAppProtocol string
+
+// SessionAppRequest A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
+type SessionAppRequest struct {
+	// AppName Name of the app.
+	AppName string `json:"app_name"`
+
+	// ArgumentNames Names of the arguments, in the order of the request.
+	ArgumentNames []string `json:"argument_names"`
+
+	// CreatedAt Time the request was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// EnvironNames Names of the environment variables, sorted.
+	EnvironNames []string `json:"environ_names"`
+
+	// ErrorMessage Why a failed request failed.
+	ErrorMessage *string `json:"error_message,omitempty"`
+
+	// Id UUID of the request.
+	Id openapi_types.UUID `json:"id"`
+
+	// KernelId UUID of the main kernel the request is for. A kernel made later does not get the request.
+	KernelId openapi_types.UUID `json:"kernel_id"`
+
+	// Operation What a request asks of an app.
+	Operation SessionAppOperation `json:"operation"`
+
+	// SessionId UUID of the session.
+	SessionId openapi_types.UUID `json:"session_id"`
+
+	// Status How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
+	Status SessionAppRequestStatus `json:"status"`
+
+	// UpdatedAt Time the status last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// SessionAppRequestStatus How far a request of an app is. A later request of the same app supersedes a `pending` one; the worker makes a request `running` before it calls the kernel.
+type SessionAppRequestStatus string
 
 // SessionBatch The batch settings of a `BATCH` session.
 type SessionBatch struct {
@@ -2165,6 +2270,24 @@ type SessionTypeEnumFilter struct {
 	NotIn *[]SessionType `json:"not_in,omitempty" validate:"omitnil,min=1"`
 }
 
+// StartSessionAppInput Input for starting an app of a session. The names and values of `arguments` and `environ` together are at most 65536 bytes.
+type StartSessionAppInput struct {
+	// Arguments Arguments of the command, at most 64 with distinct names.
+	Arguments *[]SessionAppArgumentInput `json:"arguments,omitempty" validate:"omitnil,max=64,unique=Name,dive"`
+
+	// Environ Environment variables of the app, at most 64 with distinct names.
+	Environ *[]SessionAppEnvironInput `json:"environ,omitempty" validate:"omitnil,max=64,unique=Key,dive"`
+
+	// Name Name of an app of the session (`apps` of the session). 1 to 256 characters.
+	Name string `json:"name" validate:"min=1,max=256"`
+}
+
+// StopSessionAppInput Input for stopping an app of a session.
+type StopSessionAppInput struct {
+	// Name Name of an app of the session (`apps` of the session). 1 to 256 characters.
+	Name string `json:"name" validate:"min=1,max=256"`
+}
+
 // StringFilter Comprehensive string field filter supporting multiple match operations.
 //
 // Provides flexible string matching with four operation types (equals, contains,
@@ -2324,6 +2447,12 @@ type AdminSearchSessionsJSONRequestBody = AdminSearchSessionsInput
 // UpdateSessionJSONRequestBody defines body for UpdateSession for application/json ContentType.
 type UpdateSessionJSONRequestBody = UpdateSessionInput
 
+// StartSessionAppJSONRequestBody defines body for StartSessionApp for application/json ContentType.
+type StartSessionAppJSONRequestBody = StartSessionAppInput
+
+// StopSessionAppJSONRequestBody defines body for StopSessionApp for application/json ContentType.
+type StopSessionAppJSONRequestBody = StopSessionAppInput
+
 // SearchSessionIdleChecksOfSessionJSONRequestBody defines body for SearchSessionIdleChecksOfSession for application/json ContentType.
 type SearchSessionIdleChecksOfSessionJSONRequestBody = SearchSessionIdleChecksOfSessionInput
 
@@ -2380,6 +2509,12 @@ type ServerInterface interface {
 	// UpdateSession Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
 	// (PATCH /v2/sessions/{session_id})
 	UpdateSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
+	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
+	// (POST /v2/sessions/{session_id}/apps/start)
+	StartSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
+	// StopSessionApp Request to stop an app of a running session. The rules are those of the start of an app.
+	// (POST /v2/sessions/{session_id}/apps/stop)
+	StopSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 	// SearchSessionIdleChecksOfSession Search the idle check results of the session. The caller needs the read permission of the session.
 	// (POST /v2/sessions/{session_id}/idle-checks/search)
 	SearchSessionIdleChecksOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
@@ -2620,6 +2755,58 @@ func (siw *ServerInterfaceWrapper) UpdateSession(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSession(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSessionApp operation middleware
+func (siw *ServerInterfaceWrapper) StartSessionApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSessionApp(w, r, sessionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopSessionApp operation middleware
+func (siw *ServerInterfaceWrapper) StopSessionApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopSessionApp(w, r, sessionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2908,6 +3095,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions", wrapper.CreateSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v2/sessions/{session_id}", wrapper.GetSession)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v2/sessions/{session_id}", wrapper.UpdateSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/apps/start", wrapper.StartSessionApp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/apps/stop", wrapper.StopSessionApp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/idle-checks/search", wrapper.SearchSessionIdleChecksOfSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/kernel-groups/search", wrapper.SearchKernelGroupsOfSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v2/sessions/{session_id}/kernels/search", wrapper.SearchKernelsOfSession)
@@ -3788,6 +3977,164 @@ func (response UpdateSession409ApplicationProblemPlusJSONResponse) VisitUpdateSe
 	return err
 }
 
+type StartSessionAppRequestObject struct {
+	SessionId openapi_types.UUID `json:"session_id"`
+	Body      *StartSessionAppJSONRequestBody
+}
+
+type StartSessionAppResponseObject interface {
+	VisitStartSessionAppResponse(w http.ResponseWriter) error
+}
+
+type StartSessionApp202JSONResponse SessionAppRequest
+
+func (response StartSessionApp202JSONResponse) VisitStartSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSessionApp400ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSessionApp400ApplicationProblemPlusJSONResponse) VisitStartSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSessionApp403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSessionApp403ApplicationProblemPlusJSONResponse) VisitStartSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSessionApp404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSessionApp404ApplicationProblemPlusJSONResponse) VisitStartSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSessionApp409ApplicationProblemPlusJSONResponse Problem
+
+func (response StartSessionApp409ApplicationProblemPlusJSONResponse) VisitStartSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSessionAppRequestObject struct {
+	SessionId openapi_types.UUID `json:"session_id"`
+	Body      *StopSessionAppJSONRequestBody
+}
+
+type StopSessionAppResponseObject interface {
+	VisitStopSessionAppResponse(w http.ResponseWriter) error
+}
+
+type StopSessionApp202JSONResponse SessionAppRequest
+
+func (response StopSessionApp202JSONResponse) VisitStopSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSessionApp400ApplicationProblemPlusJSONResponse Problem
+
+func (response StopSessionApp400ApplicationProblemPlusJSONResponse) VisitStopSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSessionApp403ApplicationProblemPlusJSONResponse Problem
+
+func (response StopSessionApp403ApplicationProblemPlusJSONResponse) VisitStopSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSessionApp404ApplicationProblemPlusJSONResponse Problem
+
+func (response StopSessionApp404ApplicationProblemPlusJSONResponse) VisitStopSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSessionApp409ApplicationProblemPlusJSONResponse Problem
+
+func (response StopSessionApp409ApplicationProblemPlusJSONResponse) VisitStopSessionAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchSessionIdleChecksOfSessionRequestObject struct {
 	SessionId openapi_types.UUID `json:"session_id"`
 	Body      *SearchSessionIdleChecksOfSessionJSONRequestBody
@@ -4206,6 +4553,12 @@ type StrictServerInterface interface {
 	// UpdateSession Update the name, the tag or the tier of a session. The tier changes only while the session is `PENDING`. Needs the update permission of the session. A finished session answers a conflict.
 	// (PATCH /v2/sessions/{session_id})
 	UpdateSession(ctx context.Context, request UpdateSessionRequestObject) (UpdateSessionResponseObject, error)
+	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
+	// (POST /v2/sessions/{session_id}/apps/start)
+	StartSessionApp(ctx context.Context, request StartSessionAppRequestObject) (StartSessionAppResponseObject, error)
+	// StopSessionApp Request to stop an app of a running session. The rules are those of the start of an app.
+	// (POST /v2/sessions/{session_id}/apps/stop)
+	StopSessionApp(ctx context.Context, request StopSessionAppRequestObject) (StopSessionAppResponseObject, error)
 	// SearchSessionIdleChecksOfSession Search the idle check results of the session. The caller needs the read permission of the session.
 	// (POST /v2/sessions/{session_id}/idle-checks/search)
 	SearchSessionIdleChecksOfSession(ctx context.Context, request SearchSessionIdleChecksOfSessionRequestObject) (SearchSessionIdleChecksOfSessionResponseObject, error)
@@ -4692,6 +5045,72 @@ func (sh *strictHandler) UpdateSession(w http.ResponseWriter, r *http.Request, s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSessionResponseObject); ok {
 		if err := validResponse.VisitUpdateSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSessionApp operation middleware
+func (sh *strictHandler) StartSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID) {
+	var request StartSessionAppRequestObject
+
+	request.SessionId = sessionId
+
+	var body StartSessionAppJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSessionApp(ctx, request.(StartSessionAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSessionApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSessionAppResponseObject); ok {
+		if err := validResponse.VisitStartSessionAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopSessionApp operation middleware
+func (sh *strictHandler) StopSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID) {
+	var request StopSessionAppRequestObject
+
+	request.SessionId = sessionId
+
+	var body StopSessionAppJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StopSessionApp(ctx, request.(StopSessionAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopSessionApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopSessionAppResponseObject); ok {
+		if err := validResponse.VisitStopSessionAppResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

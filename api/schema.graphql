@@ -27674,11 +27674,108 @@ type SessionApp {
 }
 
 """
+Added in 27.01.0. One option of the command of an app.
+"""
+input SessionAppArgumentInput {
+  """
+  Name of the option. 1 to 256 characters.
+  """
+  name: String!
+  """
+  Values that follow the name, at most 64. Left out passes the name alone.
+  """
+  values: [String!] = null
+}
+
+"""
+Added in 27.01.0. One environment variable of an app.
+"""
+input SessionAppEnvironInput {
+  """
+  Name of the variable: a letter or `_` followed by letters, digits and `_`, 1 to 256 characters. The variables of the kernel entrypoint are rejected.
+  """
+  key: String!
+  """
+  Value of the variable, at most 4096 characters.
+  """
+  value: String!
+}
+
+"""
+Added in 27.01.0. What a request asks of an app.
+"""
+enum SessionAppOperation {
+  START
+  STOP
+}
+
+"""
 Added in 27.01.0. The protocol of an app of a session.
 """
 enum SessionAppProtocol {
   HTTP
   TCP
+}
+
+"""
+Added in 27.01.0. A request to start or stop an app of the main kernel of a session. The values of the arguments and of the environment variables are not returned.
+"""
+type SessionAppRequest {
+  """
+  UUID of the request.
+  """
+  fieldId: UUID!
+  """
+  UUID of the session.
+  """
+  sessionId: UUID!
+  """
+  UUID of the main kernel the request is for. A kernel made later does not get the request.
+  """
+  kernelId: UUID!
+  """
+  Name of the app.
+  """
+  appName: String!
+  """
+  Whether the request starts or stops the app.
+  """
+  operation: SessionAppOperation!
+  """
+  How far the request is.
+  """
+  status: SessionAppRequestStatus!
+  """
+  Names of the arguments, in the order of the request.
+  """
+  argumentNames: [String!]!
+  """
+  Names of the environment variables, sorted.
+  """
+  environNames: [String!]!
+  """
+  Why a failed request failed.
+  """
+  errorMessage: String
+  """
+  Time the request was made.
+  """
+  createdAt: DateTime!
+  """
+  Time the status last changed.
+  """
+  updatedAt: DateTime!
+}
+
+"""
+Added in 27.01.0. How far a request of an app is. A later request of the same app supersedes a `PENDING` one; the worker makes a request `RUNNING` before it calls the kernel.
+"""
+enum SessionAppRequestStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SUPERSEDED
 }
 
 """
@@ -29073,6 +29170,34 @@ input SetEntityLabelInput {
   Label value, 1 to 255 characters.
   """
   value: String!
+}
+
+"""
+Added in 27.01.0. Input for starting an app of a session. The names and values of `arguments` and `environ` together are at most 65536 bytes.
+"""
+input StartSessionAppInput {
+  """
+  Name of an app of the session (`Session.apps`). 1 to 256 characters.
+  """
+  name: String!
+  """
+  Arguments of the command, at most 64 with distinct names.
+  """
+  arguments: [SessionAppArgumentInput!] = null
+  """
+  Environment variables of the app, at most 64 with distinct names.
+  """
+  environ: [SessionAppEnvironInput!] = null
+}
+
+"""
+Added in 27.01.0. Input for stopping an app of a session.
+"""
+input StopSessionAppInput {
+  """
+  Name of an app of the session (`Session.apps`). 1 to 256 characters.
+  """
+  name: String!
 }
 
 """
@@ -35929,6 +36054,14 @@ extend type Mutation {
   Added in 27.01.0. Request to start a stopped interactive session again: `desiredState` becomes `RUNNING` and the request does not wait for the worker. Needs the update permission of the session. A session that is terminating, terminated or cancelled answers a conflict; a running session answers the session.
   """
   startSession(id: UUID!): Session!
+  """
+  Added in 27.01.0. Request to start an app of a running session: the request is recorded as `PENDING` and does not wait for the worker. A `PENDING` request of the same app becomes `SUPERSEDED`. Needs the update permission of the session. A session that is not running answers a conflict, and a name that is not an app of the session is invalid.
+  """
+  startSessionApp(sessionId: UUID!, input: StartSessionAppInput!): SessionAppRequest!
+  """
+  Added in 27.01.0. Request to stop an app of a running session. The rules are those of `startSessionApp`.
+  """
+  stopSessionApp(sessionId: UUID!, input: StopSessionAppInput!): SessionAppRequest!
   """
   Added in 27.01.0. Request to terminate a session: `desiredState` becomes `TERMINATED` and the request does not wait for the worker. With `force`, the time of the request is also recorded and the worker ends the session without calling the runtime. Needs the permission to purge the session. Sending it again answers the session.
   """
