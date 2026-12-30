@@ -16,7 +16,8 @@ import (
 )
 
 // Create makes a domain with its permission graph node and the preset roles of its entity
-// type. The gate is the superadmin decision.
+// type, and lets it use the default authenticated ingress group. The gate is the superadmin
+// decision.
 func (s *Store) Create(ctx context.Context, in domain.CreateInput) (domain.Domain, error) {
 	return pipeline.Write(ctx, s.std.Pipeline, createWrite{s: s, in: in})
 }
@@ -43,7 +44,20 @@ func (s *Store) create(ctx context.Context, tx pgx.Tx, in domain.CreateInput) (d
 	if err := in.Validate(); err != nil {
 		return domain.Domain{}, err
 	}
-	return row.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global, history: s.history})
+	d, err := row.CreateWithRoles(ctx, s.graph, tx, createSpec{q: s.q, in: in, global: s.global, history: s.history})
+	if err != nil {
+		return domain.Domain{}, err
+	}
+	link, found, err := s.uses.DefaultFor(ctx, tx, d.ID.Runtime())
+	if err != nil {
+		return domain.Domain{}, err
+	}
+	if found {
+		if _, err := row.CreateRelation(ctx, s.graph, tx, link); err != nil {
+			return domain.Domain{}, err
+		}
+	}
+	return d, nil
 }
 
 // Get returns a domain whatever its desired state is, read from the primary (BEP-1094: a

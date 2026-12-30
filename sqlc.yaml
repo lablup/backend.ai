@@ -489,6 +489,12 @@ sql:
         <<: *go
         out: internal/store/api/image/internal/sqlgen
   - <<: *store
+    queries: internal/store/common/ingressuse/queries.sql
+    gen:
+      go:
+        <<: *go
+        out: internal/store/common/ingressuse/internal/sqlgen
+  - <<: *store
     queries: internal/store/common/groupcluster/queries.sql
     gen:
       go:

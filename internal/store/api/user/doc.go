@@ -5,7 +5,8 @@
 //   - Create is an row.CreateWithRoles spec in a domain: the row, the permission graph node,
 //     the preset roles and the domain and global scopes that own and govern the user, and the
 //     first state in the transition history. The gate is the CREATE of the user type in the
-//     domain. A password is hashed with Deps.Hasher; a user with no password stores NULL.
+//     domain. A password is hashed with Deps.Hasher; a user with no password stores NULL. The
+//     personal project may use the default authenticated ingress group.
 //   - CreateLoginUser is Create in the transaction of the caller with no gate and no audit entry,
 //     for the first login of an external identity (internal/store/api/useridentity). It gives a
 //     user or an admin only and no password.

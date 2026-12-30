@@ -223,6 +223,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
 | `0119` | UPDATE on `session` or `deployment` in a role, a role preset, a live entity share or the permission graph gets USE. The presets `domain_admin` and `project_admin` and their roles get none on `session`, and neither does an UPDATE limited to some fields (`NOTICE` with the numbers) |
 | `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
+| `0122` | A domain or a project that may use no ingress group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

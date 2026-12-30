@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
@@ -30,6 +31,7 @@ type Store struct {
 	graph  *graph.Writer
 	global entity.RuntimeID
 	q      *sqlgen.Queries
+	uses   *ingressuse.Writer
 }
 
 // New returns the Store. It builds the sqlc queries.
@@ -51,6 +53,7 @@ func New(d Deps) (*Store, error) {
 		graph:  d.Graph,
 		global: d.Gate.GlobalID(),
 		q:      sqlgen.New(),
+		uses:   ingressuse.New(),
 	}
 	s.rows = groupRows{s: s}
 	return s, nil
