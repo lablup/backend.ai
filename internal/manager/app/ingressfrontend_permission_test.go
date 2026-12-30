@@ -140,6 +140,8 @@ func TestServerDecidesTheAddressesOfAnIngressByItsPermission(t *testing.T) {
 		} else {
 			require.Equal(t, http.StatusCreated, rest.status, "%s: add over REST, code %q", c.caller, rest.code)
 			require.Empty(t, gql.code, "%s: add over GraphQL", c.caller)
+			require.Equal(t, byRest, rest.data["ingress_id"], "%s: the ingress of the address", c.caller)
+			require.Equal(t, byGQL, gql.data["ingressId"], "%s: the ingress of the address", c.caller)
 		}
 		require.Equal(t, http.StatusCreated, rest.status, c.caller)
 		restID, gqlID := rest.data["id"].(string), gql.data["fieldId"].(string)
