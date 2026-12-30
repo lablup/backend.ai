@@ -36,3 +36,34 @@ FOR UPDATE;
 -- name: PurgeIngressAccessToken :execrows
 DELETE FROM ingress_access_tokens
 WHERE id = @id;
+
+-- The frontend of an address in the authenticated group of the ingress of a component token. The
+-- names and ports of the claims are the current and the previous ones.
+-- name: LookupAppFrontend :many
+SELECT f.id, b.entity_type, b.entity_id
+FROM ingress_groups g
+JOIN ingresses i ON i.ingress_group_id = g.id
+JOIN ingress_component_tokens c ON c.ingress_id = i.id
+JOIN ingress_frontend_subdomains s ON s.ingress_group_id = g.id
+JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_group_id = g.id
+JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE g.wildcard_domain = @domain::text AND g.purpose = 'authenticated'
+  AND c.token_hash = @component_token_hash
+  AND s.subdomain = @subdomain AND p.port = @port
+LIMIT 1;
+
+-- name: GetAppAccessToken :many
+SELECT ingress_frontend_id, token_hash, expires_at, user_id
+FROM ingress_access_tokens
+WHERE id = @id;
+
+-- name: LookupAppAccessToken :many
+SELECT ingress_frontend_id, token_hash, expires_at, user_id
+FROM ingress_access_tokens
+WHERE ingress_frontend_id = @ingress_frontend_id AND token_hash = @token_hash;
+
+-- name: GetAppTokenUser :many
+SELECT id, domain_id, role::text AS role, (is_active AND state = 'ready')::boolean AS active
+FROM users
+WHERE id = @id;

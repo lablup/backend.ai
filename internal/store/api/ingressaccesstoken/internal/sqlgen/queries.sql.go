@@ -50,6 +50,82 @@ func (q *Queries) CreateIngressAccessToken(ctx context.Context, db DBTX, arg Cre
 	return i, err
 }
 
+const getAppAccessToken = `-- name: GetAppAccessToken :many
+SELECT ingress_frontend_id, token_hash, expires_at, user_id
+FROM ingress_access_tokens
+WHERE id = $1
+`
+
+type GetAppAccessTokenRow struct {
+	IngressFrontendID ingressfrontend.FrontendID
+	TokenHash         []byte
+	ExpiresAt         pgtype.Timestamptz
+	UserID            *entity.UserID
+}
+
+func (q *Queries) GetAppAccessToken(ctx context.Context, db DBTX, id ingressfrontend.AccessTokenID) ([]GetAppAccessTokenRow, error) {
+	rows, err := db.Query(ctx, getAppAccessToken, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAppAccessTokenRow{}
+	for rows.Next() {
+		var i GetAppAccessTokenRow
+		if err := rows.Scan(
+			&i.IngressFrontendID,
+			&i.TokenHash,
+			&i.ExpiresAt,
+			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getAppTokenUser = `-- name: GetAppTokenUser :many
+SELECT id, domain_id, role::text AS role, (is_active AND state = 'ready')::boolean AS active
+FROM users
+WHERE id = $1
+`
+
+type GetAppTokenUserRow struct {
+	ID       entity.UserID
+	DomainID entity.DomainID
+	Role     string
+	Active   bool
+}
+
+func (q *Queries) GetAppTokenUser(ctx context.Context, db DBTX, id entity.UserID) ([]GetAppTokenUserRow, error) {
+	rows, err := db.Query(ctx, getAppTokenUser, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAppTokenUserRow{}
+	for rows.Next() {
+		var i GetAppTokenUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DomainID,
+			&i.Role,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getIngressAccessToken = `-- name: GetIngressAccessToken :one
 SELECT id, ingress_frontend_id, expires_at, user_id, deployment_group_id, created_at
 FROM ingress_access_tokens
@@ -160,6 +236,104 @@ func (q *Queries) LockIngressFrontendState(ctx context.Context, db DBTX, id ingr
 	var state string
 	err := row.Scan(&state)
 	return state, err
+}
+
+const lookupAppAccessToken = `-- name: LookupAppAccessToken :many
+SELECT ingress_frontend_id, token_hash, expires_at, user_id
+FROM ingress_access_tokens
+WHERE ingress_frontend_id = $1 AND token_hash = $2
+`
+
+type LookupAppAccessTokenParams struct {
+	IngressFrontendID ingressfrontend.FrontendID
+	TokenHash         []byte
+}
+
+type LookupAppAccessTokenRow struct {
+	IngressFrontendID ingressfrontend.FrontendID
+	TokenHash         []byte
+	ExpiresAt         pgtype.Timestamptz
+	UserID            *entity.UserID
+}
+
+func (q *Queries) LookupAppAccessToken(ctx context.Context, db DBTX, arg LookupAppAccessTokenParams) ([]LookupAppAccessTokenRow, error) {
+	rows, err := db.Query(ctx, lookupAppAccessToken, arg.IngressFrontendID, arg.TokenHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupAppAccessTokenRow{}
+	for rows.Next() {
+		var i LookupAppAccessTokenRow
+		if err := rows.Scan(
+			&i.IngressFrontendID,
+			&i.TokenHash,
+			&i.ExpiresAt,
+			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupAppFrontend = `-- name: LookupAppFrontend :many
+SELECT f.id, b.entity_type, b.entity_id
+FROM ingress_groups g
+JOIN ingresses i ON i.ingress_group_id = g.id
+JOIN ingress_component_tokens c ON c.ingress_id = i.id
+JOIN ingress_frontend_subdomains s ON s.ingress_group_id = g.id
+JOIN ingress_frontend_ports p ON p.ingress_frontend_id = s.ingress_frontend_id AND p.ingress_group_id = g.id
+JOIN ingress_frontends f ON f.id = s.ingress_frontend_id
+JOIN ingress_backends b ON b.id = f.ingress_backend_id
+WHERE g.wildcard_domain = $1::text AND g.purpose = 'authenticated'
+  AND c.token_hash = $2
+  AND s.subdomain = $3 AND p.port = $4
+LIMIT 1
+`
+
+type LookupAppFrontendParams struct {
+	Domain             string
+	ComponentTokenHash []byte
+	Subdomain          string
+	Port               int32
+}
+
+type LookupAppFrontendRow struct {
+	ID         ingressfrontend.FrontendID
+	EntityType string
+	EntityID   uuid.UUID
+}
+
+// The frontend of an address in the authenticated group of the ingress of a component token. The
+// names and ports of the claims are the current and the previous ones.
+func (q *Queries) LookupAppFrontend(ctx context.Context, db DBTX, arg LookupAppFrontendParams) ([]LookupAppFrontendRow, error) {
+	rows, err := db.Query(ctx, lookupAppFrontend,
+		arg.Domain,
+		arg.ComponentTokenHash,
+		arg.Subdomain,
+		arg.Port,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupAppFrontendRow{}
+	for rows.Next() {
+		var i LookupAppFrontendRow
+		if err := rows.Scan(&i.ID, &i.EntityType, &i.EntityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeIngressAccessToken = `-- name: PurgeIngressAccessToken :execrows
