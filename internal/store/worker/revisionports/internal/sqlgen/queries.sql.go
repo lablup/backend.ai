@@ -239,7 +239,7 @@ SET route_changed_at = clock_timestamp()
 WHERE id = $1
 `
 
-// The route of the deployment is put again with the ports just filled.
+// The time the ports of a revision of the deployment were filled.
 func (q *Queries) MarkRouteChanged(ctx context.Context, db DBTX, id entity.DeploymentID) error {
 	_, err := db.Exec(ctx, markRouteChanged, id)
 	return err

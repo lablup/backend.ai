@@ -154,7 +154,6 @@ SELECT d.id
 FROM deployments d
 WHERE d.state = 'terminating' AND d.desired_state = 'terminated' AND d.force_requested_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM replica_groups o WHERE o.deployment_id = d.id AND o.state <> 'terminated')
-    AND NOT EXISTS (SELECT 1 FROM runtime_objects ro WHERE ro.target_type = 'deployment' AND ro.target_id = d.id AND ro.external_kind = 'route')
     AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
     AND NOT EXISTS (
         SELECT 1
@@ -458,102 +457,6 @@ WHERE d.id = @id AND d.state IN ('ready', 'deploying') AND d.desired_state = 're
 UPDATE deployment_auto_scaling_rules
 SET last_triggered_at = now(), updated_at = now()
 WHERE id = @id;
-
--- name: RouteTargets :many
-SELECT d.id
-FROM deployments d
-LEFT JOIN runtime_objects ro ON ro.external_kind = 'route' AND ro.external_id = d.id::text
-WHERE d.state IN ('ready', 'deploying', 'rolling_back') AND d.state = @from_state::text
-    AND (
-        ro.id IS NULL OR ro.observed_at IS NULL
-        OR EXISTS (SELECT 1 FROM replica_groups g WHERE g.deployment_id = d.id
-            AND GREATEST(g.traffic_weight_changed_at, g.state_changed_at) > ro.observed_at)
-        OR EXISTS (SELECT 1 FROM replicas r WHERE r.deployment_id = d.id AND r.state_changed_at > ro.observed_at)
-        OR d.route_changed_at > ro.observed_at
-    )
-    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
-    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'put_route')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
-            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
-    )
-ORDER BY d.id
-LIMIT @lim;
-
--- name: RouteDeployment :many
--- FOR SHARE waits for a write of the row under way. One row for each statement, so that at most
--- one lock is held and a bulk write cannot deadlock with the read. The snapshot is the start of
--- the statement, so it is not later than the read.
-SELECT d.id, d.open_to_public, d.route_port, now()::timestamptz AS snapshot
-FROM deployments d
-WHERE d.id = @id AND d.state IN ('ready', 'deploying', 'rolling_back')
-FOR SHARE;
-
--- name: RouteGroups :many
-SELECT g.deployment_id, g.id, g.traffic_weight
-FROM replica_groups g
-WHERE g.deployment_id = ANY(@deployment_ids::uuid[]) AND g.state <> 'terminated'
-ORDER BY g.deployment_id, g.created_at, g.id;
-
--- name: RouteReplicas :many
-SELECT r.deployment_id, r.replica_group_id, r.id, r.revision_id
-FROM replicas r
-WHERE r.deployment_id = ANY(@deployment_ids::uuid[]) AND r.state = 'running' AND r.traffic = 'active'
-ORDER BY r.deployment_id, r.replica_group_id, r.created_at, r.id;
-
--- name: RouteRevisions :many
--- Whether each revision names a model, for the port of its replicas.
-SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model
-FROM deployment_revisions v
-WHERE v.id = ANY(@revision_ids::uuid[]);
-
--- name: RouteRevisionPorts :many
-SELECT p.deployment_revision_id, p.port, p.protocol
-FROM deployment_revision_ports p
-WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
-ORDER BY p.deployment_revision_id, p.position;
-
--- name: MarkRoutePut :exec
-UPDATE runtime_objects
-SET observed_state = 'put', observed_at = @observed_at::timestamptz, observed = @observed::jsonb
-WHERE external_kind = 'route' AND external_id = @external_id::text;
-
--- name: SetDeploymentURL :exec
-UPDATE deployments
-SET url = @url::text, updated_at = now()
-WHERE id = @id;
-
--- name: RouteRemovalTargets :many
-SELECT d.id
-FROM deployments d
-WHERE d.state = 'terminating'
-    AND EXISTS (SELECT 1 FROM runtime_objects ro WHERE ro.target_type = 'deployment' AND ro.target_id = d.id AND ro.external_kind = 'route')
-    AND (sqlc.narg(ids)::uuid[] IS NULL OR d.id = ANY(sqlc.narg(ids)::uuid[]))
-    AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT d.id = ANY(sqlc.narg(skip)::uuid[]))
-    AND NOT EXISTS (
-        SELECT 1
-        FROM (
-            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
-            FROM transition_history h
-            WHERE h.target_id = d.id AND h.target_type = 'deployment' AND h.category = 'state'
-                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = 'delete_route')
-            ORDER BY h.created_at DESC, h.id DESC
-            LIMIT 1
-        ) l
-        WHERE l.result = 'failure' AND l.from_state = d.state AND l.to_state = d.state
-            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
-    )
-ORDER BY d.id
-LIMIT @lim;
 
 -- name: CurrentReplicaGroups :many
 SELECT g.id, g.state

@@ -10,7 +10,7 @@
 //     writes the effect and records the change once. A force ends the replica groups, the
 //     replicas and the sessions of the deployments in the same transaction.
 //   - A write wakes the Machines of the other types after the commit; a move of a deployment or
-//     of a replica and a route put also wake the deployment groups.
+//     of a replica also wake the deployment groups.
 //   - ComponentDeployments makes and ends the deployments of the components of the deployment
 //     groups in the transaction of their store.
 //   - Sessions makes and ends the sessions of the replicas inside the transaction of the store
@@ -21,7 +21,7 @@
 //     A revision with a runtime variant and no port, which main made and the revision ports job
 //     has not filled, gets no new replica; the replicas it has stay. While the target revision is
 //     one, the replicas of the current revision are not stopped down to less than the replica count.
-//     Metrics and Routes are optional: an Action that needs one is served only when it is set.
+//     Metrics is optional: the Action that needs it is served only when it is set.
 //   - A replica records whether its revision had ports when it was made (`ports_declared`). The
 //     live replicas that did not and whose revision has ports are replaced while the group has no
 //     target revision (deployment.PlanReplace): by the rolling settings of the deployment, the
@@ -33,10 +33,6 @@
 //   - The session of a replica takes the environment variables of its revision without the names
 //     no kernel takes (resourceopts.SplitEnviron), which only a revision main made has. The
 //     revision keeps them; a warning names them without their values.
-//   - A route holds for each replica the port of its own revision (RevisionPorts.RoutePort):
-//     none for a model revision whose ports are not known yet. A replica of a revision with no
-//     port is left out, and one of a revision without the chosen port takes the first port. route_changed_at later than the
-//     last put makes the route a candidate again.
 //   - AutoScale reads the metric of the cooled rules of a deployment outside the transaction, in
 //     order, until a rule changes the count. A rule whose metric cannot be read is skipped. A
 //     deployment that no rule scaled and that had such a rule keeps its count and gets a failure
