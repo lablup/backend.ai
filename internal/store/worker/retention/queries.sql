@@ -33,6 +33,11 @@ WHERE id IN (SELECT l.id FROM login_sessions l WHERE l.invalidated_at < now() - 
 DELETE FROM kernel_usage_records
 WHERE id IN (SELECT k.id FROM kernel_usage_records k WHERE k.period_end < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id) ORDER BY k.period_end, k.id LIMIT @lim);
 
+-- name: DeleteSessionAppRequests :execrows
+-- The statuses are those of session.AppRequestStatus.Finished, which change updated_at last.
+DELETE FROM session_app_requests
+WHERE id IN (SELECT r.id FROM session_app_requests r WHERE r.status IN ('succeeded', 'failed', 'superseded') AND r.updated_at < now() - (SELECT p.retention_period FROM retention_policies p WHERE p.id = @policy_id) ORDER BY r.updated_at, r.id LIMIT @lim);
+
 -- name: LockFinishedSessions :many
 -- A finished session is terminated or cancelled; its terminated_at is set.
 SELECT s.id
