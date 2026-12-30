@@ -69,8 +69,9 @@
 //     hash of the environ Secret, a ResourceClaim with another spec is replaced while no device
 //     is allocated to it, and an environ Secret with another hash is deleted and created again
 //     until CreateKernel.
-//   - CreateKernel: a Pod for an interactive kernel, a Job (backoffLimit 0) for a batch kernel
-//     (a kernel with a startup command), both named by the kernel id. It first marks the environ
+//   - CreateKernel: a Job (backoffLimit 0) for a batch kernel (a kernel of a batch session with a
+//     startup command), a Pod for another one, both named by the kernel id. A Job an earlier
+//     version made for another kernel with a startup command is kept, and no Pod is made beside it. It first marks the environ
 //     Secret as created, so a kernel whose Pod or Job is gone is observed absent, not prepared.
 //     The Secret owns the Pod or Job (ownerReference by UID): one made after a TerminateKernel or
 //     ReleaseKernel that ran during the request, which did not see it, is deleted by the garbage
@@ -144,11 +145,16 @@
 // accepted the HTTPRoute and resolved its backends at its generation. DeleteAppRoute and
 // DeleteAppServices delete the objects.
 //
-// The container receives the fields of the kernel request that the kernel entrypoint reads as
-// the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID, BACKENDAI_CLUSTER_*,
-// BACKENDAI_UID, BACKENDAI_GID, BACKENDAI_DATA_GID, BACKENDAI_ADDITIONAL_GIDS,
-// BACKENDAI_USE_SUDO, BACKENDAI_PREOPEN_PORTS and BACKENDAI_STARTUP_COMMAND, and the user
-// environ by reference to the environ Secret.
+// The container receives the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID and
+// BACKENDAI_CLUSTER_*, the variables of the kernel entrypoint (domain/kernelentrypoint), and the
+// user environ by reference to the environ Secret. A name of the entrypoint in the user environ
+// is left out, also one the runtime sets no value of. BACKENDAI_USER_ENVIRON_NAMES lists the names
+// that are kept and is set also when there is none.
+//
+// The entrypoint is mounted read-only. The Pod has a termination grace period longer than the time
+// the entrypoint gives its children (BACKENDAI_STOP_TIMEOUT, left at its default). An object made
+// before these, without the variables of the entrypoint beyond the earlier ones, is no spec
+// conflict and is left as it is.
 //
 // Nodes reports the `cuda.mem` capacity of a node as the sum of the memory capacity of the
 // devices its ResourceSlices publish (those with the memory capacity and the attributes of

@@ -14,6 +14,7 @@ import (
 	typedbatchv1 "k8s.io/client-go/kubernetes/typed/batch/v1"
 	typedcorev1 "k8s.io/client-go/kubernetes/typed/core/v1"
 
+	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/runtime/kubernetes"
 )
 
@@ -157,7 +158,7 @@ func TestAKernelMadeAfterItsReleaseIsDeleted(t *testing.T) {
 			req := newKernel(e.dir.add("node-a"))
 			if tc.batch {
 				command := "true"
-				req.StartupCommand = &command
+				req.SessionType, req.StartupCommand = session.KindBatch, &command
 			}
 			k := rt.Kernels()
 			if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {
@@ -196,7 +197,7 @@ func TestTheEnvironSecretOwnsTheKernelObject(t *testing.T) {
 			req := newKernel(e.dir.add("node-a"))
 			if tc.batch {
 				command := "true"
-				req.StartupCommand = &command
+				req.SessionType, req.StartupCommand = session.KindBatch, &command
 			}
 			k := e.rt.Kernels()
 			if reply, err := k.PrepareKernel(t.Context(), req); err != nil || reply.Rejected {

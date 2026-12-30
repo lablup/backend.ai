@@ -15,7 +15,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 | Goal | Current | Done when | Related issue |
 |---|---|---|---|
-| Decision of dangling fields | Audit logs, transition history and metrics have no permission type and are read with READ on the parent entity (`internal/domain/permission/matrix.go`). Session and node log reads do not exist yet (BEP-1103) | Absent from the permission type list and read with READ on the parent entity (node logs: superadmin, monitor) | BAI-2617 |
+| Decision of dangling fields | Labels follow the bits of the labeled entity. Audit logs, transition history and metrics have no permission type and are read with READ on the parent entity (`internal/domain/permission/matrix.go`). Session and node log reads do not exist yet (BEP-1103) | Absent from the permission type list. A label follows the bits of the labeled entity, and a record is read with READ on the parent entity (node logs: superadmin, monitor) | BAI-2617 |
 
 ## Non-goals
 
@@ -47,7 +47,7 @@ The v2 permission types represent a scope administrator as `scope_admin`, fields
 
 ![Entity, field and permission type](BEP-1102/fields.svg)
 
-The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field is decided by the bit of its parent entity (`metric_chart` is an exception), and a dangling field by READ on the parent entity of the row, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
+The entity list (`entityTypes`) holds only the entity types declared in the entity package, and fields have no permission type. A field is decided by the bit of its parent entity (`metric_chart` is an exception), and a dangling field by the parent entity of the row: a label by its bits, and a record by its READ, except node logs, which mix other projects' content and are decided by superadmin and monitor. The permission type list is the entity types (without `storage_backend_type`) and `scope_admin`, and a dangling field follows the same rule even when it lives outside the DB (metric store, log store).
 
 | Kind | Class | Permission type | Decision |
 |---|---|---|---|

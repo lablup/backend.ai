@@ -6,7 +6,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 | 목표 | 현재 | 완료 기준 | 관련 이슈 |
 |---|---|---|---|
-| dangling field 의 판단 | 감사 기록, transition history, 지표는 권한 타입이 없고 상위 entity 의 READ 로 조회됨(`internal/domain/permission/matrix.go`). 세션, 노드 로그 조회는 아직 없음(BEP-1103) | 권한 타입 목록에 없고, 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | BAI-2617 |
+| dangling field 의 판단 | label 은 붙은 entity 의 비트를 따름. 감사 기록, transition history, 지표는 권한 타입이 없고 상위 entity 의 READ 로 조회됨(`internal/domain/permission/matrix.go`). 세션, 노드 로그 조회는 아직 없음(BEP-1103) | 권한 타입 목록에 없음. label 은 붙은 entity 의 비트를 따르고, 기록은 상위 entity 의 READ(노드 로그는 superadmin, monitor)로 조회됨 | BAI-2617 |
 
 ## 목표가 아닌 것
 
@@ -38,7 +38,7 @@ v2 의 권한 타입이 scope 관리자를 `scope_admin` 으로 나타내고, fi
 
 ![entity, field, 권한 타입의 구분](BEP-1102/fields.ko.svg)
 
-entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. field 는 상위 entity 의 비트로(`metric_chart` 는 예외), dangling field 는 row 의 상위 entity 의 READ 로 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
+entity 목록(`entityTypes`)은 entity 패키지에 선언한 entity 종류만 담고, field 는 권한 타입이 없습니다. field 는 상위 entity 의 비트로(`metric_chart` 는 예외), dangling field 는 row 의 상위 entity 로(label 은 그 비트, 기록은 READ) 판단하며, 다른 project 의 내용이 섞인 노드 로그만 superadmin, monitor 로 판단합니다. 권한 타입 목록은 entity 종류(`storage_backend_type` 제외)와 `scope_admin` 이고, dangling field 는 DB 밖(지표 저장소, 로그 저장소)에 있어도 같은 규칙을 따릅니다.
 
 | 종류 | 분류 | 권한 타입 | 판단 |
 |---|---|---|---|

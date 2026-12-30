@@ -2234,6 +2234,7 @@ type ComplexityRoot struct {
 		CreateEntityShare                            func(childComplexity int, input CreateEntityShareInput) int
 		CreateErrorLog                               func(childComplexity int, input CreateErrorLogInput) int
 		CreateIngressAccessToken                     func(childComplexity int, ingressFrontendID uuid.UUID, input CreateIngressAccessTokenInput) int
+		CreateIngressFrontend                        func(childComplexity int, deploymentID uuid.UUID, input CreateIngressFrontendInput) int
 		CreateMetricChart                            func(childComplexity int, input CreateMetricChartInput) int
 		CreateModelCard                              func(childComplexity int, input CreateModelCardInput) int
 		CreateModelDeployment                        func(childComplexity int, input CreateModelDeploymentInput) int
@@ -14623,6 +14624,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateIngressAccessToken(childComplexity, args["ingressFrontendId"].(uuid.UUID), args["input"].(CreateIngressAccessTokenInput)), true
+	case "Mutation.createIngressFrontend":
+		if e.ComplexityRoot.Mutation.CreateIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateIngressFrontend(childComplexity, args["deploymentId"].(uuid.UUID), args["input"].(CreateIngressFrontendInput)), true
 	case "Mutation.createMetricChart":
 		if e.ComplexityRoot.Mutation.CreateMetricChart == nil {
 			break
@@ -32648,6 +32660,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("CreateExecutionEnvironmentInput", ec.unmarshalInputCreateExecutionEnvironmentInput),
 			graphql.NewInputUnmarshaler("CreateIdleCheckerInput", ec.unmarshalInputCreateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("CreateIngressAccessTokenInput", ec.unmarshalInputCreateIngressAccessTokenInput),
+			graphql.NewInputUnmarshaler("CreateIngressFrontendInput", ec.unmarshalInputCreateIngressFrontendInput),
 			graphql.NewInputUnmarshaler("CreateIngressGroupInput", ec.unmarshalInputCreateIngressGroupInput),
 			graphql.NewInputUnmarshaler("CreateIngressInput", ec.unmarshalInputCreateIngressInput),
 			graphql.NewInputUnmarshaler("CreateLoginClientTypeInput", ec.unmarshalInputCreateLoginClientTypeInput),
@@ -42058,7 +42071,7 @@ extend type Mutation {
   """
   createDeployment(input: CreateDeploymentInput!): Deployment!
   """
-  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, ` + "`" + `revisionHistoryLimit` + "`" + ` or ` + "`" + `deployingTimeoutSeconds` + "`" + `: change them with the model deployment API.
+  Added in 27.01.0. Update a deployment. Only the fields sent are changed. A deployment whose termination is requested answers a conflict. A deployment a model deployment owns answers a conflict to a change of its name, strategy, strategy settings, ` + "`" + `revisionHistoryLimit` + "`" + ` or ` + "`" + `deployingTimeoutSeconds` + "`" + `: change them with the model deployment API. A change of ` + "`" + `openToPublic` + "`" + ` or ` + "`" + `routePort` + "`" + ` on a deployment that does not have exactly one ingress frontend answers a conflict.
   """
   updateDeployment(id: UUID!, input: UpdateDeploymentInput!): Deployment!
   """
@@ -48463,6 +48476,47 @@ input IngressFrontendOrderBy @oneOf {
   subdomain: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Port State,excluded_with=CreatedAt Port State")
   port: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Subdomain State,excluded_with=CreatedAt Subdomain State")
   state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=CreatedAt Subdomain Port,excluded_with=CreatedAt Subdomain Port")
+}
+
+"""
+Added in 27.01.0. What a write does when another ingress frontend holds the port asked for: ` + "`" + `STRICT` + "`" + ` answers a conflict, and ` + "`" + `PREFERRED` + "`" + ` takes a free port of the pool of the ingress group.
+"""
+enum IngressPortEnforcement {
+  STRICT
+  PREFERRED
+}
+
+"""
+Added in 27.01.0. Input for creating an ingress frontend of a deployment.
+"""
+input CreateIngressFrontendInput {
+  """
+  UUID of the ingress group. The domain and the project of the deployment both allow it.
+  """
+  ingressGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  The port of the deployment that takes the requests: an HTTP port of its active revision.
+  """
+  targetPort: Int! @goTag(key: "validate", value: "min=1,max=65535")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to assign one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group. Leave it out for 443.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
+extend type Mutation {
+  """
+  Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
+  """
+  createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
 }
 
 extend type Deployment {

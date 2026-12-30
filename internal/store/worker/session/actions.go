@@ -182,6 +182,7 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 		}
 		req := session.KernelRequest{
 			Name: kernelName(r.ID), Kernel: entity.NewFieldID[entity.KernelKind](r.ID), SessionID: r.SessionID, SessionName: r.SessionName,
+			SessionType: session.Kind(r.SessionType), RuntimePath: r.RuntimePath, Apps: kernelApps(r),
 			AgentID: *r.AgentID, Image: r.Image, Architecture: r.Architecture,
 			Resources: slotsOf[r.ID], CudaDevices: r.CudaDevices, CudaDeviceMemory: r.CudaDeviceMemory, Environ: maps.Clone(environOf[r.KernelGroupID]), Mounts: mountsOf[r.KernelGroupID],
 			PreopenPorts: r.PreopenPorts, RevisionPorts: r.RevisionPorts, SupplementaryGID: r.SupplementaryGids,
@@ -230,6 +231,15 @@ func (s *Store) kernelSpecs(ctx context.Context, db sqlgen.DBTX, sc specScan) ([
 		out = append(out, req)
 	}
 	return s.addComponentEnviron(ctx, db, out)
+}
+
+// kernelApps are the apps of the session of the row, none for a kernel other than the main one.
+func kernelApps(r sqlgen.KernelSpecsRow) []session.App {
+	var out []session.App
+	for i, name := range r.AppNames {
+		out = append(out, session.App{Name: name, Protocol: session.AppProtocol(r.AppProtocols[i]), Port: r.AppPorts[i]})
+	}
+	return out
 }
 
 // kernelDevice is the GPU the kernel of the row was placed for, nil when it has no device memory.

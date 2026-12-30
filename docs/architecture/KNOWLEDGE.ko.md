@@ -308,7 +308,7 @@ store 를 직접 호출하는 연산의 `candidate` 에는 코드에서 읽지 �
 
 ## 들어오는 연결은 지점으로, 나가는 연결은 정책으로 다룬다
 
-ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기가 그 ingress frontend 를 만들고 제거합니다. 세션 앱의 ingress frontend 를 만드는 API 와 ingress 엔티티는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
+ingress gateway group 의 생성, 조회, 검색, 수정, 삭제, 도메인과 프로젝트에 ingress gateway group 연결과 해제, 도메인과 프로젝트에 허용된 ingress gateway group 의 조회, ingress gateway 의 생성, 조회, 검색, 수정, 삭제, deployment 의 ingress frontend 생성, ingress frontend 의 조회, ingress 접근 토큰의 생성, 조회, purge 는 API 에 있습니다. deployment 의 쓰기도 그 ingress frontend 를 만들고 제거합니다. 세션 앱의 ingress frontend 를 만드는 API 와 ingress 엔티티는 아직 없습니다. 그 밖은 예정인 구조입니다. 세부는 BEP 에서 정합니다.
 
 | 구분 | 두는 곳 | 정하는 내용 |
 |---|---|---|
