@@ -292,11 +292,7 @@ class StorageTransferManager:
         self, storage: ObjectStorage, prefix: str
     ) -> list[str]:
         """List files in Object storage with given prefix."""
-        try:
-            return await storage.list_objects_with_prefix(prefix)
-        except Exception as e:
-            log.warning("Failed to list objects with prefix '{}': {!s}", prefix, e)
-            return []
+        return await storage.list_objects_with_prefix(prefix)
 
     async def verify_transfer(
         self,
