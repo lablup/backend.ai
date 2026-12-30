@@ -115,9 +115,16 @@ func TestServerRefusesASecondAddressOfTheFirstPort(t *testing.T) {
 
 	first := f.create("admin", f.theirs.UUID, map[string]any{"ingress_group_id": f.web, "target_port": 9000})
 	wantStatus(t, "the first port", first, http.StatusConflict)
-	require.Equal(t, []string{"targetPort"}, fieldsInUse(t, first.body["data"].(map[string]any)["errors"]))
+	require.Equal(t, []string{"target_port"}, fieldsInUse(t, first.body["data"].(map[string]any)["errors"]))
 	other := f.create("admin", f.theirs.UUID, map[string]any{"ingress_group_id": f.web, "target_port": 9001})
 	wantStatus(t, "another port", other, http.StatusCreated)
+	again := f.create("admin", f.theirs.UUID, map[string]any{"ingress_group_id": f.web, "target_port": 9001})
+	wantStatus(t, "a port of a frontend again", again, http.StatusConflict)
+	require.Equal(t, []string{"target_port"}, fieldsInUse(t, again.body["data"].(map[string]any)["errors"]))
+
+	gql := f.gql("admin", `mutation($id: UUID!, $input: CreateIngressFrontendInput!) { createIngressFrontend(deploymentId: $id, input: $input) { state } }`,
+		map[string]any{"id": f.theirs.UUID, "input": map[string]any{"ingressGroupId": f.web, "targetPort": 9001}})
+	require.Equal(t, []string{"targetPort"}, fieldsInUse(t, gqlExtensions(t, gql)["errors"]))
 }
 
 func TestServerRefusesAnIngressFrontendTheDeploymentCannotTake(t *testing.T) {

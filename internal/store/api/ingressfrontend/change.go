@@ -1,0 +1,140 @@
+package ingressfrontendstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+)
+
+// UpdateFrontend changes the name and port of a frontend of a deployment with the UPDATE of the
+// deployment, and makes it pending with the id, the tokens and the URL it has. A name that breaks
+// the rules, a port outside the pool, a group no longer allowed and a frontend of a session are
+// invalid input. A terminating deployment, a releasing frontend and a name or a strict port in use
+// are a conflict.
+func (s *Store) UpdateFrontend(ctx context.Context, in ingressfrontend.UpdateInput) (ingressfrontend.FrontendInfo, error) {
+	return pipeline.Write(ctx, s.env, updateWrite{s: s, in: in})
+}
+
+// PurgeFrontend makes a frontend of a deployment releasing with the UPDATE of the deployment.
+// The worker removes the address and the row. A frontend of a session is invalid input and a
+// releasing one is a conflict.
+func (s *Store) PurgeFrontend(ctx context.Context, id ingressfrontendid.FrontendID) (ingressfrontend.FrontendInfo, error) {
+	return pipeline.Write(ctx, s.env, purgeWrite{s: s, id: id})
+}
+
+type updateWrite struct {
+	s  *Store
+	in ingressfrontend.UpdateInput
+}
+
+func (updateWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.UpdateOperation(), Read: ingressfrontend.GetOperation()}
+}
+
+func (w updateWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	return w.s.ownerOfFrontend(ctx, tx, w.in.ID, errcode.Update)
+}
+
+func (w updateWrite) AuditDetail() string { return "ingress frontend " + w.in.ID.String() }
+
+func (w updateWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
+	locked, err := w.s.lockDeploymentTarget(ctx, tx, w.in.ID, errcode.Update)
+	if err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	if err := deployment.CheckUpdatable(locked.desired); err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	// The frontends of deployments are HTTP.
+	err = w.s.claim.Readdress(ctx, tx, ingressclaim.Readdress{
+		Target: locked.target, Frontend: w.in.ID.UUID(), Protocol: ingressclaim.ProtocolHTTP,
+		Subdomain: w.in.Subdomain, Port: w.in.Port, Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
+	})
+	if err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	return w.s.written(ctx, tx, w.in.ID, errcode.Update)
+}
+
+type purgeWrite struct {
+	s  *Store
+	id ingressfrontendid.FrontendID
+}
+
+func (purgeWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.PurgeOperation(), Read: ingressfrontend.GetOperation()}
+}
+
+func (w purgeWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	return w.s.ownerOfFrontend(ctx, tx, w.id, errcode.Purge)
+}
+
+func (w purgeWrite) AuditDetail() string { return "ingress frontend " + w.id.String() }
+
+func (w purgeWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
+	locked, err := w.s.lockDeploymentTarget(ctx, tx, w.id, errcode.Purge)
+	if err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	if err := w.s.claim.ReleaseFrontend(ctx, tx, locked.target, w.id.UUID()); err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	return w.s.written(ctx, tx, w.id, errcode.Purge)
+}
+
+// ownerOfFrontend is the session or the deployment of the backend of a frontend.
+func (s *Store) ownerOfFrontend(ctx context.Context, tx pgx.Tx, id ingressfrontendid.FrontendID, op errcode.Operation) ([]entity.RuntimeID, error) {
+	row, err := s.q.GetIngressFrontendTarget(ctx, tx, id)
+	if err != nil {
+		return nil, db.TranslateError(err, ingressfrontendid.Kind{}.FieldType(), op)
+	}
+	return []entity.RuntimeID{{Type: entity.Type(row.EntityType), UUID: row.EntityID}}, nil
+}
+
+// lockedDeployment is the deployment of a frontend under its row lock.
+type lockedDeployment struct {
+	target  entity.RuntimeID
+	desired deployment.DesiredState
+}
+
+// lockDeploymentTarget locks the deployment of the frontend, which every write of its frontends
+// holds. A frontend of a session is invalid input.
+func (s *Store) lockDeploymentTarget(ctx context.Context, tx pgx.Tx, id ingressfrontendid.FrontendID, op errcode.Operation) (lockedDeployment, error) {
+	owners, err := s.ownerOfFrontend(ctx, tx, id, op)
+	if err != nil {
+		return lockedDeployment{}, err
+	}
+	target := owners[0]
+	if target.Type != (entity.DeploymentKind{}).Type() {
+		return lockedDeployment{}, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), op, errcode.InvalidInput).
+			WithMsg("the ingress frontend is not one of a deployment")
+	}
+	cur, err := s.q.LockDeploymentOfFrontend(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
+	if err != nil {
+		return lockedDeployment{}, db.TranslateError(err, target.Type, op)
+	}
+	return lockedDeployment{target: target, desired: deployment.DesiredState(cur.DesiredState)}, nil
+}
+
+// written reads a frontend the transaction wrote.
+func (s *Store) written(ctx context.Context, tx pgx.Tx, id ingressfrontendid.FrontendID, op errcode.Operation) (ingressfrontend.FrontendInfo, error) {
+	typ := entity.DeploymentKind{}.Type()
+	items, err := s.byID(ctx, tx, typ, []ingressfrontendid.FrontendID{id})
+	if err != nil {
+		return ingressfrontend.FrontendInfo{}, err
+	}
+	if len(items) == 0 {
+		return ingressfrontend.FrontendInfo{}, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), op, errcode.Internal).WithMsg("the written row is not read")
+	}
+	return items[0], nil
+}

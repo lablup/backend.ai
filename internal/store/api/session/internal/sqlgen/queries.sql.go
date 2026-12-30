@@ -960,6 +960,31 @@ func (q *Queries) GetSession(ctx context.Context, db DBTX, id entity.SessionID) 
 	return i, err
 }
 
+const getSessionAppRequest = `-- name: GetSessionAppRequest :one
+SELECT id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at
+FROM session_app_requests
+WHERE id = $1
+`
+
+func (q *Queries) GetSessionAppRequest(ctx context.Context, db DBTX, id uuid.UUID) (SessionAppRequest, error) {
+	row := db.QueryRow(ctx, getSessionAppRequest, id)
+	var i SessionAppRequest
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.KernelID,
+		&i.AppName,
+		&i.Operation,
+		&i.Arguments,
+		&i.Environ,
+		&i.Status,
+		&i.ErrorMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getSessionDomain = `-- name: GetSessionDomain :one
 SELECT p.domain_id
 FROM sessions s

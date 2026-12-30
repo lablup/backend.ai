@@ -373,6 +373,33 @@ func (h *Handler) StopSessionApp(ctx context.Context, req gen.StopSessionAppRequ
 	return gen.StopSessionApp202JSONResponse(appRequestResponse(v)), nil
 }
 
+// GetSessionAppRequest reads one request to start or stop an app.
+func (h *Handler) GetSessionAppRequest(ctx context.Context, req gen.GetSessionAppRequestRequestObject) (gen.GetSessionAppRequestResponseObject, error) {
+	v, err := h.ops.GetAppRequest(ctx, entity.NewFieldID[session.AppRequestKind](req.SessionAppRequestId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetSessionAppRequest200JSONResponse(appRequestResponse(v)), nil
+}
+
+// SearchSessionAppRequestsOfSession reads one page of the requests of the apps of a session, the
+// path of `Session.appRequests`.
+func (h *Handler) SearchSessionAppRequestsOfSession(ctx context.Context, req gen.SearchSessionAppRequestsOfSessionRequestObject) (gen.SearchSessionAppRequestsOfSessionResponseObject, error) {
+	in, err := appRequestSearchInput(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.ListAppRequests(ctx, sessionID(req.SessionId), in)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.SessionAppRequestPage{Items: make([]gen.SessionAppRequest, 0, len(res.Items)), TotalCount: res.Total}
+	for _, v := range res.Items {
+		out.Items = append(out.Items, appRequestResponse(v))
+	}
+	return gen.SearchSessionAppRequestsOfSession200JSONResponse(out), nil
+}
+
 // PartialBulkCreateSession creates each session of the body; a session that fails is in failed.
 func (h *Handler) PartialBulkCreateSession(ctx context.Context, req gen.PartialBulkCreateSessionRequestObject) (gen.PartialBulkCreateSessionResponseObject, error) {
 	items := make([]sessionapi.CreateItem, len(req.Body.Items))

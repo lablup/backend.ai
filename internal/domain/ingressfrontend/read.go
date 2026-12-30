@@ -83,6 +83,16 @@ type CreateInput struct {
 	Enforcement PortEnforcement
 }
 
+// UpdateInput is a change of the name and port of a frontend of a deployment.
+type UpdateInput struct {
+	ID ingressfrontend.FrontendID
+	// Subdomain and Port are the new name and port. Nil keeps the current one.
+	Subdomain *string
+	Port      *int
+	// Enforcement is strict when empty.
+	Enforcement PortEnforcement
+}
+
 // Filter is the filter of a frontend search. The conditions that are set apply together, and
 // And, Or and Not nest filters.
 type Filter struct {

@@ -19,6 +19,8 @@ import (
 const (
 	stageResident = "resident"
 	stageDumpEnv  = "dump-env"
+	// stageApp is the command that asks the running entrypoint about its apps.
+	stageApp = "app"
 )
 
 const (
@@ -35,6 +37,9 @@ func Main(args []string) int {
 	if stage == stageDumpEnv {
 		return dumpEnv(os.NewFile(dumpFD, "environment"))
 	}
+	if stage == stageApp {
+		return appCommand{socket: kernelentrypoint.SocketPath, in: os.Stdin, out: os.Stdout}.run(context.Background(), args)
+	}
 	// The signals are taken first, so that one that arrives around the exec is not lost.
 	sup, release := newSupervisor()
 	defer release()
@@ -50,7 +55,11 @@ func Main(args []string) int {
 	sup.timeout = cfg.StopTimeout
 	return supervise(context.Background(), sup, func(ctx context.Context, g *routine.Group) int {
 		if stage == stageResident {
-			r := resident{cfg: cfg, sup: sup, home: homeDir, addr: fmt.Sprintf(":%d", cfg.ReadinessPort)}
+			r := resident{
+				cfg: cfg, sup: sup, home: homeDir,
+				addr:   fmt.Sprintf(":%d", cfg.ReadinessPort),
+				socket: kernelentrypoint.SocketPath,
+			}
 			if len(args) > 0 {
 				r.image = args[1:] // after `--`
 			}
@@ -104,6 +113,11 @@ func (s rootStage) run(ctx context.Context, g *routine.Group) int {
 	self, err := os.Executable()
 	if err != nil {
 		slog.Error("find the entrypoint", "error", err)
+		return kernelentrypoint.ExitFailure
+	}
+	// Before anything is written under a mount or a script runs.
+	if err := (mountCheck{cfg: s.cfg, message: kernelentrypoint.TerminationLog}).run(); err != nil {
+		slog.Error("check the mounted directories", "error", err)
 		return kernelentrypoint.ExitFailure
 	}
 	if err := prepareAccount("/", s.cfg); err != nil {
@@ -164,6 +178,8 @@ type resident struct {
 	sup  *supervisor
 	home string
 	addr string
+	// socket is the path of the app socket; empty for none, as in tests.
+	socket string
 	// image is the command of the image, empty for none.
 	image []string
 	// ready receives the address of the readiness port; nil in production.
@@ -193,6 +209,14 @@ func (r resident) run(ctx context.Context, g *routine.Group) int {
 		slog.Error("no command to run: there is no startup command and no command of the image",
 			"session_type", r.cfg.SessionType)
 		return kernelentrypoint.ExitFailure
+	}
+	if r.socket != "" {
+		server, err := r.appServer()
+		if err != nil {
+			slog.Error("open the app socket", "error", err)
+			return kernelentrypoint.ExitFailure
+		}
+		g.Go(server)
 	}
 	ln, err := listenTCP(r.addr)
 	if err != nil {

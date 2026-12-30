@@ -2,7 +2,10 @@
 //
 // The process runs in two stages with the same pid:
 //
-//   - As root: it writes the user and the groups to /etc/passwd and /etc/group, makes
+//   - As root: it first checks each mounted directory, following no link at its path: the root
+//     of a vfolder has the data gid and mode 2775, a user directory the user's uid and mode 0700.
+//     At a mismatch it writes a termination message with the kind and the path and ends with 1.
+//     Then it writes the user and the groups to /etc/passwd and /etc/group, makes
 //     /home/work and the sudoers file, sources /opt/container/bootstrap.sh of the image, drops
 //     to the user and executes itself again as `resident`. It never continues as root. It first
 //     takes the variables of the user out of its own environment, and it follows no link below
@@ -16,6 +19,22 @@
 // command nor the variables are logged. A batch session and a replica end with the exit code of
 // the command, 128 plus the number for one a signal ended, 126 or 127 for one that cannot be run
 // or is not found, and 1 without a command. Other sessions stay running after it.
+//
+// The root stage fails when a folder of BACKENDAI_MOUNTS is at /run or at the socket directory
+// below it, so that it changes the owner and the mode of no shared directory. It keeps a mount
+// there that the list does not hold, such as a VOLUME /run of the image; a shared directory the
+// cluster mounts there on its own is not told apart.
+//
+// Before the readiness port the user stage opens the app socket, in a directory the root stage
+// gave to the user. `app list`, `app start <name>` and `app stop <name>` drop to the user before
+// they connect to it. An app is a child that writes to the output of the container, and it runs
+// with BACKENDAI_APP_PROCESS=<name>, which its own children inherit. A start succeeds once the
+// port of the app is open, and one that comes while the app starts waits for the same result. A
+// start fails when the process ends first or the port does not open within 30 seconds. A stop
+// ends the process group of the app and every process with its variable, by SIGTERM and after 10
+// seconds by SIGKILL. The app of a preopen port has no process. An app the entrypoint cannot start, whose port is
+// open already, counts as served by the user. The built-in app ttyd is the binary next to
+// the entrypoint.
 //
 // The supervisor is the one place that waits for children, orphans included. It passes an end
 // signal to them, and the process exits with 128 plus its number once they ended or after the stop

@@ -76,7 +76,9 @@
 //     revision yet, it is a conflict while the deployment is open to the public or a replica
 //     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
 //     left on a port that is not HTTP included, takes such a revision. Purge removes the
-//     frontend.
+//     frontend. An activation makes none while the deployment has a releasing frontend, which
+//     holds its place until the worker removes it, and it does not open the deployment to the
+//     checks of an activation.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
 //   - The open_to_public, route port and url a deployment is read with come from its ingress
@@ -86,7 +88,9 @@
 //     urlCond); url matches any address, not the one a deployment shows. An
 //     activation and an update check and write the frontend from the same values, so that a
 //     deployment with no frontend is private with no chosen port to them, whatever its columns
-//     keep. A create takes its input.
+//     keep. A create takes its input. No read of this package selects the columns
+//     open_to_public and route_port of a deployment; create and update write them until the
+//     columns are dropped, and an update wakes the worker by the route the frontends say.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

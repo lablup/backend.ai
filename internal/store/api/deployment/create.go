@@ -156,7 +156,10 @@ func (c createSpec) Insert(ctx context.Context, tx pgx.Tx) (deployment.Deploymen
 	if err != nil {
 		return deployment.Deployment{}, db.TranslateError(err, typ, op)
 	}
-	return toDeployment(got), nil
+	d := toDeployment(got)
+	// The deployment has no frontend yet: Record makes it from the input.
+	d.OpenToPublic, d.RoutePort = st.params.OpenToPublic, in.RoutePort
+	return d, nil
 }
 
 // settledCreate is a creation after its checks: the deployment row and the values of its first
@@ -315,13 +318,13 @@ func (c createSpec) Record(ctx context.Context, tx pgx.Tx, d deployment.Deployme
 	if err := c.s.history.RecordDesiredState(ctx, tx, change); err != nil {
 		return err
 	}
-	return c.attachFrontend(ctx, tx, d.ID)
+	return c.attachFrontend(ctx, tx, d)
 }
 
 // attachFrontend makes the frontend of the new deployment. It runs in Record: a backend refers
 // to the graph node of the deployment, which is there after Insert.
-func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, id entity.DeploymentID) error {
-	cur, err := c.s.q.LockDeploymentForRevision(ctx, tx, id)
+func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, d deployment.Deployment) error {
+	cur, err := c.s.q.LockDeploymentForRevision(ctx, tx, d.ID)
 	if err != nil {
 		return db.TranslateError(err, deployment.Type(), errcode.Create)
 	}
@@ -329,7 +332,7 @@ func (c createSpec) attachFrontend(ctx context.Context, tx pgx.Tx, id entity.Dep
 	if err != nil {
 		return err
 	}
-	return c.s.createFrontend(ctx, tx, routeOf{dep: id, open: cur.OpenToPublic, port: int4Ptr(cur.RoutePort)}, serving)
+	return c.s.createFrontend(ctx, tx, routeOf{dep: d.ID, open: d.OpenToPublic, port: d.RoutePort}, serving)
 }
 
 func (createSpec) Target(d deployment.Deployment) entity.RuntimeID { return d.ID.Runtime() }

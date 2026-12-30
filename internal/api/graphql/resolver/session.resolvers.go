@@ -168,6 +168,19 @@ func (r *queryResolver) Session(ctx context.Context, id uuid.UUID) (*gen.Session
 	return r.sessionNodeOf(ctx, ops, s)
 }
 
+// SessionAppRequest is the resolver for the sessionAppRequest field.
+func (r *queryResolver) SessionAppRequest(ctx context.Context, id uuid.UUID) (*gen.SessionAppRequest, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	v, err := ops.GetAppRequest(ctx, entity.NewFieldID[session.AppRequestKind](id))
+	if err != nil {
+		return nil, err
+	}
+	return sessionAppRequestNode(v), nil
+}
+
 // AdminSessions is the resolver for the adminSessions field.
 func (r *queryResolver) AdminSessions(ctx context.Context, filter *gen.AdminSessionFilter, orderBy []*gen.SessionOrderBy, limit *int, offset *int) (*gen.SessionPage, error) {
 	ops, err := r.sessions()
@@ -485,6 +498,27 @@ func (r *sessionResolver) MainKernelGroup(ctx context.Context, obj *gen.Session)
 		return nil, nil
 	}
 	return kernelGroupNode(g), nil
+}
+
+// AppRequests is the resolver for the appRequests field.
+func (r *sessionResolver) AppRequests(ctx context.Context, obj *gen.Session, filter *gen.SessionAppRequestFilter, orderBy []*gen.SessionAppRequestOrderBy, limit *int, offset *int) (*gen.SessionAppRequestPage, error) {
+	ops, err := r.sessions()
+	if err != nil {
+		return nil, err
+	}
+	in, err := sessionAppRequestSearchInput(ctx, filter, orderBy, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	res, err := ops.ListAppRequests(ctx, sessionID(obj.EntityID), in)
+	if err != nil {
+		return nil, err
+	}
+	out := &gen.SessionAppRequestPage{Items: make([]*gen.SessionAppRequest, len(res.Items)), TotalCount: res.Total}
+	for i, v := range res.Items {
+		out.Items[i] = sessionAppRequestNode(v)
+	}
+	return out, nil
 }
 
 // KernelGroups is the resolver for the kernelGroups field.

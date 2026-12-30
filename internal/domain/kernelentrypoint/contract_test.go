@@ -26,22 +26,23 @@ func TestParseIDs(t *testing.T) {
 		env      map[string]string
 		uid, gid uint32
 		others   []uint32
+		dataGID  uint32 // the group of the vfolders
 	}{
-		"none": {map[string]string{}, 1000, 1000, nil},
-		"root": {map[string]string{"BACKENDAI_UID": "0", "BACKENDAI_GID": "0", "BACKENDAI_ADDITIONAL_GIDS": "0"}, 1000, 1000, nil},
+		"none": {map[string]string{}, 1000, 1000, nil, 0},
+		"root": {map[string]string{"BACKENDAI_UID": "0", "BACKENDAI_GID": "0", "BACKENDAI_ADDITIONAL_GIDS": "0"}, 1000, 1000, nil, 0},
 		"given": {map[string]string{
 			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_ADDITIONAL_GIDS": "4567",
-		}, 1234, 2345, []uint32{4567}},
+		}, 1234, 2345, []uint32{4567}, 0},
 		"data gid": {map[string]string{
 			"BACKENDAI_UID": "1234", "BACKENDAI_GID": "2345", "BACKENDAI_DATA_GID": "3456", "BACKENDAI_ADDITIONAL_GIDS": "3456,4567,4567,2345",
-		}, 1234, 3456, []uint32{4567, 2345}},
+		}, 1234, 3456, []uint32{4567, 2345}, 3456},
 	} {
 		c, err := kernelentrypoint.Parse(lookup(with(tc.env)))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if c.UID != tc.uid || c.MainGID != tc.gid || !slices.Equal(c.SupplementaryGID, tc.others) {
-			t.Errorf("%s: uid %d, gid %d, groups %v", name, c.UID, c.MainGID, c.SupplementaryGID)
+		if c.UID != tc.uid || c.MainGID != tc.gid || !slices.Equal(c.SupplementaryGID, tc.others) || c.DataGID != tc.dataGID {
+			t.Errorf("%s: uid %d, gid %d, groups %v, data gid %d", name, c.UID, c.MainGID, c.SupplementaryGID, c.DataGID)
 		}
 	}
 }
@@ -56,9 +57,11 @@ func TestParseValues(t *testing.T) {
 		"BACKENDAI_STARTUP_COMMAND":    "echo $HOME",
 		"BACKENDAI_APPS":               `[{"name":"jupyter","protocol":"http","ports":[8080]}]`,
 		"BACKENDAI_MOUNTS":             `[{"path":"/home/work/data","kind":"vfolder"}]`,
+		"BACKENDAI_PREOPEN_PORTS":      "8000,8001",
 	}))
 	if err != nil || !slices.Equal(c.UserEnvironNames, []string{"BASH_ENV", "LD_PRELOAD"}) ||
-		c.StartupCommand != "echo $HOME" || len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder {
+		c.StartupCommand != "echo $HOME" || len(c.Apps) != 1 || c.Apps[0].Ports[0] != 8080 || c.Mounts[0].Kind != kernelentrypoint.MountVFolder ||
+		!slices.Equal(c.PreopenPorts, []uint16{8000, 8001}) {
 		t.Errorf("values: %+v, %v", c, err)
 	}
 }
@@ -70,6 +73,7 @@ func TestParseRefuses(t *testing.T) {
 		"a bad uid":             with(map[string]string{"BACKENDAI_UID": "-1"}),
 		"a bad port":            with(map[string]string{"BACKENDAI_READINESS_PORT": "0"}),
 		"a zero stop timeout":   with(map[string]string{"BACKENDAI_STOP_TIMEOUT": "0"}),
+		"a bad preopen port":    with(map[string]string{"BACKENDAI_PREOPEN_PORTS": "8000,x"}),
 		"bad apps":              with(map[string]string{"BACKENDAI_APPS": "x"}),
 	} {
 		if _, err := kernelentrypoint.Parse(lookup(env)); err == nil {

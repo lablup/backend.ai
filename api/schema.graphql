@@ -27640,6 +27640,10 @@ type Session implements Node {
   """
   apps: [SessionApp!]!
   """
+  Added in 27.01.0. The requests to start and stop the apps of the session, the newest first. Empty without the read permission of the session. With no `limit` the page has 10 requests.
+  """
+  appRequests(filter: SessionAppRequestFilter = null, orderBy: [SessionAppRequestOrderBy!] = null, limit: Int = null, offset: Int = null): SessionAppRequestPage!
+  """
   The kernel groups of the session.
   """
   kernelGroups(filter: KernelGroupFilter = null, orderBy: [KernelGroupOrderBy!] = null, limit: Int = null, offset: Int = null): KernelGroupPage!
@@ -27796,6 +27800,16 @@ enum SessionAppOperation {
 }
 
 """
+Added in 27.01.0. Filter for `SessionAppOperation`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionAppOperationEnumFilter {
+  equals: SessionAppOperation = null
+  in: [SessionAppOperation!] = null
+  notEquals: SessionAppOperation = null
+  notIn: [SessionAppOperation!] = null
+}
+
+"""
 Added in 27.01.0. The protocol of an app of a session.
 """
 enum SessionAppProtocol {
@@ -27854,6 +27868,36 @@ type SessionAppRequest {
 }
 
 """
+Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.
+"""
+input SessionAppRequestFilter {
+  status: SessionAppRequestStatusEnumFilter = null
+  appName: StringFilter = null
+  operation: SessionAppOperationEnumFilter = null
+}
+
+"""
+Added in 27.01.0. Order of the requests of an app. Set exactly one field.
+"""
+input SessionAppRequestOrderBy @oneOf {
+  createdAt: OrderDirection = null
+}
+
+"""
+Added in 27.01.0. One page of the requests of apps.
+"""
+type SessionAppRequestPage {
+  """
+  The requests of the page.
+  """
+  items: [SessionAppRequest!]!
+  """
+  Number of requests that match the filter, not only those of the page.
+  """
+  totalCount: Int!
+}
+
+"""
 Added in 27.01.0. How far a request of an app is. A later request of the same app supersedes a `PENDING` one; the worker makes a request `RUNNING` before it calls the kernel.
 """
 enum SessionAppRequestStatus {
@@ -27862,6 +27906,16 @@ enum SessionAppRequestStatus {
   SUCCEEDED
   FAILED
   SUPERSEDED
+}
+
+"""
+Added in 27.01.0. Filter for `SessionAppRequestStatus`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+"""
+input SessionAppRequestStatusEnumFilter {
+  equals: SessionAppRequestStatus = null
+  in: [SessionAppRequestStatus!] = null
+  notEquals: SessionAppRequestStatus = null
+  notIn: [SessionAppRequestStatus!] = null
 }
 
 """
@@ -31474,6 +31528,24 @@ input UpdateImageInput {
   The resource limits of the image. The list replaces the old one. At most 32.
   """
   resourceLimits: [ImageResourceLimitInput!] = null
+}
+
+"""
+Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+"""
+input UpdateIngressFrontendInput {
+  """
+  Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
+  """
+  subdomain: String = null
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the ingress group.
+  """
+  port: Int = null
+  """
+  `STRICT` when left out. With `PREFERRED`, a port in use keeps the current port while the ingress group still has it.
+  """
+  portEnforcement: IngressPortEnforcement = null
 }
 
 """
@@ -35236,6 +35308,14 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress frontend of a deployment, waiting to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field. A port the active revision does not have, a port outside the pool of the ingress group and an ingress group that is not allowed answer a bad request.
   """
   createIngressFrontend(deploymentId: UUID!, input: CreateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the deployment. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and a releasing ingress frontend answers a conflict. An ingress group that is no longer allowed and an ingress frontend of a session answer a bad request.
+  """
+  updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Release an ingress frontend of a deployment: it becomes `RELEASING` and is removed once its address is closed. The caller needs the update permission of the deployment. A releasing ingress frontend answers a conflict.
+  """
+  purgeIngressFrontend(id: UUID!): IngressFrontend!
 }
 
 extend type Mutation {
@@ -37751,6 +37831,10 @@ extend type Query {
   Added in 27.01.0. Get a session by its UUID. The caller needs the read permission of the session.
   """
   session(id: UUID!): Session
+  """
+  Added in 27.01.0. Get a request to start or stop an app by its UUID. The caller needs the read permission of its session.
+  """
+  sessionAppRequest(id: UUID!): SessionAppRequest
   """
   Added in 27.01.0. Search sessions (a superadmin, a monitor or a role with the global read of sessions). Without a condition on `state`, every state is returned. With no `limit` the page has 10 sessions.
   """

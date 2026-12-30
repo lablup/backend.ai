@@ -72,8 +72,14 @@ func (u updateSpec) Update(ctx context.Context, tx pgx.Tx) (row.Updated[deployme
 	if err := u.followRoute(ctx, tx, cur, change); err != nil {
 		return row.Updated[deployment.Deployment]{}, err
 	}
-	if u.woke != nil && deployment.WorkerFieldsDiffer(toDeployment(sqlgen.GetDeploymentRow(cur)), after) {
-		*u.woke = true
+	if u.woke != nil {
+		// The route is compared as the frontends say it, not as the columns of the rows do.
+		before, next := toDeployment(sqlgen.GetDeploymentRow(cur)), after
+		before.OpenToPublic, before.RoutePort = change.before.open, change.before.port
+		next.OpenToPublic, next.RoutePort = change.after.open, change.after.port
+		if deployment.WorkerFieldsDiffer(before, next) {
+			*u.woke = true
+		}
 	}
 	shown, err := u.store.published(ctx, tx, errcode.Update, after)
 	if err != nil {

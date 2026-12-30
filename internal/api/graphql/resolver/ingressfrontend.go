@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -38,6 +40,27 @@ func ingressFrontendCreate(deployment uuid.UUID, in gen.CreateIngressFrontendInp
 		out.Enforcement = ingressfrontend.PortEnforcement(strings.ToLower(string(*in.PortEnforcement)))
 	}
 	return out
+}
+
+func ingressFrontendUpdate(id uuid.UUID, in gen.UpdateIngressFrontendInput) ingressfrontend.UpdateInput {
+	out := ingressfrontend.UpdateInput{ID: ingressFrontendID(id), Subdomain: in.Subdomain, Port: in.Port}
+	if in.PortEnforcement != nil {
+		out.Enforcement = ingressfrontend.PortEnforcement(strings.ToLower(string(*in.PortEnforcement)))
+	}
+	return out
+}
+
+// ingressFrontendInputError names the fields of an error of a write as the GraphQL inputs do.
+func ingressFrontendInputError(err error) error {
+	var fields entityext.FieldErrors
+	if errors.As(err, &fields) {
+		for i := range fields {
+			if fields[i].Path == "target_port" {
+				fields[i].Path = "targetPort"
+			}
+		}
+	}
+	return err
 }
 
 func ingressFrontendNode(v ingressfrontend.FrontendInfo) *gen.IngressFrontend {
