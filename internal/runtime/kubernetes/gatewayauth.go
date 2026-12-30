@@ -2,27 +2,28 @@ package kubernetes
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 )
 
 // gatewayAuthPrefix is put before the name of a Gateway in the names of its two policies.
 const gatewayAuthPrefix = "bai-auth-"
-
-// tokenPattern is the characters of a component token: none of them is rewritten by Envoy
-// (`%` starts a variable of a header value) or escaped in an error of the kube API.
-const tokenPattern = `^[A-Za-z0-9._~+/=-]{16,}$`
 
 const (
 	kindSecurityPolicy      = "SecurityPolicy"
@@ -51,21 +52,14 @@ func (r *Runtime) applyGatewayAuth(ctx context.Context, auth gatewayauth.Auth) e
 	if r.opts.DynamicClient == nil {
 		return ErrNoDynamicClient
 	}
-	if !regexp.MustCompile(tokenPattern).MatchString(string(auth.Token)) {
+	if !regexp.MustCompile(gatewayauth.TokenPattern).MatchString(string(auth.Token)) {
 		return rejected(CodeInvalid, "the component token is shorter than 16 characters or has a character that is not allowed")
 	}
-	security, err := stamp(r.securityPolicy(auth))
-	if err != nil {
-		return err
-	}
+	security := r.securityPolicy(auth)
 	if err := r.writePolicy(ctx, r.securityPolicies(), security); err != nil {
 		return err
 	}
-	traffic, err := stamp(r.clientTrafficPolicy(auth))
-	if err != nil {
-		return err
-	}
-	return withoutToken(r.writePolicy(ctx, r.clientTrafficPolicies(), traffic), string(auth.Token))
+	return withoutToken(r.writePolicy(ctx, r.clientTrafficPolicies(), r.clientTrafficPolicy(auth)), string(auth.Token))
 }
 
 // withoutToken removes the token from an error: the kube API quotes the value of an invalid
@@ -80,78 +74,268 @@ func withoutToken(err error, token string) error {
 	return errors.New(strings.ReplaceAll(err.Error(), token, "[redacted]"))
 }
 
-func (r *Runtime) writePolicy(ctx context.Context, objects dynamicObjects, policy metav1.Object) error {
-	fields, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(policy)
+// writePolicy creates the policy, or replaces the spec of the one that exists when it differs from
+// the wanted one. A policy that Backend.AI did not make is a rejection.
+func (r *Runtime) writePolicy(ctx context.Context, objects dynamicObjects, want metav1.Object) error {
+	fields, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(want)
 	if err != nil {
 		return fmt.Errorf("encode the policy: %w", err)
 	}
-	return upsert(ctx, r.limit, objects, &unstructured.Unstructured{Object: fields})
+	obj := &unstructured.Unstructured{Object: fields}
+	cur, found, err := find(ctx, r.limit, objects, want.GetName())
+	if err != nil {
+		return err
+	}
+	if !found {
+		return add(ctx, r.limit, objects, obj)
+	}
+	if !madeAs(cur, obj) {
+		return foreignObject(want.GetName())
+	}
+	if sameSpecFields(cur, obj) {
+		return nil
+	}
+	next := cur.DeepCopy()
+	next.Object["spec"] = fields["spec"]
+	return replace(ctx, r.limit, objects, next)
+}
+
+// sameSpecFields reports whether the object of the cluster has the spec of the wanted one, which
+// holds every default the API fills, so that a spec that was not changed is the same.
+func sameSpecFields(cur, want *unstructured.Unstructured) bool {
+	return equality.Semantic.DeepEqual(cur.Object["spec"], want.Object["spec"])
 }
 
 // DeleteGatewayAuth deletes the two policies of the Gateway, the ClientTrafficPolicy first, so
-// that the token is not added once the check is gone. An absent object is success. Delete the
-// HTTPRoutes of the Gateway before it: without the SecurityPolicy they take every request.
-func (r *Runtime) DeleteGatewayAuth(ctx context.Context, gateway string) error {
+// that the token is not added once the check is gone. Nothing is deleted while an HTTPRoute of the
+// kernel namespace other than those of Deletion.PublicFrontends sends requests through the
+// Gateway, since without the SecurityPolicy it takes every request; Removal names those routes.
+// A route of another namespace or of another kind is not seen. It fails when the routes cannot be
+// listed or a policy of the name is not made by Backend.AI. Absent policies are success.
+func (r *Runtime) DeleteGatewayAuth(ctx context.Context, deletion gatewayauth.Deletion) (gatewayauth.Removal, error) {
+	var removal gatewayauth.Removal
 	if r.opts.DynamicClient == nil {
-		return ErrNoDynamicClient
+		return removal, ErrNoDynamicClient
 	}
-	name := gatewayAuthPrefix + gateway
-	if err := remove(ctx, r.limit, drop(r.clientTrafficPolicies(), name)); err != nil {
-		return err
+	named := gatewayauth.Auth{Gateway: deletion.Gateway}
+	traffic, err := r.madePolicy(ctx, r.clientTrafficPolicies(), r.clientTrafficPolicy(named))
+	if err != nil {
+		return removal, err
 	}
-	return remove(ctx, r.limit, drop(r.securityPolicies(), name))
+	security, err := r.madePolicy(ctx, r.securityPolicies(), r.securityPolicy(named))
+	if err != nil || (traffic == nil && security == nil) {
+		return removal, err
+	}
+	removal.Kept, err = r.keptRoutes(ctx, deletion)
+	if err != nil || !removal.Deleted() {
+		return removal, err
+	}
+	if err := r.dropPolicy(ctx, r.clientTrafficPolicies(), traffic); err != nil {
+		return removal, err
+	}
+	return removal, r.dropPolicy(ctx, r.securityPolicies(), security)
 }
 
-// ObserveGatewayAuth reads whether the Gateway enforces its settings: Envoy Gateway accepted both
-// policies for the Gateway at their current generation, and no other policy overrides or is
-// merged into them.
-func (r *Runtime) ObserveGatewayAuth(ctx context.Context, gateway string) (gatewayauth.Status, error) {
+// madePolicy reads the policy of the name of want, nil when it is absent. One that Backend.AI did
+// not make is a rejection.
+func (r *Runtime) madePolicy(ctx context.Context, objects dynamicObjects, want metav1.Object) (*unstructured.Unstructured, error) {
+	cur, found, err := find(ctx, r.limit, objects, want.GetName())
+	if err != nil || !found {
+		return nil, err
+	}
+	if !madeAs(cur, want) {
+		return nil, foreignObject(want.GetName())
+	}
+	return cur, nil
+}
+
+// dropPolicy deletes the policy that was read, and no other of its name. A nil one is absent.
+func (r *Runtime) dropPolicy(ctx context.Context, objects dynamicObjects, cur *unstructured.Unstructured) error {
+	if cur == nil {
+		return nil
+	}
+	uid := cur.GetUID()
+	opts := metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}
+	return remove(ctx, r.limit, drop(objects, cur.GetName()).with(opts))
+}
+
+// keptRoutes lists the routes of the Gateway that stop the deletion.
+func (r *Runtime) keptRoutes(ctx context.Context, deletion gatewayauth.Deletion) ([]gatewayauth.Route, error) {
+	objects, err := list[*unstructured.UnstructuredList](ctx, r.limit, r.httpRoutes().r, "")
+	if err != nil {
+		return nil, err
+	}
+	var kept []gatewayauth.Route
+	for i := range objects.Items {
+		route, err := decodeRoute(&objects.Items[i])
+		if err != nil {
+			return nil, err
+		}
+		if !r.sendsThrough(route, deletion.Gateway) {
+			continue
+		}
+		got := r.gatewayRoute(route)
+		if got.Frontend != nil && slices.Contains(deletion.PublicFrontends, *got.Frontend) {
+			continue
+		}
+		kept = append(kept, got)
+	}
+	slices.SortFunc(kept, func(a, b gatewayauth.Route) int { return strings.Compare(a.Name, b.Name) })
+	return kept, nil
+}
+
+// sendsThrough reports whether a parent of the route is the Gateway.
+func (r *Runtime) sendsThrough(route gwapiv1.HTTPRoute, gateway string) bool {
+	return slices.ContainsFunc(route.Spec.ParentRefs, func(ref gwapiv1.ParentReference) bool {
+		return (ref.Group == nil || string(*ref.Group) == gwapiv1.GroupName) &&
+			(ref.Kind == nil || *ref.Kind == "Gateway") && string(ref.Name) == gateway &&
+			(ref.Namespace == nil || string(*ref.Namespace) == r.opts.Namespace)
+	})
+}
+
+// gatewayRoute names the route, with its frontend when Backend.AI made it.
+func (r *Runtime) gatewayRoute(route gwapiv1.HTTPRoute) gatewayauth.Route {
+	got := gatewayauth.Route{Name: route.Name}
+	frontend, err := entity.ParseFieldID[ingressfrontend.Kind](route.Labels[LabelFrontend])
+	if err != nil {
+		return got
+	}
+	if meta := r.appRouteMeta(frontend); meta.Name == route.Name && madeAs(&route, &meta) {
+		got.Frontend = &frontend
+	}
+	return got
+}
+
+// ObserveGatewayAuth reads whether the Gateway of want enforces its settings: the policies are
+// made by Backend.AI and have the spec of want, Envoy Gateway accepted both for the Gateway at
+// their current generation, and no other policy overrides or is merged into them. The Token of
+// want is not compared; TokenHash is of the token the ClientTrafficPolicy sets.
+func (r *Runtime) ObserveGatewayAuth(ctx context.Context, want gatewayauth.Auth) (gatewayauth.Status, error) {
+	var status gatewayauth.Status
 	if r.opts.DynamicClient == nil {
-		return gatewayauth.Status{}, ErrNoDynamicClient
+		return status, ErrNoDynamicClient
 	}
-	security, found, err := r.readPolicy(ctx, r.securityPolicies(), gatewayAuthPrefix+gateway)
+	name := gatewayAuthPrefix + want.Gateway
+	security, _, err := find(ctx, r.limit, r.securityPolicies(), name)
+	if err != nil {
+		return status, err
+	}
+	traffic, _, err := find(ctx, r.limit, r.clientTrafficPolicies(), name)
+	if err != nil {
+		return status, err
+	}
+	// The token of the cluster takes the place of the one of want, so that the spec around it is
+	// compared and the value does not leave this function.
+	want.Token = clusterToken(traffic)
+	trafficWant := r.clientTrafficPolicy(want)
+	if want.Token != "" && madeAs(traffic, trafficWant) {
+		sum := sha256.Sum256([]byte(want.Token))
+		status.TokenHash = sum[:]
+	}
+	// A change of either policy is told before what Envoy Gateway says of either.
+	reason, err := differs(security, r.securityPolicy(want))
 	if err != nil {
 		return gatewayauth.Status{}, err
 	}
-	if !found {
-		return gatewayauth.Status{Reason: kindSecurityPolicy + " is absent"}, nil
-	}
-	traffic, found, err := r.readPolicy(ctx, r.clientTrafficPolicies(), gatewayAuthPrefix+gateway)
+	trafficReason, err := differs(traffic, trafficWant)
 	if err != nil {
 		return gatewayauth.Status{}, err
 	}
-	if !found {
-		return gatewayauth.Status{Reason: kindClientTrafficPolicy + " is absent"}, nil
+	if trafficReason == "" && want.Token == "" {
+		trafficReason = "it sets no token"
 	}
-	if reason := r.notApplied(security, gateway); reason != "" {
-		return gatewayauth.Status{Reason: kindSecurityPolicy + ": " + reason}, nil
+	switch {
+	case reason != "":
+		status.Reason = kindSecurityPolicy + ": " + reason
+	case trafficReason != "":
+		status.Reason = kindClientTrafficPolicy + ": " + trafficReason
+	default:
+		status.Reason, err = r.refused(security, traffic, want.Gateway)
 	}
-	if reason := r.notApplied(traffic, gateway); reason != "" {
-		// The message is left out: one about an invalid header may quote the token.
-		reason, _, _ = strings.Cut(reason, ": ")
-		return gatewayauth.Status{Reason: kindClientTrafficPolicy + ": " + reason}, nil
+	if err != nil {
+		return gatewayauth.Status{}, err
 	}
-	return gatewayauth.Status{Applied: true}, nil
+	status.Applied = status.Reason == ""
+	return status, nil
+}
+
+// refused returns why Envoy Gateway does not say both policies are in force on the Gateway, empty
+// when it does.
+func (r *Runtime) refused(security, traffic *unstructured.Unstructured, gateway string) (string, error) {
+	state, err := decodePolicyState(security)
+	if err != nil {
+		return "", err
+	}
+	if reason := r.notApplied(state, gateway); reason != "" {
+		return kindSecurityPolicy + ": " + reason, nil
+	}
+	state, err = decodePolicyState(traffic)
+	if err != nil {
+		return "", err
+	}
+	reason := r.notApplied(state, gateway)
+	if reason == "" {
+		return "", nil
+	}
+	// The message is left out: one about an invalid header may quote the token.
+	reason, _, _ = strings.Cut(reason, ": ")
+	return kindClientTrafficPolicy + ": " + reason, nil
+}
+
+// clusterToken is the value the policy sets in the header of the component token, empty when the
+// policy is absent or sets none.
+func clusterToken(policy *unstructured.Unstructured) gatewayauth.Token {
+	if policy == nil {
+		return ""
+	}
+	var got struct {
+		Spec egv1a1.ClientTrafficPolicySpec `json:"spec"`
+	}
+	// The error of a decode is left out: it may quote the value.
+	err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(policy.Object, &got)
+	if err != nil || got.Spec.Headers == nil || got.Spec.Headers.EarlyRequestHeaders == nil {
+		return ""
+	}
+	for _, header := range got.Spec.Headers.EarlyRequestHeaders.Set {
+		if string(header.Name) == gatewayauth.TokenHeader {
+			return gatewayauth.Token(header.Value)
+		}
+	}
+	return ""
+}
+
+// differs returns how the policy of the cluster is not the wanted one, empty when it is. A nil
+// policy is absent.
+func differs(cur *unstructured.Unstructured, want metav1.Object) (string, error) {
+	if cur == nil {
+		return "it is absent", nil
+	}
+	if !madeAs(cur, want) {
+		return "it is not made by Backend.AI", nil
+	}
+	fields, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(want)
+	if err != nil {
+		return "", fmt.Errorf("encode the policy: %w", err)
+	}
+	if !sameSpecFields(cur, &unstructured.Unstructured{Object: fields}) {
+		return "its spec was changed", nil
+	}
+	return "", nil
+}
+
+// decodePolicyState reads the metadata and the status of the policy. Its spec is not decoded.
+func decodePolicyState(policy *unstructured.Unstructured) (policyState, error) {
+	var state policyState
+	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(policy.Object, &state); err != nil {
+		return state, fmt.Errorf("decode the status of the policy %s", policy.GetName())
+	}
+	return state, nil
 }
 
 // policyState is the generation and the status of a policy.
 type policyState struct {
 	Metadata metav1.ObjectMeta    `json:"metadata"`
 	Status   gwapiv1.PolicyStatus `json:"status"`
-}
-
-// readPolicy reads the metadata and the status of a policy. The spec is not decoded, so the
-// token of a ClientTrafficPolicy does not leave this function. found is false when it is absent.
-func (r *Runtime) readPolicy(ctx context.Context, objects dynamicObjects, name string) (policyState, bool, error) {
-	var state policyState
-	obj, found, err := find(ctx, r.limit, objects, name)
-	if err != nil || !found {
-		return state, false, err
-	}
-	if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, &state); err != nil {
-		return state, false, fmt.Errorf("decode the policy %s: %w", name, err)
-	}
-	return state, true, nil
 }
 
 // notApplied returns why the status of a policy does not say it is in force on the Gateway,
@@ -219,7 +403,8 @@ func gatewayTarget(gateway string) egv1a1.PolicyTargetReferences {
 }
 
 func (r *Runtime) securityPolicy(auth gatewayauth.Auth) *egv1a1.SecurityPolicy {
-	port := auth.Port
+	// The group, the kind and the weight of the backend are the defaults of the API.
+	group, kind, weight, port := gwapiv1.Group(""), gwapiv1.Kind("Service"), uint32(1), auth.Port
 	policy := &egv1a1.SecurityPolicy{Spec: egv1a1.SecurityPolicySpec{
 		PolicyTargetReferences: gatewayTarget(auth.Gateway),
 		ExtAuth: &egv1a1.ExtAuth{
@@ -231,7 +416,10 @@ func (r *Runtime) securityPolicy(auth gatewayauth.Auth) *egv1a1.SecurityPolicy {
 			},
 			HTTP: &egv1a1.HTTPExtAuthService{
 				BackendCluster: egv1a1.BackendCluster{BackendRefs: []egv1a1.BackendRef{{
-					BackendObjectReference: gwapiv1.BackendObjectReference{Name: gwapiv1.ObjectName(auth.Service), Port: &port},
+					BackendObjectReference: gwapiv1.BackendObjectReference{
+						Group: &group, Kind: &kind, Name: gwapiv1.ObjectName(auth.Service), Port: &port,
+					},
+					Weight: &weight,
 				}}},
 				Path:             &auth.Path,
 				HeadersToBackend: []string{"cookie"},

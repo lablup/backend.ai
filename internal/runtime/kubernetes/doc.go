@@ -109,11 +109,18 @@
 //
 // Gateway authentication (BEP-1092): ApplyGatewayAuth writes the SecurityPolicy and the
 // ClientTrafficPolicy `bai-auth-<gateway>` of a Gateway of the kernel namespace (package
-// domain/gatewayauth). ObserveGatewayAuth answers applied once both are accepted at their
-// generation and neither is overridden. The api of the SecurityPolicy has to be ready: with no
-// ready endpoint the policy is not accepted and the Gateway answers 500. The ClientTrafficPolicy
-// holds the component token in clear text, and a Gateway takes one policy of each kind, so the
-// Gateway is one that Backend.AI alone configures. DeleteGatewayAuth deletes both.
+// domain/gatewayauth). The spec of each is compared with the wanted one, which holds every default
+// the API fills, so a change made in the cluster is reverted by the next apply. A policy of the
+// name that Backend.AI did not make is a rejection and is not changed or deleted.
+// ObserveGatewayAuth answers applied once both have the wanted spec, are accepted at their
+// generation and neither is overridden, with the hash of the token the cluster sets. The api of
+// the SecurityPolicy has to be ready: with no ready endpoint the policy is not accepted and the
+// Gateway answers 500. The ClientTrafficPolicy holds the component token in clear text, and a
+// Gateway takes one policy of each kind, so the Gateway is one that Backend.AI alone configures.
+// DeleteGatewayAuth deletes both, and nothing while an HTTPRoute of the Gateway remains other than
+// those of the public frontends the caller confirmed. It lists the HTTPRoutes of the kernel
+// namespace alone: the Role does not read the other namespaces, so a route there or of another
+// route kind on the Gateway is not seen and takes requests without the check after the deletion.
 //
 // App addresses (BEP-1092, package domain/appaddress): ApplyAppAddress writes one Service
 // `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the

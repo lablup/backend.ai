@@ -31,7 +31,9 @@ const (
 
 func gatewayRuntime(t *testing.T) (*kubernetes.Runtime, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
-	objects := dynamicfake.NewSimpleDynamicClient(k8sruntime.NewScheme())
+	objects := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(k8sruntime.NewScheme(), map[schema.GroupVersionResource]string{
+		routesResource(): "HTTPRouteList",
+	})
 	rt, err := kubernetes.New(t.Context(), kubernetes.Options{
 		Client: k8sfake.NewClientset(), MetadataClient: metadatafake.NewSimpleMetadataClient(metadatafake.NewTestScheme()),
 		DynamicClient: objects, Namespace: "bai-kernel",
@@ -40,6 +42,10 @@ func gatewayRuntime(t *testing.T) (*kubernetes.Runtime, *dynamicfake.FakeDynamic
 		t.Fatal(err)
 	}
 	return rt, objects
+}
+
+func routesResource() schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: gwapiv1.GroupName, Version: gwapiv1.GroupVersion.Version, Resource: "httproutes"}
 }
 
 func testAuth() gatewayauth.Auth {
@@ -177,18 +183,21 @@ func TestDeleteGatewayAuth(t *testing.T) {
 	rt, objects := gatewayRuntime(t)
 	applyAuth(t, rt, testAuth())
 	objects.ClearActions()
-	if err := rt.DeleteGatewayAuth(t.Context(), "apps"); err != nil {
-		t.Fatal(err)
+	deletion := gatewayauth.Deletion{Gateway: "apps"}
+	if removal, err := rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
+		t.Fatalf("removal = %+v, %v", removal, err)
 	}
 	var order []string
 	for _, a := range objects.Actions() {
-		order = append(order, a.GetResource().Resource)
+		if a.GetVerb() == "delete" {
+			order = append(order, a.GetResource().Resource)
+		}
 	}
 	if strings.Join(order, ",") != trafficRes+","+securityRes {
 		t.Errorf("deleted %v, want the ClientTrafficPolicy first", order)
 	}
-	if err := rt.DeleteGatewayAuth(t.Context(), "apps"); err != nil {
-		t.Errorf("delete of absent policies: %v", err)
+	if removal, err := rt.DeleteGatewayAuth(t.Context(), deletion); err != nil || !removal.Deleted() {
+		t.Errorf("delete of absent policies: %+v, %v", removal, err)
 	}
 }
 
@@ -250,7 +259,7 @@ func TestObserveGatewayAuth(t *testing.T) {
 			applyAuth(t, rt, testAuth())
 			setStatus(t, objects, securityRes, tt.security)
 			setStatus(t, objects, trafficRes, tt.traffic)
-			got, err := rt.ObserveGatewayAuth(t.Context(), "apps")
+			got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,14 +275,14 @@ func TestObserveGatewayAuth(t *testing.T) {
 		refused.Message = "invalid value " + testToken
 		setStatus(t, objects, securityRes, ours(accepted))
 		setStatus(t, objects, trafficRes, ours(refused))
-		got, err := rt.ObserveGatewayAuth(t.Context(), "apps")
+		got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())
 		if err != nil || got.Applied || strings.Contains(got.Reason, testToken) {
 			t.Errorf("applied = %v, token in the reason = %v, %v", got.Applied, strings.Contains(got.Reason, testToken), err)
 		}
 	})
 	t.Run("absent", func(t *testing.T) {
 		rt, _ := gatewayRuntime(t)
-		got, err := rt.ObserveGatewayAuth(t.Context(), "apps")
+		got, err := rt.ObserveGatewayAuth(t.Context(), testAuth())
 		if err != nil || got.Applied || got.Reason == "" {
 			t.Errorf("status = %+v, %v", got, err)
 		}
