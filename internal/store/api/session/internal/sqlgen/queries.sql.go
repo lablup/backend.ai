@@ -203,25 +203,29 @@ func (q *Queries) CreateKernel(ctx context.Context, db DBTX, arg CreateKernelPar
 }
 
 const createKernelGroup = `-- name: CreateKernelGroup :one
-INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id)
+INSERT INTO kernel_groups (session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id,
+    runs_image_command, image_command)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10::integer[], $11, $12)
+    $8, $9, $10::integer[], $11, $12,
+    $13, $14::text[])
 RETURNING id
 `
 
 type CreateKernelGroupParams struct {
-	SessionID       entity.SessionID
-	Role            string
-	ReplicaCount    int32
-	ImageID         *entity.ImageID
-	ImageName       pgtype.Text
-	Architecture    pgtype.Text
-	Shmem           pgtype.Int8
-	StartupCommand  pgtype.Text
-	BootstrapScript pgtype.Text
-	PreopenPorts    []int32
-	CudaDevices     int32
-	DeviceModelID   *devicemodel.DeviceModelID
+	SessionID        entity.SessionID
+	Role             string
+	ReplicaCount     int32
+	ImageID          *entity.ImageID
+	ImageName        pgtype.Text
+	Architecture     pgtype.Text
+	Shmem            pgtype.Int8
+	StartupCommand   pgtype.Text
+	BootstrapScript  pgtype.Text
+	PreopenPorts     []int32
+	CudaDevices      int32
+	DeviceModelID    *devicemodel.DeviceModelID
+	RunsImageCommand bool
+	ImageCommand     []string
 }
 
 func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKernelGroupParams) (uuid.UUID, error) {
@@ -238,6 +242,8 @@ func (q *Queries) CreateKernelGroup(ctx context.Context, db DBTX, arg CreateKern
 		arg.PreopenPorts,
 		arg.CudaDevices,
 		arg.DeviceModelID,
+		arg.RunsImageCommand,
+		arg.ImageCommand,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -591,7 +597,7 @@ func (q *Queries) GetCreateDomain(ctx context.Context, db DBTX, id entity.Domain
 }
 
 const getCreateImage = `-- name: GetCreateImage :one
-SELECT id, name, architecture, state,
+SELECT id, name, architecture, state, entrypoint, cmd,
     COALESCE(CASE WHEN label_overrides ? $1::text THEN label_overrides ->> $1::text ELSE labels ->> $1::text END, '')::text AS service_ports
 FROM images
 WHERE id = $2
@@ -607,6 +613,8 @@ type GetCreateImageRow struct {
 	Name         string
 	Architecture string
 	State        string
+	Entrypoint   []string
+	Cmd          []string
 	ServicePorts string
 }
 
@@ -619,6 +627,8 @@ func (q *Queries) GetCreateImage(ctx context.Context, db DBTX, arg GetCreateImag
 		&i.Name,
 		&i.Architecture,
 		&i.State,
+		&i.Entrypoint,
+		&i.Cmd,
 		&i.ServicePorts,
 	)
 	return i, err
@@ -1309,27 +1319,28 @@ func (q *Queries) ListKernelGroupOwners(ctx context.Context, db DBTX, ids []uuid
 }
 
 const listKernelGroups = `-- name: ListKernelGroups :many
-SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, created_at
+SELECT id, session_id, role, replica_count, image_id, image_name, architecture, shmem, startup_command, bootstrap_script, preopen_ports, cuda_devices, device_model_id, runs_image_command, created_at
 FROM kernel_groups
 WHERE session_id = ANY($1::uuid[])
 ORDER BY session_id, (role = 'main') DESC, role
 `
 
 type ListKernelGroupsRow struct {
-	ID              uuid.UUID
-	SessionID       entity.SessionID
-	Role            string
-	ReplicaCount    int32
-	ImageID         *entity.ImageID
-	ImageName       pgtype.Text
-	Architecture    pgtype.Text
-	Shmem           pgtype.Int8
-	StartupCommand  pgtype.Text
-	BootstrapScript pgtype.Text
-	PreopenPorts    []int32
-	CudaDevices     int32
-	DeviceModelID   *devicemodel.DeviceModelID
-	CreatedAt       pgtype.Timestamptz
+	ID               uuid.UUID
+	SessionID        entity.SessionID
+	Role             string
+	ReplicaCount     int32
+	ImageID          *entity.ImageID
+	ImageName        pgtype.Text
+	Architecture     pgtype.Text
+	Shmem            pgtype.Int8
+	StartupCommand   pgtype.Text
+	BootstrapScript  pgtype.Text
+	PreopenPorts     []int32
+	CudaDevices      int32
+	DeviceModelID    *devicemodel.DeviceModelID
+	RunsImageCommand bool
+	CreatedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]ListKernelGroupsRow, error) {
@@ -1355,6 +1366,7 @@ func (q *Queries) ListKernelGroups(ctx context.Context, db DBTX, sessionIds []uu
 			&i.PreopenPorts,
 			&i.CudaDevices,
 			&i.DeviceModelID,
+			&i.RunsImageCommand,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

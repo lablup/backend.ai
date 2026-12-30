@@ -10605,6 +10605,9 @@ components:
           items:
             $ref: '#/components/schemas/KernelGroupResourceSlotInput'
           type: array
+        runs_image_command:
+          description: Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `interactive`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected with 409, scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
+          type: boolean
         session_group_id:
           description: UUID of a session group of the same owner and project.
           format: uuid
@@ -16449,6 +16452,9 @@ components:
         role:
           description: Role of the group, unique in the session.
           type: string
+        runs_image_command:
+          description: Whether the group runs the ENTRYPOINT and CMD of its image when it has no startup command.
+          type: boolean
         session_id:
           description: UUID of the session.
           format: uuid
@@ -16469,6 +16475,7 @@ components:
         - replica_count
         - preopen_ports
         - cuda_devices
+        - runs_image_command
         - created_at
       type: object
     KernelGroupEnviron:
