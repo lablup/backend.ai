@@ -5,12 +5,28 @@
 package sqlgen
 
 import (
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 type SessionAgentRelation struct {
 	SessionID entity.SessionID
 	AgentID   entity.AgentID
+}
+
+type SessionAppRequest struct {
+	ID           uuid.UUID
+	SessionID    entity.SessionID
+	KernelID     entity.KernelID
+	AppName      string
+	Operation    string
+	Arguments    []byte
+	Environ      []byte
+	Status       string
+	ErrorMessage pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
 }
 
 type SessionDependency struct {

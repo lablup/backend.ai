@@ -312,6 +312,8 @@ overrides:
       - {column: service_catalog_storage_volume_relations.storage_volume_id, go_type: &storage_volume_id {import: github.com/lablup/backend.ai/internal/domain/entity, type: StorageVolumeID}}
       - {column: session_agent_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
       - {column: session_agent_relations.session_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionID}}
+      - {column: session_app_requests.kernel_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: KernelID}}
+      - {column: session_app_requests.session_id, go_type: *session_id}
       - {column: session_apps.ingress_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgroup, type: IngressGroupID, pointer: true}}
       - {column: session_apps.session_id, go_type: *session_id}
       - {column: session_dependencies.depends_on, go_type: *session_id}
