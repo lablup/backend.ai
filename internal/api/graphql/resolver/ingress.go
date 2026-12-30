@@ -73,6 +73,22 @@ func ingressCreateInput(in gen.CreateIngressInput) (ingress.CreateInput, error) 
 	return out, nil
 }
 
+// ingressUpdateInput converts an update: a field left out stays.
+func ingressUpdateInput(in gen.UpdateIngressInput) (ingress.UpdateInput, error) {
+	out := ingress.UpdateInput{Kind: in.Kind}
+	if g := in.Gateway; g != nil {
+		out.Gateway = &ingress.Gateway{Namespace: g.Namespace, Name: g.Name}
+	}
+	if in.Settings != nil {
+		raw, err := json.Marshal(in.Settings)
+		if err != nil {
+			return out, errcode.NewEntity(ingress.Type(), errcode.Update, errcode.InvalidInput).WithMsg("settings is not JSON")
+		}
+		out.Settings = raw
+	}
+	return out, nil
+}
+
 // ingressNodes is the batch function of the Ingress loader: it reads the ingresses of keys in
 // one bulk get and answers one node per key, in the order of keys. One that is missing or
 // unreadable, and a key that is not of a row, is a nil node.

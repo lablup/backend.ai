@@ -2464,6 +2464,7 @@ type ComplexityRoot struct {
 		PurgeExecutionEnvironment                    func(childComplexity int, id uuid.UUID) int
 		PurgeIdleChecker                             func(childComplexity int, id uuid.UUID) int
 		PurgeImage                                   func(childComplexity int, id uuid.UUID) int
+		PurgeIngress                                 func(childComplexity int, id uuid.UUID) int
 		PurgeIngressAccessToken                      func(childComplexity int, id uuid.UUID) int
 		PurgeIngressGroup                            func(childComplexity int, id uuid.UUID) int
 		PurgeLoginClientType                         func(childComplexity int, id uuid.UUID) int
@@ -2581,6 +2582,7 @@ type ComplexityRoot struct {
 		UpdateExecutionEnvironment                   func(childComplexity int, id uuid.UUID, input UpdateExecutionEnvironmentInput) int
 		UpdateIdleChecker                            func(childComplexity int, id uuid.UUID, input UpdateIdleCheckerInput) int
 		UpdateImage                                  func(childComplexity int, id uuid.UUID, input UpdateImageInput) int
+		UpdateIngress                                func(childComplexity int, id uuid.UUID, input UpdateIngressInput) int
 		UpdateIngressGroup                           func(childComplexity int, id uuid.UUID, input UpdateIngressGroupInput) int
 		UpdateLoginClientType                        func(childComplexity int, id uuid.UUID, input UpdateLoginClientTypeInput) int
 		UpdateMetricChart                            func(childComplexity int, id uuid.UUID, input UpdateMetricChartInput) int
@@ -17254,6 +17256,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.PurgeImage(childComplexity, args["id"].(uuid.UUID)), true
+	case "Mutation.purgeIngress":
+		if e.ComplexityRoot.Mutation.PurgeIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_purgeIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PurgeIngress(childComplexity, args["id"].(uuid.UUID)), true
 	case "Mutation.purgeIngressAccessToken":
 		if e.ComplexityRoot.Mutation.PurgeIngressAccessToken == nil {
 			break
@@ -18541,6 +18554,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateImage(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateImageInput)), true
+	case "Mutation.updateIngress":
+		if e.ComplexityRoot.Mutation.UpdateIngress == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateIngress_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateIngress(childComplexity, args["id"].(uuid.UUID), args["input"].(UpdateIngressInput)), true
 	case "Mutation.updateIngressGroup":
 		if e.ComplexityRoot.Mutation.UpdateIngressGroup == nil {
 			break
@@ -33064,6 +33088,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateIdleCheckerInput", ec.unmarshalInputUpdateIdleCheckerInput),
 			graphql.NewInputUnmarshaler("UpdateImageInput", ec.unmarshalInputUpdateImageInput),
 			graphql.NewInputUnmarshaler("UpdateIngressGroupInput", ec.unmarshalInputUpdateIngressGroupInput),
+			graphql.NewInputUnmarshaler("UpdateIngressInput", ec.unmarshalInputUpdateIngressInput),
 			graphql.NewInputUnmarshaler("UpdateLoginClientTypeInput", ec.unmarshalInputUpdateLoginClientTypeInput),
 			graphql.NewInputUnmarshaler("UpdateMetricChartInput", ec.unmarshalInputUpdateMetricChartInput),
 			graphql.NewInputUnmarshaler("UpdateMetricPresetCategoryInput", ec.unmarshalInputUpdateMetricPresetCategoryInput),
@@ -48428,6 +48453,24 @@ input CreateIngressInput {
   gateway: IngressGatewayInput = null
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+"""
+input UpdateIngressInput {
+  """
+  Name of the entity extension that runs the ingress: ` + "`" + `kubernetes` + "`" + `.
+  """
+  kind: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The settings of the kind, a JSON object that replaces the settings. ` + "`" + `kubernetes` + "`" + ` has none.
+  """
+  settings: JSON = null
+  """
+  The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+  """
+  gateway: IngressGatewayInput = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
@@ -48440,6 +48483,14 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
   """
   adminCreateIngress(input: CreateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Update an ingress. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress.
+  """
+  updateIngress(id: UUID!, input: UpdateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Delete an ingress for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress group runs in the execution environment. The caller needs the hard delete permission on the ingress.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }
 `, BuiltIn: false},
 	{Name: "../../../../api/graphql/kernel-device.graphqls", Input: `"""
