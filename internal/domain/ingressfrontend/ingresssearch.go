@@ -48,7 +48,7 @@ type IngressSearchInput struct {
 func AdminSearchIngressesOperation() rbac.GlobalOp {
 	return rbac.GlobalOp{Operation: rbac.Operation{
 		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionRead,
-		ActionName: "admin_search_ingresses", CodeOperation: errcode.Search,
+		ActionName: "search_ingresses", CodeOperation: errcode.Search,
 	}}
 }
 
