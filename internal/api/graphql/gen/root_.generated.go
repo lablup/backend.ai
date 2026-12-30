@@ -2323,6 +2323,7 @@ type ComplexityRoot struct {
 		LinkUserIdleChecker                          func(childComplexity int, id uuid.UUID, input LinkIdleCheckerInput) int
 		LinkUserResourceGroup                        func(childComplexity int, input UserResourceGroupPairInput) int
 		MergeDeviceModels                            func(childComplexity int, input MergeDeviceModelsInput) int
+		MoveIngressFrontend                          func(childComplexity int, id uuid.UUID, input MoveIngressFrontendInput) int
 		PartialBulkAddRolePermission                 func(childComplexity int, input PartialBulkAddRolePermissionInput) int
 		PartialBulkAddRolePresetPermission           func(childComplexity int, input PartialBulkAddRolePresetPermissionInput) int
 		PartialBulkCleanupArtifactRevision           func(childComplexity int, input PartialBulkCleanupArtifactRevisionInput) int
@@ -15536,6 +15537,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MergeDeviceModels(childComplexity, args["input"].(MergeDeviceModelsInput)), true
+	case "Mutation.moveIngressFrontend":
+		if e.ComplexityRoot.Mutation.MoveIngressFrontend == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_moveIngressFrontend_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MoveIngressFrontend(childComplexity, args["id"].(uuid.UUID), args["input"].(MoveIngressFrontendInput)), true
 	case "Mutation.partialBulkAddRolePermission":
 		if e.ComplexityRoot.Mutation.PartialBulkAddRolePermission == nil {
 			break
@@ -33201,6 +33213,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("ModelMountConfigInput", ec.unmarshalInputModelMountConfigInput),
 			graphql.NewInputUnmarshaler("ModelRevisionFilter", ec.unmarshalInputModelRevisionFilter),
 			graphql.NewInputUnmarshaler("ModelRevisionRelationFilter", ec.unmarshalInputModelRevisionRelationFilter),
+			graphql.NewInputUnmarshaler("MoveIngressFrontendInput", ec.unmarshalInputMoveIngressFrontendInput),
 			graphql.NewInputUnmarshaler("MyHeldPermissionsInput", ec.unmarshalInputMyHeldPermissionsInput),
 			graphql.NewInputUnmarshaler("NetworkFilter", ec.unmarshalInputNetworkFilter),
 			graphql.NewInputUnmarshaler("NetworkOrderBy", ec.unmarshalInputNetworkOrderBy),
@@ -48827,6 +48840,28 @@ input UpdateIngressFrontendInput {
   portEnforcement: IngressPortEnforcement = null
 }
 
+"""
+Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+"""
+input MoveIngressFrontendInput {
+  """
+  UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+  """
+  Name of the address: 1 to 63 lower case letters, digits and ` + "`" + `-` + "`" + `, starting and ending with a letter or a digit. Leave it out to keep the current one.
+  """
+  subdomain: String = null @goTag(key: "validate", value: "omitnil,min=1,max=63")
+  """
+  Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
+  """
+  port: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  ` + "`" + `STRICT` + "`" + ` when left out. With ` + "`" + `PREFERRED` + "`" + `, a port in use takes a free port of the pool.
+  """
+  portEnforcement: IngressPortEnforcement = null
+}
+
 extend type Mutation {
   """
   Added in 27.01.0. Add an ingress frontend to an ingress of a deployment, waiting to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + `, and a second ingress frontend of the port in the ingress gateway group, answer a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field. A terminating deployment and an ingress being deleted answer a conflict. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress of a session answer a bad request.
@@ -48836,6 +48871,10 @@ extend type Mutation {
   Added in 27.01.0. Update the name and port of an ingress frontend of a deployment, which keeps its id and tokens and waits to be applied. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + ` answers a conflict whose ` + "`" + `extensions.errors` + "`" + ` names the field, and a releasing ingress frontend answers a conflict. An ingress gateway group that is no longer allowed and an ingress frontend of a session answer a bad request.
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
+  """
+  Added in 27.01.0. Move an ingress frontend of a deployment to another ingress gateway group. It keeps its id and waits to be applied, and the previous address stays until the new one is applied. The access tokens of the ingress stay. The caller needs the update permission of the ingress. A name in use or a port in use with ` + "`" + `STRICT` + "`" + `, and a group that another ingress frontend of the port is in, answer a conflict. So do the group the ingress frontend is in, a releasing ingress frontend, a terminating deployment and an ingress being deleted. A port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress frontend of a session answer a bad request.
+  """
+  moveIngressFrontend(id: UUID!, input: MoveIngressFrontendInput!): IngressFrontend!
   """
   Added in 27.01.0. Release an ingress frontend of a deployment: it becomes ` + "`" + `RELEASING` + "`" + ` and is removed once its address is closed. The caller needs the update permission of the ingress. A releasing ingress frontend answers a conflict.
   """

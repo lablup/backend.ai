@@ -60,6 +60,16 @@ func ingressFrontendUpdate(id uuid.UUID, in gen.UpdateIngressFrontendInput) ingr
 	return out
 }
 
+func ingressFrontendMove(id uuid.UUID, in gen.MoveIngressFrontendInput) ingressfrontend.MoveInput {
+	out := ingressfrontend.MoveInput{
+		ID: ingressFrontendID(id), GroupID: ingressGatewayGroupID(in.IngressGatewayGroupID), Subdomain: in.Subdomain, Port: in.Port,
+	}
+	if in.PortEnforcement != nil {
+		out.Enforcement = ingressfrontend.PortEnforcement(strings.ToLower(string(*in.PortEnforcement)))
+	}
+	return out
+}
+
 // ingressFrontendInputError names the fields of an error of a write as the GraphQL inputs do.
 func ingressFrontendInputError(err error) error {
 	var fields entityext.FieldErrors

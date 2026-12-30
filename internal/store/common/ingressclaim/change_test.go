@@ -284,6 +284,41 @@ func TestAllowed(t *testing.T) {
 	check(false)
 }
 
+func TestRegroupWithAnotherNameAndPort(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a, b := e.group("a"), e.group("b")
+	held, taken, port := "held", "taken", 8443
+	holder := e.input(b)
+	holder.Subdomain, holder.Port = &held, &port
+	if _, err := e.create(holder); err != nil {
+		t.Fatal(err)
+	}
+	in := e.input(a)
+	in.Subdomain = &taken
+	move := e.frontend(in, b)
+	move.Subdomain, move.Port = &held, &port
+	before := e.rows()
+	if err := e.regroup(move); !errors.Is(err, errcode.Conflict) || e.rows() != before {
+		t.Fatalf("a name in use = %v, rows %d want %d", err, e.rows(), before)
+	}
+	move.Subdomain = nil
+	if err := e.regroup(move); !errors.Is(err, errcode.Conflict) || e.rows() != before {
+		t.Fatalf("a strict port in use = %v, rows %d want %d", err, e.rows(), before)
+	}
+	move.Enforcement = ingressclaim.PortPreferred
+	if err := e.regroup(move); err != nil {
+		t.Fatal(err)
+	}
+	var got, previous int
+	if err := e.pool.QueryRow(t.Context(), `SELECT port, previous_port FROM ingress_frontends WHERE id = $1`, move.Frontend).Scan(&got, &previous); err != nil {
+		t.Fatal(err)
+	}
+	if got == port || previous != 443 {
+		t.Fatalf("port, previous port = %d, %d", got, previous)
+	}
+}
+
 // A move that waited for another one of the frontend is refused when the frontend went to a
 // group it did not lock.
 func TestConcurrentRegroup(t *testing.T) {

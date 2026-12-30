@@ -4,10 +4,15 @@
 // and writes through ingressclaim. The locks are taken in the order deployment, ingress,
 // resource group, ingress gateway group, backend, frontend.
 //
-// UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its ingress. They
-// lock the deployment first. They take the frontends of deployments, not of sessions.
+// UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
+// ingress. They lock the deployment first. They take the frontends of deployments, not of sessions.
 //
-// The three writes answer a caller that may not read the ingress the same InvalidInput as for a
+// MoveFrontend moves the frontend to another ingress gateway group through
+// ingressclaim.Writer.Regroup, which holds the previous address until the worker closes it. Its
+// locks are taken in the order deployment, ingress, ingress gateway groups (current, previous and
+// new, by id), backend, frontends.
+//
+// The four writes answer a caller that may not read the ingress the same InvalidInput as for a
 // missing row, and one that only reads it Forbidden.
 //
 // A frontend is a field of the session or the deployment of its backend, and every read asks the

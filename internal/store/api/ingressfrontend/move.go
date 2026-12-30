@@ -1,0 +1,101 @@
+package ingressfrontendstore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/deployment"
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
+	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+)
+
+// MoveFrontend moves a frontend of a deployment to another ingress gateway group with the UPDATE
+// of its ingress, and makes it pending with the id and the URL it has. The tokens are of the
+// ingress and stay. The previous address is held until the worker closes it
+// (ingressclaim.Writer.Regroup). A name that breaks the rules, a port outside the pool, a group the
+// domain and the project of the deployment do not both allow and a frontend of a session are
+// invalid input. A terminating deployment, an ingress whose deletion is wanted, a releasing
+// frontend, the group the frontend is in, a name or a strict port in use and a group that has a
+// frontend of the port are a conflict.
+func (s *Store) MoveFrontend(ctx context.Context, in ingressfrontend.MoveInput) (ingressfrontend.FrontendInfo, error) {
+	return pipeline.Write(ctx, s.env, moveWrite{s: s, in: in})
+}
+
+type moveWrite struct {
+	s  *Store
+	in ingressfrontend.MoveInput
+}
+
+func (moveWrite) Requirement() rbac.Requirement {
+	return rbac.FieldOwnerRequirement{Op: ingressfrontend.MoveOperation(), Read: ingressfrontend.GetIngressOperation()}
+}
+
+func (w moveWrite) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.RuntimeID, error) {
+	return w.s.ingressOfFrontend(ctx, tx, w.in.ID, errcode.Update)
+}
+
+func (w moveWrite) AuditDetail() string {
+	return "ingress frontend " + w.in.ID.String() + " to ingress gateway group " + w.in.GroupID.String()
+}
+
+func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (ingressfrontend.FrontendInfo, error) {
+	var none ingressfrontend.FrontendInfo
+	// The lock of the deployment orders the moves of its frontends, so the group read below holds.
+	locked, err := w.s.lockDeploymentTarget(ctx, tx, w.in.ID, errcode.Update)
+	if err != nil {
+		return none, err
+	}
+	if err := deployment.CheckUpdatable(locked.desired); err != nil {
+		return none, err
+	}
+	cur, err := w.s.written(ctx, tx, w.in.ID, errcode.Update)
+	if err != nil {
+		return none, err
+	}
+	if err := w.lockIngress(ctx, tx, cur.IngressID); err != nil {
+		return none, err
+	}
+	if cur.Group.ID == w.in.GroupID {
+		return none, errcode.NewEntity(ingressfrontendid.Kind{}.FieldType(), errcode.Update, errcode.Conflict).
+			WithMsg("the ingress frontend is in the ingress gateway group already")
+	}
+	serving, err := w.s.revisionPorts(ctx, tx, locked.revisions)
+	if err != nil {
+		return none, err
+	}
+	err = w.s.checkOtherForm(ctx, tx, otherForm{op: errcode.Update, deployment: locked.target.UUID,
+		forms: otherForms(cur.TargetPort, serving), group: w.in.GroupID})
+	if err != nil {
+		return none, err
+	}
+	// The frontends of deployments are HTTP.
+	err = w.s.claim.Regroup(ctx, tx, ingressclaim.Regroup{
+		Target: locked.target, Frontend: w.in.ID.UUID(), Group: w.in.GroupID.Runtime(), Protocol: ingressclaim.ProtocolHTTP,
+		Subdomain: w.in.Subdomain, Port: w.in.Port, Enforcement: ingressclaim.PortEnforcement(w.in.Enforcement),
+	})
+	if err != nil {
+		return none, err
+	}
+	return w.s.written(ctx, tx, w.in.ID, errcode.Update)
+}
+
+// lockIngress locks the ingress and refuses one whose deletion is wanted.
+func (w moveWrite) lockIngress(ctx context.Context, tx pgx.Tx, id ingress.IngressID) error {
+	typ := ingress.Kind{}.Type()
+	purged, err := w.s.q.LockIngressOfFrontend(ctx, tx, id.UUID())
+	switch {
+	case err != nil:
+		return db.TranslateError(err, typ, errcode.Update)
+	case purged:
+		return errcode.NewEntity(typ, errcode.Update, errcode.Conflict).WithMsg("the ingress is being deleted")
+	}
+	return nil
+}

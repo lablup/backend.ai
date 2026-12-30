@@ -42,20 +42,31 @@ type Regroup struct {
 	Group    entity.RuntimeID
 	// Protocol is the protocol of the app of the frontend.
 	Protocol Protocol
+	// Subdomain and Port are the name and port in the new group. Nil keeps the current one.
+	Subdomain   *string
+	Port        *int
+	Enforcement PortEnforcement
 }
 
-// Regroup moves the frontend to the group with the name and port it has, and makes it pending.
+// Regroup moves the frontend to the group and makes it pending.
 // The address it had first stays in previous_* until the worker closes it: a second move keeps
 // it, and a move back to it clears it. A frontend in the group already stays as it is.
 //
+// A preferred port another frontend holds takes a free port of the pool.
+//
 // A frontend of another target is not found. A group the domain and the project of the target do
-// not both allow, a port that is not in the pool of the group and a TCP app in a group with no
-// allowed client network are invalid input. A releasing frontend, a name or a port another
-// frontend holds and a second frontend of the backend in the group are a conflict, and so is a
-// frontend whose groups changed while the locks were taken. An error leaves rows behind until the
-// caller rolls the transaction back.
+// not both allow, a name that breaks Rules, a port that is not in the pool of the group and a TCP
+// app in a group with no allowed client network are invalid input. A releasing frontend, a name or
+// a strict port another frontend holds, one given in the input with its entityext.FieldErrors, and a second
+// frontend of the backend in the group are a conflict, and so is a frontend whose groups changed
+// while the locks were taken. An error leaves rows behind until the caller rolls the transaction
+// back.
 func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
-	claim := Input{Target: in.Target, Group: in.Group, Protocol: in.Protocol, op: errcode.Update}
+	claim := Input{Target: in.Target, Group: in.Group, Protocol: in.Protocol, Subdomain: in.Subdomain,
+		Enforcement: in.Enforcement, op: errcode.Update}
+	if err := w.checkInput(claim); err != nil {
+		return err
+	}
 	locked, err := w.lockBackend(ctx, tx, claim, in.Frontend)
 	if err != nil {
 		return err
@@ -68,16 +79,48 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 	if err != nil {
 		return err
 	}
-	if err := w.checkPort(claim, int(cur.Port), pool); err != nil {
+	next := cur
+	if in.Subdomain != nil {
+		next.Subdomain = *in.Subdomain
+	}
+	if in.Port != nil {
+		next.Port = int32(*in.Port)
+	}
+	if err := w.checkPort(claim, int(next.Port), pool); err != nil {
 		return err
 	}
 	if slices.ContainsFunc(locked.others, func(o sqlgen.LockClaimFrontendsRow) bool { return o.IngressGatewayGroupID == in.Group.UUID }) {
 		return refuse(claim, errcode.Conflict, "the app already has an address in the ingress gateway group")
 	}
-	if err := w.holdAddress(ctx, tx, claim, cur); err != nil {
+	held, err := w.holdName(ctx, tx, claim, next)
+	if err != nil {
 		return err
 	}
-	return w.move(ctx, tx, claim, cur)
+	if !held {
+		const msg = "the name is in use in the ingress gateway group"
+		if in.Subdomain == nil {
+			return refuse(claim, errcode.Conflict, msg)
+		}
+		return inUse(claim, "subdomain", msg)
+	}
+	want := portClaim{in: claim, frontend: cur.ID, port: next.Port, pool: pool}
+	held, err = w.holdOwnPort(ctx, tx, want)
+	if err != nil {
+		return err
+	}
+	if !held {
+		if in.Enforcement != PortPreferred {
+			const msg = "the port is in use in the ingress gateway group"
+			if in.Port == nil {
+				return refuse(claim, errcode.Conflict, msg)
+			}
+			return inUse(claim, "port", msg)
+		}
+		if next.Port, err = w.freePort(ctx, tx, want); err != nil {
+			return err
+		}
+	}
+	return w.move(ctx, tx, claim, next)
 }
 
 // move writes the address of f, whose name and port are held, to the group of in, and drops the
@@ -260,25 +303,6 @@ func (w *Writer) checkPort(in Input, port int, pool []int32) error {
 		check = w.rules.CheckHTTPSPort
 	}
 	return check(in.Target.Type, in.operation(), port, ports)
-}
-
-// holdAddress holds the name and port of the frontend in the group of in.
-func (w *Writer) holdAddress(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
-	held, err := w.holdName(ctx, tx, in, f)
-	if err != nil {
-		return err
-	}
-	if !held {
-		return refuse(in, errcode.Conflict, "the name is in use in the ingress gateway group")
-	}
-	held, err = w.holdOwnPort(ctx, tx, portClaim{in: in, frontend: f.ID, port: f.Port})
-	if err != nil {
-		return err
-	}
-	if !held {
-		return refuse(in, errcode.Conflict, "the port is in use in the ingress gateway group")
-	}
-	return nil
 }
 
 // holdName holds the name of f in the group of in. A row the frontend holds there already, as

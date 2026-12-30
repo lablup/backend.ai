@@ -3,6 +3,7 @@ package ingressfrontendstore
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
@@ -114,6 +115,8 @@ func (s *Store) ownerOfFrontend(ctx context.Context, tx pgx.Tx, id ingressfronte
 type lockedDeployment struct {
 	target  entity.RuntimeID
 	desired deployment.DesiredState
+	// revisions are the current and the target one.
+	revisions []uuid.NullUUID
 }
 
 // lockDeploymentTarget locks the deployment of the frontend, which every write of its frontends
@@ -132,7 +135,8 @@ func (s *Store) lockDeploymentTarget(ctx context.Context, tx pgx.Tx, id ingressf
 	if err != nil {
 		return lockedDeployment{}, db.TranslateError(err, target.Type, op)
 	}
-	return lockedDeployment{target: target, desired: deployment.DesiredState(cur.DesiredState)}, nil
+	return lockedDeployment{target: target, desired: deployment.DesiredState(cur.DesiredState),
+		revisions: []uuid.NullUUID{cur.CurrentRevisionID, cur.TargetRevisionID}}, nil
 }
 
 // written reads a frontend the transaction wrote.
