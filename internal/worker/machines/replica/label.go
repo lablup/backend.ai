@@ -20,17 +20,16 @@ func (labelTraffic) Phase() string { return deployment.PhaseLabelTraffic }
 
 func (a labelTraffic) State() deployment.ReplicaState { return a.state }
 
-func (a labelTraffic) Candidates(ctx context.Context, b reconcile.Backoff, skip []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
-	ids, err := replicaIDs(skip)
-	if err != nil {
-		return nil, err
-	}
-	found, err := a.store.LabelCandidates(ctx, a.state, deployment.Scan[deployment.ReplicaKind]{Backoff: backoff(b), Skip: ids, Limit: limit})
+// Candidates does not leave out the skipped replicas: the record of a label has no report to
+// wait for, the store leaves out a replica whose record matches its traffic, and a traffic
+// that changes again soon after a write is written at once.
+func (a labelTraffic) Candidates(ctx context.Context, b reconcile.Backoff, _ []entity.RuntimeID, limit int) ([]entity.RuntimeID, error) {
+	found, err := a.store.LabelCandidates(ctx, a.state, deployment.Scan[deployment.ReplicaKind]{Backoff: backoff(b), Limit: limit})
 	return runtimeIDs(found), err
 }
 
 // Apply returns Applied for a replica whose label is recorded, Retry for one whose write
-// failed (its failure row is written), Done for a receiving one with no kernel on an agent and
+// failed (its failure row is written), Wait for a receiving one with no kernel on an agent and
 // Stale for any other. Each replica is read right before its write and recorded right after
 // it, and the write is outside a transaction. An environment whose write timed out is not
 // asked again for the rest of the rows, so it delays the others by one timeout.
@@ -61,7 +60,7 @@ func (a labelTraffic) label(ctx context.Context, id deployment.ReplicaID, timedO
 	case !ok:
 		return reconcile.Stale, nil
 	case t.Kernel == "" && t.Receiving:
-		return reconcile.Done, nil
+		return reconcile.Wait, nil
 	}
 	var env entity.ExecutionEnvironmentID
 	if t.EnvironmentID != nil {

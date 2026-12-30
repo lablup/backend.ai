@@ -193,11 +193,11 @@ func (q *Queries) CountAgents(ctx context.Context, db DBTX, ids []uuid.UUID) (in
 
 const createDeployment = `-- name: CreateDeployment :one
 INSERT INTO deployments (name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7::varchar[], 'ready', 'pending',
-    now(), $8, $9, $10, $11, $12::jsonb, $13, now(),
-    $14)
+    now(), $8, $9, $10::jsonb, $11, now(),
+    $12)
 RETURNING id
 `
 
@@ -210,8 +210,6 @@ type CreateDeploymentParams struct {
 	OwnerID              entity.UserID
 	Tags                 []string
 	ReplicaCount         int32
-	OpenToPublic         bool
-	RoutePort            pgtype.Int4
 	Strategy             string
 	StrategySettings     []byte
 	RevisionHistoryLimit int32
@@ -228,8 +226,6 @@ func (q *Queries) CreateDeployment(ctx context.Context, db DBTX, arg CreateDeplo
 		arg.OwnerID,
 		arg.Tags,
 		arg.ReplicaCount,
-		arg.OpenToPublic,
-		arg.RoutePort,
 		arg.Strategy,
 		arg.StrategySettings,
 		arg.RevisionHistoryLimit,
@@ -3146,36 +3142,24 @@ const updateDeployment = `-- name: UpdateDeployment :one
 UPDATE deployments
 SET name = COALESCE($1::varchar, name),
     tags = COALESCE($2::varchar[], tags),
-    open_to_public = COALESCE($3::boolean, open_to_public),
-    route_port = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END,
-    -- The time of the write, not of the transaction, that changed the port or the public setting.
-    route_changed_at = CASE
-        WHEN (CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::int, route_port) END) IS DISTINCT FROM route_port
-            OR COALESCE($3::boolean, open_to_public) IS DISTINCT FROM open_to_public
-            THEN clock_timestamp()
-        ELSE route_changed_at
-    END,
-    replica_count = COALESCE($6::int, replica_count),
+    replica_count = COALESCE($3::int, replica_count),
     desired_replica_count = CASE
-        WHEN $6::int IS NOT NULL THEN NULL
+        WHEN $3::int IS NOT NULL THEN NULL
         ELSE desired_replica_count
     END,
-    strategy = COALESCE($7::varchar, strategy),
-    strategy_settings = COALESCE($8::jsonb, strategy_settings),
-    revision_history_limit = COALESCE($9::int, revision_history_limit),
-    deploying_timeout_seconds = COALESCE($10::int, deploying_timeout_seconds),
-    agent_selection_policy = COALESCE($11::varchar, agent_selection_policy),
+    strategy = COALESCE($4::varchar, strategy),
+    strategy_settings = COALESCE($5::jsonb, strategy_settings),
+    revision_history_limit = COALESCE($6::int, revision_history_limit),
+    deploying_timeout_seconds = COALESCE($7::int, deploying_timeout_seconds),
+    agent_selection_policy = COALESCE($8::varchar, agent_selection_policy),
     updated_at = now()
-WHERE deployments.id = $12 AND deployments.desired_state <> 'terminated'
+WHERE deployments.id = $9 AND deployments.desired_state <> 'terminated'
 RETURNING deployments.id
 `
 
 type UpdateDeploymentParams struct {
 	Name                    pgtype.Text
 	Tags                    []string
-	OpenToPublic            pgtype.Bool
-	ClearRoutePort          bool
-	RoutePort               pgtype.Int4
 	ReplicaCount            pgtype.Int4
 	Strategy                pgtype.Text
 	StrategySettings        []byte
@@ -3189,9 +3173,6 @@ func (q *Queries) UpdateDeployment(ctx context.Context, db DBTX, arg UpdateDeplo
 	row := db.QueryRow(ctx, updateDeployment,
 		arg.Name,
 		arg.Tags,
-		arg.OpenToPublic,
-		arg.ClearRoutePort,
-		arg.RoutePort,
 		arg.ReplicaCount,
 		arg.Strategy,
 		arg.StrategySettings,

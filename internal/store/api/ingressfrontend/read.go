@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -76,13 +77,13 @@ func (r targetRead) Requirement() rbac.Requirement {
 func (targetRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 
 func (r targetRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (query.Result[ingressfrontend.FrontendInfo], error) {
-	backends, err := r.s.q.ListIngressBackendsOfTarget(ctx, tx, sqlgen.ListIngressBackendsOfTargetParams{
+	ingresses, err := r.s.q.ListIngressesOfTarget(ctx, tx, sqlgen.ListIngressesOfTargetParams{
 		EntityType: string(r.target.Type), EntityID: r.target.UUID,
 	})
 	if err != nil {
 		return query.Result[ingressfrontend.FrontendInfo]{}, db.TranslateError(err, r.target.Type, errcode.Search)
 	}
-	return r.s.page(ctx, tx, pageOf{owner: r.target.Type, in: r.in, parent: search.In(schema.IngressFrontendsIngressBackendID, backends)})
+	return r.s.page(ctx, tx, pageOf{owner: r.target.Type, in: r.in, parent: search.In(schema.IngressFrontendsIngressID, ingresses)})
 }
 
 // SearchOfGroup reads one page of the frontends of an ingress gateway group, with the READ of the group.
@@ -178,7 +179,7 @@ func (projectRead) ReadTarget() db.ReadTarget { return db.ReadStandby }
 func (r projectRead) Parents() []entity.ProjectID { return []entity.ProjectID{r.project} }
 
 func (r projectRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID) ([]entity.RuntimeID, error) {
-	rows, err := r.backends(ctx, tx)
+	rows, err := r.ingresses(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +191,7 @@ func (r projectRead) Targets(ctx context.Context, tx pgx.Tx, _ []entity.ProjectI
 }
 
 func (r projectRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID, readable pipeline.Readable) ([]query.Result[ingressfrontend.FrontendInfo], error) {
-	rows, err := r.backends(ctx, tx)
+	rows, err := r.ingresses(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -198,23 +199,23 @@ func (r projectRead) Read(ctx context.Context, tx pgx.Tx, _ []entity.ProjectID, 
 	for _, id := range readable.IDs {
 		allowed[id] = true
 	}
-	backends := make([]ingressfrontendid.BackendID, 0, len(rows))
+	ingresses := make([]ingress.IngressID, 0, len(rows))
 	for _, row := range rows {
 		if readable.All || allowed[entity.RuntimeID{Type: entity.Type(row.EntityType), UUID: row.EntityID}] {
-			backends = append(backends, row.ID)
+			ingresses = append(ingresses, row.IngressID)
 		}
 	}
-	res, err := r.s.page(ctx, tx, pageOf{owner: entity.ProjectKind{}.Type(), in: r.in, parent: search.In(schema.IngressFrontendsIngressBackendID, backends)})
+	res, err := r.s.page(ctx, tx, pageOf{owner: entity.ProjectKind{}.Type(), in: r.in, parent: search.In(schema.IngressFrontendsIngressID, ingresses)})
 	if err != nil {
 		return nil, err
 	}
 	return []query.Result[ingressfrontend.FrontendInfo]{res}, nil
 }
 
-// backends reads the backends of the sessions and deployments of the project, by the project of
+// ingresses reads the ingresses of the sessions and deployments of the project, by the project of
 // their rows.
-func (r projectRead) backends(ctx context.Context, tx pgx.Tx) ([]sqlgen.ListIngressBackendsOfProjectRow, error) {
-	rows, err := r.s.q.ListIngressBackendsOfProject(ctx, tx, r.project)
+func (r projectRead) ingresses(ctx context.Context, tx pgx.Tx) ([]sqlgen.ListIngressesOfProjectRow, error) {
+	rows, err := r.s.q.ListIngressesOfProject(ctx, tx, r.project)
 	if err != nil {
 		return nil, db.TranslateError(err, entity.ProjectKind{}.Type(), errcode.Search)
 	}

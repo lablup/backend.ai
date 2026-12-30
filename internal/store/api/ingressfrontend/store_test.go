@@ -128,8 +128,8 @@ type frontendRow struct {
 func (e *env) frontend(r frontendRow) ingressfrontendid.FrontendID {
 	id := entity.NewFieldID[ingressfrontendid.Kind](uuid.Must(uuid.NewV7()))
 	e.exec(`WITH f AS (
-			INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
-			VALUES (@id, @backend, @group, @subdomain, @port, @state, @reason) RETURNING id),
+			INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, state, failure_reason)
+			VALUES (@id, (SELECT ingress_id FROM ingress_backends WHERE id = @backend), @group, @subdomain, @port, @state, @reason) RETURNING id),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT @group, @subdomain, id FROM f)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT @group, @port, id FROM f`,
 		pgx.NamedArgs{"id": id.UUID(), "backend": r.backend.UUID(), "group": r.group.UUID(), "subdomain": r.subdomain, "port": r.port, "state": r.state, "reason": r.reason})
@@ -318,8 +318,8 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 // deploymentRow writes the row of a deployment whose node exists, which names its project.
 func (e *env) deploymentRow(id entity.RuntimeID, project entity.ProjectID, group entity.ResourceGroupID) {
 	e.exec(`INSERT INTO deployments
-		(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, open_to_public, updated_at)
-		SELECT @id, 'd-'||gen_random_uuid()::text, p.domain_id, p.id, @group, @owner, 'ready', 'ready', now(), 1, false, now()
+		(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, updated_at)
+		SELECT @id, 'd-'||gen_random_uuid()::text, p.domain_id, p.id, @group, @owner, 'ready', 'ready', now(), 1, now()
 		FROM projects p WHERE p.id = @project`,
 		pgx.NamedArgs{"id": id.UUID, "project": project.UUID(), "group": group.UUID(), "owner": e.userID.UUID()})
 }

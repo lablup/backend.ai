@@ -58,8 +58,8 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, f frontend) (uuid.UUID, erro
 		INSERT INTO ingress_backends (id, entity_type, entity_id, ingress_id) SELECT $1::uuid, entity_type, entity_id, id FROM i`, backend, deployment); err != nil {
 		return id, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)
-VALUES ($1, $2, $3, $4, $5, 'https://old', $6::varchar, CASE WHEN $6::varchar = 'failed' THEN 'no domain' END, 'epoch')`,
+	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)
+VALUES ($1, (SELECT ingress_id FROM ingress_backends WHERE id = $2), $3, $4, $5, 'https://old', $6::varchar, CASE WHEN $6::varchar = 'failed' THEN 'no domain' END, 'epoch')`,
 		id, backend, f.group.UUID(), name, f.port, f.state); err != nil {
 		return id, err
 	}

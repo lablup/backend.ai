@@ -305,10 +305,22 @@ func (e *env) sameAsRows(t *testing.T, spec deployment.DeploymentGroupSpec, id u
 	same(t, "deployment", []columns{{
 		"name": d.Name, "domain_id": d.DomainID, "project_id": d.ProjectID, "resource_group_id": d.ResourceGroupID,
 		"creator_id": d.CreatorID, "owner_id": d.OwnerID, "tags": d.Tags, "replica_count": d.ReplicaCount,
-		"open_to_public": d.OpenToPublic, "route_port": d.RoutePort, "strategy": d.Strategy, "strategy_settings": d.StrategySettings,
+		"strategy": d.Strategy, "strategy_settings": d.StrategySettings,
 		"revision_history_limit": d.RevisionHistoryLimit, "managed_by": d.ManagedBy,
 	}}, e.wholeRows(t, rowsOf{table: "deployments", owner: "id", id: id, ignored: []string{"desired_state", "state", "state_changed_at",
 		"primary_replica_group_id", "target_revision_id", "deploying_timeout_seconds", "agent_selection_policy"}}))
+	// The public setting and the route port are those of the ingress frontend.
+	read, err := e.store.Get(e.admin, entity.NewID[entity.DeploymentKind](id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := shown{open: d.OpenToPublic}
+	if d.RoutePort != nil {
+		asked.port = *d.RoutePort
+	}
+	if have := shownOf(read); have != asked {
+		t.Errorf("the deployment shows %+v, want %+v", have, asked)
+	}
 	var agents []columns
 	for _, a := range d.AgentIDs {
 		agents = append(agents, columns{"agent_id": a})

@@ -59,7 +59,7 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | role 의 `rolePreset` 필터와 resource policy 의 `users`, `projects`, `domains` 필터는 공통 relation 부품(`search.NewRelation(...).WithDefault`)으로 만든다. some, every, none 은 각각 자기 필터가 상태를 쓰지 않으면 READY row(`state = 'ready'`, `deleted_at` null)만 관련 row 로 보고(한 모드가 상태를 쓴다고 다른 모드의 제한을 빼지 않는다), exists 는 READY row 를 센다. scoped 조회에서 필터가 그 relation 을 쓸 때만 후보 id 를 모아(1000 개씩 page 로, count 없음) 부모가 아닌 관련 entity 의 READ(`Gate.Unrestricted`, `Gate.Bulk`)로 읽을 수 있는 id 를 정하고 `Link.Where` 의 `In` 으로 제한한다. 읽을 수 없는 row 는 없는 것으로 보며 필터를 거부하지 않는다. 형제 entity 패키지를 import 할 수 없어 resource policy 는 자기 `UserFilter`, `ProjectFilter`, `DomainFilter` 와 조건을 둔다 | `internal/store/api/role/search.go`, `internal/store/api/resourcepolicy/relation.go`, `internal/store/api/search/relation.go`, `internal/domain/resourcepolicy/relation.go` |
 | 부모 아래 session 목록의 부모 scope 판정과 session 별 판정이 다르면(session 은 project 나 user 에 속한다) 부모 READ 와 session 별 READ 를 판정하고 읽을 수 있는 session 으로 page 를 자른다. total 은 읽을 수 있는 session 만 센다. 이 목록(GPU, image, deployment, vfolder, 자원 그룹)은 `ReadNestedSessions` 로 session 별 READ 를 목록 statement 의 조건(`search.ReadableSession`)으로 판정해 session id 를 먼저 읽지 않는다 | `internal/store/api/pipeline/operation.go`, `internal/store/api/rbac/readable.go`, `internal/store/api/resourcegroup/sessions.go` |
 | 자원 그룹의 session, deployment relation filter 는 NULL 을 허용하는 숫자 column 의 부정 조건에 NULL row 를 포함한다(`search.IntNullable`) | `internal/store/api/resourcegroup/sessions.go`, `internal/store/api/resourcegroup/deployments_filter.go` |
-| deployment 의 `openToPublic`, `url` filter 는 column 이 아니라 ingress frontend 를 읽는다. 조회는 주소 하나를 보이지만 `url` 은 deployment 의 어느 주소든 맞으면 되고, 부정 연산은 긍정 연산이 맞는 주소가 없는 deployment 를 고른다. deployment, project, 자원 그룹 store 가 같은 조건을 갖는다 | `internal/store/api/deployment/address_filter.go`, `internal/store/api/search/relation.go` |
+| deployment 의 `openToPublic`, `url` filter 는 backend 의 ingress 로 찾은 ingress frontend 를 읽는다. 조회는 주소 하나를 보이지만 `url` 은 deployment 의 어느 주소든 맞으면 되고, 부정 연산은 긍정 연산이 맞는 주소가 없는 deployment 를 고른다. deployment, project, 자원 그룹 store 가 같은 조건을 갖는다 | `internal/store/api/deployment/address_filter.go`, `internal/store/api/search/relation.go` |
 | to-one relation filter 중 `domain`, `registry` 는 아직 잘못된 입력으로 거부한다. `channel`(rule), `category`(metric preset), `definition`(app config fragment)은 `search.Relation` 의 to-one `Link` 로 받는다 | `internal/store/api/notificationrule/search.go`, `internal/store/api/appconfig/search.go`, `internal/api/rest/artifacts/filter.go` |
 
 ## relation 동작은 이름과 권한을 정해 두었다
@@ -271,12 +271,13 @@ domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 �
 | lease `ingress_gateway_auth` 의 작업이 15초마다 인증 용도 ingress gateway 의 Gateway 를 관측한다. 새 토큰은 hash 를 DB 에 저장한 뒤 클러스터에 작성하고, 클러스터의 토큰 hash 가 저장한 hash 와 같고 Gateway 가 설정을 적용한 경우에만 `applied` 로 저장한다. 공개 용도 ingress gateway 에는 작성하지 않는다 | `internal/worker/periodic/gatewayauth/job.go` |
 | 설정의 spec 이나 토큰이 다르면 적용되지 않음으로 낮추고 다시 작성한다. spec 과 토큰이 같고 적용되지 않았으면 작성하지도 발급하지도 않는다. 관측에 실패하면 저장한 상태를 변경하지 않고, 실행 환경을 사용할 수 없으면 `applied` 인 상태를 변경하지 않는다. 요청이 시간 초과된 실행 환경의 나머지 Gateway 는 다음 주기에 처리한다 | `internal/worker/periodic/gatewayauth/job.go` |
 | 토큰 원문은 메모리에만 있다. 재시작한 worker 는 설정이 그대로면 토큰을 교체하지 않고, 다시 작성해야 하는 경우에 새로 발급한다. 적용된 토큰은 7일이 지나면 교체하고, 이전 hash 는 새 토큰이 적용되고 1분 뒤 삭제한다 | `internal/worker/periodic/gatewayauth/job.go` |
-| 인증 용도 ingress gateway 가 1분 넘게 사용하지 않은 Gateway 의 설정은 삭제 직전에 lease 와 사용 여부를 확인하고 삭제한다. 지금 그 Gateway 를 사용하는 공개 group 의 frontend 가 아닌 route 가 남아 있으면 삭제하지 않는다 | `internal/worker/periodic/gatewayauth/unused.go` |
+| 인증 용도 ingress gateway 가 1분 넘게 사용하지 않은 Gateway 의 설정은 삭제 직전에 lease 와 사용 여부를 확인하고 삭제한다. 지금 그 Gateway 를 사용하는 공개 group 의 frontend 의 route 가 그 공개 주소의 host 만 가진 경우를 빼고, route 가 남아 있으면 삭제하지 않는다 | `internal/worker/periodic/gatewayauth/unused.go` |
 | Manager api 의 Service 와 WebUI 의 출처는 `-gateway-auth-file` 의 JSON 이다. 없으면 인증 용도 ingress gateway 를 `failed` 와 사유로 저장하고 worker 는 계속 실행한다 | `internal/worker/app/gatewayauth.go`, `deploy/k8s/worker-gateway-auth.example.json` |
 
 한계는 다음과 같다.
 
 - 누가 정책을 수정하면 다음 주기까지 인증 없이 열릴 수 있다.
+- 설정이 남는 동안 같은 Gateway 의 공개 앱은 401 이다.
 - 다른 namespace 의 HTTPRoute 는 보지 못한다. 그 route 가 있어도 설정을 삭제한다.
 - 정책을 삭제한 직후 새 route 가 생기는 틈은 작업이 차단하지 않는다. route 를 작성하는 쪽이 `applied` 를 다시 확인해야 한다.
 - 토큰을 교체하는 동안과 설정을 다시 작성하는 동안에는 `applied` 가 아니다.

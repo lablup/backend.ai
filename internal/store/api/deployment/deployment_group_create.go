@@ -236,7 +236,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 	if err != nil {
 		return none, err
 	}
-	route := routeOf{dep: id, open: st.params.OpenToPublic, port: r.in.Create.RoutePort}
+	route := routeOf{dep: id, open: st.open, port: r.in.Create.RoutePort}
 	use := ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()}
 	component := componentRoute{route: route, use: use, ports: deployment.RevisionPorts{Ports: first.in.Ports}}
 	if err := s.checkDefaultGroup(ctx, tx, component); err != nil {
@@ -256,7 +256,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 		}
 	}
 	spec := deployment.DeploymentGroupSpec{
-		Version: deployment.DeploymentGroupSpecVersion, Deployment: deploymentSpec(st.params, r.in.Create.AgentIDs),
+		Version: deployment.DeploymentGroupSpecVersion, Deployment: deploymentSpec(st, r.in.Create),
 		Revision: revisionSpec(first),
 	}
 	if model {
@@ -284,14 +284,12 @@ func (s *Store) insertComponent(ctx context.Context, tx pgx.Tx, group deployment
 	return id, nil
 }
 
-func deploymentSpec(p sqlgen.CreateDeploymentParams, agents []entity.AgentID) deployment.DeploymentGroupDeploymentSpec {
+func deploymentSpec(st settledCreate, in deployment.CreateInput) deployment.DeploymentGroupDeploymentSpec {
+	p := st.params
 	out := deployment.DeploymentGroupDeploymentSpec{
 		Name: p.Name, DomainID: p.DomainID, ProjectID: p.ProjectID, ResourceGroupID: p.ResourceGroupID, CreatorID: p.CreatorID,
-		OwnerID: p.OwnerID, Tags: p.Tags, ReplicaCount: p.ReplicaCount, OpenToPublic: p.OpenToPublic, Strategy: p.Strategy,
-		StrategySettings: p.StrategySettings, RevisionHistoryLimit: p.RevisionHistoryLimit, AgentIDs: agents,
-	}
-	if p.RoutePort.Valid {
-		out.RoutePort = &p.RoutePort.Int32
+		OwnerID: p.OwnerID, Tags: p.Tags, ReplicaCount: p.ReplicaCount, OpenToPublic: st.open, RoutePort: in.RoutePort, Strategy: p.Strategy,
+		StrategySettings: p.StrategySettings, RevisionHistoryLimit: p.RevisionHistoryLimit, AgentIDs: in.AgentIDs,
 	}
 	if p.ManagedBy.Valid {
 		out.ManagedBy = managerOf(&p.ManagedBy.String)

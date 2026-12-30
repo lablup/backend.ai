@@ -114,8 +114,13 @@ func TestV1AccessTokensFollowTheRuleOfThePublicAddress(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	// ingressaddress reads the names the schema has after every migration.
-	mustUpThrough(t, db, "ingress_gateway_names")
+	// ingressaddress reads the names the schema has after every migration. An ingress takes the
+	// nodes of the project and the user of its deployment.
+	mustExec(t, db, `INSERT INTO public.virtual_entities (entity_type, entity_id)
+		SELECT 'project', project_id FROM public.deployments
+		UNION SELECT 'user', owner_id FROM public.deployments WHERE owner_id IS NOT NULL
+		ON CONFLICT DO NOTHING`)
+	mustUpThrough(t, db, frontendIngressStep)
 	read, err := ingressaddress.New().Frontends(t.Context(), pool, deployments)
 	if err != nil {
 		t.Fatal(err)

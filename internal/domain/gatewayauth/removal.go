@@ -6,9 +6,10 @@ import "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 type Deletion struct {
 	// Gateway is the name of the Gateway in the kernel namespace.
 	Gateway string
-	// PublicFrontends are the frontends whose routes may stay, as those of the public group whose
-	// ingress gateway uses the Gateway now. Any other route of the Gateway stops the deletion.
-	PublicFrontends []ingressfrontend.FrontendID
+	// PublicHosts are the host names of the public addresses the Gateway serves now, by their
+	// frontend: those of the public group whose ingress gateway uses it. The route of a frontend may
+	// stay while it has that host name alone. Any other route of the Gateway stops the deletion.
+	PublicHosts map[ingressfrontend.FrontendID]string
 }
 
 // Route is a route that sends requests through a Gateway.

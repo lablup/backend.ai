@@ -57,18 +57,17 @@
 //     input) keep its revision, run configuration and changed fields, a model revision and the
 //     deployment revision made from it alike. The request needs the READ of the recipe and holds
 //     its row, so that a deleted one is a conflict and a purged one not found.
-//   - route_port is the port the route opens, one of the active revisions (the current and the
+//   - RoutePort is the port the route opens, one of the active revisions (the current and the
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
-//     checked by deployment.Activation against the served revision. A change of it or of
-//     open_to_public sets route_changed_at.
+//     checked by deployment.Activation against the served revision.
 //   - A deployment whose active revision has an HTTP or preopen route port, or names a runtime
 //     variant and has no port yet, has one ingress frontend (BEP-1092) in the default ingress gateway
-//     group of open_to_public: create, activation and add with activate make it, and an update
-//     of open_to_public moves the same frontend to the other default group. The domain and the
+//     group of OpenToPublic: create, activation and add with activate make it, and an update
+//     of OpenToPublic moves the same frontend to the other default group. The domain and the
 //     project must both allow the group. A route port that is not HTTP makes none and cannot be
 //     open to the public, and an update to it on a deployment with a frontend is InvalidInput.
-//     An update that changes open_to_public or route_port on a deployment that does not have
+//     An update that changes OpenToPublic or RoutePort on a deployment that does not have
 //     exactly one frontend, the releasing ones left out, is a conflict.
 //     An activation of a revision with no HTTP port for the frontend is a conflict while the
 //     served revision has one, and removes the frontend and its tokens when it has none, so
@@ -80,8 +79,8 @@
 //     holds its place until the worker removes it, and it does not open the deployment to the
 //     checks of an activation.
 //   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
-//     in the transaction of the create, none for an empty list, and reads neither open_to_public
-//     (the preset included) nor route_port: the row keeps false and no port. Each target port is
+//     in the transaction of the create, none for an empty list, and reads neither OpenToPublic
+//     (the preset included) nor RoutePort. Each target port is
 //     an HTTP or preopen port of the first revision. The frontends are claimed in the order of
 //     their group ids, in a group the strict ports before the preferred ones
 //     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
@@ -89,16 +88,13 @@
 //     a deployment group takes no list.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
 //     weight (ingressclaim.Writer.Pend), in the same transaction and after the writes of the groups.
-//   - The open_to_public, route port and url a deployment is read with come from its ingress gateway
-//     frontends (ingressfrontend.PublicAddressOf), not from its columns, with one statement for
-//     all the deployments of an answer. The reader needs no permission on a frontend. The
-//     openToPublic and url filters hold on the frontends too (openToPublicCond,
-//     urlCond); url matches any address, not the one a deployment shows. An
-//     activation and an update check and write the frontend from the same values, so that a
-//     deployment with no frontend is private with no chosen port to them, whatever its columns
-//     keep. A create takes its input. No read of this package selects the columns
-//     open_to_public and route_port of a deployment; create and update write them until the
-//     columns are dropped, and an update wakes the worker by the route the frontends say.
+//   - The OpenToPublic, RoutePort and URL a deployment is read with come from its ingress gateway
+//     frontends (ingressfrontend.PublicAddressOf), with one statement for all the deployments of
+//     an answer. The reader needs no permission on a frontend. The openToPublic and url filters
+//     hold on the frontends too (openToPublicCond, urlCond); url matches any address, not the one
+//     a deployment shows. An activation and an update check and write the frontend from the same
+//     values, so that a deployment with no frontend is private with no chosen port to them. A
+//     create takes its input, and an update wakes the worker by the route the frontends say.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).
 //   - CreateModel makes a deployment a model deployment owns (managed_by `model_deployment`),

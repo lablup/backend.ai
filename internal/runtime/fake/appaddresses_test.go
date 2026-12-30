@@ -198,7 +198,7 @@ func TestTheRouteOfAPreviousAddressKeepsTheGatewayAuth(t *testing.T) {
 		}
 	}
 	applied()
-	deletion := gatewayauth.Deletion{Gateway: "apps", PublicFrontends: []ingressfrontend.FrontendID{previous.Frontend}}
+	deletion := gatewayauth.Deletion{Gateway: "apps", PublicHosts: map[ingressfrontend.FrontendID]string{previous.Frontend: previous.Hostname}}
 	removal, err := auths.DeleteGatewayAuth(t.Context(), deletion)
 	name := "app-" + previous.Frontend.String() + "-previous"
 	if err != nil || removal.Deleted() || len(removal.Kept) != 1 || removal.Kept[0].Name != name {

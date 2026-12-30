@@ -3,7 +3,7 @@
 -- the resource group of their session or deployment. The one tried longest ago comes first.
 SELECT f.id, rg.execution_environment_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 LEFT JOIN deployments d ON b.entity_type = 'deployment' AND d.id = b.entity_id
 LEFT JOIN sessions s ON b.entity_type = 'session' AND s.id = b.entity_id
 LEFT JOIN resource_groups rg ON rg.id = COALESCE(d.resource_group_id, s.resource_group_id)

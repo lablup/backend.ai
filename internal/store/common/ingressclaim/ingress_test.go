@@ -24,7 +24,7 @@ func (e *env) ingresses() (rows, nodes int) {
 func (e *env) holders(frontend uuid.UUID) (owners, governors []string) {
 	e.t.Helper()
 	const node = `FROM ingress_frontends f
-		JOIN ingress_backends b ON b.id = f.ingress_backend_id
+		JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 		JOIN virtual_entities n ON n.entity_type = 'ingress' AND n.entity_id = b.ingress_id`
 	for _, q := range []struct {
 		sql string

@@ -147,8 +147,8 @@ func (e *releasedEnv) frontend(backend uuid.UUID, purpose, state string) ingress
 	e.t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = $3 AND is_default),
-		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, state, changed_at)
-			SELECT $1::uuid, $2, id, $1::text, 443, $4, now() - interval '2 minutes' FROM g),
+		f AS (INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, state, changed_at)
+			SELECT $1::uuid, (SELECT ingress_id FROM ingress_backends WHERE id = $2), id, $1::text, 443, $4, now() - interval '2 minutes' FROM g),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, $1::text, $1::uuid FROM g)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 443, $1::uuid FROM g`,
 		id, backend, purpose, state)

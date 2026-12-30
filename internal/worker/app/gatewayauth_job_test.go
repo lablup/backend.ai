@@ -199,8 +199,9 @@ func (e *gatewayAuthEnv) authenticatedOf(group, gateway string) ingressgateway.I
 		VALUES ($1, $2, 'kubernetes', 'ns', $3) RETURNING id`, id, e.id, gateway))
 }
 
-// publicFrontend adds a frontend of the default public group and its route on the Gateway.
-func (e *gatewayAuthEnv) publicFrontend(gateway string) {
+// publicFrontend adds a frontend of the default public group and the route of its address on the
+// Gateway.
+func (e *gatewayAuthEnv) publicFrontend(gateway string) uuid.UUID {
 	e.t.Helper()
 	target := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('session', $1)`, target)
@@ -208,19 +209,38 @@ func (e *gatewayAuthEnv) publicFrontend(gateway string) {
 		INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'app', id FROM i RETURNING id`, target)
 	frontend := uuid.Must(uuid.NewV7())
 	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = 'public' AND is_default),
-		f AS (INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-			SELECT $1, $2, id, 'app', 443 FROM g),
+		f AS (INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+			SELECT $1, (SELECT ingress_id FROM ingress_backends WHERE id = $2), id, 'app', 443 FROM g),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, 'app', $1 FROM g)
 		INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 443, $1 FROM g`, frontend, backend)
-	route := entity.NewFieldID[ingressfrontend.BackendKind](backend)
+	e.exec(`UPDATE ingress_gateway_groups SET wildcard_domain = 'example.com' WHERE purpose = 'public' AND is_default`)
+	e.route(frontend, gateway, "app.example.com")
+	return frontend
+}
+
+// route writes the route of the frontend on the Gateway with the host name.
+func (e *gatewayAuthEnv) route(frontend uuid.UUID, gateway, host string) {
+	e.t.Helper()
+	backend := entity.NewFieldID[ingressfrontend.BackendKind](frontend)
 	reply, err := e.cluster.AppAddress.ApplyAppAddress(e.t.Context(), appaddress.Address{
 		Frontend: entity.NewFieldID[ingressfrontend.Kind](frontend), Gateway: appaddress.Gateway{Name: gateway},
-		Hostname: "app.example.com", Backend: route, Backends: []appaddress.Backend{{ID: route}},
+		Hostname: host, Backend: backend, Backends: []appaddress.Backend{{ID: backend}},
 		Groups: []appaddress.Group{{ID: uuid.Must(uuid.NewV7()), Weight: 100}},
 	})
 	if err != nil || reply.Rejected {
 		e.t.Fatalf("apply the address: %+v, %v", reply, err)
 	}
+}
+
+// previousAddress gives the frontend a previous address, of the default group of purpose.
+func (e *gatewayAuthEnv) previousAddress(frontend uuid.UUID, purpose string) {
+	e.t.Helper()
+	e.exec(`WITH g AS (SELECT id FROM ingress_gateway_groups WHERE purpose = $2 AND is_default),
+		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id) SELECT id, 'old', $1 FROM g),
+		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT id, 8443, $1 FROM g)
+		UPDATE ingress_frontends f SET previous_ingress_gateway_group_id = g.id, previous_subdomain = 'old', previous_port = 8443,
+			url = 'https://old.example.com:8443'
+		FROM g WHERE f.id = $1`, frontend, purpose)
 }
 
 // record is the saved state and reason of the Gateway, empty with no record.
@@ -486,6 +506,75 @@ func TestAGatewayTakenByAPublicIngressGatewayLosesItsSettings(t *testing.T) {
 	e.pass()
 	if e.cluster.written("apps") {
 		t.Fatal("the settings are left")
+	}
+}
+
+// Two ingress gateway groups swap their Gateways, the settings of the new Gateway of the
+// authenticated one fail and a frontend of it moves to the public group. Its route still has the
+// authenticated host on the Gateway the public group took, so the settings stay until the public
+// address is written over it.
+func TestARouteOfTheAuthenticatedHostKeepsTheSettingsOfAnUnusedGateway(t *testing.T) {
+	e := newGatewayAuthEnv(t)
+	authenticated := e.applied()
+	public := e.ingressGateway("public", "open")
+	frontend := e.publicFrontend("apps")
+	e.route(frontend, "apps", "app.auth.example.com")
+	e.previousAddress(frontend, "authenticated")
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'swapping' WHERE id = $1`, authenticated)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'apps' WHERE id = $1`, public)
+	e.exec(`UPDATE ingress_gateways SET gateway_name = 'open' WHERE id = $1`, authenticated)
+
+	e.pass()
+	e.exec(`UPDATE ingress_gateway_auths SET unused_since = now() - interval '2 minutes' WHERE unused_since IS NOT NULL`)
+	e.pass()
+	e.pass()
+	if !e.cluster.written("apps") {
+		t.Fatal("the settings of the authenticated address are deleted")
+	}
+	if state, reason := e.record("apps"); state != "pending" || !strings.Contains(reason, frontend.String()) {
+		t.Errorf("record = %s %q", state, reason)
+	}
+
+	e.route(frontend, "apps", "app.example.com")
+	e.pass()
+	if e.cluster.written("apps") {
+		t.Fatal("the settings are left")
+	}
+}
+
+// The route of a public frontend is judged by its host name, whatever its previous address is.
+func TestTheHostOfAPublicRouteDecidesTheSettingsOfAnUnusedGateway(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// previous is the purpose of the group of the previous address, empty for none.
+		previous, host string
+		kept           bool
+	}{
+		// The new address is refused, its port having no listener, and the frontend keeps its
+		// previous one, which is on the new Gateway of the authenticated group.
+		{name: "refused public address after an authenticated one", previous: "authenticated", host: "app.example.com"},
+		{name: "after a public address", previous: "public", host: "app.example.com"},
+		// Public, authenticated with its route written and not recorded, and public again.
+		{name: "authenticated host left on the route", host: "app.auth.example.com", kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newGatewayAuthEnv(t)
+			id := e.applied()
+			e.exec(`DELETE FROM ingress_component_tokens`)
+			e.exec(`DELETE FROM ingress_gateways WHERE id = $1`, id)
+			e.ingressGateway("public", "apps")
+			frontend := e.publicFrontend("apps")
+			e.route(frontend, "apps", tc.host)
+			if tc.previous != "" {
+				e.previousAddress(frontend, tc.previous)
+				e.exec(`UPDATE ingress_frontends SET state = 'failed', failure_reason = 'refused' WHERE id = $1`, frontend)
+			}
+			e.pass()
+			e.pass()
+			if e.cluster.written("apps") != tc.kept {
+				t.Fatalf("the settings are kept = %v, want %v", !tc.kept, tc.kept)
+			}
+		})
 	}
 }
 

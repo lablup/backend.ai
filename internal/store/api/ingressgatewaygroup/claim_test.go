@@ -82,8 +82,8 @@ func (e *claimEnv) target(kind entity.Type) entity.RuntimeID {
 			if err := graph.New().ProvisionGlobal(ctx, tx, owner.Runtime()); err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, open_to_public, state, desired_state, state_changed_at, updated_at, replica_count)
-				VALUES ($1, 'd-' || gen_random_uuid(), $4, $2, $3, gen_random_uuid(), false, 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID(), owner.UUID())
+			_, err = tx.Exec(ctx, `INSERT INTO deployments (id, name, owner_id, project_id, domain_id, resource_group_id, state, desired_state, state_changed_at, updated_at, replica_count)
+				VALUES ($1, 'd-' || gen_random_uuid(), $4, $2, $3, gen_random_uuid(), 'ready', 'ready', now(), now(), 1)`, id.UUID, e.project.UUID(), e.domain.UUID(), owner.UUID())
 		}
 		if err != nil {
 			return err

@@ -178,21 +178,26 @@ WHERE p.scope_id IS NULL AND p.name IN ('domain_admin', 'project_admin', 'projec
 		AND NOT EXISTS (SELECT FROM public.permissions x WHERE x.role_id = r.id AND x.entity_type = 'ingress_gateway' AND x.permission = 1)))`)
 	// Each deployment of v1 with a revision that is not terminating has one ingress frontend, in the
 	// default group of its public setting, waiting for the worker.
-	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.open_to_public), ', ' ORDER BY d.id), '')
+	checkQuery(t, pool, "", `SELECT coalesce(string_agg(concat_ws(' ', d.id, d.state, d.desired_state, d.tags), ', ' ORDER BY d.id), '')
 FROM public.deployments d
 WHERE (SELECT coalesce(string_agg(g.purpose || ':' || f.state, ','), '')
 	FROM public.ingress_backends b
-	JOIN public.ingress_frontends f ON f.ingress_backend_id = b.id
+	JOIN public.ingress_frontends f ON f.ingress_id = b.ingress_id
 	JOIN public.ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 	WHERE b.entity_type = 'deployment' AND b.entity_id = d.id)
 	<> CASE WHEN d.state = 'terminated' OR d.desired_state = 'terminated' OR (d.target_revision_id IS NULL AND NOT EXISTS (
 			SELECT FROM public.replica_groups r WHERE r.id = d.primary_replica_group_id AND r.current_revision_id IS NOT NULL)) THEN ''
-		WHEN d.open_to_public THEN 'public:pending' ELSE 'authenticated:pending' END`)
+		-- The one public deployment of v1 is the one tagged made-up-tag.
+		WHEN 'made-up-tag' = ANY(d.tags) THEN 'public:pending' ELSE 'authenticated:pending' END`)
 	// Each ingress backend has its own ingress of the same target, with a node.
 	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_backends b
 FULL JOIN public.ingresses i ON i.id = b.ingress_id AND i.entity_type = b.entity_type AND i.entity_id = b.entity_id
 LEFT JOIN public.virtual_entities v ON v.entity_type = 'ingress' AND v.entity_id = i.id
 WHERE b.id IS NULL OR i.id IS NULL OR v.id IS NULL`)
+	// Each ingress frontend refers to the ingress of a backend.
+	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingress_frontends f
+LEFT JOIN public.ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE b.id IS NULL`)
 	// The project and the user of the deployment own and govern its ingress.
 	checkQuery(t, pool, "0", `SELECT count(*)::text FROM public.ingresses i
 JOIN public.deployments d ON d.id = i.entity_id

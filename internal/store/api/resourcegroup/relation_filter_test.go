@@ -144,8 +144,8 @@ func (e *env) deploymentIn(t *testing.T, name string, group resourcegroup.Resour
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `INSERT INTO deployments
-			(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, desired_replica_count, open_to_public, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, 'ready', 'ready', now(), 1, 1, false, now())`,
+			(id, name, domain_id, project_id, resource_group_id, owner_id, desired_state, state, state_changed_at, replica_count, desired_replica_count, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, 'ready', 'ready', now(), 1, 1, now())`,
 			id, name, uuid.Must(uuid.NewV7()), project.UUID(), group.ID.UUID(), uuid.Must(uuid.NewV7())); err != nil {
 			return err
 		}
@@ -218,23 +218,22 @@ func TestSearchFiltersByTheIngressFrontendsOfTheDeployments(t *testing.T) {
 	web, bare := e.create(t, "web"), e.create(t, "bare")
 	project := e.addProject(t)
 	id := e.deploymentIn(t, "web", web, project)
-	orphan := e.deploymentIn(t, "orphan", bare, project)
+	e.deploymentIn(t, "orphan", bare, project)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := e.pool.Exec(t.Context(), sql, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec(`UPDATE deployments SET open_to_public = true, url = 'https://column' WHERE id = $1`, orphan.UUID())
 	exec(`WITH i AS (INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id, entity_type, entity_id),
-		b AS (INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) SELECT entity_type, entity_id, id FROM i RETURNING id),
+		b AS (INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) SELECT entity_type, entity_id, id FROM i RETURNING ingress_id),
 		n AS (SELECT uuid_generate_v7() AS id),
 		g AS (SELECT id FROM ingress_gateway_groups WHERE name = 'default-public'),
 		s AS (INSERT INTO ingress_frontend_subdomains (ingress_gateway_group_id, subdomain, ingress_frontend_id)
 			SELECT g.id, replace(n.id::text, '-', ''), n.id FROM g, n),
 		p AS (INSERT INTO ingress_frontend_ports (ingress_gateway_group_id, port, ingress_frontend_id) SELECT g.id, 443, n.id FROM g, n)
-		INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, url)
-		SELECT n.id, b.id, g.id, replace(n.id::text, '-', ''), 443, 'https://web' FROM b, n, g`, id.UUID())
+		INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url)
+		SELECT n.id, b.ingress_id, g.id, replace(n.id::text, '-', ''), 443, 'https://web' FROM b, n, g`, id.UUID())
 	for name, f := range map[string]resourcegroup.DeploymentFilter{
 		"public":  {OpenToPublic: new(true)},
 		"address": {URL: &query.StringFilter{Equals: new("https://web")}},

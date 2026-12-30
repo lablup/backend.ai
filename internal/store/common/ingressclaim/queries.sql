@@ -60,10 +60,11 @@ WHERE id = @id::uuid;
 
 -- name: InsertClaimFrontend :one
 -- A frontend with no name takes its id without `-`.
-INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port)
-SELECT n.id, @ingress_backend_id::uuid, @ingress_gateway_group_id::uuid,
+INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port)
+SELECT n.id, b.ingress_id, @ingress_gateway_group_id::uuid,
        COALESCE(sqlc.narg(subdomain)::text, replace(n.id::text, '-', '')), @port::integer
 FROM (SELECT uuid_generate_v7() AS id) AS n
+JOIN ingress_backends b ON b.id = @ingress_backend_id::uuid
 RETURNING id::uuid AS id, subdomain;
 
 -- name: DeleteClaimFrontend :exec
@@ -101,20 +102,21 @@ WHERE id = @id::uuid;
 -- name: GetClaimFrontendBackend :one
 SELECT b.id::uuid AS backend_id, b.entity_type, b.entity_id::uuid AS entity_id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE f.id = @id::uuid;
 
 -- name: ListClaimBackendGroups :many
 -- The current and previous groups of the frontends of the backend.
 SELECT g.id::uuid AS id
-FROM ingress_frontends f
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
-WHERE f.ingress_backend_id = @ingress_backend_id::uuid AND g.id IS NOT NULL;
+WHERE b.id = @ingress_backend_id::uuid AND g.id IS NOT NULL;
 
 -- name: ListClaimTargetGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND g.id IS NOT NULL;
 
@@ -125,11 +127,12 @@ WHERE id = @id::uuid
 FOR UPDATE;
 
 -- name: LockClaimFrontends :many
-SELECT id::uuid AS id, ingress_gateway_group_id::uuid AS ingress_gateway_group_id, subdomain, port, state
-FROM ingress_frontends
-WHERE ingress_backend_id = @ingress_backend_id::uuid
-ORDER BY id
-FOR UPDATE;
+SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id, f.subdomain, f.port, f.state
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
+WHERE b.id = @ingress_backend_id::uuid
+ORDER BY f.id
+FOR UPDATE OF f;
 
 -- name: HasSubdomainClaim :one
 SELECT EXISTS (
@@ -207,19 +210,20 @@ SET port = sqlc.narg(port)
 WHERE id = @id::uuid;
 
 -- name: PendClaimBackendFrontends :exec
-UPDATE ingress_frontends
+UPDATE ingress_frontends f
 SET state = 'pending',
     failure_reason = NULL,
     changed_at = now(),
     updated_at = now()
-WHERE ingress_backend_id = @ingress_backend_id::uuid AND state <> 'releasing';
+FROM ingress_backends b
+WHERE b.id = @ingress_backend_id::uuid AND f.ingress_id = b.ingress_id AND f.state <> 'releasing';
 
 -- name: DeleteClaimTargetFrontends :exec
 -- The rows are locked in the order of their ids, as every write of several frontends locks them.
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
     ORDER BY f.id
     FOR UPDATE OF f)
@@ -230,7 +234,7 @@ WHERE id IN (SELECT id FROM locked);
 -- The frontends of the target that are not being released, with their groups.
 SELECT f.id::uuid AS id, f.ingress_gateway_group_id::uuid AS ingress_gateway_group_id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND f.state <> 'releasing'
 ORDER BY f.id;
 
@@ -240,7 +244,7 @@ ORDER BY f.id;
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
-    JOIN ingress_backends b ON b.id = f.ingress_backend_id
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id
     WHERE b.entity_type = @entity_type AND b.entity_id = ANY(@entity_ids::uuid[]) AND f.state <> 'releasing'
     ORDER BY f.id
     FOR NO KEY UPDATE OF f)
@@ -262,7 +266,7 @@ FOR SHARE;
 -- name: ListClaimSessionGroups :many
 SELECT g.id::uuid AS id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 CROSS JOIN LATERAL unnest(ARRAY[f.ingress_gateway_group_id, f.previous_ingress_gateway_group_id]) AS g(id)
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND g.id IS NOT NULL;
 
@@ -270,7 +274,7 @@ WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND 
 -- The frontends of the sessions that are not being released, locked in the order of their ids.
 SELECT f.id::uuid AS id
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[]) AND f.state <> 'releasing'
 ORDER BY f.id
 FOR UPDATE OF f;
@@ -297,7 +301,7 @@ WHERE id = ANY(@ids::uuid[]);
 SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
 WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id)
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
 ORDER BY b.ingress_id;
 
 -- name: DeleteReleasedClaimFrontend :execrows
@@ -309,13 +313,13 @@ WHERE id = @id::uuid AND state = 'releasing';
 SELECT b.ingress_id::uuid AS id
 FROM ingress_backends b
 WHERE b.id = @id::uuid
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_backend_id = b.id);
+  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id);
 
 -- name: LockClaimTargetFrontends :exec
 -- Every frontend of the target, locked in the order of their ids.
 SELECT f.id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid
 ORDER BY f.id
 FOR NO KEY UPDATE OF f;

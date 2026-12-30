@@ -65,8 +65,8 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, o targets, f frontend) (uuid
 	id, target, backend := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	name, port := strings.ReplaceAll(id.String(), "-", ""), 443
 	kind, app := "deployment", (*string)(nil)
-	insert := `INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, open_to_public, desired_state, state, state_changed_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, false, 'ready', 'ready', now(), now())`
+	insert := `INSERT INTO deployments (id, name, domain_id, project_id, owner_id, resource_group_id, replica_count, desired_replica_count, desired_state, state, state_changed_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 1, 1, 'ready', 'ready', now(), now())`
 	if f.session {
 		s := "jupyter"
 		kind, app = "session", &s
@@ -83,8 +83,8 @@ func insertFrontend(ctx context.Context, tx pgx.Tx, o targets, f frontend) (uuid
 		INSERT INTO ingress_backends (id, entity_type, entity_id, app_name, ingress_id) SELECT $1::uuid, entity_type, entity_id, $4::text, id FROM i`, backend, kind, target, app); err != nil {
 		return id, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_backend_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)
-VALUES ($1, $2, $3, $4, $5, 'https://old', $6::varchar, CASE WHEN $6::varchar = 'failed' THEN 'no ingress_gateway' END, 'epoch')`,
+	if _, err := tx.Exec(ctx, `INSERT INTO ingress_frontends (id, ingress_id, ingress_gateway_group_id, subdomain, port, url, state, failure_reason, changed_at)
+VALUES ($1, (SELECT ingress_id FROM ingress_backends WHERE id = $2), $3, $4, $5, 'https://old', $6::varchar, CASE WHEN $6::varchar = 'failed' THEN 'no ingress_gateway' END, 'epoch')`,
 		id, backend, f.group.UUID(), name, port, f.state); err != nil {
 		return id, err
 	}

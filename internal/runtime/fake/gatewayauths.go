@@ -146,7 +146,7 @@ func (g *GatewayAuths) DeleteGatewayAuth(_ context.Context, deletion gatewayauth
 func (g *GatewayAuths) keptRoutes(deletion gatewayauth.Deletion) []gatewayauth.Route {
 	var kept []gatewayauth.Route
 	for _, frontend := range g.apps.frontendsOf(deletion.Gateway) {
-		if !slices.Contains(deletion.PublicFrontends, frontend) {
+		if address, _ := g.apps.Address(frontend); address.Hostname != deletion.PublicHosts[frontend] {
 			kept = append(kept, gatewayauth.Route{Name: "app-" + frontend.String(), Frontend: &frontend})
 		}
 	}

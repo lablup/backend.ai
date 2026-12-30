@@ -974,12 +974,15 @@ LEFT JOIN runtime_objects o ON o.external_kind = @label_kind::text AND o.externa
 WHERE r.state IN ('running', 'terminating') AND r.state = @from_state::text
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.replica_id = r.id AND s.state NOT IN ('terminating', 'terminated', 'cancelled'))
     AND o.observed_state IS DISTINCT FROM (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'receiving' ELSE 'not_receiving' END)
-    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
-    -- stopped, so the terminating side waits for it.
+    -- A running replica that takes no traffic and was never labelled has no label to remove.
+    AND (o.observed_state IS NOT NULL OR NOT (r.state = 'running' AND r.traffic = 'inactive'))
+    -- While a write of the other label is not confirmed, it may still reach the Pod, so the
+    -- replica waits for it.
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects w
-        WHERE r.state = 'terminating' AND w.external_kind = @label_kind::text AND w.external_id = r.id::text
-            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => sqlc.arg(hold_seconds)::float8) > now()
+        WHERE w.external_kind = @label_kind::text AND w.external_id = r.id::text
+            AND w.observed_state = (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'writing_not_receiving' ELSE 'writing' END)
+            AND w.observed_at + make_interval(secs => sqlc.arg(hold_seconds)::float8) > now()
     )
     AND (sqlc.narg(skip)::uuid[] IS NULL OR NOT r.id = ANY(sqlc.narg(skip)::uuid[]))
     AND NOT EXISTS (
@@ -999,8 +1002,9 @@ ORDER BY r.id
 LIMIT @lim;
 
 -- name: ReplicaLabelTarget :many
--- The main kernel of the live session of the replica, when it has one on an agent. A terminating
--- replica with an unconfirmed write of receiving has no row.
+-- The main kernel of the live session of the replica, when it has one on an agent. A replica
+-- with an unconfirmed write of the other label has no row, nor a running one that takes no
+-- traffic and was never labelled.
 SELECT r.id, r.replica_group_id, (r.state = 'running' AND r.traffic = 'active')::boolean AS receiving,
     k.id AS kernel_id, a.execution_environment_id
 FROM replicas r
@@ -1009,12 +1013,17 @@ LEFT JOIN kernels k ON k.session_id = s.id AND k.is_current AND k.local_rank = 0
     AND EXISTS (SELECT 1 FROM kernel_groups g WHERE g.id = k.kernel_group_id AND g.role = 'main')
 LEFT JOIN agents a ON a.id = k.agent_id
 WHERE r.id = @id AND r.state = @from_state::text
-    -- While a write of receiving is not confirmed, it may still reach the Pod of a replica that
-    -- stopped, so the terminating side waits for it.
+    AND (NOT (r.state = 'running' AND r.traffic = 'inactive') OR EXISTS (
+        SELECT 1 FROM runtime_objects n
+        WHERE n.external_kind = @label_kind::text AND n.external_id = r.id::text AND n.observed_state IS NOT NULL
+    ))
+    -- While a write of the other label is not confirmed, it may still reach the Pod, so the
+    -- replica waits for it.
     AND NOT EXISTS (
         SELECT 1 FROM runtime_objects w
-        WHERE r.state = 'terminating' AND w.external_kind = @label_kind::text AND w.external_id = r.id::text
-            AND w.observed_state = 'writing' AND w.observed_at + make_interval(secs => sqlc.arg(hold_seconds)::float8) > now()
+        WHERE w.external_kind = @label_kind::text AND w.external_id = r.id::text
+            AND w.observed_state = (CASE WHEN r.state = 'running' AND r.traffic = 'active' THEN 'writing_not_receiving' ELSE 'writing' END)
+            AND w.observed_at + make_interval(secs => sqlc.arg(hold_seconds)::float8) > now()
     );
 
 -- name: LockUnfinishedReplicas :many
@@ -1024,15 +1033,33 @@ WHERE r.id = ANY(@ids::uuid[]) AND r.state <> 'terminated'
 ORDER BY r.id
 FOR NO KEY UPDATE;
 
+-- name: LabelMarkHeld :one
+-- Whether the label object of the replica still has the unconfirmed value written at the time.
+SELECT EXISTS (
+    SELECT 1 FROM runtime_objects
+    WHERE external_kind = @label_kind::text AND external_id = @external_id::text
+        AND observed_state = @observed_state::text AND observed_at = @observed_at::timestamptz
+)::boolean AS held;
+
 -- name: DatabaseClock :one
 SELECT clock_timestamp()::timestamptz AS at;
 
 -- name: ReplicaHealthRecorded :many
--- The health state each replica of ids has, empty before the first report. A replica with no
--- health check object has no row.
-SELECT target_id, COALESCE(observed_state, '')::text AS observed_state
-FROM runtime_objects
-WHERE external_kind = @health_kind::text AND target_type = 'replica' AND target_id = ANY(@ids::uuid[]);
+-- The health state each running replica of ids has, empty before the first report, and its
+-- traffic. A replica with no health check object has no row.
+SELECT o.target_id, COALESCE(o.observed_state, '')::text AS observed_state, r.traffic
+FROM runtime_objects o
+JOIN replicas r ON r.id = o.target_id AND r.state = 'running'
+WHERE o.external_kind = @health_kind::text AND o.target_type = 'replica' AND o.target_id = ANY(@ids::uuid[]);
+
+-- name: SetReplicaTraffic :many
+-- The running replicas of ids take traffic when they are in healthy_ids, and do not otherwise.
+-- Returns the ones it changed.
+UPDATE replicas r
+SET traffic = CASE WHEN r.id = ANY(@healthy_ids::uuid[]) THEN 'active' ELSE 'inactive' END, updated_at = now()
+WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'running'
+    AND r.traffic <> CASE WHEN r.id = ANY(@healthy_ids::uuid[]) THEN 'active' ELSE 'inactive' END
+RETURNING r.id;
 
 -- name: LockReplicas :many
 SELECT r.id
@@ -1051,8 +1078,11 @@ WHERE r.id = ANY(@ids::uuid[]) AND g.state IN ('deploying', 'ready')
 ORDER BY g.id, r.id;
 
 -- name: MoveReplicasToRunning :many
+-- A replica of a revision with a health check takes traffic once it is healthy (SetReplicaTraffic).
 UPDATE replicas r
-SET state = 'running', traffic = 'active', state_changed_at = now(), updated_at = now()
+SET state = 'running', state_changed_at = now(), updated_at = now(),
+    traffic = CASE WHEN EXISTS (SELECT 1 FROM deployment_revisions v WHERE v.id = r.revision_id AND v.health_check_port IS NOT NULL)
+        THEN 'inactive' ELSE 'active' END
 WHERE r.id = ANY(@ids::uuid[]) AND r.state = 'creating'
 RETURNING r.id;
 
@@ -1150,10 +1180,10 @@ SELECT
 
 -- name: InsertComponentDeployment :exec
 INSERT INTO deployments (id, name, domain_id, project_id, resource_group_id, creator_id, owner_id, tags, desired_state, state,
-    state_changed_at, replica_count, open_to_public, route_port, strategy, strategy_settings, revision_history_limit, updated_at,
+    state_changed_at, replica_count, strategy, strategy_settings, revision_history_limit, updated_at,
     managed_by)
 VALUES (@id, @name, @domain_id, @project_id, @resource_group_id, @creator_id, @owner_id, @tags::varchar[], 'ready', 'pending',
-    now(), @replica_count, @open_to_public, sqlc.narg(route_port), @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
+    now(), @replica_count, @strategy, @strategy_settings::jsonb, @revision_history_limit, now(),
     sqlc.narg(managed_by));
 
 -- name: InsertComponentSessionGroup :one
@@ -1241,7 +1271,7 @@ WHERE id = @id AND desired_state <> 'terminated';
 SELECT d.id
 FROM deployments d
 JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending'
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
         OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
 WHERE d.state = @from_state::text
@@ -1267,7 +1297,7 @@ LIMIT @lim;
 -- The pending frontends of the deployment that are due, by the rule of AddressCandidates.
 SELECT f.id
 FROM ingress_backends b
-JOIN ingress_frontends f ON f.ingress_backend_id = b.id
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = 'deployment' AND b.entity_id = @deployment_id::uuid AND f.state = 'pending'
     AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
         OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
@@ -1299,7 +1329,7 @@ SELECT f.state, f.subdomain, f.port, b.id AS backend_id, b.entity_id AS deployme
             AND a.gateway_name = pi.gateway_name AND a.ingress_gateway_id = pi.id AND a.state = 'applied' AND a.unused_since IS NULL
     )::boolean AS previous_ext_authz_applied
 FROM ingress_frontends f
-JOIN ingress_backends b ON b.id = f.ingress_backend_id AND b.entity_type = 'deployment'
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'deployment'
 JOIN ingress_gateway_groups g ON g.id = f.ingress_gateway_group_id
 JOIN deployments d ON d.id = b.entity_id
 JOIN resource_groups rg ON rg.id = d.resource_group_id
@@ -1352,11 +1382,6 @@ SELECT EXISTS (
     SELECT 1
     FROM deployments d
     JOIN ingress_backends b ON b.entity_type = 'deployment' AND b.entity_id = d.id
-    JOIN ingress_frontends f ON f.ingress_backend_id = b.id AND f.state = 'pending' AND f.failure_reason IS NULL
+    JOIN ingress_frontends f ON f.ingress_id = b.ingress_id AND f.state = 'pending' AND f.failure_reason IS NULL
     WHERE d.state = @from_state::text
 );
-
--- name: SetDeploymentURL :execrows
-UPDATE deployments
-SET url = sqlc.narg(url)
-WHERE id = @id AND url IS DISTINCT FROM sqlc.narg(url);
