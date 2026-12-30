@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -49,6 +50,7 @@ type Store struct {
 	graph    *graph.Writer
 	roster   *pipeline.Roster
 	history  *history.Writer
+	uses     *ingressuse.Writer
 	hasher   user.PasswordHasher
 	q        *sqlgen.Queries
 	spec     *search.Spec
@@ -102,6 +104,7 @@ func New(d Deps) (*Store, error) {
 		history:    d.History,
 		hasher:     d.Hasher,
 		q:          sqlgen.New(),
+		uses:       ingressuse.New(),
 		spec:       spec,
 		searcher:   search.New(spec, userScanner{}),
 		candidates: cands,

@@ -102,6 +102,24 @@ input CreateIngressInput {
   gateway: IngressGatewayInput = null
 }
 
+"""
+Added in 27.01.0. Input for updating an ingress. A field left out stays as it is. The ingress group and the execution environment do not change.
+"""
+input UpdateIngressInput {
+  """
+  Name of the entity extension that runs the ingress: `kubernetes`.
+  """
+  kind: String = null @goTag(key: "validate", value: "omitnil,min=1,max=64")
+  """
+  The settings of the kind, a JSON object that replaces the settings. `kubernetes` has none.
+  """
+  settings: JSON = null
+  """
+  The Gateway. It is the namespace of the execution environment, and another ingress of the cluster using it answers a conflict.
+  """
+  gateway: IngressGatewayInput = null
+}
+
 extend type Query {
   """
   Added in 27.01.0. Get an ingress by its UUID. The caller needs the read permission on the ingress.
@@ -114,4 +132,12 @@ extend type Mutation {
   Added in 27.01.0. Create an ingress (a superadmin, or a role with the global create permission).
   """
   adminCreateIngress(input: CreateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Update an ingress. Only the fields sent are changed. A changed value makes the ingress frontends of the ingress group that run in the execution environment pending, except the releasing ones. The caller needs the update permission on the ingress.
+  """
+  updateIngress(id: UUID!, input: UpdateIngressInput!): Ingress!
+  """
+  Added in 27.01.0. Delete an ingress for good. The row is removed inside the request and the answer is its value just before. It answers a conflict while an ingress frontend of the ingress group runs in the execution environment. The caller needs the hard delete permission on the ingress.
+  """
+  purgeIngress(id: UUID!): Ingress!
 }

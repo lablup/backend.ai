@@ -15,7 +15,7 @@ A family has no parent: the method sets differ, so a spec of one family does not
 | `Recorder[T]` (optional on the two creators) | `Record(v)` | `Create`, `CreateWithRoles` |
 | `FieldCreator[T]` | `InsertField(owner)`, `Preconditions` | `CreateField` |
 | `DanglingFieldCreator[T]` | `InsertDangling`, `Preconditions` | `CreateDangling` |
-| `RelationCreator` | `InsertRelation` (ON CONFLICT DO NOTHING), `Pair`, `Preconditions` | `CreateRelation` |
+| `RelationCreator` | `InsertRelation` (ON CONFLICT DO NOTHING), `Pair`, `Preconditions` | `CreateRelation`, `LinkCreated` |
 | `Updater[T]` | `Update`, `Guards` | `Update` |
 | `PurgeRequester[T]` | `Updater[T]` | `RequestPurge` |
 | `Purger` | `Purge`, `Target`, `Guards`, `Conflicts` | `Purge` |
@@ -32,6 +32,7 @@ A family has no parent: the method sets differ, so a spec of one family does not
 | `Update`, `RequestPurge` on `Missing` | each guard is evaluated again: the error of the first that fails, else `Missing` with no error |
 | `Purge` | conflict, delete, teardown. With no row deleted, the guards as in `Update` |
 | `CreateRelation` | precondition, insert, the scope governs the target under READ, READ on the scope added to the share the target holds of it. The graph rows are written when the row already stood |
+| `LinkCreated` | `CreateRelation` for an entity the same transaction creates. It does not set the change mark of the caller, so the creation does not move the permission position (BEP-1094) |
 | `PurgeRelation` | conflict, delete, ungovern, READ narrowed from the share, the share removed when it holds no cap row |
 
 - `Precondition`, `Guard` and `Conflict` are interfaces; an implementation is a type with the check method and `Err()`, not a function value. A check returns its `Err()` as it is.

@@ -13,9 +13,6 @@ SELECT id, name, purpose, network, wildcard_domain, https_ports, tcp_ports, allo
 FROM ingress_groups
 WHERE id = ANY(@ids::uuid[]);
 
--- name: LockDefaultIngressGroup :exec
-SELECT pg_advisory_xact_lock(hashtextextended('ingress_group_default:' || @purpose::text, 0));
-
 -- name: ClearDefaultIngressGroup :many
 UPDATE ingress_groups
 SET is_default = false,

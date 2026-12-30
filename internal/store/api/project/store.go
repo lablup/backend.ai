@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
@@ -41,6 +42,7 @@ type Store struct {
 	global   entity.RuntimeID
 	graph    *graph.Writer
 	history  *history.Writer
+	uses     *ingressuse.Writer
 	q        *sqlgen.Queries
 	spec     *search.Spec
 	searcher *search.Searcher[project.Project]
@@ -93,6 +95,7 @@ func New(d Deps) (*Store, error) {
 		graph:    d.Graph,
 		history:  d.History,
 		q:        sqlgen.New(),
+		uses:     ingressuse.New(),
 		spec:     spec,
 		searcher: search.New(spec, projectScanner{}),
 		orders: search.OrderMap[project.OrderField]{

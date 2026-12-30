@@ -478,6 +478,62 @@ func UnmarshalIngressGatewayInput(ctx context.Context, raw any) (IngressGatewayI
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputUpdateIngressInput(ctx context.Context, obj any) (UpdateIngressInput, error) {
+	var it UpdateIngressInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"kind", "settings", "gateway"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "kind":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kind"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Kind = data
+		case "settings":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settings"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Settings = data
+		case "gateway":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("gateway"))
+			data, err := ec.unmarshalOIngressGatewayInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Gateway = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateIngressInput unmarshals raw into the UpdateIngressInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateIngressInput(ctx context.Context, raw any) (UpdateIngressInput, error) {
+	var out UpdateIngressInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateIngressInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -624,6 +680,11 @@ func (ec *executionContext) marshalNIngress2ᚖgithubᚗcomᚋlablupᚋbackend�
 		return graphql.Null
 	}
 	return ec._Ingress(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNUpdateIngressInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressInput(ctx context.Context, v any) (UpdateIngressInput, error) {
+	res, err := ec.unmarshalInputUpdateIngressInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalOIngress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngress(ctx context.Context, sel ast.SelectionSet, v *Ingress) graphql.Marshaler {

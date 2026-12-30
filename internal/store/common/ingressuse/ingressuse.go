@@ -1,0 +1,79 @@
+package ingressuse
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/row"
+)
+
+const (
+	// lockPrefix and the purpose name the advisory lock of the default mark of a purpose.
+	lockPrefix = "ingress_group_default:"
+	// authenticated is the purpose of the group a new domain or project is linked to.
+	authenticated = "authenticated"
+	// groupType is the entity type of an ingress group.
+	groupType entity.Type = "ingress_group"
+)
+
+// Writer reads and locks the default ingress groups. Build it with New.
+type Writer struct{ q *sqlgen.Queries }
+
+// New returns the Writer.
+func New() *Writer { return &Writer{q: sqlgen.New()} }
+
+// LockDefault takes the lock of the default mark of the purpose until the end of the
+// transaction, for a write that moves the mark. A write takes it before the lock of any group.
+func (w *Writer) LockDefault(ctx context.Context, tx pgx.Tx, purpose string) error {
+	return w.q.LockDefaultExclusive(ctx, tx, lockPrefix+purpose)
+}
+
+// DefaultFor returns the relation that lets holder, a domain or a project, use the default
+// authenticated group, for row.LinkCreated. It is false when there is no such group.
+func (w *Writer) DefaultFor(ctx context.Context, tx pgx.Tx, holder entity.RuntimeID) (*Relation, bool, error) {
+	if err := w.q.LockDefaultShared(ctx, tx, lockPrefix+authenticated); err != nil {
+		return nil, false, db.TranslateError(err, holder.Type, errcode.Create)
+	}
+	// A statement after the lock sees the default the writer that held it committed.
+	group, found, err := db.Optional(w.q.GetDefaultGroup(ctx, tx, authenticated))
+	if err != nil {
+		return nil, false, db.TranslateError(err, holder.Type, errcode.Create)
+	}
+	if !found {
+		return nil, false, nil
+	}
+	return &Relation{q: w.q, group: group, holder: holder}, true, nil
+}
+
+// Relation is the row.RelationCreator of one row of entity_ingress_group_relations. The
+// holder is the scope and the group the target.
+type Relation struct {
+	q      *sqlgen.Queries
+	group  uuid.UUID
+	holder entity.RuntimeID
+}
+
+// InsertRelation writes the row and reports whether it wrote one.
+func (r *Relation) InsertRelation(ctx context.Context, tx pgx.Tx) (bool, error) {
+	n, err := r.q.InsertRelation(ctx, tx, sqlgen.InsertRelationParams{
+		IngressGroupID: r.group, EntityType: string(r.holder.Type), EntityID: r.holder.UUID,
+	})
+	if err != nil {
+		return false, db.TranslateError(err, r.holder.Type, errcode.Create)
+	}
+	return n == 1, nil
+}
+
+// Pair returns the holder as the scope and the group as the target.
+func (r *Relation) Pair() row.Pair {
+	return row.Pair{Scope: r.holder, Target: entity.RuntimeID{Type: groupType, UUID: r.group}}
+}
+
+// Preconditions returns none.
+func (*Relation) Preconditions() []row.Precondition { return nil }

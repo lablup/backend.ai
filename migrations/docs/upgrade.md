@@ -19,7 +19,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 ## Before the run
 
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0119`, `0120`, `0122`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -42,6 +42,7 @@ A database with tables but neither `alembic_version` nor a goose record is not t
 - `0116`: stop the worker. An old worker does not write `replicas.ports_declared`, and it stops the replicas a replacement adds over the replica count. Start only the new one after the run.
 - `0119`: stop the manager. An old one gives UPDATE with no USE and reports a USE permission as READ. Start only the new manager after the run.
 - `0120`: stop the manager and the worker. An old one reads the columns that `0120` drops. Start only the new ones after the run.
+- `0122`: stop the manager. An old one creates a domain, a project or a user whose domain or project may use no ingress group. Start only the new manager after the run. If an old one created any after `0122`, run the statements of the `Up` part of the file again in one transaction: they link only those that may use no group.
 - `0071`: apply `deploy/k8s/rbac.yaml` (the `networkpolicies` rule) before the new worker binary. Without it a kernel create is rejected.
 
 ## After the run
@@ -223,6 +224,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0114` | A model deployment keeps the graph edges of its `model_deployment` node only. An edge only its `deployment` node held is removed, the owning edge of a project or user included, and one both held with another cap takes that of the `model_deployment` node (`NOTICE` with the numbers, and the ids of the deployments left with no owning scope) |
 | `0119` | UPDATE on `session` or `deployment` in a role, a role preset, a live entity share or the permission graph gets USE. The presets `domain_admin` and `project_admin` and their roles get none on `session`, and neither does an UPDATE limited to some fields (`NOTICE` with the numbers) |
 | `0120` | The model columns of `deployment_revisions` and `deployment_revision_runtime_variant_preset_values` are dropped, with the `model_definition` under a `model_definition_override` (`NOTICE` with the number) |
+| `0122` | A domain or a project that may use no ingress group may use the default authenticated one (`NOTICE` with the number). One whose administrator removed every group is linked again: remove it once more after the upgrade |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

@@ -103,6 +103,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 - `object_storage` 와 `vfs_storage` 는 `artifact_storage` 하나의 entity 타입이다. vfolder 는 project 가 소유하고 storage volume 의 id 로 위치를 가진다(`migrations/0025_artifact_storages.sql`, `migrations/0028_vfolders.sql`).
 - storage volume 의 graph 간선은 migration `0074_storage_graph.sql` 이 기존 행의 storage group 간선(group 이 volume 을 own, govern)을 채운다.
 - ingress group 을 사용할 수 있는 도메인, 프로젝트는 `entity_ingress_group_relations` 의 row 를 가지고 그 group 을 READ 로 govern 한다(관계의 scope binding). 용도별 기본 group 은 고정 이름이 아니라 `is_default` 인 row 다. `kubernetes` ingress 의 Gateway namespace 와 이름은 `ingresses` 의 column 이고, 실행 환경 안에서 Gateway 하나는 ingress 하나가 쓴다.
+- 도메인, 프로젝트, 개인 프로젝트를 생성하는 쓰기는 `store/common/ingressuse` 로 기본 인증 group 의 사용 허용을 같은 트랜잭션에서 쓴다. 기본 표시의 잠금을 공유 모드로 잡고 기본 group 을 읽으며, 표시를 옮기는 쓰기는 같은 잠금을 배타로 잡아 이전 group 을 읽은 생성의 commit 을 기다린다. 기본 인증 group 이 없으면 연결 없이 생성한다.
 - ingress 의 생성은 실행 환경의 row 를 `FOR SHARE` 로 잠그고 Gateway namespace 를 확인하므로, 실행 환경의 수정과 삭제는 생성이 끝날 때까지 기다린다. `ingresses.settings` 는 `sqlc.yaml` 의 override 로 `entityext.Settings` 다.
 - ingress frontend 의 현재와 이전 이름, 포트는 `ingress_frontend_subdomains`, `ingress_frontend_ports` 의 확보 row 를 가지며, frontend 는 자기 확보 row 를 commit 때 검사하는 FK 로 참조한다. group 을 변경하면 이전 group(`previous_ingress_group_id`)의 이름과 포트도 이전 값을 비울 때까지 확보한다. group 안에서 이름과 443 이 아닌 포트는 frontend 하나가 사용한다. frontend 가 남은 backend 는 삭제할 수 없어, 세션과 deployment 를 purge 하려면 frontend 를 먼저 해제해야 한다. 이 table 들의 id 타입은 `domain/entity/ingressfrontend` 에 둔다. 소유자가 세션이나 deployment 이고 `sqlc.yaml` 이 column 의 타입으로 쓴다.
 - `ingress_gateway_auths` 의 key 는 ingress 가 아니라 Gateway 다. worker 가 작성한 설정을 삭제할 수 있도록 row 는 ingress 가 삭제되거나 Gateway 가 바뀐 뒤에도 남는다. ingress 의 컴포넌트 토큰 hash 는 그 ingress 를 참조하는 다른 Gateway 의 row 가 없을 때만 삭제한다.
@@ -188,7 +189,7 @@ store 는 쓰는 서버로 나뉩니다. Manager api 만 쓰는 패키지는 `st
 | gate | `rbac.Requirement` 판단 | 같음 |
 
 - 단계 목록은 pipeline 안에 고정합니다.
-- 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다.
+- 권한 graph 를 변경한 쓰기는 전역 permission position 을 올립니다. 그래서 다른 사용자의 다음 읽기가 그 변경을 보지 못한 standby 로 가지 않습니다. 같은 쓰기가 생성하는 entity 의 relation(`row.LinkCreated`)는 올리지 않습니다.
 - 읽기 트랜잭션은 gate 와 본문이 같은 snapshot 을 봅니다. 쓰기는 행 lock 과 조건부 update 로 경합을 정합니다.
 - `WriteBulk` 는 item 을 id 순서(`lockOrder`)로 실행합니다. 순서는 item 을 출력한 글이라 struct item 은 field 를 차례로 비교하고, field row 는 owner 를 먼저 비교합니다. 단 writer 가 `pipeline.IDOrdered` 인 경우는 재실행하지 않는 worker 가 잠그는 것과 같이 id 순서입니다(artifact revision 의 import, cleanup). import 는 artifact 를 `FOR SHARE` 로 잠그므로 artifact 의 일괄 쓰기와 교착될 수 있고, 재실행으로 끝납니다. bulk write 두 개는 함께 담은 item 을 같은 순서로 잠급니다.
   - 응답은 요청 순서를 유지하고, audit 기록은 모든 item 을 실행한 후 요청 순서로 남깁니다. 기록의 시각은 item 을 실행한 때라서, 시각순 목록에는 item 을 실행한 순서로 나옵니다.
