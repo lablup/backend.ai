@@ -183,7 +183,7 @@ func ingressFilter(f *gen.IngressFilter) ingressfrontend.IngressFilter {
 		return ingressfrontend.IngressFilter{}
 	}
 	return ingressfrontend.IngressFilter{
-		EntityType: stringFilter(f.EntityType), AppName: stringFilter(f.AppName),
+		TargetEntityType: stringFilter(f.TargetEntityType), AppName: stringFilter(f.AppName),
 		TargetPort: intFilter(f.TargetPort), CreatedAt: timeFilter(f.CreatedAt),
 	}
 }
@@ -192,7 +192,7 @@ func adminIngressFilter(f *gen.AdminIngressFilter) ingressfrontend.IngressFilter
 	if f == nil {
 		return ingressfrontend.IngressFilter{}
 	}
-	out := ingressFilter(&gen.IngressFilter{EntityType: f.EntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
+	out := ingressFilter(&gen.IngressFilter{TargetEntityType: f.TargetEntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
 	for _, sub := range f.And {
 		out.And = append(out.And, adminIngressFilter(sub))
 	}

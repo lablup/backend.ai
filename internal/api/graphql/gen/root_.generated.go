@@ -49739,7 +49739,7 @@ input IngressFilter {
   """
   Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
   """
-  entityType: StringFilter = null
+  targetEntityType: StringFilter = null
   """
   The app of a session. An ingress of a deployment has none.
   """
@@ -49758,7 +49758,7 @@ input AdminIngressFilter {
   """
   Type of the target: ` + "`" + `session` + "`" + ` or ` + "`" + `deployment` + "`" + `.
   """
-  entityType: StringFilter = null
+  targetEntityType: StringFilter = null
   """
   The app of a session. An ingress of a deployment has none.
   """

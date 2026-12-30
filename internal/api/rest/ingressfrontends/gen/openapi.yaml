@@ -179,7 +179,7 @@ components:
           description: The app of a session. An ingress of a deployment has none.
         created_at:
           $ref: '#/components/schemas/DateTimeFilter'
-        entity_type:
+        target_entity_type:
           $ref: '#/components/schemas/StringFilter'
           description: 'Type of the target: `session` or `deployment`.'
         target_port:

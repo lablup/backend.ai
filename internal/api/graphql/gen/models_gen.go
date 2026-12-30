@@ -781,7 +781,7 @@ type AdminImageFilter struct {
 // Added in 27.01.0. Filter for the search of all ingresses: the fields of `IngressFilter`, combined with `AND`, `OR` and `NOT`. The conditions that are set apply together.
 type AdminIngressFilter struct {
 	// Type of the target: `session` or `deployment`.
-	EntityType *StringFilter `json:"entityType,omitempty"`
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
 	// The app of a session. An ingress of a deployment has none.
 	AppName *StringFilter `json:"appName,omitempty"`
 	// The port of a deployment. An ingress of a session, and one of the first port, has none.
@@ -7851,7 +7851,7 @@ type IngressAccessTokenPage struct {
 // Added in 27.01.0. Filter for the ingress search. The conditions that are set apply together.
 type IngressFilter struct {
 	// Type of the target: `session` or `deployment`.
-	EntityType *StringFilter `json:"entityType,omitempty"`
+	TargetEntityType *StringFilter `json:"targetEntityType,omitempty"`
 	// The app of a session. An ingress of a deployment has none.
 	AppName *StringFilter `json:"appName,omitempty"`
 	// The port of a deployment. An ingress of a session, and one of the first port, has none.

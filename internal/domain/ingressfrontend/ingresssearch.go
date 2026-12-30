@@ -11,8 +11,8 @@ import (
 // IngressFilter is the filter of an ingress search. The conditions that are set apply together,
 // and And, Or and Not nest filters.
 type IngressFilter struct {
-	// EntityType is the type of the target, `session` or `deployment`.
-	EntityType *query.StringFilter
+	// TargetEntityType is the type of the target, `session` or `deployment`.
+	TargetEntityType *query.StringFilter
 	// AppName is the app of a session. An ingress of a deployment has none.
 	AppName *query.StringFilter
 	// TargetPort is the port of a deployment. An ingress of a session, and one of the first port,

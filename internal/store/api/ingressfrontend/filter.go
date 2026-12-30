@@ -37,7 +37,7 @@ func filterSpec() search.FilterSpec[ingressfrontend.Filter] {
 func ingressFilterSpec() search.FilterSpec[ingressfrontend.IngressFilter] {
 	return search.FilterSpec[ingressfrontend.IngressFilter]{
 		Fields: []search.Field[ingressfrontend.IngressFilter]{
-			search.StringField(schema.IngressesEntityType, func(f ingressfrontend.IngressFilter) *query.StringFilter { return f.EntityType }),
+			search.StringField(schema.IngressesEntityType, func(f ingressfrontend.IngressFilter) *query.StringFilter { return f.TargetEntityType }),
 			func(f ingressfrontend.IngressFilter) search.Cond { return appNameCond(f.AppName) },
 			func(f ingressfrontend.IngressFilter) search.Cond { return targetPortCond(f.TargetPort) },
 			search.TimeField(schema.IngressesCreatedAt, func(f ingressfrontend.IngressFilter) *query.TimeFilter { return f.CreatedAt }),

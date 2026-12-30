@@ -165,10 +165,10 @@ func TestServerSearchesIngresses(t *testing.T) {
 
 	// One ingress holds both addresses, and it stays once the project may not use the group.
 	f.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE entity_id = $1`, f.project.UUID())
-	one := `{"filter":{"entity_type":{"equals":"deployment"},"target_port":{"equals":8000},"created_at":{"before":"` +
+	one := `{"filter":{"target_entity_type":{"equals":"deployment"},"target_port":{"equals":8000},"created_at":{"before":"` +
 		f.createdAt(f.addressless) + `"}}}`
 	got := f.searchIngresses("reader", id, one, map[string]any{"filter": map[string]any{
-		"entityType": map[string]any{"equals": "deployment"}, "targetPort": map[string]any{"equals": 8000},
+		"targetEntityType": map[string]any{"equals": "deployment"}, "targetPort": map[string]any{"equals": 8000},
 		"createdAt": map[string]any{"before": f.createdAt(f.addressless)},
 	}})
 	f.foundIngresses("two addresses", got, f.deployment)
@@ -197,7 +197,7 @@ func TestServerFiltersAndOrdersIngresses(t *testing.T) {
 		gql  map[string]any
 		want []string
 	}{
-		"session":     {`{"entity_type":{"equals":"session"}}`, map[string]any{"entityType": map[string]any{"equals": "session"}}, sessions},
+		"session":     {`{"target_entity_type":{"equals":"session"}}`, map[string]any{"targetEntityType": map[string]any{"equals": "session"}}, sessions},
 		"app name":    {`{"app_name":{"equals":"jupyter"}}`, map[string]any{"appName": map[string]any{"equals": "jupyter"}}, sessions},
 		"not the app": {`{"app_name":{"not_equals":"jupyter"}}`, map[string]any{"appName": map[string]any{"notEquals": "jupyter"}}, deployments},
 		"port":        {`{"target_port":{"equals":8000}}`, map[string]any{"targetPort": map[string]any{"equals": 8000}}, deployments},
@@ -215,7 +215,7 @@ func TestServerFiltersAndOrdersIngresses(t *testing.T) {
 		gql  map[string]any
 		want []string
 	}{
-		"not": {`{"NOT":[{"entity_type":{"equals":"session"}}]}`, map[string]any{"NOT": []any{map[string]any{"entityType": map[string]any{"equals": "session"}}}}, allDeployments},
+		"not": {`{"NOT":[{"target_entity_type":{"equals":"session"}}]}`, map[string]any{"NOT": []any{map[string]any{"targetEntityType": map[string]any{"equals": "session"}}}}, allDeployments},
 		"or": {`{"OR":[{"app_name":{"equals":"jupyter"}},{"target_port":{"equals":8000}}]}`, map[string]any{"OR": []any{
 			map[string]any{"appName": map[string]any{"equals": "jupyter"}}, map[string]any{"targetPort": map[string]any{"equals": 8000}},
 		}}, append([]string{f.hidden}, oldest...)},
@@ -239,4 +239,21 @@ func TestServerFiltersAndOrdersIngresses(t *testing.T) {
 	empty := f.searchIngresses("reader", id, `{"order_by":[]}`, map[string]any{"orderBy": []any{}})
 	require.Equal(t, http.StatusBadRequest, empty[0].status)
 	require.NotEmpty(t, empty[1].code)
+	// The ingress of a deployment with no port is not of a port it is asked for.
+	target := f.rows.scan(`SELECT entity_id FROM ingresses WHERE id = $1`, f.deployment)
+	noPort := f.rows.scan(`INSERT INTO ingresses (entity_type, entity_id) VALUES ('deployment', $1) RETURNING id`, target)
+	f.exec(`INSERT INTO ingress_backends (entity_type, entity_id, ingress_id) VALUES ('deployment', $1, $2)`, target, noPort)
+	require.NoError(t, dbtest.InTx(t, f.rows.pool, func(tx pgx.Tx) error {
+		return graph.New().ProvisionIn(t.Context(), tx, entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: noPort},
+			[]entity.RuntimeID{f.project.Runtime()})
+	}))
+	got := f.searchIngresses("reader", id, `{"filter":{"target_port":{"equals":8000}}}`,
+		map[string]any{"filter": map[string]any{"targetPort": map[string]any{"equals": 8000}}})
+	require.ElementsMatch(t, deployments, entityIDs(t, got[0]), "equals: REST")
+	require.ElementsMatch(t, deployments, entityIDs(t, got[1]), "equals: GraphQL")
+	got = f.searchIngresses("reader", id, `{"filter":{"target_port":{"not_equals":8000}}}`,
+		map[string]any{"filter": map[string]any{"targetPort": map[string]any{"notEquals": 8000}}})
+	withoutPort := append([]string{noPort.String()}, sessions...)
+	require.ElementsMatch(t, withoutPort, entityIDs(t, got[0]), "not_equals: REST")
+	require.ElementsMatch(t, withoutPort, entityIDs(t, got[1]), "not_equals: GraphQL")
 }

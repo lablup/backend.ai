@@ -349,20 +349,20 @@ func (ec *executionContext) unmarshalInputAdminIngressFilter(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityType", "appName", "targetPort", "createdAt", "AND", "OR", "NOT"}
+	fieldsInOrder := [...]string{"targetEntityType", "appName", "targetPort", "createdAt", "AND", "OR", "NOT"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "entityType":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("entityType"))
+		case "targetEntityType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetEntityType"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.EntityType = data
+			it.TargetEntityType = data
 		case "appName":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appName"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
@@ -433,20 +433,20 @@ func (ec *executionContext) unmarshalInputIngressFilter(ctx context.Context, obj
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"entityType", "appName", "targetPort", "createdAt"}
+	fieldsInOrder := [...]string{"targetEntityType", "appName", "targetPort", "createdAt"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "entityType":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("entityType"))
+		case "targetEntityType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetEntityType"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.EntityType = data
+			it.TargetEntityType = data
 		case "appName":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appName"))
 			data, err := ec.unmarshalOStringFilter2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐStringFilter(ctx, v)

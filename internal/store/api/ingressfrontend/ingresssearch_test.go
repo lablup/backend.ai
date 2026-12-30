@@ -37,17 +37,17 @@ func TestIngressFilterColumns(t *testing.T) {
 	name, port, at := "app", int64(8000), time.Unix(0, 0)
 	entityType := "session"
 	searchtest.CheckFilterColumns(t, s.ingressSpec, s.ingressFilters, map[string]searchtest.FilterCase[ingressfrontend.IngressFilter]{
-		"EntityType": {
-			Filter: ingressfrontend.IngressFilter{EntityType: &query.StringFilter{Equals: &entityType}},
+		"TargetEntityType": {
+			Filter: ingressfrontend.IngressFilter{TargetEntityType: &query.StringFilter{Equals: &entityType}},
 			Want:   search.Match(schema.IngressesEntityType, query.StringFilter{Equals: &entityType}),
 		},
 		"AppName": {
-			Filter: ingressfrontend.IngressFilter{AppName: &query.StringFilter{Equals: &name}},
-			Want:   ofBackend(search.MatchNullable(schema.IngressBackendsAppName, query.StringFilter{Equals: &name})),
+			Filter: ingressfrontend.IngressFilter{AppName: &query.StringFilter{NotEquals: &name}},
+			Want:   ofBackend(search.MatchNullable(schema.IngressBackendsAppName, query.StringFilter{NotEquals: &name})),
 		},
 		"TargetPort": {
-			Filter: ingressfrontend.IngressFilter{TargetPort: &query.IntFilter{Equals: &port}},
-			Want:   ofBackend(search.IntNullable(schema.IngressBackendsPort, query.IntFilter{Equals: &port})),
+			Filter: ingressfrontend.IngressFilter{TargetPort: &query.IntFilter{NotEquals: &port}},
+			Want:   ofBackend(search.IntNullable(schema.IngressBackendsPort, query.IntFilter{NotEquals: &port})),
 		},
 		"CreatedAt": {
 			Filter: ingressfrontend.IngressFilter{CreatedAt: &query.TimeFilter{After: &at}},
@@ -71,11 +71,11 @@ func TestIngressSearchPlan(t *testing.T) {
 		),
 	}
 	filters := map[string]ingressfrontend.IngressFilter{
-		"none":        {},
-		"entity type": {EntityType: &query.StringFilter{Equals: &entityType}},
-		"app name":    {AppName: &query.StringFilter{Equals: &name}},
-		"target port": {TargetPort: &query.IntFilter{Equals: &port}},
-		"created at":  {CreatedAt: &query.TimeFilter{After: &at}},
+		"none":               {},
+		"target entity type": {TargetEntityType: &query.StringFilter{Equals: &entityType}},
+		"app name":           {AppName: &query.StringFilter{Equals: &name}},
+		"target port":        {TargetPort: &query.IntFilter{Equals: &port}},
+		"created at":         {CreatedAt: &query.TimeFilter{After: &at}},
 	}
 	for parent, where := range parents {
 		for filter, f := range filters {

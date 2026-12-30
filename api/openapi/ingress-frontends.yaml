@@ -218,7 +218,7 @@ components:
     IngressFilter:
       description: "Filter for the ingress search. The conditions that are set apply together."
       properties:
-        entity_type:
+        target_entity_type:
           $ref: "#/components/schemas/StringFilter"
           description: "Type of the target: `session` or `deployment`."
         app_name:

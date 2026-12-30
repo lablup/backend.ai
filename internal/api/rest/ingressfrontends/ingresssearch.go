@@ -86,15 +86,15 @@ func ingressSearchInput(filter ingressfrontend.IngressFilter, b pageBody) (ingre
 
 func ingressFilter(f gen.IngressFilter) ingressfrontend.IngressFilter {
 	return ingressfrontend.IngressFilter{
-		EntityType: restfilter.String((*restfilter.StringInput)(f.EntityType)),
-		AppName:    restfilter.String((*restfilter.StringInput)(f.AppName)),
-		TargetPort: restfilter.Int((*restfilter.IntInput)(f.TargetPort)),
-		CreatedAt:  restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
+		TargetEntityType: restfilter.String((*restfilter.StringInput)(f.TargetEntityType)),
+		AppName:          restfilter.String((*restfilter.StringInput)(f.AppName)),
+		TargetPort:       restfilter.Int((*restfilter.IntInput)(f.TargetPort)),
+		CreatedAt:        restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)),
 	}
 }
 
 func adminIngressFilter(f gen.AdminIngressFilter) ingressfrontend.IngressFilter {
-	out := ingressFilter(gen.IngressFilter{EntityType: f.EntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
+	out := ingressFilter(gen.IngressFilter{TargetEntityType: f.TargetEntityType, AppName: f.AppName, TargetPort: f.TargetPort, CreatedAt: f.CreatedAt})
 	for _, n := range []struct {
 		in  *[]gen.AdminIngressFilter
 		out *[]ingressfrontend.IngressFilter

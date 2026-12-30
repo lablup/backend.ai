@@ -133,12 +133,12 @@ type AdminIngressFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
 
-	// EntityType Comprehensive string field filter supporting multiple match operations.
+	// TargetEntityType Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
-	EntityType *StringFilter `json:"entity_type,omitempty"`
+	TargetEntityType *StringFilter `json:"target_entity_type,omitempty"`
 
 	// TargetPort Filter for integer fields supporting equality and comparison operations.
 	TargetPort *IntFilter `json:"target_port,omitempty"`
@@ -237,12 +237,12 @@ type IngressFilter struct {
 	// CreatedAt Filter for datetime fields supporting range and equality operations.
 	CreatedAt *DateTimeFilter `json:"created_at,omitempty"`
 
-	// EntityType Comprehensive string field filter supporting multiple match operations.
+	// TargetEntityType Comprehensive string field filter supporting multiple match operations.
 	//
 	// Provides flexible string matching with four operation types (equals, contains,
 	// starts_with, ends_with), each available in case-sensitive, case-insensitive,
 	// and negated variants for complete filtering control.
-	EntityType *StringFilter `json:"entity_type,omitempty"`
+	TargetEntityType *StringFilter `json:"target_entity_type,omitempty"`
 
 	// TargetPort Filter for integer fields supporting equality and comparison operations.
 	TargetPort *IntFilter `json:"target_port,omitempty"`
