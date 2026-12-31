@@ -160,7 +160,7 @@ def export_users(
                 sys.exit(ExitCode.FAILURE)
             user_orders.append(
                 UserExportOrder(
-                    field=UserExportOrderField(field), direction=OrderDirection(direction)
+                    field=UserExportOrderField(field), direction=OrderDirection(direction.upper())
                 )
             )
 
@@ -334,7 +334,8 @@ def export_sessions(
                 sys.exit(ExitCode.FAILURE)
             session_orders.append(
                 SessionExportOrder(
-                    field=SessionExportOrderField(field), direction=OrderDirection(direction)
+                    field=SessionExportOrderField(field),
+                    direction=OrderDirection(direction.upper()),
                 )
             )
 
@@ -540,7 +541,8 @@ def export_projects(
                 sys.exit(ExitCode.FAILURE)
             project_orders.append(
                 ProjectExportOrder(
-                    field=ProjectExportOrderField(field), direction=OrderDirection(direction)
+                    field=ProjectExportOrderField(field),
+                    direction=OrderDirection(direction.upper()),
                 )
             )
 
@@ -673,7 +675,8 @@ def export_audit_logs(
                 sys.exit(ExitCode.FAILURE)
             audit_log_orders.append(
                 AuditLogExportOrder(
-                    field=AuditLogExportOrderField(field), direction=OrderDirection(direction)
+                    field=AuditLogExportOrderField(field),
+                    direction=OrderDirection(direction.upper()),
                 )
             )
 
