@@ -57,13 +57,16 @@ type Store interface {
 	Defer(ctx context.Context, id ingressid.FrontendID) error
 	DueGroups(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedGroup, error)
 	RecordGroup(ctx context.Context, group ingressfrontend.EndedGroup, deleted bool) error
+	DueSessions(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedSession, error)
+	RecordSession(ctx context.Context, session ingressfrontend.EndedSession, deleted bool) error
 }
 
-// Routes deletes the routes of a frontend and the Services of replica groups;
+// Routes deletes the routes of a frontend and the Services of replica groups and sessions;
 // `environment.AppAddressRouter` implements it. An absent one is success.
 type Routes interface {
 	DeleteAppRoute(ctx context.Context, env *entity.ExecutionEnvironmentID, frontend ingressid.FrontendID) error
 	DeleteAppServices(ctx context.Context, env *entity.ExecutionEnvironmentID, groups []appaddress.Group) error
+	DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error
 }
 
 // Runtimes says whether the execution environments are read; `environment.Registry` implements it.
@@ -137,7 +140,10 @@ func (j *Job) Once(ctx context.Context) error {
 			return err
 		}
 	}
-	return j.services(ctx, stalled)
+	if err := j.services(ctx, stalled); err != nil {
+		return err
+	}
+	return j.sessionServices(ctx, stalled)
 }
 
 // services deletes the app Services of the ended replica groups.
@@ -174,6 +180,43 @@ func (j *Job) deleteService(ctx context.Context, g ingressfrontend.EndedGroup) b
 	}
 	if recordErr := j.deps.Store.RecordGroup(ctx, g, err == nil); recordErr != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "record the app Service of the replica group failed", "replica_group", g.ID, "error", recordErr)
+	}
+	return timedOut
+}
+
+// sessionServices deletes the app Services of the ended sessions.
+func (j *Job) sessionServices(ctx context.Context, stalled map[entity.ExecutionEnvironmentID]bool) error {
+	sessions, err := j.deps.Store.DueSessions(ctx, j.opts.Grace, j.opts.Batch)
+	if err != nil {
+		return err
+	}
+	for _, s := range sessions {
+		if ctx.Err() != nil {
+			return nil
+		}
+		env := environmentOf(s.EnvironmentID)
+		if !stalled[env] {
+			stalled[env] = j.deleteSessionService(ctx, s)
+			continue
+		}
+		if err := j.deps.Store.RecordSession(ctx, s, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteSessionService is deleteService for the Service of a session.
+func (j *Job) deleteSessionService(ctx context.Context, s ingressfrontend.EndedSession) bool {
+	call, cancel := context.WithTimeout(ctx, j.opts.CallTimeout)
+	defer cancel()
+	err := j.deps.Routes.DeleteSessionAppService(call, s.EnvironmentID, s.ID)
+	timedOut := err != nil && call.Err() != nil
+	if err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "delete the app Service of the session failed", "session", s.ID, "error", err)
+	}
+	if recordErr := j.deps.Store.RecordSession(ctx, s, err == nil); recordErr != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "record the app Service of the session failed", "session", s.ID, "error", recordErr)
 	}
 	return timedOut
 }

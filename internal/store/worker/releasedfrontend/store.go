@@ -151,6 +151,44 @@ type serviceRecord struct {
 	EnvironmentID *entity.ExecutionEnvironmentID `json:"execution_environment_id"`
 }
 
+// The record of the Service of the apps of a session in runtime_objects, which the session store
+// registers before the write of an address.
+const sessionServiceKind = "session_app_service"
+
+// DueSessions returns at most limit sessions whose app Service is to be deleted: those finished
+// for grace or longer with no ingress frontend left.
+func (s *Store) DueSessions(ctx context.Context, grace time.Duration, limit int) ([]ingressrules.EndedSession, error) {
+	rows, err := s.q.ListEndedSessionServices(ctx, s.pool, sqlgen.ListEndedSessionServicesParams{
+		Kind: sessionServiceKind, Grace: pgtype.Interval{Microseconds: grace.Microseconds(), Valid: true}, Lim: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the Services of the ended sessions: %w", err)
+	}
+	out := make([]ingressrules.EndedSession, len(rows))
+	for i, r := range rows {
+		out[i] = ingressrules.EndedSession{ID: r.ID, EnvironmentID: r.ExecutionEnvironmentID}
+	}
+	return out, nil
+}
+
+// RecordSession drops the record of a deleted Service, so that the retention can purge the
+// session. A failed deletion is recorded, which puts the session behind the others; a record that
+// is gone is not made again.
+func (s *Store) RecordSession(ctx context.Context, session ingressrules.EndedSession, deleted bool) error {
+	key := runtimeobject.ObjectKey{Kind: sessionServiceKind, ID: session.ID.String()}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if deleted {
+			return s.objects.Delete(ctx, tx, key)
+		}
+		_, err := s.objects.Record(ctx, tx, runtimeobject.Report{Key: key, State: serviceFailed, At: time.Now()})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("record the app Service of the session %s: %w", session.ID, err)
+	}
+	return nil
+}
+
 // targets judges the end of a session or a deployment by the rules of the domain.
 type targets struct{}
 
