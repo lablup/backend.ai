@@ -8,6 +8,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/rest/ingressfrontends/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -94,6 +96,48 @@ func (h *Handler) SearchIngressesOfSession(ctx context.Context, req gen.SearchIn
 		return nil, err
 	}
 	return gen.SearchIngressesOfSession200JSONResponse(ingressPage(res)), nil
+}
+
+// SearchIngressesOfIngressGatewayGroup reads one page of the ingresses of an ingress gateway group.
+func (h *Handler) SearchIngressesOfIngressGatewayGroup(ctx context.Context, req gen.SearchIngressesOfIngressGatewayGroupRequestObject) (gen.SearchIngressesOfIngressGatewayGroupResponseObject, error) {
+	var page pageBody
+	var filter ingressfrontend.IngressFilter
+	if b := req.Body; b != nil {
+		page = pageBody{Limit: b.Limit, Offset: b.Offset, OrderBy: b.OrderBy}
+		if b.Filter != nil {
+			filter = ingressFilter(*b.Filter)
+		}
+	}
+	in, err := ingressSearchInput(filter, page)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchIngressesOfGroup(ctx, entity.NewID[ingressgatewaygroup.Kind](req.IngressGatewayGroupId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressesOfIngressGatewayGroup200JSONResponse(ingressPage(res)), nil
+}
+
+// SearchIngressesOfIngressGateway reads one page of the ingresses that use an ingress gateway.
+func (h *Handler) SearchIngressesOfIngressGateway(ctx context.Context, req gen.SearchIngressesOfIngressGatewayRequestObject) (gen.SearchIngressesOfIngressGatewayResponseObject, error) {
+	var page pageBody
+	var filter ingressfrontend.IngressFilter
+	if b := req.Body; b != nil {
+		page = pageBody{Limit: b.Limit, Offset: b.Offset, OrderBy: b.OrderBy}
+		if b.Filter != nil {
+			filter = ingressFilter(*b.Filter)
+		}
+	}
+	in, err := ingressSearchInput(filter, page)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.ops.SearchIngressesOfGateway(ctx, entity.NewID[ingressgateway.Kind](req.IngressGatewayId), in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SearchIngressesOfIngressGateway200JSONResponse(ingressPage(res)), nil
 }
 
 // pageBody is the order and the page of an ingress search body.

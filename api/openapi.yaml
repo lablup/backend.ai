@@ -14053,7 +14053,7 @@ components:
           description: Entity type of the shared entity.
           type: string
         target_name:
-          description: 'Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by `:` and the app or the port; it is the name alone for the first port of a deployment, and `null` once the deletion of the ingress is wanted.'
+          description: 'Added in 27.01.0. Name of the shared entity, shown to a user who can read the share, even without the READ of the entity. `null` when the entity is deleted or its type is one of: app_config_allow_list_item, app_config_fragment, auto_generated_file, client_ip_masking_policy, entity_share, ingress_gateway, retention_policy, session_group, system_session_environ, vfolder_auto_mount. The name of an ingress is the name of its session or deployment, followed by `:` and the app or the port; it is the name alone for the first port of a deployment, and `null` once the deletion of the ingress is wanted.'
           nullable: true
           type: string
         updated_at:
@@ -32922,6 +32922,34 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of the ingresses of the deployment. The page arguments are those of PageInput.
+    SearchIngressesOfIngressGatewayGroupInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/IngressFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+              items:
+                $ref: '#/components/schemas/IngressOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the ingresses of the ingress gateway group. The page arguments are those of PageInput.
+    SearchIngressesOfIngressGatewayInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/IngressFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for `created_at` descending.
+              items:
+                $ref: '#/components/schemas/IngressOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the ingresses of the ingress gateway. The page arguments are those of PageInput.
     SearchIngressesOfProjectInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -53119,6 +53147,44 @@ paths:
       summary: Search the ingress gateways of an ingress gateway group. The page is empty without the read permission on ingress gateways in the group, a group that does not exist included. With no limit the page has 10 ingress gateways.
       tags:
         - ingress-gateways
+  /v2/ingress-gateway-groups/{ingress_gateway_group_id}/ingresses/search:
+    post:
+      operationId: searchIngressesOfIngressGatewayGroup
+      parameters:
+        - in: path
+          name: ingress_gateway_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIngressesOfIngressGatewayGroupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressPage'
+          description: A page of ingresses.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the ingress gateway group, or it does not exist.
+      summary: Search the ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included. The caller needs the read permission of the ingress gateway group; an ingress the caller may not read is left out of the page and the total.
+      tags:
+        - ingress-frontends
   /v2/ingress-gateway-groups/{ingress_gateway_group_id}/projects/search:
     post:
       operationId: searchProjectsOfIngressGatewayGroup
@@ -53338,6 +53404,44 @@ paths:
       summary: Update an ingress gateway. A field left out stays as it is.
       tags:
         - ingress-gateways
+  /v2/ingress-gateways/{ingress_gateway_id}/ingresses/search:
+    post:
+      operationId: searchIngressesOfIngressGateway
+      parameters:
+        - in: path
+          name: ingress_gateway_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchIngressesOfIngressGatewayInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressPage'
+          description: A page of ingresses.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the ingress gateway, or it does not exist.
+      summary: 'Search the ingresses that use the ingress gateway: those with an ingress frontend in its group, releasing ones and a previous address still open included, whose session or deployment runs in its execution environment. The caller needs the read permission of the ingress gateway; an ingress the caller may not read is left out of the page and the total.'
+      tags:
+        - ingress-frontends
   /v2/ingress-gateways/{ingress_gateway_id}/purge:
     post:
       operationId: purgeIngressGateway

@@ -131,3 +131,17 @@ extend type Query {
   """
   ingress(id: UUID!): Ingress
 }
+
+extend type IngressGatewayGroup {
+  """
+  Added in 27.01.0. The ingresses with an ingress frontend in the ingress gateway group, releasing ones and a previous address still open included, that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
+
+extend type IngressGateway {
+  """
+  Added in 27.01.0. The ingresses that use the ingress gateway and that the caller may read; the others are left out of the page and the total. They have an ingress frontend in its ingress gateway group, releasing ones and a previous address still open included, and their session or deployment runs in its execution environment. The caller needs the read permission of the ingress gateway. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  """
+  ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
+}
