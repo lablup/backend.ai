@@ -36,6 +36,7 @@ type deploymentSlot struct {
 type deploymentOps struct {
 	*deploymentstore.Store
 	writer *modeldefinitionservice.Writer
+	groups *modeldefinitionservice.GroupWriter
 }
 
 // CreateModel runs the Writer, in place of the write of the store alone.
@@ -46,6 +47,16 @@ func (o deploymentOps) CreateModel(ctx context.Context, in deployment.CreateInpu
 // AddModelRevision runs the Writer, as CreateModel does.
 func (o deploymentOps) AddModelRevision(ctx context.Context, in deployment.AddModelRevisionInput) (deployment.ModelRevision, error) {
 	return o.writer.AddModelRevision(ctx, in)
+}
+
+// CreateDeploymentGroup runs the GroupWriter, as CreateModel does.
+func (o deploymentOps) CreateDeploymentGroup(ctx context.Context, in deployment.CreateDeploymentGroupInput) (deployment.DeploymentGroup, error) {
+	return o.groups.CreateDeploymentGroup(ctx, in)
+}
+
+// AddDeploymentGroupComponent runs the GroupWriter, as CreateModel does.
+func (o deploymentOps) AddDeploymentGroupComponent(ctx context.Context, in deployment.AddDeploymentGroupComponentInput) (deployment.DeploymentGroup, error) {
+	return o.groups.AddDeploymentGroupComponent(ctx, in)
 }
 
 func (s *deploymentSlot) build(d storeDeps) error {
@@ -73,12 +84,16 @@ func (s *deploymentSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	groups, err := modeldefinitionservice.NewGroupWriter(store, reader, modeldefinitionservice.GroupOptions{})
+	if err != nil {
+		return err
+	}
 	recipes, err := slotOf[*recipeSlot](d)
 	if err != nil {
 		return err
 	}
 	s.store, s.recipes = store, recipes.store
-	s.ops = recipeapi.WithModelRecipes(recipeapi.WithDeploymentRecipes(deploymentOps{Store: store, writer: writer}, recipes.store), recipes.store)
+	s.ops = recipeapi.WithModelRecipes(recipeapi.WithDeploymentRecipes(deploymentOps{Store: store, writer: writer, groups: groups}, recipes.store), recipes.store)
 	return nil
 }
 

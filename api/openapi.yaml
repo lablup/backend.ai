@@ -57,6 +57,20 @@ components:
       required:
         - script
       type: object
+    AddDeploymentGroupComponentInput:
+      description: Input of the add of a component to a ready deployment group.
+      properties:
+        component:
+          $ref: '#/components/schemas/DeploymentGroupComponentInput'
+          description: The component to add.
+        project_id:
+          description: UUID of the project of the group.
+          format: uuid
+          type: string
+      required:
+        - project_id
+        - component
+      type: object
     AddDeploymentRevisionInput:
       description: 'Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.'
       properties:
@@ -9172,6 +9186,34 @@ components:
         - step_size
         - cooldown_seconds
       type: object
+    CreateDeploymentGroupInput:
+      description: Input of the creation of a deployment group.
+      properties:
+        components:
+          description: The components, at least one and at most 100. They do not depend on each other in a cycle.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupComponentInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+        dependency_timeout_seconds:
+          description: How long a component waits for the ones it depends on, in seconds. 7200 when left out.
+          minimum: 1
+          type: integer
+        name:
+          description: Name, 1 to 64 characters, not only spaces.
+          maxLength: 64
+          minLength: 1
+          type: string
+        project_id:
+          description: UUID of the project of the group and of its components.
+          format: uuid
+          type: string
+      required:
+        - project_id
+        - name
+        - components
+      type: object
     CreateDeploymentIngressInput:
       description: Input for creating an ingress of a deployment.
       properties:
@@ -12198,6 +12240,36 @@ components:
         - depends_on
         - created_at
       type: object
+    DeploymentGroupComponentInput:
+      description: 'A component of a request: deployment or model_deployment, exactly one, names the kind it is made as.'
+      properties:
+        depends_on:
+          description: 'Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made. Past dependency_timeout_seconds, a group being created becomes failed, while a component added to a ready group fails alone and the group stays ready.'
+          items:
+            type: string
+          maxItems: 99
+          type: array
+        deployment:
+          $ref: '#/components/schemas/DeploymentGroupDeploymentInput'
+          description: A component made as a deployment.
+        ingress_frontends:
+          description: Ingress frontends of the deployment, each port and group once. Left out or null is one in the default authenticated ingress gateway group on the first port, when that port is HTTP. An empty list is no address.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupIngressFrontendInput'
+          maxItems: 100
+          nullable: true
+          type: array
+        model_deployment:
+          $ref: '#/components/schemas/DeploymentGroupModelDeploymentInput'
+          description: A component made as a model deployment.
+        name:
+          description: 'Name, unique in its group: 1 to 63 lower case letters, digits and -.'
+          maxLength: 63
+          minLength: 1
+          type: string
+      required:
+        - name
+      type: object
     DeploymentGroupComponentKind:
       description: The entity a component of a deployment group is made as.
       enum:
@@ -12213,6 +12285,53 @@ components:
         - terminating
         - terminated
       type: string
+    DeploymentGroupDeploymentInput:
+      description: 'The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.'
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to link. They have to be in the resource group.
+          items:
+            format: uuid
+            type: string
+          type: array
+        initial_revision:
+          $ref: '#/components/schemas/InitialDeploymentRevisionInput'
+          description: The first revision.
+        name:
+          description: Name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+        replica_count:
+          description: Number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+        strategy:
+          description: Deployment strategy, a name deploymentStrategies returns.
+          maxLength: 64
+          minLength: 1
+          type: string
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy.
+        tags:
+          description: Tags.
+          items:
+            type: string
+          type: array
+      required:
+        - resource_group_id
+        - name
+        - initial_revision
+      type: object
     DeploymentGroupFilter:
       description: Filter on the fields of a deployment group. The conditions that are set apply together.
       properties:
@@ -12222,6 +12341,22 @@ components:
           $ref: '#/components/schemas/StringFilter'
         state:
           $ref: '#/components/schemas/DeploymentGroupStateEnumFilter'
+      type: object
+    DeploymentGroupIngressFrontendInput:
+      description: An ingress frontend the deployment of a component is made with. A component is made more than once, so it takes no name and no port of the address.
+      properties:
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+        target_port:
+          description: Port of the deployment that takes the requests.
+          maximum: 65535
+          minimum: 1
+          type: integer
+      required:
+        - ingress_gateway_group_id
+        - target_port
       type: object
     DeploymentGroupKey:
       description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
@@ -12242,12 +12377,65 @@ components:
           nullable: true
           type: string
       type: object
+    DeploymentGroupModelDeploymentInput:
+      description: 'The model deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are ingress_frontends of the component.'
+      properties:
+        agent_ids:
+          description: UUIDs of the agents to link. They have to be in the resource group.
+          items:
+            format: uuid
+            type: string
+          type: array
+        initial_revision:
+          $ref: '#/components/schemas/InitialModelRevisionInput'
+          description: The first revision.
+        name:
+          description: Name. 1 to 256 characters, not only spaces.
+          maxLength: 256
+          minLength: 1
+          type: string
+        replica_count:
+          description: Number of replicas, 0 or more.
+          minimum: 0
+          type: integer
+        resource_group_id:
+          description: UUID of the resource group.
+          format: uuid
+          type: string
+        revision_history_limit:
+          description: Number of revisions to keep, 1 or more.
+          minimum: 1
+          type: integer
+        strategy:
+          description: Deployment strategy, a name deploymentStrategies returns.
+          maxLength: 64
+          minLength: 1
+          type: string
+        strategy_settings:
+          $ref: '#/components/schemas/JSON'
+          description: Settings of the strategy, validated against the strategy.
+        tags:
+          description: Tags.
+          items:
+            type: string
+          type: array
+      required:
+        - resource_group_id
+        - name
+        - initial_revision
+      type: object
     DeploymentGroupOrderBy:
       description: Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
       maxProperties: 1
       minProperties: 1
       properties:
         created_at:
+          $ref: '#/components/schemas/OrderDirection'
+        name:
+          $ref: '#/components/schemas/OrderDirection'
+        state:
+          $ref: '#/components/schemas/OrderDirection'
+        updated_at:
           $ref: '#/components/schemas/OrderDirection'
       type: object
     DeploymentGroupPage:
@@ -20648,6 +20836,23 @@ components:
         - successes
         - failed
       type: object
+    PartialBulkDeploymentGroupPayload:
+      description: The deployment groups processed and those that failed.
+      properties:
+        failed:
+          description: The deployment groups that failed, with the reason.
+          items:
+            $ref: '#/components/schemas/PartialBulkFailure'
+          type: array
+        successes:
+          description: The deployment groups processed.
+          items:
+            $ref: '#/components/schemas/DeploymentGroup'
+          type: array
+      required:
+        - successes
+        - failed
+      type: object
     PartialBulkDeploymentPayload:
       description: 'Result of a partial bulk operation on deployments. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.'
       properties:
@@ -22964,6 +23169,20 @@ components:
       required:
         - successes
         - failed
+      type: object
+    PartialBulkTerminateDeploymentGroupInput:
+      description: Input of the termination of several deployment groups, each answered for separately.
+      properties:
+        ids:
+          description: UUIDs of the deployment groups. At least one and at most 100, and a group at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - ids
       type: object
     PartialBulkTerminateDeploymentInput:
       description: Input for requesting the termination of several deployments, each answered for separately.
@@ -48337,6 +48556,55 @@ paths:
       summary: Update several auto scaling rules. Each item is answered for separately.
       tags:
         - deployments
+  /v2/deployment-groups:
+    post:
+      operationId: createDeploymentGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentGroupInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The new deployment group.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such image, folder or preset.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The project or the resource group does not take new deployments, or the request conflicts.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The model definition file cannot be read now.
+      summary: Create a deployment group with its components. The worker makes their deployments in the order of their dependencies.
+      tags:
+        - deployment-groups
   /v2/deployment-groups/{deployment_group_id}:
     get:
       operationId: getDeploymentGroup
@@ -48369,6 +48637,187 @@ paths:
       summary: Get a deployment group. Needs the read permission of the group.
       tags:
         - deployment-groups
+  /v2/deployment-groups/{deployment_group_id}/components:
+    post:
+      operationId: addDeploymentGroupComponent
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDeploymentGroupComponentInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The group with the component.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group, image, folder or preset.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The group is not ready, or the request conflicts.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The model definition file cannot be read now.
+      summary: Add a component to a ready deployment group.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/{deployment_group_id}/components/{component_name}/remove:
+    post:
+      operationId: removeDeploymentGroupComponent
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: component_name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The component is deleted.
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The worker ends the component.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group or component.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Another component depends on the component, or the group cannot lose a component.
+      summary: Remove a component. One with no deployment is deleted at once; one with a deployment becomes terminating and the worker ends it.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/{deployment_group_id}/purge:
+    post:
+      operationId: purgeDeploymentGroup
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The deleted group.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The group is not terminated.
+      summary: Delete a terminated deployment group. The deployments of its components stay.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/{deployment_group_id}/terminate:
+    post:
+      operationId: terminateDeploymentGroup
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The deployment group.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such group.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The components changed while the request was read.
+      summary: Request the termination of a deployment group. The worker ends the components in the reverse order of their dependencies.
+      tags:
+        - deployment-groups
   /v2/deployment-groups/my/search:
     post:
       operationId: mySearchDeploymentGroups
@@ -48392,6 +48841,31 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule.
       summary: Search the deployment groups of the caller. With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/partial-bulk-terminate:
+    post:
+      operationId: partialBulkTerminateDeploymentGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartialBulkTerminateDeploymentGroupInput'
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialBulkDeploymentGroupPayload'
+          description: The deployment groups processed and those that failed.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The list is empty or a group is named twice.
+      summary: Request the termination of several deployment groups. Each is answered for separately.
       tags:
         - deployment-groups
   /v2/deployment-groups/scoped/search:

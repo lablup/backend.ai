@@ -194,8 +194,8 @@ func TestDeploymentGroupComponentAddresses(t *testing.T) {
 	}
 }
 
-// A refusal of an address of a component names the component in the field path of a create,
-// and not in that of an add.
+// A refusal of an address of a component names the component in the field path: by its index
+// in a create, and as the component of an add.
 func TestDeploymentGroupComponentAddressPaths(t *testing.T) {
 	item := deployment.FrontendInput{TargetPort: 8000}
 	open, routePort, name, port := true, int32(8000), "web", 443
@@ -220,7 +220,7 @@ func TestDeploymentGroupComponentAddressPaths(t *testing.T) {
 		}
 		fields = nil
 		err = deployment.AddDeploymentGroupComponentInput{Component: web}.Validate()
-		if !errors.As(err, &fields) || len(fields) != 1 || fields[0].Path != path {
+		if !errors.As(err, &fields) || len(fields) != 1 || fields[0].Path != "component."+path {
 			t.Errorf("%s: fields of an add = %+v, %v", path, fields, err)
 		}
 	}

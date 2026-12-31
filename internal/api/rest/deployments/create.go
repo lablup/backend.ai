@@ -19,7 +19,20 @@ import (
 
 // CreateDeployment makes a deployment with its first revision.
 func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeploymentRequestObject) (gen.CreateDeploymentResponseObject, error) {
-	b := req.Body
+	in, err := CreateInput(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.ops.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateDeployment201JSONResponse(response(d)), nil
+}
+
+// CreateInput converts the body of a create. A component of a deployment group is converted
+// with it too.
+func CreateInput(b gen.CreateDeploymentInput) (deployment.CreateInput, error) {
 	in := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId),
 		Name:      b.Name,
@@ -31,30 +44,30 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 	var err error
 	if b.Recipe != nil {
 		if in.Recipe, err = recipeRequest(*b.Recipe, errcode.Create); err != nil {
-			return nil, err
+			return in, err
 		}
 		in.RecipeDeviceModelID = deviceModelID(b.Recipe.DeviceModelId)
 	}
 	switch {
 	case b.ResourceGroupId != nil:
 		if in.ResourceGroupID, err = deploymentapi.ResourceGroup("resource_group_id", *b.ResourceGroupId); err != nil {
-			return nil, err
+			return in, err
 		}
 	case b.Recipe == nil:
-		return nil, deploymentapi.InvalidInput(errcode.Create, "resource_group_id is needed without recipe")
+		return in, deploymentapi.InvalidInput(errcode.Create, "resource_group_id is needed without recipe")
 	}
 	if b.IngressFrontends != nil {
 		in.Frontends = frontendInputs(*b.IngressFrontends)
 	}
 	if in.ReplicaCount, err = deploymentapi.Int32Ptr(errcode.Create, "replica_count", b.ReplicaCount); err != nil {
-		return nil, err
+		return in, err
 	}
 	if in.RevisionHistoryLimit, err = deploymentapi.Int32Ptr(errcode.Create, "revision_history_limit", b.RevisionHistoryLimit); err != nil {
-		return nil, err
+		return in, err
 	}
 	if b.StrategySettings != nil {
 		if in.StrategySettings, err = rawJSON(errcode.Create, "strategy_settings", *b.StrategySettings); err != nil {
-			return nil, err
+			return in, err
 		}
 	}
 	if b.AgentIds != nil {
@@ -65,17 +78,13 @@ func (h *Handler) CreateDeployment(ctx context.Context, req gen.CreateDeployment
 	switch {
 	case b.InitialRevision != nil:
 		if in.Revision, err = revisionInput(errcode.Create, *b.InitialRevision); err != nil {
-			return nil, err
+			return in, err
 		}
 	case b.Recipe == nil:
-		return nil, deploymentapi.InvalidInput(errcode.Create, "initial_revision is needed without recipe")
+		return in, deploymentapi.InvalidInput(errcode.Create, "initial_revision is needed without recipe")
 	}
 	in.Revision.Activate = true
-	d, err := h.ops.Create(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateDeployment201JSONResponse(response(d)), nil
+	return in, nil
 }
 
 // ActivateDeploymentRevision makes a revision the target revision: 202, the deployment as it

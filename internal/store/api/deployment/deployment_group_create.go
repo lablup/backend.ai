@@ -205,7 +205,7 @@ type componentRequest struct {
 	user   entity.UserID
 	images presetImages
 	file   deployment.ModelFile
-	// path is the field path prefix of the refusals of its addresses.
+	// path is the field path prefix of the refusals of the component.
 	path string
 }
 
@@ -240,7 +240,7 @@ func (s *Store) settleComponent(ctx context.Context, tx pgx.Tx, r componentReque
 		return none, err
 	}
 	frontends, err := s.componentFrontends(ctx, tx, componentAddresses{
-		path: r.path, listed: r.in.Create.Frontends, preset: st.preset, ports: deployment.RevisionPorts{Ports: first.in.Ports},
+		path: r.path, kind: r.in.Kind, listed: r.in.Create.Frontends, preset: st.preset, ports: deployment.RevisionPorts{Ports: first.in.Ports},
 		use: ingressclaim.Use{Domain: st.params.DomainID.UUID(), Project: st.params.ProjectID.UUID()},
 	})
 	if err != nil {

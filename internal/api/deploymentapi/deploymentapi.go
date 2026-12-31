@@ -43,6 +43,12 @@ type DeploymentGroups interface {
 	GlobalSearchDeploymentGroups(ctx context.Context, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
 	ScopedSearchDeploymentGroups(ctx context.Context, scope deployment.Scope, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
 	MySearchDeploymentGroups(ctx context.Context, in deployment.DeploymentGroupSearchInput) (query.Result[deployment.DeploymentGroup], error)
+	CreateDeploymentGroup(ctx context.Context, in deployment.CreateDeploymentGroupInput) (deployment.DeploymentGroup, error)
+	AddDeploymentGroupComponent(ctx context.Context, in deployment.AddDeploymentGroupComponentInput) (deployment.DeploymentGroup, error)
+	RemoveDeploymentGroupComponent(ctx context.Context, in deployment.RemoveDeploymentGroupComponentInput) (deployment.DeploymentGroup, error)
+	TerminateDeploymentGroup(ctx context.Context, id deploymentgroup.DeploymentGroupID) (deployment.DeploymentGroup, error)
+	PartialBulkTerminateDeploymentGroup(ctx context.Context, ids []deploymentgroup.DeploymentGroupID) (query.Partial[deploymentgroup.DeploymentGroupID, deployment.DeploymentGroup], error)
+	PurgeDeploymentGroup(ctx context.Context, id deploymentgroup.DeploymentGroupID) (deployment.DeploymentGroup, error)
 }
 
 // Models runs the operations of model deployments and their model revisions.

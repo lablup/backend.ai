@@ -19,6 +19,11 @@ func ModelSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.OrderField]
 	return s.modelSpec, s.modelOrders
 }
 
+// DeploymentGroupSpecOf exposes the search Spec and the order map of the deployment groups.
+func DeploymentGroupSpecOf(s *Store) (*search.Spec, search.OrderMap[deployment.DeploymentGroupOrder]) {
+	return s.deploymentGroupSpec, s.deploymentGroupOrders
+}
+
 // The rows of the table fill the current revision of a search page.
 func TestRowsAreAFiller(*testing.T) {
 	var _ standard.Filler[deployment.Deployment] = deploymentRows{}
