@@ -208,19 +208,20 @@ func TestServerAnswersTheIngressOfEachIngressFrontend(t *testing.T) {
 	f.rows.provision(entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: uuid.MustParse(second)}, f.project)
 	f.insert(second, new(time.Now().Add(time.Hour)), false)
 	f.insert(second, new(time.Now().Add(time.Hour)), false)
-	// viewer reads the deployment and, of its ingresses, the one shared with it.
+	// viewer reads the deployment and, of its ingresses, the one shared with it, which alone it
+	// is listed the frontends of.
 	f.newUser("viewer")
 	f.grant("viewer", seed.Grant{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead})
 	f.share(second, "viewer")
 
 	const query = `query($id: UUID!) { deployment(id: $id) { ingressFrontends(limit: 100) { totalCount items { ingressId ingress { entityId accessTokens(limit: 1) { totalCount } } } } } }`
-	read := func(user string) map[string]any {
+	read := func(user string, total int) map[string]any {
 		body, err := json.Marshal(map[string]any{"query": query, "variables": map[string]any{"id": deployment.UUID}})
 		require.NoError(t, err)
 		r := as(t, user).do(http.MethodPost, f.base+"/admin/gql", string(body))
 		require.NotContains(t, r.body, "errors", user)
 		page := r.body["data"].(map[string]any)["deployment"].(map[string]any)["ingressFrontends"].(map[string]any)
-		require.EqualValues(t, 2, page["totalCount"], user)
+		require.EqualValues(t, total, page["totalCount"], user)
 		out := map[string]any{}
 		for _, item := range page["items"].([]any) {
 			m := item.(map[string]any)
@@ -231,7 +232,7 @@ func TestServerAnswersTheIngressOfEachIngressFrontend(t *testing.T) {
 	tokens := func(id string, n float64) map[string]any {
 		return map[string]any{"entityId": id, "accessTokens": map[string]any{"totalCount": n}}
 	}
-	require.Equal(t, map[string]any{f.deployment: tokens(f.deployment, 0), second: tokens(second, 2)}, read("admin"))
-	require.Equal(t, map[string]any{f.deployment: nil, second: tokens(second, 2)}, read("viewer"))
+	require.Equal(t, map[string]any{f.deployment: tokens(f.deployment, 0), second: tokens(second, 2)}, read("admin", 2))
+	require.Equal(t, map[string]any{second: tokens(second, 2)}, read("viewer", 1))
 	require.False(t, strings.Contains(f.logs.String(), "panic"))
 }

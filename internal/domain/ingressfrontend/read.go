@@ -7,6 +7,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -30,8 +31,8 @@ const (
 	GroupNetworkInternal GroupNetwork = "internal"
 )
 
-// Group is what a frontend shows of its ingress gateway group. A reader of the target gets it without
-// the READ of the group.
+// Group is what a frontend shows of its ingress gateway group. A reader of the ingress gets it
+// without the READ of the group.
 type Group struct {
 	ID      ingressgatewaygroup.IngressGatewayGroupID
 	Name    string
@@ -52,8 +53,24 @@ type Ingress struct {
 	Frontends []FrontendInfo
 }
 
-// FrontendInfo is a frontend as the reader of its target or of its ingress gets it. It holds no
-// previous address.
+// Gateway is the ingress gateway a frontend uses. A reader of the ingress gets these values
+// without the READ of the ingress gateway, and nothing else of it.
+type Gateway struct {
+	ID   ingressgateway.IngressGatewayID
+	Kind string
+	// EnvironmentID is the cluster of the ingress gateway.
+	EnvironmentID entity.ExecutionEnvironmentID
+}
+
+// PreviousAddress is the address a frontend being replaced keeps open. Its URL is that of the
+// frontend until the new address is applied.
+type PreviousAddress struct {
+	Address
+	GroupName string
+	Purpose   GroupPurpose
+}
+
+// FrontendInfo is a frontend as the reader of its ingress gets it.
 type FrontendInfo struct {
 	ID        ingressfrontend.FrontendID
 	IngressID ingress.IngressID
@@ -74,6 +91,10 @@ type FrontendInfo struct {
 	ChangedAt     time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// Gateway is nil when the cluster of the target has no ingress gateway of the group.
+	Gateway *Gateway
+	// Previous is nil when no previous address is open.
+	Previous *PreviousAddress
 }
 
 // PortEnforcement is what a write does when another frontend holds the port asked for.

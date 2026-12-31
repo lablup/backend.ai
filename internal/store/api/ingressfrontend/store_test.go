@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressfrontendid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -31,7 +32,8 @@ type noAudit struct{}
 func (noAudit) Record(context.Context, pgx.Tx, audit.Entry) error { return nil }
 
 // env is a store over two deployments of two projects. The user reads the deployments of the
-// first project only, and has no READ of the ingress gateway group. The first deployment has a pending
+// first project only, and has no READ of the ingress gateway group and none of the ingresses
+// until readIngresses. The first deployment has a pending
 // frontend and a failed one in two groups, the second a pending one in the first group.
 type env struct {
 	pool   *pgxpool.Pool
@@ -44,6 +46,7 @@ type env struct {
 	// woken counts the wake-ups of the store.
 	woken   wakeups
 	project entity.ProjectID
+	outside entity.ProjectID
 	mine    entity.RuntimeID
 	theirs  entity.RuntimeID
 	public  ingressgatewaygroup.IngressGatewayGroupID
@@ -66,6 +69,7 @@ func newEnv(t *testing.T) *env {
 	e.userID = f.User(domain)
 	e.project = f.Project(domain)
 	otherProject := f.Project(domain)
+	e.outside = otherProject
 	e.mine = e.deployment(e.project)
 	e.theirs = e.deployment(otherProject)
 	e.public = e.group("web", "public", "external")
@@ -90,6 +94,25 @@ func (e *env) exec(sql string, args pgx.NamedArgs) {
 	if _, err := e.pool.Exec(e.f.T.Context(), sql, args); err != nil {
 		e.f.T.Fatalf("%s: %v", sql, err)
 	}
+}
+
+// ingressIn puts the ingress of the frontend in the permission graph of the project.
+func (e *env) ingressIn(project entity.ProjectID, frontend ingressfrontendid.FrontendID) ingress.IngressID {
+	var id ingress.IngressID
+	if err := e.pool.QueryRow(e.f.T.Context(), `SELECT ingress_id FROM ingress_frontends WHERE id = $1`, frontend.UUID()).Scan(&id); err != nil {
+		e.f.T.Fatal(err)
+	}
+	e.f.Provision(id.Runtime(), project.Runtime())
+	return id
+}
+
+// readIngresses puts the ingresses of newEnv in their projects and gives the user the READ of
+// the ingresses of the first project.
+func (e *env) readIngresses() {
+	// pending and failed are of one ingress.
+	e.ingressIn(e.project, e.pending)
+	e.ingressIn(e.outside, e.other)
+	e.allow(rbac.PermissionRead)
 }
 
 // allowGroup gives the user the READ of the group.
@@ -155,9 +178,10 @@ func byPort() []query.Order[ingressfrontend.OrderField] {
 	return []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderPort, Direction: query.Asc}}
 }
 
-func TestReadsOfTheTarget(t *testing.T) {
+func TestReadsOfTheIngress(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	e.readIngresses()
 	res, err := e.store.SearchOfTarget(e.user, e.mine, ingressfrontend.SearchInput{Order: byPort()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.failed {
 		t.Fatalf("SearchOfTarget = %+v, %v; want the two frontends of the deployment", res, err)
@@ -183,10 +207,24 @@ func TestReadsOfTheTarget(t *testing.T) {
 	}
 }
 
-// A target the user may not read and one that does not exist answer the same.
-func TestReadsAreRefusedWithoutTheReadOfTheTarget(t *testing.T) {
+// The READ of the target alone reads no frontend.
+func TestTheReadOfTheTargetReadsNoFrontend(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	res, err := e.store.SearchOfTarget(e.user, e.mine, ingressfrontend.SearchInput{})
+	if err != nil || res.Total != 0 || len(res.Items) != 0 {
+		t.Fatalf("SearchOfTarget without the READ of the ingress = %v, %v; want an empty page", ids(res), err)
+	}
+	if _, err := e.store.GetFrontend(e.user, e.pending); !errors.Is(err, errcode.InvalidInput) {
+		t.Fatalf("GetFrontend without the READ of the ingress = %v, want invalid input", err)
+	}
+}
+
+// A target or an ingress the user may not read and one that does not exist answer the same.
+func TestReadsAreRefusedWithoutTheRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.readIngresses()
 	missing := entity.RuntimeID{Type: entity.DeploymentKind{}.Type(), UUID: uuid.Must(uuid.NewV7())}
 	for name, target := range map[string]entity.RuntimeID{"unreadable": e.theirs, "missing": missing} {
 		if _, err := e.store.SearchOfTarget(e.user, target, ingressfrontend.SearchInput{}); !errors.Is(err, errcode.Forbidden) {
@@ -220,9 +258,10 @@ func TestSearchOfGroup(t *testing.T) {
 	}
 
 	e.allowGroup(e.public)
+	e.readIngresses()
 	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Page: query.Page{Limit: new(1)}})
 	if err != nil || res.Total != 1 || res.HasNext || len(res.Items) != 1 || res.Items[0].ID != e.pending {
-		t.Fatalf("SearchOfGroup = %+v, %v; want the frontend of the readable deployment alone", res, err)
+		t.Fatalf("SearchOfGroup = %+v, %v; want the frontend of the readable ingress alone", res, err)
 	}
 }
 
@@ -249,17 +288,21 @@ func bySubdomain() []query.Order[ingressfrontend.OrderField] {
 	return []query.Order[ingressfrontend.OrderField]{{Field: ingressfrontend.OrderSubdomain, Direction: query.Asc}}
 }
 
-// The session has the id of the readable deployment, so the type of a target decides as well.
-func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
+// The frontend of an ingress the user may not read is left out, and one shared with the user is
+// listed.
+func TestSearchOfGroupDecidesByTheIngress(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	session := e.sessionFrontend(e.project, e.mine.UUID)
+	of := e.ingressIn(e.outside, session)
 	e.allowGroup(e.public)
+	e.readIngresses()
 	res, err := e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{})
 	if err != nil || res.Total != 1 || len(res.Items) != 1 || res.Items[0].ID != e.pending {
-		t.Fatalf("SearchOfGroup without the READ of the session = %v, %v; want the deployment alone", ids(res), err)
+		t.Fatalf("SearchOfGroup without the READ of the ingress = %v, %v; want the deployment alone", ids(res), err)
 	}
-	e.f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
+	e.f.Grant(e.userID, e.userID.Runtime(), ingress.Kind{}.Type(), rbac.PermissionRead)
+	e.f.Share(of.Runtime(), e.userID, rbac.PermissionRead)
 	res, err = e.store.SearchOfGroup(e.user, e.public, ingressfrontend.SearchInput{Order: bySubdomain()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != session {
 		t.Fatalf("SearchOfGroup = %v, %v; want the deployment and the session", ids(res), err)
@@ -272,6 +315,7 @@ func TestSearchOfGroupDecidesSessionsBySessionRead(t *testing.T) {
 func TestMonitorReadsEveryFrontend(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	e.readIngresses()
 	monitor := sessionstoretest.Actor(e.userID, rbac.Monitor)
 	res, err := e.store.SearchOfGroup(monitor, e.public, ingressfrontend.SearchInput{Order: bySubdomain()})
 	if err != nil || res.Total != 2 || len(res.Items) != 2 || res.Items[0].ID != e.pending || res.Items[1].ID != e.other {
@@ -291,6 +335,7 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.allowGroup(e.public)
+	e.readIngresses()
 	subdomain := func(name string) ingressfrontend.Filter {
 		return ingressfrontend.Filter{Subdomain: &query.StringFilter{Equals: &name}}
 	}
@@ -302,12 +347,12 @@ func TestNestedFiltersKeepTheParent(t *testing.T) {
 		filter ingressfrontend.Filter
 		want   []ingressfrontendid.FrontendID
 	}{
-		"or of the group":            {ctx: e.admin, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.other}},
-		"not of the group":           {ctx: e.admin, filter: not, want: []ingressfrontendid.FrontendID{e.other}},
-		"or of the readable targets": {ctx: e.user, filter: or, want: []ingressfrontendid.FrontendID{e.pending}},
-		"not of readable targets":    {ctx: e.user, filter: not, want: []ingressfrontendid.FrontendID{}},
-		"or of the target":           {ctx: e.user, target: true, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.failed}},
-		"not of the target":          {ctx: e.user, target: true, filter: not, want: []ingressfrontendid.FrontendID{e.failed}},
+		"or of the group":          {ctx: e.admin, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.other}},
+		"not of the group":         {ctx: e.admin, filter: not, want: []ingressfrontendid.FrontendID{e.other}},
+		"or of the readable ones":  {ctx: e.user, filter: or, want: []ingressfrontendid.FrontendID{e.pending}},
+		"not of the readable ones": {ctx: e.user, filter: not, want: []ingressfrontendid.FrontendID{}},
+		"or of the target":         {ctx: e.user, target: true, filter: or, want: []ingressfrontendid.FrontendID{e.pending, e.failed}},
+		"not of the target":        {ctx: e.user, target: true, filter: not, want: []ingressfrontendid.FrontendID{e.failed}},
 	} {
 		in := ingressfrontend.SearchInput{Filter: c.filter, Order: bySubdomain()}
 		var res query.Result[ingressfrontend.FrontendInfo]
@@ -358,6 +403,10 @@ func TestSearchOfProject(t *testing.T) {
 	ofShared := e.appFrontend(shared, frontendRow{group: e.public, subdomain: "d", port: 444, state: "applied"})
 	ofHidden := e.appFrontend(hidden, frontendRow{group: e.private, subdomain: "e", port: 445, state: "failed"})
 	e.appFrontend(session(otherProject), frontendRow{group: e.public, subdomain: "f", port: 446, state: "applied"})
+	e.readIngresses()
+	// The ingresses of the sessions are in no project of a role of the user.
+	sharedIngress := e.ingressIn(e.outside, ofShared)
+	e.ingressIn(e.outside, ofHidden)
 
 	missing := entity.NewID[entity.ProjectKind](uuid.Must(uuid.NewV7()))
 	for name, project := range map[string]entity.ProjectID{"unreadable": e.project, "missing": missing} {
@@ -366,9 +415,9 @@ func TestSearchOfProject(t *testing.T) {
 		}
 	}
 	e.f.Grant(e.userID, e.project.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
-	// One session is shared with the user; no role gives the sessions of the project.
-	e.f.Grant(e.userID, e.userID.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
-	e.f.Share(shared.Runtime(), e.userID, rbac.PermissionRead)
+	// The ingress of one session is shared with the user.
+	e.f.Grant(e.userID, e.userID.Runtime(), ingress.Kind{}.Type(), rbac.PermissionRead)
+	e.f.Share(sharedIngress.Runtime(), e.userID, rbac.PermissionRead)
 
 	sessionType, deploymentType := "session", "deployment"
 	public, authenticated := ingressfrontend.GroupPurposePublic, ingressfrontend.GroupPurposeAuthenticated
@@ -385,12 +434,12 @@ func TestSearchOfProject(t *testing.T) {
 		filter ingressfrontend.Filter
 		want   []ingressfrontendid.FrontendID
 	}{
-		"readable targets": {ctx: e.user, want: all[:3]},
-		"superadmin":       {ctx: e.admin, want: all},
-		"sessions":         {ctx: e.user, filter: targetType(&sessionType), want: []ingressfrontendid.FrontendID{ofShared}},
-		"deployments":      {ctx: e.admin, filter: targetType(&deploymentType), want: all[:2]},
-		"public groups":    {ctx: e.admin, filter: purpose(&public), want: []ingressfrontendid.FrontendID{e.pending, ofShared}},
-		"not public":       {ctx: e.admin, filter: ingressfrontend.Filter{Not: []ingressfrontend.Filter{purpose(&public)}}, want: []ingressfrontendid.FrontendID{e.failed, ofHidden}},
+		"readable ones": {ctx: e.user, want: all[:3]},
+		"superadmin":    {ctx: e.admin, want: all},
+		"sessions":      {ctx: e.user, filter: targetType(&sessionType), want: []ingressfrontendid.FrontendID{ofShared}},
+		"deployments":   {ctx: e.admin, filter: targetType(&deploymentType), want: all[:2]},
+		"public groups": {ctx: e.admin, filter: purpose(&public), want: []ingressfrontendid.FrontendID{e.pending, ofShared}},
+		"not public":    {ctx: e.admin, filter: ingressfrontend.Filter{Not: []ingressfrontend.Filter{purpose(&public)}}, want: []ingressfrontendid.FrontendID{e.failed, ofHidden}},
 		"three filters": {ctx: e.admin, filter: ingressfrontend.Filter{
 			EntityType:                 &query.StringFilter{Equals: &deploymentType},
 			IngressGatewayGroupPurpose: &query.EnumFilter[ingressfrontend.GroupPurpose]{Equals: &authenticated},

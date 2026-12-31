@@ -13473,7 +13473,7 @@ input IngressFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 """
 type IngressFrontend {
   """
@@ -13552,6 +13552,14 @@ type IngressFrontend {
   Time the ingress frontend was last updated.
   """
   updatedAt: DateTime!
+  """
+  The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+  """
+  ingressGateway: IngressFrontendIngressGateway
+  """
+  The previous address that is still open. null when none is.
+  """
+  previousAddress: IngressFrontendPreviousAddress
 }
 
 """
@@ -13572,6 +13580,24 @@ input IngressFrontendFilter {
   Purpose of the ingress gateway group.
   """
   ingressGatewayGroupPurpose: IngressGatewayGroupPurposeEnumFilter = null
+}
+
+"""
+Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+"""
+type IngressFrontendIngressGateway {
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
 }
 
 """
@@ -13596,6 +13622,32 @@ type IngressFrontendPage {
   Number of ingress frontends that match the filter, not only those of the page.
   """
   totalCount: Int!
+}
+
+"""
+Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+"""
+type IngressFrontendPreviousAddress {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the ingress gateway group.
+  """
+  ingressGatewayGroupName: String!
+  """
+  How the requests of the apps of the ingress gateway group are admitted.
+  """
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
+  """
+  Name of the address under the domain of the ingress gateway group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
 }
 
 """
@@ -34762,7 +34814,7 @@ extend type Agent {
 
 extend type Deployment {
   """
-  Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -34811,7 +34863,7 @@ extend type IngressGateway {
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -36970,7 +37022,7 @@ extend type Project {
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
@@ -37577,7 +37629,7 @@ extend type Query {
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission on its ingress.
   """
   ingressFrontend(id: UUID!): IngressFrontend
 }
@@ -38529,7 +38581,7 @@ extend type Query {
 
 extend type Session {
   """
-  Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+  Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null, limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
