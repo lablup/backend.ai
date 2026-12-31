@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Final
 from ai.backend.common.api_handlers import APIResponse, BodyParam, PathParam
 from ai.backend.common.dto.storage.request import GetVerificationResultReq
 from ai.backend.common.dto.storage.response import GetVerificationResultResponse
+from ai.backend.common.exception import BackendAIError
 from ai.backend.logging import BraceStyleAdapter
 from ai.backend.manager.data.artifact.types import ArtifactRevisionResponseData
 from ai.backend.manager.dto.request import (
@@ -38,6 +39,10 @@ from ai.backend.manager.dto.response import (
     ImportArtifactsResponse,
     RejectArtifactRevisionResponse,
     UpdateArtifactResponse,
+)
+from ai.backend.manager.errors.artifact import (
+    ArtifactImportBadRequestError,
+    ArtifactRevisionImportInProgressError,
 )
 from ai.backend.manager.services.artifact.actions.update import UpdateArtifactAction
 from ai.backend.manager.services.artifact_revision.actions.approve import (
@@ -204,17 +209,22 @@ class ArtifactHandler:
         # Process each artifact revision sequentially
         # TODO: Optimize with asyncio.gather() for parallel processing
         force = body.parsed.options.force if body.parsed.options else False
+        rejected: list[BackendAIError] = []
         for artifact_revision_id in body.parsed.artifact_revision_ids:
             # When using VFolderStorage (vfolder_id provided), store at root path
             storage_prefix = "/" if body.parsed.vfolder_id else None
-            action_result = await self._artifact_revision.import_revision.wait_for_complete(
-                ImportArtifactRevisionAction(
-                    artifact_revision_id=artifact_revision_id,
-                    vfolder_id=body.parsed.vfolder_id,
-                    storage_prefix=storage_prefix,
-                    force=force,
+            try:
+                action_result = await self._artifact_revision.import_revision.wait_for_complete(
+                    ImportArtifactRevisionAction(
+                        artifact_revision_id=artifact_revision_id,
+                        vfolder_id=body.parsed.vfolder_id,
+                        storage_prefix=storage_prefix,
+                        force=force,
+                    )
                 )
-            )
+            except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError) as e:
+                rejected.append(e)
+                continue
             imported_revisions.append(action_result.result)
             tasks.append(
                 ArtifactRevisionImportTask(
@@ -226,6 +236,9 @@ class ArtifactHandler:
                     ),
                 )
             )
+
+        if rejected:
+            raise rejected[0]
 
         resp = ImportArtifactsResponse(tasks=tasks)
         return APIResponse.build(status_code=HTTPStatus.OK, response_model=resp)
