@@ -2,6 +2,7 @@ package datasourcestore_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -168,11 +169,16 @@ func TestTheSecretIsStoredEncrypted(t *testing.T) {
 	if err != nil || !strings.Contains(string(conn.Secret), "pa55word") {
 		t.Fatalf("decrypted secret = %s, err = %v", conn.Secret, err)
 	}
-	byID, found, err := s.Connection(t.Context(), conn.ID)
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	byID, found, err := s.ConnectionIn(t.Context(), tx, conn.ID)
 	if err != nil || !found || string(byID.Secret) != string(conn.Secret) || byID.Name != conn.Name {
 		t.Fatalf("by id = %+v, %v, %v", byID, found, err)
 	}
-	if _, found, err := s.Connection(t.Context(), entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))); err != nil || found {
+	if _, found, err := s.ConnectionIn(t.Context(), tx, entity.NewID[datasourceentity.Kind](uuid.Must(uuid.NewV7()))); err != nil || found {
 		t.Fatalf("missing: found = %v, %v", found, err)
 	}
 }

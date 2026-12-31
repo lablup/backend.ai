@@ -6,19 +6,32 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/lablup/backend.ai/internal/domain/agentmetric"
+	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
+	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
 
+// DataSources reads data sources in the transaction of a permission decision. The data source
+// store implements it.
+type DataSources interface {
+	// ConnectionIn returns the data source of id with its secret, and false when there is none; an
+	// error with true is a secret that cannot be read.
+	ConnectionIn(ctx context.Context, tx pgx.Tx, id datasourceentity.DataSourceID) (datasource.Connection, bool, error)
+}
+
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
 	// Pipeline runs the reads; a read needs no Audit and no Positions.
 	Pipeline pipeline.Env
+	// Sources reads the data source a decision chose.
+	Sources DataSources
 	// CandidatePage is the sessions one statement reads and one decision takes. Zero means
 	// DefaultCandidatePage.
 	CandidatePage int
@@ -29,9 +42,10 @@ const DefaultCandidatePage = 1000
 
 // Store decides the queries of session and node metrics. Build it with New.
 type Store struct {
-	env  pipeline.Env
-	q    *sqlgen.Queries
-	page int
+	env     pipeline.Env
+	sources DataSources
+	q       *sqlgen.Queries
+	page    int
 }
 
 // New returns the Store.
@@ -41,11 +55,13 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("metric query store: Pools is required")
 	case d.Pipeline.Gate == nil:
 		return nil, errors.New("metric query store: Gate is required")
+	case d.Sources == nil:
+		return nil, errors.New("metric query store: Sources is required")
 	}
 	if d.CandidatePage <= 0 {
 		d.CandidatePage = DefaultCandidatePage
 	}
-	return &Store{env: d.Pipeline, q: sqlgen.New(), page: d.CandidatePage}, nil
+	return &Store{env: d.Pipeline, sources: d.Sources, q: sqlgen.New(), page: d.CandidatePage}, nil
 }
 
 // choice is the data source a request of the metrics of kind names, nil for none.
@@ -117,6 +133,37 @@ func (s *Store) defaultSource(ctx context.Context, tx pgx.Tx, kind entity.Type) 
 		return none, metric.NoStore(nil)
 	}
 	return ids[0], nil
+}
+
+// sessionDecision and agentDecision are the answers of the decisions.
+type (
+	sessionDecision = datasource.Decided[sessionmetric.Grant]
+	agentDecision   = datasource.Decided[agentmetric.Grant]
+)
+
+// sessionSource adds the data source of g, read in tx, to the decision.
+func (s *Store) sessionSource(ctx context.Context, tx pgx.Tx, g sessionmetric.Grant) (sessionDecision, error) {
+	source, err := s.source(ctx, tx, g.DataSource)
+	return sessionDecision{Grant: g, Source: source}, err
+}
+
+// agentSource is sessionSource for a decision of agent metrics.
+func (s *Store) agentSource(ctx context.Context, tx pgx.Tx, g agentmetric.Grant) (agentDecision, error) {
+	source, err := s.source(ctx, tx, g.DataSource)
+	return agentDecision{Grant: g, Source: source}, err
+}
+
+// source reads the connection of the data source the decision chose. One that is not there, or
+// whose secret cannot be read, is the Err of the Source and not an error of the read.
+func (s *Store) source(ctx context.Context, tx pgx.Tx, id datasourceentity.DataSourceID) (datasource.Source, error) {
+	conn, found, err := s.sources.ConnectionIn(ctx, tx, id)
+	switch {
+	case err != nil && !found:
+		return datasource.Source{}, err
+	case err != nil || !found:
+		return datasource.Source{Err: metric.NoStore(err)}, nil
+	}
+	return datasource.Source{Connection: conn}, nil
 }
 
 func translate(err error, kind entity.Type) error {

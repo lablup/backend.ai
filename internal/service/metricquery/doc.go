@@ -2,9 +2,12 @@
 // metrics (Agents) and lists their metric names and label values (BEP-1097). The Engine both
 // share checks the query and its cost, asks the store for the decision of the scope, adds the
 // conditions of the scope to every series selector and sends the printed query to the metric
-// store of the data source the store chose. A list of names or values sends the same conditions
+// store of the data source the store chose and read. A list of names or values sends the same conditions
 // as the `match[]` of the label values API. It imports internal/domain and the PromQL parser, and
-// reaches the database only through the SessionStore, AgentStore and Sources it defines.
+// reaches the database only through the SessionStore and AgentStore it defines.
+//
+// The answers of an error come in this order: the refusal of the scope, the limits of the request
+// (400), then a data source whose secret cannot be read (503).
 //
 // A query is refused (400) when it does not parse (experimental functions, aggregators and
 // syntax included), and when it could show a series under another scope or read outside its own:

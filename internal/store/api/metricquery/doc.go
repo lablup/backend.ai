@@ -1,6 +1,6 @@
 // Package metricquerystore is the store of the PromQL queries of session and node metrics
 // (BEP-1097) that the API server uses. It reads only: it decides the permission of a query and
-// finds the data source the query runs on. A read records no audit entry.
+// reads the data source the query runs on. A read records no audit entry.
 //
 //   - AuthorizeSessions decides the READ of sessions the scope of the request needs
 //     (internal/domain/sessionmetric) and resolves the data source in the transaction of the
@@ -19,7 +19,10 @@
 //     monitor. An agent scope takes the data source of its agent; the others take that of the
 //     request, else the default one.
 //
-// The data source itself is read by the data source store (datasourcestore.Store.Connection).
+// The connection of the data source, secret included, is read in the transaction that passed the
+// decision, through the DataSources the package declares (the data source store implements it). A
+// refused query reads none. A secret that cannot be read is datasource.Source.Err, not an error of
+// the decision.
 //
 // It imports internal/domain, internal/store/common and internal/store/api.
 package metricquerystore

@@ -11,7 +11,6 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
-	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -35,13 +34,6 @@ const (
 	DefaultValuesRange = time.Hour
 )
 
-// Sources reads the data source a store chose. The data source store implements it.
-type Sources interface {
-	// Connection returns the data source of id with its secret, and false when there is none; an
-	// error with true is a secret that cannot be read.
-	Connection(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, bool, error)
-}
-
 // MetricStore queries the metric store of a data source. A call holds no database connection.
 type MetricStore interface {
 	Query(ctx context.Context, conn datasource.Connection, q metric.Query) (metric.Result, error)
@@ -59,7 +51,6 @@ func (systemClock) Now() time.Time { return time.Now() }
 
 // EngineDeps are the objects the Engine calls.
 type EngineDeps struct {
-	Sources Sources
 	Metrics MetricStore
 }
 
@@ -131,7 +122,6 @@ func (o Options) completed() Options {
 // Engine checks and sends the queries of Sessions and Agents, which share it so that the queries
 // of a user are counted together. Build it with NewEngine.
 type Engine struct {
-	sources Sources
 	metrics MetricStore
 	options Options
 	running *running
@@ -139,21 +129,18 @@ type Engine struct {
 
 // NewEngine returns the Engine.
 func NewEngine(d EngineDeps, o Options) (*Engine, error) {
-	switch {
-	case d.Sources == nil:
-		return nil, errors.New("metric query service: Sources is required")
-	case d.Metrics == nil:
+	if d.Metrics == nil {
 		return nil, errors.New("metric query service: Metrics is required")
 	}
 	o = o.completed()
-	return &Engine{sources: d.Sources, metrics: d.Metrics, options: o, running: &running{byUser: map[entity.UserID]int{}, max: o.MaxConcurrent}}, nil
+	return &Engine{metrics: d.Metrics, options: o, running: &running{byUser: map[entity.UserID]int{}, max: o.MaxConcurrent}}, nil
 }
 
 // grant is what the decision of a scope allows: the conditions of every series selector and the
 // data source.
 type grant struct {
 	conditions []metric.Condition
-	source     datasourceentity.DataSourceID
+	source     datasource.Source
 }
 
 // authorizer decides the scope of a request over the period the request reads.
@@ -203,13 +190,12 @@ func (e *Engine) query(ctx context.Context, r queryRequest, authorize authorizer
 	if err != nil {
 		return none, err
 	}
-	conn, err := e.connection(ctx, g.source)
-	if err != nil {
-		return none, err
+	if g.source.Err != nil {
+		return none, g.source.Err
 	}
 	limited, cancel := context.WithTimeout(ctx, e.options.Timeout)
 	defer cancel()
-	res, err := e.metrics.Query(limited, conn, metric.Query{
+	res, err := e.metrics.Query(limited, g.source.Connection, metric.Query{
 		Expr: expr, Conditions: g.conditions, At: at, Range: r.in.Range,
 		Timeout: e.options.Timeout, MaxResponseBytes: e.options.MaxResponseBytes,
 	})
@@ -256,13 +242,12 @@ func (e *Engine) values(ctx context.Context, r valuesRequest, authorize authoriz
 	if err != nil {
 		return nil, err
 	}
-	conn, err := e.connection(ctx, g.source)
-	if err != nil {
-		return nil, err
+	if g.source.Err != nil {
+		return nil, g.source.Err
 	}
 	limited, cancel := context.WithTimeout(ctx, e.options.Timeout)
 	defer cancel()
-	res, err := e.metrics.LabelValues(limited, conn, metric.ValuesQuery{
+	res, err := e.metrics.LabelValues(limited, g.source.Connection, metric.ValuesQuery{
 		Label: r.label, Conditions: g.conditions, Start: read.start, End: read.end, Limit: e.options.MaxValues,
 		Timeout: e.options.Timeout, MaxResponseBytes: e.options.MaxResponseBytes,
 	})
@@ -285,19 +270,6 @@ func actingUser(ctx context.Context, kind entity.Type) (entity.UserID, error) {
 		return entity.UserID{}, errcode.NewEntity(kind, errcode.Read, errcode.Unauthorized)
 	}
 	return user.ID, nil
-}
-
-// connection is the data source of id. One removed since the decision, and one whose secret
-// cannot be read, leave no usable store.
-func (e *Engine) connection(ctx context.Context, id datasourceentity.DataSourceID) (datasource.Connection, error) {
-	conn, found, err := e.sources.Connection(ctx, id)
-	switch {
-	case err != nil && !found:
-		return datasource.Connection{}, err
-	case err != nil || !found:
-		return datasource.Connection{}, metric.NoStore(err)
-	}
-	return conn, nil
 }
 
 // running counts the queries of each user that run.

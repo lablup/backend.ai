@@ -16,6 +16,8 @@
 //     that run it at once create one. Default returns the default data source with its secret
 //     decrypted (datasourceplugin.Reader). They ask no gate and record no audit entry: a read is
 //     a pipeline.ReadPublic on the primary and a creation a pipeline.WriteAsWorker.
+//   - ConnectionIn reads one data source with its secret in the transaction of the caller, which
+//     decided the permission of what it reads it for (metricquerystore).
 //
 // It imports internal/domain, internal/store/common and internal/store/api.
 package datasourcestore

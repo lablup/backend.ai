@@ -19,8 +19,8 @@ import (
 )
 
 // AuthorizeSessions decides the query of session metrics of req for the acting user and returns
-// what it allows.
-func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+// what it allows with the data source.
+func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request) (sessionDecision, error) {
 	switch req.Scope.Kind {
 	case sessionmetric.ScopeSession, sessionmetric.ScopeDeployment:
 		return pipeline.Read(ctx, s.env, entityRead{s: s, req: req})
@@ -29,18 +29,18 @@ func (s *Store) AuthorizeSessions(ctx context.Context, req sessionmetric.Request
 	case sessionmetric.ScopeAgent, sessionmetric.ScopeResourceGroup, sessionmetric.ScopeGlobal:
 		return pipeline.ReadReadable(ctx, s.env, sessionReadOp(), globalRead{s: s, req: req})
 	}
-	return sessionmetric.Grant{}, sessionmetric.Invalid(fmt.Sprintf("%q is not a kind of scope", string(req.Scope.Kind)))
+	return sessionDecision{}, sessionmetric.Invalid(fmt.Sprintf("%q is not a kind of scope", string(req.Scope.Kind)))
 }
 
 // authorizeScope is the decision of a user, project or domain scope: the READ of sessions in the
 // scope, else the sessions of the scope the acting user may read.
-func (s *Store) authorizeScope(ctx context.Context, req sessionmetric.Request) (sessionmetric.Grant, error) {
+func (s *Store) authorizeScope(ctx context.Context, req sessionmetric.Request) (sessionDecision, error) {
 	whole, err := pipeline.ReadScopeEach(ctx, s.env, scopeRead{s: s, req: req})
 	if err != nil {
-		return sessionmetric.Grant{}, err
+		return sessionDecision{}, err
 	}
 	if len(whole) == 1 && whole[0].allowed {
-		return whole[0].grant, nil
+		return whole[0].decision, nil
 	}
 	return pipeline.ReadReadable(ctx, s.env, sessionReadOp(), partialRead{s: s, req: req})
 }
@@ -63,7 +63,7 @@ func (r entityRead) Requirement() rbac.Requirement {
 // ReadTarget is the primary: the nodes of a session that just started are read.
 func (entityRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessionmetric.Grant, error) {
+func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (sessionDecision, error) {
 	var ids []uuid.UUID
 	var err error
 	if r.req.Scope.Kind == sessionmetric.ScopeSession {
@@ -74,7 +74,7 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 		})
 	}
 	if err != nil {
-		return sessionmetric.Grant{}, translate(err, entity.SessionKind{}.Type())
+		return sessionDecision{}, translate(err, entity.SessionKind{}.Type())
 	}
 	linked := make([]datasourceentity.DataSourceID, len(ids))
 	for i, id := range ids {
@@ -84,17 +84,23 @@ func (r entityRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (se
 	// gone) reads the data source of the request.
 	if r.req.Scope.Kind == sessionmetric.ScopeDeployment && len(linked) == 0 {
 		source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
-		return sessionmetric.Grant{DataSource: source}, err
+		if err != nil {
+			return sessionDecision{}, err
+		}
+		return r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
 	}
 	source, err := r.s.ofNodes(ctx, tx, nodeSources{choice: sessionChoice(r.req.DataSource), linked: linked})
-	return sessionmetric.Grant{DataSource: source}, err
+	if err != nil {
+		return sessionDecision{}, err
+	}
+	return r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
 }
 
 // scopeGrant is the answer of scopeRead: allowed is false for a scope the acting user lacks the
 // READ of sessions in.
 type scopeGrant struct {
-	allowed bool
-	grant   sessionmetric.Grant
+	allowed  bool
+	decision sessionDecision
 }
 
 type scopeParent struct{ id entity.RuntimeID }
@@ -121,7 +127,11 @@ func (r scopeRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) ([]s
 	if err != nil {
 		return nil, err
 	}
-	return []scopeGrant{{allowed: true, grant: sessionmetric.Grant{DataSource: source}}}, nil
+	decision, err := r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
+	if err != nil {
+		return nil, err
+	}
+	return []scopeGrant{{allowed: true, decision: decision}}, nil
 }
 
 // partialRead is the read of the sessions of a scope the acting user may read one by one.
@@ -217,7 +227,7 @@ func (r partialRead) page(ctx context.Context, tx pgx.Tx, from sessionCursor, si
 	return out, nil
 }
 
-func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionmetric.Grant, error) {
+func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
 	// No readable session is not a refusal, so a scope that does not exist is not told from one
 	// the user reads nothing of. The exception is a scope with more than MaxScanned sessions to
 	// decide, which Candidates refuses.
@@ -225,13 +235,15 @@ func (r partialRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Read
 	for i, rt := range readable.IDs {
 		id, err := entity.As[entity.SessionKind](rt)
 		if err != nil {
-			return sessionmetric.Grant{}, err
+			return sessionDecision{}, err
 		}
 		grant.Sessions[i] = id
 	}
 	var err error
-	grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
-	return grant, err
+	if grant.DataSource, err = r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource)); err != nil {
+		return sessionDecision{}, err
+	}
+	return r.s.sessionSource(ctx, tx, grant)
 }
 
 func sessionChoice(asked *datasourceentity.DataSourceID) choice {
@@ -249,20 +261,26 @@ func (globalRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
 func (globalRead) Candidates(context.Context, pgx.Tx) ([]entity.RuntimeID, error) { return nil, nil }
 
-func (r globalRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionmetric.Grant, error) {
+func (r globalRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (sessionDecision, error) {
 	if !readable.All {
-		return sessionmetric.Grant{}, sessionmetric.Forbidden()
+		return sessionDecision{}, sessionmetric.Forbidden()
 	}
 	if r.req.Scope.Kind != sessionmetric.ScopeAgent {
 		source, err := r.s.chosen(ctx, tx, sessionChoice(r.req.DataSource))
-		return sessionmetric.Grant{DataSource: source}, err
+		if err != nil {
+			return sessionDecision{}, err
+		}
+		return r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
 	}
 	linked, err := r.s.q.AgentSource(ctx, tx, entity.NewID[entity.AgentKind](r.req.Scope.ID))
 	if err != nil {
-		return sessionmetric.Grant{}, translate(err, entity.SessionKind{}.Type())
+		return sessionDecision{}, translate(err, entity.SessionKind{}.Type())
 	}
 	source, err := r.s.ofNodes(ctx, tx, nodeSources{choice: sessionChoice(r.req.DataSource), linked: linked})
-	return sessionmetric.Grant{DataSource: source}, err
+	if err != nil {
+		return sessionDecision{}, err
+	}
+	return r.s.sessionSource(ctx, tx, sessionmetric.Grant{DataSource: source})
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

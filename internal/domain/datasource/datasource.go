@@ -2,6 +2,8 @@ package datasource
 
 import (
 	"encoding/json"
+	"fmt"
+	"log/slog"
 
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
@@ -27,6 +29,38 @@ type Connection struct {
 	Config entityext.Settings
 	// Secret is the decrypted `secret` JSON object, nil for none. Do not log it.
 	Secret json.RawMessage
+}
+
+// String is the connection without its secret and its config. A Connection prints, encodes and
+// logs as this.
+func (c Connection) String() string {
+	return fmt.Sprintf("connection(%s, %s, %s, hidden)", c.ID.UUID(), c.Name, c.Kind)
+}
+
+// GoString is String for %#v.
+func (c Connection) GoString() string { return c.String() }
+
+// Format is String for every verb.
+func (c Connection) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())) }
+
+// MarshalJSON encodes String.
+func (c Connection) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+// LogValue is String for slog.
+func (c Connection) LogValue() slog.Value { return slog.StringValue(c.String()) }
+
+// Source is the data source of a decided query, read in the transaction of the decision.
+type Source struct {
+	Connection Connection
+	// Err is why the data source cannot be used, nil when it can. It is a value so that the
+	// caller answers the errors of the request first.
+	Err error
+}
+
+// Decided is what a permission decision grants a query, G, and the data source of the query.
+type Decided[G any] struct {
+	Grant  G
+	Source Source
 }
 
 // Bootstrap is the data source a process creates when its signal has no default one.
