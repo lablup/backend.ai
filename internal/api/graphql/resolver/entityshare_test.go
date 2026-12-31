@@ -3,8 +3,11 @@ package resolver
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +19,8 @@ import (
 	"github.com/lablup/backend.ai/internal/api/deploymentrevisionpresetapi"
 	"github.com/lablup/backend.ai/internal/api/entityshareapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
+	"github.com/lablup/backend.ai/internal/api/ingressfrontendapi"
+	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/api/vfolderapi"
 	"github.com/lablup/backend.ai/internal/api/vfolderautomountapi"
 	"github.com/lablup/backend.ai/internal/domain/appconfig"
@@ -26,6 +31,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/entityshare"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/permission"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -149,6 +155,20 @@ func (f presetBulkGet) BulkGet(context.Context, []entity.DeploymentPresetID) (qu
 	return query.Partial[entity.DeploymentPresetID, deploymentrevisionpreset.Preset]{Successes: f.rows}, nil
 }
 
+// ingressBulkGet answers rows and records the ids of each bulk get.
+type ingressBulkGet struct {
+	ingressfrontendapi.Ops
+	rows  []ingressfrontend.Ingress
+	calls *[][]ingress.IngressID
+}
+
+func (f ingressBulkGet) BulkGetIngresses(_ context.Context, ids []ingress.IngressID) (query.Partial[ingress.IngressID, ingressfrontend.Ingress], error) {
+	if f.calls != nil {
+		*f.calls = append(*f.calls, ids)
+	}
+	return query.Partial[ingress.IngressID, ingressfrontend.Ingress]{Successes: f.rows}, nil
+}
+
 // entityNodeCases are the entity types whose node was not found under the CamelCase of the
 // type: the resolver of each is set with a read that answers a row (found) or none.
 func entityNodeCases(id uuid.UUID) []struct {
@@ -197,6 +217,13 @@ func entityNodeCases(id uuid.UUID) []struct {
 			}
 			r.UseDeploymentRevisionPresets(f)
 		}},
+		{ingress.Kind{}.Type(), (*gen.Ingress)(nil), func(r *Resolver, found bool) {
+			f := ingressBulkGet{}
+			if found {
+				f.rows = []ingressfrontend.Ingress{{ID: entity.NewID[ingress.Kind](id)}}
+			}
+			r.UseIngressFrontends(f)
+		}},
 	}
 }
 
@@ -228,10 +255,10 @@ func TestTheTargetOfAShareIsNilWhenTheReadAnswersNoRow(t *testing.T) {
 
 // unmappedEntityTypes are the entity types of permission.EntityTypes that have no node: an
 // auth_provider is a login method with no GraphQL type, so a share of one has no target to
-// read, and a deployment_group and an ingress have no GraphQL type.
+// read, and a deployment_group has no GraphQL type.
 func unmappedEntityTypes() []entity.Type {
 	return []entity.Type{
-		entity.AuthProviderKind{}.Type(), deploymentgroup.Kind{}.Type(), ingress.Kind{}.Type(),
+		entity.AuthProviderKind{}.Type(), deploymentgroup.Kind{}.Type(),
 	}
 }
 
@@ -259,6 +286,49 @@ func TestEveryEntityTypeAShareMayNameHasANodeLoaderOrIsExcluded(t *testing.T) {
 		if !slices.Contains(permission.EntityTypes(), string(typ)) {
 			t.Errorf("entityNodeTypes names %s, which a share may not name", typ)
 		}
+	}
+}
+
+type myShares struct {
+	entityshareapi.Ops
+	items []entityshare.EntityShare
+}
+
+func (f myShares) MySearch(context.Context, entityshare.MySearchInput) (query.Result[entityshare.EntityShare], error) {
+	return query.Result[entityshare.EntityShare]{Items: f.items, Total: len(f.items)}, nil
+}
+
+func TestTheIngressTargetsOfAPageOfSharesAreReadInOneBulkGet(t *testing.T) {
+	var (
+		shares []entityshare.EntityShare
+		rows   []ingressfrontend.Ingress
+		calls  [][]ingress.IngressID
+	)
+	for range 3 {
+		id := entity.NewID[ingress.Kind](uuid.Must(uuid.NewV7()))
+		shares = append(shares, entityshare.EntityShare{
+			ID:     entity.NewID[entity.EntityShareKind](uuid.Must(uuid.NewV7())),
+			Target: entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: id.UUID()}, Status: entityshare.StatusAccepted,
+		})
+		rows = append(rows, ingressfrontend.Ingress{ID: id, Frontends: []ingressfrontend.FrontendInfo{{}}})
+	}
+	// The long wait keeps the three targets in one batch on a slow machine.
+	root := &Resolver{Options: Options{NodeWait: 200 * time.Millisecond}}
+	root.UseEntityShares(myShares{items: shares})
+	root.UseIngressFrontends(ingressBulkGet{rows: rows, calls: &calls})
+	h := NewHandler(gen.NewExecutableSchema(gen.Config{Resolvers: root}), validate.New(), root)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/admin/gql", strings.NewReader(
+		`{"query":"{ myEntityShares(sides: [RECIPIENT]) { items { targetEntity { ... on Ingress { entityId frontends { url } } } } } }"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	for _, row := range rows {
+		if got := rec.Body.String(); !strings.Contains(got, `"entityId":"`+row.ID.UUID().String()+`"`) {
+			t.Errorf("answer = %s, want the ingress %s", got, row.ID.UUID())
+		}
+	}
+	if len(calls) != 1 || len(calls[0]) != len(shares) {
+		t.Errorf("bulk gets = %v, want one of %d ids", calls, len(shares))
 	}
 }
 
