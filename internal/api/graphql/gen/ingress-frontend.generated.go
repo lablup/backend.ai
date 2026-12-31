@@ -474,6 +474,139 @@ func (ec *executionContext) fieldContext_IngressFrontend_updatedAt(_ context.Con
 	return graphql.NewScalarFieldContext("IngressFrontend", field, false, false, "DateTime")
 }
 
+func (ec *executionContext) _IngressFrontend_ingressGateway(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontend_ingressGateway(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGateway, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressFrontendIngressGateway) graphql.Marshaler {
+			return ec.marshalOIngressFrontendIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendIngressGateway(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontend_ingressGateway(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IngressFrontend",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressFrontendIngressGateway(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IngressFrontend_previousAddress(ctx context.Context, field graphql.CollectedField, obj *IngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontend_previousAddress(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PreviousAddress, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *IngressFrontendPreviousAddress) graphql.Marshaler {
+			return ec.marshalOIngressFrontendPreviousAddress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendPreviousAddress(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontend_previousAddress(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IngressFrontend",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IngressFrontendPreviousAddress(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IngressFrontendIngressGateway_entityId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendIngressGateway) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendIngressGateway_entityId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EntityID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendIngressGateway_entityId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendIngressGateway", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _IngressFrontendIngressGateway_kind(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendIngressGateway) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendIngressGateway_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendIngressGateway_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendIngressGateway", field, false, false, "String")
+}
+
+func (ec *executionContext) _IngressFrontendIngressGateway_executionEnvironmentId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendIngressGateway) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendIngressGateway_executionEnvironmentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExecutionEnvironmentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendIngressGateway_executionEnvironmentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendIngressGateway", field, false, false, "UUID")
+}
+
 func (ec *executionContext) _IngressFrontendPage_items(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -527,6 +660,121 @@ func (ec *executionContext) _IngressFrontendPage_totalCount(ctx context.Context,
 }
 func (ec *executionContext) fieldContext_IngressFrontendPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IngressFrontendPage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress_ingressGatewayGroupId(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPreviousAddress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGatewayGroupID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v uuid.UUID) graphql.Marshaler {
+			return ec.marshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendPreviousAddress", field, false, false, "UUID")
+}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress_ingressGatewayGroupName(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPreviousAddress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGatewayGroupName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendPreviousAddress", field, false, false, "String")
+}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPreviousAddress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGatewayGroupPurpose, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v IngressGatewayGroupPurpose) graphql.Marshaler {
+			return ec.marshalNIngressGatewayGroupPurpose2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressGatewayGroupPurpose(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendPreviousAddress", field, false, false, "IngressGatewayGroupPurpose")
+}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress_subdomain(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPreviousAddress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendPreviousAddress_subdomain(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Subdomain, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendPreviousAddress_subdomain(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendPreviousAddress", field, false, false, "String")
+}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress_port(ctx context.Context, field graphql.CollectedField, obj *IngressFrontendPreviousAddress) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IngressFrontendPreviousAddress_port(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IngressFrontendPreviousAddress_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IngressFrontendPreviousAddress", field, false, false, "Int")
 }
 
 // endregion **************************** field.gotpl *****************************
@@ -1096,6 +1344,59 @@ func (ec *executionContext) _IngressFrontend(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "ingressGateway":
+			out.Values[i] = ec._IngressFrontend_ingressGateway(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "previousAddress":
+			out.Values[i] = ec._IngressFrontend_previousAddress(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var ingressFrontendIngressGatewayImplementors = []string{"IngressFrontendIngressGateway"}
+
+func (ec *executionContext) _IngressFrontendIngressGateway(ctx context.Context, sel ast.SelectionSet, obj *IngressFrontendIngressGateway) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ingressFrontendIngressGatewayImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IngressFrontendIngressGateway")
+		case "entityId":
+			out.Values[i] = ec._IngressFrontendIngressGateway_entityId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._IngressFrontendIngressGateway_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "executionEnvironmentId":
+			out.Values[i] = ec._IngressFrontendIngressGateway_executionEnvironmentId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -1131,6 +1432,59 @@ func (ec *executionContext) _IngressFrontendPage(ctx context.Context, sel ast.Se
 			}
 		case "totalCount":
 			out.Values[i] = ec._IngressFrontendPage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var ingressFrontendPreviousAddressImplementors = []string{"IngressFrontendPreviousAddress"}
+
+func (ec *executionContext) _IngressFrontendPreviousAddress(ctx context.Context, sel ast.SelectionSet, obj *IngressFrontendPreviousAddress) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ingressFrontendPreviousAddressImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IngressFrontendPreviousAddress")
+		case "ingressGatewayGroupId":
+			out.Values[i] = ec._IngressFrontendPreviousAddress_ingressGatewayGroupId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ingressGatewayGroupName":
+			out.Values[i] = ec._IngressFrontendPreviousAddress_ingressGatewayGroupName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ingressGatewayGroupPurpose":
+			out.Values[i] = ec._IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "subdomain":
+			out.Values[i] = ec._IngressFrontendPreviousAddress_subdomain(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "port":
+			out.Values[i] = ec._IngressFrontendPreviousAddress_port(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -1256,6 +1610,13 @@ func (ec *executionContext) unmarshalOIngressFrontendFilter2ᚖgithubᚗcomᚋla
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalOIngressFrontendIngressGateway2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendIngressGateway(ctx context.Context, sel ast.SelectionSet, v *IngressFrontendIngressGateway) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IngressFrontendIngressGateway(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalOIngressFrontendOrderBy2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendOrderByᚄ(ctx context.Context, v any) ([]*IngressFrontendOrderBy, error) {
 	if v == nil {
 		return nil, nil
@@ -1271,6 +1632,13 @@ func (ec *executionContext) unmarshalOIngressFrontendOrderBy2ᚕᚖgithubᚗcom�
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOIngressFrontendPreviousAddress2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendPreviousAddress(ctx context.Context, sel ast.SelectionSet, v *IngressFrontendPreviousAddress) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IngressFrontendPreviousAddress(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOIngressFrontendState2ᚕgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendStateᚄ(ctx context.Context, v any) ([]IngressFrontendState, error) {

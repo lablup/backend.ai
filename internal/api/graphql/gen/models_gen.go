@@ -5629,7 +5629,7 @@ type Deployment struct {
 	Agents *DeploymentAgentPage `json:"agents"`
 	// The labels of the deployment. With no `limit` the page has 10 labels.
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
-	// Added in 27.01.0. The ingress frontends of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingresses of the deployment that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses *IngressPage `json:"ingresses"`
@@ -7950,7 +7950,7 @@ type IngressFilter struct {
 	CreatedAt  *DateTimeFilter `json:"createdAt,omitempty"`
 }
 
-// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+// Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 type IngressFrontend struct {
 	// UUID of the ingress frontend.
 	FieldID uuid.UUID `json:"fieldId"`
@@ -7990,6 +7990,10 @@ type IngressFrontend struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress frontend was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+	IngressGateway *IngressFrontendIngressGateway `json:"ingressGateway,omitempty"`
+	// The previous address that is still open. null when none is.
+	PreviousAddress *IngressFrontendPreviousAddress `json:"previousAddress,omitempty"`
 }
 
 // Added in 27.01.0. Filter on the fields of an ingress frontend. The conditions that are set apply together.
@@ -8006,6 +8010,16 @@ type IngressFrontendFilter struct {
 	IngressGatewayGroupPurpose *IngressGatewayGroupPurposeEnumFilter `json:"ingressGatewayGroupPurpose,omitempty"`
 }
 
+// Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+type IngressFrontendIngressGateway struct {
+	// UUID of the ingress gateway.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the entity extension that runs the ingress gateway.
+	Kind string `json:"kind"`
+	// UUID of the execution environment, the cluster of the ingress gateway.
+	ExecutionEnvironmentID uuid.UUID `json:"executionEnvironmentId"`
+}
+
 // Added in 27.01.0. Order of the ingress frontend search. Set exactly one field. In a list of these, the list order is the priority.
 type IngressFrontendOrderBy struct {
 	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Subdomain Port State,excluded_with=Subdomain Port State"`
@@ -8020,6 +8034,20 @@ type IngressFrontendPage struct {
 	Items []*IngressFrontend `json:"items"`
 	// Number of ingress frontends that match the filter, not only those of the page.
 	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. `url` of the ingress frontend stays this address until the new one is applied.
+type IngressFrontendPreviousAddress struct {
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId"`
+	// Name of the ingress gateway group.
+	IngressGatewayGroupName string `json:"ingressGatewayGroupName"`
+	// How the requests of the apps of the ingress gateway group are admitted.
+	IngressGatewayGroupPurpose IngressGatewayGroupPurpose `json:"ingressGatewayGroupPurpose"`
+	// Name of the address under the domain of the ingress gateway group.
+	Subdomain string `json:"subdomain"`
+	// Port of the address.
+	Port int `json:"port"`
 }
 
 // Added in 27.01.0. Filter for `IngressFrontendState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
@@ -8104,7 +8132,7 @@ type IngressGatewayGroup struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the ingress gateway group was last updated.
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The domains that may use the ingress gateway group, in the order of their ids. Without the read permission on domains in the global scope the page is empty. `filter` selects rows; with no `limit` the page has 10 rows.
 	Domains *DomainIngressGatewayGroupPage `json:"domains"`
@@ -12265,7 +12293,7 @@ type Project struct {
 	EntityLabels *EntityLabelPage `json:"entityLabels"`
 	// Added in 27.01.0. The access tokens of the ingresses of the sessions and deployments of the project, those of the ingresses the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects access tokens; with no `limit` the page has 10 access tokens. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressAccessTokens *IngressAccessTokenPage `json:"ingressAccessTokens"`
-	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingress gateway groups linked to the project itself, those the project may not use because its domain is not linked to them included, unlike `usableIngressGatewayGroups`. Without the read permission on ingress gateway groups in the project the page is empty. `filter` selects ingress gateway groups; with no `limit` the page has 10 ingress gateway groups. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	AllowedIngressGatewayGroups *IngressGatewayGroupPage `json:"allowedIngressGatewayGroups"`
@@ -16478,7 +16506,7 @@ type Session struct {
 	RecipeConfiguration *RecipeConfiguration `json:"recipeConfiguration,omitempty"`
 	// Added in 27.01.0. Names of the settings the request changed over the recipe. They are settings of the session itself, so the READ of the recipe is not needed.
 	RecipeChangedFields []string `json:"recipeChangedFields"`
-	// Added in 27.01.0. The ingress frontends of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
+	// Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingress frontends; with no `limit` the page has 10 ingress frontends. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	IngressFrontends *IngressFrontendPage `json:"ingressFrontends"`
 	// Added in 27.01.0. The ingresses of the session that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. `filter` selects ingresses; with no `limit` the page has 10 ingresses. `orderBy` lists the order keys; leaving it out is `createdAt` descending.
 	Ingresses    *IngressPage  `json:"ingresses"`

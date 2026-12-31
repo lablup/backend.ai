@@ -1749,12 +1749,14 @@ type ComplexityRoot struct {
 		FailureReason              func(childComplexity int) int
 		FieldID                    func(childComplexity int) int
 		Ingress                    func(childComplexity int) int
+		IngressGateway             func(childComplexity int) int
 		IngressGatewayGroupID      func(childComplexity int) int
 		IngressGatewayGroupName    func(childComplexity int) int
 		IngressGatewayGroupNetwork func(childComplexity int) int
 		IngressGatewayGroupPurpose func(childComplexity int) int
 		IngressID                  func(childComplexity int) int
 		Port                       func(childComplexity int) int
+		PreviousAddress            func(childComplexity int) int
 		State                      func(childComplexity int) int
 		Subdomain                  func(childComplexity int) int
 		TargetPort                 func(childComplexity int) int
@@ -1762,9 +1764,23 @@ type ComplexityRoot struct {
 		UpdatedAt                  func(childComplexity int) int
 	}
 
+	IngressFrontendIngressGateway struct {
+		EntityID               func(childComplexity int) int
+		ExecutionEnvironmentID func(childComplexity int) int
+		Kind                   func(childComplexity int) int
+	}
+
 	IngressFrontendPage struct {
 		Items      func(childComplexity int) int
 		TotalCount func(childComplexity int) int
+	}
+
+	IngressFrontendPreviousAddress struct {
+		IngressGatewayGroupID      func(childComplexity int) int
+		IngressGatewayGroupName    func(childComplexity int) int
+		IngressGatewayGroupPurpose func(childComplexity int) int
+		Port                       func(childComplexity int) int
+		Subdomain                  func(childComplexity int) int
 	}
 
 	IngressGateway struct {
@@ -12233,6 +12249,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.Ingress(childComplexity), true
+	case "IngressFrontend.ingressGateway":
+		if e.ComplexityRoot.IngressFrontend.IngressGateway == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.IngressGateway(childComplexity), true
 	case "IngressFrontend.ingressGatewayGroupId":
 		if e.ComplexityRoot.IngressFrontend.IngressGatewayGroupID == nil {
 			break
@@ -12269,6 +12291,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontend.Port(childComplexity), true
+	case "IngressFrontend.previousAddress":
+		if e.ComplexityRoot.IngressFrontend.PreviousAddress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontend.PreviousAddress(childComplexity), true
 	case "IngressFrontend.state":
 		if e.ComplexityRoot.IngressFrontend.State == nil {
 			break
@@ -12300,6 +12328,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IngressFrontend.UpdatedAt(childComplexity), true
 
+	case "IngressFrontendIngressGateway.entityId":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.EntityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.EntityID(childComplexity), true
+	case "IngressFrontendIngressGateway.executionEnvironmentId":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.ExecutionEnvironmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.ExecutionEnvironmentID(childComplexity), true
+	case "IngressFrontendIngressGateway.kind":
+		if e.ComplexityRoot.IngressFrontendIngressGateway.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendIngressGateway.Kind(childComplexity), true
+
 	case "IngressFrontendPage.items":
 		if e.ComplexityRoot.IngressFrontendPage.Items == nil {
 			break
@@ -12312,6 +12359,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IngressFrontendPage.TotalCount(childComplexity), true
+
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupId":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupID(childComplexity), true
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupName":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupName(childComplexity), true
+	case "IngressFrontendPreviousAddress.ingressGatewayGroupPurpose":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupPurpose == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.IngressGatewayGroupPurpose(childComplexity), true
+	case "IngressFrontendPreviousAddress.port":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.Port(childComplexity), true
+	case "IngressFrontendPreviousAddress.subdomain":
+		if e.ComplexityRoot.IngressFrontendPreviousAddress.Subdomain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IngressFrontendPreviousAddress.Subdomain(childComplexity), true
 
 	case "IngressGateway.authFailureReason":
 		if e.ComplexityRoot.IngressGateway.AuthFailureReason == nil {
@@ -49275,7 +49353,51 @@ input IngressFrontendStateEnumFilter {
 }
 
 """
-Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission of the session or the deployment, or that of its ingress through the ingress, shows it.
+Added in 27.01.0. The ingress gateway an ingress frontend uses: the one of its ingress gateway group in the cluster of the session or the deployment. The read permission on the ingress shows these values; its Gateway and settings need the read permission on the ingress gateway.
+"""
+type IngressFrontendIngressGateway {
+  """
+  UUID of the ingress gateway.
+  """
+  entityId: UUID!
+  """
+  Name of the entity extension that runs the ingress gateway.
+  """
+  kind: String!
+  """
+  UUID of the execution environment, the cluster of the ingress gateway.
+  """
+  executionEnvironmentId: UUID!
+}
+
+"""
+Added in 27.01.0. The address an ingress frontend keeps open while it is being replaced. ` + "`" + `url` + "`" + ` of the ingress frontend stays this address until the new one is applied.
+"""
+type IngressFrontendPreviousAddress {
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+  """
+  Name of the ingress gateway group.
+  """
+  ingressGatewayGroupName: String!
+  """
+  How the requests of the apps of the ingress gateway group are admitted.
+  """
+  ingressGatewayGroupPurpose: IngressGatewayGroupPurpose!
+  """
+  Name of the address under the domain of the ingress gateway group.
+  """
+  subdomain: String!
+  """
+  Port of the address.
+  """
+  port: Int!
+}
+
+"""
+Added in 27.01.0. One address a user reaches: an app of a session or a port of a deployment, published through an ingress gateway group. The read permission on its ingress shows it.
 """
 type IngressFrontend {
   """
@@ -49354,6 +49476,14 @@ type IngressFrontend {
   Time the ingress frontend was last updated.
   """
   updatedAt: DateTime!
+  """
+  The ingress gateway in use. null when the cluster of the session or the deployment has none of the ingress gateway group.
+  """
+  ingressGateway: IngressFrontendIngressGateway
+  """
+  The previous address that is still open. null when none is.
+  """
+  previousAddress: IngressFrontendPreviousAddress
 }
 
 """
@@ -49509,35 +49639,35 @@ extend type Mutation {
 
 extend type Deployment {
   """
-  Added in 27.01.0. The ingress frontends of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the deployment whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the deployment. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Session {
   """
-  Added in 27.01.0. The ingress frontends of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the session whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the session. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type IngressGatewayGroup {
   """
-  Added in 27.01.0. The ingress frontends of the ingress gateway group whose session or deployment the caller may read; the others are left out of the page and the total. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the ingress gateway group whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the ingress gateway group. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Project {
   """
-  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project that the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
+  Added in 27.01.0. The ingress frontends of the sessions and deployments of the project whose ingress the caller may read; the others are left out of the page and the total. The caller needs the read permission of the project. ` + "`" + `filter` + "`" + ` selects ingress frontends; with no ` + "`" + `limit` + "`" + ` the page has 10 ingress frontends. ` + "`" + `orderBy` + "`" + ` lists the order keys; leaving it out is ` + "`" + `createdAt` + "`" + ` descending.
   """
   ingressFrontends(filter: IngressFrontendFilter = null, orderBy: [IngressFrontendOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressFrontendPage!
 }
 
 extend type Query {
   """
-  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission of its session or deployment.
+  Added in 27.01.0. Get an ingress frontend by its UUID. The caller needs the read permission on its ingress.
   """
   ingressFrontend(id: UUID!): IngressFrontend
 }
@@ -76114,8 +76244,24 @@ func (ec *executionContext) childFields_IngressFrontend(ctx context.Context, fie
 		return ec.fieldContext_IngressFrontend_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_IngressFrontend_updatedAt(ctx, field)
+	case "ingressGateway":
+		return ec.fieldContext_IngressFrontend_ingressGateway(ctx, field)
+	case "previousAddress":
+		return ec.fieldContext_IngressFrontend_previousAddress(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontend", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressFrontendIngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "entityId":
+		return ec.fieldContext_IngressFrontendIngressGateway_entityId(ctx, field)
+	case "kind":
+		return ec.fieldContext_IngressFrontendIngressGateway_kind(ctx, field)
+	case "executionEnvironmentId":
+		return ec.fieldContext_IngressFrontendIngressGateway_executionEnvironmentId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendIngressGateway", field.Name)
 }
 
 func (ec *executionContext) childFields_IngressFrontendPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -76126,6 +76272,22 @@ func (ec *executionContext) childFields_IngressFrontendPage(ctx context.Context,
 		return ec.fieldContext_IngressFrontendPage_totalCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendPage", field.Name)
+}
+
+func (ec *executionContext) childFields_IngressFrontendPreviousAddress(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupId(ctx, field)
+	case "ingressGatewayGroupName":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupName(ctx, field)
+	case "ingressGatewayGroupPurpose":
+		return ec.fieldContext_IngressFrontendPreviousAddress_ingressGatewayGroupPurpose(ctx, field)
+	case "subdomain":
+		return ec.fieldContext_IngressFrontendPreviousAddress_subdomain(ctx, field)
+	case "port":
+		return ec.fieldContext_IngressFrontendPreviousAddress_port(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IngressFrontendPreviousAddress", field.Name)
 }
 
 func (ec *executionContext) childFields_IngressGateway(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
