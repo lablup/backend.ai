@@ -4,7 +4,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, cast
+from typing import Any, cast, override
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -281,6 +281,10 @@ class MockObjectStorage(ObjectStorage):
         self._secret_key = "test_secret_key"
         self._upload_chunk_size = 5 * 1024 * 1024
         self._reservoir_download_chunk_size = 8192
+
+    @override
+    async def list_objects_with_prefix(self, prefix: str) -> list[str]:
+        return []
 
 
 @pytest.fixture

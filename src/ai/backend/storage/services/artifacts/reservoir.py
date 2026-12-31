@@ -5,7 +5,7 @@ import os
 import tarfile
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path, PurePosixPath
@@ -799,6 +799,13 @@ class ReservoirDownloadStep(ImportStep[None]):
             total_bytes += bytes_downloaded
             log.debug("Downloaded: {} ({} bytes)", remote_file_path, bytes_downloaded)
 
+        if context.custom_storage_prefix is None:
+            stored = await storage.list_files_recursive(model_prefix)
+            await self._delete_stale_files(
+                stored=[file_info.path for file_info in stored.files if file_info.type == "file"],
+                downloaded={str(PurePosixPath(model_prefix, path)) for path in relative_paths},
+            )
+
         log.debug(
             "VFS download completed: {} -> {} ({} bytes)", model_prefix, dest_path, total_bytes
         )
@@ -866,7 +873,23 @@ class ReservoirDownloadStep(ImportStep[None]):
             key_prefix=f"{model_prefix}/",
         )
 
+        if context.custom_storage_prefix is None:
+            storage = cast(ObjectStorage, self._download_storage)
+            await self._delete_stale_files(
+                stored=await storage.list_objects_with_prefix(f"{model_prefix}/"),
+                downloaded={key for _, key in downloaded_files},
+            )
+
         return downloaded_files, bytes_copied
+
+    async def _delete_stale_files(self, stored: Iterable[str], downloaded: set[str]) -> None:
+        """Delete what an earlier import saved and the remote Reservoir no longer has.
+
+        Not for a custom storage prefix, whose directory may hold files no import wrote.
+        """
+        for path in stored:
+            if path not in downloaded:
+                await self._download_storage.delete_file(path)
 
     def _get_s3_client(
         self, storage_pool: AbstractStoragePool, storage_name: str

@@ -132,6 +132,7 @@ async def test_reservoir_download_copies_only_the_revision(
         patch("ai.backend.storage.services.artifacts.reservoir.S3Client", return_value=s3_client),
         patch.object(step, "_get_s3_client", return_value=(destination, "bucket")),
         patch.object(s3_client, "get_object_meta", AsyncMock()),
+        patch.object(object_storage, "list_objects_with_prefix", AsyncMock(return_value=V1_KEYS)),
     ):
         result = await step.execute(context, None)
 
