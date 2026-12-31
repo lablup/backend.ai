@@ -113,6 +113,7 @@ class ArtifactRepository:
                     results.append(
                         await w.create_entity(
                             ArtifactCreator(
+                                id=artifact.id,
                                 name=artifact.name,
                                 type=artifact.type,
                                 description=artifact.description,
