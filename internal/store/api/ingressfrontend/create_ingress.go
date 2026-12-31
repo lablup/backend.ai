@@ -240,7 +240,7 @@ func (w ingressWrite) addition(ctx context.Context, tx pgx.Tx, serving []deploym
 		return none, err
 	case first.ambiguous:
 		return none, ingressConflict("two ingresses of the deployment are of the first port: add the frontend to one of them")
-	case first.id != w.before.first.id:
+	case first != w.before.first:
 		// The gate decided on what the read before the write found.
 		return none, ingressConflict("the ingresses of the deployment changed: try again")
 	case !first.id.Valid:

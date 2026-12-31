@@ -236,7 +236,7 @@ func wantPresetRefusal(t *testing.T, name string, err error) {
 func TestAComponentIsStoredWithTheListOfItsPreset(t *testing.T) {
 	e := newEnv(t)
 	public := e.defaultGroupOf(t, "public")
-	port := int32(8000)
+	port := int32(9100) // not the first port, which the list names with no port
 	lists := map[string][]deployment.ComponentFrontend{
 		"listed":        {{GroupID: public}, {GroupID: e.ingressGatewayGroup(t, "authenticated", true), TargetPort: &port}},
 		"none":          {},
