@@ -130,7 +130,7 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 		b AS (INSERT INTO ingress_backends (entity_type, entity_id, app_name, ingress_id) SELECT entity_type, entity_id, 'jupyter', id FROM i)
 		INSERT INTO virtual_entities (entity_type, entity_id) SELECT 'ingress', id FROM i`, terminatedOld)
 
-	if err := retentionJob(t, pool).Once(t.Context()); err != nil {
+	if err := retentionJob(t, pool).Once(workerContext(t)); err != nil {
 		t.Fatal(err)
 	}
 	for name, tt := range map[string]struct {
@@ -152,6 +152,10 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT (SELECT count(*) FROM ingresses) + (SELECT count(*) FROM virtual_entities WHERE entity_type = 'ingress')`); n != 0 {
 		t.Errorf("rows of the ingress of a deleted session = %d, want 0", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM transition_history WHERE target_type = 'ingress'
+		AND from_state = 'purging' AND to_state = 'purged'`); n != 1 {
+		t.Errorf("completed purges of the ingress = %d, want 1", n)
 	}
 }
 

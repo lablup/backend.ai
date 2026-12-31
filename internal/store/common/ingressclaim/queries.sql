@@ -257,7 +257,7 @@ JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
 WHERE b.entity_type = @entity_type AND b.entity_id = @entity_id::uuid AND f.state <> 'releasing'
 ORDER BY f.id;
 
--- name: PendClaimTargetFrontends :exec
+-- name: PendClaimTargetFrontends :execrows
 -- The frontends of the targets that are not being released. The rows are locked in the order of
 -- their ids, as every write of several frontends locks them.
 WITH locked AS MATERIALIZED (
@@ -315,14 +315,6 @@ SET state = 'releasing',
     changed_at = now(),
     updated_at = now()
 WHERE id = ANY(@ids::uuid[]);
-
--- name: ListEmptyClaimSessionIngresses :many
--- The ingresses of the sessions whose backend has no frontend.
-SELECT b.ingress_id::uuid AS id
-FROM ingress_backends b
-WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
-ORDER BY b.ingress_id;
 
 -- name: RecordTrafficApplied :exec
 -- Records once for the present ratio of the deployment, when no ingress frontend of it waits to

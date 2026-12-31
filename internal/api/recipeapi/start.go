@@ -87,6 +87,8 @@ func sessionStart(in session.CreateInput) (recipe.StartInput, error) {
 		SuggestInput: recipe.SuggestInput{RecipeID: r.RecipeID, RevisionID: r.RevisionID, ProjectID: &in.ProjectID},
 		Kind:         recipe.KindSession, Owner: in.UserID, ConfigurationID: r.ConfigurationID,
 		DeviceModelID: device, ResourceGroupID: in.ResourceGroupID, Written: writtenSettings(in), Values: r.Inputs,
+		// A list of the request, an empty one too, replaces that of the recipe.
+		ListsFrontends: in.IngressFrontends != nil,
 	}, nil
 }
 
@@ -200,6 +202,9 @@ func startedSession(in session.CreateInput, started recipe.Started) (session.Cre
 		ResourceGroupID: &started.ResourceGroupID, Started: &started.Recipe, IngressFrontends: in.IngressFrontends,
 		ClusterSize: s.ClusterSize, Tier: s.Tier, Priority: s.Priority, IsPreemptible: s.IsPreemptible, Tag: s.Tag,
 	}
+	if out.IngressFrontends == nil {
+		out.IngressFrontends = startedFrontends(s)
+	}
 	if s.SessionType != nil {
 		out.Kind = new(session.Kind(strings.ToLower(*s.SessionType)))
 	}
@@ -241,6 +246,19 @@ func startedSession(in session.CreateInput, started recipe.Started) (session.Cre
 		out.KernelGroups = append(out.KernelGroups, group)
 	}
 	return out, nil
+}
+
+// startedFrontends is the list of the recipe as a session create takes it, nil when not written.
+func startedFrontends(s *recipe.SessionSettings) []session.AppFrontendInput {
+	items := s.Frontends()
+	if items == nil {
+		return nil
+	}
+	out := make([]session.AppFrontendInput, len(items))
+	for i, f := range items {
+		out[i] = session.AppFrontendInput{AppName: f.AppName, GroupID: f.GroupID}
+	}
+	return out
 }
 
 // startedGroup is the kernel group of settled values, which hold no deleted reference.

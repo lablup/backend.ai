@@ -255,7 +255,10 @@ WHERE p.session_profile_id = ANY(@ids::uuid[])
 ORDER BY p.session_profile_id, t.slot_name;
 
 -- name: ListSuggestionImages :many
-SELECT id, state, architecture FROM images WHERE id = ANY(@ids::uuid[]);
+-- service_ports is as GetCreateImage of the session store reads it.
+SELECT id, state, architecture,
+    COALESCE(CASE WHEN label_overrides ? @label::text THEN label_overrides ->> @label::text ELSE labels ->> @label::text END, '')::text AS service_ports
+FROM images WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSuggestionAgents :many
 -- The agents of the groups. A session is placed on a placeable one, as ComputeAgents of the

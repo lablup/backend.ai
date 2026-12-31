@@ -5,8 +5,8 @@
 //   - Remove deletes a releasing frontend, and the ingress of a backend left with none if its
 //     deletion is wanted or its target has ended
 //     (ingressclaim.Writer.RemoveReleased). Call it once the routes are deleted: it gives up the
-//     name and port. One that is gone is success. A deployment that lost a backend has its other
-//     frontends pended and its Machine woken.
+//     name and port. One that is gone is success. A session or a deployment that lost a backend has
+//     its other frontends pended and its Machine woken.
 //   - Defer puts a frontend that was not removed behind the others.
 //   - DueGroups returns the replica groups whose app Service is to be deleted: those terminating
 //     or terminated for a grace time that no route sends to, and the purged ones that the purge

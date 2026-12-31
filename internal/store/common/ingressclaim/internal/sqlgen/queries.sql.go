@@ -740,35 +740,6 @@ func (q *Queries) ListEmptyClaimIngresses(ctx context.Context, db DBTX, ids []uu
 	return items, nil
 }
 
-const listEmptyClaimSessionIngresses = `-- name: ListEmptyClaimSessionIngresses :many
-SELECT b.ingress_id::uuid AS id
-FROM ingress_backends b
-WHERE b.entity_type = 'session' AND b.entity_id = ANY($1::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
-ORDER BY b.ingress_id
-`
-
-// The ingresses of the sessions whose backend has no frontend.
-func (q *Queries) ListEmptyClaimSessionIngresses(ctx context.Context, db DBTX, sessionIds []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := db.Query(ctx, listEmptyClaimSessionIngresses, sessionIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockAddressFrontends = `-- name: LockAddressFrontends :exec
 SELECT f.id
 FROM ingress_frontends f
@@ -1135,7 +1106,7 @@ func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingres
 	return err
 }
 
-const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :exec
+const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :execrows
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
@@ -1158,9 +1129,12 @@ type PendClaimTargetFrontendsParams struct {
 
 // The frontends of the targets that are not being released. The rows are locked in the order of
 // their ids, as every write of several frontends locks them.
-func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
-	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
-	return err
+func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) (int64, error) {
+	result, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
