@@ -833,6 +833,45 @@ class TestArtifactRevisionRepository:
 
         assert rejected_revision.status == ArtifactStatus.REJECTED
 
+    @pytest.mark.parametrize("status", [ArtifactStatus.PULLING, ArtifactStatus.VERIFYING])
+    async def test_cancel_running_import(
+        self,
+        artifact_repository: ArtifactRepository,
+        sample_revision_id: uuid.UUID,
+        status: ArtifactStatus,
+    ) -> None:
+        """A revision being imported goes back to SCANNED"""
+        await artifact_repository.update_artifact_revision_status(sample_revision_id, status)
+
+        await artifact_repository.cancel_artifact_revision_import(sample_revision_id)
+
+        revision = await artifact_repository.get_artifact_revision_by_id(sample_revision_id)
+        assert revision.status == ArtifactStatus.SCANNED
+
+    @pytest.mark.parametrize(
+        "status",
+        [
+            ArtifactStatus.SCANNED,
+            ArtifactStatus.NEEDS_APPROVAL,
+            ArtifactStatus.AVAILABLE,
+            ArtifactStatus.FAILED,
+            ArtifactStatus.REJECTED,
+        ],
+    )
+    async def test_cancel_without_running_import(
+        self,
+        artifact_repository: ArtifactRepository,
+        sample_revision_id: uuid.UUID,
+        status: ArtifactStatus,
+    ) -> None:
+        """A revision that is not being imported keeps its status"""
+        await artifact_repository.update_artifact_revision_status(sample_revision_id, status)
+
+        await artifact_repository.cancel_artifact_revision_import(sample_revision_id)
+
+        revision = await artifact_repository.get_artifact_revision_by_id(sample_revision_id)
+        assert revision.status == status
+
     async def test_reset_artifact_revision_status(
         self,
         artifact_repository: ArtifactRepository,

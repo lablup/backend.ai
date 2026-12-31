@@ -574,6 +574,19 @@ class ArtifactDBSource:
             await db_sess.execute(stmt)
             return revision_id
 
+    async def cancel_artifact_revision_import(self, revision_id: uuid.UUID) -> None:
+        """Put the revision back to SCANNED, or leave it as it is when no import is running."""
+        async with self._db.begin_session() as db_sess:
+            stmt = (
+                sa.update(ArtifactRevisionRow)
+                .where(
+                    ArtifactRevisionRow.id == revision_id,
+                    ArtifactRevisionRow.status.in_(ArtifactStatus.import_in_progress()),
+                )
+                .values(status=ArtifactStatus.SCANNED)
+            )
+            await db_sess.execute(stmt)
+
     async def update_artifact_revision_status(
         self, artifact_revision_id: uuid.UUID, status: ArtifactStatus
     ) -> uuid.UUID:
