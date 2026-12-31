@@ -67566,7 +67566,7 @@ Added in 27.01.0. The batch settings of a ` + "`" + `BATCH` + "`" + ` session.
 """
 input SessionBatchInput {
   """
-  Command the kernel runs.
+  Command the kernel runs. It is not empty or blank.
   """
   startupCommand: String!
   """

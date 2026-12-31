@@ -2130,7 +2130,7 @@ components:
           format: date-time
           type: string
         startup_command:
-          description: Command the kernel runs.
+          description: Command the kernel runs. It is not empty or blank.
           type: string
         timeout_sec:
           description: Seconds after the start at which the session is terminated.

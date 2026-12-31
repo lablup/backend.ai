@@ -6,8 +6,9 @@
 //     of a vfolder has the data gid and mode 2775, a user directory the user's uid and mode 0700.
 //     At a mismatch it writes a termination message with the kind and the path and ends with 1.
 //     Then it writes the user and the groups to /etc/passwd and /etc/group, makes
-//     /home/work and the sudoers file, sources /opt/container/bootstrap.sh of the image, drops
-//     to the user and executes itself again as `resident`. It never continues as root. It first
+//     /home/work and the sudoers file, sources /opt/container/bootstrap.sh of the image, gives
+//     its standard streams to the user, so that a command can open /dev/stderr, drops to the
+//     user and executes itself again as `resident`. It never continues as root. It first
 //     takes the variables of the user out of its own environment, and it follows no link below
 //     the root directory when it writes.
 //   - As the user: it runs the bootstrap script of the user and then opens the readiness port.

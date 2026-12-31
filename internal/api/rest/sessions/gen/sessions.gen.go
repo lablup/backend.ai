@@ -2062,7 +2062,7 @@ type SessionBatchInput struct {
 	// StartsAt Time to start the session at. Left out starts it as soon as it is placed.
 	StartsAt *time.Time `json:"starts_at,omitempty"`
 
-	// StartupCommand Command the kernel runs.
+	// StartupCommand Command the kernel runs. It is not empty or blank.
 	StartupCommand string `json:"startup_command"`
 
 	// TimeoutSec Seconds after the start at which the session is terminated.

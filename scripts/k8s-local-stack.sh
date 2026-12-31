@@ -326,16 +326,23 @@ id_of() {
 }
 
 # shared_data_gid prints the data gid of the execution environment: the group of the vfolders, or
-# null when the node does not see the group the host gave the volume root.
+# null when a node does not see the group the host gives a directory of the shared volume.
 shared_data_gid() {
-	local host node
-	# shellcheck disable=SC2012
-	host=$(ls -ldn "$BAI_STORAGE_VOLUME_DIR" | awk '{print $4}')
-	node=$(docker exec "$cluster-control-plane" stat -c %g "/var/bai/volumes/$BAI_STORAGE_VOLUME_ID")
-	if [ "$host" = "$node" ]; then
+	local probe node
+	probe=$(mktemp -d "$BAI_STORAGE_VOLUME_DIR/.gid-probe.XXXXXX") || die "cannot make a directory in $BAI_STORAGE_VOLUME_DIR"
+	if ! chgrp "$BAI_STORAGE_DATA_GID" "$probe"; then
+		rmdir "$probe"
+		die "cannot give a directory of the shared volume the group $BAI_STORAGE_DATA_GID"
+	fi
+	if ! node=$(docker exec "$cluster-control-plane" stat -c %g "/var/bai/volumes/$BAI_STORAGE_VOLUME_ID/${probe##*/}"); then
+		rmdir "$probe"
+		die "cannot read the group of the shared volume on the node $cluster-control-plane"
+	fi
+	rmdir "$probe" || die "cannot remove $probe"
+	if [ "$node" = "$BAI_STORAGE_DATA_GID" ]; then
 		echo "$BAI_STORAGE_DATA_GID"
 	else
-		echo "the nodes do not see the group of the shared volume ($node, the host has $host): no data gid" >&2
+		echo "the nodes do not see the group of the shared volume ($node, the host gave $BAI_STORAGE_DATA_GID): no data gid" >&2
 		echo null
 	fi
 }

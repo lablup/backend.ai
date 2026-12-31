@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -443,7 +444,8 @@ func missingFields(final built, s Settings) []string {
 	switch s := s.(type) {
 	case *SessionSettings:
 		batch := s.SessionType != nil && *s.SessionType == "BATCH"
-		need(!batch || (s.Batch != nil && s.Batch.StartupCommand != nil), "batch.startupCommand")
+		need(!batch || (s.Batch != nil && s.Batch.StartupCommand != nil && strings.TrimSpace(*s.Batch.StartupCommand) != ""),
+			"batch.startupCommand")
 		need(s.Batch == nil || s.SessionType != nil, "sessionType")
 		need(s.Interpolation == nil || len(s.Interpolation.Delimiters) > 0, "interpolation.delimiters")
 	case *DeploymentSettings:
