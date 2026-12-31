@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 )
 
@@ -48,7 +48,7 @@ func readPassword(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (p storedPassw
 // A user v1 stored with any of its five algorithms logs in with the password, and the stored
 // value becomes pbkdf2_sha256 with the facts of the password change unchanged.
 func TestAUserOfEveryV1PasswordHashLogsIn(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	url := startedServerOn(t, pool) + app.APIPrefix + "/v2/auth/login"
 	login := func(name, password string) reply {
 		return as(t, "").do(http.MethodPost, url, `{"slug":"password","username":"`+name+`@example.com","password":"`+password+`"}`)

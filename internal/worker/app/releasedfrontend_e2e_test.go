@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	ingressid "github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
@@ -50,7 +50,7 @@ func (e *releasedEnv) Notify(entity.Type) { e.woken++ }
 // newReleasedEnv builds the job on a test database; the test is skipped under -short.
 func newReleasedEnv(t *testing.T) *releasedEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	e := &releasedEnv{t: t, pool: pool, cluster: environment.NewFakeEnvironment("default")}
 	store, err := workerreleasedfrontend.New(pool, e)
 	if err != nil {

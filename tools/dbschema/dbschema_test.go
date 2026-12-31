@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/migrations"
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
@@ -119,7 +119,7 @@ func TestRenderCollision(t *testing.T) {
 // TestMatchesDatabase checks the parsed tables and columns of the real migrations against
 // the database they create. A partitioned table is a table and its partitions are not. The type is the name in pg_type, `enum` for an enum, `[]` for an array.
 func TestMatchesDatabase(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 
 	got, err := migration.ParseTables(migrations.Files)
 	if err != nil {

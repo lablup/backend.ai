@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -49,7 +49,7 @@ type deploymentGroupFixture struct {
 func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 	t.Helper()
 	logs, _ := captureLogs(t)
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	rows := ingressFrontendRows{t: t, pool: pool}
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})

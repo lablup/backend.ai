@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
@@ -42,7 +42,7 @@ func (a tokenAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) {
 // The image and the default folder of a recipe are read with their own READ: the READ of the
 // recipe gives neither. A purged image is told apart from an unreadable one.
 func TestServerServesTheReferencesOfARecipe(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	auth := tokenAuth{}

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestEveryTableWithALifecycleHasARegisteredMachine(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	c, err := app.Options{Postgres: db.Options{URL: dbtest.URL(t, pool)}, Holder: "holder"}.Complete()
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func domainRows(t *testing.T, pool *pgxpool.Pool, name string) int {
 // type arrives. The domain is written with SQL, since the worker app does not import an
 // API store.
 func TestTheWorkerPurgesADomainOnTheWakeUp(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	c, err := app.Options{
 		Postgres: db.Options{URL: dbtest.URL(t, pool)},
 		Holder:   "holder",

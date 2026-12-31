@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/secret"
 )
 
@@ -41,7 +42,7 @@ func TestSecretsCommandNeedsTheDatabase(t *testing.T) {
 // The command encrypts the stored secrets again with the key of the file and prints the count
 // per column and key id.
 func TestSecretsCommandReencryptsAndReportsStatus(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	if _, err := pool.Exec(t.Context(), `INSERT INTO credentials (name, type, secret) VALUES ('c', 'basic', 'legacy-plaintext')`); err != nil {
 		t.Fatal(err)
 	}

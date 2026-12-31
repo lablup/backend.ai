@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -23,7 +24,7 @@ import (
 )
 
 func TestStartAssemblesTheDomainStore(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func (p positionsFromPool) ReadPositions(ctx context.Context, user entity.UserID
 }
 
 func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	ctx := t.Context()
 	var domainID uuid.UUID
 	if err := pool.QueryRow(ctx, `INSERT INTO domains (name, state) VALUES ('home', 'ready') RETURNING id`).Scan(&domainID); err != nil {
@@ -131,7 +132,7 @@ func TestAPIPutsTheWritePositionsOfTheActingUserInTheContext(t *testing.T) {
 // Without a standby every read runs on the primary, so the server does not add the query
 // of the write positions to each request.
 func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	plain, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +169,7 @@ func TestPositionReaderExistsOnlyWithAStandby(t *testing.T) {
 // is checked without a change here; the store of a slot is checked by
 // TestSlotsConnectOnlyWhenBuilt.
 func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +193,7 @@ func TestStartAssemblesEveryStoreTheRoutesNeed(t *testing.T) {
 // export_test.go: REST only, or filled when made) is left out. A slot added to newSlots is
 // checked without a change here.
 func TestSlotsConnectOnlyWhenBuilt(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	s, err := app.New(t.Context(), completedAt(t, dbtest.URL(t, pool)))
 	if err != nil {
 		t.Fatal(err)

@@ -13,7 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/historyapi/historyapitest"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -44,7 +44,7 @@ func (c *countingRegistries) BulkGet(ctx context.Context, items []domain.Registr
 
 // Every `node` and `nodes` field of one request reads each type once.
 func TestNodesOfOneRequestAreOneBulkReadPerType(t *testing.T) {
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	ops := &countingOps{Ops: env.Store}
 	regs := &countingRegistries{RegistryOps: env.Store.Registries()}
 	res, err := resolver.New(domainapi.Stores{Domains: ops, Registries: regs}, &historyapitest.Fake{})

@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
@@ -29,7 +29,7 @@ import (
 
 // A recipe the store saved is read over GraphQL.
 func TestServerServesARecipe(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	base := startedServerOn(t, pool)
 
 	singletons, err := rbacstore.LoadSingletons(t.Context(), pool)
@@ -126,7 +126,7 @@ func TestServerServesARecipe(t *testing.T) {
 
 // A project member with the CREATE of recipes creates one over GraphQL and reads it back.
 func TestServerCreatesARecipe(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	member := seed.NewUser(t, pool, seed.User{Domain: domain})

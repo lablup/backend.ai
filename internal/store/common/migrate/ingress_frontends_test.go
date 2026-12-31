@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -117,7 +118,7 @@ func insertGroup(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
 // previous address is cleared.
 func TestIngressFrontendGroupChangeKeepsThePreviousClaims(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	old, next := insertGroup(t, pool, "old"), insertGroup(t, pool, "next")
 	first := mustInsertFrontend(t, pool, frontendRow{old, "a", 8443})
 	if err := rename(t, pool, first, frontendRow{next, "a", 8443}); err != nil {
@@ -154,7 +155,7 @@ func TestIngressFrontendGroupChangeKeepsThePreviousClaims(t *testing.T) {
 // A name and a port other than 443 belong to one frontend of a group, its previous ones included.
 func TestIngressFrontendAddressesAreUniqueInAGroup(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	public, authenticated := defaultGroup(t, pool, "public"), defaultGroup(t, pool, "authenticated")
 	first := mustInsertFrontend(t, pool, frontendRow{public, "a", 443})
 	mustInsertFrontend(t, pool, frontendRow{public, "b", 443})
@@ -184,7 +185,7 @@ func TestIngressFrontendAddressesAreUniqueInAGroup(t *testing.T) {
 // A frontend refers to claims of its own, which stay while it names them.
 func TestIngressFrontendClaimsAreChecked(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	group := defaultGroup(t, pool, "public")
 	first := mustInsertFrontend(t, pool, frontendRow{group, "a", 8443})
 	mustInsertFrontend(t, pool, frontendRow{group, "b", 9443})
@@ -228,7 +229,7 @@ func TestIngressFrontendClaimsAreChecked(t *testing.T) {
 // and logins go with it, and the tokens of the ingress go with the ingress.
 func TestIngressFrontendDeletes(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	group := insertGroup(t, pool, "g")
 	frontend := mustInsertFrontend(t, pool, frontendRow{group, "a", 443})
 	var backend, target uuid.UUID
@@ -303,7 +304,7 @@ func TestIngressFrontendDeletes(t *testing.T) {
 
 func TestIngressBackendAndAccessConstraints(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	group := defaultGroup(t, pool, "authenticated")
 	frontend := mustInsertFrontend(t, pool, frontendRow{group, "a", 443})
 	session := sessionNode(t, pool)

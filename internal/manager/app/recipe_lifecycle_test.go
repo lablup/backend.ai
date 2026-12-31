@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -100,7 +100,7 @@ func workloads(t *testing.T, pool *pgxpool.Pool, project entity.ProjectID, recip
 
 // A recipe is renamed, deleted, restored and purged over REST and GraphQL alike.
 func TestServerRunsTheLifecycleOfARecipe(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	admin := seed.NewUser(t, pool, seed.User{Domain: domain})

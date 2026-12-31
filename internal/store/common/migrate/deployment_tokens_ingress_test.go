@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/ruletest"
 	"github.com/lablup/backend.ai/internal/store/common/ingressaddress"
@@ -385,7 +384,7 @@ func TestDeploymentTokenMigrationStopsOnARepeatedHash(t *testing.T) {
 // After the step a token without an expiry is committed only while a dependency refers to it.
 func TestUnexpiringTokenNeedsADependency(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	db := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(1)

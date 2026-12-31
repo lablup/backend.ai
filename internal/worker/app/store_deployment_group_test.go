@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	devicemodeldomain "github.com/lablup/backend.ai/internal/domain/devicemodel"
@@ -68,7 +68,7 @@ type storeDeploymentEnv struct {
 
 func newStoreDeploymentEnv(t *testing.T) *storeDeploymentEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	user := seed.NewUser(t, pool, seed.User{Domain: domain})
 	e := &storeDeploymentEnv{World: &deploymentstoretest.World{Pool: pool}, store: deploymentstoretest.New(t, pool)}

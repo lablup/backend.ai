@@ -27,6 +27,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/agent"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -341,7 +342,7 @@ func newWorldWith(t *testing.T, o worldOptions) *world {
 	if o.storage {
 		s = storageFromEnv(t)
 	}
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	auth := &switchAuth{}
 	auth.set(entity.NewID[entity.UserKind](uuid.Must(uuid.NewV7())))
 	w := &world{t: t, pool: pool, cluster: c, storage: s, api: startManagerWith(t, pool, auth)}

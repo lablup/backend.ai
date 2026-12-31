@@ -16,6 +16,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -196,7 +197,7 @@ func leaseHolder(t *testing.T, pool *pgxpool.Pool) string {
 }
 
 func TestTheWorkerPurgesADomainOnTheWakeUpOfThePurgeRequest(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domains := startManager(t, pool)
 	startWorker(t, pool, "worker-1")
 	waitUntil(t, "the lease of the domain", waitFor, func() bool { return leaseHolder(t, pool) == "worker-1" })
@@ -206,7 +207,7 @@ func TestTheWorkerPurgesADomainOnTheWakeUpOfThePurgeRequest(t *testing.T) {
 }
 
 func TestAnotherWorkerTakesOverWhenTheHolderOfTheLeaseStops(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domains := startManager(t, pool)
 	workers := map[string]*workerapp.Worker{
 		"worker-1": startWorker(t, pool, "worker-1"),

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workeraccesslogin "github.com/lablup/backend.ai/internal/store/worker/accesslogin"
@@ -43,7 +43,7 @@ type accessLoginEnv struct {
 
 func newAccessLoginEnv(t *testing.T) *accessLoginEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store, err := workeraccesslogin.New(pool)
 	require.NoError(t, err)
 	return &accessLoginEnv{t: t, pool: pool, store: store}

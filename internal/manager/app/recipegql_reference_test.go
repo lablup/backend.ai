@@ -19,7 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/gen"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -65,7 +65,7 @@ func (l *sqlLog) take() []string {
 // Recipes that each name other images are read with the statements one recipe takes.
 func TestRecipeImagesTakeAFixedNumberOfStatements(t *testing.T) {
 	log := &sqlLog{}
-	config := dbtest.New(t).Config()
+	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = log
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	require.NoError(t, err)

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/api/compat"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -75,7 +75,7 @@ func ingressGatewayResourceGroup(t *testing.T, pool *pgxpool.Pool, name string, 
 // A domain and a project read the ingress gateways of the groups allowed to them, and no longer
 // after the unlink.
 func TestServerReadsIngressGatewaysOfTheAllowedGroups(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	admin := seed.NewUser(t, pool, seed.User{Domain: domain})

@@ -13,7 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/domainapi"
 	domainsrest "github.com/lablup/backend.ai/internal/api/rest/domains"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/domain"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -42,7 +42,7 @@ func (f *fakeStorage) DomainAssignmentLists(_ context.Context, ids []entity.Doma
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	mux := http.NewServeMux()
 	storage := &fakeStorage{items: map[entity.DomainID][]storagegroup.DomainAssignment{}}
 	domainsrest.Mount(mux, "/api", domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries(), Storage: storage}, validate.New())

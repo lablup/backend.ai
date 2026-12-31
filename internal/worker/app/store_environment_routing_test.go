@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/executionenvironment"
 	"github.com/lablup/backend.ai/internal/domain/session"
@@ -71,7 +71,7 @@ func storeRoutingSession(id uuid.UUID) entity.SessionID { return entity.NewID[en
 // and a kernel with no agent: the kernel specs, the termination requests and the targets carry the
 // environment of the agent of each kernel, and the router sends each kernel only to its environment.
 func TestTheStoreReadsTheEnvironmentOfTheAgentOfEachKernelAndTheRouterSendsEachKernelThere(t *testing.T) {
-	e := sessiontest.New(t, dbtest.New(t))
+	e := sessiontest.New(t, migrationtest.New(t))
 	envA, envB := storeRoutingEnvironment(t, e, "env-a"), storeRoutingEnvironment(t, e, "env-b")
 	sessionA, kernelA := e.AddSession(e.GroupA, "on-a")
 	sessionB, kernelB := e.AddSession(e.GroupA, "on-b")

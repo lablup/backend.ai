@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	"github.com/lablup/backend.ai/internal/runtime/fake"
 	workeragent "github.com/lablup/backend.ai/internal/store/worker/agent"
@@ -66,7 +67,7 @@ func purgeResult(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) (string, []stri
 // With the real worker store, the fake runtime deletes the images of a pending request and the
 // result is in the row.
 func TestTheRoutineEndsAPendingRowWithTheAnswerOfTheRuntime(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	st, err := workeragent.New(pool)
 	if err != nil {
 		t.Fatal(err)

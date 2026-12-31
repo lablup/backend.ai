@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 )
@@ -27,7 +28,7 @@ func completed(t *testing.T) app.Completed {
 // global entity, so a test that calls Start needs it; it is skipped under -short.
 func databaseURL(t *testing.T) string {
 	t.Helper()
-	return dbtest.URL(t, dbtest.New(t))
+	return dbtest.URL(t, migrationtest.New(t))
 }
 
 func completedAt(t *testing.T, url string) app.Completed {
@@ -342,7 +343,7 @@ func TestMainBadInput(t *testing.T) {
 }
 
 func TestStartFailsWithoutTheGlobalEntity(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	if _, err := pool.Exec(t.Context(), `DELETE FROM virtual_entities WHERE entity_type IN ('global', 'scheduling_profile', 'retention_policy', 'metric_preset')`); err != nil {
 		t.Fatal(err)
 	}

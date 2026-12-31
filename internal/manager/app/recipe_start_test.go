@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -40,7 +40,7 @@ type recipeStartEnv struct {
 
 func newRecipeStartEnv(t *testing.T) recipeStartEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	w := sessionstoretest.New(t, pool)
 	user := entity.NewID[entity.UserKind](w.User)
 	admin := entity.NewID[entity.UserKind](w.NewUser(t))

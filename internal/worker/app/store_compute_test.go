@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -39,7 +39,7 @@ type storeComputeEnv struct {
 
 func newStoreComputeEnv(t *testing.T) *storeComputeEnv {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store := newSessionStore(t, pool, storeDropWake{})
 	world := sessionstoretest.New(t, pool)
 	ctx := requestctx.WithRequestID(context.Background(), "request-1")

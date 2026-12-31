@@ -15,7 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/metricpresetapi"
 	"github.com/lablup/backend.ai/internal/api/metricpresetcategoryapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/metricpreset"
 	"github.com/lablup/backend.ai/internal/domain/metricpresetcategory"
@@ -63,7 +63,7 @@ func (f *fakePresets) ListByCategory(_ context.Context, in metricpreset.Category
 
 // The `presets` fields of the categories of one request are one list.
 func TestPresetsOfCategoriesAreOneListPerRequest(t *testing.T) {
-	env := domainstoretest.New(t, dbtest.New(t))
+	env := domainstoretest.New(t, migrationtest.New(t))
 	res, err := resolver.New(domainapi.Stores{Domains: env.Store, Registries: env.Store.Registries()}, &historyapitest.Fake{})
 	if err != nil {
 		t.Fatal(err)

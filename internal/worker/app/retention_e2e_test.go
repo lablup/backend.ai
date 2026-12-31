@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
 	workerretention "github.com/lablup/backend.ai/internal/store/worker/retention"
@@ -117,7 +117,7 @@ func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 // Past the retention period the finished sessions and their kernels are deleted; a finished
 // session within the period and a running one stay, however old.
 func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	setPolicy(t, pool, policySpec{"sessions", 30, true})
 	terminatedOld := addSession(t, pool, "terminated", 60)
 	cancelledOld := addSession(t, pool, "cancelled", 45)
@@ -162,7 +162,7 @@ func TestSessionsPastTheRetentionAreDeleted(t *testing.T) {
 // A disabled policy deletes nothing of its category and is not recorded as swept; an enabled
 // one deletes the old rows of its category and keeps the new ones.
 func TestDisabledPolicyKeepsItsRows(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	user := addUser(t, pool)
 	for _, age := range []string{"90 days", "1 day"} {
 		execSQL(t, pool, `INSERT INTO audit_logs (operation, action_name, action_id, description, status, created_at)
@@ -190,7 +190,7 @@ func TestDisabledPolicyKeepsItsRows(t *testing.T) {
 // An enabled logs policy deletes the old audit logs and keeps the new ones; the category is not
 // deleted whole (the deliveries of the notifications are not), so it is not recorded as swept.
 func TestLogsAreNotRecordedAsSwept(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	for _, age := range []string{"90 days", "1 day"} {
 		execSQL(t, pool, `INSERT INTO audit_logs (operation, action_name, action_id, description, status, created_at)
 			VALUES ('create', 'x', gen_random_uuid(), 'd', 'success', now() - $1::interval)`, age)
@@ -209,7 +209,7 @@ func TestLogsAreNotRecordedAsSwept(t *testing.T) {
 
 // A batch holds at most limit rows, the sessions and their kernels together.
 func TestSessionBatchCountsKernels(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	setPolicy(t, pool, policySpec{"sessions", 30, true})
 	for range 3 {
 		addSession(t, pool, "terminated", 60)
@@ -237,7 +237,7 @@ func TestSessionBatchCountsKernels(t *testing.T) {
 // Past the retention period the finished app requests are deleted, of a running session too; a
 // pending or running request and a finished one within the period stay.
 func TestFinishedAppRequestsPastTheRetentionAreDeleted(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	setPolicy(t, pool, policySpec{"sessions", 30, true})
 	running := addSession(t, pool, "running", 0)
 	add := func(app string, status session.AppRequestStatus, days int) {

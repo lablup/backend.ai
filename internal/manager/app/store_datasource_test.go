@@ -10,14 +10,14 @@ import (
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	"github.com/lablup/backend.ai/internal/datasourceplugin/datasourceplugintest"
 	datasourceprometheus "github.com/lablup/backend.ai/internal/datasourceplugin/prometheus"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/store/api/datasource/datasourcestoretest"
 )
 
 // The queries go to the default data source as the row is at each query.
 func TestTheDefaultMetricsFollowTheRow(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	s := datasourcestoretest.New(t, pool, datasourceplugintest.Kinds(t)).Store
 	registry := datasourceplugin.NewRegistry()
 	provider, err := datasourceprometheus.NewProvider(datasourceprometheus.Options{})

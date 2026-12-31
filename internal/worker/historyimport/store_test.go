@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/history"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -66,7 +66,7 @@ func count(t *testing.T, pool *pgxpool.Pool, session uuid.UUID) (total, distinct
 // The copy that stops after two batches goes on after them when the worker starts again, and no
 // row is copied twice.
 func TestTheCopyResumesAfterARestartWithoutRepeatingARow(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store, err := workerhistoryimport.New(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func searchAsSuperadmin(t *testing.T, pool *pgxpool.Pool, target history.Target)
 // The copied rows come back through the scoped search of the history store, newest first, with
 // the values of the old rows.
 func TestTheCopiedRowsKeepTheirValues(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store, err := workerhistoryimport.New(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestTheCopiedRowsKeepTheirValues(t *testing.T) {
 
 // Two workers that save the same batch leave one copy of its rows and count its skipped rows once.
 func TestASecondSaveOfABatchChangesNothing(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	store, err := workerhistoryimport.New(pool)
 	if err != nil {
 		t.Fatal(err)

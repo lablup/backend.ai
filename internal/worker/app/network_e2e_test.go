@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/worker"
 	"github.com/lablup/backend.ai/internal/reconcile"
@@ -92,7 +93,7 @@ func networkState(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 
 // A creating network is created on the runtime and becomes ready, once.
 func TestACreatingNetworkBecomesReady(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
 	startNetworks(t, pool, rt)
@@ -101,7 +102,7 @@ func TestACreatingNetworkBecomesReady(t *testing.T) {
 
 // A network the runtime rejects fails with the reason of the runtime.
 func TestARejectedNetworkFails(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	id := addNetwork(t, pool, "creating", nil)
 	rt := fake.NewTargetedNetworks()
 	rt.Reject(id.String(), "driver_unknown", "no such driver")
@@ -118,7 +119,7 @@ func TestARejectedNetworkFails(t *testing.T) {
 // A network whose purge is requested is deleted from the runtime and then from the table, but
 // not while an unfinished session names it: it stays ready until the session ends.
 func TestAPurgedNetworkWaitsForItsSessions(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	purged := "purged"
 	id := addNetwork(t, pool, "ready", &purged)
 	session := uuid.Must(uuid.NewV7())

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 )
 
 // TestMigrate runs the upgrade of each schema and also compares the schema with the one of an
@@ -26,7 +27,7 @@ import (
 func TestMigrate(t *testing.T) {
 	t.Parallel()
 	admin := dbtest.NewEmpty(t)
-	empty := describe(t, dbtest.New(t))
+	empty := describe(t, migrationtest.New(t))
 	m, err := buildManager(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

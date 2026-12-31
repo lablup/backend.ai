@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
@@ -25,7 +26,7 @@ type wakeupFixture struct {
 
 func newWakeupFixture(t *testing.T) wakeupFixture {
 	t.Helper()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	base := startedServerOn(t, pool)
 	cfg, err := db.Options{URL: dbtest.URL(t, pool)}.Complete()
 	if err != nil {

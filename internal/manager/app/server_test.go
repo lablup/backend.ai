@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/api/middleware"
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -42,7 +43,7 @@ func (a bearerAuth) Authenticate(r *http.Request) (requestctx.ActorUser, error) 
 // URL of the server.
 func startedServer(t *testing.T) string {
 	t.Helper()
-	return startedServerOn(t, dbtest.New(t))
+	return startedServerOn(t, migrationtest.New(t))
 }
 
 // startedServerOn is startedServer on the database of pool.
@@ -290,7 +291,7 @@ func TestServerServesTheRegistryRelations(t *testing.T) {
 // The lists and the searches of the relations, and the relation filter of the domain search,
 // are served by both APIs.
 func TestServerServesTheRegistryRelationLists(t *testing.T) {
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	base := startedServerOn(t, pool)
 	registry := func(name string) string {
 		t.Helper()

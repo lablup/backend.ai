@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -156,7 +157,7 @@ func insertIngressGateway(t *testing.T, pool *pgxpool.Pool, r ingressGatewayRow)
 
 func TestIngressGatewayConstraints(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	public, authenticated := defaultGroup(t, pool, "public"), defaultGroup(t, pool, "authenticated")
 	env := insertID(t, pool, `INSERT INTO public.execution_environments (name, kind) VALUES ('e1', 'fake') RETURNING id`)
 	other := insertID(t, pool, `INSERT INTO public.execution_environments (name, kind) VALUES ('e2', 'fake') RETURNING id`)
@@ -194,7 +195,7 @@ func TestIngressGatewayConstraints(t *testing.T) {
 
 func TestIngressGatewayGroupConstraints(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	const insert = `INSERT INTO public.ingress_gateway_groups (name, purpose, network, wildcard_domain, https_ports, tcp_ports, is_default)
 		VALUES ($1, 'public', 'external', $2, $3, $4, $5)`
 	if _, err := pool.Exec(t.Context(), insert, "a", "apps.example.com", []int32{443, 8443}, []int32{22}, false); err != nil {
@@ -218,7 +219,7 @@ func TestIngressGatewayGroupConstraints(t *testing.T) {
 // Only a domain and a project that exist may use a group, and the relations of one go with its node.
 func TestIngressGatewayGroupRelations(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := migrationtest.New(t)
 	group := defaultGroup(t, pool, "public")
 	const insert = `INSERT INTO public.entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id) VALUES ($1, $2, $3)`
 	node := func(entityType string) entity.RuntimeID {

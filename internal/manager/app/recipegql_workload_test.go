@@ -21,7 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/sessionapi"
 	"github.com/lablup/backend.ai/internal/api/validate"
-	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/migrationtest"
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -110,7 +110,7 @@ type workloadEnv struct {
 func newWorkloadEnv(t *testing.T) *workloadEnv {
 	t.Helper()
 	e := &workloadEnv{statements: &recipeStatements{}}
-	config := dbtest.New(t).Config()
+	config := migrationtest.New(t).Config()
 	config.ConnConfig.Tracer = e.statements
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	require.NoError(t, err)
