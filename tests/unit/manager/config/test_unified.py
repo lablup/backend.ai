@@ -21,7 +21,8 @@ def test_config_validation_supports_field_name_and_alias() -> None:
 
 
 def test_vfs_file_streaming_is_limited_by_silence_only() -> None:
-    timeout = StorageProxyClientTimeoutConfig().download_vfs_file_streaming.to_client_timeout()
+    config = StorageProxyClientTimeoutConfig.model_validate({})
+    timeout = config.download_vfs_file_streaming.to_client_timeout()
 
     assert timeout.total is None
     assert timeout.sock_read == 300.0

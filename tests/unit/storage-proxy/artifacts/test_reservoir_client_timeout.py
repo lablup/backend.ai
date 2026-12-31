@@ -55,7 +55,7 @@ async def _download(server: TestServer, client_config: ReservoirClientConfig) ->
 
 
 def test_default_limits_only_the_silence() -> None:
-    config = ReservoirClientConfig()
+    config = ReservoirClientConfig.model_validate({})
 
     assert config.timeout_total is None
     assert config.timeout_sock_read == 300.0
