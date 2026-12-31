@@ -13,6 +13,9 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
+// appGroupForeignKey is the constraint of the group kept on an app.
+const appGroupForeignKey = "fk_session_apps_group_id_ingress_gateway_groups"
+
 // settleFrontends checks the ingress frontends of a create against the apps of the session and
 // the groups its domain and project allow, before a row is written, and returns them in the
 // order they are written.
@@ -48,6 +51,10 @@ func (s *Store) writeFrontends(ctx context.Context, tx pgx.Tx, id entity.Session
 		if !f.Open {
 			group := f.GroupID
 			err := s.q.SetSessionAppGroup(ctx, tx, sqlgen.SetSessionAppGroupParams{SessionID: id, Name: f.AppName, IngressGatewayGroupID: &group})
+			// The group is purged since it was checked.
+			if db.ForeignKeyViolated(err, appGroupForeignKey) {
+				return session.FrontendNotAllowed(f.Index)
+			}
 			if err != nil {
 				return db.TranslateError(err, session.Type(), errcode.Create)
 			}

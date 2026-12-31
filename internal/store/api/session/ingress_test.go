@@ -305,7 +305,11 @@ func TestCreateWaitsForThePurgeOfItsGroup(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		port *int
-	}{{"kept", nil}, {"opened", ptr(443)}} {
+		path string
+	}{
+		{"kept", nil, "ingress_frontends[0].ingress_gateway_group_id"},
+		{"opened", ptr(443), "ingress_frontends[0]"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
 			group := e.ingressGroup(t, "gone", true)
@@ -333,7 +337,9 @@ func TestCreateWaitsForThePurgeOfItsGroup(t *testing.T) {
 			if err := purge.Commit(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			wantKind(t, <-done, errcode.InvalidInput)
+			err = <-done
+			wantKind(t, err, errcode.InvalidInput)
+			wantPath(t, err, c.path)
 			if n := e.number(t, `SELECT count(*) FROM sessions`); n != 0 {
 				t.Errorf("sessions = %d, want none", n)
 			}
