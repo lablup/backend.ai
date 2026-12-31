@@ -173,7 +173,7 @@ func TestWriteTables(t *testing.T) {
 					t.Errorf("no %s in\n%s", want, got)
 				}
 			}
-			if lines := strings.Count(got, "\",\n"); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
+			if lines := strings.Count(got, "\",\n") - strings.Count(got, `"rows `); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
 				t.Errorf("%d lines, want %d:\n%s", lines, len(test.want), got)
 			}
 		})
@@ -193,7 +193,6 @@ func build(s spec) { from := tableIdent(s.table); q("SELECT 1 FROM " + from); q(
 	f.file(infra, "templatedb.go", "package templatedb\nconst q = `SELECT 1 FROM pg_database, agents`")
 	f.depend(storePackage, "internal/store/api/x/xtest")
 	f.depend(storePackage, frame)
-	f.depend(storePackage, seed)
 	f.depend(storePackage, infra)
 	f.file(storePackage, "y_test.go", `package x_test
 const q = "SELECT 1 FROM users"`)
@@ -262,5 +261,31 @@ func TestWriteRemovesTheStaleFile(t *testing.T) {
 	got, err := f.generate(storePackage)
 	if err != nil || got != "" {
 		t.Errorf("got %q, error %v, want no file", got, err)
+	}
+}
+
+// The call takes the rows of minimum, and every migration file for a package of the store that
+// registers tables and is not in tablesOnly.
+func TestWriteRowsAndMigrations(t *testing.T) {
+	for _, test := range []struct {
+		pkg, body    string
+		allMigration bool
+	}{
+		{pkg: storePackage, body: `q("SELECT 1 FROM users")`, allMigration: true},
+		{pkg: "internal/store/api/usertoken", body: `q("SELECT 1 FROM users")`},
+		{pkg: storePackage, body: `q("SELECT 1 FROM pg_indexes")`},
+	} {
+		f := newFixture(t)
+		f.file(test.pkg, "x_test.go", testFile(test.body))
+		got, err := f.generate(test.pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got, `"`+rowsLine()+`"`) {
+			t.Errorf("%s: no line of the rows in\n%s", test.pkg, got)
+		}
+		if strings.Contains(got, "allmigrations.Line()") != test.allMigration {
+			t.Errorf("%s: every migration file is not %t in\n%s", test.pkg, test.allMigration, got)
+		}
 	}
 }

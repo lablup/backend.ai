@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/lablup/backend.ai/internal/dbtest"
+	"github.com/lablup/backend.ai/internal/dbtest/allmigrations"
 )
 
 func TestMain(m *testing.M) {
@@ -56,6 +57,8 @@ func TestMain(m *testing.M) {
 		"user_usage_buckets bc8fbdbeb16f7096e93df2a8ae676d35980594f476078e830c9be1708cc19bd9",
 		"users 53719bba5d1a3c6254eaca23be39c0028adcd6e697f729fa9fe78870aefbff05",
 		"virtual_entities 6b8c44d226fce4d9b136886e84b37ba10d8b98e5346415ca9a3a4f694baadca1",
+		"rows 67f36038c6dc617d1690a3aa482a8f94bd22632589924f3caeb147b7c54537c6",
+		allmigrations.Line(),
 	)
 	m.Run()
 }

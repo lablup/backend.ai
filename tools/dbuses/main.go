@@ -7,7 +7,9 @@
 //
 //	go generate ./tools/dbuses
 //
-// It passes the hash of the whole schema when the tables cannot be decided (`scan.go`).
+// It passes the hash of the whole schema when the tables cannot be decided (`scan.go`), and the
+// hash of dbtest/seed/minimum to every package. A package of the store that registers tables also
+// passes every migration file (`allmigrations.Line()`), except those of `tablesOnly`.
 package main
 
 import (

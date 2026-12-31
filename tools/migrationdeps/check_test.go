@@ -128,6 +128,19 @@ func TestCheck(t *testing.T) {
 			want:    []string{"delete the entry of internal/other from tools/migrationdeps/allowed.go: no package needs it"},
 		},
 		{
+			// internal/z imports internal/y and the external test of y imports z, so z is compiled
+			// again with the test files of y.
+			name: "a package compiled again for the test of another one does not count",
+			files: map[string][]string{
+				"internal/applies/a.go":    {"migrations"},
+				"internal/y/y.go":          nil,
+				"internal/y/y_test.go":     {"internal/applies"},
+				"internal/y/y_ext_test.go": {"internal/z"},
+				"internal/z/z.go":          {"internal/y"},
+			},
+			entries: []entry{temporary, applies, {pkg: "internal/y"}},
+		},
+		{
 			name:    "a wrong direct field fails",
 			entries: []entry{{pkg: "internal/dbtest", through: true}},
 			want:    []string{"internal/dbtest imports the migrations: true."},

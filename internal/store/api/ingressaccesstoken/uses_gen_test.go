@@ -12,6 +12,7 @@ import (
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"schema 1dca6c9e02a8bc18854b3dad99d7af00e2d74593e1324a645cf80c08166d0cd4",
+		"rows 67f36038c6dc617d1690a3aa482a8f94bd22632589924f3caeb147b7c54537c6",
 	)
 	m.Run()
 }

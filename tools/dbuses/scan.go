@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -11,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lablup/backend.ai/internal/dbtest/seed/minimum"
 	"github.com/lablup/backend.ai/tools/internal/migration"
 )
 
@@ -476,12 +479,24 @@ func newScanner(m module, hashes *migration.Hashes) (*scanner, error) {
 	return &scanner{module: m, hashes: hashes, reader: r}, nil
 }
 
+// tablesOnly reports whether the stored test results of the package depend on its registered
+// tables, not on every migration file.
+func (s *scanner) tablesOnly(path string) bool {
+	return slices.Contains([]string{"/internal/store/api/usertoken"}, strings.TrimPrefix(path, s.module.path))
+}
+
+// rowsLine is the line of the rows a database starts with, which the test binary does not contain.
+func rowsLine() string {
+	sum := sha256.Sum256([]byte(minimum.SQL()))
+	return "rows " + hex.EncodeToString(sum[:])
+}
+
 // infrastructure reports whether the package makes the databases of tests: its SQL is not
 // what a test reads.
 func (s *scanner) infrastructure(path string) bool {
 	return slices.Contains([]string{
 		"/internal/dbtest", "/internal/dbtest/templatedb", "/internal/dbtest/testdb",
-		"/internal/dbtest/migrationtest", "/internal/store/common/migrate",
+		"/internal/dbtest/migrationtest", "/internal/dbtest/allmigrations", "/internal/store/common/migrate",
 		"/internal/store/common/schema",
 	}, strings.TrimPrefix(path, s.module.path))
 }
@@ -523,6 +538,8 @@ func (s *scanner) scan(path string) (binary, error) {
 		}
 	}
 	deps := append(slices.Clone(s.module.tests[path]), path)
+	// Every database starts with the rows of minimum, which the test binary does not import.
+	deps = append(deps, s.module.path+"/internal/dbtest/seed/minimum")
 	slices.Sort(deps)
 	for _, dep := range slices.Compact(deps) {
 		if dep != path && s.infrastructure(dep) || strings.HasSuffix(dep, "/internal/store/common/schema") {

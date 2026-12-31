@@ -118,7 +118,7 @@ Read the `AGENTS.md` of a package before you work in it.
 - A new layer package gets a `doc.go` with its contract. Do not change a `depguard` rule to make an import pass; move the type or the code.
 - A test of a package with a database uses `dbtest.New`, or `dbtest.ReadOnly` for a check that writes nothing and reads query plans, and is skipped under `-short`.
 - `dbtest.New` and `dbtest.ReadOnly` hold the rows of `dbtest/seed/minimum` only. A test makes any other row it reads.
-- A package whose tests call `dbtest.New` or `dbtest.ReadOnly` commits the `uses_gen_test.go` that `go generate ./tools/dbuses` writes; a `TestMain` of the package calls `useTables()`. Run it after you change SQL, a table constant or a migration.
+- A package whose tests call `dbtest.New` or `dbtest.ReadOnly` commits the `uses_gen_test.go` that `go generate ./tools/dbuses` writes; a `TestMain` of the package calls `useTables()`. Run it after you change SQL, a table constant, a migration or `dbtest/seed/minimum`.
 - A test of the migrations, and a test outside `internal/store` that runs the product on an installed database, uses `dbtest/migrationtest` (`New`, `NewFrom`, `NewSeeded`).
 
 ## Typed ids and names
