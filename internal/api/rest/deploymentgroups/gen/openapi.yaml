@@ -167,7 +167,7 @@ components:
             type: string
           type: array
         deployment_id:
-          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet.
+          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
           format: uuid
           type: string
         kind:
@@ -223,19 +223,7 @@ components:
         created_at:
           $ref: '#/components/schemas/OrderDirection'
           x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt
-        name:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt
-        state:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt
-        updated_at:
-          $ref: '#/components/schemas/OrderDirection'
-          x-oapi-codegen-extra-tags:
-            validate: required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt
+            validate: required
       type: object
     DeploymentGroupPage:
       description: One page of deployment groups.

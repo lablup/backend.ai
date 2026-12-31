@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -26,7 +27,7 @@ import (
 
 // deploymentGroupFixture is a group "svc" of a deployment component "web" and a model component
 // "model", both made, and a second group "alpha". The dependency of "model" on "web" has a
-// token. The groups are made by the superadmin, who owns them.
+// token. The superadmin owns "svc" and the user "owner" owns "alpha".
 type deploymentGroupFixture struct {
 	t       *testing.T
 	rows    ingressFrontendRows
@@ -55,7 +56,7 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 	f := &deploymentGroupFixture{t: t, rows: rows, project: project, users: map[string]entity.UserID{}, logs: logs}
 	auth := namedAuth{}
 	for name, role := range map[string]rbac.SystemRole{
-		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "reader": rbac.User, "grouponly": rbac.User, "outsider": rbac.User,
+		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "reader": rbac.User, "grouponly": rbac.User, "owner": rbac.User,
 	} {
 		f.users[name] = seed.NewUser(t, pool, seed.User{Domain: domain})
 		auth[name] = requestctx.ActorUser{ID: f.users[name], Role: role}
@@ -66,6 +67,10 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 	}})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{f.users["grouponly"]}, Grants: []seed.Grant{groupRead}})
+	// The search of one's own groups needs the READ in one's own user scope.
+	for _, name := range []string{"reader", "owner"} {
+		seed.NewRole(t, pool, seed.Role{Scope: f.users[name].Runtime(), Users: []entity.UserID{f.users[name]}, Grants: []seed.Grant{groupRead}})
+	}
 
 	profile := rows.scan(`INSERT INTO scheduling_profiles (name, scheduler, handler_options) VALUES ('sp', 'fifo', '{}') RETURNING id`)
 	world := &deploymentstoretest.World{
@@ -80,14 +85,16 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 	model := world.ModelComponent(t, "model", "web")
 	web := world.PlainComponent(t, "web", []int32{8000})
 	web.Create.Revision.Environ = json.RawMessage(`{"SPEC_ONLY":"environ-of-the-spec"}`)
-	create := func(name string, files map[string]deployment.ModelFile, c ...deployment.DeploymentGroupComponentInput) deployment.DeploymentGroup {
+	create := func(ctx context.Context, name string, files map[string]deployment.ModelFile, c ...deployment.DeploymentGroupComponentInput) deployment.DeploymentGroup {
 		g, err := store.CreateDeploymentGroup(ctx, world.GroupOf(t, name, c...), files)
 		require.NoError(t, err)
 		return g
 	}
-	svc := create("svc", map[string]deployment.ModelFile{"model": {Asked: true}}, web, model)
+	svc := create(ctx, "svc", map[string]deployment.ModelFile{"model": {Asked: true}}, web, model)
 	f.svc = svc.ID.String()
-	f.alpha = create("alpha", nil, world.PlainComponent(t, "db", nil)).ID.String()
+	// The superadmin creates the second group as the user "owner", who then owns it.
+	owned := requestctx.WithActor(request, requestctx.UserActor(admin, requestctx.ActorUser{ID: f.users["owner"], Role: rbac.Superadmin}))
+	f.alpha = create(owned, "alpha", nil, world.PlainComponent(t, "db", nil)).ID.String()
 
 	// The worker makes the deployments and the token of the dependency.
 	plain := web.Create
@@ -109,6 +116,15 @@ func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 		hex.EncodeToString(sum[:]), base64.StdEncoding.EncodeToString(sum[:]), base64.RawURLEncoding.EncodeToString(sum[:]),
 	}
 	f.base = startedServerAs(t, pool, auth) + app.APIPrefix
+	// A share with a user goes to its personal project, which a user made through the API has.
+	// "outsider" reads the groups shared into that project and nothing else.
+	r := as(t, "admin").do(http.MethodPost, f.base+"/v2/users",
+		`{"domain_id":"`+domain.String()+`","email":"outsider@example.com","username":"outsider","password":"Password-of-outsider-1!"}`)
+	wantStatus(t, "user", r, http.StatusCreated)
+	outsider := entity.NewID[entity.UserKind](uuid.MustParse(r.body["id"].(string)))
+	f.users["outsider"], auth["outsider"] = outsider, requestctx.ActorUser{ID: outsider, Role: rbac.User}
+	personal := entity.NewID[entity.ProjectKind](rows.scan(`SELECT id FROM projects WHERE creator_id = $1 AND type = 'personal'`, outsider.UUID()))
+	seed.NewRole(t, pool, seed.Role{Scope: personal.Runtime(), Users: []entity.UserID{outsider}, Grants: []seed.Grant{groupRead}})
 	return f
 }
 
@@ -284,15 +300,21 @@ func TestServerSearchesDeploymentGroups(t *testing.T) {
 	for _, user := range []string{"admin", "monitor", "reader", "grouponly"} {
 		check(user+" scoped", f.rest(user, http.MethodPost, "deployment-groups/scoped/search", restScope), f.gql(user, scoped, project), 2, both)
 	}
-	check("owner", f.rest("admin", http.MethodPost, "deployment-groups/my/search", `{}`), f.gql("admin", my, nil), 2, both)
-	for _, user := range []string{"reader", "outsider"} {
-		check(user+" my", f.rest(user, http.MethodPost, "deployment-groups/my/search", `{}`), f.gql(user, my, nil), 0, []string{})
+	// The search of one's own groups answers those the caller owns.
+	for _, c := range []struct {
+		user string
+		want []string
+	}{{"admin", []string{f.svc}}, {"owner", []string{f.alpha}}, {"monitor", []string{}}, {"reader", []string{}}} {
+		check(c.user+" my", f.rest(c.user, http.MethodPost, "deployment-groups/my/search", `{}`), f.gql(c.user, my, nil), len(c.want), c.want)
 	}
 
 	for _, c := range []struct{ step, user, path, body, query string }{
 		{"reader", "reader", "deployment-groups/search", `{}`, page},
 		{"outsider", "outsider", "deployment-groups/search", `{}`, page},
 		{"outsider scoped", "outsider", "deployment-groups/scoped/search", restScope, scoped},
+		// Neither has a role in its own user scope.
+		{"grouponly my", "grouponly", "deployment-groups/my/search", `{}`, my},
+		{"outsider my", "outsider", "deployment-groups/my/search", `{}`, my},
 	} {
 		rest := f.rest(c.user, http.MethodPost, c.path, c.body)
 		require.Equal(t, http.StatusForbidden, rest.status, "%s: %v", c.step, rest.data)
@@ -314,9 +336,9 @@ func TestServerSearchesDeploymentGroups(t *testing.T) {
 		`{"scope":{"project_ids":["`+f.project.String()+`"]},"filter":{"NOT":[{"name":{"equals":"svc"}}]}}`)
 	gql = f.gql("reader", scoped, map[string]any{"scope": project["scope"], "filter": map[string]any{"NOT": []any{map[string]any{"name": map[string]any{"equals": "svc"}}}}})
 	check("scoped filtered", rest, gql, 1, []string{f.alpha})
-	rest = f.rest("admin", http.MethodPost, "deployment-groups/search", `{"order_by":[{"name":"asc"}],"limit":1,"offset":1}`)
-	gql = f.gql("admin", page, map[string]any{"orderBy": []any{map[string]any{"name": "ASC"}}, "limit": 1, "offset": 1})
-	check("second page by name", rest, gql, 2, []string{f.svc})
+	rest = f.rest("admin", http.MethodPost, "deployment-groups/search", `{"order_by":[{"created_at":"asc"}],"limit":1,"offset":1}`)
+	gql = f.gql("admin", page, map[string]any{"orderBy": []any{map[string]any{"createdAt": "ASC"}}, "limit": 1, "offset": 1})
+	check("second page by creation", rest, gql, 2, []string{f.alpha})
 
 	f.noSecrets()
 }

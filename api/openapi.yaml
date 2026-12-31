@@ -12173,7 +12173,7 @@ components:
             type: string
           type: array
         deployment_id:
-          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet.
+          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
           format: uuid
           type: string
         kind:
@@ -12246,12 +12246,6 @@ components:
       minProperties: 1
       properties:
         created_at:
-          $ref: '#/components/schemas/OrderDirection'
-        name:
-          $ref: '#/components/schemas/OrderDirection'
-        state:
-          $ref: '#/components/schemas/OrderDirection'
-        updated_at:
           $ref: '#/components/schemas/OrderDirection'
       type: object
     DeploymentGroupPage:

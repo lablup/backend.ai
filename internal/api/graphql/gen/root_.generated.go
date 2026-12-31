@@ -41476,7 +41476,7 @@ type DeploymentGroupComponent {
   """
   state: DeploymentGroupComponentState!
   """
-  UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet.
+  UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
   """
   deploymentId: UUID!
   """
@@ -41492,11 +41492,11 @@ type DeploymentGroupComponent {
   """
   createdAt: DateTime!
   """
-  The deployment of the component, of either kind. ` + "`" + `null` + "`" + ` before the deployment is made and when the caller may not read it.
+  The deployment of the component, of either kind. ` + "`" + `null` + "`" + ` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
   """
   deployment: Deployment
   """
-  The model deployment of ` + "`" + `modelDeploymentId` + "`" + `. ` + "`" + `null` + "`" + ` for the other kind, before it is made, and when the caller may not read it.
+  The model deployment of ` + "`" + `modelDeploymentId` + "`" + `. ` + "`" + `null` + "`" + ` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
   """
   modelDeployment: ModelDeployment
 }
@@ -41644,10 +41644,7 @@ input ScopedDeploymentGroupFilter {
 Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 """
 input DeploymentGroupOrderBy @oneOf {
-  name: OrderDirection = null @goTag(key: "validate", value: "required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt")
-  state: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt")
-  createdAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt")
-  updatedAt: OrderDirection = null @goTag(key: "validate", value: "required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt")
+  createdAt: OrderDirection = null @goTag(key: "validate", value: "required")
 }
 
 """

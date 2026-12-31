@@ -5891,7 +5891,7 @@ type DeploymentGroupComponent struct {
 	Kind DeploymentGroupComponentKind `json:"kind"`
 	// The current state of the component.
 	State DeploymentGroupComponentState `json:"state"`
-	// UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet.
+	// UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
 	DeploymentID uuid.UUID `json:"deploymentId"`
 	// UUID of the model deployment of a component of the kind `MODEL_DEPLOYMENT`, the same as `deploymentId`. `null` for the other kind.
 	ModelDeploymentID *uuid.UUID `json:"modelDeploymentId,omitempty"`
@@ -5899,9 +5899,9 @@ type DeploymentGroupComponent struct {
 	DependsOn []string `json:"dependsOn"`
 	// Time the component was added.
 	CreatedAt time.Time `json:"createdAt"`
-	// The deployment of the component, of either kind. `null` before the deployment is made and when the caller may not read it.
+	// The deployment of the component, of either kind. `null` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
 	Deployment *Deployment `json:"deployment,omitempty"`
-	// The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, and when the caller may not read it.
+	// The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
 	ModelDeployment *ModelDeployment `json:"modelDeployment,omitempty"`
 }
 
@@ -5922,10 +5922,7 @@ type DeploymentGroupKey struct {
 
 // Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentGroupOrderBy struct {
-	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt"`
-	State     *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"`
-	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt"`
-	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
 }
 
 // Added in 27.01.0. One page of deployment groups.

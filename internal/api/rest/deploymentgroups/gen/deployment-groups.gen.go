@@ -232,7 +232,7 @@ type DeploymentGroupComponent struct {
 	// DependsOn Names of the components this one depends on.
 	DependsOn []string `json:"depends_on"`
 
-	// DeploymentId UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet.
+	// DeploymentId UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
 	DeploymentId openapi_types.UUID `json:"deployment_id"`
 
 	// Kind The entity a component of a deployment group is made as.
@@ -273,16 +273,7 @@ type DeploymentGroupFilter struct {
 // DeploymentGroupOrderBy Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentGroupOrderBy struct {
 	// CreatedAt Order direction for sorting.
-	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt"`
-
-	// Name Order direction for sorting.
-	Name *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt"`
-
-	// State Order direction for sorting.
-	State *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"`
-
-	// UpdatedAt Order direction for sorting.
-	UpdatedAt *OrderDirection `json:"updated_at,omitempty" validate:"required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt"`
+	CreatedAt *OrderDirection `json:"created_at,omitempty" validate:"required"`
 }
 
 // DeploymentGroupPage One page of deployment groups.

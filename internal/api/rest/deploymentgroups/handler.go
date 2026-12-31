@@ -151,22 +151,14 @@ func searchInput(f *gen.AdminDeploymentGroupFilter, o *[]gen.DeploymentGroupOrde
 func orders(keys []gen.DeploymentGroupOrderBy) ([]query.Order[deployment.DeploymentGroupOrder], error) {
 	out := make([]query.Order[deployment.DeploymentGroupOrder], 0, len(keys))
 	for _, k := range keys {
-		for _, e := range []struct {
-			field deployment.DeploymentGroupOrder
-			dir   *gen.OrderDirection
-		}{
-			{deployment.OrderDeploymentGroupName, k.Name}, {deployment.OrderDeploymentGroupState, k.State},
-			{deployment.OrderDeploymentGroupCreatedAt, k.CreatedAt}, {deployment.OrderDeploymentGroupUpdatedAt, k.UpdatedAt},
-		} {
-			if e.dir == nil {
-				continue
-			}
-			d, err := restfilter.Direction(invalidSearch, *e.dir)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: e.field, Direction: d})
+		if k.CreatedAt == nil {
+			continue
 		}
+		d, err := restfilter.Direction(invalidSearch, *k.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: deployment.OrderDeploymentGroupCreatedAt, Direction: d})
 	}
 	return out, nil
 }
