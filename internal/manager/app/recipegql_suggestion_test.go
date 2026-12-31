@@ -29,6 +29,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	devicemodelstore "github.com/lablup/backend.ai/internal/store/api/devicemodel"
 	"github.com/lablup/backend.ai/internal/store/api/image/imagestoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
@@ -60,7 +61,10 @@ func TestRecipeSuggestionObjectsTakeAFixedNumberOfStatements(t *testing.T) {
 	})
 	require.NoError(t, err)
 	groups, err := resourcegroupstore.New(resourcegroupstore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 	models, err := devicemodelstore.New(devicemodelstore.Deps{

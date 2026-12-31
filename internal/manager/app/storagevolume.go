@@ -21,12 +21,9 @@ type storageVolumeSlot struct {
 
 func (s *storageVolumeSlot) build(d storeDeps) error {
 	st, err := storagevolumestore.New(storagevolumestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		History:   history.New(),
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		History:  history.New(),
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourceallocation"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -98,7 +99,7 @@ func newEnv(t *testing.T) *env {
 	e.kernel = entity.NewFieldID[entity.KernelKind](kernels[0])
 	f.Grant(e.userID, e.project.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
 	f.Grant(e.userID, e.domain.Runtime(), entity.ProjectKind{}.Type(), rbac.PermissionRead)
-	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
+	s, err := New(Deps{Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,8 +111,7 @@ func newEnv(t *testing.T) *env {
 
 func TestNewBuildsTheSearchSpecs(t *testing.T) {
 	if _, err := New(Deps{
-		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: noAudit{}, Positions: writepos.New()},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -262,8 +262,7 @@ func TestScopedAggregatesAnswerEachScope(t *testing.T) {
 func TestOrderIndexes(t *testing.T) {
 	pool := dbtest.ReadOnly(t)
 	store, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: noAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)

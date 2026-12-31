@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/vfolderautomount"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	vfolderautomountstore "github.com/lablup/backend.ai/internal/store/api/vfolderautomount"
@@ -88,13 +89,10 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *vfolderautomountstore.Store {
 		t.Fatal(err)
 	}
 	s, err := vfolderautomountstore.New(vfolderautomountstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake{},
 	})
 	if err != nil {
 		t.Fatal(err)

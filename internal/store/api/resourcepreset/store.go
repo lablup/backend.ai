@@ -5,25 +5,18 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/resourcepreset"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/resourcepreset/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
 }
 
 // Store runs the operations of the resource preset entity. Build it with New.
@@ -43,15 +36,15 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("resource preset store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("resource preset store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("resource preset store: Audit is required")
 	case d.Graph == nil:
 		return nil, errors.New("resource preset store: Graph is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("resource preset store: Positions is required")
 	}
 	spec, err := search.NewSpec(search.SpecOptions{
@@ -65,10 +58,10 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
+		std:      standard.Env{Pipeline: d.Pipeline, Graph: d.Graph},
 		graph:    d.Graph,
-		public:   d.Gate.PublicID(),
-		global:   d.Gate.GlobalID(),
+		public:   d.Pipeline.Gate.PublicID(),
+		global:   d.Pipeline.Gate.GlobalID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, scanner{}),

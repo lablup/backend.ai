@@ -19,11 +19,8 @@ type storagePolicySlot struct {
 
 func (s *storagePolicySlot) build(d storeDeps) error {
 	store, err := storagepolicystore.New(storagepolicystore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

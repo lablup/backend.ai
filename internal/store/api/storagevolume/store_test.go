@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/storagevolume"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	storagevolumestore "github.com/lablup/backend.ai/internal/store/api/storagevolume"
@@ -60,12 +61,9 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	store, err := storagevolumestore.New(storagevolumestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
-		History:   history.New(),
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		History:  history.New(),
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

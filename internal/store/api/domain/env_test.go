@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -133,13 +134,10 @@ func (e *env) buildStore(t *testing.T, pools *db.Pools, reader rbacstore.Permiss
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
-		Pools:     pools,
-		Gate:      rbacstore.NewGate(reader, singletons),
-		Audit:     e.rec,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: rbacstore.NewGate(reader, singletons), Audit: e.rec, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcepolicystore "github.com/lablup/backend.ai/internal/store/api/resourcepolicy"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -44,11 +45,8 @@ func userCtx(role rbac.SystemRole) context.Context {
 func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *resourcepolicystore.Store {
 	t.Helper()
 	store, err := resourcepolicystore.New(resourcepolicystore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

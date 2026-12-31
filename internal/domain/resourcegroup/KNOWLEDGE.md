@@ -5,9 +5,24 @@ description: "Decisions of the resource group port: resourceInfo and maxPerNode,
 scope: internal/domain/resourcegroup
 keywords: [resource group, resourceInfo, maxPerNode, aggregate, relation filter, session template, sqlc-vet-disable, usableResourceGroups, ResourceGroupAssignments]
 sources:
-  - internal/store/api/resourcegroup
+  - internal/store/api/resourcegroup/assignments.go
+  - internal/store/api/resourcegroup/deployments_filter.go
+  - internal/store/api/resourcegroup/info.go
+  - internal/store/api/resourcegroup/ops.go
+  - internal/store/api/resourcegroup/queries.sql
+  - internal/store/api/resourcegroup/relations.go
+  - internal/store/api/resourcegroup/rows.go
+  - internal/store/api/resourcegroup/scoped_search.go
+  - internal/store/api/resourcegroup/search.go
+  - internal/store/api/resourcegroup/sessions.go
+  - internal/store/api/resourcegroup/specs.go
+  - internal/store/api/resourcegroup/storagevolumes.go
+  - internal/store/api/resourcegroup/usable_search.go
   - internal/api/rest/resourcegroups
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable

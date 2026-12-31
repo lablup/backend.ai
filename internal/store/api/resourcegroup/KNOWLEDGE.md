@@ -5,8 +5,15 @@ description: "Purge conflicts of a resource group, default network driver, profi
 scope: internal/store/api/resourcegroup
 keywords: [resourcegroup, row.Conflict, network_driver, session_templates, sqlc-vet-disable]
 sources:
-  - internal/store/api/resourcegroup
+  - internal/store/api/resourcegroup/specs.go
+  - internal/store/api/resourcegroup/ops.go
+  - internal/store/api/resourcegroup/queries.sql
+  - internal/store/api/resourcegroup/relations.go
+  - internal/store/api/resourcegroup/search.go
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: draft

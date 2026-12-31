@@ -5,7 +5,9 @@ description: "Row locks of an offer of a deployment or an ingress and the target
 scope: internal/store/api/entityshare
 keywords: [entityshare, offer, IngressTargetName]
 sources:
-  - internal/store/api/entityshare
+  - internal/store/api/entityshare/queries.sql
+  - internal/store/api/entityshare/write.go
+  - internal/store/api/entityshare/names.go
   - internal/domain/entityshare/entityshare.go
 generated:
   by: claude-code/sonnet-5.6
@@ -23,7 +25,6 @@ The locks of an offer of a share. Background across packages is in the [store la
 ## An offer of an ingress locks its row
 
 - An offer of an entity share of an ingress locks the ingress row `FOR SHARE`. The request to purge it (an `UPDATE`) and its deletion wait for that lock, and the deletion removes the share with it. The offer locks no target, group or frontend besides the ingress row, so it does not deadlock with the deletion order. An offer of an ingress whose deletion is wanted is a conflict. A read of a share returns, as the target name, the name of the session or the deployment joined with the app name or the port (`entityshare.IngressTargetName`), and runs one more query per page for the ingress targets.
-- The store holds no pool: every read and write runs through the `pipeline.Env` of the assembly.
 
 ## An offer locks the row of its target
 

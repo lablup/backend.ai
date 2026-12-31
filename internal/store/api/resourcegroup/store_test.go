@@ -23,6 +23,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -85,13 +86,10 @@ type storeParts struct {
 func buildStore(t *testing.T, pool *pgxpool.Pool, p storeParts) *resourcegroupstore.Store {
 	t.Helper()
 	store, err := resourcegroupstore.New(resourcegroupstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), p.singletons),
-		Audit:     p.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    p.wakeup,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), p.singletons), Audit: p.audit, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   p.wakeup,
 	})
 	if err != nil {
 		t.Fatal(err)

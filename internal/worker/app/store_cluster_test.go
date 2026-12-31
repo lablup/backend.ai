@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/resourcegroup"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourcegroupstore "github.com/lablup/backend.ai/internal/store/api/resourcegroup"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -50,13 +51,10 @@ func newStoreGroupEnv(t *testing.T) *storeGroupEnv {
 		t.Fatal(err)
 	}
 	store, err := resourcegroupstore.New(resourcegroupstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     storeDropAudit{},
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: storeDropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	if err != nil {
 		t.Fatal(err)

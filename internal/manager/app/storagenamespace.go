@@ -25,12 +25,9 @@ func (s *storageNamespaceSlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := storagenamespacestore.New(storagenamespacestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
-		Registry:  storages.registry,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		Registry: storages.registry,
 	})
 	if err != nil {
 		return err

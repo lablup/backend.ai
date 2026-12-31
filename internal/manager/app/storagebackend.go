@@ -19,10 +19,7 @@ type storageBackendSlot struct {
 
 func (s *storageBackendSlot) build(d storeDeps) error {
 	st, err := storagebackendstore.New(storagebackendstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err
