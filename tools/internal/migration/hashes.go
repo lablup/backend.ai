@@ -19,6 +19,9 @@ type Hashes struct {
 	Functions map[string]Function // function -> what its body reads
 	// AllTables is the statements that change the value of every table.
 	AllTables []Statement
+	// Others is the relations that have no hash of their own: a view, a partition and a table
+	// made from a query. An old name of a table is not one, as nothing is under it.
+	Others []string
 }
 
 // Function is the tables a function reads. All is set when they cannot be decided.
@@ -58,8 +61,11 @@ type history struct {
 	functions map[string]*hashedFunction
 	others    map[string]bool // relations with no hash and old table names: naming one reads unknown tables
 	temp      map[string]bool // the temporary tables of the current file
+	renamed   map[string]bool // the names in others that are only the old name of a table
 	fks       Constraints
 	words     []string // the names in the current statement
+	// called is the functions the statements of the tables call, with the first such statement.
+	called map[string]Statement
 }
 
 // ParseHashes applies the Up section of every `*.sql` file of fsys, in name order. A statement
@@ -69,7 +75,9 @@ type history struct {
 //
 // It fails on two things whose names it cannot tell apart: a table, view or function made or
 // changed in a schema other than public and pg_temp, and a migration that has a temporary
-// relation with the name of a lasting one.
+// relation with the name of a lasting one. It fails too when a trigger, a DEFAULT, a CHECK,
+// a generated column or an index calls a function that reads tables: the hash of the table
+// would not change with those tables.
 //
 // Not followed: a foreign key added inside a DO block, so dropping its column or its table
 // later does not change the parent; and a function that runs DDL, called by
@@ -77,13 +85,45 @@ type history struct {
 func ParseHashes(fsys fs.FS) (*Hashes, error) {
 	h := &history{
 		tables: map[string]*hashedTable{}, indexes: map[string]string{},
-		functions: map[string]*hashedFunction{}, others: map[string]bool{},
-		fks: Constraints{NotNull: map[string]map[string]bool{}},
+		functions: map[string]*hashedFunction{}, others: map[string]bool{}, renamed: map[string]bool{},
+		fks: Constraints{NotNull: map[string]map[string]bool{}}, called: map[string]Statement{},
 	}
 	if err := upFiles(fsys, h.file); err != nil {
 		return nil, err
 	}
-	return h.hashes(), nil
+	out := h.hashes()
+	if err := h.definitionsReadNothing(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// definitionsReadNothing checks the functions of the statements of tables as they are after
+// the last migration.
+func (h *history) definitionsReadNothing(out *Hashes) error {
+	for _, name := range slices.Sorted(maps.Keys(h.called)) {
+		function, ok := out.Functions[name]
+		if ok && (function.All || len(function.Tables) > 0) {
+			s := h.called[name]
+			return fmt.Errorf("%s: the definition of a table calls %s, which reads tables: %s", s.File, name, s.SQL)
+		}
+	}
+	return nil
+}
+
+// define records the functions a statement of a table calls.
+func (h *history) define(node *pg.Node) {
+	switch node.GetNode().(type) {
+	case *pg.Node_CreateStmt, *pg.Node_AlterTableStmt, *pg.Node_IndexStmt, *pg.Node_CreateTrigStmt,
+		*pg.Node_CreateDomainStmt, *pg.Node_AlterDomainStmt:
+	default:
+		return
+	}
+	for _, word := range h.words {
+		if _, seen := h.called[word]; !seen && h.functions[word] != nil {
+			h.called[word] = h.statements[len(h.statements)-1]
+		}
+	}
 }
 
 func (h *history) file(file upFile) error {
@@ -103,6 +143,7 @@ func (h *history) file(file upFile) error {
 		}
 		h.statements = append(h.statements, Statement{File: file.name, SQL: stmt.text})
 		if h.apply(raw.GetStmt()) {
+			h.define(raw.GetStmt())
 			h.fks.apply(raw.GetStmt())
 		} else {
 			h.statements = h.statements[:len(h.statements)-1]
@@ -138,6 +179,11 @@ func (h *history) hashes() *Hashes {
 			stmts := slices.Concat(h.all, table.stmts)
 			slices.Sort(stmts)
 			out.Tables[name] = h.sum(slices.Compact(stmts))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(h.others)) {
+		if _, live := out.Tables[name]; !live && !h.renamed[name] {
+			out.Others = append(out.Others, name)
 		}
 	}
 	for name, function := range h.functions {
@@ -213,6 +259,7 @@ func functionName(parts []string) string {
 // other records a relation that has no hash of its own.
 func (h *history) other(name string) {
 	h.others[strings.ToLower(name)] = true
+	delete(h.renamed, strings.ToLower(name))
 }
 
 func (h *history) temporary(rel *pg.RangeVar) bool {

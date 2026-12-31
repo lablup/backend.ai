@@ -350,6 +350,7 @@ func (h *history) rename(stmt *pg.RenameStmt) bool {
 			delete(h.tables, name)
 			h.tables[renamed] = table
 			h.other(name)
+			h.renamed[strings.ToLower(name)] = true
 		} else {
 			h.other(renamed) // a view renamed with ALTER TABLE
 		}

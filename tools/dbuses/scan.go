@@ -30,11 +30,14 @@ type source struct {
 
 // patterns are the regular expressions of the SQL in a string literal.
 type patterns struct {
-	word, catalog, sqlFile, cut, verb *regexp.Regexp
-	readers                           map[string][]string // import path -> functions that read files
+	word, catalog, sqlFile, lock, cut, verb, closed *regexp.Regexp
+	readers                                         map[string][]string // import path -> functions that read files
 }
 
 func newPatterns() patterns {
+	// before is what comes before the name of a relation: a keyword, or the comma of a FROM list.
+	const before = `(\b(FROM|JOIN|INTO|UPDATE|TABLE|USING|TRUNCATE)\s+((IF (NOT )?EXISTS|ONLY)\s+)?` +
+		`|\bFROM\s+([a-z0-9_."]+(\s+(AS\s+)?[a-z0-9_]+)?\s*,\s*)+)(public\.)?"?`
 	return patterns{
 		word:    regexp.MustCompile(`[a-z0-9_]+`),
 		sqlFile: regexp.MustCompile(`(^|[\w*-])\.sql\b|sqlc\.ya?ml`),
@@ -48,10 +51,14 @@ func newPatterns() patterns {
 		},
 		catalog: regexp.MustCompile(`(?i)\b(information_schema|pg_catalog|regclass|to_regclass|pg_get_\w+def|` +
 			`pg_(class|attribute|attrdef|constraint|index|indexes|tables|type|enum|proc|trigger|namespace|views|matviews|depend|inherits|sequences?))\b`),
+		// The words of a row lock and of ON CONFLICT, which no name follows.
+		lock: regexp.MustCompile(`\b(FOR( NO KEY)?|DO)\s+UPDATE\b`),
 		// A literal that ends where the name of a relation, or the rest of it, is appended.
-		cut: regexp.MustCompile(`\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(public\.)?"?([a-z0-9]+_)*$`),
+		cut: regexp.MustCompile(before + `([a-z0-9]+_)*$`),
 		// A format verb in the place of the name of a relation.
-		verb: regexp.MustCompile(`\b(FROM|JOIN|INTO|UPDATE|TABLE)\s+(IF (NOT )?EXISTS\s+)?(ONLY\s+)?(public\.)?"?([a-z0-9]+_)*%`),
+		verb: regexp.MustCompile(before + `([a-z0-9]+_)*%`),
+		// A literal that ends the name it starts with, or starts a subquery.
+		closed: regexp.MustCompile(`^\s*(\(|"?(public\.)?"?[a-z0-9_]+"?[\s,();])`),
 	}
 }
 
@@ -104,7 +111,10 @@ func (r *reader) read(path string) (source, error) {
 		return source{}, err
 	}
 	s := source{name: file.Name.Name, tagged: integrationTagged(file)}
-	names := fileImports{dbtest: "-", schema: "-", frame: r.frame(path), paths: map[string]string{}}
+	names := fileImports{
+		dbtest: "-", schema: "-", frame: r.frame(path), paths: map[string]string{},
+		verified: map[*ast.BasicLit]bool{}, inner: map[ast.Expr]bool{},
+	}
 	for _, spec := range file.Imports {
 		names.add(r.module, spec)
 	}
@@ -132,7 +142,9 @@ type fileImports struct {
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
 	// schema.Table, which the compiler checks.
 	frame    bool
-	assigned map[string][]ast.Expr // of the declaration that is read
+	assigned map[string][]ast.Expr  // of the declaration that is read
+	verified map[*ast.BasicLit]bool // literals cut before a name, followed by one that is spelled
+	inner    map[ast.Expr]bool      // sums that are a part of a longer chain
 }
 
 func (r *reader) frame(path string) bool {
@@ -149,6 +161,8 @@ func assignments(decl ast.Decl) map[string][]ast.Expr {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
 			c.assign(n)
+		case *ast.ValueSpec:
+			c.declare(n)
 		case *ast.FuncType:
 			for _, field := range slices.Concat(fields(n.Params), fields(n.Results)) {
 				for _, name := range field.Names {
@@ -182,9 +196,25 @@ func (c assigned) lose(expr ast.Expr) {
 	}
 }
 
-// assign records `=` and `:=`; another assignment appends and keeps the start of the value.
+// declare records the values of a `var` or `const`; one without a value holds nothing.
+func (c assigned) declare(spec *ast.ValueSpec) {
+	for i, name := range spec.Names {
+		switch {
+		case len(spec.Values) == 0:
+		case len(spec.Names) != len(spec.Values):
+			c.lose(name)
+		default:
+			c.values[name.Name] = append(c.values[name.Name], spec.Values[i])
+		}
+	}
+}
+
+// assign records `=` and `:=`. Another assignment, such as `+=`, makes the value unknown.
 func (c assigned) assign(stmt *ast.AssignStmt) {
 	if stmt.Tok != token.ASSIGN && stmt.Tok != token.DEFINE {
+		for _, left := range stmt.Lhs {
+			c.lose(left)
+		}
 		return
 	}
 	for i, left := range stmt.Lhs {
@@ -228,7 +258,8 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 			s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(value), -1)...)
 			s.catalog = s.catalog || r.patterns.catalog.MatchString(value)
 			s.reads = s.reads || r.patterns.sqlFile.MatchString(value)
-			s.dynamic = s.dynamic || r.patterns.verb.MatchString(value)
+			sql := r.patterns.lock.ReplaceAllString(value, "")
+			s.dynamic = s.dynamic || r.patterns.verb.MatchString(sql) || !names.verified[n] && r.patterns.cut.MatchString(sql)
 		}
 	case *ast.SelectorExpr:
 		x, ok := n.X.(*ast.Ident)
@@ -242,82 +273,166 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 		if table, ok := r.constants[n.Sel.Name]; ok && x.Name == names.schema {
 			s.tables = append(s.tables, table)
 		}
+	case *ast.BinaryExpr:
+		if n.Op == token.ADD && !names.inner[n] {
+			r.concatenation(s, names, n)
+		}
 	case *ast.CallExpr:
 		if fn, ok := n.Fun.(*ast.Ident); ok && fn.Name == "useTables" {
 			s.useCall = true
 		}
-		for _, arg := range n.Args {
-			s.dynamic = s.dynamic || r.cutAlone(arg)
+	}
+}
+
+// concatenation checks the names that follow the literals cut before one. It marks a
+// literal verified when the name is spelled, and records the words of a name the literals
+// make together.
+func (r *reader) concatenation(s *source, names fileImports, n *ast.BinaryExpr) {
+	for sum := n; sum != nil; sum, _ = sum.X.(*ast.BinaryExpr) {
+		names.inner[sum], names.inner[sum.Y] = true, true
+	}
+	parts := terms(n)
+	if whole, ok := joined(parts); ok {
+		s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(whole), -1)...)
+	}
+	for i, part := range parts[:len(parts)-1] {
+		lit, ok := part.(*ast.BasicLit)
+		if !ok {
+			continue
 		}
-	case *ast.BinaryExpr:
-		if n.Op == token.ADD {
-			s.dynamic = s.dynamic || r.cutBefore(n, names)
-		}
-	case *ast.AssignStmt:
-		for _, value := range n.Rhs {
-			s.dynamic = s.dynamic || r.cutAlone(value)
+		value, ok := literal(lit)
+		if ok && r.patterns.cut.MatchString(r.patterns.lock.ReplaceAllString(value, "")) && r.spelledName(parts[i+1:], names) {
+			names.verified[lit] = true
 		}
 	}
 }
 
-// cutAlone reports whether expr is a literal, not concatenated here, that ends where the name
-// of a relation is appended.
-func (r *reader) cutAlone(expr ast.Expr) bool {
-	value, ok := literal(expr)
-	return ok && r.patterns.cut.MatchString(value)
-}
-
-// cutBefore reports whether the concatenation appends to such a literal something other than
-// the name of a table the files spell.
-func (r *reader) cutBefore(n *ast.BinaryExpr, names fileImports) bool {
-	left := n.X
-	if sum, ok := left.(*ast.BinaryExpr); ok && sum.Op == token.ADD {
-		left = sum.Y
+// spelledName reports whether the terms start with a relation name the files spell.
+func (r *reader) spelledName(parts []ast.Expr, names fileImports) bool {
+	n := 0
+	var name strings.Builder
+	for ; n < len(parts); n++ {
+		value, ok := literal(parts[n])
+		if !ok {
+			break
+		}
+		name.WriteString(value)
 	}
-	return r.cutAlone(left) && !spelledTable(n.Y, names)
-}
-
-// spelledTable reports whether the name expr starts with is one the files spell: a literal, a
-// schema constant, a table of the search frame, or a variable that holds only these.
-func spelledTable(expr ast.Expr, names fileImports) bool {
-	return spelled(expr, names, map[string]bool{})
-}
-
-func spelled(expr ast.Expr, names fileImports, seen map[string]bool) bool {
-	switch e := expr.(type) {
-	case *ast.BasicLit:
+	switch {
+	case n == len(parts):
 		return true
-	case *ast.ParenExpr:
-		return spelled(e.X, names, seen)
-	case *ast.BinaryExpr:
-		return spelled(e.X, names, seen)
-	case *ast.SelectorExpr:
-		x, ok := e.X.(*ast.Ident)
-		return ok && x.Name == names.schema
-	case *ast.Ident:
-		values := names.assigned[e.Name]
-		if seen[e.Name] {
+	case n > 0:
+		return r.patterns.closed.MatchString(name.String())
+	}
+	switch r.kind(parts[0], names, map[string]bool{}) {
+	case closedName:
+		return true
+	case openName:
+		if len(parts) == 1 {
 			return true
 		}
-		seen[e.Name] = true
-		return len(values) > 0 && !slices.ContainsFunc(values, func(v ast.Expr) bool { return !spelled(v, names, seen) })
-	case *ast.CallExpr:
-		return spelledCall(e, names, seen)
+		next, ok := literal(parts[1])
+		return ok && strings.IndexAny(next, " \n\t,();") == 0
 	}
 	return false
 }
 
-func spelledCall(e *ast.CallExpr, names fileImports, seen map[string]bool) bool {
+// terms returns the operands of a chain of `+` in order.
+func terms(expr ast.Expr) []ast.Expr {
+	if sum, ok := expr.(*ast.BinaryExpr); ok && sum.Op == token.ADD {
+		return append(terms(sum.X), terms(sum.Y)...)
+	}
+	return []ast.Expr{expr}
+}
+
+// joined returns the text of the terms when every one is a literal.
+func joined(parts []ast.Expr) (string, bool) {
+	var out strings.Builder
+	for _, part := range parts {
+		value, ok := literal(part)
+		if !ok {
+			return "", false
+		}
+		out.WriteString(value)
+	}
+	return out.String(), true
+}
+
+// nameKind is what an expression says of the relation name it starts with.
+type nameKind int
+
+const (
+	unknownName nameKind = iota
+	openName             // spelled, and text appended to it changes it
+	closedName           // spelled, or a subquery, and ended
+)
+
+// kind returns the kind of the name of expr: a literal, a schema constant, a table of the
+// search frame, or a variable that holds only these.
+func (r *reader) kind(expr ast.Expr, names fileImports, seen map[string]bool) nameKind {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		value, _ := literal(e)
+		return r.textKind(value)
+	case *ast.ParenExpr:
+		return r.kind(e.X, names, seen)
+	case *ast.BinaryExpr:
+		parts := terms(e)
+		if value, ok := joined(parts); ok {
+			return r.textKind(value)
+		}
+		if first, ok := literal(parts[0]); ok && strings.HasPrefix(first, "(") {
+			return closedName
+		}
+	case *ast.SelectorExpr:
+		if x, ok := e.X.(*ast.Ident); ok && x.Name == names.schema {
+			return openName
+		}
+	case *ast.Ident:
+		return r.variableKind(e.Name, names, seen)
+	case *ast.CallExpr:
+		return r.callKind(e, names, seen)
+	}
+	return unknownName
+}
+
+func (r *reader) textKind(value string) nameKind {
+	if r.patterns.closed.MatchString(value) {
+		return closedName
+	}
+	return openName
+}
+
+// variableKind is the weakest kind of the values of the variable.
+func (r *reader) variableKind(name string, names fileImports, seen map[string]bool) nameKind {
+	if seen[name] {
+		return closedName
+	}
+	seen[name] = true
+	out := unknownName
+	for i, value := range names.assigned[name] {
+		if k := r.kind(value, names, seen); i == 0 || k < out {
+			out = k
+		}
+	}
+	return out
+}
+
+func (r *reader) callKind(e *ast.CallExpr, names fileImports, seen map[string]bool) nameKind {
 	switch fn := e.Fun.(type) {
 	case *ast.Ident:
 		if fn.Name == "string" && len(e.Args) == 1 {
-			return spelled(e.Args[0], names, seen)
+			return r.kind(e.Args[0], names, seen)
 		}
-		return names.frame && (fn.Name == "tableIdent" || fn.Name == "ident")
+		if names.frame && (fn.Name == "tableIdent" || fn.Name == "ident") {
+			return closedName
+		}
 	case *ast.SelectorExpr:
-		return names.frame && fn.Sel.Name == "fromSQL"
+		if names.frame && fn.Sel.Name == "fromSQL" {
+			return closedName
+		}
 	}
-	return false
+	return unknownName
 }
 
 func testingM(fn *ast.FuncDecl) bool {
@@ -446,6 +561,9 @@ func (s *scanner) lines(path string, b binary) ([]string, string) {
 		tables[table] = true
 	}
 	for _, word := range b.words {
+		if slices.Contains(s.hashes.Others, word) {
+			return whole, "the relation " + word + " has no hash of its own"
+		}
 		tables[word] = true
 		if function, ok := s.hashes.Functions[word]; ok {
 			if function.All {

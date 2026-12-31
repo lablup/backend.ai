@@ -60,6 +60,7 @@ func (f *fixture) generate(pkg string) (string, error) {
 			"selected": {Tables: []string{"kernels"}},
 			"run":      {All: true},
 		},
+		Others: []string{"user_view"},
 	})
 	if err != nil {
 		f.t.Fatal(err)
@@ -132,6 +133,27 @@ func TestWriteTables(t *testing.T) {
 		{name: "appended scanned value", body: `table := "users"
 	scan(&table)
 	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended name of parts", body: `q("SELECT 1 FROM " + "domain" + suffix)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended variable extended", body: `table := "users"
+	table += "_mounts"
+	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended variable declared with a call", body: `var table = build()
+	table = "users"
+	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended schema constant extended", body: `q("SELECT 1 FROM " + string(schema.Users) + suffix)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "returned literal", body: `f := func() string { return "SELECT 1 FROM " }
+	_ = f`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "constant literal", body: `const head = "SELECT 1 FROM "
+	q(head + name)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "slice element", body: `q([]string{"SELECT 1 FROM ", name})`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "USING", body: `q("DELETE FROM users USING " + name)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "TRUNCATE", body: `q("TRUNCATE " + name)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "comma of a FROM list", body: `q("SELECT 1 FROM users u, " + name)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "format verb in a FROM list", body: `q(fmt.Sprintf("SELECT 1 FROM users, %s", name))`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended name of constant parts", body: `q("SELECT 1 FROM " + "dom" + "ains")`, want: []string{`"domains d"`}},
+		{name: "appended subquery", body: `sub := "(SELECT 1 FROM users" + where + ")"
+	q("SELECT 1 FROM " + sub)`, want: []string{`"users u"`}},
+		{name: "relation with no hash", body: `q("SELECT 1 FROM users, user_view")`, want: []string{`"schema all"`, "no hash of its own"}},
 		{name: "appended call", body: `q("UPDATE " + plural("user") + " SET a = 1")`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "appended rest of a name", body: `q("SELECT 1 FROM agent_" + kind)`, want: []string{`"schema all"`, "builds the name"}},
 		{name: "format verb", body: `q(fmt.Sprintf("INSERT INTO %s VALUES (1)", name))`, want: []string{`"schema all"`, "builds the name"}},

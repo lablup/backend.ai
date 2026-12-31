@@ -293,6 +293,46 @@ func TestParseHashesRejects(t *testing.T) {
 	}
 }
 
+// A view and a partition have no hash of their own.
+func TestParseHashesOthers(t *testing.T) {
+	h := parseHashes(t, hashBase, `-- +goose Up
+CREATE VIEW public.seen AS SELECT 1 AS a;
+CREATE TABLE public.part PARTITION OF public.other FOR VALUES IN (1);
+ALTER TABLE public.child RENAME TO kid;
+ALTER TABLE public.parent RENAME TO folks;
+CREATE VIEW public.parent AS SELECT 1 AS a;`)
+	if want := []string{"parent", "part", "seen"}; !slices.Equal(h.Others, want) {
+		t.Errorf("others = %v, want %v", h.Others, want)
+	}
+}
+
+// A statement of a table that calls a function reading tables is not followed.
+func TestParseHashesRejectsReadsOfADefinition(t *testing.T) {
+	tests := map[string]string{
+		"default":         `ALTER TABLE public.child ADD COLUMN n bigint DEFAULT public.peek();`,
+		"column default":  `CREATE TABLE public.t (n bigint DEFAULT public.peek());`,
+		"check":           `ALTER TABLE public.child ADD CONSTRAINT ck CHECK (public.peek() > 0);`,
+		"generated":       `ALTER TABLE public.child ADD COLUMN n bigint GENERATED ALWAYS AS (public.peek()) STORED;`,
+		"index":           `CREATE INDEX ON public.child ((public.peek()));`,
+		"index predicate": `CREATE INDEX ON public.child (id) WHERE public.peek() > 0;`,
+		"trigger":         `CREATE TRIGGER t BEFORE INSERT ON public.child FOR EACH ROW EXECUTE FUNCTION public.peek();`,
+		"domain":          `CREATE DOMAIN public.d AS int CHECK (public.peek() > VALUE);`,
+		"replaced later": `ALTER TABLE public.child ADD COLUMN n int DEFAULT public.stamp();
+CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT count(*)::int FROM public.other $$;`,
+	}
+	for name, next := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseHashes(fstest.MapFS{
+				"0001_base.sql": {Data: []byte(hashBase)},
+				"0002_next.sql": {Data: []byte("-- +goose Up\n" + next)},
+			})
+			if err == nil || !strings.Contains(err.Error(), "which reads tables") {
+				t.Errorf("error = %v, want one of a function that reads tables", err)
+			}
+		})
+	}
+}
+
 // lastingTriggerOrView reports whether the statement creates a trigger or a view that stays.
 func lastingTriggerOrView(stmt *pg.Node) bool {
 	view := stmt.GetViewStmt().GetView()
