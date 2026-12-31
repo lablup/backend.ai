@@ -29,6 +29,7 @@ func All() []*analysis.Analyzer {
 		SiblingImport(),
 		StandardOperation(),
 		LayerImport(),
+		UngatedEntry(),
 	}
 }
 

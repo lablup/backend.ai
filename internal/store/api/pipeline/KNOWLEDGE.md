@@ -97,6 +97,7 @@ type Writer[T any] interface {
 ## Writes with no gate decision run with their own entry
 
 - A write with no acting user whose caller proves itself in the body (the secret of a webhook, or the access to the database for `manager seed apply` and `manager token issue`) runs with `pipeline.WriteAsWorker`. It has no gate decision and no audit entry, its actor is the worker, and the history rows are the trace. The proof is read first with `pipeline.ReadPublic` and only a match writes. A manager command has no proof to read first: its access to the database is the proof. Storing again, on the login path, a password that verified against a value of v1 (`RehashPassword` of `store/api/login`) is a `pipeline.WriteAsWorker` too; it writes no history row.
+- A store function that calls an entry with no permission decision is listed with its reason in `tools/lint/rules/ungatedentry_exceptions.go`, and the `bai` analyzer `ungatedentry` rejects a use that is not in the list.
 
 ## The subtests of pipeline share a database
 

@@ -104,7 +104,8 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - A reader of the server (the table above) reads by the keys it is given; its rows are not the answer of the request.
 - A read of those rows declares `ReadPrimary`.
 - `ReadPublic` needs no actor, makes no gate decision and records nothing. Its operation is a READ. It runs in a `REPEATABLE READ READ ONLY` transaction on the pool picked without write positions.
-- List a `ReadPublic` route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.
+- A `ReadPublic` that an HTTP route calls without authentication lists the route in the `openPaths()` of the slot of the entity, `"<METHOD> /api/..."`: `newHandler` serves it without authentication.
+  - This does not apply to a read that the authentication, the server or a manager command calls with no route, or that an authenticated request makes before its operation.
 - Only a route with a method and no path variable (`{`) can be open. The method and the whole path match: `HEAD`, a trailing slash and a percent-encoded path are authenticated.
 - `ReadSignedIn` needs an actor and makes no permission decision: its operation is a READ, it records nothing and it runs in the read transaction of `Read`.
 - `ReadSignedIn` is for a catalog open to everyone, whose rows have no owner and no scope.
@@ -114,7 +115,8 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 
 - It needs no actor and runs the body in a read-write transaction with the worker as the actor of the context.
 - It makes no gate decision and records no audit entry, so read the proof first with `ReadPublic` and call `WriteAsWorker` only on a match. The history rows it writes name the worker and are the trace.
-- Route it as an open path in the `openPaths()` of the slot, like `ReadPublic`.
+- A `WriteAsWorker` that an HTTP route before the login calls (a webhook, the login) lists the route in the `openPaths()` of the slot.
+  - A write of the authentication (the last use of a token, the last access of a session), a manager command and a creation at start-up open no route.
 - The count of failed logins (`loginfailure`) commits in its own `WriteAsWorker`, so the refusal of the login keeps it.
 - A manager command (`Store.Seed` of `manager seed apply`, `Store.Issue` of `manager token issue`) calls it with no HTTP route.
 - `Store.Seed` checks the request (the fields, the permission matrix) in the body; `Store.Issue` checks the fields before `WriteAsWorker` and the user in the body.

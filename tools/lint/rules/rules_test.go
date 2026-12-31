@@ -651,3 +651,145 @@ func TestLayerImportBoxIDs(t *testing.T) {
 		}
 	}
 }
+
+func ungatedStubs() map[string]string {
+	return map[string]string{
+		"internal/store/api/pipeline/pipeline.go": "package pipeline\n\nfunc ReadPublic[T any](v T) T { return v }\n\nfunc WriteAsWorker() int { return 0 }\n\nfunc ReadSignedIn() int { return 0 }\n\nfunc Read() int { return 0 }\n",
+		"internal/store/api/standard/standard.go": "package standard\n\nfunc SignedInGet() int { return 0 }\n",
+	}
+}
+
+const (
+	ungatedFile = "internal/store/api/thing/store.go"
+	ungatedHead = "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/pipeline\"\n\ntype Store struct{}\n\n"
+)
+
+func unlisted(caller, entry string) string {
+	return caller + " uses " + entry + ", which makes no single permission decision, and is not in ungatedCallers"
+}
+
+func TestUngatedEntry(t *testing.T) {
+	none := func() *analysis.Analyzer { return ungatedEntry(nil) }
+	stubs := ungatedStubs()
+	public := unlisted("Store.Get", "pipeline.ReadPublic")
+	runCases(t, none, []testCase{
+		{name: "call", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.ReadPublic(1) }\n",
+			want: []want{{7, public}}, stubs: stubs},
+		{name: "explicit type argument", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.ReadPublic[int](1) }\n",
+			want: []want{{7, public}}, stubs: stubs},
+		{name: "function value", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int {\n\tf := pipeline.ReadPublic[int]\n\treturn f(1)\n}\n",
+			want: []want{{8, public}}, stubs: stubs},
+		{name: "function literal in a method", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int {\n\treturn func() int { return pipeline.WriteAsWorker() }()\n}\n",
+			want: []want{{8, unlisted("Store.Get", "pipeline.WriteAsWorker")}}, stubs: stubs},
+		{name: "function with no receiver", file: ungatedFile, src: ungatedHead + "func get() int { return pipeline.ReadSignedIn() }\n",
+			want: []want{{7, unlisted("get", "pipeline.ReadSignedIn")}}, stubs: stubs},
+		{name: "package-level declaration", file: ungatedFile, src: ungatedHead + "var get = pipeline.WriteAsWorker\n",
+			want: []want{{7, unlisted("a package-level declaration", "pipeline.WriteAsWorker")}}, stubs: stubs},
+		{name: "signed-in function of standard", file: ungatedFile,
+			src:  "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/standard\"\n\ntype Store struct{}\n\nfunc (s *Store) Get() int { return standard.SignedInGet() }\n",
+			want: []want{{7, unlisted("Store.Get", "standard.SignedInGet")}}, stubs: stubs},
+		{name: "outside the api store", file: "internal/manager/app/x.go",
+			src:  "package app\n\nimport \"github.com/lablup/backend.ai/internal/store/api/pipeline\"\n\nfunc run() int { return pipeline.WriteAsWorker() }\n",
+			want: []want{{5, unlisted("run", "pipeline.WriteAsWorker")}}, stubs: stubs},
+		{name: "gated entry", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.Read() }\n", stubs: stubs},
+		{name: "signed-in function inside standard", file: "internal/store/api/standard/signedin.go",
+			src:   "package standard\n\nimport \"github.com/lablup/backend.ai/internal/store/api/pipeline\"\n\nfunc SignedInGet() int { return pipeline.ReadSignedIn() }\n\nfunc Get() int { return pipeline.ReadSignedIn() }\n",
+			want:  []want{{7, unlisted("Get", "pipeline.ReadSignedIn")}},
+			stubs: map[string]string{"internal/store/api/pipeline/pipeline.go": stubs["internal/store/api/pipeline/pipeline.go"]}},
+		{name: "test file", file: "internal/store/api/thing/store_test.go", src: ungatedHead + "func get() int { return pipeline.ReadPublic(1) }\n", stubs: stubs},
+	})
+}
+
+func TestUngatedEntryList(t *testing.T) {
+	listed := func() *analysis.Analyzer {
+		return ungatedEntry([]ungatedCaller{{pkg: "thing", typ: "Store", methods: []string{"Get"}, entry: "pipeline.ReadPublic", reason: "x"}})
+	}
+	stubs := ungatedStubs()
+	stale := "Store.Get of ungatedCallers no longer uses pipeline.ReadPublic"
+	runCases(t, listed, []testCase{
+		{name: "listed method", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.ReadPublic(1) }\n", stubs: stubs},
+		{name: "method that no longer calls", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.Read() }\n",
+			want: []want{{1, stale}}, stubs: stubs},
+		{name: "method that is gone", file: ungatedFile, src: "package thing\n\ntype Store struct{}\n", want: []want{{1, stale}}},
+		{name: "another entry of a listed method", file: ungatedFile, src: ungatedHead + "func (s *Store) Get() int { return pipeline.ReadPublic(1) + pipeline.WriteAsWorker() }\n",
+			want: []want{{7, unlisted("Store.Get", "pipeline.WriteAsWorker")}}, stubs: stubs},
+	})
+}
+
+func TestUngatedEntryForwarder(t *testing.T) {
+	listed := func() *analysis.Analyzer {
+		return ungatedEntry([]ungatedCaller{
+			{pkg: "thing", methods: []string{"read"}, entry: "pipeline.ReadPublic", forwards: true, reason: "x"},
+			{pkg: "thing", typ: "Store", methods: []string{"Get"}, entry: "read", reason: "x"},
+		})
+	}
+	const read = "func read[T any](v T) T { return pipeline.ReadPublic(v) }\n\n"
+	runCases(t, listed, []testCase{
+		{name: "listed caller of a forwarder", file: ungatedFile, src: ungatedHead + read + "func (s *Store) Get() int { return read(1) }\n", stubs: ungatedStubs()},
+		{name: "unlisted caller of a forwarder", file: ungatedFile,
+			src:  ungatedHead + read + "func (s *Store) Get() int { return read(1) }\n\nfunc (s *Store) Find() int { return read(2) }\n",
+			want: []want{{11, unlisted("Store.Find", "read")}}, stubs: ungatedStubs()},
+		{name: "forwarder nobody calls", file: ungatedFile, src: ungatedHead + read,
+			want: []want{{1, "Store.Get of ungatedCallers no longer uses read"}}, stubs: ungatedStubs()},
+	})
+}
+
+func TestUngatedEntryUnmarkedForwarder(t *testing.T) {
+	const (
+		imports = "package thing\n\nimport \"github.com/lablup/backend.ai/internal/store/api/pipeline\"\n\n"
+		report  = "read of ungatedCallers takes the body of an entry, so its items need forwards"
+	)
+	listed := func() *analysis.Analyzer {
+		return ungatedEntry([]ungatedCaller{{pkg: "thing", methods: []string{"read"}, entry: "pipeline.ReadPublic", reason: "x"}})
+	}
+	stubs := map[string]string{
+		"internal/store/api/pipeline/pipeline.go": "package pipeline\n\ntype PublicReader[T any] interface{ Read() T }\n\ntype PublicSearch[T any] struct{}\n\nfunc ReadPublic(v any) int { return 0 }\n",
+	}
+	cases := []testCase{}
+	for name, decl := range map[string]string{
+		"interface parameter": "func read[T any](r pipeline.PublicReader[T]) int { return pipeline.ReadPublic(r) }\n",
+		"struct parameter":    "func read[T any](r pipeline.PublicSearch[T]) int { return pipeline.ReadPublic(r) }\n",
+		"type parameter":      "func read[R pipeline.PublicReader[int]](r R) int { return pipeline.ReadPublic(r) }\n",
+		"embedded constraint": "func read[R interface{ pipeline.PublicReader[int] }](r R) int { return pipeline.ReadPublic(r) }\n",
+	} {
+		cases = append(cases, testCase{name: name, file: ungatedFile, src: imports + decl, want: []want{{5, report}}, stubs: stubs})
+	}
+	cases = append(cases, testCase{name: "no body parameter", file: ungatedFile,
+		src: imports + "func read(id int) int { return pipeline.ReadPublic(id) }\n", stubs: stubs})
+	runCases(t, listed, cases)
+}
+
+// hasSource reports whether dir holds a Go file that is not a test.
+func hasSource(dir string) bool {
+	names, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	return err == nil && slices.ContainsFunc(names, func(name string) bool { return !strings.HasSuffix(name, "_test.go") })
+}
+
+func TestHasSource(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("package x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("x_test.go")
+	if hasSource(dir) {
+		t.Error("a package with test files only has a source")
+	}
+	put("x.go")
+	if !hasSource(dir) {
+		t.Error("a package with a source file has none")
+	}
+}
+
+// An item of a removed package is not analyzed, so it is checked here.
+func TestUngatedCallers(t *testing.T) {
+	for _, c := range ungatedCallers() {
+		if !hasSource(filepath.Join("..", "..", "..", apiStoreDir, c.pkg)) {
+			t.Errorf("ungatedCallers: %s has no Go file that is not a test", c.pkg)
+		}
+		if c.reason == "" || c.entry == "" || len(c.methods) == 0 {
+			t.Errorf("ungatedCallers: %s.%s has no reason, entry or method", c.pkg, c.typ)
+		}
+	}
+}
