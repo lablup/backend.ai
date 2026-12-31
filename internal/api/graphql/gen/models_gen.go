@@ -555,6 +555,19 @@ type AdminDeploymentFilter struct {
 	Not []*AdminDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the top-level search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+type AdminDeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*AdminDeploymentGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*AdminDeploymentGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*AdminDeploymentGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the top-level search of a deployment revision: the fields of `DeploymentRevisionFilter`, `AND`, `OR`, `NOT`.
 type AdminDeploymentRevisionFilter struct {
 	FieldID         *UUIDFilter            `json:"fieldId,omitempty"`
@@ -5819,6 +5832,49 @@ type DeploymentFilter struct {
 	TerminatedAt *DateTimeFilter `json:"terminatedAt,omitempty"`
 }
 
+// Added in 27.01.0. The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+type DeploymentGroup struct {
+	// The Globally Unique ID of this object
+	ID string `json:"id"`
+	// UUID of the deployment group.
+	EntityID uuid.UUID `json:"entityId"`
+	// Name of the group.
+	Name string `json:"name"`
+	// UUID of the project.
+	ProjectID uuid.UUID `json:"projectId"`
+	// UUID of the user who owns the group.
+	OwnerID uuid.UUID `json:"ownerId"`
+	// UUID of the user who created the group.
+	CreatorID *uuid.UUID `json:"creatorId,omitempty"`
+	// The state the user wants.
+	DesiredState DeploymentDesiredState `json:"desiredState"`
+	// The current state.
+	State DeploymentGroupState `json:"state"`
+	// How long a component waits for the ones it depends on, in seconds.
+	DependencyTimeoutSeconds int `json:"dependencyTimeoutSeconds"`
+	// Time the state last changed.
+	StateChangedAt time.Time `json:"stateChangedAt"`
+	// Time the group was created.
+	CreatedAt time.Time `json:"createdAt"`
+	// Time the group was last updated.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Time the group was terminated.
+	TerminatedAt *time.Time `json:"terminatedAt,omitempty"`
+	// The components, in the order they were added.
+	Components []*DeploymentGroupComponent `json:"components"`
+	// The project of the group.
+	Project *Project `json:"project,omitempty"`
+	// The user who owns the group.
+	Owner *User `json:"owner,omitempty"`
+	// The user who created the group.
+	Creator *User `json:"creator,omitempty"`
+}
+
+func (DeploymentGroup) IsNode() {}
+
+// The Globally Unique ID of this object
+func (this DeploymentGroup) GetID() string { return this.ID }
+
 // Added in 27.01.0. The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.
 type DeploymentGroupBy struct {
 	State        *EnumGroup     `json:"state,omitempty"`
@@ -5827,12 +5883,74 @@ type DeploymentGroupBy struct {
 	CreatedAt    *DateTimeGroup `json:"createdAt,omitempty"`
 }
 
+// Added in 27.01.0. A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+type DeploymentGroupComponent struct {
+	// Name of the component, unique in its group.
+	Name string `json:"name"`
+	// The entity the component is made as.
+	Kind DeploymentGroupComponentKind `json:"kind"`
+	// The current state of the component.
+	State DeploymentGroupComponentState `json:"state"`
+	// UUID of the deployment of the component. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+	DeploymentID uuid.UUID `json:"deploymentId"`
+	// UUID of the model deployment of a component of the kind `MODEL_DEPLOYMENT`, the same as `deploymentId`. `null` for the other kind.
+	ModelDeploymentID *uuid.UUID `json:"modelDeploymentId,omitempty"`
+	// Names of the components this one depends on.
+	DependsOn []string `json:"dependsOn"`
+	// Time the component was added.
+	CreatedAt time.Time `json:"createdAt"`
+	// The deployment of the component, of either kind. `null` before the deployment is made, after it is purged once the group ended, and when the caller may not read it.
+	Deployment *Deployment `json:"deployment,omitempty"`
+	// The model deployment of `modelDeploymentId`. `null` for the other kind, before it is made, after it is purged once the group ended, and when the caller may not read it.
+	ModelDeployment *ModelDeployment `json:"modelDeployment,omitempty"`
+}
+
+// Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
+type DeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+}
+
 // Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
 type DeploymentGroupKey struct {
 	State        *DeploymentState        `json:"state,omitempty"`
 	DesiredState *DeploymentDesiredState `json:"desiredState,omitempty"`
 	Strategy     *string                 `json:"strategy,omitempty"`
 	CreatedAt    *time.Time              `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+type DeploymentGroupOrderBy struct {
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+}
+
+// Added in 27.01.0. One page of deployment groups.
+type DeploymentGroupPage struct {
+	// The deployment groups of the page.
+	Items []*DeploymentGroup `json:"items"`
+	// Number of deployment groups that match the filter, not only those of the page.
+	TotalCount int `json:"totalCount"`
+}
+
+// Added in 27.01.0. The scope of a scoped deployment group search. The ids of every list are ORed, and at least one id is needed. A user scope is the groups the user owns.
+type DeploymentGroupScope struct {
+	// UUIDs of the domains. At most 100.
+	DomainIds []uuid.UUID `json:"domainIds,omitempty" validate:"required_without_all=ProjectIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of the projects. At most 100.
+	ProjectIds []uuid.UUID `json:"projectIds,omitempty" validate:"required_without_all=DomainIds UserIds,omitnil,min=1,max=100,unique"`
+	// UUIDs of the users. At most 100.
+	UserIds []uuid.UUID `json:"userIds,omitempty" validate:"required_without_all=DomainIds ProjectIds,omitnil,min=1,max=100,unique"`
+}
+
+// Added in 27.01.0. Filter for `DeploymentGroupState`: `equals`, `in`, `notEquals` and `notIn`. The operators that are set apply together.
+type DeploymentGroupStateEnumFilter struct {
+	Equals *DeploymentGroupState `json:"equals,omitempty"`
+	// At least one value.
+	In        []DeploymentGroupState `json:"in,omitempty" validate:"omitnil,min=1"`
+	NotEquals *DeploymentGroupState  `json:"notEquals,omitempty"`
+	// At least one value.
+	NotIn []DeploymentGroupState `json:"notIn,omitempty" validate:"omitnil,min=1"`
 }
 
 // Added in 27.01.0. How the replicas of a revision are checked. The times are seconds.
@@ -15346,6 +15464,19 @@ type ScopedDeploymentFilter struct {
 	Not []*ScopedDeploymentFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
 }
 
+// Added in 27.01.0. Filter for the scoped search of a deployment group: the fields of `DeploymentGroupFilter` and `AND`, `OR`, `NOT`.
+type ScopedDeploymentGroupFilter struct {
+	Name      *StringFilter                   `json:"name,omitempty"`
+	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
+	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+	// All of these conditions apply. At least one condition.
+	And []*ScopedDeploymentGroupFilter `json:"AND,omitempty" validate:"omitnil,min=1,dive"`
+	// At least one of these conditions applies. At least one condition.
+	Or []*ScopedDeploymentGroupFilter `json:"OR,omitempty" validate:"omitnil,min=1,dive"`
+	// None of these conditions applies. At least one condition.
+	Not []*ScopedDeploymentGroupFilter `json:"NOT,omitempty" validate:"omitnil,min=1,dive"`
+}
+
 // Added in 27.01.0. Filter for the scoped domain fair share search: the fields of `DomainFairShareFilter`, and `AND`, `OR`, `NOT`.
 type ScopedDomainFairShareFilter struct {
 	ResourceGroupID  *UUIDFilter     `json:"resourceGroupId,omitempty"`
@@ -21948,6 +22079,186 @@ func (e *DeploymentDesiredState) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeploymentDesiredState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The entity a component of a deployment group is made as.
+type DeploymentGroupComponentKind string
+
+const (
+	DeploymentGroupComponentKindDeployment      DeploymentGroupComponentKind = "DEPLOYMENT"
+	DeploymentGroupComponentKindModelDeployment DeploymentGroupComponentKind = "MODEL_DEPLOYMENT"
+)
+
+var AllDeploymentGroupComponentKind = []DeploymentGroupComponentKind{
+	DeploymentGroupComponentKindDeployment,
+	DeploymentGroupComponentKindModelDeployment,
+}
+
+func (e DeploymentGroupComponentKind) IsValid() bool {
+	switch e {
+	case DeploymentGroupComponentKindDeployment, DeploymentGroupComponentKindModelDeployment:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupComponentKind) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupComponentKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupComponentKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupComponentKind", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupComponentKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupComponentKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupComponentKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The current state of a component of a deployment group. `TERMINATING` is a component being removed or ended.
+type DeploymentGroupComponentState string
+
+const (
+	DeploymentGroupComponentStateWaiting     DeploymentGroupComponentState = "WAITING"
+	DeploymentGroupComponentStateCreated     DeploymentGroupComponentState = "CREATED"
+	DeploymentGroupComponentStateFailed      DeploymentGroupComponentState = "FAILED"
+	DeploymentGroupComponentStateTerminating DeploymentGroupComponentState = "TERMINATING"
+	DeploymentGroupComponentStateTerminated  DeploymentGroupComponentState = "TERMINATED"
+)
+
+var AllDeploymentGroupComponentState = []DeploymentGroupComponentState{
+	DeploymentGroupComponentStateWaiting,
+	DeploymentGroupComponentStateCreated,
+	DeploymentGroupComponentStateFailed,
+	DeploymentGroupComponentStateTerminating,
+	DeploymentGroupComponentStateTerminated,
+}
+
+func (e DeploymentGroupComponentState) IsValid() bool {
+	switch e {
+	case DeploymentGroupComponentStateWaiting, DeploymentGroupComponentStateCreated, DeploymentGroupComponentStateFailed, DeploymentGroupComponentStateTerminating, DeploymentGroupComponentStateTerminated:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupComponentState) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupComponentState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupComponentState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupComponentState", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupComponentState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupComponentState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupComponentState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Added in 27.01.0. The current state of a deployment group.
+type DeploymentGroupState string
+
+const (
+	DeploymentGroupStateCreating    DeploymentGroupState = "CREATING"
+	DeploymentGroupStateReady       DeploymentGroupState = "READY"
+	DeploymentGroupStateFailed      DeploymentGroupState = "FAILED"
+	DeploymentGroupStateTerminating DeploymentGroupState = "TERMINATING"
+	DeploymentGroupStateTerminated  DeploymentGroupState = "TERMINATED"
+)
+
+var AllDeploymentGroupState = []DeploymentGroupState{
+	DeploymentGroupStateCreating,
+	DeploymentGroupStateReady,
+	DeploymentGroupStateFailed,
+	DeploymentGroupStateTerminating,
+	DeploymentGroupStateTerminated,
+}
+
+func (e DeploymentGroupState) IsValid() bool {
+	switch e {
+	case DeploymentGroupStateCreating, DeploymentGroupStateReady, DeploymentGroupStateFailed, DeploymentGroupStateTerminating, DeploymentGroupStateTerminated:
+		return true
+	}
+	return false
+}
+
+func (e DeploymentGroupState) String() string {
+	return string(e)
+}
+
+func (e *DeploymentGroupState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeploymentGroupState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeploymentGroupState", str)
+	}
+	return nil
+}
+
+func (e DeploymentGroupState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeploymentGroupState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeploymentGroupState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

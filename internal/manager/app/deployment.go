@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/deploymentapi"
 	"github.com/lablup/backend.ai/internal/api/graphql/resolver"
 	"github.com/lablup/backend.ai/internal/api/recipeapi"
+	deploymentgroupsrest "github.com/lablup/backend.ai/internal/api/rest/deploymentgroups"
 	deploymentsrest "github.com/lablup/backend.ai/internal/api/rest/deployments"
 	modeldeploymentsrest "github.com/lablup/backend.ai/internal/api/rest/modeldeployments"
 	"github.com/lablup/backend.ai/internal/api/validate"
@@ -20,7 +21,8 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/history"
 )
 
-// deploymentSlot is the slot of the Deployment (REST tags deployments and model-deployments):
+// deploymentSlot is the slot of the Deployment (REST tags deployments, model-deployments and
+// deployment-groups):
 // its store, the REST tags it mounts and the Ops it gives the GraphQL resolver.
 type deploymentSlot struct {
 	store *deploymentstore.Store
@@ -82,6 +84,7 @@ func (s *deploymentSlot) build(d storeDeps) error {
 
 func (s *deploymentSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
 	deploymentsrest.Mount(mux, baseURL, deploymentsrest.Stores{Deployments: s.ops, Recipes: s.recipes}, v)
+	deploymentgroupsrest.Mount(mux, baseURL, s.ops, v)
 	modeldeploymentsrest.Mount(mux, baseURL, modeldeploymentsrest.Stores{Deployments: s.ops, Recipes: s.recipes}, v)
 }
 

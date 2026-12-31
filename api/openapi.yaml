@@ -1297,6 +1297,30 @@ components:
               description: The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the top-level search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.'
+    AdminDeploymentGroupFilter:
+      allOf:
+        - $ref: '#/components/schemas/DeploymentGroupFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the top-level search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.'
     AdminDeploymentRevisionFilter:
       allOf:
         - $ref: '#/components/schemas/DeploymentRevisionFilter'
@@ -2909,6 +2933,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the data source search.
+    AdminSearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/AdminDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the deployment group search. The page arguments are those of PageInput.
     AdminSearchDeploymentRevisionPresetsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -12045,6 +12083,71 @@ components:
         url:
           $ref: '#/components/schemas/StringFilter'
       type: object
+    DeploymentGroup:
+      description: The components of one service and the order between them. The worker makes the components in that order and terminates them in the reverse order.
+      properties:
+        components:
+          description: The components, in the order they were added.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupComponent'
+          type: array
+        created_at:
+          description: Time the group was created.
+          format: date-time
+          type: string
+        creator_id:
+          description: UUID of the user who created the group.
+          format: uuid
+          nullable: true
+          type: string
+        dependency_timeout_seconds:
+          description: How long a component waits for the ones it depends on, in seconds.
+          type: integer
+        desired_state:
+          $ref: '#/components/schemas/DeploymentDesiredState'
+        id:
+          description: UUID of the deployment group.
+          format: uuid
+          type: string
+        name:
+          description: Name of the group.
+          type: string
+        owner_id:
+          description: UUID of the user who owns the group.
+          format: uuid
+          type: string
+        project_id:
+          description: UUID of the project.
+          format: uuid
+          type: string
+        state:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        state_changed_at:
+          description: Time the state last changed.
+          format: date-time
+          type: string
+        terminated_at:
+          description: Time the group was terminated.
+          format: date-time
+          nullable: true
+          type: string
+        updated_at:
+          description: Time the group was last updated.
+          format: date-time
+          type: string
+      required:
+        - id
+        - name
+        - project_id
+        - owner_id
+        - desired_state
+        - state
+        - dependency_timeout_seconds
+        - state_changed_at
+        - created_at
+        - updated_at
+        - components
+      type: object
     DeploymentGroupBy:
       description: 'The fields the deployments aggregate groups by. Set a field to group by it. The groups are by the combination of the fields set; at most two fields. The order of the fields carries no meaning: the keys are in the fixed order `state`, `desiredState`, `strategy`, `createdAt`.'
       properties:
@@ -12056,6 +12159,67 @@ components:
           $ref: '#/components/schemas/EnumGroup'
         strategy:
           $ref: '#/components/schemas/StringGroup'
+      type: object
+    DeploymentGroupComponent:
+      description: A component of a deployment group. It is made as a deployment or a model deployment once the components it depends on are ready.
+      properties:
+        created_at:
+          description: Time the component was added.
+          format: date-time
+          type: string
+        depends_on:
+          description: Names of the components this one depends on.
+          items:
+            type: string
+          type: array
+        deployment_id:
+          description: UUID of the deployment of the component, a model deployment for the kind `model_deployment`. It is chosen before the deployment is made, so it can name one that does not exist yet, and after the group ended and the deployment was purged it names one that no longer exists.
+          format: uuid
+          type: string
+        kind:
+          $ref: '#/components/schemas/DeploymentGroupComponentKind'
+        model_deployment_id:
+          description: UUID of the model deployment of a component of the kind `model_deployment`, the same as `deployment_id`. `null` for the other kind.
+          format: uuid
+          nullable: true
+          type: string
+        name:
+          description: Name of the component, unique in its group.
+          type: string
+        state:
+          $ref: '#/components/schemas/DeploymentGroupComponentState'
+      required:
+        - name
+        - kind
+        - state
+        - deployment_id
+        - depends_on
+        - created_at
+      type: object
+    DeploymentGroupComponentKind:
+      description: The entity a component of a deployment group is made as.
+      enum:
+        - deployment
+        - model_deployment
+      type: string
+    DeploymentGroupComponentState:
+      description: The current state of a component of a deployment group. `terminating` is a component being removed or ended.
+      enum:
+        - waiting
+        - created
+        - failed
+        - terminating
+        - terminated
+      type: string
+    DeploymentGroupFilter:
+      description: Filter on the fields of a deployment group. The conditions that are set apply together.
+      properties:
+        created_at:
+          $ref: '#/components/schemas/DateTimeFilter'
+        name:
+          $ref: '#/components/schemas/StringFilter'
+        state:
+          $ref: '#/components/schemas/DeploymentGroupStateEnumFilter'
       type: object
     DeploymentGroupKey:
       description: The key of a group, the value of each field in group_by. A field that is not in group_by is left out, and a field whose value is none is null. A date key is the UTC instant at which the bucket starts in the requested time zone.
@@ -12075,6 +12239,86 @@ components:
         strategy:
           nullable: true
           type: string
+      type: object
+    DeploymentGroupOrderBy:
+      description: Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        created_at:
+          $ref: '#/components/schemas/OrderDirection'
+      type: object
+    DeploymentGroupPage:
+      description: One page of deployment groups.
+      properties:
+        items:
+          description: The deployment groups of the page.
+          items:
+            $ref: '#/components/schemas/DeploymentGroup'
+          type: array
+        total_count:
+          description: Number of deployment groups that match the filter, not only those of the page.
+          type: integer
+      required:
+        - items
+        - total_count
+      type: object
+    DeploymentGroupScope:
+      description: The scopes whose deployment groups a scoped search reads. The ids of every list are ORed, and every scope named is authorized before the read runs. A user scope is the groups the user owns. At least one list with at least one id.
+      properties:
+        domain_ids:
+          description: UUIDs of domains. At least one and at most 100, and a domain at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        project_ids:
+          description: UUIDs of projects. At least one and at most 100, and a project at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+        user_ids:
+          description: UUIDs of users. At least one and at most 100, and a user at most once.
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          type: array
+      type: object
+    DeploymentGroupState:
+      description: The current state of a deployment group.
+      enum:
+        - creating
+        - ready
+        - failed
+        - terminating
+        - terminated
+      type: string
+    DeploymentGroupStateEnumFilter:
+      description: 'Filter for DeploymentGroupState: equals, in, not_equals and not_in. The operators that are set apply together.'
+      properties:
+        equals:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupState'
+          minItems: 1
+          type: array
+        not_equals:
+          $ref: '#/components/schemas/DeploymentGroupState'
+        not_in:
+          description: At least one value.
+          items:
+            $ref: '#/components/schemas/DeploymentGroupState'
+          minItems: 1
+          type: array
       type: object
     DeploymentHealthCheck:
       description: How the replicas of a revision are checked. The times are seconds.
@@ -18876,6 +19120,20 @@ components:
               type: array
           type: object
       description: The filter, the order and the page of the search of bootstrap scripts. The page arguments are those of PageInput.
+    MySearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+          type: object
+      description: The filter, the order and the page of the search of the deployment groups of the caller. The page arguments are those of PageInput.
     MySearchDeploymentsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -30526,6 +30784,30 @@ components:
               description: The revisions of the deployment. Set `some`, `every`, `none` or `exists`; each of `some`, `every` and `none` needs at least one condition.
           type: object
       description: 'Filter for the scoped search of a deployment: the fields of `DeploymentFilter`, `revisions`, `replicas`, `agents`, `labels`, `AND`, `OR`, `NOT`.'
+    ScopedDeploymentGroupFilter:
+      allOf:
+        - $ref: '#/components/schemas/DeploymentGroupFilter'
+        - properties:
+            AND:
+              description: All of these conditions apply. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            NOT:
+              description: None of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+            OR:
+              description: At least one of these conditions applies. At least one condition.
+              items:
+                $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+              minItems: 1
+              type: array
+          type: object
+      description: 'Filter for the scoped search of a deployment group: the fields of DeploymentGroupFilter and AND, OR, NOT.'
     ScopedDomainFairShareFilter:
       allOf:
         - $ref: '#/components/schemas/DomainFairShareFilter'
@@ -31513,6 +31795,24 @@ components:
             - scope
           type: object
       description: The scope, the filter, the order and the page of the scoped credential search. The page arguments are those of PageInput.
+    ScopedSearchDeploymentGroupsInput:
+      allOf:
+        - $ref: '#/components/schemas/PageInput'
+        - properties:
+            filter:
+              $ref: '#/components/schemas/ScopedDeploymentGroupFilter'
+            order_by:
+              description: Order of the result, the first key first. An empty list is rejected with 400; leave the property out for the default order.
+              items:
+                $ref: '#/components/schemas/DeploymentGroupOrderBy'
+              minItems: 1
+              type: array
+            scope:
+              $ref: '#/components/schemas/DeploymentGroupScope'
+          required:
+            - scope
+          type: object
+      description: The filter, the order and the page of the scoped deployment group search. The page arguments are those of PageInput.
     ScopedSearchDeploymentsInput:
       allOf:
         - $ref: '#/components/schemas/PageInput'
@@ -47878,6 +48178,125 @@ paths:
       summary: Update several auto scaling rules. Each item is answered for separately.
       tags:
         - deployments
+  /v2/deployment-groups/{deployment_group_id}:
+    get:
+      operationId: getDeploymentGroup
+      parameters:
+        - in: path
+          name: deployment_group_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroup'
+          description: The deployment group.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller may not read the deployment group.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No such deployment group.
+      summary: Get a deployment group. Needs the read permission of the group.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/my/search:
+    post:
+      operationId: mySearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MySearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+      summary: Search the deployment groups of the caller. With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/scoped/search:
+    post:
+      operationId: scopedSearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopedSearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller lacks the permission in a scope named.
+      summary: Search the deployment groups of the scopes named. The caller needs the read permission of deployment groups in every scope named. With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
+  /v2/deployment-groups/search:
+    post:
+      operationId: adminSearchDeploymentGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSearchDeploymentGroupsInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentGroupPage'
+          description: A page of deployment groups.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller is neither a superadmin nor a monitor.
+      summary: Search deployment groups (a superadmin or a monitor). With no limit the page has 10 deployment groups. The default order is created_at descending.
+      tags:
+        - deployment-groups
   /v2/deployment-revision-presets:
     post:
       operationId: adminCreateDeploymentRevisionPreset
