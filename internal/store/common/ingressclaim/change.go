@@ -743,11 +743,16 @@ type Use struct {
 // Allowed reports whether the domain and the project both allow the group. It takes no lock, so
 // Create still refuses one taken away after it.
 func (w *Writer) Allowed(ctx context.Context, tx pgx.Tx, u Use) (bool, error) {
-	ok, err := w.allowed(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
+	return GroupAllowed(ctx, tx, u)
+}
+
+// GroupAllowed is Writer.Allowed for a reader, which has no rules of addresses to give a Writer.
+func GroupAllowed(ctx context.Context, tx pgx.Tx, u Use) (bool, error) {
+	holders, err := sqlgen.New().CountClaimGroupHolders(ctx, tx, sqlgen.CountClaimGroupHoldersParams{
 		IngressGatewayGroupID: u.Group.UUID, DomainID: u.Domain, ProjectID: u.Project,
 	})
 	if err != nil {
 		return false, db.TranslateError(err, u.Group.Type, errcode.Read)
 	}
-	return ok, nil
+	return holders == groupHolders, nil
 }

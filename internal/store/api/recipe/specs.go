@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipeentity "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
@@ -91,7 +92,7 @@ func (c content) readEnds() []entity.RuntimeID {
 			end = entity.NewID[entity.ImageKind](id).Runtime()
 		case recipe.ReferenceVFolder:
 			end = entity.NewID[entity.VFolderKind](id).Runtime()
-		case recipe.ReferenceRuntimeVariant, recipe.ReferenceRuntimeVariantPreset:
+		case recipe.ReferenceRuntimeVariant, recipe.ReferenceRuntimeVariantPreset, recipe.ReferenceIngressGatewayGroup:
 			continue
 		}
 		if !slices.Contains(out, end) {
@@ -124,6 +125,7 @@ func foreignKeys() map[string]string {
 		"fk_recipe_references_vfolder_id_vfolders":                 "a virtual folder does not exist",
 		"fk_recipe_references_runtime_variant_id_runtime_variants": "the runtime variant does not exist",
 		"fk_recipe_references_runtime_variant_preset_id":           "a runtime variant preset does not exist",
+		"fk_recipe_references_ingress_gateway_group_id":            "an ingress gateway group does not exist",
 		"fk_recipe_device_supports_device_model_id_device_models":  "a device model does not exist",
 	}
 }
@@ -189,6 +191,13 @@ func (c createSpec) lockReferred(ctx context.Context, tx pgx.Tx, more []uuid.UUI
 			return err
 		}
 		found.references[recipe.ReferenceVFolder] = idSet(rows)
+	}
+	if v := ids[recipe.ReferenceIngressGatewayGroup]; len(v) > 0 {
+		rows, err := q.LockRecipeIngressGatewayGroups(ctx, tx, v)
+		if err != nil {
+			return err
+		}
+		found.references[recipe.ReferenceIngressGatewayGroup] = idSet(rows)
 	}
 	if len(models) > 0 {
 		rows, err := q.LockRecipeDeviceModels(ctx, tx, models)
@@ -363,6 +372,9 @@ func referenceParams(revision recipeentity.RevisionID, configurations []recipeen
 	case recipe.ReferenceVFolder:
 		v := entity.NewID[entity.VFolderKind](id)
 		p.VfolderID = &v
+	case recipe.ReferenceIngressGatewayGroup:
+		v := entity.NewID[ingressgatewaygroupentity.Kind](id)
+		p.IngressGatewayGroupID = &v
 	}
 	return p
 }

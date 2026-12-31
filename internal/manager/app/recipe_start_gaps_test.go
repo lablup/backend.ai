@@ -106,7 +106,7 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	var authenticated uuid.UUID
 	w.Scan(t, &authenticated, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`)
 	left("route", deployments, recipeOf("route", "deployment", map[string]any{
-		"routePort": 9000, "initialRevision": revision(map[string]any{"ports": []any{map[string]any{"port": 8000, "protocol": "HTTP"}}}),
+		"ingressFrontends": []any{map[string]any{"targetPort": 9000, "ingressGatewayGroupId": authenticated}}, "initialRevision": revision(map[string]any{"ports": []any{map[string]any{"port": 8000, "protocol": "HTTP"}}}),
 	}, []any{}), map[string]any{"ingress_frontends": []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": authenticated}}})
 	canary := map[string]any{"step_weight": 10}
 	left("strategy", deployments, recipeOf("strategy", "deployment", map[string]any{
@@ -230,7 +230,7 @@ func TestServerSuggestsNoRecipeTheCreateRejects(t *testing.T) {
 	deploymentID := base.body["id"].(string)
 	for name, common := range map[string]map[string]any{
 		"add-strategy": {"strategySettings": canary, "initialRevision": revision(nil)},
-		"add-route": {"routePort": 9000, "initialRevision": revision(map[string]any{
+		"add-route": {"ingressFrontends": []any{map[string]any{"targetPort": 9000, "ingressGatewayGroupId": authenticated}}, "initialRevision": revision(map[string]any{
 			"ports": []any{map[string]any{"port": 8000, "protocol": "HTTP"}},
 		})},
 	} {

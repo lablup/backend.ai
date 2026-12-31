@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodel "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	recipe "github.com/lablup/backend.ai/internal/domain/entity/recipe"
 )
 
@@ -93,9 +94,9 @@ func (q *Queries) CreateRecipe(ctx context.Context, db DBTX, arg CreateRecipePar
 
 const createReference = `-- name: CreateReference :exec
 INSERT INTO recipe_references (revision_id, configuration_id, location, kind, image_id, runtime_variant_id,
-    runtime_variant_preset_id, vfolder_id)
+    runtime_variant_preset_id, vfolder_id, ingress_gateway_group_id)
 VALUES ($1, $2, $3, $4, $5, $6,
-    $7, $8)
+    $7, $8, $9)
 `
 
 type CreateReferenceParams struct {
@@ -107,6 +108,7 @@ type CreateReferenceParams struct {
 	RuntimeVariantID       *entity.RuntimeVariantID
 	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
 	VfolderID              *entity.VFolderID
+	IngressGatewayGroupID  *ingressgatewaygroup.IngressGatewayGroupID
 }
 
 func (q *Queries) CreateReference(ctx context.Context, db DBTX, arg CreateReferenceParams) error {
@@ -119,6 +121,7 @@ func (q *Queries) CreateReference(ctx context.Context, db DBTX, arg CreateRefere
 		arg.RuntimeVariantID,
 		arg.RuntimeVariantPresetID,
 		arg.VfolderID,
+		arg.IngressGatewayGroupID,
 	)
 	return err
 }
@@ -593,7 +596,7 @@ func (q *Queries) ListDeviceSupports(ctx context.Context, db DBTX, ids []uuid.UU
 }
 
 const listReferences = `-- name: ListReferences :many
-SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id
+SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id, ingress_gateway_group_id
 FROM recipe_references
 WHERE revision_id = ANY($1::uuid[])
 ORDER BY revision_id, location
@@ -608,6 +611,7 @@ type ListReferencesRow struct {
 	RuntimeVariantID       *entity.RuntimeVariantID
 	RuntimeVariantPresetID *entity.RuntimeVariantPresetID
 	VfolderID              *entity.VFolderID
+	IngressGatewayGroupID  *ingressgatewaygroup.IngressGatewayGroupID
 }
 
 func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListReferencesRow, error) {
@@ -628,6 +632,7 @@ func (q *Queries) ListReferences(ctx context.Context, db DBTX, ids []uuid.UUID) 
 			&i.RuntimeVariantID,
 			&i.RuntimeVariantPresetID,
 			&i.VfolderID,
+			&i.IngressGatewayGroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -1433,6 +1438,30 @@ func (q *Queries) LockRecipeImages(ctx context.Context, db DBTX, ids []uuid.UUID
 	items := []entity.ImageID{}
 	for rows.Next() {
 		var id entity.ImageID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRecipeIngressGatewayGroups = `-- name: LockRecipeIngressGatewayGroups :many
+SELECT id FROM ingress_gateway_groups WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE
+`
+
+func (q *Queries) LockRecipeIngressGatewayGroups(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ingressgatewaygroup.IngressGatewayGroupID, error) {
+	rows, err := db.Query(ctx, lockRecipeIngressGatewayGroups, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ingressgatewaygroup.IngressGatewayGroupID{}
+	for rows.Next() {
+		var id ingressgatewaygroup.IngressGatewayGroupID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

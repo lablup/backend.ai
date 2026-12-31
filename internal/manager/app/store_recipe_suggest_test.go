@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -191,6 +192,10 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 	}
 	withPort, withoutPort, command, noCommand := e.variant(t, storeServed), e.variant(t, storeNoPort),
 		e.variant(t, storeServed), e.variant(t, storePortOnly)
+	group := e.scan(t, `SELECT id FROM ingress_gateway_groups WHERE is_default AND purpose = 'authenticated'`)
+	frontend := func(port int) string {
+		return fmt.Sprintf(`"ingressFrontends":[{"targetPort":%d,"ingressGatewayGroupId":"%s"}],`, port, group)
+	}
 	args, argsOfCommand := e.preset(t, noCommand, "args", "str"), e.preset(t, command, "args", "str")
 	env, flag := e.preset(t, noCommand, "env", "str"), e.preset(t, noCommand, "args", "flag")
 	badName := e.preset(t, noCommand, "env", "str")
@@ -201,9 +206,9 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 		refused string
 		values  []deployment.PresetValueInput
 	}{
-		"a route port of the definition": {recipe: storeModelRecipe{variant: withPort, top: `"routePort":8000,`}},
-		"a route port the definition lacks": {
-			recipe: storeModelRecipe{variant: withPort, top: `"routePort":9000,`}, refused: "routePort 9000",
+		"a frontend port of the definition": {recipe: storeModelRecipe{variant: withPort, top: frontend(8000)}},
+		"a frontend port the definition lacks": {
+			recipe: storeModelRecipe{variant: withPort, top: frontend(9000)}, refused: "targetPort 9000",
 		},
 		"no port": {recipe: storeModelRecipe{variant: withoutPort}, refused: "service.port is needed"},
 		"a port of the definition of the recipe": {
@@ -243,4 +248,19 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 			require.ErrorContains(t, err, c.refused)
 		})
 	}
+}
+
+// The ports of a runtime variant that reads the model folder are not known to a suggestion, but
+// they are preopen ones: a recipe with no list needs the default group as its create does.
+func TestSuggestNeedsTheDefaultGroupOfAModelDefinitionFromTheFolder(t *testing.T) {
+	e := newStoreModelEnv(t)
+	files := e.variant(t, storeServed)
+	e.exec(t, `UPDATE runtime_variants SET reads_vfolder_config_files = true WHERE id = $1`, files)
+	made := e.recipeOf(t, storeModelRecipe{variant: files})
+	require.NotEmpty(t, e.suggest(t, made).Suggested)
+	require.NoError(t, e.create(made))
+
+	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations WHERE entity_id = $1`, e.project.UUID())
+	require.Empty(t, e.suggest(t, made).Suggestions)
+	require.ErrorIs(t, e.create(made), errcode.InvalidInput)
 }

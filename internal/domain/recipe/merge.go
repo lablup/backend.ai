@@ -27,7 +27,7 @@ type MergeInput struct {
 	Request Settings
 	// RevisionOnly adds a revision to a deployment: the values of the deployment are left out.
 	RevisionOnly bool
-	// ListsFrontends leaves out the route port: the list of the request says the addresses.
+	// ListsFrontends leaves out the ingress frontends: the list of the request says the addresses.
 	ListsFrontends bool
 }
 
@@ -86,7 +86,7 @@ func Merge(in MergeInput) (Merged, error) {
 		out.Changed = changedFields(before, after, layers[len(layers)-1])
 	}
 	if listedOver {
-		out.Changed = append(out.Changed, "routePort")
+		out.Changed = append(out.Changed, "ingressFrontends")
 		slices.Sort(out.Changed)
 	}
 	for _, name := range slices.Sorted(maps.Keys(final.applied)) {
@@ -184,7 +184,7 @@ func defaultText(in Input) (string, bool, error) {
 type merger struct{ in MergeInput }
 
 // layers are the settings written as trees, from the lowest; a nil one is empty. With a list of
-// ingress frontends they have no route port, and the result reports whether one had it.
+// ingress frontends of the request they have none, and the result reports whether one had a list.
 func (m merger) layers(settings ...Settings) ([]tree, bool, error) {
 	listedOver := false
 	out := make([]tree, len(settings))
@@ -201,12 +201,12 @@ func (m merger) layers(settings ...Settings) ([]tree, bool, error) {
 			return nil, false, fmt.Errorf("read recipe settings: %w", err)
 		}
 		if m.in.RevisionOnly {
-			for _, key := range []string{"tags", "routePort", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit"} {
+			for _, key := range []string{"tags", "ingressFrontends", "replicaCount", "strategy", "strategySettings", "revisionHistoryLimit"} {
 				delete(out[i], key)
 			}
 		}
-		if _, ok := out[i]["routePort"]; ok && m.in.ListsFrontends {
-			delete(out[i], "routePort")
+		if _, ok := out[i]["ingressFrontends"]; ok && m.in.ListsFrontends {
+			delete(out[i], "ingressFrontends")
 			listedOver = true
 		}
 	}
@@ -396,7 +396,7 @@ func deletedPaths(v jsontext.Value, path string) []string {
 	object := readTree(v)
 	for _, key := range slices.Sorted(maps.Keys(object)) {
 		switch key {
-		case "imageId", "runtimeVariantId", "runtimeVariantPresetId":
+		case "imageId", "runtimeVariantId", "runtimeVariantPresetId", "ingressGatewayGroupId":
 			if object[key].Kind() == 'n' {
 				out = append(out, path+key)
 			}

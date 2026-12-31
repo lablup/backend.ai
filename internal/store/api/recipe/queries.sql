@@ -26,9 +26,9 @@ VALUES (@revision_id, @device_model_id, 'unsupported', @reason);
 
 -- name: CreateReference :exec
 INSERT INTO recipe_references (revision_id, configuration_id, location, kind, image_id, runtime_variant_id,
-    runtime_variant_preset_id, vfolder_id)
+    runtime_variant_preset_id, vfolder_id, ingress_gateway_group_id)
 VALUES (@revision_id, sqlc.narg(configuration_id), @location, @kind, sqlc.narg(image_id), sqlc.narg(runtime_variant_id),
-    sqlc.narg(runtime_variant_preset_id), sqlc.narg(vfolder_id));
+    sqlc.narg(runtime_variant_preset_id), sqlc.narg(vfolder_id), sqlc.narg(ingress_gateway_group_id));
 
 -- The user that creates is held before the scope: a purge of that user locks the user and
 -- then writes its personal project.
@@ -76,6 +76,9 @@ SELECT id, name, default_model_definition, reads_vfolder_config_files, metrics_p
 FROM runtime_variants
 WHERE id = ANY(@ids::uuid[]);
 
+-- name: LockRecipeIngressGatewayGroups :many
+SELECT id FROM ingress_gateway_groups WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
+
 -- name: LockRecipeDeviceModels :many
 SELECT id FROM device_models WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR KEY SHARE;
 
@@ -100,7 +103,7 @@ WHERE revision_id = ANY(@ids::uuid[])
 ORDER BY revision_id, device_model_id, id;
 
 -- name: ListReferences :many
-SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id
+SELECT revision_id, configuration_id, location, kind, image_id, runtime_variant_id, runtime_variant_preset_id, vfolder_id, ingress_gateway_group_id
 FROM recipe_references
 WHERE revision_id = ANY(@ids::uuid[])
 ORDER BY revision_id, location;

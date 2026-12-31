@@ -66,8 +66,9 @@ type listedFrontends struct {
 	dep     entity.DeploymentID
 	items   []deployment.FrontendInput
 	serving []deployment.RevisionPorts
-	// preset marks the list of a preset: a refusal names the preset, not the item.
-	preset bool
+	// wholePath is the field of the list of a preset or a recipe, which a refusal names instead of
+	// the item; empty for a list of the request.
+	wholePath string
 }
 
 // createListed makes the frontends of a list; a target port of 0, which only a list of a
@@ -94,8 +95,8 @@ func (s *Store) createListed(ctx context.Context, tx pgx.Tx, l listedFrontends) 
 			Subdomain: f.Subdomain, Port: f.Port, Enforcement: ingressclaim.PortEnforcement(f.Enforcement),
 			Path: deployment.FrontendPath(i), Made: made,
 		}
-		if l.preset {
-			in.Path, in.WholePath = presetRefusalPath, true
+		if l.wholePath != "" {
+			in.Path, in.WholePath = l.wholePath, true
 		}
 		_, err := s.claim.Create(ctx, tx, in)
 		if err != nil {
@@ -142,9 +143,12 @@ func valueOr[T any](p *T, otherwise T) T {
 	return *p
 }
 
-// presetRefusalPath is the field of the request a refusal of a list of a preset names: the
-// preset is what the caller can change.
-const presetRefusalPath = "initial_revision.revision_preset_id"
+// presetRefusalPath and recipeRefusalPath are the fields of the request a refusal of a list of a
+// preset or a recipe names: that is what the caller can change.
+const (
+	presetRefusalPath = "initial_revision.revision_preset_id"
+	recipeRefusalPath = "recipe"
+)
 
 // presetList is the list of ingress frontends a preset gives a deployment.
 type presetList struct {
@@ -156,59 +160,22 @@ type presetList struct {
 	use ingressclaim.Use
 	// path is the field path prefix of the refusals.
 	path string
+	// field is the field a refusal names, that of the preset when empty.
+	field string
 }
 
-// presetFrontends returns the frontends a deployment is made with from the list of its preset,
-// and refuses a group the domain and the project do not both allow, a port of an item that is
-// not an HTTP port of the revision and two items on one port and group. An item with no port is
-// on the route port, and is left out when that port, or the first one, is not HTTP. The result
-// is not nil.
+// presetFrontends returns the frontends a deployment is made with from the list of its preset
+// or recipe (deployment.ListedFrontends).
 func (s *Store) presetFrontends(ctx context.Context, tx pgx.Tx, l presetList) ([]deployment.ComponentFrontend, error) {
-	path := l.path + presetRefusalPath
-	out := []deployment.ComponentFrontend{}
-	type address struct {
-		port  int32
-		group ingressgatewaygroupentity.IngressGatewayGroupID
+	path := l.path + cmp.Or(l.field, presetRefusalPath)
+	listed := deployment.ListedFrontends{Items: l.items, RoutePort: l.routePort, Serving: l.serving, Path: path,
+		Allowed: func(group ingressgatewaygroupentity.IngressGatewayGroupID) error {
+			use := l.use
+			use.Group = group.Runtime()
+			return s.checkGroupUse(ctx, tx, use, path)
+		},
 	}
-	seen := map[address]bool{}
-	for _, f := range l.items {
-		use := l.use
-		use.Group = f.GroupID.Runtime()
-		if err := s.checkGroupUse(ctx, tx, use, path); err != nil {
-			return nil, err
-		}
-		if f.TargetPort != nil {
-			if err := deployment.CheckFrontendPort(errcode.Create, *f.TargetPort, l.serving); err != nil {
-				return nil, errors.Join(err, entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: "not an HTTP port of the revision"}})
-			}
-		} else if slices.ContainsFunc(l.serving, func(p deployment.RevisionPorts) bool { return !p.Addressable(l.routePort) }) {
-			continue
-		} else if l.routePort != nil {
-			f.TargetPort = l.routePort
-		}
-		at := address{port: firstPort(l.serving), group: f.GroupID}
-		if f.TargetPort != nil {
-			at.port = *f.TargetPort
-		}
-		if seen[at] {
-			const msg = "the preset names a port and an ingress gateway group more than once for the ports of the revision"
-			return nil, errcode.NewField(deployment.Type(), frontendField, errcode.Create, errcode.InvalidInput).WithMsg(msg).
-				Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
-		}
-		seen[at] = true
-		out = append(out, f)
-	}
-	return out, nil
-}
-
-// firstPort is the first port of the revision, and 0 when it is not known.
-func firstPort(serving []deployment.RevisionPorts) int32 {
-	for _, r := range serving {
-		if p, _ := r.RoutePort(nil); p != nil {
-			return p.Port
-		}
-	}
-	return 0
+	return listed.Settle()
 }
 
 // componentAddresses is what the frontends of the deployment of a component are settled from.

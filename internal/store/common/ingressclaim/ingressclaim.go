@@ -276,11 +276,13 @@ func (w *Writer) lockGroup(ctx context.Context, tx pgx.Tx, in Input) ([]int32, e
 	return nil, refuse(in, errcode.InvalidInput, "unknown protocol")
 }
 
+// groupHolders is the relations of a group a domain and a project that both allow it have.
+const groupHolders = 2
+
 // allowed reports whether the domain and the project both have the group.
 func (w *Writer) allowed(ctx context.Context, tx pgx.Tx, p sqlgen.CountClaimGroupHoldersParams) (bool, error) {
 	holders, err := w.q.CountClaimGroupHolders(ctx, tx, p)
-	const domainAndProject = 2
-	return holders == domainAndProject, err
+	return holders == groupHolders, err
 }
 
 // targetScopes returns the domain and the project of the target.

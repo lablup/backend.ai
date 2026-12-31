@@ -266,11 +266,37 @@ func (s *SessionSettings) normalize(c *checker) {
 }
 
 func (c *checker) deployment(d *DeploymentValues) {
-	c.intIn("routePort", d.RoutePort, 1, maxPort)
+	c.frontends(d.IngressFrontends)
 	c.atLeast("replicaCount", d.ReplicaCount, 0)
 	c.object("strategySettings", &d.StrategySettings)
 	c.strategy(d.Strategy, d.StrategySettings)
 	c.atLeast("revisionHistoryLimit", d.RevisionHistoryLimit, 1)
+}
+
+// maxFrontends is deployment.MaxFrontends.
+const maxFrontends = 100
+
+// frontends checks the items alone; the ports of the revision and the use of the groups are
+// checked by the start.
+func (c *checker) frontends(items []IngressFrontend) {
+	c.require(len(items) <= maxFrontends, fmt.Sprintf("ingressFrontends takes at most %d items", maxFrontends))
+	for i, f := range items {
+		c.require(f.IngressGatewayGroupID != nil, "an item of ingressFrontends has an ingressGatewayGroupId")
+		c.intIn("targetPort", f.TargetPort, 1, maxPort)
+		c.require(!slices.ContainsFunc(items[:i], func(o IngressFrontend) bool { return sameFrontend(f, o) }),
+			"ingressFrontends names a port and an ingress gateway group more than once")
+	}
+}
+
+// sameFrontend reports whether two items name one port and one live group.
+func sameFrontend(a, b IngressFrontend) bool {
+	if a.IngressGatewayGroupID == nil || b.IngressGatewayGroupID == nil {
+		return false
+	}
+	x, live := a.IngressGatewayGroupID.ID()
+	y, _ := b.IngressGatewayGroupID.ID()
+	samePort := a.TargetPort == b.TargetPort || (a.TargetPort != nil && b.TargetPort != nil && *a.TargetPort == *b.TargetPort)
+	return live && x == y && samePort
 }
 
 func (c *checker) revision(r *RevisionValues) {

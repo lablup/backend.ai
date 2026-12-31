@@ -30,10 +30,11 @@ func inputRules() map[string]inputRule {
 		folder   = "a folder is named only as the default of a recipe input"
 		old      = "a deployment takes no model; write a model deployment recipe"
 		device   = "the device condition of an execution configuration chooses the device model"
+		many     = "a recipe is used many times"
 	)
 	deployment := map[string]string{
 		"projectId": perRun, "resourceGroupId": perRun, "name": perRun, "agentIds": perRun,
-		"ingressFrontends": outward, "recipe": "a recipe does not start from a recipe",
+		"recipe": "a recipe does not start from a recipe",
 	}
 	mountByID := inputRule{rejected: map[string]string{"vfolderId": folder}}
 	return map[string]inputRule{
@@ -57,7 +58,12 @@ func inputRules() map[string]inputRule {
 		"SessionBatchInput":            {rejected: map[string]string{"startsAt": perRun}},
 		"CreateDeploymentInput": {
 			rejected: deployment,
-			children: map[string]string{"initialRevision": "InitialDeploymentRevisionInput"},
+			children: map[string]string{
+				"initialRevision": "InitialDeploymentRevisionInput", "ingressFrontends": "DeploymentIngressFrontendInput",
+			},
+		},
+		"DeploymentIngressFrontendInput": {
+			rejected: map[string]string{"subdomain": many, "port": many, "portEnforcement": many},
 		},
 		"InitialDeploymentRevisionInput": {
 			rejected: map[string]string{
@@ -68,7 +74,9 @@ func inputRules() map[string]inputRule {
 		},
 		"CreateModelDeploymentInput": {
 			rejected: deployment,
-			children: map[string]string{"initialRevision": "InitialModelRevisionInput"},
+			children: map[string]string{
+				"initialRevision": "InitialModelRevisionInput", "ingressFrontends": "DeploymentIngressFrontendInput",
+			},
 		},
 		"InitialModelRevisionInput": {
 			rejected: map[string]string{"revisionPresetId": template, "deviceModelId": device},

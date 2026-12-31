@@ -11,8 +11,8 @@
 //
 //   - The stored settings and inputs hold no entity id: recipe_references holds those. The
 //     images and virtual folders need the READ of the acting user, decided together, so a
-//     missing one and an unreadable one are refused alike. Runtime variants, their presets and
-//     device models only have to exist.
+//     missing one and an unreadable one are refused alike. Runtime variants, their presets,
+//     device models and ingress gateway groups only have to exist.
 //
 //   - BulkGetRevisions reads revisions, current or not, each with its recipe, with the READ of
 //     the recipe. It is what a workload that started from a recipe shows.
@@ -55,7 +55,11 @@
 //     (createRefusal), or where a value the create needs is written by no setting and given by no
 //     input (recipe.Merged.Unfillable); a deployment on a group that does not allow inference
 //     sessions is InvalidInput. It reads with a number of statements that does not grow with the
-//     groups or the configurations.
+//     resource groups or the configurations, one for each ingress gateway group they list.
+//     The ingressFrontends of a deployment recipe are judged as the create judges them
+//     (deployment.ListedFrontends), save the ports of a model deployment that are not known.
+//     With no list of the recipe or the request, a configuration whose first port is HTTP or preopen, or comes from the model folder, also
+//     needs the default authenticated group, allowed to the domain and the project.
 //     The model definition of a model deployment is judged as its create serves it
 //     (deployment.ServeModel): the default of the runtime variant with the one of the recipe.
 //     Not judged, so a start of a suggestion may be refused: the model definition of a runtime
