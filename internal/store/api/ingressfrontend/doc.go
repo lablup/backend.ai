@@ -17,8 +17,8 @@
 //
 // PurgeIngress deletes an ingress of a session or a deployment with its HARD_DELETE, through
 // ingressclaim.Writer.ReleaseIngress. It locks the session or the deployment, then the ingress.
-// Deleting an ingress of a deployment at once leaves the other frontends pending and wakes the
-// deployment worker; a release alone wakes nothing.
+// Deleting an ingress at once leaves the other frontends of its target pending and wakes the
+// worker of the target; a session with none left and a release alone wake nothing.
 //
 // UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
 // ingress. They lock the session or the deployment first. A replica session, an ended one and one
