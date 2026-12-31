@@ -462,8 +462,8 @@ func (w *Writer) Pend(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) e
 }
 
 // PendSessions makes the frontends of the sessions that are not being released pending, so that
-// they are written again for the main kernels of the next run. The caller holds the row locks of
-// the sessions.
+// they are written again, for the main kernels of the next run or for the backends left. The
+// caller holds the row locks of the sessions.
 func (w *Writer) PendSessions(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
 	if len(sessions) == 0 {
 		return nil
@@ -588,55 +588,56 @@ type Targets interface {
 // purge is recorded with the actor of the context. A frontend that is gone or not releasing
 // stays as it is.
 //
-// A deployment that lost a backend with the ingress has its other frontends made pending, as a
-// write of one has to follow (appaddress.Address.Backends), and the call reports true: wake the deployment Machine
-// after the commit.
-func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID, targets Targets) (bool, error) {
+// A session or a deployment that lost a backend with the ingress has its other frontends made
+// pending, as a write of one has to follow (appaddress.Address.Backends), and the call returns
+// its type: wake the Machine of the type after the commit. It returns the empty type when nothing
+// was made pending.
+func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UUID, targets Targets) (entity.Type, error) {
 	claim := Input{op: errcode.Purge}
 	of, found, err := db.Optional(w.q.GetClaimFrontendBackend(ctx, tx, frontend))
 	if err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	if !found {
-		return false, nil
+		return "", nil
 	}
 	claim.Target = entity.RuntimeID{Type: entity.Type(of.EntityType), UUID: of.EntityID}
 	state, err := w.lockTarget(ctx, tx, claim.Target)
 	if err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	groups, err := w.q.ListClaimBackendGroups(ctx, tx, of.BackendID)
 	if err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	// The lock makes a create on the backend wait, so that it is not taken from under it.
 	if _, _, err := db.Optional(w.q.LockClaimBackend(ctx, tx, of.BackendID)); err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	// Pend below updates the other frontends, which are locked with this one in the order of their
 	// ids before it is deleted.
 	target := sqlgen.LockClaimTargetFrontendsParams{EntityType: of.EntityType, EntityID: of.EntityID}
 	if err := w.q.LockClaimTargetFrontends(ctx, tx, target); err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	from, err := w.q.DeleteReleasedClaimFrontend(ctx, tx, frontend)
 	if err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	if len(from) == 0 {
-		return false, nil
+		return "", nil
 	}
 	// The object registered for the frontend is gone once its address is closed.
 	removed := entity.RuntimeID{Type: frontendType, UUID: frontend}
 	if _, err := w.objects.PurgeTargets(ctx, tx, []entity.RuntimeID{removed}); err != nil {
-		return false, err
+		return "", err
 	}
 	empty, err := w.q.ListEmptyClaimBackendIngresses(ctx, tx, of.BackendID)
 	if err != nil {
-		return false, translate(err, claim)
+		return "", translate(err, claim)
 	}
 	ended := targets.Ended(claim.Target.Type, state)
 	var gone []uuid.UUID
@@ -646,18 +647,21 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 		}
 	}
 	if err := w.purgeIngresses(ctx, tx, gone); err != nil {
-		return false, err
+		return "", err
 	}
 	if err := recordPurged(ctx, tx, w.history, gone); err != nil {
-		return false, err
+		return "", err
 	}
 	if err := w.syncGateways(ctx, tx, gatewaySync{ingresses: from}); err != nil {
-		return false, err
+		return "", err
 	}
-	if len(gone) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {
-		return false, nil
+	if len(gone) == 0 {
+		return "", nil
 	}
-	return true, w.Pend(ctx, tx, []uuid.UUID{of.EntityID})
+	if claim.Target.Type == (entity.SessionKind{}).Type() {
+		return claim.Target.Type, w.PendSessions(ctx, tx, []entity.SessionID{entity.NewID[entity.SessionKind](of.EntityID)})
+	}
+	return claim.Target.Type, w.Pend(ctx, tx, []uuid.UUID{of.EntityID})
 }
 
 // lockTarget locks the row of the session or the deployment FOR SHARE and returns its state,
@@ -674,8 +678,11 @@ func (w *Writer) lockTarget(ctx context.Context, tx pgx.Tx, target entity.Runtim
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
 // no external object registered for it in runtime_objects, under the target ingress_frontend and
 // its id, is deleted with its names, ports and logins. A backend left with no frontend, one whose
-// addresses were released before too, goes with its ingress and the tokens of the ingress. A registered one becomes releasing and keeps its address until it is
-// removed outside; a releasing one stays as it is. The caller holds the row locks of the
+// addresses were released before too, goes with its ingress and the tokens of the ingress.
+// A registered one becomes releasing and keeps its address until it is removed outside; a
+// releasing one stays as it is. Every ingress of the sessions is wanted
+// purged, so that one with a frontend left goes with its last (RemoveReleased); the requests and
+// the purges are recorded with the actor of the context. The caller holds the row locks of the
 // sessions, and the writer of an external object registers it under the same locks.
 func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
 	ids := make([]uuid.UUID, len(sessions))
@@ -701,11 +708,15 @@ func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, session
 	if err := w.q.ReleaseClaimFrontends(ctx, tx, frontends); err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	empty, err := w.q.ListEmptyClaimSessionIngresses(ctx, tx, ids)
+	ingresses, err := w.q.ListClaimTargetIngresses(ctx, tx, sqlgen.ListClaimTargetIngressesParams{EntityType: string(typ), EntityIds: ids})
 	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+	ended, err := w.wantPurged(ctx, tx, Input{Target: entity.RuntimeID{Type: typ}, op: errcode.Update}, ingresses)
+	if err != nil {
+		return err
+	}
+	if err := RecordRelease(ctx, tx, w.history, ended); err != nil {
 		return err
 	}
 	return w.syncGateways(ctx, tx, gatewaySync{ingresses: removed})

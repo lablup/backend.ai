@@ -316,14 +316,6 @@ SET state = 'releasing',
     updated_at = now()
 WHERE id = ANY(@ids::uuid[]);
 
--- name: ListEmptyClaimSessionIngresses :many
--- The ingresses of the sessions whose backend has no frontend.
-SELECT b.ingress_id::uuid AS id
-FROM ingress_backends b
-WHERE b.entity_type = 'session' AND b.entity_id = ANY(@session_ids::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM ingress_frontends f WHERE f.ingress_id = b.ingress_id)
-ORDER BY b.ingress_id;
-
 -- name: RecordTrafficApplied :exec
 -- Records once for the present ratio of the deployment, when no ingress frontend of it waits to
 -- apply, when that began: the later of the write of the ratio and the last change of the state of
