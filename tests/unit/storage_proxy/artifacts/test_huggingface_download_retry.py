@@ -11,6 +11,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from ai.backend.storage.services.artifacts import huggingface
 from ai.backend.storage.services.artifacts.huggingface import HuggingFaceFileDownloadStreamReader
 
 CONTENT = bytes(range(64))
@@ -112,6 +113,24 @@ class TestHuggingFaceDownloadRetry:
         file_server.outage = outage
 
         assert await self._download(reader, file_server) == CONTENT
+
+    async def test_resumes_after_the_connection_goes_silent(
+        self,
+        reader: HuggingFaceFileDownloadStreamReader,
+        file_server: FlakyFileServer,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(huggingface, "_DOWNLOAD_SOCK_READ_TIMEOUT", 0.1)
+
+        try:
+            async with asyncio.timeout(5):
+                # The server holds the first download open until `first_chunk_received` is set.
+                content = b"".join([chunk async for chunk in reader.read()])
+        finally:
+            file_server.first_chunk_received.set()
+
+        assert content == CONTENT
+        assert file_server.download_count == 2
 
     async def test_gives_up_after_max_retries(
         self, reader: HuggingFaceFileDownloadStreamReader, file_server: FlakyFileServer
