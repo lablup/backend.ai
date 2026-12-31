@@ -61,7 +61,7 @@ func (r *Reader) Frontends(ctx context.Context, db sqlgen.DBTX, ids []uuid.UUID)
 	return out, nil
 }
 
-// AddressSource reads what the frontend of a deployment is written from. ok is false for a
+// AddressSource reads what the frontend is written from. ok is false for a
 // frontend that is gone or releasing.
 func (r *Reader) AddressSource(ctx context.Context, db sqlgen.DBTX, frontend uuid.UUID) (AddressSource, bool, error) {
 	rows, err := r.q.AddressSource(ctx, db, frontend)

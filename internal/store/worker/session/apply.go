@@ -517,5 +517,9 @@ func (a *applying) requeue(ctx context.Context, ids []entity.SessionID) error {
 		return fmt.Errorf("add the allocations of the next run: %w", err)
 	}
 	a.kernels = a.kernels || len(added) > 0
+	// The Service of the apps selects the main kernel of the next run once it runs.
+	if err := a.s.claim.PendSessions(ctx, a.tx, ids); err != nil {
+		return fmt.Errorf("pend the ingress frontends of the sessions: %w", err)
+	}
 	return nil
 }

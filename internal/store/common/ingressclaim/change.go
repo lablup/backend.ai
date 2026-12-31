@@ -461,6 +461,25 @@ func (w *Writer) Pend(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) e
 	return nil
 }
 
+// PendSessions makes the frontends of the sessions that are not being released pending, so that
+// they are written again for the main kernels of the next run. The caller holds the row locks of
+// the sessions.
+func (w *Writer) PendSessions(ctx context.Context, tx pgx.Tx, sessions []entity.SessionID) error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(sessions))
+	for _, s := range sessions {
+		ids = append(ids, s.UUID())
+	}
+	typ := (entity.SessionKind{}).Type()
+	err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: ids})
+	if err != nil {
+		return db.TranslateError(err, typ, errcode.Update)
+	}
+	return nil
+}
+
 // lockedBackend is a backend and its frontends under their locks.
 type lockedBackend struct {
 	backend uuid.UUID
@@ -613,6 +632,11 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 	}
 	if n == 0 {
 		return false, nil
+	}
+	// The object registered for the frontend is gone once its address is closed.
+	removed := entity.RuntimeID{Type: frontendType, UUID: frontend}
+	if _, err := w.objects.PurgeTargets(ctx, tx, []entity.RuntimeID{removed}); err != nil {
+		return false, err
 	}
 	empty, err := w.q.ListEmptyClaimBackendIngresses(ctx, tx, of.BackendID)
 	if err != nil {
