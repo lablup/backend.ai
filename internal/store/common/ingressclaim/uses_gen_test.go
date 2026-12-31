@@ -8,7 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/dbtest"
 )
 
-// The whole schema: the code builds the name of a relation.
+// The whole schema: the code reads a file, which may hold SQL.
 func TestMain(m *testing.M) {
 	dbtest.Uses(
 		"schema 1dca6c9e02a8bc18854b3dad99d7af00e2d74593e1324a645cf80c08166d0cd4",
