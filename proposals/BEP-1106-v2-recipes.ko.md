@@ -127,7 +127,7 @@ createModelDeployment(input: {
 | 공용 레시피의 생성, 수정, "검증됨" 표시 | superadmin |
 | 프로젝트, 사용자 레시피 | 그 범위의 `recipe` 비트. "검증됨" 표시는 UPDATE. 환경 변수와 시작 스크립트도 READ 로 보임 |
 | 저장 | 참조하는 이미지와 vfolder 의 READ |
-| 제안 | 레시피의 READ, 프로젝트에서 그 종류의 CREATE(`session`, `deployment`, `model_deployment`). 리비전 추가의 제안은 그 배포의 UPDATE |
+| 제안 | 레시피의 READ, 프로젝트에서 세션 레시피는 `session`, 배포와 모델 배포 레시피는 `deployment` 의 CREATE. 리비전 추가의 제안은 그 배포의 UPDATE |
 | 시작 | 레시피의 READ, 생성이나 리비전 추가 요청의 기존 권한, 적용한 이미지와 vfolder 의 권한 |
 
 레시피가 참조하는 엔티티도 영구 삭제할 수 있고, 구성이 다른 이미지로 시작하지 않도록 "삭제된 참조"를 남깁니다.

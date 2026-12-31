@@ -136,7 +136,7 @@ Rejected: choosing the best combination again on the server at the start. The de
 | Creating, editing and verifying a public recipe | superadmin |
 | Project and user recipes | The `recipe` bits of the scope. Verifying needs UPDATE. READ also shows environment variables and startup scripts |
 | Save | READ on the images and vfolders it refers to |
-| Suggestion | READ on the recipe, and CREATE of the kind in the project (`session`, `deployment`, `model_deployment`). For adding a revision, UPDATE on the deployment |
+| Suggestion | READ on the recipe, and in the project CREATE of `session` for a session recipe, or of `deployment` for a deployment or a model deployment recipe. For adding a revision, UPDATE on the deployment |
 | Start | READ on the recipe, the existing permission of the create or add-revision request, and the permissions on the applied images and vfolders |
 
 An entity that a recipe refers to can be purged, and a "deleted reference" stays so that the configuration does not start with another image.

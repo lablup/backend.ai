@@ -62,7 +62,7 @@ model deployment 는 같은 id 의 deployment 하나를 소유하고, model revi
 | model definition 파일 | deployment revision 을 생성할 때 Manager 가 storage proxy 로 읽음. `definitionPath` 로 지정한 파일이 없거나, 파일 형식이 틀리거나, 파일 없이 합친 정의에 포트가 없으면 400, storage proxy 장애는 503 |
 | revision 정리 | `revisionHistoryLimit` 이 deployment revision 을 삭제하면 model revision 의 참조는 null |
 | 종료 | model deployment 를 종료하면 소유한 deployment 를 종료 |
-| purge | 소유한 deployment 가 `terminated` 가 아니면 409. 두 entity 의 row 와 권한 그래프 node 를 함께 삭제 |
+| purge | 소유한 deployment 가 `terminated` 가 아니면 409. 두 table 의 row 와 `deployment` 의 권한 그래프 node 를 함께 삭제 |
 | model card 배포 | main 의 `deployModelCardV2` 는 model card 를 입력으로 한 `createModelDeployment` 로 대체 |
 
 기각한 대안: model deployment 가 resource group 별 deployment 여럿과 분할 비율을 소유. 분할과 여러 배포의 묶음이 BEP-1053 의 모델 게시와 겹칩니다.
