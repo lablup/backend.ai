@@ -42,5 +42,6 @@
 //   - A vfolder input whose destination is that of the model mount of the recipe sets the model
 //     folder. A mount that ends with no folder is left out.
 //   - A request that lists ingress frontends (ListsFrontends) leaves out ingressFrontends of the recipe and names it changed.
+//     The list of a session names an app and a group each, the list of a deployment a port and a group.
 //   - A deleted reference left in the result is rejected.
 package recipe

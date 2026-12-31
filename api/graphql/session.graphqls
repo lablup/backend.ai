@@ -1035,7 +1035,7 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
   """
-  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With `recipe`, left out or `null` takes the list of the recipe, and a list, an empty one too, replaces it.
   """
   ingressFrontends: [SessionIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """

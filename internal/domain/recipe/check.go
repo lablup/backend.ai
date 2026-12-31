@@ -263,6 +263,20 @@ func (s *SessionSettings) normalize(c *checker) {
 		c.atLeast("batch.timeoutSec", s.Batch.TimeoutSec, 1)
 		c.require(s.SessionType == nil || *s.SessionType == "BATCH", "the batch setting is for a batch session")
 	}
+	c.sessionFrontends(s.IngressFrontends)
+}
+
+// sessionFrontends checks the items alone; the apps and the use of the groups are checked when a
+// session is created. With no name and no port, an app is named once.
+func (c *checker) sessionFrontends(items []SessionIngressFrontend) {
+	c.require(len(items) <= maxFrontends, fmt.Sprintf("ingressFrontends takes at most %d items", maxFrontends))
+	for i, f := range items {
+		n := utf8.RuneCountInString(f.AppName)
+		c.require(n >= 1 && n <= maxAppName, fmt.Sprintf("appName of ingressFrontends has 1 to %d characters", maxAppName))
+		c.require(f.IngressGatewayGroupID != nil, "an item of ingressFrontends has an ingressGatewayGroupId")
+		c.require(!slices.ContainsFunc(items[:i], func(o SessionIngressFrontend) bool { return o.AppName == f.AppName }),
+			"ingressFrontends names an app more than once")
+	}
 }
 
 func (c *checker) deployment(d *DeploymentValues) {
@@ -275,6 +289,9 @@ func (c *checker) deployment(d *DeploymentValues) {
 
 // maxFrontends is deployment.MaxFrontends.
 const maxFrontends = 100
+
+// maxAppName is the most characters of an app name, as SessionIngressFrontendInput takes.
+const maxAppName = 256
 
 // frontends checks the items alone; the ports of the revision and the use of the groups are
 // checked by the start.

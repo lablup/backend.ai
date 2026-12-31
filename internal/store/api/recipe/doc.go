@@ -56,6 +56,9 @@
 //     input (recipe.Merged.Unfillable); a deployment on a group that does not allow inference
 //     sessions is InvalidInput. It reads with a number of statements that does not grow with the
 //     resource groups or the configurations, one for each ingress gateway group they list.
+//     The ingressFrontends of a session recipe are judged as the create judges them: the groups
+//     (session.FrontendNotAllowed), and the apps of the main kernel group with the image of the
+//     resource group (session.PlanFrontends).
 //     The ingressFrontends of a deployment recipe are judged as the create judges them
 //     (deployment.ListedFrontends), save the ports of a model deployment that are not known.
 //     With no list of the recipe or the request, a configuration whose first port is HTTP or preopen, or comes from the model folder, also
