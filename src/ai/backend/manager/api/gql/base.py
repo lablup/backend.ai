@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, NewType, Protocol, TypeVar
 from uuid import UUID
 
 import graphene
@@ -52,13 +52,8 @@ if TYPE_CHECKING:
     )
 
 
-@strawberry.scalar(
-    description="Integer that may exceed the 32-bit range of Int.",
-    serialize=int,
-    parse_value=int,
-)
-class BigInt(int):
-    pass
+# The scalar definition is in the `scalar_map` of `GQLSchemaConfig`.
+BigInt = NewType("BigInt", int)
 
 
 @strawberry.scalar
