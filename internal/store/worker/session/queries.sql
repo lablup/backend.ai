@@ -1647,3 +1647,86 @@ WHERE k.id = f.kernel_id
 INSERT INTO session_apps (session_id, name, protocol, port)
 SELECT @session_id, (@names::text[])[i], (@protocols::text[])[i], (@ports::integer[])[i]
 FROM generate_series(1, cardinality(@names::text[])) AS i;
+
+-- name: AddressCandidates :many
+-- The sessions of the state whose main kernel runs, with a pending ingress frontend to write, by
+-- the rule of the deployments: one not tried since it became pending, one whose cluster could not
+-- be asked (the backoff decides) or one last tried the recheck time ago. The frontends of TCP apps
+-- are not written. One not tried comes first, then the one tried longest ago.
+SELECT s.id
+FROM ingress_frontends f
+JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'session'
+JOIN sessions s ON s.id = b.entity_id
+WHERE f.state = 'pending' AND s.state = @from_state::text AND NOT (s.id = ANY(@skip::uuid[]))
+    AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
+        OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
+    AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
+    AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
+        WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT h.from_state, h.to_state, h.result, h.attempts, h.updated_at
+            FROM transition_history h
+            WHERE h.target_id = s.id AND h.target_type = 'session' AND h.category = 'state'
+                AND (h.from_state IS DISTINCT FROM h.to_state OR COALESCE(h.phase, '') = @phase)
+            ORDER BY h.created_at DESC, h.id DESC
+            LIMIT 1
+        ) l
+        WHERE l.result = 'failure' AND l.from_state = s.state AND l.to_state = s.state
+            AND l.updated_at + LEAST(sqlc.arg(base_seconds)::float8 * power(2, LEAST(l.attempts - 1, @max_exponent::int)), sqlc.arg(max_seconds)::float8) * interval '1 second' > now()
+    )
+GROUP BY s.id
+ORDER BY bool_or(f.failure_reason IS NULL) DESC, min(f.updated_at), s.id
+LIMIT @lim;
+
+-- name: PendingAddressFrontends :many
+-- The pending frontends of the session that are due, by the rule of AddressCandidates.
+SELECT f.id
+FROM ingress_backends b
+JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+WHERE b.entity_type = 'session' AND b.entity_id = @session_id::uuid AND f.state = 'pending'
+    AND (f.failure_reason IS NULL OR f.failure_reason = @unreached_reason::text
+        OR f.updated_at <= now() - make_interval(secs => @recheck_secs::float8))
+    AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = b.entity_id AND a.name = b.app_name AND a.protocol = 'tcp')
+ORDER BY f.id;
+
+-- name: LockAddressSession :many
+-- Conflicts with the share lock of a write of a frontend of the session and with the lock of its
+-- end, so that each waits for the other.
+SELECT s.state
+FROM sessions s
+WHERE s.id = @id
+FOR NO KEY UPDATE;
+
+-- name: AddressMainKernel :many
+-- The running main kernel of the session, the one of the lowest rank of its main group.
+SELECT k.id, (k.state = 'running')::boolean AS running
+FROM kernels k
+JOIN kernel_groups g ON g.id = k.kernel_group_id AND g.role = 'main'
+WHERE k.session_id = @session_id::uuid AND k.is_current
+ORDER BY k.local_rank
+LIMIT 1;
+
+-- name: AddressBackends :many
+-- Every backend of the session with the port of its app. A backend whose app the session does not
+-- have is left out: it has no port.
+SELECT b.id, a.port
+FROM ingress_backends b
+JOIN session_apps a ON a.session_id = b.entity_id AND a.name = b.app_name
+WHERE b.entity_type = 'session' AND b.entity_id = @session_id::uuid
+ORDER BY b.id;
+
+-- name: HasUntriedAddresses :one
+-- Whether a session of the state with a running main kernel has a frontend not tried since it
+-- became pending.
+SELECT EXISTS (
+    SELECT 1
+    FROM ingress_frontends f
+    JOIN ingress_backends b ON b.ingress_id = f.ingress_id AND b.entity_type = 'session'
+    JOIN sessions s ON s.id = b.entity_id
+    WHERE f.state = 'pending' AND f.failure_reason IS NULL AND s.state = @from_state::text
+        AND NOT EXISTS (SELECT 1 FROM session_apps a WHERE a.session_id = s.id AND a.name = b.app_name AND a.protocol = 'tcp')
+        AND EXISTS (SELECT 1 FROM kernels k JOIN kernel_groups g ON g.id = k.kernel_group_id
+            WHERE k.session_id = s.id AND k.is_current AND g.role = 'main' AND k.state = 'running')
+);
