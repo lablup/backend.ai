@@ -585,7 +585,9 @@ def stream_api_handler(handler: StreamBaseHandler) -> ParsedRequestHandler:
             await resp.write_eof()
         except Exception:
             log.exception("streaming response body iteration failed")
-            resp.force_close()
+            # A returned response is ended normally, which the client takes as a complete body.
+            if request.transport is not None:
+                request.transport.close()
 
         return resp
 
