@@ -178,7 +178,6 @@ class ReservoirVFSFileDownloader:
         self._bytes_downloaded = 0
         self._download_complete = False
         self._progress_task = None
-        error_message: str | None = None
 
         stream_reader = ReservoirVFSDownloadStreamReader(
             self._client, self._storage_name, remote_path
@@ -198,8 +197,19 @@ class ReservoirVFSFileDownloader:
                     await f.write(chunk)
                     self._bytes_downloaded += len(chunk)
         except Exception as e:
-            # Some exceptions, such as TimeoutError, have an empty message.
-            error_message = str(e) or repr(e)
+            # Update Redis with error status for any unexpected errors
+            try:
+                await self._redis_client.update_file_progress(
+                    model_id=self._model_id,
+                    revision=self._revision,
+                    file_path=remote_path,
+                    current_bytes=self._bytes_downloaded,
+                    total_bytes=total_bytes,
+                    success=False,
+                    error_message=str(e),
+                )
+            except Exception as redis_err:
+                log.warning("download error status update failed", exc_info=redis_err)
             raise
         finally:
             self._download_complete = True
@@ -220,8 +230,7 @@ class ReservoirVFSFileDownloader:
                     file_path=remote_path,
                     current_bytes=self._bytes_downloaded,
                     total_bytes=total_bytes,
-                    success=error_message is None and self._bytes_downloaded >= total_bytes,
-                    error_message=error_message,
+                    success=(self._bytes_downloaded >= total_bytes),
                 )
             except Exception as redis_err:
                 log.warning("download final status update failed", exc_info=redis_err)
@@ -310,7 +319,6 @@ class ReservoirS3FileDownloadStreamReader(StreamReader):
 
         self._download_complete = False
         self._progress_task = None
-        error_message: str | None = None
 
         try:
             # Start background progress task
@@ -334,8 +342,19 @@ class ReservoirS3FileDownloadStreamReader(StreamReader):
 
                 yield chunk
         except Exception as e:
-            # Some exceptions, such as TimeoutError, have an empty message.
-            error_message = str(e) or repr(e)
+            # Update Redis with error status
+            try:
+                await self._redis_client.update_file_progress(
+                    model_id=self._model_id,
+                    revision=self._revision,
+                    file_path=self._key,
+                    current_bytes=sent,
+                    total_bytes=self._size,
+                    success=False,
+                    error_message=str(e),
+                )
+            except Exception as redis_err:
+                log.warning("download error status update failed", exc_info=redis_err)
             raise
         finally:
             self._download_complete = True
@@ -356,8 +375,7 @@ class ReservoirS3FileDownloadStreamReader(StreamReader):
                     file_path=self._key,
                     current_bytes=sent,
                     total_bytes=self._size,
-                    success=error_message is None and sent >= self._size,
-                    error_message=error_message,
+                    success=(sent >= self._size),
                 )
             except Exception as redis_err:
                 log.warning("download final status update failed", exc_info=redis_err)
