@@ -120,6 +120,17 @@ type UpdateInput struct {
 	Enforcement PortEnforcement
 }
 
+// MoveInput is a move of a frontend of a deployment to another ingress gateway group.
+type MoveInput struct {
+	ID      ingressfrontend.FrontendID
+	GroupID ingressgatewaygroup.IngressGatewayGroupID
+	// Subdomain and Port are the name and port in the new group. Nil keeps the current one.
+	Subdomain *string
+	Port      *int
+	// Enforcement is strict when empty.
+	Enforcement PortEnforcement
+}
+
 // Filter is the filter of a frontend search. The conditions that are set apply together, and
 // And, Or and Not nest filters.
 type Filter struct {

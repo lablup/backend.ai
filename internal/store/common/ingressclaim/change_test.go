@@ -11,6 +11,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
@@ -163,6 +164,11 @@ func TestRegroupRefusals(t *testing.T) {
 			t.Errorf("%s = %v, want %v", what, err, c.kind)
 		}
 	}
+	// A caller that names no field of the group gets none.
+	var fields entityext.FieldErrors
+	if err := e.regroup(both); errors.As(err, &fields) {
+		t.Errorf("backend in the group = fields %v, want none", fields)
+	}
 	if after := e.rows(); after != before {
 		t.Fatalf("rows = %d after refusals, want %d", after, before)
 	}
@@ -282,6 +288,41 @@ func TestAllowed(t *testing.T) {
 	check(true)
 	e.exec(`DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1 AND entity_type = 'domain'`, group.UUID)
 	check(false)
+}
+
+func TestRegroupWithAnotherNameAndPort(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a, b := e.group("a"), e.group("b")
+	held, taken, port := "held", "taken", 8443
+	holder := e.input(b)
+	holder.Subdomain, holder.Port = &held, &port
+	if _, err := e.create(holder); err != nil {
+		t.Fatal(err)
+	}
+	in := e.input(a)
+	in.Subdomain = &taken
+	move := e.frontend(in, b)
+	move.Subdomain, move.Port = &held, &port
+	before := e.rows()
+	if err := e.regroup(move); !errors.Is(err, errcode.Conflict) || e.rows() != before {
+		t.Fatalf("a name in use = %v, rows %d want %d", err, e.rows(), before)
+	}
+	move.Subdomain = nil
+	if err := e.regroup(move); !errors.Is(err, errcode.Conflict) || e.rows() != before {
+		t.Fatalf("a strict port in use = %v, rows %d want %d", err, e.rows(), before)
+	}
+	move.Enforcement = ingressclaim.PortPreferred
+	if err := e.regroup(move); err != nil {
+		t.Fatal(err)
+	}
+	var got, previous int
+	if err := e.pool.QueryRow(t.Context(), `SELECT port, previous_port FROM ingress_frontends WHERE id = $1`, move.Frontend).Scan(&got, &previous); err != nil {
+		t.Fatal(err)
+	}
+	if got == port || previous != 443 {
+		t.Fatalf("port, previous port = %d, %d", got, previous)
+	}
 }
 
 // A move that waited for another one of the frontend is refused when the frontend went to a

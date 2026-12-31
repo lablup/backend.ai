@@ -9,14 +9,20 @@
 // deployment and then each ingress gateway group in the order of their ids. A deployment the
 // caller may not read answers as a missing one.
 //
-// CreateIngress, CreateFrontend and UpdateFrontend leave frontends pending and wake the
-// deployment worker after the commit. PurgeFrontend does not: the releasing frontends are read
-// by the periodic job worker/periodic/releasedfrontend, which takes no wake-up.
+// CreateIngress, CreateFrontend, UpdateFrontend and MoveFrontend leave frontends pending and wake
+// the deployment worker after the commit; an UpdateFrontend that writes nothing does not.
+// PurgeFrontend does not: the releasing frontends are read by the periodic job
+// worker/periodic/releasedfrontend, which takes no wake-up.
 //
-// UpdateFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its ingress. They
-// lock the deployment first. They take the frontends of deployments, not of sessions.
+// UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
+// ingress. They lock the deployment first. They take the frontends of deployments, not of sessions.
 //
-// The three writes answer a caller that may not read the ingress the same InvalidInput as for a
+// MoveFrontend moves the frontend to another ingress gateway group through
+// ingressclaim.Writer.Regroup, which holds the previous address until the worker closes it. Its
+// locks are taken in the order deployment, ingress, ingress gateway groups (current, previous and
+// new, by id), backend, frontends.
+//
+// The four writes answer a caller that may not read the ingress the same InvalidInput as for a
 // missing row, and one that only reads it Forbidden.
 //
 // A frontend is a field of the session or the deployment of its backend, and every read asks the

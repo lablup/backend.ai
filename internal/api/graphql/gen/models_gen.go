@@ -9445,6 +9445,18 @@ type ModelRevisionRelationFilter struct {
 	Exists *bool `json:"exists,omitempty"`
 }
 
+// Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+type MoveIngressFrontendInput struct {
+	// UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the new ingress gateway group. Leave it out to keep the current one.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out. With `PREFERRED`, a port in use takes a free port of the pool.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
+}
+
 type Mutation struct {
 }
 

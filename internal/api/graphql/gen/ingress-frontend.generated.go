@@ -862,6 +862,69 @@ func UnmarshalIngressFrontendStateEnumFilter(ctx context.Context, raw any) (Ingr
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputMoveIngressFrontendInput(ctx context.Context, obj any) (MoveIngressFrontendInput, error) {
+	var it MoveIngressFrontendInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"ingressGatewayGroupId", "subdomain", "port", "portEnforcement"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ingressGatewayGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGatewayGroupID = data
+		case "subdomain":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("subdomain"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Subdomain = data
+		case "port":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("port"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Port = data
+		case "portEnforcement":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("portEnforcement"))
+			data, err := ec.unmarshalOIngressPortEnforcement2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressPortEnforcement(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PortEnforcement = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMoveIngressFrontendInput unmarshals raw into the MoveIngressFrontendInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMoveIngressFrontendInput(ctx context.Context, raw any) (MoveIngressFrontendInput, error) {
+	var out MoveIngressFrontendInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MoveIngressFrontendInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputUpdateIngressFrontendInput(ctx context.Context, obj any) (UpdateIngressFrontendInput, error) {
 	var it UpdateIngressFrontendInput
 	if obj == nil {
@@ -1166,6 +1229,11 @@ func (ec *executionContext) unmarshalNIngressFrontendState2githubᚗcomᚋlablup
 
 func (ec *executionContext) marshalNIngressFrontendState2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐIngressFrontendState(ctx context.Context, sel ast.SelectionSet, v IngressFrontendState) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) unmarshalNMoveIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐMoveIngressFrontendInput(ctx context.Context, v any) (MoveIngressFrontendInput, error) {
+	res, err := ec.unmarshalInputMoveIngressFrontendInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpdateIngressFrontendInput2githubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐUpdateIngressFrontendInput(ctx context.Context, v any) (UpdateIngressFrontendInput, error) {
