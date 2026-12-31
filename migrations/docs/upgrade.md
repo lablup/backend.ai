@@ -183,7 +183,7 @@ The list is not complete. A migration that stops names what it found.
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, whose `RoutePort` is not one of the ports of its revision, a revision with no port aside (up to 20 component ids, each with the port). The upgrade path does not make one | See below |
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, with a public setting or a route port on an HTTP or preopen port, and no default ingress gateway group of the setting (up to 20 component ids, each with the purpose) | See below |
 | `0146` | A deployment revision preset with a public setting and no default ingress gateway group of the setting (up to 20 preset ids, each with the purpose) | Set a default group of the listed purpose, or clear the setting of the listed presets (`UPDATE deployment_revision_presets SET open_to_public = NULL WHERE id IN (...)`, which makes them not specified), and run it again |
-| `0151` | A recipe with a `routePort` and no default authenticated ingress gateway group (the recipe ids) | Set a default authenticated group, or remove `routePort` from the listed recipes, and run it again |
+| `0151` | A recipe whose `routePort` becomes an ingress frontend and no default authenticated ingress gateway group (the recipe ids) | Set a default authenticated group, or remove `routePort` from the listed recipes, and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -495,7 +495,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0143` | `deployment_access_tokens` is dropped (`NOTICE` with the number of rows). The tokens `0140` did not move, expired ones and those of a deployment with no ingress frontend, are gone |
 | `0144` | The public setting and the route port of the stored values of deployment group components become ingress frontends: a target port and the default public or authenticated ingress gateway group, or not specified when the component had neither. One whose port is not HTTP, or one the worker no longer makes that has no default group of its setting, gets an empty list and no address (`NOTICE` with the numbers). The values cannot be turned back |
 | `0146` | The public setting of a deployment revision preset becomes a list of one ingress frontend, in the default public or authenticated ingress gateway group on no chosen port; one with no setting is not specified. `open_to_public` is dropped (`NOTICE` with the number). The values cannot be turned back |
-| `0151` | The `routePort` of a recipe becomes a list of one ingress frontend on that port in the default authenticated ingress gateway group (`NOTICE` with the number). A recipe without one has no list. The values cannot be turned back |
+| `0151` | The `routePort` of a recipe becomes a list of one ingress frontend on that port in the default authenticated ingress gateway group. Where the ports of a configuration, laid over the common settings, have the port with a protocol other than HTTP (`PREOPEN` included), it becomes an empty list, so a create makes no address (`NOTICE` with both numbers). A recipe without one has no list. The values cannot be turned back |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

@@ -41,7 +41,12 @@ func (w *Writer) Default(ctx context.Context, tx pgx.Tx, purpose string) (uuid.U
 		return uuid.Nil, false, err
 	}
 	// A statement after the lock sees the default the writer that held it committed.
-	return db.Optional(w.q.GetDefaultGroup(ctx, tx, purpose))
+	return Current(ctx, tx, purpose)
+}
+
+// Current is Default without the lock, for a reader that writes nothing.
+func Current(ctx context.Context, tx pgx.Tx, purpose string) (uuid.UUID, bool, error) {
+	return db.Optional(sqlgen.New().GetDefaultGroup(ctx, tx, purpose))
 }
 
 // DefaultFor returns the relation that lets holder, a domain or a project, use the default

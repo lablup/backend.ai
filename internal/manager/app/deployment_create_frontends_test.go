@@ -469,3 +469,27 @@ func TestServerRefusesTheIngressFrontendsOfARecipeAsItSuggests(t *testing.T) {
 		wantStatus(t, field, r, http.StatusBadRequest)
 	}
 }
+
+// A recipe with no list needs the default authenticated group, allowed to the project, for the
+// frontend the create makes; a request with a list does not.
+func TestServerSuggestsNoRecipeWithNoDefaultGroupToUse(t *testing.T) {
+	cases := map[string]string{
+		"the-project-unlinked": `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`,
+		"no-default-group":     `UPDATE ingress_gateway_groups SET is_default = false WHERE id = $1`,
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newFrontendCreateEnv(t)
+			unset := e.recipeOfList("unset", "deployment", nil)
+			require.Equal(t, 1, e.suggested(unset))
+			_, err := e.pool.Exec(t.Context(), change, e.authenticated)
+			require.NoError(t, err)
+
+			require.Zero(t, e.suggested(unset))
+			body := map[string]any{"project_id": e.w.Project, "name": name, "recipe": map[string]any{"recipe_id": unset}}
+			wantStatus(t, name, e.post("user", "/v2/deployments", body), http.StatusBadRequest)
+			body["ingress_frontends"] = []any{}
+			require.Equal(t, []string{}, e.frontends(e.restCreated("/v2/deployments", body)))
+		})
+	}
+}

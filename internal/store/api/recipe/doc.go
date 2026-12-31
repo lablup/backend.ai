@@ -58,6 +58,8 @@
 //     resource groups or the configurations, one for each ingress gateway group they list.
 //     The ingressFrontends of a deployment recipe are judged as the create judges them
 //     (deployment.ListedFrontends), save the ports of a model deployment that are not known.
+//     With no list of the recipe or the request, a configuration whose first port is HTTP also
+//     needs the default authenticated group, allowed to the domain and the project.
 //     The model definition of a model deployment is judged as its create serves it
 //     (deployment.ServeModel): the default of the runtime variant with the one of the recipe.
 //     Not judged, so a start of a suggestion may be refused: the model definition of a runtime

@@ -77,6 +77,14 @@ func (f suggestFacts) frontendRefusal(listed []recipe.Frontend, ports []deployme
 		}
 		return nil
 	}
+	// With no list of the recipe nor of the request, the create makes one frontend in the
+	// default authenticated group when the first port can have an address.
+	if listed == nil {
+		if served && (deployment.RevisionPorts{Ports: ports}).Addressable(nil) {
+			return f.defaultRefusal
+		}
+		return ""
+	}
 	items := make([]deployment.ComponentFrontend, len(listed))
 	for i, item := range listed {
 		items[i] = deployment.ComponentFrontend(item)
