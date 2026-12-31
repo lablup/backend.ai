@@ -18,15 +18,6 @@ func (h *history) apply(node *pg.Node) bool {
 		*pg.Node_LockStmt, *pg.Node_TruncateStmt, *pg.Node_RefreshMatViewStmt:
 		return false
 	case *pg.Node_SelectStmt:
-		// The INTO of a UNION is on its leftmost SELECT.
-		leftmost := n.SelectStmt
-		for leftmost.GetLarg() != nil {
-			leftmost = leftmost.GetLarg()
-		}
-		if into := leftmost.GetIntoClause(); into != nil {
-			h.other(into.GetRel().GetRelname())
-			return h.every()
-		}
 		return h.callsFunction() && h.every()
 	case *pg.Node_DoStmt:
 		return h.do(n.DoStmt)

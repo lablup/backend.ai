@@ -77,7 +77,12 @@ type history struct {
 // changed in a schema other than public and pg_temp, and a migration that has a temporary
 // relation with the name of a lasting one. It fails too when a trigger, a DEFAULT, a CHECK,
 // a generated column or an index calls a function that reads tables: the hash of the table
-// would not change with those tables.
+// would not change with those tables. SELECT INTO and the rename of a function such a
+// definition calls fail as well.
+//
+// A statement it does not know changes every table. It leaves out only DML that calls no
+// function of a migration, SET, VACUUM, LOCK, TRUNCATE, REFRESH MATERIALIZED VIEW, a DO
+// block with no word of DDL and DDL on a temporary object, none of which changes the schema.
 //
 // Not followed: a foreign key added inside a DO block, so dropping its column or its table
 // later does not change the parent; and a function that runs DDL, called by
@@ -111,6 +116,33 @@ func (h *history) definitionsReadNothing(out *Hashes) error {
 	return nil
 }
 
+// unfollowed returns why the names after the statement cannot be followed, or "".
+func (h *history) unfollowed(node *pg.Node) string {
+	switch n := node.GetNode().(type) {
+	case *pg.Node_SelectStmt:
+		if intoClause(n.SelectStmt) != nil {
+			return "SELECT INTO is not followed, use CREATE TABLE ... AS or CREATE TEMP TABLE ... AS"
+		}
+	case *pg.Node_RenameStmt:
+		switch n.RenameStmt.GetRenameType() {
+		case pg.ObjectType_OBJECT_FUNCTION, pg.ObjectType_OBJECT_PROCEDURE, pg.ObjectType_OBJECT_ROUTINE:
+			name := functionName(names(n.RenameStmt.GetObject().GetObjectWithArgs().GetObjname()))
+			if _, ok := h.called[name]; ok {
+				return "the rename of " + name + ", which the definition of a table calls, is not followed"
+			}
+		}
+	}
+	return ""
+}
+
+// intoClause returns the INTO of a SELECT, which is on the leftmost one of a UNION.
+func intoClause(stmt *pg.SelectStmt) *pg.IntoClause {
+	for stmt.GetLarg() != nil {
+		stmt = stmt.GetLarg()
+	}
+	return stmt.GetIntoClause()
+}
+
 // define records the functions a statement of a table calls.
 func (h *history) define(node *pg.Node) {
 	switch node.GetNode().(type) {
@@ -140,6 +172,9 @@ func (h *history) file(file upFile) error {
 		h.words = stmt.names
 		if schema := foreignSchema(raw.GetStmt()); schema != "" {
 			return fmt.Errorf("a table, view or function of schema %q is not followed, make it in public: %s", schema, stmt.text)
+		}
+		if reason := h.unfollowed(raw.GetStmt()); reason != "" {
+			return fmt.Errorf("%s: %s", reason, stmt.text)
 		}
 		h.statements = append(h.statements, Statement{File: file.name, SQL: stmt.text})
 		if h.apply(raw.GetStmt()) {

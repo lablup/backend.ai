@@ -20,12 +20,6 @@ func changedSchemas(node *pg.Node) []string {
 		return []string{n.CreateStmt.GetRelation().GetSchemaname()}
 	case *pg.Node_CreateTableAsStmt:
 		return []string{n.CreateTableAsStmt.GetInto().GetRel().GetSchemaname()}
-	case *pg.Node_SelectStmt:
-		leftmost := n.SelectStmt
-		for leftmost.GetLarg() != nil {
-			leftmost = leftmost.GetLarg()
-		}
-		return []string{leftmost.GetIntoClause().GetRel().GetSchemaname()}
 	case *pg.Node_ViewStmt:
 		return []string{n.ViewStmt.GetView().GetSchemaname()}
 	case *pg.Node_AlterTableStmt:
