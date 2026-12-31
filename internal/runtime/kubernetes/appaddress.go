@@ -64,6 +64,10 @@ func (r *Runtime) applyAppAddress(ctx context.Context, address appaddress.Addres
 	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
 		return rejected(CodeInvalid, "the address has no hostname, or not one of replica groups and a session")
 	}
+	// A Pod of a session has no port by a name, so a backend with no port would reach nothing.
+	if address.Session != nil && slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.Port == nil }) {
+		return rejected(CodeInvalid, "a backend of the session has no port")
+	}
 	if address.Session != nil && address.Session.Kernel == "" {
 		return rejected(CodeInvalid, "the session of the address has no main kernel")
 	}

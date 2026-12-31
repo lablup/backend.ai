@@ -63,6 +63,10 @@ func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Add
 	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
 		return invalidApp("the address has no hostname, or not one of replica groups and a session"), nil
 	}
+	// A Pod of a session has no port by a name, so a backend with no port would reach nothing.
+	if address.Session != nil && slices.ContainsFunc(address.Backends, func(b appaddress.Backend) bool { return b.Port == nil }) {
+		return invalidApp("a backend of the session has no port"), nil
+	}
 	if address.Session != nil && address.Session.Kernel == "" {
 		return invalidApp("the session of the address has no main kernel"), nil
 	}

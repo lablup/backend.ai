@@ -60,10 +60,12 @@ type NetworkRuntime interface {
 // AppAddressRuntime is the runtime of the addresses of the apps of one execution environment
 // (BEP-1092). Every request is idempotent. A component token never passes through it.
 type AppAddressRuntime interface {
-	// ApplyAppAddress writes the Services of the replica groups and the route of the frontend.
-	// Address.Backends are all backends of the deployment. To leave a backend out, delete the
-	// routes of its frontends first, then write the address of every other frontend of the
-	// deployment. AllowedOrigins of a frontend of a public group is empty.
+	// ApplyAppAddress writes the Services of the replica groups, or the one of the session, and the
+	// route of the frontend. Address.Backends are all backends of the deployment or session. To
+	// leave a backend out, delete the routes of its frontends first, then write the address of
+	// every other frontend of the deployment or session. AllowedOrigins of a frontend of a public
+	// group is empty. With Address.Session, every backend of the session is given on each write and
+	// names its port; DeleteAppServices does not delete the Service of the session.
 	ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error)
 	// DeleteAppRoute deletes the routes of the frontend, the one of its previous address too. An
 	// absent one is success.
