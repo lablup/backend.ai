@@ -57,6 +57,9 @@ func TestCreateMakesTheFrontendsOfThePreset(t *testing.T) {
 		in.Name, in.OpenToPublic = c.name, c.open
 		e.listedPreset(t, &in, c.list)
 		d := e.createModel(t, in)
+		if public := strings.HasPrefix(c.want, "public:"); d.OpenToPublic != public {
+			t.Errorf("%s: openToPublic = %t, want %t", c.name, d.OpenToPublic, public)
+		}
 		if got := e.frontends(t, d.ID); got != c.want {
 			t.Errorf("%s: frontends = %q, want %q", c.name, got, c.want)
 		}
