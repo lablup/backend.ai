@@ -957,6 +957,25 @@ class TestImportArtifactRevisionAction:
         mock_background_task_manager.start.assert_not_called()
         mock_artifact_repository.update_artifact_revision_status.assert_not_called()
 
+    @pytest.mark.parametrize("remote_status", [ArtifactStatus.FAILED, ArtifactStatus.SCANNED])
+    async def test_revision_not_imported_on_the_remote_is_rejected(
+        self,
+        service: ArtifactRevisionService,
+        mock_artifact_repository: MagicMock,
+        mock_background_task_manager: MagicMock,
+        mock_remote_client: MagicMock,
+        reservoir_import_started_first_by_another_request: _ImportStartedFirstByAnotherRequest,
+        remote_status: ArtifactStatus,
+    ) -> None:
+        self._set_remote_status(mock_remote_client, remote_status)
+        revision = reservoir_import_started_first_by_another_request.revision
+
+        with pytest.raises(ArtifactImportBadRequestError):
+            await service.import_revision(ImportArtifactRevisionAction(revision.id))
+
+        mock_background_task_manager.start.assert_not_called()
+        mock_artifact_repository.update_artifact_revision_status.assert_not_called()
+
     @pytest.fixture
     def reservoir_import_started_first_by_another_request(
         self,
