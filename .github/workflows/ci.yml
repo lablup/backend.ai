@@ -93,6 +93,8 @@ jobs:
           cache-prefix: build
       - name: Build
         run: go build ./...
+      - name: Check the dependencies on the migration files
+        run: go run ./tools/migrationdeps
       - name: Check that no removed file is back
         run: .github/scripts/check-removed-files.sh '*.py' 'pants.toml' 'BUILD' 'pyproject.toml'
       - name: Check the changelog fragments
