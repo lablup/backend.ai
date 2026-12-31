@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/agentmetric"
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
@@ -33,15 +35,40 @@ func (metricUser) Authenticate(*http.Request) (requestctx.ActorUser, error) {
 // metricRecorder is the store and the metric store of the session metric service.
 type metricRecorder struct {
 	queries []metric.Query
+	// conns are the connections of the queries and lists.
+	conns []datasource.Connection
 	// refuse is what AuthorizeAgents answers.
 	refuse error
 }
 
-func (*metricRecorder) AuthorizeSessions(context.Context, sessionmetric.Request) (datasource.Decided[sessionmetric.Grant], error) {
-	return datasource.Decided[sessionmetric.Grant]{}, nil
+// metricSource is the data source the fake store answers.
+func metricSource() datasource.Source {
+	return datasource.Source{Connection: datasource.Connection{
+		ID:     entity.NewID[datasourceentity.Kind](uuid.MustParse("0192a000-0000-7000-8000-0000000000c1")),
+		Secret: json.RawMessage(`{"token":"t"}`),
+	}}
 }
 
-func (m *metricRecorder) Query(_ context.Context, _ datasource.Connection, q metric.Query) (metric.Result, error) {
+// wantConns checks that every query and list got the connection of metricSource.
+func (m *metricRecorder) wantConns(t *testing.T) {
+	t.Helper()
+	want := metricSource().Connection
+	if len(m.conns) == 0 {
+		t.Fatal("no query reached the metric store")
+	}
+	for _, got := range m.conns {
+		if got.ID != want.ID || string(got.Secret) != string(want.Secret) {
+			t.Fatalf("got %s with secret of %d bytes", got, len(got.Secret))
+		}
+	}
+}
+
+func (*metricRecorder) AuthorizeSessions(context.Context, sessionmetric.Request) (datasource.Decided[sessionmetric.Grant], error) {
+	return datasource.Decided[sessionmetric.Grant]{Source: metricSource()}, nil
+}
+
+func (m *metricRecorder) Query(_ context.Context, conn datasource.Connection, q metric.Query) (metric.Result, error) {
+	m.conns = append(m.conns, conn)
 	m.queries = append(m.queries, q)
 	return metric.Result{Status: "success", ResultType: "vector", Result: []metric.Series{{
 		Metric: []metric.LabelFilter{{Key: "a", Value: "b"}},
@@ -49,12 +76,13 @@ func (m *metricRecorder) Query(_ context.Context, _ datasource.Connection, q met
 	}}}, nil
 }
 
-func (*metricRecorder) LabelValues(context.Context, datasource.Connection, metric.ValuesQuery) ([]string, error) {
+func (m *metricRecorder) LabelValues(_ context.Context, conn datasource.Connection, _ metric.ValuesQuery) ([]string, error) {
+	m.conns = append(m.conns, conn)
 	return []string{"gpu0"}, nil
 }
 
 func (m *metricRecorder) AuthorizeAgents(context.Context, agentmetric.Request) (datasource.Decided[agentmetric.Grant], error) {
-	return datasource.Decided[agentmetric.Grant]{}, m.refuse
+	return datasource.Decided[agentmetric.Grant]{Source: metricSource()}, m.refuse
 }
 
 // A project scoped query of both APIs reaches the metric store with the project condition.
@@ -92,6 +120,7 @@ func TestSessionMetricAPIsSendTheScopeCondition(t *testing.T) {
 			t.Fatalf("%s: queries = %+v", r.path, rec.queries)
 		}
 	}
+	rec.wantConns(t)
 	refused := serve(h, http.MethodPost, app.APIPrefix+"/v2/session-metrics/scoped/query",
 		`{"scope":{"project_id":"`+project.String()+`"},"query":"up{backendai_project_id=\"x\"}"}`)
 	if refused.Code != http.StatusBadRequest || len(rec.queries) != len(requests) {
@@ -146,6 +175,7 @@ func TestAgentMetricAPIs(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", r.path, r.body, got.Code, got.Body)
 		}
 	}
+	rec.wantConns(t)
 	for _, q := range rec.queries {
 		if !strings.Contains(q.Expr, `backendai_session_id=""`) || !strings.Contains(q.Expr, `backendai_project_id=""`) {
 			t.Errorf("query = %s", q.Expr)

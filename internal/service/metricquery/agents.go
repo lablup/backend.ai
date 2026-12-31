@@ -111,6 +111,6 @@ func (a *Agents) authorizer(scope agentmetric.Scope, asked *datasourceentity.Dat
 		if err != nil {
 			return grant{}, err
 		}
-		return grant{conditions: agentmetric.Conditions(scope), source: d.Source}, nil
+		return grant{Conditions: agentmetric.Conditions(scope), Source: d.Source}, nil
 	}
 }

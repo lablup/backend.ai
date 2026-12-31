@@ -2,6 +2,7 @@ package metricqueryservice_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/datasource"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -35,13 +37,16 @@ func (s *fakeStore) AuthorizeSessions(_ context.Context, req sessionmetric.Reque
 type fakeMetrics struct {
 	queries []metric.Query
 	values  []metric.ValuesQuery
+	// conns are the connections of the queries and lists.
+	conns []datasource.Connection
 	// answer is what a query returns; nil means a success with no series.
 	answer *metric.Result
 	// block holds a query until the context ends or release is closed.
 	block, release chan struct{}
 }
 
-func (m *fakeMetrics) Query(ctx context.Context, _ datasource.Connection, q metric.Query) (metric.Result, error) {
+func (m *fakeMetrics) Query(ctx context.Context, conn datasource.Connection, q metric.Query) (metric.Result, error) {
+	m.conns = append(m.conns, conn)
 	m.queries = append(m.queries, q)
 	if m.block != nil {
 		m.block <- struct{}{}
@@ -99,7 +104,8 @@ func projectScope() sessionmetric.Scope {
 	return sessionmetric.Scope{Kind: sessionmetric.ScopeProject, ID: uuid.MustParse(projectID)}
 }
 
-func (m *fakeMetrics) LabelValues(_ context.Context, _ datasource.Connection, q metric.ValuesQuery) ([]string, error) {
+func (m *fakeMetrics) LabelValues(_ context.Context, conn datasource.Connection, q metric.ValuesQuery) ([]string, error) {
+	m.conns = append(m.conns, conn)
 	m.values = append(m.values, q)
 	return []string{"a"}, nil
 }
@@ -423,5 +429,29 @@ func TestAnUnusableDataSourceIsAnsweredLast(t *testing.T) {
 	wantKind(t, names(), errcode.InvalidInput)
 	if len(m.queries)+len(m.values) != 0 {
 		t.Fatal("the metric store was queried")
+	}
+}
+
+// The connection the store read, secret included, is the one the metric store gets.
+func TestTheConnectionReachesTheMetricStore(t *testing.T) {
+	conn := datasource.Connection{
+		ID:     entity.NewID[datasourceentity.Kind](uuid.MustParse("0192a000-0000-7000-8000-0000000000c1")),
+		Secret: json.RawMessage(`{"token":"t"}`),
+	}
+	m := &fakeMetrics{}
+	svc := newSessions(t, &fakeStore{source: datasource.Source{Connection: conn}}, m, metricqueryservice.Options{})
+	if _, err := svc.ScopedQuery(userContext(), projectScope(), sessionmetric.Input{Query: "up"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ScopedNames(userContext(), projectScope(), metric.ValuesInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.conns) != 2 {
+		t.Fatalf("conns = %d, want 2", len(m.conns))
+	}
+	for _, got := range m.conns {
+		if got.ID != conn.ID || string(got.Secret) != string(conn.Secret) {
+			t.Fatalf("got %s with secret of %d bytes", got, len(got.Secret))
+		}
 	}
 }

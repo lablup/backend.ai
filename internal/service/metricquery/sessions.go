@@ -119,6 +119,6 @@ func (s *Sessions) authorizer(scope sessionmetric.Scope, asked *datasourceentity
 			return grant{}, sessionmetric.Invalid(fmt.Sprintf(
 				"you read only some sessions of the scope and they are over %d: query a smaller scope", o.MaxSessions))
 		}
-		return grant{conditions: sessionmetric.Conditions(scope, d.Grant), source: d.Source}, nil
+		return grant{Conditions: sessionmetric.Conditions(scope, d.Grant), Source: d.Source}, nil
 	}
 }

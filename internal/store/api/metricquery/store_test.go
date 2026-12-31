@@ -182,6 +182,9 @@ func (e *env) authorize(ctx context.Context, req sessionmetric.Request) (session
 		req.MaxSessions, req.MaxScanned = 200, 10000
 	}
 	got, err := e.store.AuthorizeSessions(ctx, req)
+	if err == nil && got.Source.Connection.ID != got.Grant.DataSource {
+		e.t.Fatalf("the connection is of %s, the grant of %s", got.Source.Connection.ID.UUID(), got.Grant.DataSource.UUID())
+	}
 	return got.Grant, err
 }
 

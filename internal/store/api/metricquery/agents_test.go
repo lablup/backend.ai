@@ -41,13 +41,13 @@ func TestAuthorizeAgents(t *testing.T) {
 		got, err := e.store.AuthorizeAgents(e.as(e.member, rbac.User), agentmetric.Request{Scope: scope})
 		if scope.Kind == agentmetric.ScopeGlobal {
 			wantKind(t, err, errcode.Forbidden)
-		} else if err != nil || got.Grant.DataSource.UUID() != want[i] {
+		} else if err != nil || got.Grant.DataSource.UUID() != want[i] || got.Source.Connection.ID != got.Grant.DataSource {
 			t.Fatalf("%s: got = %+v, %v", scope.Kind, got, err)
 		}
 
 		for _, role := range []rbac.SystemRole{rbac.Superadmin, rbac.Monitor} {
 			got, err := e.store.AuthorizeAgents(e.as(e.admin, role), agentmetric.Request{Scope: scope})
-			if err != nil || got.Grant.DataSource.UUID() != want[i] {
+			if err != nil || got.Grant.DataSource.UUID() != want[i] || got.Source.Connection.ID != got.Grant.DataSource {
 				t.Fatalf("%s as %v: got = %+v, %v", scope.Kind, role, got, err)
 			}
 		}
