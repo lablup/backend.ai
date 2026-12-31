@@ -190,6 +190,20 @@ linters:
           deny:
             - pkg: embed
               desc: embed files only in migrations
+        # A test of queries builds without the migration files. tools/migrationdeps checks the
+        # indirect dependencies; its allowed.go lists the packages excluded here, with the reason.
+        migrations:
+          files:
+            - $all
+            - "!${base-path}/internal/dbtest/*.go"
+            - "!${base-path}/internal/dbtest/migrationtest/*.go"
+            - "!${base-path}/internal/dbtest/templatedb/*.go"
+            - "!${base-path}/internal/store/common/migrate/*.go"
+            - "!${base-path}/tools/dbschema/*.go"
+            - "!${base-path}/tools/v1db/*.go"
+          deny:
+            - pkg: github.com/lablup/backend.ai/migrations
+              desc: only the packages of tools/migrationdeps/allowed.go depend on the migrations
         errgroup:
           files:
             - $all
