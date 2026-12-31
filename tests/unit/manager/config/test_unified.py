@@ -6,7 +6,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from ai.backend.common.exception import BackendAISchemaValidationFailed
 from ai.backend.common.typed_validators import HostPortPair
-from ai.backend.manager.config.unified import DatabaseConfig, ManagerConfig, MetricConfig
+from ai.backend.manager.config.unified import (
+    DatabaseConfig,
+    ManagerConfig,
+    MetricConfig,
+    StorageProxyClientTimeoutConfig,
+)
 
 CONFIG_LOGGER = "ai.backend.common.config"
 
@@ -17,6 +22,14 @@ def test_config_validation_supports_field_name_and_alias() -> None:
 
     config = MetricConfig.model_validate({"addr": "127.0.0.1:9090"}, by_name=True)
     assert config.address == HostPortPair(host="127.0.0.1", port=9090)
+
+
+def test_vfs_file_streaming_is_limited_by_silence_only() -> None:
+    config = StorageProxyClientTimeoutConfig.model_validate({})
+    timeout = config.download_vfs_file_streaming.to_client_timeout()
+
+    assert timeout.total is None
+    assert timeout.sock_read == 300.0
 
 
 def _unknown_field_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
