@@ -1,0 +1,232 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/lablup/backend.ai/tools/internal/migration"
+)
+
+const testModule = "example.com/m"
+
+// fixture is a module of files in a temporary directory. A file whose name ends in _test.go is
+// a test file of its package.
+type fixture struct {
+	t      *testing.T
+	dir    string
+	module module
+}
+
+func newFixture(t *testing.T) *fixture {
+	f := &fixture{t: t, dir: t.TempDir(), module: module{path: testModule, packages: map[string]goPackage{}, tests: map[string][]string{}}}
+	f.file("internal/store/common/schema", "tables.go", `package schema
+type Table string
+const Users Table = "users"
+const AgentsName = "agents.name"`)
+	return f
+}
+
+func (f *fixture) file(pkg, name, src string) {
+	dir := filepath.Join(f.dir, pkg)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+	path := testModule + "/" + pkg
+	p := f.module.packages[path]
+	p.Dir, p.ImportPath, p.Name = dir, path, filepath.Base(pkg)
+	if strings.HasSuffix(name, "_test.go") {
+		p.TestGoFiles = append(p.TestGoFiles, name)
+	} else {
+		p.GoFiles = append(p.GoFiles, name)
+	}
+	f.module.packages[path] = p
+}
+
+func (f *fixture) depend(pkg, dep string) {
+	f.module.tests[testModule+"/"+pkg] = append(f.module.tests[testModule+"/"+pkg], testModule+"/"+dep)
+}
+
+// generate writes the file of the package and returns it, "" when there is none.
+func (f *fixture) generate(pkg string) (string, error) {
+	s, err := newScanner(f.module, &migration.Hashes{
+		Schema: "all",
+		Tables: map[string]string{"users": "u", "agents": "a", "domains": "d", "kernels": "k"},
+		Functions: map[string]migration.Function{
+			"selected": {Tables: []string{"kernels"}},
+			"run":      {All: true},
+		},
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := s.write(testModule + "/" + pkg); err != nil {
+		return "", err
+	}
+	out, err := os.ReadFile(filepath.Join(f.dir, pkg, generatedFile))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(out), err
+}
+
+const storePackage = "internal/store/api/x"
+
+// testFile is a test file of the store package that makes a database and runs body.
+func testFile(body string) string {
+	return `package x_test
+import (
+	"testing"
+	"example.com/m/internal/dbtest"
+	"example.com/m/internal/store/common/schema"
+)
+func TestX(t *testing.T) {
+	pool := dbtest.New(t)
+	` + body + `
+}`
+}
+
+func TestWriteTables(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{name: "SQL literal", body: `q("SELECT 1 FROM users")`, want: []string{`"users u"`}},
+		{name: "schema constants", body: `q(schema.Users, schema.AgentsName)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "DB function", body: `q("SELECT public.selected(1) FROM domains")`, want: []string{`"domains d"`, `"kernels k"`}},
+		{name: "appended table", body: `q("SELECT 1 FROM " + schema.Users)`, want: []string{`"users u"`}},
+		{name: "appended variable of literals", body: `table := "users"
+	table = "agents"
+	q("SELECT 1 FROM " + table)`, want: []string{`"agents a"`, `"users u"`}},
+		{name: "row lock", body: `q("SELECT 1 FROM users FOR UPDATE" + suffix)`, want: []string{`"users u"`}},
+		{name: "DB function of unknown reads", body: `q("SELECT public.run() FROM users")`, want: []string{`"schema all"`, "function run"}},
+		{name: "catalog", body: `q("SELECT 1 FROM pg_indexes, users")`, want: []string{`"schema all"`, "reads the catalog"}},
+		{name: "information schema", body: `q("SELECT 1 FROM information_schema.columns")`, want: []string{`"schema all"`, "reads the catalog"}},
+		{name: "no table", body: `q("SELECT 1")`, want: []string{`"schema all"`, "no table was found"}},
+		{name: "appended parameter", body: `f := func(table string) { q("SELECT 1 FROM " + table) }
+	f("users")`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended parameter with a default", body: `f := func(table string) {
+		if table == "" {
+			table = "users"
+		}
+		q("SELECT 1 FROM " + table)
+	}
+	f("")`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended scanned value", body: `table := "users"
+	scan(&table)
+	q("SELECT 1 FROM " + table)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended call", body: `q("UPDATE " + plural("user") + " SET a = 1")`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "appended rest of a name", body: `q("SELECT 1 FROM agent_" + kind)`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "format verb", body: `q(fmt.Sprintf("INSERT INTO %s VALUES (1)", name))`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "literal passed on", body: `b.WriteString("DELETE FROM ")`, want: []string{`"schema all"`, "builds the name"}},
+		{name: "identifier function outside the frame", body: `q("SELECT 1 FROM " + tableIdent(name))`, want: []string{`"schema all"`, "builds the name"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.file(storePackage, "x_test.go", testFile(test.body))
+			got, err := f.generate(storePackage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("no %s in\n%s", want, got)
+				}
+			}
+			if lines := strings.Count(got, "\",\n"); !strings.HasPrefix(test.want[0], `"schema`) && lines != len(test.want) {
+				t.Errorf("%d lines, want %d:\n%s", lines, len(test.want), got)
+			}
+		})
+	}
+}
+
+func TestWriteReadsTheDependencies(t *testing.T) {
+	f := newFixture(t)
+	const frame, seed, infra = "internal/store/api/search", "internal/dbtest/seed/minimum", "internal/dbtest/templatedb"
+	f.file(storePackage, "x_test.go", `package x_test`)
+	f.file("internal/store/api/x/xtest", "world.go", `package xtest
+import "example.com/m/internal/dbtest"
+func World() { dbtest.ReadOnly(nil) }`)
+	f.file(frame, "search.go", `package search
+func build(s spec) { from := tableIdent(s.table); q("SELECT 1 FROM " + from); q("SELECT 2 FROM " + s.fromSQL()) }`)
+	f.file(seed, "minimum.go", "package minimum\nconst rows = `INSERT INTO domains VALUES (1)`")
+	f.file(infra, "templatedb.go", "package templatedb\nconst q = `SELECT 1 FROM pg_database, agents`")
+	f.depend(storePackage, "internal/store/api/x/xtest")
+	f.depend(storePackage, frame)
+	f.depend(storePackage, seed)
+	f.depend(storePackage, infra)
+	f.file(storePackage, "y_test.go", `package x_test
+const q = "SELECT 1 FROM users"`)
+
+	got, err := f.generate(storePackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `"domains d"`) || !strings.Contains(got, `"users u"`) || strings.Contains(got, `"agents a"`) || strings.Contains(got, "schema all") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestWriteOutsideTheStore(t *testing.T) {
+	f := newFixture(t)
+	f.file("internal/manager/app", "app_test.go", testFile(`q("SELECT 1 FROM users")`))
+	got, err := f.generate("internal/manager/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{header, "package app_test\n", "func TestMain(m *testing.M) {", `"schema all"`, "outside internal/store", "m.Run()"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+}
+
+func TestWriteKeepsTheBuildTag(t *testing.T) {
+	f := newFixture(t)
+	f.file("tests/integration", "a_test.go", "//go:build integration\n\n"+testFile(""))
+	got, err := f.generate("tests/integration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "//go:build integration\n\npackage") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestWriteWithATestMain(t *testing.T) {
+	const main = `package x
+import "testing"
+func TestMain(m *testing.M) { %s m.Run() }`
+	f := newFixture(t)
+	f.file(storePackage, "x_test.go", testFile(""))
+	f.file(storePackage, "main_test.go", strings.Replace(main, "%s", "", 1))
+	if _, err := f.generate(storePackage); err == nil || !strings.Contains(err.Error(), "useTables()") {
+		t.Fatalf("error = %v, want one that asks for useTables()", err)
+	}
+	f = newFixture(t)
+	f.file(storePackage, "x_test.go", testFile(""))
+	f.file(storePackage, "main_test.go", strings.Replace(main, "%s", "useTables();", 1))
+	got, err := f.generate(storePackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "package x\n") || !strings.Contains(got, "func useTables() {") || strings.Contains(got, "TestMain") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestWriteRemovesTheStaleFile(t *testing.T) {
+	f := newFixture(t)
+	f.file(storePackage, "x_test.go", `package x_test`)
+	f.file(storePackage, generatedFile, header+"package x_test")
+	got, err := f.generate(storePackage)
+	if err != nil || got != "" {
+		t.Errorf("got %q, error %v, want no file", got, err)
+	}
+}
