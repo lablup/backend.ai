@@ -75,18 +75,20 @@ class HuggingFaceClient:
             List of HfModelInfo objects
         """
         try:
-            models = await run_in_executor_with_context(
+            # `list_models` sends its requests while it is iterated, so it is iterated in the executor.
+            return await run_in_executor_with_context(
                 None,
-                lambda: list_models(
-                    search=search,
-                    sort=sort.value,
-                    direction=-1,  # Descending order
-                    limit=limit,
-                    token=self._token,
-                    expand=["gated"],
+                lambda: list(
+                    list_models(
+                        search=search,
+                        sort=sort.value,
+                        direction=-1,  # Descending order
+                        limit=limit,
+                        token=self._token,
+                        expand=["gated"],
+                    )
                 ),
             )
-            return list(models)
         except Exception as e:
             raise HuggingFaceAPIError(f"Failed to list models: {e!s}") from e
 

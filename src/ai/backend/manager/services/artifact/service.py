@@ -11,6 +11,7 @@ from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.dto.manager.artifact_registry.request import (
     ArtifactFilterInput,
+    ArtifactOrderingInput,
     DelegateeTargetInput,
     DelegateScanArtifactsRequest,
     OffsetPaginationInput,
@@ -223,6 +224,8 @@ class ArtifactService:
                                 pagination=PaginationInput(
                                     offset=OffsetPaginationInput(offset=offset, limit=limit)
                                 ),
+                                # Unordered rows move between pages when the remote updates them.
+                                ordering=ArtifactOrderingInput(),
                                 filters=filters,
                             )
                             client_resp = await remote_reservoir_client.search_artifacts(req)

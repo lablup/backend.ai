@@ -3,21 +3,34 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, override
+from typing import Any, Final, override
 
+import sqlalchemy as sa
 from sqlalchemy.orm import InstrumentedAttribute
 
 from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.filter_specs import UUIDInMatchSpec
 from ai.backend.common.types import SessionId
+from ai.backend.manager.data.kernel.types import KernelStatus
 from ai.backend.manager.data.session.types import SessionEntityData, SessionStatus
 from ai.backend.manager.models.clauses import QueryCondition
-from ai.backend.manager.models.session.row import SessionRow
+from ai.backend.manager.models.session.row import SessionRow, options_without_cluster_ssh
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.specs.types import IntegrityErrorCheck
 from ai.backend.manager.models.specs.updater import DataBatchUpdater, DataUpdater
 from ai.backend.manager.models.utils import sql_json_merge
 from ai.backend.manager.types import OptionalState, TriState
+
+# A timestamp with an offset that PostgreSQL can cast without an error,
+# calendar limits such as February 29 included.
+_TIMESTAMPTZ_PATTERN: Final[str] = (
+    r"^([1-9]\d{3}-((0[13578]|1[02])-(0[1-9]|[12]\d|3[01])"
+    r"|(0[469]|11)-(0[1-9]|[12]\d|30)"
+    r"|02-(0[1-9]|1\d|2[0-8]))"
+    r"|([1-9]\d(0[48]|[2468][048]|[13579][26])|([2468][048]|[13579][26])00)-02-29)"
+    r"T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?"
+    r"[+-](0\d|1[0-4]):[0-5]\d$"
+)
 
 
 @dataclass
@@ -123,8 +136,50 @@ class SessionStatusBatchUpdater(DataBatchUpdater[SessionRow, SessionEntityData])
             # Queued afresh: the previous run's start time must not survive.
             values["starts_at"] = None
 
+        # A requeued session gets a new cluster SSH setup, and the private key of a started or
+        # ended one has no further use.
+        if (
+            self.to_status in (SessionStatus.PENDING, SessionStatus.RUNNING)
+            or self.to_status in SessionStatus.terminal_statuses()
+        ):
+            values["options"] = options_without_cluster_ssh()
+
         return values
 
     @override
     def to_data(self, row: SessionRow) -> SessionEntityData:
         return SessionSearchableFields.own.to_data(row)
+
+
+@dataclass(kw_only=True)
+class StalledCreatingSessionBatchUpdater(SessionStatusBatchUpdater):
+    """Move the named sessions that have stayed in CREATING since before ``entered_before``
+    and still hold a kernel that is not running."""
+
+    entered_before: datetime
+
+    @override
+    def conditions(self) -> list[QueryCondition]:
+        kernels = SessionSearchableFields.nested.kernels
+        not_running = kernels.fields.status.filter.in_(KernelStatus.pre_running_statuses())
+        entered_before = self.entered_before
+
+        def entered_creating_before() -> sa.sql.expression.ColumnElement[bool]:
+            entered_at = SessionRow.status_history[SessionStatus.CREATING.name].astext
+            # CASE keeps the cast off an unreadable value, which would fail the whole
+            # statement; such a row yields NULL and is left out.
+            entered_at_time = sa.case(
+                (
+                    entered_at.regexp_match(_TIMESTAMPTZ_PATTERN),
+                    sa.cast(entered_at, sa.DateTime(timezone=True)),
+                ),
+                else_=sa.null(),
+            )
+            return entered_at_time < entered_before
+
+        return [
+            *super().conditions(),
+            SessionSearchableFields.own.status.filter.in_([SessionStatus.CREATING]),
+            entered_creating_before,
+            kernels.correlation.some([not_running]),
+        ]

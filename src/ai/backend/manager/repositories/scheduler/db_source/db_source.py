@@ -17,7 +17,9 @@ if TYPE_CHECKING:
     from ai.backend.manager.data.session.spec import SessionSpec
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection as SAConnection
 from sqlalchemy.ext.asyncio import AsyncSession as SASession
 from sqlalchemy.orm import aliased, load_only, selectinload
@@ -84,7 +86,7 @@ from ai.backend.manager.data.session.creation import (
     ImageInfo,
     ResourceGroupNetworkInfo,
 )
-from ai.backend.manager.data.session.options import DefaultSessionOptions
+from ai.backend.manager.data.session.options import DefaultSessionOptions, SessionClusterSSH
 from ai.backend.manager.data.session.types import (
     SchedulingResult,
     SessionInfo,
@@ -97,7 +99,7 @@ from ai.backend.manager.errors.agent import AgentNotFound
 from ai.backend.manager.errors.api import InvalidAPIParameters
 from ai.backend.manager.errors.deployment import DesignatedAgentOutsideResourceGroup
 from ai.backend.manager.errors.image import ImageNotFound
-from ai.backend.manager.errors.kernel import IncompleteSessionSpec
+from ai.backend.manager.errors.kernel import ClusterSSHSetupNotStored, IncompleteSessionSpec
 from ai.backend.manager.errors.network import NetworkNotFound
 from ai.backend.manager.errors.resource import (
     DomainNotFound,
@@ -164,6 +166,7 @@ from ai.backend.manager.models.session.creators import SessionCreator, SessionDe
 from ai.backend.manager.models.session.row import (
     SessionDependencyRow,
     SessionRow,
+    options_without_cluster_ssh,
 )
 from ai.backend.manager.models.session.searchable_fields import SessionSearchableFields
 from ai.backend.manager.models.session.searchers import SessionInfoSearcher, SessionSearcher
@@ -183,6 +186,7 @@ from ai.backend.manager.models.utils import (
     sql_json_merge,
 )
 from ai.backend.manager.models.vfolder_auto_mount.searchers import VFolderAutoMountSearcher
+from ai.backend.manager.repositories.ops.v2.reconciler.conditions import ReconcileHistoryConditions
 from ai.backend.manager.repositories.ops.v2.reconciler.provider import ReconcileOpsProvider
 from ai.backend.manager.repositories.ops.v2.reconciler.write import BatchReconcileTransition
 from ai.backend.manager.repositories.resource_slot.types import (
@@ -1559,6 +1563,7 @@ class ScheduleDBSource:
             .update(SessionRow)
             .values(
                 status=SessionStatus.CANCELLED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -1747,6 +1752,7 @@ class ScheduleDBSource:
             .update(SessionRow)
             .values(
                 status=SessionStatus.TERMINATED,
+                options=options_without_cluster_ssh(),
                 status_info=reason,
                 terminated_at=now,
                 status_history=sql_json_merge(
@@ -3884,6 +3890,7 @@ class ScheduleDBSource:
                 .where(cancellable)
                 .values(
                     status=SessionStatus.CANCELLED,
+                    options=options_without_cluster_ssh(),
                     status_info="All kernels cancelled",
                     terminated_at=now,
                     status_history=sql_json_merge(
@@ -4144,6 +4151,7 @@ class ScheduleDBSource:
                 .where(SessionRow.id == session_id)
                 .values(
                     status=SessionStatus.CANCELLED,
+                    options=options_without_cluster_ssh(),
                     status_info=reason,
                     status_data=error_info,  # Store ErrorStatusInfo as status_data in DB
                     status_history=sql_json_merge(
@@ -4177,6 +4185,49 @@ class ScheduleDBSource:
             # Free the kernels' allocations and release their reserved/used hold on
             # agent_resources (decrements per used_at), not just set free_at.
             await self._free_allocations_and_release(db_sess, cancelled_kernel_ids, now)
+
+    async def get_session_cluster_ssh(self, session_id: SessionId) -> SessionClusterSSH | None:
+        async with self._db.begin_readonly_session_read_committed() as db_sess:
+            options = await db_sess.scalar(
+                sa.select(SessionRow.options).where(SessionRow.id == session_id)
+            )
+            return options.cluster_ssh if options else None
+
+    async def store_session_cluster_ssh(
+        self, session_id: SessionId, cluster_ssh: SessionClusterSSH
+    ) -> SessionClusterSSH:
+        """
+        Store the cluster SSH setup of a starting session unless it already has one.
+
+        :return: The stored setup, which every overlapping start attempt has to use
+        :raises ClusterSSHSetupNotStored: the session is no longer starting, or the write failed
+        """
+        options = sa.type_coerce(SessionRow.__table__.c.options, JSONB)
+        entry = sa.literal({"cluster_ssh": cluster_ssh.model_dump(mode="json")}, JSONB)
+        stmt = (
+            sa
+            .update(SessionRow)
+            .where(
+                SessionRow.id == session_id,
+                SessionRow.status.in_([SessionStatus.PREPARED, SessionStatus.CREATING]),
+            )
+            .values(
+                options=sa.case(
+                    (options["cluster_ssh"].astext.is_(None), options.concat(entry)),
+                    else_=options,
+                )
+            )
+            .returning(SessionRow.options)
+        )
+        try:
+            async with self._db.begin_session_read_committed() as db_sess:
+                stored = await db_sess.scalar(stmt)
+        except SQLAlchemyError as e:
+            # The error text holds the statement parameters, so neither it nor its cause is kept.
+            raise ClusterSSHSetupNotStored(type(e).__name__) from None
+        if stored is None or stored.cluster_ssh is None:
+            raise ClusterSSHSetupNotStored("The session is no longer starting.")
+        return stored.cluster_ssh
 
     async def update_session_error_info(
         self, session_id: SessionId, error_info: ErrorStatusInfo
@@ -4542,7 +4593,7 @@ class ScheduleDBSource:
     ) -> dict[SessionId, SessionSchedulingHistoryRow]:
         """Get last history records for multiple sessions (regardless of phase).
 
-        Returns the most recent history record for each session. The caller
+        Returns the most recent counted history record for each session. The caller
         should compare history.phase with the current phase to determine
         if attempts should be used or reset to 0.
 
@@ -4560,7 +4611,10 @@ class ScheduleDBSource:
             query = (
                 sa
                 .select(SessionSchedulingHistoryRow)
-                .where(SessionSchedulingHistoryRow.session_id.in_(session_ids))
+                .where(
+                    SessionSchedulingHistoryRow.session_id.in_(session_ids),
+                    ReconcileHistoryConditions.counted(SessionSchedulingHistoryRow)(),
+                )
                 .distinct(SessionSchedulingHistoryRow.session_id)
                 .order_by(
                     SessionSchedulingHistoryRow.session_id,

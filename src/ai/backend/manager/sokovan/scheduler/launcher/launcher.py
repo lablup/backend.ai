@@ -27,6 +27,7 @@ from ai.backend.common.types import (
     ClusterSSHKeyPair,
     ClusterSSHPortMapping,
     ImageConfig,
+    KernelCreationState,
     KernelId,
     SessionId,
 )
@@ -34,6 +35,7 @@ from ai.backend.logging.structured import StructuredLogger, with_log_context
 from ai.backend.manager.clients.agent.pool import AgentClientPool
 from ai.backend.manager.config.provider import ManagerConfigProvider
 from ai.backend.manager.data.dotfile.types import normalize_newlines
+from ai.backend.manager.data.session.options import SessionClusterSSH
 from ai.backend.manager.defs import START_SESSION_TIMEOUT_SEC
 from ai.backend.manager.errors.kernel import KernelCreationFailedOnAgents, SessionStartTimeout
 from ai.backend.manager.exceptions import convert_to_status_data
@@ -56,7 +58,11 @@ from ai.backend.manager.repositories.system_session_environ.repository import (
     SystemSessionEnvironRepository,
 )
 from ai.backend.manager.sokovan.recorder.context import RecorderContext
-from ai.backend.manager.sokovan.scheduler.results import SessionStartFailure, SessionStartResult
+from ai.backend.manager.sokovan.scheduler.results import (
+    SessionStartFailure,
+    SessionStartInProgress,
+    SessionStartResult,
+)
 from ai.backend.manager.views.sokovan.config import NetworkSetup
 from ai.backend.manager.views.sokovan.image import ImageConfigData
 from ai.backend.manager.views.sokovan.lifecycle import (
@@ -202,7 +208,7 @@ class SessionLauncher:
 
         :param sessions: List of sessions with full data for starting
         :param image_configs: Image configurations indexed by image ID
-        :return: The sessions that started and the ones that did not, with their errors
+        :return: The sessions that started, are still being created, or failed with their errors
         """
         with RecorderContext[SessionId].shared_phase(
             "trigger_kernel_creation",
@@ -224,7 +230,7 @@ class SessionLauncher:
 
         :param sessions: List of sessions to start
         :param image_configs: Image configurations indexed by image ID
-        :return: The sessions that started and the ones that did not, with their errors
+        :return: The sessions that started, are still being created, or failed with their errors
         """
         if not sessions:
             return SessionStartResult(started_session_ids=[], failures=[])
@@ -236,7 +242,9 @@ class SessionLauncher:
             ),
         )
 
-        async def start_with_timeout(session: SessionDataForStart) -> SessionStartFailure | None:
+        async def start_with_timeout(
+            session: SessionDataForStart,
+        ) -> SessionStartFailure | SessionStartInProgress | None:
             with with_log_context(session_id=session.session_id):
                 try:
                     async with async_timeout.timeout(delay=START_SESSION_TIMEOUT_SEC):
@@ -256,6 +264,7 @@ class SessionLauncher:
         )
         started_session_ids: list[SessionId] = []
         failures: list[SessionStartFailure] = []
+        in_progress_session_ids: list[SessionId] = []
         for session, result in zip(sessions, results, strict=True):
             if isinstance(result, BaseException):
                 log.warning(
@@ -266,23 +275,30 @@ class SessionLauncher:
                 failures.append(SessionStartFailure(session_id=session.session_id, error=result))
             elif result is None:
                 started_session_ids.append(session.session_id)
+            elif isinstance(result, SessionStartInProgress):
+                in_progress_session_ids.append(result.session_id)
             else:
                 failures.append(result)
-        return SessionStartResult(started_session_ids=started_session_ids, failures=failures)
+        return SessionStartResult(
+            started_session_ids=started_session_ids,
+            failures=failures,
+            in_progress_session_ids=in_progress_session_ids,
+        )
 
     async def _start_single_session(
         self,
         session: SessionDataForStart,
         image_configs: dict[UUID, ImageConfigData],
         system_session_environ: Mapping[str, str],
-    ) -> SessionStartFailure | None:
+    ) -> SessionStartFailure | SessionStartInProgress | None:
         """
         Start a single session by creating kernels on agents.
 
         :param session: Session data to start
         :param image_configs: Image configurations indexed by image ID
         :param system_session_environ: The system session environ the session receives
-        :return: The error the session failed to start with, or ``None`` when it started
+        :return: The error the session failed to start with, the creation still in progress,
+            or ``None`` when it started
         """
         log.debug(
             "session start attempted",
@@ -302,8 +318,13 @@ class SessionLauncher:
             idle_timeout = 600  # Default timeout in seconds
 
             # Setup network configuration
-            network_setup = await self._setup_network_configuration(session)
-            log.debug("ssh connection info mapping: {}", network_setup.cluster_ssh_port_mapping)
+            # Retries and overlapping attempts reuse the cluster SSH setup stored first.
+            cluster_ssh = await self._scheduler_repository.get_session_cluster_ssh(
+                session.session_id
+            )
+            network_setup = await self._setup_network_configuration(
+                session, assign_ssh_ports=cluster_ssh is None
+            )
 
             # Setup environment variables - similar to registry.py
             # Group kernels by cluster role for replica counting
@@ -323,8 +344,31 @@ class SessionLauncher:
                 if kernel.agent_id:
                     kernels_by_agent[kernel.agent_id].append(kernel)
 
-            # Create SSH keypair for cluster
-            ssh_keypair = await self._create_cluster_ssh_keypair()
+            # Stored before any agent is asked to create a kernel
+            if cluster_ssh is None:
+                generated = await self._create_cluster_ssh_keypair()
+                cluster_ssh = await self._scheduler_repository.store_session_cluster_ssh(
+                    session.session_id,
+                    SessionClusterSSH(
+                        public_key=generated["public_key"],
+                        private_key=generated["private_key"],
+                        port_mapping=(
+                            dict(network_setup.cluster_ssh_port_mapping)
+                            if network_setup.cluster_ssh_port_mapping is not None
+                            else None
+                        ),
+                    ),
+                )
+            ssh_keypair = ClusterSSHKeyPair(
+                public_key=cluster_ssh.public_key,
+                private_key=cluster_ssh.private_key,
+            )
+            cluster_ssh_port_mapping = (
+                ClusterSSHPortMapping(cluster_ssh.port_mapping)
+                if cluster_ssh.port_mapping is not None
+                else None
+            )
+            log.debug("ssh connection info mapping: {}", cluster_ssh_port_mapping)
 
             # Convert ImageConfigData to ImageConfig format for agents
             # Build a mapping from image ID to agent-compatible ImageConfig
@@ -332,6 +376,8 @@ class SessionLauncher:
             image_configs_by_id: dict[UUID, ImageConfig] = {}
             for img_id, img_cfg in image_configs.items():
                 image_configs_by_id[img_id] = img_cfg.to_image_config(auto_pull)
+
+            in_progress_agent_ids: list[AgentId] = []
 
             # Create kernels on each agent
             async def create_kernels_on_agent(
@@ -438,18 +484,29 @@ class SessionLauncher:
                     "replicas": replicas,
                     "network_config": network_setup.network_config,
                     "ssh_keypair": ssh_keypair,
-                    "cluster_ssh_port_mapping": network_setup.cluster_ssh_port_mapping,
+                    "cluster_ssh_port_mapping": cluster_ssh_port_mapping,
+                    "report_kernel_creation_states": True,
                 }
 
                 # Create the kernels using connection pool
                 async with self._agent_client_pool.acquire(agent_id) as client:
-                    await client.create_kernels(
+                    results = await client.create_kernels(
                         session.session_id,
                         kernel_ids,
                         kernel_configs,
                         cluster_info,
                         kernel_image_refs,
                     )
+                for result in results:
+                    if state := result.get("creation_state"):
+                        if KernelCreationState(state) == KernelCreationState.IN_PROGRESS:
+                            in_progress_agent_ids.append(agent_id)
+                        log.debug(
+                            "kernel creation skipped by agent",
+                            agent_id=agent_id,
+                            kernel_id=result["id"],
+                            creation_state=KernelCreationState(state),
+                        )
 
             agent_ids_ordered: list[AgentId] = []
             create_tasks: list[Awaitable[None]] = []
@@ -476,6 +533,7 @@ class SessionLauncher:
                                 log.debug(
                                     "kernel creation already in progress on agent", agent_id=aid
                                 )
+                                in_progress_agent_ids.append(aid)
                                 continue
                             agent_errors.append(f"{aid}: {result.repr}")
                         else:
@@ -490,6 +548,10 @@ class SessionLauncher:
                         except Exception:
                             log.warning("failed agents not recorded in Valkey", exc_info=True)
                         raise KernelCreationFailedOnAgents("; ".join(agent_errors))
+
+            # The attempt that owns the creation decides what becomes of the session.
+            if in_progress_agent_ids:
+                return SessionStartInProgress(session_id=session.session_id)
 
             log.trace(
                 "session started",
@@ -519,11 +581,14 @@ class SessionLauncher:
     async def _setup_network_configuration(
         self,
         session: SessionDataForStart,
+        *,
+        assign_ssh_ports: bool,
     ) -> NetworkSetup:
         """
         Setup network configuration based on session network type.
 
         :param session: Session data containing network type and configuration
+        :param assign_ssh_ports: ``False`` when the session already has its SSH port mapping
         :return: NetworkSetup with network config and SSH port mapping
         """
         network_name: str | None = None
@@ -591,7 +656,7 @@ class SessionLauncher:
             network_name = "host"
 
             # Setup SSH port mapping for multi-kernel sessions in host mode
-            if len(session.kernels) > 1:
+            if assign_ssh_ports and len(session.kernels) > 1:
                 port_mapping: dict[str, tuple[str, int]] = {}
                 for kernel in session.kernels:
                     if not kernel.agent_id:

@@ -8,6 +8,7 @@ import pytest
 
 from ai.backend.agent.kernel_registry.types import KernelRecoveryData
 from ai.backend.agent.resources import KernelResourceSpec
+from ai.backend.agent.scratch.types import KernelRecoveryScratchData
 from ai.backend.agent.types import KernelOwnershipData
 from ai.backend.common.docker import ImageRef
 from ai.backend.common.types import AgentId, KernelId, ResourceSlot, SessionId, SessionTypes
@@ -157,3 +158,17 @@ class TestServiceInterpolationSurvivesRecovery:
         rebuilt = KernelRecoveryData.from_docker_kernel(mock_docker_kernel).to_docker_kernel()
 
         assert rebuilt.data["service_interpolation"] is None
+
+
+class TestClusterSSHPublicKeySurvivesRecovery:
+    def test_rebuilt_kernel_keeps_the_key(
+        self, mock_docker_kernel: Any, mock_resource_spec: KernelResourceSpec
+    ) -> None:
+        mock_docker_kernel.data["cluster_ssh_public_key"] = "public-key"
+        data = KernelRecoveryData.from_docker_kernel(mock_docker_kernel)
+
+        saved = KernelRecoveryScratchData.from_kernel_recovery_data(data).model_dump_json()
+        loaded = KernelRecoveryScratchData.model_validate_json(saved)
+        rebuilt = loaded.to_kernel_recovery_data(mock_resource_spec, {}).to_docker_kernel()
+
+        assert rebuilt.data["cluster_ssh_public_key"] == "public-key"
