@@ -9,6 +9,7 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 - 이미지의 명령을 실행하는 kernel group(`runs_image_command`)은 세션을 생성할 때 이미지의 ENTRYPOINT 와 CMD 를 `image_command` 에 저장하므로, 이후에 다시 스캔해도 바뀌지 않는다. 시작 명령이 없는 replica 의 group 과 생성 요청에서 선택한 세션의 group 이 이 명령을 실행하고, 저장되지 않은 명령을 선택한 요청은 Conflict 로 거부한다. NULL 은 저장되지 않은 명령이고 빈 배열은 명령이 없는 이미지이다.
 - session create 의 kernel 은 `cluster_idx` 를 role 안에서 1 부터 매기고 hostname 은 `<role><cluster_idx>` 이다(main 의 `expand_kernel_groups_rule` 과 같다). 이름 없는 mount 의 도착 경로는 `/home/work/<vfolder 이름>` 이다.
 - session 생성은 kernel group 을 넣기 전에 요청한 장치 종류를 id 순서로 `FOR KEY SHARE` 잠근다. merge 가 두 종류를 id 순서로 잠그므로 교착하지 않는다.
+- kernel 관측도 기록한 장치의 장치 종류를 같은 순서로 잠근 뒤 kernel 에 기록한다. node 보고 뒤의 채우기도 같고, 그다음 잠긴 kernel 은 건너뛴다. node 보고의 트랜잭션은 kernel 을 잠그지 않는다.
 
 ## session 의 app 은 별도의 잠금과 요청을 가진다
 
@@ -35,4 +36,3 @@ API 서버의 session 생성, 읽기, app 요청을 다룹니다. 여러 package
 ## GPU slot 은 device memory 로 센다
 
 - session 의 GPU slot 은 `cuda.mem` 하나다. `kernel_groups.cuda_devices` 는 kernel 하나가 받을 전체 장치 수이고(그 kernel 의 `cuda.mem` allocation 은 `requested` 가 0 이며 `ReserveAllocations` 가 `reserved` 를 `cuda_devices` × kernel 의 `device_memory` 로 확정한다), worker 의 배치는 `FindAgents` 가 준 agent 를 순서대로 `devicecount` 와 `gpufit` 으로 보고 첫 agent 와 kernel 마다의 장치 종류, 메모리를 `kernels` 에 기록한다. 장치는 agent 를 잠근 뒤 다시 읽어 판정한다. 배치 후보 조회는 같은 판정으로 GPU 를 받을 agent 가 없는 session 을 빼고, 한 번에 16 page(page 는 후보 한도)까지 읽은 뒤 다음 조회에서 이어 읽는다. 이 조회는 snapshot 없이 pool 로 읽는다. 잘못 고른 후보는 잠금 뒤 다시 판정하는 배치에서 대기한다. 배치 계산 API(`session.Placement`)는 같은 장치와 점유를 `devicecount` 로 읽어 `gpufit` 으로 판정하므로 배치가 고를 agent 와 장치 종류로 응답한다. 들어갈 수 없는 요청의 slot 과 장치 종류별 GPU 부족량은 노드 하나의 `gpufit.Measure` 한 번에서 함께 나온다. 이 측정은 kernel 을 배치와 같은 순서로 놓는다. `ReserveAllocations` 는 `requested` 도 정산량으로 변경하고, 한도 조회(`UserExceeds`, `ProjectExceeds`, `DomainExceeds`)는 배치를 기록한 뒤 실행해 장치 단위 kernel 을 `cuda_devices` × kernel 의 장치 메모리로 센다. 생성 때의 pending 한도는 장치 단위를 세지 않는다. `scheduling_profiles.cuda_share_unit_memory` 는 `cuda.shares` 하나의 메모리다.
-- kernel 관측도 기록한 장치의 장치 종류를 같은 순서로 잠근 뒤 kernel 에 기록한다. node 보고 뒤의 채우기도 같고, 그다음 잠긴 kernel 은 건너뛴다. node 보고의 트랜잭션은 kernel 을 잠그지 않는다.

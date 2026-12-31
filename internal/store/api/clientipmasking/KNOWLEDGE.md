@@ -6,6 +6,7 @@ scope: internal/store/api/clientipmasking
 keywords: [clientipmasking, AuditMasker, MaskWrite]
 sources:
   - internal/store/api/clientipmasking
+  - internal/domain/clientipmasking/policy.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
@@ -14,7 +15,7 @@ status: draft
 
 # client ip masking store
 
-The masking of the client address. Background across packages is in the [store layout](../../KNOWLEDGE.md).
+The masking of the client address by the policy of `domain/clientipmasking`. Background across packages is in the [store layout](../../KNOWLEDGE.md).
 
 ## The client address is stored masked
 

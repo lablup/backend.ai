@@ -6,6 +6,7 @@ scope: internal/store/api/session
 keywords: [session, session_apps, session_app_requests, cuda_devices, StartApp]
 sources:
   - internal/store/api/session
+  - internal/domain/session/nested.go
   - internal/store/worker/sessionapp
   - internal/worker/periodic/sessionapp
 generated:
@@ -25,6 +26,7 @@ The create, reads and app requests of sessions on the API server. Background acr
 - A kernel group that runs the command of its image (`runs_image_command`) keeps the ENTRYPOINT and CMD of the image in `image_command`, written when the session is created, so a later scan changes nothing. A replica group with no startup command runs it, and a session group when its create request chose it, which is rejected with a Conflict when the command is not saved. NULL is a command that is not saved; an empty array is an image that has none.
 - A kernel of a session create has `cluster_idx` from 1 in its role and the hostname `<role><cluster_idx>`, as in the `expand_kernel_groups_rule` of main. A mount with no destination is mounted at `/home/work/<vfolder name>`.
 - A session create locks the requested device models `FOR KEY SHARE` in the order of their ids before it inserts the kernel groups. A merge locks its two in that order, so they do not deadlock.
+- The kernel observation locks the device models of the recorded devices the same way before it writes them on the kernels, and so does the fill after a node report, which then skips a locked kernel. The node report itself locks no kernel.
 
 ## The apps of a session have their own locks and requests
 
@@ -51,4 +53,3 @@ The create, reads and app requests of sessions on the API server. Background acr
 ## A GPU slot is counted in device memory
 
 - The GPU slot of a session is `cuda.mem` alone. `kernel_groups.cuda_devices` is the number of whole devices each kernel asks for (its `cuda.mem` allocation has `requested` 0, and `ReserveAllocations` settles `reserved` as `cuda_devices` times the `device_memory` of the kernel). The placement of the worker goes through the agents of `FindAgents` in order with `devicecount` and `gpufit`, and records the device model and memory of each kernel on `kernels` for the first that meets them. It reads the devices again after it locks the agent. The candidates of the placement leave out, by the same rule, a session no agent has a GPU for; one scan reads at most 16 pages (a page is the candidate limit) and the next goes on from there. It reads from the pool with no snapshot: a candidate wrongly chosen waits in the placement, which checks again under the lock. The compute schedule of the API (`session.Placement`) reads the same devices and holds with `devicecount` and decides with `gpufit`, so it answers the agent and the device model the placement would choose. For a request that does not fit, the GPU reductions of the slots and of the device models come from one `gpufit.Measure` of a node, which places the kernels in the order of the placement. `ReserveAllocations` also sets `requested` to the settled quantity, and the limit queries (`UserExceeds`, `ProjectExceeds`, `DomainExceeds`) run after the placement is recorded and count a whole-device kernel as `cuda_devices` times the device memory of the kernel; the pending limit at create does not count whole devices. `scheduling_profiles.cuda_share_unit_memory` is the memory of one `cuda.shares`.
-- The kernel observation locks the device models of the recorded devices the same way before it writes them on the kernels, and so does the fill after a node report, which then skips a locked kernel. The node report itself locks no kernel.

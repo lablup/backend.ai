@@ -1,6 +1,6 @@
 # client ip masking store
 
-client 주소의 가림 처리를 다룹니다. 여러 package 에 걸친 배경은 [store 배치](../../KNOWLEDGE.ko.md) 에 있습니다.
+`domain/clientipmasking` 의 정책에 따른 client 주소의 가림 처리를 다룹니다. 여러 package 에 걸친 배경은 [store 배치](../../KNOWLEDGE.ko.md) 에 있습니다.
 
 ## client 주소는 가린 값으로 저장한다
 

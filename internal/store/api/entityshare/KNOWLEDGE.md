@@ -6,6 +6,7 @@ scope: internal/store/api/entityshare
 keywords: [entityshare, offer, IngressTargetName]
 sources:
   - internal/store/api/entityshare
+  - internal/domain/entityshare/entityshare.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
