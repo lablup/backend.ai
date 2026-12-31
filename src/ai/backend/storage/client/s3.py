@@ -178,7 +178,8 @@ class S3Client:
                         parts.append({"PartNumber": part_no, "ETag": upload_resp["ETag"]})
                         part_no += 1
 
-                if buf:
+                # S3 rejects completing an upload without parts, so an empty file sends an empty one.
+                if buf or not parts:
                     upload_resp = await s3_client.upload_part(
                         Bucket=self.bucket_name,
                         Key=s3_key,
