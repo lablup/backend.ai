@@ -27,3 +27,8 @@ API 서버와 worker 의 deployment, deployment group store 를 다룹니다. �
 - `ingressclaim.Writer.RecordTrafficApplied` 는 비율을 쓴 뒤 pending 이 없어진 때를 `deployments.traffic_applied_at` 에 저장한다. 값은 비율을 쓴 시각과 frontend 의 마지막 state 변경 시각 중 뒤의 것이다. 비율을 쓰는 쓰기(`PendRatio`), 주소 기록(`RecordAddresses`), frontend 해제(`ReleaseFrontend`)가 비율을 쓰는 쓰기와 같은 deployment 잠금 아래에서 호출하며, 비율을 쓰는 쓰기는 잠금 뒤의 `clock_timestamp()` 를 시각으로 쓴다.
 - `traffic_applied_at` 은 group 이 아니라 deployment 에 둔다: group 을 frontend 뒤에 잠그면 group 을 잠근 뒤 frontend 를 pend 하는 쓰기와 교착한다.
 - `store/worker/revisionports` 는 포트가 없는 model revision 의 포트와 health check 를 채운다. 트랜잭션 하나에서 deployment 를 먼저, revision 을 다음에 잠그고 포트가 없을 때만 쓴다. 여러 worker 가 동시에 실행해도 revision 마다 한 번 쓴다.
+
+## deployment 는 revision 과 replica 가 선언한 값을 기록한다
+
+- `replicas.ports_declared` 는 `worker/deployment` 가 replica 를 생성할 때 그 revision 에 포트가 있었는지이고, `worker/session` 은 참일 때만 main 커널의 요청에 revision 포트를 넣습니다. column 이 생기기 전의 replica 는 거짓이고 revision 에 포트가 있으면 교체합니다.
+- deployment revision 의 모델 값은 `model_revisions` 에 있다. 모델을 지정하지 않은 배포의 revision 은 model revision 이 없다.

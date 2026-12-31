@@ -47,7 +47,7 @@ status: stable
 
 These are the decisions made in the domain pilot. Follow the decisions in these tables when porting the next entity and do not decide them again. One row is one decision and the place where it is fixed.
 
-Decisions of one domain or periodic job are in the documents of their packages:
+Decisions of the domains and jobs listed below are in the documents of their packages:
 
 - [Resource group decisions](domain/resourcegroup/KNOWLEDGE.md)
 - [Fair share and usage bucket decisions](domain/fairshare/KNOWLEDGE.md)

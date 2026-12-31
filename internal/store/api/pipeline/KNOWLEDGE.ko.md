@@ -75,3 +75,11 @@ type Writer[T any] interface {
 
 - field 를 만드는 쓰기(error log)의 감사 대상은 요구 조건의 owner 하나이다. 성공한 쓰기(단건, 일괄의 항목)의 감사 기록은 대상마다 1건이므로 `AuditTargets` 로 같은 대상을 다시 알려도 기록이 늘지 않는다.
 - 묶음 쓰기의 항목이 본문에서 알게 된 대상(다른 항목의 표시를 푼 storage)을 audit 에 남기려면 BulkWriter 가 `pipeline.BulkAuditTargeter` 를 구현한다. 단건 쓰기의 `AuditTargeter` 와 같이 항목의 audit 대상에 더해지고, `bulk_test.go` 가 이를 시험한다.
+
+## gate 판정이 없는 쓰기는 전용 진입점으로 실행한다
+
+- 요청자가 없고 호출자가 본문에서 스스로 증명하는 변경(webhook 의 secret, 또는 `manager seed apply`, `manager token issue` 의 DB 접근)은 `pipeline.WriteAsWorker` 로 실행합니다. gate 판정과 audit entry 가 없고 actor 는 worker 이며 history row 가 흔적입니다. 증명은 `pipeline.ReadPublic` 으로 먼저 읽고 맞은 때만 씁니다. manager 명령은 DB 접근이 증명이라 먼저 읽을 증명이 없습니다. 로그인 경로에서 v1 이 저장한 값으로 확인한 비밀번호의 재저장(`store/api/login` `RehashPassword`)도 `pipeline.WriteAsWorker` 이며, history row 를 쓰지 않습니다.
+
+## pipeline 의 subtest 는 DB 를 함께 쓴다
+
+- `pipeline` 테스트 함수의 하위 테스트는 harness 마다 schema 하나를 두고 DB 하나를 함께 사용한다. 하나씩 실행하며, harness 는 생성 뒤에 추가된 `audit_logs` row 를 자기 것으로 본다. migration 된 테이블의 모든 row 를 검사하거나 DB 를 변경하는 검사는 DB 를 따로 만든다.

@@ -6,7 +6,11 @@ scope: internal/store/api/pipeline
 keywords: [pipeline, Write, Read, WriteBulk, rbac.Requirement, lockOrder, deadlock, audit]
 sources:
   - internal/store/api/pipeline
+  - internal/domain/rbac/requirement.go
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: draft
@@ -89,3 +93,11 @@ type Writer[T any] interface {
 
 - The audit target of a write that creates a field (an error log) is the owner of its requirement. The entry of a successful write, single or bulk item, names each entity once, so naming the same entity through `AuditTargets` adds no record.
 - A BulkWriter whose item learns an audit target in its body (a storage that lost the mark another item took) implements `pipeline.BulkAuditTargeter`. Its targets are added to the audit targets of the item, as `AuditTargeter` does for a single write, and `bulk_test.go` tests it.
+
+## Writes with no gate decision run with their own entry
+
+- A write with no acting user whose caller proves itself in the body (the secret of a webhook, or the access to the database for `manager seed apply` and `manager token issue`) runs with `pipeline.WriteAsWorker`. It has no gate decision and no audit entry, its actor is the worker, and the history rows are the trace. The proof is read first with `pipeline.ReadPublic` and only a match writes. A manager command has no proof to read first: its access to the database is the proof. Storing again, on the login path, a password that verified against a value of v1 (`RehashPassword` of `store/api/login`) is a `pipeline.WriteAsWorker` too; it writes no history row.
+
+## The subtests of pipeline share a database
+
+- The subtests of a `pipeline` test function share a database, one schema per harness, and run one at a time: a harness takes the later `audit_logs` rows as its own. A check of all rows of a migrated table, or a change of the database, needs its own database.

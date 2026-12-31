@@ -2,7 +2,7 @@
 
 domain 파일럿에서 정한 결정이다. 다음 엔티티를 옮길 때 이 표의 결정을 다시 정하지 않고 따른다. 한 행은 결정 하나와 그것이 고정된 위치다.
 
-domain 하나나 주기 작업 하나의 결정은 해당 package 문서에 있다:
+아래 목록의 domain 과 작업의 결정은 해당 package 문서에 있다:
 
 - [자원 그룹의 결정](domain/resourcegroup/KNOWLEDGE.ko.md)
 - [fair share 와 usage bucket 의 결정](domain/fairshare/KNOWLEDGE.ko.md)

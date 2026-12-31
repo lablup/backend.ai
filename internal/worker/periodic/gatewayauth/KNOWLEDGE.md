@@ -6,7 +6,12 @@ scope: internal/worker/periodic/gatewayauth
 keywords: [ingress_gateway_auth, ext_authz, SecurityPolicy, ClientTrafficPolicy, gateway-auth-file, periodic job]
 sources:
   - internal/worker/periodic/gatewayauth
+  - internal/store/worker/gatewayauth
+  - internal/store/api/ingressgateway/rows.go
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: stable
@@ -42,3 +47,10 @@ The limits are these.
     3. Delete the ClientTrafficPolicy `bai-auth-<Gateway>` of that namespace, then the SecurityPolicy `bai-auth-<Gateway>`.
     4. Delete the row from `ingress_gateway_auths`.
   - For a Gateway with a remaining route, delete that HTTPRoute; the job then deletes the settings and the row.
+
+## The settings of a Gateway are keyed by the Gateway
+
+- `ingress_gateway_auths` is keyed by the Gateway, not by the ingress gateway: a row outlives the ingress gateway and a change of its Gateway, so that the worker can delete the settings it wrote. The hashes of the component tokens of an ingress gateway are deleted only once no row of another Gateway names the ingress gateway.
+- The ext_authz settings of an ingress gateway are applied only when the `ingress_gateway_auths` row of the Gateway the ingress gateway has now has its `ingress_gateway_id` and the state `applied`. Reading `ingress_gateway_id` and `state` alone takes the row of a left Gateway for applied right after a change of Gateway.
+- The API server reads the row of that condition each time it answers an authenticated ingress gateway and serves it as `authState` and `authFailureReason`; with no such row the state is `pending`. The API serves the saved reason, so the worker writes an error of a cluster to its log alone and saves a condition of Envoy Gateway without its message: they may hold a cluster address, an account name or the token.
+- A purge of an execution environment deletes its `ingress_gateway_auths` rows, so that an environment whose cluster cannot be reached can be purged. The two policies may stay in the cluster. Their token has no hash once the ingress gateway is deleted, so requests are rejected: when the same cluster is registered again and that Gateway serves a public ingress gateway group, delete the two policies by hand.

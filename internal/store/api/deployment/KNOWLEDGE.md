@@ -9,7 +9,11 @@ sources:
   - internal/store/worker/deployment
   - internal/store/worker/deploymentgroup
   - internal/store/worker/revisionports
+  - internal/store/common/ingressclaim/change.go
 generated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
+updated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
 status: draft
@@ -44,3 +48,8 @@ The stores of a deployment and of a deployment group, on the API server and the 
 - `ingressclaim.Writer.RecordTrafficApplied` stores in `deployments.traffic_applied_at` when none was pending any more after the write of the ratio: the later of the write and the last change of the state of a frontend. The write of a ratio (`PendRatio`), the record of the addresses (`RecordAddresses`) and the release of a frontend (`ReleaseFrontend`) call it under the same lock of the deployment as the writes of a ratio, which take their time with `clock_timestamp()` after the lock.
 - `traffic_applied_at` is on the deployment, not on the group: a lock of a group after the frontends deadlocks with a write that locks a group and then pends the frontends.
 - `store/worker/revisionports` fills the ports and the health check of the model revisions with no port. In one transaction it locks the deployment and then the revision, writes only when the revision has no port. Workers that run at the same time write a revision once.
+
+## A deployment records what its revision and replicas declare
+
+- `replicas.ports_declared` tells whether the revision of the replica had ports when `worker/deployment` made it, and `worker/session` puts the revision ports in the request of the main kernel only when it is true. A replica made before the column has false and is replaced when its revision has ports.
+- The model values of a deployment revision are in `model_revisions`. The revision of a deployment that names no model has no model revision.
