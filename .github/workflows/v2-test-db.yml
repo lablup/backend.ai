@@ -1,0 +1,58 @@
+name: v2-test-db
+
+# Run every database test of `v2` once a day. The `test-db` job of `ci.yml` on `v2` takes the
+# packages a change does not affect from the Go test result cache; `-count=1` runs them all.
+#
+# The workflow file is on main, where `schedule` runs from. The checkout is `v2`, so the local
+# action and the scripts below are the files of `v2`.
+
+on:
+  schedule:
+    - cron: '23 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-test-db
+  cancel-in-progress: false
+
+env:
+  GOFLAGS: -trimpath
+
+jobs:
+  test-db:
+    # A fork does not run it.
+    if: github.repository == 'lablup/backend.ai'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - name: Check out v2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with:
+          ref: v2
+          persist-credentials: false
+          lfs: false
+      - name: Turn off the disk synchronization of the test database
+        run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
+      # Restores caches and saves none.
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          cache-prefix: test-db
+      - name: Test
+        run: go test -count=1 ./...

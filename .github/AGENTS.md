@@ -57,6 +57,11 @@ Worked examples: `scripts/sync-changelog-to-main.sh` (arguments, `--dry-run`, pl
 - The pytest options follow `[test]` in `pants.toml`: `--timeout=180`, `--reruns=1`.
 - Each process writes a junit report, uploaded as the artifact `junit-<suite>-<job index>`. The script writes the totals and the failed tests to the job summary and prints an `::error` annotation for each failed test.
 
+## v2 database tests
+
+- `v2-test-db.yml` runs `go test -count=1 ./...` on a checkout of `v2` once a day and on `workflow_dispatch`. It saves no cache.
+- Its service, preparation steps and environment variables follow the `test-db` job of `ci.yml` on `v2`. Change them together.
+
 ## Test durations
 
 - `test-record.yml` runs every `unit` and `component` test on each push to main (`plan-ci-targets.py --full-run`, then `ci-pytest.yml`), sums the testcase `time` of each file from the junit reports with `scripts/compute-test-durations.py`, and saves `test-durations.json` (`{"<suite>": {"<path>": <seconds>}}`) as `test-durations-main-<sha>`. The older `test-durations-main-*` entries are deleted. A failed test fails the run after the save.
