@@ -105,8 +105,8 @@ func validateFrontends(items []AppFrontendInput) error {
 }
 
 // PlanFrontends checks that each item names an HTTP app of apps and returns the items in the
-// order they are written: by group id, the order a write of two groups locks them, then the
-// opened ones before the others, the strict ones before the preferred ones, port, name and app.
+// order they are written, the same for every create: by group id, then the opened ones before
+// the others, the strict ones before the preferred ones, port, name and app.
 // A preferred item whose port is in use takes a free one, which must not be the port of a
 // strict item of the same create.
 func PlanFrontends(apps []App, items []AppFrontendInput) ([]AppFrontend, error) {

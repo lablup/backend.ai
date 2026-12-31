@@ -1,6 +1,7 @@
 package sessionstore_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -305,11 +307,7 @@ func TestCreateWaitsForThePurgeOfItsGroup(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		port *int
-		path string
-	}{
-		{"kept", nil, "ingress_frontends[0].ingress_gateway_group_id"},
-		{"opened", ptr(443), "ingress_frontends[0]"},
-	} {
+	}{{"kept", nil}, {"opened", ptr(443)}} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
 			group := e.ingressGroup(t, "gone", true)
@@ -339,9 +337,76 @@ func TestCreateWaitsForThePurgeOfItsGroup(t *testing.T) {
 			}
 			err = <-done
 			wantKind(t, err, errcode.InvalidInput)
-			wantPath(t, err, c.path)
+			wantPath(t, err, "ingress_frontends[0].ingress_gateway_group_id")
 			if n := e.number(t, `SELECT count(*) FROM sessions`); n != 0 {
 				t.Errorf("sessions = %d, want none", n)
+			}
+		})
+	}
+}
+
+// A create that meets the unlink of a group it names waits for it and is refused, and one that
+// has checked the group makes the unlink wait.
+func TestCreateAndUnlinkOfItsGroupWaitForEachOther(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		port *int
+	}{{"kept", nil}, {"opened", ptr(443)}} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			group := e.ingressGroup(t, "unlinked", true)
+			e.imageLabels(t, `{"ai.backend.service-ports":"jupyter:http:8888"}`, `{}`)
+			items := []session.AppFrontendInput{{AppName: "jupyter", GroupID: group, Port: c.port}}
+			// hold begins a transaction that runs sql and then a create until it waits for a lock.
+			hold := func(name, sql string, id any) (pgx.Tx, <-chan error) {
+				tx, err := e.Pool.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+				if _, err := tx.Exec(t.Context(), sql, id); err != nil {
+					t.Fatal(err)
+				}
+				done := make(chan error, 1)
+				go func() {
+					_, err := e.createWithFrontends(t, name, items)
+					done <- err
+				}()
+				require.Eventually(t, func() bool {
+					return e.number(t, `SELECT count(*) FROM pg_stat_activity
+						WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+				}, 10*time.Second, 10*time.Millisecond)
+				return tx, done
+			}
+			const unlockedGroup = `SELECT FROM ingress_gateway_groups WHERE id = $1 FOR NO KEY UPDATE`
+
+			// The create holds the group while it waits for the resource group, which its
+			// session refers to.
+			tx, done := hold("first", `SELECT FROM resource_groups WHERE id = $1 FOR UPDATE`, e.Group)
+			_, err := e.Pool.Exec(t.Context(), unlockedGroup+` NOWAIT`, group)
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "55P03" {
+				t.Errorf("the lock of the group by an unlink = %v, want not available", err)
+			}
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+
+			unlink, done := hold("second", unlockedGroup, group)
+			if _, err := unlink.Exec(t.Context(), `DELETE FROM entity_ingress_gateway_group_relations
+				WHERE ingress_gateway_group_id = $1 AND entity_type = 'project'`, group); err != nil {
+				t.Fatal(err)
+			}
+			if err := unlink.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			err = <-done
+			wantKind(t, err, errcode.InvalidInput)
+			wantPath(t, err, "ingress_frontends[0].ingress_gateway_group_id")
+			if n := e.number(t, `SELECT count(*) FROM sessions`); n != 1 {
+				t.Errorf("sessions = %d, want the first one alone", n)
 			}
 		})
 	}

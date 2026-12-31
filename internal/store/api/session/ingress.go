@@ -13,18 +13,23 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
-// appGroupForeignKey is the constraint of the group kept on an app.
-const appGroupForeignKey = "fk_session_apps_group_id_ingress_gateway_groups"
-
 // settleFrontends checks the ingress frontends of a create against the apps of the session and
 // the groups its domain and project allow, before a row is written, and returns them in the
-// order they are written.
+// order they are written. It locks the groups first, so that they stay allowed until the commit:
+// after the target, which no other transaction sees yet, as ingressclaim orders the locks.
 func (s *Store) settleFrontends(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) ([]session.AppFrontend, error) {
 	if len(in.IngressFrontends) == 0 {
 		return nil, nil
 	}
 	out, err := session.PlanFrontends(c.apps(), in.IngressFrontends)
 	if err != nil {
+		return nil, err
+	}
+	groups := make([]entity.RuntimeID, len(out))
+	for i, f := range out {
+		groups[i] = f.GroupID.Runtime()
+	}
+	if err := s.claim.LockGroups(ctx, tx, groups); err != nil {
 		return nil, err
 	}
 	// In the order of the list, so that a refusal names the first item of it.
@@ -43,18 +48,12 @@ func (s *Store) settleFrontends(ctx context.Context, tx pgx.Tx, in session.Creat
 }
 
 // writeFrontends makes the ingress frontends of the opened items and keeps the group of the
-// others on their apps. It goes through both in the order of the group ids: the foreign key of
-// a kept group locks the group too, and after the claims of the other groups it could deadlock
-// with the move of a default mark, which locks two groups in that order.
+// others on their apps, under the locks of settleFrontends.
 func (s *Store) writeFrontends(ctx context.Context, tx pgx.Tx, id entity.SessionID, frontends []session.AppFrontend) error {
 	for _, f := range frontends {
 		if !f.Open {
 			group := f.GroupID
 			err := s.q.SetSessionAppGroup(ctx, tx, sqlgen.SetSessionAppGroupParams{SessionID: id, Name: f.AppName, IngressGatewayGroupID: &group})
-			// The group is purged since it was checked.
-			if db.ForeignKeyViolated(err, appGroupForeignKey) {
-				return session.FrontendNotAllowed(f.Index)
-			}
 			if err != nil {
 				return db.TranslateError(err, session.Type(), errcode.Create)
 			}

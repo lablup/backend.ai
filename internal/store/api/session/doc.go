@@ -17,7 +17,8 @@
 //     configuration and the changed fields. It refuses a required and enabled slot requested as
 //     0 (resourceopts.RequiredSlotRefusal) after the profiles filled the request. Of the
 //     ingress frontends it names (session.PlanFrontends) it makes those of an app with a name or
-//     a port through ingressclaim, and keeps the group of another app in `session_apps`. An
+//     a port through ingressclaim, and keeps the group of another app in `session_apps`. It locks
+//     the groups before it checks them, so an unlink or a purge of one waits for the commit. An
 //     empty list, unlike one left out, stores `ingress_on_app_start` false. A purge of a kept
 //     group sets it NULL.
 //   - Terminate and PartialBulkTerminate write desired_state terminated (and force_requested_at
