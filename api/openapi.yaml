@@ -10683,7 +10683,7 @@ components:
           format: uuid
           type: string
         ingress_frontends:
-          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With `recipe`, left out or `null` takes the list of the recipe, and a list, an empty one too, replaces it.'
+          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With `recipe` or `session_template_id`, left out or `null` takes the list of the recipe or the template, and a list, an empty one too, replaces it.'
           items:
             $ref: '#/components/schemas/SessionIngressFrontendInput'
           maxItems: 100
@@ -10869,6 +10869,12 @@ components:
           type: array
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
+        ingress_frontends:
+          description: 'Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. A template holds no name and no port of the address: an item with any other property is rejected. Left out is not specified. An empty list is kept apart from it: no address is made for any app of a session. The apps are checked when a session is created, not here.'
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontendInput'
+          maxItems: 100
+          type: array
         kernel_groups:
           description: The kernel groups. At least one.
           items:
@@ -35573,6 +35579,12 @@ components:
           description: UUID of the session template.
           format: uuid
           type: string
+        ingress_frontends:
+          description: Ingress gateway groups of apps. `null` is not specified, and an empty list is no address for any app.
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontend'
+          nullable: true
+          type: array
         kernel_groups:
           description: The kernel groups of the template.
           items:
@@ -35667,6 +35679,36 @@ components:
           $ref: '#/components/schemas/DateTimeFilter'
         user_id:
           $ref: '#/components/schemas/UUIDFilter'
+      type: object
+    SessionTemplateIngressFrontend:
+      description: The ingress gateway group a session template names for an app.
+      properties:
+        app_name:
+          description: Name of the app.
+          type: string
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group. `null` when the group was deleted; a session is not created from such a template.
+          format: uuid
+          nullable: true
+          type: string
+      required:
+        - app_name
+      type: object
+    SessionTemplateIngressFrontendInput:
+      description: The ingress gateway group of an app of a session template. It takes no other property.
+      properties:
+        app_name:
+          description: 'Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.'
+          maxLength: 256
+          minLength: 1
+          type: string
+        ingress_gateway_group_id:
+          description: UUID of the ingress gateway group.
+          format: uuid
+          type: string
+      required:
+        - app_name
+        - ingress_gateway_group_id
       type: object
     SessionTemplateKernelGroup:
       description: The settings of one role of a session template.
@@ -39441,6 +39483,13 @@ components:
           type: array
         cluster_mode:
           $ref: '#/components/schemas/ClusterMode'
+        ingress_frontends:
+          description: Ingress gateway groups of apps, at most 100, each app once, with no other property. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+          items:
+            $ref: '#/components/schemas/SessionTemplateIngressFrontendInput'
+          maxItems: 100
+          nullable: true
+          type: array
         kernel_groups:
           description: The kernel groups. At least one.
           items:

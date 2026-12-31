@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`, `0150`, `0151`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`, `0147`, `0150`, `0151`, `0152`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -108,6 +108,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0143`: stop the manager. An old one reads `deployment_access_tokens`, which `0143` drops, and one older than the removal of the old token API writes it too. Start only the new manager after the run.
 - `0150`: stop the manager and the worker. An old one changes an ingress frontend or registers an ingress gateway without the ingress gateway scopes of the ingresses. Start only the new ones after the run.
 - `0151`: stop the manager. An old one writes `routePort` into recipes, ignores `ingressFrontends` of a converted recipe and cannot read a recipe with an ingress gateway group reference. Start only the new manager after the run.
+- `0152`: stop the manager. An old one ignores `ingressFrontends` of a session template: a session it creates from a template with an empty list does not specify one, so the start of an app may open an address. Start only the new manager after the run.
 
 ## After the run
 

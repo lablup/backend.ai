@@ -11,6 +11,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/restfilter"
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/patch"
@@ -69,6 +70,7 @@ func createInput(b gen.CreateSessionTemplateInput) (sessiontemplate.CreateInput,
 		Name: b.Name, UserID: idOf[entity.UserKind](b.UserId), ProjectID: idOf[entity.ProjectKind](b.ProjectId),
 		SessionType: string(b.SessionType), ClusterMode: stored(string(b.ClusterMode)), Tag: b.Tag,
 		ResourceGroupID: idOf[entity.ResourceGroupKind](b.ResourceGroupId), AgentIDs: agentIDs(b.AgentIds), KernelGroups: groups,
+		IngressFrontends: frontendInputs(b.IngressFrontends),
 	}, nil
 }
 
@@ -88,10 +90,29 @@ func updateInput(b gen.UpdateSessionTemplateInput) (sessiontemplate.UpdateInput,
 	if in.ResourceGroupID, err = nullableID[entity.ResourceGroupKind](b.ResourceGroupId); err != nil {
 		return in, err
 	}
+	if list, ok := b.IngressFrontends.Get(); ok {
+		in.IngressFrontends = patch.Set(frontendInputs(&list))
+	} else if b.IngressFrontends.IsNull() {
+		in.IngressFrontends = patch.Null[[]sessiontemplate.IngressFrontend]()
+	}
 	if b.KernelGroups != nil {
 		in.KernelGroups, err = groupInputs(errcode.Update, *b.KernelGroups)
 	}
 	return in, err
+}
+
+// frontendInputs converts the ingress frontends of a request. A list left out stays nil, apart
+// from an empty one.
+func frontendInputs(in *[]gen.SessionTemplateIngressFrontendInput) []sessiontemplate.IngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]sessiontemplate.IngressFrontend, len(*in))
+	for i, f := range *in {
+		id := entity.NewID[ingressgatewaygroupentity.Kind](f.IngressGatewayGroupID)
+		out[i] = sessiontemplate.IngressFrontend{AppName: f.AppName, GroupID: &id}
+	}
+	return out
 }
 
 // nullableID converts an id sent as a string: left out is omitted, null clears it.
@@ -188,6 +209,13 @@ func response(t sessiontemplate.SessionTemplate) gen.SessionTemplate {
 	}
 	for i, g := range t.KernelGroups {
 		out.KernelGroups[i] = groupResponse(g)
+	}
+	if t.IngressFrontends != nil {
+		list := make([]gen.SessionTemplateIngressFrontend, len(t.IngressFrontends))
+		for i, f := range t.IngressFrontends {
+			list[i] = gen.SessionTemplateIngressFrontend{AppName: f.AppName, IngressGatewayGroupId: optID(f.GroupID)}
+		}
+		out.IngressFrontends = &list
 	}
 	return out
 }

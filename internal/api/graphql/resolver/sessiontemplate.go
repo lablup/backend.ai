@@ -13,8 +13,10 @@ import (
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
@@ -110,6 +112,15 @@ func sessionTemplateNode(t sessiontemplate.SessionTemplate) *gen.SessionTemplate
 	for i, g := range t.KernelGroups {
 		out.KernelGroups[i] = sessionTemplateKernelGroupNode(t.ID, g)
 	}
+	if t.IngressFrontends != nil {
+		out.IngressFrontends = make([]*gen.SessionTemplateIngressFrontend, len(t.IngressFrontends))
+		for i, f := range t.IngressFrontends {
+			out.IngressFrontends[i] = &gen.SessionTemplateIngressFrontend{AppName: f.AppName}
+			if f.GroupID != nil {
+				out.IngressFrontends[i].IngressGatewayGroupID = new(f.GroupID.UUID())
+			}
+		}
+	}
 	return out
 }
 
@@ -194,7 +205,23 @@ func sessionTemplateCreateInput(in gen.CreateSessionTemplateInput) (sessiontempl
 		ResourceGroupID: idPtr[entity.ResourceGroupKind](in.ResourceGroupID),
 		AgentIDs:        agentIDs(in.AgentIds),
 		KernelGroups:    groups,
+
+		IngressFrontends: templateFrontendInputs(in.IngressFrontends),
 	}, nil
+}
+
+// templateFrontendInputs converts the ingress frontends of a template. A list left out stays
+// nil, apart from an empty one.
+func templateFrontendInputs(in []*gen.SessionTemplateIngressFrontendInput) []sessiontemplate.IngressFrontend {
+	if in == nil {
+		return nil
+	}
+	out := make([]sessiontemplate.IngressFrontend, len(in))
+	for i, f := range in {
+		id := entity.NewID[ingressgatewaygroupentity.Kind](f.IngressGatewayGroupID)
+		out[i] = sessiontemplate.IngressFrontend{AppName: f.AppName, GroupID: &id}
+	}
+	return out
 }
 
 func sessionTemplateUpdateInput(in gen.UpdateSessionTemplateInput) (sessiontemplate.UpdateInput, error) {
@@ -212,6 +239,13 @@ func sessionTemplateUpdateInput(in gen.UpdateSessionTemplateInput) (sessiontempl
 	if in.ClusterMode != nil {
 		v := templateValue(*in.ClusterMode)
 		out.ClusterMode = &v
+	}
+	if list, ok := in.IngressFrontends.ValueOK(); ok {
+		if list == nil {
+			out.IngressFrontends = patch.Null[[]sessiontemplate.IngressFrontend]()
+		} else {
+			out.IngressFrontends = patch.Set(templateFrontendInputs(list))
+		}
 	}
 	if in.KernelGroups != nil {
 		var err error

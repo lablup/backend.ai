@@ -4,8 +4,8 @@
 // internal/domain/sessiontemplate and writes, and the audit record commits with it (a read has
 // none).
 //
-//   - Create is a row.Create spec: the template row, its designated agents, its kernel groups
-//     with the environment, the resource slots and the mounts of each, and the permission graph
+//   - Create is a row.Create spec: the template row, its designated agents, its ingress frontends,
+//     its kernel groups with the environment, the resource slots and the mounts of each, and the permission graph
 //     node owned and governed by the user and by the project when it has one. The gate asks the
 //     CREATE in the scope of the user (the acting user when the input names none) and of the
 //     project, and the READ of each image, virtual folder, resource group and agent it names
@@ -19,7 +19,11 @@
 //     condition on the state.
 //   - Purge and PartialBulkPurge call standard.PurgeNow: a deleted template is deleted with
 //     its kernel groups at once, and a ready one is a conflict. The template has no desired state.
-//   - An update that gives kernel groups, or agents, replaces them.
+//   - An update that gives kernel groups, agents or ingress frontends replaces them; null
+//     ingress frontends make the template not specify them.
+//   - Create and Update ask no permission of an ingress gateway group and only check that it
+//     exists, as the save of a recipe does, and not the app: the session create checks both.
+//     A deleted group leaves its item with no group.
 //   - A kernel group that asks a required and enabled slot as 0 is InvalidInput in Create and
 //     Update (resourceopts.RequiredSlotRefusal). A stored one is read, renamed and deleted as
 //     before, and the session create refuses to start from it.

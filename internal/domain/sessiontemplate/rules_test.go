@@ -1,6 +1,7 @@
 package sessiontemplate_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -8,7 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
+	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 )
 
@@ -109,4 +112,37 @@ func TestReservedMountDestination(t *testing.T) {
 			t.Errorf("ReservedMountDestination(%q) = %v, want %v", dest, got, want)
 		}
 	}
+}
+
+func TestValidateIngressFrontends(t *testing.T) {
+	group := entity.NewID[ingressgatewaygroupentity.Kind](uuid.Must(uuid.NewV7()))
+	item := func(app string) sessiontemplate.IngressFrontend {
+		return sessiontemplate.IngressFrontend{AppName: app, GroupID: &group}
+	}
+	many := make([]sessiontemplate.IngressFrontend, sessiontemplate.MaxIngressFrontends+1)
+	for i := range many {
+		many[i] = item(strconv.Itoa(i))
+	}
+	for name, c := range map[string]struct {
+		list []sessiontemplate.IngressFrontend
+		ok   bool
+	}{
+		"not specified": {nil, true},
+		"empty":         {[]sessiontemplate.IngressFrontend{}, true},
+		"two apps":      {[]sessiontemplate.IngressFrontend{item("web"), item("ttyd")}, true},
+		"the limit":     {many[:sessiontemplate.MaxIngressFrontends], true},
+		"over":          {many, false},
+		"app twice":     {[]sessiontemplate.IngressFrontend{item("web"), item("web")}, false},
+		"no app":        {[]sessiontemplate.IngressFrontend{item("")}, false},
+		"long app":      {[]sessiontemplate.IngressFrontend{item(strings.Repeat("a", sessiontemplate.MaxAppNameLength+1))}, false},
+		"no group":      {[]sessiontemplate.IngressFrontend{{AppName: "web"}}, false},
+	} {
+		in := create(main())
+		in.IngressFrontends = c.list
+		update := sessiontemplate.UpdateInput{IngressFrontends: patch.Set(c.list)}
+		require.Equal(t, c.ok, in.Validate() == nil, name)
+		require.Equal(t, c.ok, update.Validate() == nil, name)
+		require.False(t, update.IsEmpty(), name)
+	}
+	require.False(t, sessiontemplate.UpdateInput{IngressFrontends: patch.Null[[]sessiontemplate.IngressFrontend]()}.IsEmpty())
 }

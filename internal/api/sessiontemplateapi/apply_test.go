@@ -9,6 +9,7 @@ import (
 	"github.com/lablup/backend.ai/internal/api/sessiontemplateapi"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 )
@@ -165,4 +166,45 @@ func TestApplyPutsTheDeviceModelOfTheRequestOnEveryGroup(t *testing.T) {
 	for _, g := range got.KernelGroups {
 		require.Equal(t, &model, g.DeviceModelID)
 	}
+}
+
+func TestApplyTakesTheIngressFrontendsOfTheTemplate(t *testing.T) {
+	group := entity.NewID[ingressgatewaygroupentity.Kind](uuid.Must(uuid.NewV7()))
+	tpl := template()
+	tpl.IngressFrontends = []sessiontemplate.IngressFrontend{{AppName: "web", GroupID: &group}}
+	listed := []session.AppFrontendInput{{AppName: "web", GroupID: group}}
+
+	got, err := sessiontemplateapi.Apply(tpl, session.CreateInput{})
+	require.NoError(t, err)
+	require.Equal(t, listed, got.IngressFrontends)
+
+	// A list of the request wins, an empty one too.
+	other := []session.AppFrontendInput{{AppName: "ttyd", GroupID: group}}
+	for _, given := range [][]session.AppFrontendInput{other, {}} {
+		got, err = sessiontemplateapi.Apply(tpl, session.CreateInput{IngressFrontends: given})
+		require.NoError(t, err)
+		require.Equal(t, given, got.IngressFrontends)
+	}
+
+	// An empty list of the template is apart from one not specified.
+	tpl.IngressFrontends = []sessiontemplate.IngressFrontend{}
+	got, err = sessiontemplateapi.Apply(tpl, session.CreateInput{})
+	require.NoError(t, err)
+	require.NotNil(t, got.IngressFrontends)
+	require.Empty(t, got.IngressFrontends)
+
+	tpl.IngressFrontends = nil
+	got, err = sessiontemplateapi.Apply(tpl, session.CreateInput{})
+	require.NoError(t, err)
+	require.Nil(t, got.IngressFrontends)
+}
+
+func TestApplyRefusesADeletedIngressGatewayGroup(t *testing.T) {
+	tpl := template()
+	tpl.IngressFrontends = []sessiontemplate.IngressFrontend{{AppName: "web"}}
+	_, err := sessiontemplateapi.Apply(tpl, session.CreateInput{})
+	require.ErrorContains(t, err, "deleted ingress gateway group for app web")
+
+	_, err = sessiontemplateapi.Apply(tpl, session.CreateInput{IngressFrontends: []session.AppFrontendInput{}})
+	require.NoError(t, err)
 }
