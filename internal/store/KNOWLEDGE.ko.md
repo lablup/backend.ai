@@ -231,6 +231,7 @@ func ReadNestedSessions[I ID, T any](ctx context.Context, env Env, r NestedSessi
 func ReadScopeEach[I ID, T any](ctx context.Context, env Env, r ScopeEachReader[I, T]) ([]T, error)
 func ReadUnder[E any](ctx context.Context, env Env, u Under, r UnderReader[query.Result[E]]) (query.Result[E], error)
 func ReadReadable[T any](ctx context.Context, env Env, op rbac.BulkOp, r ReadableReader[T]) (T, error)
+func Authorize[T any](ctx context.Context, env Env, a Authorizer[T]) (T, error)
 func ReadPublic[T any](ctx context.Context, env Env, r PublicReader[T]) (T, error)
 func ReadSignedIn[T any](ctx context.Context, env Env, r SignedInReader[T]) (T, error)
 
@@ -252,10 +253,12 @@ type Writer[T any] interface {
 | `FieldOwnerCandidatesRequirement` | 소유 entity 가 여럿인 field row 의 후보 소유 entity 중 하나라도 비트를 가지면 통과. 아니면 field row 의 전역 READ. 후보는 gate 전에 `FieldOwnerResolver` 가 읽음. 둘 다 통과하지 못하면 `InvalidInput`, 전역 READ 를 통과하면 없는 row 의 `NotFound` |
 | `AnyOfRequirement` | 선택지를 차례로 시도해 통과하는 첫 선택지로 통과. 모두 거부되면 첫 선택지의 거부. 참조(`References()`)에 든 `AnyOfRequirement` 는 감사 항목의 종류와 대상을 변경하지 않는다. 참조는 본 요구 뒤에 결정하고 중간에 오류가 나도 플래그를 되돌린다 |
 | `SuperadminRequirement` | superadmin 역할. 권한 그래프를 읽지 않음 |
+| `MonitorReadRequirement` | superadmin 이나 monitor 역할. READ 에만 씀. 권한 그래프를 읽지 않음. `AnyOfRequirement` 의 선택지가 될 수 없음 |
 | `BulkRequirement` | 항목마다 `Targets`. 거부된 항목만 실패 |
 | `ScopeEachRequirement` | 부모마다 따로 scope 로, 하위 종류의 READ 로 판정. 거부된 부모의 목록은 비고 나머지는 읽음(`ReadUnder` 는 부모 하나의 경우이고 부모가 없거나 둘 이상인 scope 는 InvalidInput) |
 | `NestedRequirement` | 부모마다, 끝마다. `ReadNestedSessions` 와 `ReadNestedReadable` 는 끝(session, ingress)을 id 로 판정하지 않고 statement 의 조건으로 판정 |
 | `ReadReadable` 의 `rbac.BulkOp` | 부모 scope 가 없는 최상위 검색에서 호출자가 READ 를 가진 entity. superadmin 과 monitor 는 `Gate.Unrestricted` 로 전체를 읽고, 그 밖의 호출자는 `Candidates` 중 `Gate.Bulk` 가 허용한 id 만 읽는다. 읽을 수 있는 entity 가 없으면 거부가 아니라 빈 결과이다. `Candidates` 는 크기가 제한된 집합이어야 한다(gate 가 모두 판정한다). 큰 table 은 id 를 page 로 나눠 읽고 검색의 필터로 좁힌다 |
+| `Authorize` 의 `Candidates` | `Requirement` 가 거부되면 하나씩 판정하는 후보. `MaxDecided` 를 넘으면 `InvalidInput`, `MaxAllowed` 를 넘으면 `MaxAllowed+1` 개에서 멈추며 호출하는 쪽이 넘었음을 확인한다 |
 
 - `Referencer.References()` 는 주 요구 다음에 판정할 요구를 추가한다(세션이 참조하는 image 의 READ, 입력이 정한 field 의 superadmin). 하나라도 거부되면 호출이 거부된다. 로그인 전 읽기는 `pipeline.ReadPublic`(actor 도 gate 도 없음)이고, 요청에 답하는 읽기는 public scope 만 읽으며 row 는 public singleton 을 scope 로 고정한 `PublicSearch` 로 읽는다. acting user 없는 서버의 읽기와, operation 의 요구나 참조를 정하기 위한 앞선 읽기도 `ReadPublic` 이다. 로그인 전 읽기의 경로는 method 와 `/api` 를 붙인 전체 경로로 entity 의 slot 의 `openPaths()` 에 적고 `newHandler` 가 인증 없이 연다(`middleware.Open(...).Except(Authenticate)`). 인코딩된 경로는 인증한다. field 소유자 거부는 감사에 거부로 남고, any-of 쓰기는 통과한 선택지의 모양으로 남는다. 사용법은 `store/api/pipeline/AGENTS.md`.
 - 누구에게나 공개하는 목록(metric preset, data source 이름 등)의 읽기는 `pipeline.ReadSignedIn`, `ReadSignedInBulk` 입니다. actor 가 있으면 통과하고 권한 그래프와 audit entry 가 없습니다. 표준 동작(get, bulk get, 검색)은 `standard.SignedInGet`, `SignedInBulkGet`, `SignedInSearch` 를 거칩니다. 소유자, scope, 권한 타입이 없는 목록에만 씁니다.

@@ -33,6 +33,8 @@ func (c *call) decide(ctx context.Context, req rbac.Requirement) (Granted, error
 		return Granted{}, c.decideField(ctx, r)
 	case rbac.SuperadminRequirement:
 		return Granted{}, g.Superadmin(ctx, r.Op)
+	case rbac.MonitorReadRequirement:
+		return Granted{}, g.MonitorRead(ctx, r.Op)
 	case rbac.AnyOfRequirement:
 		return c.decideAnyOf(ctx, r)
 	case rbac.FieldOwnerRequirement:
@@ -221,14 +223,19 @@ func validate(req rbac.Requirement) error {
 		return nil
 	case rbac.SuperadminRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement:
 		return nil
+	case rbac.MonitorReadRequirement:
+		if r.Op.Permission != rbac.PermissionRead {
+			return auditError("a superadmin or monitor requirement is a READ")
+		}
+		return nil
 	case rbac.AnyOfRequirement:
 		if len(r.Options) == 0 {
 			return invalidInput(r.Op, "no requirement is named")
 		}
 		for _, option := range r.Options {
 			switch option.(type) {
-			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement, rbac.AnyOfRequirement:
-				return auditError("an option of an any-of requirement is not a field or any-of requirement")
+			case rbac.FieldRequirement, rbac.FieldOwnerRequirement, rbac.FieldOwnerCandidatesRequirement, rbac.MonitorReadRequirement, rbac.AnyOfRequirement:
+				return auditError("an option of an any-of requirement is not a field, superadmin-or-monitor or any-of requirement")
 			}
 			if err := validate(option); err != nil {
 				return err
@@ -276,6 +283,8 @@ func shapeOf(req rbac.Requirement) (auditShape, error) {
 		return auditShape{kind: audit.KindRelation, scopes: sortedUnique(r.Ends)}, nil
 	case rbac.FieldRequirement, rbac.FieldOwnerCandidatesRequirement:
 		return auditShape{}, auditError("a field requirement is a read")
+	case rbac.MonitorReadRequirement:
+		return auditShape{}, auditError("a superadmin or monitor requirement is a read")
 	case rbac.SuperadminRequirement:
 		return auditShape{kind: audit.KindGlobal}, nil
 	case rbac.FieldOwnerRequirement:

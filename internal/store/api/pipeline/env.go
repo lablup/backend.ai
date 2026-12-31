@@ -47,8 +47,9 @@ type Granted struct {
 }
 
 // Readable is the entities the acting user may read: the entities on the other side of the
-// rows (ReadNested) or the rows themselves (ReadReadable). All of them for a user that passes
-// every decision, else the ones in IDs.
+// rows (ReadNested), the rows themselves (ReadReadable) or the entities of a query of an outside
+// store (Authorize). All of them for a user that passes every decision, or the requirement of
+// Authorize, else the ones in IDs.
 type Readable struct {
 	All bool
 	IDs []entity.RuntimeID

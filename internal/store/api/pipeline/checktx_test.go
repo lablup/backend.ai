@@ -37,6 +37,14 @@ func TestCheckTx(t *testing.T) {
 			t.Errorf("err = %v, want checktx.Err", err)
 		}
 	})
+	t.Run("an authorized query", func(t *testing.T) {
+		ctx, _ := checktx.With(ctxOf(rbac.User))
+		var got asked
+		_, err := pipeline.Authorize(ctx, pipeline.Env{}, wholeQuery{req: scopeQueryReq(newID()), got: &got})
+		if err != nil || got.reads != 1 || !got.readable.All {
+			t.Errorf("got %v, %+v, want the body with the whole query allowed", err, got)
+		}
+	})
 	t.Run("a write", func(t *testing.T) {
 		ctx, _ := checktx.With(ctxOf(rbac.User))
 		called := false

@@ -84,6 +84,111 @@ func TestStoreChecksOfAWrapper(t *testing.T) {
 	}
 }
 
+// authorizeFixture is a store whose methods call Authorize with one Authorizer each.
+const authorizeFixture = `package metricquerystore
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lablup/backend.ai/internal/domain/rbac"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
+	"github.com/lablup/backend.ai/internal/store/common/db"
+)
+
+type authorizeStore struct{ env pipeline.Env }
+
+func (s *authorizeStore) Whole(ctx context.Context) {
+	_, _ = pipeline.Authorize(ctx, s.env, wholeFixture{})
+}
+
+func (s *authorizeStore) Narrowed(ctx context.Context) {
+	_, _ = pipeline.Authorize(ctx, s.env, narrowedFixture{})
+}
+
+func (s *authorizeStore) Referring(ctx context.Context) {
+	_, _ = pipeline.Authorize(ctx, s.env, referringFixture{})
+}
+
+func (s *authorizeStore) Monitored(ctx context.Context) {
+	_, _ = pipeline.Authorize(ctx, s.env, monitorFixture{})
+}
+
+type wholeFixture struct{}
+
+func (wholeFixture) Requirement() rbac.Requirement {
+	return rbac.ScopeRequirement{Op: rbac.ScopeOp{Operation: rbac.Operation{EntityType: "session", Permission: rbac.PermissionRead}}}
+}
+
+func (wholeFixture) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (wholeFixture) Read(context.Context, pgx.Tx, pipeline.Readable) (int, error) { return 0, nil }
+
+type narrowedFixture struct{ wholeFixture }
+
+func (narrowedFixture) Candidates() pipeline.Candidates { return pipeline.Candidates{} }
+
+type referringFixture struct{ wholeFixture }
+
+func (referringFixture) References() []rbac.Requirement {
+	return []rbac.Requirement{rbac.GlobalRequirement{Op: rbac.GlobalOp{Operation: rbac.Operation{EntityType: "image", Permission: rbac.PermissionRead}}}}
+}
+
+func (referringFixture) AlwaysReferenced() []rbac.SingleOp {
+	return []rbac.SingleOp{{Operation: rbac.Operation{EntityType: "vfolder", Permission: rbac.PermissionRead}}}
+}
+
+type monitorFixture struct{ wholeFixture }
+
+func (monitorFixture) Requirement() rbac.Requirement {
+	return rbac.MonitorReadRequirement{Op: rbac.MonitorReadOp{Operation: rbac.Operation{EntityType: "agent", Permission: rbac.PermissionRead}}}
+}
+`
+
+func TestStoreChecksOfAuthorize(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const dir = "internal/store/api/metricquery"
+	cfg := &packages.Config{
+		Dir:     root,
+		Env:     os.Environ(),
+		Overlay: map[string][]byte{filepath.Join(root, dir, "authorize_fixture.go"): []byte(authorizeFixture)},
+	}
+	l, err := newLinker(cfg, []string{"./internal/domain/...", "./" + dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var store types.Type
+	for _, pkg := range l.funcs {
+		if o := pkg.pkg.Types.Scope().Lookup("authorizeStore"); o != nil {
+			store = types.NewPointer(o.Type())
+		}
+	}
+	if store == nil {
+		t.Fatal("the fixture is not loaded")
+	}
+	narrowed := unknownCheck(reasonRows)
+	narrowed.filter = true
+	for name, want := range map[string]check{
+		"Whole":     {reqs: on(onScope, "session:read")},
+		"Narrowed":  narrowed,
+		"Referring": {reqs: on(onScope, "session:read")},
+		"Monitored": unknownCheck(reasonMonitor),
+	} {
+		obj, _, _ := types.LookupFieldOrMethod(store, true, namedOf(store).Obj().Pkg(), name)
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			t.Fatalf("no method %s", name)
+		}
+		if got, _ := l.storeCheck(store, fn); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
 // on is the requirements of the permissions on one thing, without a scope type.
 func on(what string, perms ...string) []requirement {
 	out := make([]requirement, len(perms))

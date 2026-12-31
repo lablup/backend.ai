@@ -7,5 +7,6 @@
 - `FieldOwnerRequirement` and `BulkFieldOwners` need the bit on the owner of a field row named by id alone.
 - `FieldOwnerCandidatesRequirement` passes on the bit on any one candidate owner of such a row, or on the global read.
 - `SuperadminRequirement` needs the role superadmin.
+- `MonitorReadRequirement` needs the role superadmin or monitor and is used for a READ only.
 - `Operation.SelfOnly` narrows a `Single` or `Bulk` decision on a field owner to the acting user itself and a superadmin (the metric charts).
 - How the pipeline decides each requirement is in `store/api/pipeline/AGENTS.md`.

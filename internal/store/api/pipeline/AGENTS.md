@@ -46,6 +46,15 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 - It has no `Requirement` and records no audit entry.
 - `Candidates` must be a bounded set because the gate decides every one. For a large table list the ids page by page (`store/api/project/readable.go` `idSearcher`) and narrow them with the filter of the search.
 
+## Authorize
+
+- `Authorize` decides the permission of a query of an outside store, whose rows this database does not hold. The user is the acting user of the context and there is no audit entry.
+- The decision and `Read` run in one `REPEATABLE READ READ ONLY` transaction on the read target.
+- `Requirement` is one READ (one entity, a scope, `MonitorReadRequirement`). `References()` is not read.
+- When the `Requirement` is rejected, a `CandidateAuthorizer` gets the candidates `Gate.Bulk` allows. `Read` runs for an empty list too. For a query with no candidates a rejection is an error.
+- Over `MaxDecided` the call is `InvalidInput`. Over `MaxAllowed` it stops with `MaxAllowed+1` of them, and the caller checks that it was over.
+- `CandidatePager` keeps its own position and returns each candidate once over all the pages.
+
 ## Requirement forms
 
 ### AnyOfRequirement
@@ -130,7 +139,7 @@ The steps and the requirement table of each function are in `store/api/AGENTS.md
 `checktx.With(ctx)` (package `pipeline/checktx`) is the context of a read that checks its input and runs no statement.
 
 - The reads that open a transaction with `readTx` or `streamTx` (`ReadStream`) open none under it, and the body gets a `checktx.Tx` whose statements fail with `checktx.Err()`.
-- `Read` and `ReadStream` make no gate decision under it (a `ScopeRequirement` grants its scopes).
+- `Read`, `ReadStream` and `Authorize` make no gate decision under it (a `ScopeRequirement` grants its scopes, and `Authorize` allows the whole query).
 - The gate of `ReadBulk`, `ReadNested`, `ReadNestedSessions`, `ReadNestedReadable`, `ReadScopeEach`, `ReadReadable` and `ReadUnder` is decided in the body, so it fails with `checktx.Err()` at its first statement.
 - A write (`writeTx`) fails with `checktx.Err()` before its body.
 - The search frame calls `checktx.Reached(ctx)` when it has built a statement (`Mark.Reached`), so a caller tells a request that reached the search statement from one whose body ran a statement of its own first.

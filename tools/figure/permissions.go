@@ -31,6 +31,7 @@ const (
 	reasonUnlinked   = "not linked to a store method"
 	reasonNoCheck    = "no permission bit is required"
 	reasonSuperadmin = "only a superadmin passes"
+	reasonMonitor    = "only a superadmin or a monitor passes"
 	reasonSelf       = "only the user itself passes"
 	reasonNoType     = "the entity type is not a permission type"
 	reasonRows       = "the rows or their owners decide the permission"
@@ -39,7 +40,7 @@ const (
 )
 
 func reasonOrder() []string {
-	return []string{reasonUnlinked, reasonNoCheck, reasonSuperadmin, reasonSelf, reasonNoType, reasonRows, reasonSeveral, reasonStatic}
+	return []string{reasonUnlinked, reasonNoCheck, reasonSuperadmin, reasonMonitor, reasonSelf, reasonNoType, reasonRows, reasonSeveral, reasonStatic}
 }
 
 // The values of requirement.On. It is empty when the sources of a permission do not agree.
@@ -501,6 +502,15 @@ func (l *linker) entryCheck(f *frame, name string, args []*value) (check, bool) 
 	case "ReadNested", "ReadNestedSessions", "ReadNestedReadable", "ReadReadable":
 		c = unknownCheck(reasonRows)
 		c.filter = true
+	case "Authorize":
+		// With Candidates a refused requirement does not refuse the request: the rows decide.
+		if _, narrowed := l.method(args[2], "Candidates", nil); narrowed {
+			c = unknownCheck(reasonRows)
+			c.filter = true
+		} else {
+			// Authorize reads no References.
+			c = l.ofRequirement(f, args[2], l.invoke(f, args[2], "Requirement"))
+		}
 	case "Join", "Leave":
 		c = l.opCheck(l.invoke(f, args[2], "Membership"), nil)
 	case "ReadPublic":
@@ -655,6 +665,8 @@ func (l *linker) ofRequirement(f *frame, w, req *value) check {
 		return l.bulkCheck(f, w, req)
 	case "SuperadminRequirement":
 		return unknownCheck(reasonSuperadmin)
+	case "MonitorReadRequirement":
+		return unknownCheck(reasonMonitor)
 	case "AnyOfRequirement":
 		return unknownCheck(reasonSeveral)
 	case "FieldRequirement", "FieldOwnerRequirement", "FieldOwnerCandidatesRequirement", "NestedRequirement":
