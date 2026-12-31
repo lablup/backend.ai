@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/worker/appwrite"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 )
 
@@ -78,7 +79,11 @@ func TestAnEnvironmentThatTimesOutDoesNotDelayTheOthers(t *testing.T) {
 		store.frontends[ids[i]], store.envs[frontend] = frontend, env
 	}
 	addresses := &stuckAddresses{stuck: stuck}
-	m, err := deploymentmachine.New(store, deploymentmachine.Options{Addresses: addresses})
+	writer, err := appwrite.New(appwrite.Options{Addresses: addresses})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := deploymentmachine.New(store, deploymentmachine.Options{AddressWriter: writer})
 	if err != nil {
 		t.Fatal(err)
 	}

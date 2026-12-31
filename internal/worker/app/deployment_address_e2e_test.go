@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	workerhistory "github.com/lablup/backend.ai/internal/store/worker/history"
 	leasestore "github.com/lablup/backend.ai/internal/store/worker/lease"
+	"github.com/lablup/backend.ai/internal/worker/appwrite"
 	"github.com/lablup/backend.ai/internal/worker/environment"
 	deploymentmachine "github.com/lablup/backend.ai/internal/worker/machines/deployment"
 )
@@ -144,8 +145,12 @@ func newAddressed(t *testing.T) *addressed {
 
 // options reads a route the cluster has not answered for twice more, at once.
 func (a *addressed) options() deploymentmachine.Options {
-	return deploymentmachine.Options{Addresses: a, WebUIOrigins: []string{webUIOrigin},
-		AddressRereadAfter: time.Millisecond, AddressRereadFor: 3 * time.Millisecond}
+	writer, err := appwrite.New(appwrite.Options{Addresses: a, WebUIOrigins: []string{webUIOrigin},
+		RereadAfter: time.Millisecond, RereadFor: 3 * time.Millisecond})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return deploymentmachine.Options{AddressWriter: writer}
 }
 
 // publish gives the deployment a frontend in a new ingress gateway group of the purpose and domain.
