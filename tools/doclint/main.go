@@ -21,6 +21,9 @@
 // With --base, a check covers the documents changed since the ref, and the words check and the
 // line limit of guide-chars the lines added since it. --staged does the same for the staged
 // changes. With files, a check covers those files. With none of these, it covers all.
+// With --base or --staged, the bilingual check fails for a change to one document of a pair.
+// A change to the front matter of the English document only does not count, when its .ko.md has
+// no front matter and the body after the front matter is the same byte for byte.
 // --allow-one-side reports a change to one document of a pair for review instead of failing.
 // With --base or --staged, the frontmatter check also fails for a path in the `sources` of a
 // KNOWLEDGE.md that changed while neither the KNOWLEDGE.md nor its .ko.md did; --allow-one-side
