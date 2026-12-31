@@ -37,19 +37,22 @@ type deploymentGroupFixture struct {
 	alpha   string
 	web     string
 	model   string
-	// secrets are the texts no answer holds and answers the bodies of every answer.
+	// secrets are the texts no answer, log or audit record holds, and answers the bodies of
+	// every answer.
+	logs    *logBuffer
 	secrets []string
 	answers []string
 }
 
 func newDeploymentGroupFixture(t *testing.T) *deploymentGroupFixture {
 	t.Helper()
+	logs, _ := captureLogs(t)
 	pool := dbtest.New(t)
 	rows := ingressFrontendRows{t: t, pool: pool}
 	domain := seed.NewDomain(t, pool, seed.Domain{})
 	project := seed.NewProject(t, pool, seed.Project{Domain: domain})
 	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, pool, domain.UUID(), project.UUID())
-	f := &deploymentGroupFixture{t: t, rows: rows, project: project, users: map[string]entity.UserID{}}
+	f := &deploymentGroupFixture{t: t, rows: rows, project: project, users: map[string]entity.UserID{}, logs: logs}
 	auth := namedAuth{}
 	for name, role := range map[string]rbac.SystemRole{
 		"admin": rbac.Superadmin, "monitor": rbac.Monitor, "reader": rbac.User, "grouponly": rbac.User, "outsider": rbac.User,
@@ -150,6 +153,20 @@ func (f *deploymentGroupFixture) note(body map[string]any) {
 	f.answers = append(f.answers, string(text))
 }
 
+// noSecrets checks that no token, hash or spec of a component is in an answer, the logs or
+// the audit records.
+func (f *deploymentGroupFixture) noSecrets() {
+	f.t.Helper()
+	var audit string
+	require.NoError(f.t, f.rows.pool.QueryRow(f.t.Context(), `SELECT COALESCE(string_agg(t::text, E'\n'), '') FROM audit_logs t`).Scan(&audit))
+	places := map[string]string{"answers": strings.Join(f.answers, "\n"), "logs": f.logs.String(), "audit": audit}
+	for name, text := range places {
+		for i, secret := range f.secrets {
+			require.False(f.t, strings.Contains(text, secret), "the %s hold the secret %d", name, i)
+		}
+	}
+}
+
 const deploymentGroupFields = `id: entityId name projectId ownerId creatorId desiredState state dependencyTimeoutSeconds stateChangedAt createdAt updatedAt terminatedAt
 	components { name kind state deploymentId modelDeploymentId dependsOn createdAt deployment { entityId } modelDeployment { entityId } }
 	project { entityId } owner { entityId } creator { entityId }`
@@ -240,9 +257,7 @@ func TestServerReadsDeploymentGroups(t *testing.T) {
 	require.Equal(t, map[string]any{"entityId": f.svc}, target.data["targetEntity"])
 	require.Equal(t, http.StatusOK, f.rest("outsider", http.MethodGet, "deployment-groups/"+f.svc, "").status)
 
-	for _, secret := range f.secrets {
-		require.False(t, strings.Contains(strings.Join(f.answers, "\n"), secret), "an answer holds %q", secret)
-	}
+	f.noSecrets()
 }
 
 func TestServerSearchesDeploymentGroups(t *testing.T) {
@@ -303,7 +318,5 @@ func TestServerSearchesDeploymentGroups(t *testing.T) {
 	gql = f.gql("admin", page, map[string]any{"orderBy": []any{map[string]any{"name": "ASC"}}, "limit": 1, "offset": 1})
 	check("second page by name", rest, gql, 2, []string{f.svc})
 
-	for _, secret := range f.secrets {
-		require.False(t, strings.Contains(strings.Join(f.answers, "\n"), secret), "an answer holds %q", secret)
-	}
+	f.noSecrets()
 }
