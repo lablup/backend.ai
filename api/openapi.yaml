@@ -9243,7 +9243,7 @@ components:
             type: string
           type: array
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.'
+          description: Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
           items:
             $ref: '#/components/schemas/DeploymentIngressFrontendInput'
           maxItems: 100
@@ -9605,10 +9605,10 @@ components:
         - token
       type: object
     CreateIngressFrontendInput:
-      description: Input for adding an ingress frontend to an ingress of a deployment.
+      description: Input for adding an ingress frontend to an ingress of a session or a deployment.
       properties:
         ingress_gateway_group_id:
-          description: UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+          description: UUID of the ingress gateway group. The domain and the project of the session or the deployment both allow it.
           format: uuid
           type: string
         port:
@@ -9905,7 +9905,7 @@ components:
             type: string
           type: array
         ingress_frontends:
-          description: 'Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.'
+          description: Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
           items:
             $ref: '#/components/schemas/DeploymentIngressFrontendInput'
           maxItems: 100
@@ -10133,7 +10133,7 @@ components:
         common_settings:
           allOf:
             - $ref: '#/components/schemas/JSON'
-          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `routePort`, the port the address in the default authenticated ingress gateway group is on. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.'
+          description: 'Settings every configuration starts from: properties of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`), named as in GraphQL. A property that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `ingressFrontends`, at most 100 items of an `ingressGatewayGroupId` and an optional `targetPort`, without a name, a port of the address or a port enforcement. Left out is not specified and an empty list is no address. An item with no `targetPort` is on the first port and is left out when that port is not HTTP. A group that was deleted leaves a deleted reference. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.'
         configurations:
           description: The run configurations, 1 to 20. Their order here is their order in the recipe.
           items:
@@ -19256,10 +19256,10 @@ components:
           description: The current model revision matches.
       type: object
     MoveIngressFrontendInput:
-      description: Input for moving an ingress frontend of a deployment to another ingress gateway group.
+      description: Input for moving an ingress frontend of a session or a deployment to another ingress gateway group.
       properties:
         ingress_gateway_group_id:
-          description: UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+          description: UUID of the new ingress gateway group. The domain and the project of the session or the deployment both allow it.
           format: uuid
           type: string
         port:
@@ -38436,7 +38436,7 @@ components:
           $ref: '#/components/schemas/ImageType'
       type: object
     UpdateIngressFrontendInput:
-      description: Input for updating an ingress frontend of a deployment. A property left out keeps its value.
+      description: Input for updating an ingress frontend of a session or a deployment. A property left out keeps its value.
       properties:
         port:
           description: 'Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group.'
@@ -53938,7 +53938,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also a field broke an input rule, the port is outside the pool, the ingress gateway group is no longer allowed, or the ingress frontend is one of a session.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also a field broke an input rule, the port is outside the pool, the ingress gateway group is no longer allowed, or the session is a replica of a deployment.
         "403":
           content:
             application/problem+json:
@@ -53956,8 +53956,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, or the deployment is terminating. `data.errors` names the field of a value in use.
-      summary: Update the name and port of an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+          description: The name is in use, the port is in use with `strict`, the ingress frontend is being released, the session has ended or is being terminated, or the deployment is terminating. `data.errors` names the field of a value in use.
+      summary: Update the name and port of an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
   /v2/ingress-frontends/{ingress_frontend_id}/move:
@@ -53988,7 +53988,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the ingress frontend is of a session, the active revision no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart.
+          description: A field broke an input rule, the session is a replica of a deployment, the active revision of a deployment no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart.
         "403":
           content:
             application/problem+json:
@@ -54006,7 +54006,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The ingress frontend is in the group or is releasing, the name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
+          description: The ingress frontend is in the group or is releasing, the name is in use, the port is in use with `strict`, the app or port already has an ingress frontend in the group, the session has ended or is being terminated, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
       summary: Move an ingress frontend to another ingress gateway group. The previous address stays until the new one is applied, and the access tokens stay. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
@@ -54032,7 +54032,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress. Also an ingress frontend of a session.
+          description: No ingress frontend of this id for a caller other than a superadmin, or the caller may not read its ingress.
         "403":
           content:
             application/problem+json:
@@ -54051,7 +54051,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The ingress frontend is already being released.
-      summary: Release an ingress frontend of a deployment. The caller needs the update permission of the ingress.
+      summary: Release an ingress frontend of a session or a deployment. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
   /v2/ingress-gateway-groups:
@@ -54836,7 +54836,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: A field broke an input rule, the ingress is of a session, the active revision no longer has its port, the port is outside the pool of the ingress gateway group, or the ingress gateway group is not allowed. Also no ingress of this id for a caller other than a superadmin, or one the caller may not read; the answer does not tell the two apart.
+          description: A field broke an input rule, the session is a replica of a deployment, the active revision of a deployment no longer has its port, the port is outside the pool of the ingress gateway group, or the ingress gateway group is not allowed. Also no ingress of this id for a caller other than a superadmin, or one the caller may not read; the answer does not tell the two apart.
         "403":
           content:
             application/problem+json:
@@ -54854,7 +54854,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The name is in use, the port is in use with `strict`, the port already has an ingress frontend in the group, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
+          description: The name is in use, the port is in use with `strict`, the app or port already has an ingress frontend in the group, the session has ended or is being terminated, the deployment is terminating, or the ingress is being deleted. `data.errors` names the field of a value in use.
       summary: Add an ingress frontend to an ingress. The caller needs the update permission of the ingress.
       tags:
         - ingress-frontends
@@ -61518,7 +61518,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted, the project of a deployment recipe is not ready, or the termination of the deployment is requested.
-      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. For a deployment or a model deployment, also where its strategy settings do not fit its strategy (`rolling` when none is written), a runtime variant preset of its preset values or of an input without a value that the start needs is not of its runtime variant, or the preset of such an input was deleted; and for a deployment, where its health check or metrics endpoint lacks a port or a path or names a port that is not in `ports`, or `routePort` is not in `ports`. A revision added to a deployment takes no strategy and no route port, so they are not judged there. A model deployment is also in neither list where its model definition, the default of the runtime variant with `modelDefinition` over it, is one `createModelDeployment` refuses, such as one with no `service.port`, one with no start command beside a preset value of the target `args` (an input of that target without a value that the start needs counts, save a flag), or one that has no port `routePort` names. A configuration is also in neither list where a value the create needs is not written and no input gives it, such as the startup command of a batch session, `sessionType` beside a `batch`, the delimiters of an `interpolation`, or the runtime variant, the model folder or a preset value of a model deployment. A start that writes the value takes the configuration. A start is refused, though suggested, for what is not judged here. That is the model definition of a runtime variant that reads the configuration files of the model folder, and the tier, sudo, uid and pending limits of a resource policy.
+      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. For a deployment or a model deployment, also where an item of `ingressFrontends` names a port that is not an HTTP or preopen port of the revision or a group the domain and the project do not both allow, or two items name one port and group, where its strategy settings do not fit its strategy (`rolling` when none is written), a runtime variant preset of its preset values or of an input without a value that the start needs is not of its runtime variant, or the preset of such an input was deleted; and for a deployment, where its health check or metrics endpoint lacks a port or a path or names a port that is not in `ports`. A revision added to a deployment takes no strategy and no ingress frontends, so they are not judged there. With no list of `ingressFrontends`, a configuration whose first port is HTTP or preopen is also in neither list where there is no default authenticated ingress gateway group the domain and the project both may use; a model deployment of a runtime variant that reads the configuration files of the model folder counts as having such a port. A model deployment is also in neither list where its model definition, the default of the runtime variant with `modelDefinition` over it, is one `createModelDeployment` refuses, such as one with no `service.port`, one with no start command beside a preset value of the target `args` (an input of that target without a value that the start needs counts, save a flag). A configuration is also in neither list where a value the create needs is not written and no input gives it, such as the startup command of a batch session, `sessionType` beside a `batch`, the delimiters of an `interpolation`, or the runtime variant, the model folder or a preset value of a model deployment. A start that writes the value takes the configuration. A start is refused, though suggested, for what is not judged here. That is the model definition of a runtime variant that reads the configuration files of the model folder, and the tier, sudo, uid and pending limits of a resource policy.
       tags:
         - recipes
   /v2/replica-groups/{replica_group_id}:

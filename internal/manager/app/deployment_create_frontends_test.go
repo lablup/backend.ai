@@ -344,35 +344,152 @@ func TestServerRefusesTheRemovedInputsOfADeploymentCreate(t *testing.T) {
 	require.Equal(t, before, e.left())
 }
 
-// The list of a request is used over the port of a recipe; without a list the port of the recipe
-// takes the default address.
-func TestServerPrefersTheIngressFrontendsOfARequestToARecipe(t *testing.T) {
+// recipeOfList is a deployment recipe with the list of ingress frontends in its common settings.
+func (e frontendCreateEnv) recipeOfList(name, kind string, list []any) string {
+	revision := map[string]any{"imageId": e.w.Image, "resourceSlots": []any{e.slot("cpu", "1")}}
+	inputs := []any{}
+	if kind == "deployment" {
+		revision["ports"] = []any{map[string]any{"port": 8000, "protocol": "HTTP"}, map[string]any{"port": 9000, "protocol": "HTTP"}}
+	} else {
+		revision["runtimeVariantId"] = e.variant
+		inputs = []any{map[string]any{"name": "model", "type": "vfolder", "default_vfolder_id": e.folder,
+			"target": map[string]any{"mount_destination": "/models"}}}
+	}
+	common := map[string]any{"initialRevision": revision}
+	if list != nil {
+		common["ingressFrontends"] = list
+	}
+	return e.made(name, kind, common, inputs, e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{}))
+}
+
+// suggested counts the suggestions of a recipe in the project.
+func (e frontendCreateEnv) suggested(recipe string) int {
+	e.t.Helper()
+	r := e.post("user", "/v2/recipes/suggestions", map[string]any{"recipe_id": recipe, "project_id": e.w.Project})
+	wantStatus(e.t, "suggestions", r, http.StatusOK)
+	list, _ := r.body["suggestions"].([]any)
+	return len(list)
+}
+
+func (e frontendCreateEnv) changed(deployment string) []string {
+	e.t.Helper()
+	var out []string
+	require.NoError(e.t, e.pool.QueryRow(e.t.Context(),
+		`SELECT coalesce(recipe_changed_fields, '{}') FROM deployment_revisions WHERE deployment_id = $1`, deployment).Scan(&out))
+	return out
+}
+
+// The list of a recipe makes the addresses of a deployment, twice too; the list of a request
+// replaces it as a whole, and without a list the preset and the default apply.
+func TestServerCreatesTheIngressFrontendsOfARecipe(t *testing.T) {
 	e := newFrontendCreateEnv(t)
-	ports := []any{map[string]any{"port": 8000, "protocol": "HTTP"}, map[string]any{"port": 9000, "protocol": "HTTP"}}
-	recipe := e.made("routed", "deployment", map[string]any{"routePort": 9000, "initialRevision": map[string]any{
-		"imageId": e.w.Image, "resourceSlots": []any{e.slot("cpu", "1")}, "ports": ports,
-	}}, []any{}, e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{}))
-	using := func(name string) map[string]any {
+	item := func(port int, group uuid.UUID) map[string]any {
+		return map[string]any{"targetPort": port, "ingressGatewayGroupId": group}
+	}
+	using := func(name, recipe string) map[string]any {
 		return map[string]any{"project_id": e.w.Project, "name": name, "recipe": map[string]any{"recipe_id": recipe}}
 	}
-	require.Equal(t, []string{"9000 authenticated"}, e.frontends(e.restCreated("/v2/deployments", using("recipe-port"))))
-	listed := using("recipe-list")
-	listed["ingress_frontends"] = []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": e.public}}
-	require.Equal(t, []string{"8000 public"}, e.frontends(e.restCreated("/v2/deployments", listed)))
-	none := using("recipe-none")
+	listed := e.recipeOfList("listed", "deployment", []any{item(9000, e.public)})
+	require.Equal(t, 1, e.suggested(listed))
+	for _, name := range []string{"first", "second"} {
+		id := e.restCreated("/v2/deployments", using(name, listed))
+		require.Equal(t, []string{"9000 public"}, e.frontends(id), name)
+		require.NotContains(t, e.changed(id), "ingressFrontends")
+	}
+
+	requested := using("requested", listed)
+	requested["ingress_frontends"] = []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": e.authenticated}}
+	id := e.restCreated("/v2/deployments", requested)
+	require.Equal(t, []string{"8000 authenticated"}, e.frontends(id))
+	require.Contains(t, e.changed(id), "ingressFrontends")
+	none := using("none", listed)
 	none["ingress_frontends"] = []any{}
 	require.Equal(t, []string{}, e.frontends(e.restCreated("/v2/deployments", none)))
-	// A port of the recipe that the revision does not have is left out with a list.
-	broken := e.made("unserved", "deployment", map[string]any{"routePort": 7000, "initialRevision": map[string]any{
-		"imageId": e.w.Image, "resourceSlots": []any{e.slot("cpu", "1")}, "ports": ports,
-	}}, []any{}, e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{}))
-	unserved := map[string]any{"project_id": e.w.Project, "name": "unserved", "recipe": map[string]any{"recipe_id": broken}}
-	wantStatus(t, "unserved", e.post("user", "/v2/deployments", unserved), http.StatusBadRequest)
-	unserved["ingress_frontends"] = listed["ingress_frontends"]
-	require.Equal(t, []string{"8000 public"}, e.frontends(e.restCreated("/v2/deployments", unserved)))
+	null := using("null", listed)
+	null["ingress_frontends"] = nil
+	require.Equal(t, []string{"9000 public"}, e.frontends(e.restCreated("/v2/deployments", null)))
 	graphql := e.gqlCreated(createDeploymentMutation, "createDeployment", map[string]any{
-		"projectId": e.w.Project, "name": "recipe-gql", "recipe": map[string]any{"recipeId": recipe},
-		"ingressFrontends": []any{map[string]any{"targetPort": 8000, "ingressGatewayGroupId": e.public}},
+		"projectId": e.w.Project, "name": "gql", "recipe": map[string]any{"recipeId": listed},
 	})
-	require.Equal(t, []string{"8000 public"}, e.frontends(graphql))
+	require.Equal(t, []string{"9000 public"}, e.frontends(graphql))
+
+	// Without a port the item is on the first one; an empty list and no list.
+	first := e.recipeOfList("first-port", "deployment", []any{map[string]any{"ingressGatewayGroupId": e.public}})
+	require.Equal(t, []string{"- public"}, e.frontends(e.restCreated("/v2/deployments", using("first-port", first))))
+	empty := e.recipeOfList("empty", "deployment", []any{})
+	require.Equal(t, []string{}, e.frontends(e.restCreated("/v2/deployments", using("empty", empty))))
+	unset := e.recipeOfList("unset", "deployment", nil)
+	require.Equal(t, []string{"- authenticated"}, e.frontends(e.restCreated("/v2/deployments", using("unset", unset))))
+
+	model := e.recipeOfList("model", "model_deployment", []any{item(8000, e.public)})
+	require.Equal(t, 1, e.suggested(model))
+	require.Equal(t, []string{"8000 public"}, e.frontends(e.restCreated("/v2/model-deployments", using("model", model))))
+}
+
+// What a suggestion leaves out a create refuses, and a list of the request takes the recipe.
+func TestServerRefusesTheIngressFrontendsOfARecipeAsItSuggests(t *testing.T) {
+	e := newFrontendCreateEnv(t)
+	item := func(port int, group uuid.UUID) map[string]any {
+		return map[string]any{"targetPort": port, "ingressGatewayGroupId": group}
+	}
+	cases := map[string]string{
+		"a-port-the-revision-lacks":    e.recipeOfList("lacks", "deployment", []any{item(7000, e.public)}),
+		"a-group-not-allowed":          e.recipeOfList("closed", "deployment", []any{item(9000, e.closed)}),
+		"a-group-that-was-deleted":     e.recipeOfList("deleted", "deployment", []any{item(9000, e.taken)}),
+		"a-model-port-the-model-lacks": e.recipeOfList("model-lacks", "model_deployment", []any{item(7000, e.public)}),
+	}
+	_, err := e.pool.Exec(t.Context(), `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`, e.taken)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(t.Context(), `DELETE FROM ingress_gateway_groups WHERE id = $1`, e.taken)
+	require.NoError(t, err)
+
+	before := e.left()
+	for name, recipe := range cases {
+		path := "/v2/deployments"
+		if name == "a-model-port-the-model-lacks" {
+			path = "/v2/model-deployments"
+		}
+		body := map[string]any{"project_id": e.w.Project, "name": name, "recipe": map[string]any{"recipe_id": recipe}}
+		require.Zero(t, e.suggested(recipe), name)
+		wantStatus(t, name, e.post("user", path, body), http.StatusBadRequest)
+	}
+	require.Equal(t, before, e.left())
+	listed := map[string]any{"project_id": e.w.Project, "name": "replaced", "recipe": map[string]any{"recipe_id": cases["a-group-that-was-deleted"]},
+		"ingress_frontends": []any{map[string]any{"target_port": 8000, "ingress_gateway_group_id": e.public}}}
+	require.Equal(t, []string{"8000 public"}, e.frontends(e.restCreated("/v2/deployments", listed)))
+
+	for field, value := range map[string]any{"subdomain": "a", "port": 8443, "portEnforcement": "STRICT"} {
+		bad := item(9000, e.public)
+		bad[field] = value
+		r := e.post("admin", "/v2/recipes", map[string]any{
+			"name": "bad-" + field, "kind": "deployment", "scope": map[string]any{"project_id": e.w.Project},
+			"common_settings": map[string]any{"ingressFrontends": []any{bad}}, "inputs": []any{},
+			"configurations": []any{e.configuration("cpu", map[string]any{"type": "cpu"}, map[string]any{})},
+		})
+		wantStatus(t, field, r, http.StatusBadRequest)
+	}
+}
+
+// A recipe with no list needs the default authenticated group, allowed to the project, for the
+// frontend the create makes; a request with a list does not.
+func TestServerSuggestsNoRecipeWithNoDefaultGroupToUse(t *testing.T) {
+	cases := map[string]string{
+		"the-project-unlinked": `DELETE FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = $1`,
+		"no-default-group":     `UPDATE ingress_gateway_groups SET is_default = false WHERE id = $1`,
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newFrontendCreateEnv(t)
+			unset := e.recipeOfList("unset", "deployment", nil)
+			require.Equal(t, 1, e.suggested(unset))
+			_, err := e.pool.Exec(t.Context(), change, e.authenticated)
+			require.NoError(t, err)
+
+			require.Zero(t, e.suggested(unset))
+			body := map[string]any{"project_id": e.w.Project, "name": name, "recipe": map[string]any{"recipe_id": unset}}
+			wantStatus(t, name, e.post("user", "/v2/deployments", body), http.StatusBadRequest)
+			body["ingress_frontends"] = []any{}
+			require.Equal(t, []string{}, e.frontends(e.restCreated("/v2/deployments", body)))
+		})
+	}
 }

@@ -1,6 +1,7 @@
 package recipestore
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -9,8 +10,10 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
+	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
 )
 
 // createRefusal is why the create of a deployment or a model deployment rejects the values of the
@@ -23,6 +26,8 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	var ports []deployment.Port
 	// served is false where the ports are not known.
 	served := true
+	// fromFiles is true where they are those of the files of the model folder.
+	fromFiles := false
 	switch s := settings.(type) {
 	case *recipe.DeploymentSettings:
 		values = s.DeploymentValues
@@ -46,6 +51,8 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 			if serving != nil {
 				ports, served = serving.Ports, true
 			}
+			variant, found := f.writtenVariant(r, effective)
+			fromFiles = found && variant.ReadsVfolderConfigFiles
 		}
 	default:
 		return ""
@@ -61,11 +68,47 @@ func (f suggestFacts) createRefusal(effective recipe.Effective) string {
 	if err := deployment.CheckStrategy(errcode.Create, strategy, values.StrategySettings); err != nil {
 		return errcode.Reason(err)
 	}
-	if served {
-		route := deployment.RouteSettings{Port: values.RoutePort}
-		if err := deployment.CheckRouteRequest(errcode.Create, route, []deployment.RevisionPorts{{Ports: ports}}); err != nil {
-			return errcode.Reason(err)
+	// The ports of a model definition are preopen ones, so those read from the files can have an
+	// address whatever they are.
+	addressable := fromFiles || (served && (deployment.RevisionPorts{Ports: ports}).Addressable(nil))
+	listed := values.Frontends()
+	// With no list of the recipe nor of the request, the create makes one frontend in the
+	// default authenticated group when the first port can have an address.
+	if listed == nil {
+		if addressable {
+			return f.defaultRefusal
 		}
+		return ""
+	}
+	return f.frontendRefusal(listed, ports, served)
+}
+
+// frontendRefusal is why the create refuses the list of the recipe, judged as the create does
+// (deployment.ListedFrontends). The ports of a deployment whose ports are not known are not
+// judged.
+func (f suggestFacts) frontendRefusal(listed []recipe.Frontend, ports []deployment.Port, served bool) string {
+	allowed := func(group ingressgatewaygroupentity.IngressGatewayGroupID) error {
+		if !f.allowedGroups[group] {
+			return errcode.NewEntity(deployment.Type(), errcode.Create, errcode.InvalidInput).
+				WithMsg("the domain and the project of the target do not both allow the ingress gateway group")
+		}
+		return nil
+	}
+	items := make([]deployment.ComponentFrontend, len(listed))
+	for i, item := range listed {
+		items[i] = deployment.ComponentFrontend(item)
+	}
+	var err error
+	if served {
+		judged := deployment.ListedFrontends{Items: items, Serving: []deployment.RevisionPorts{{Ports: ports}}, Allowed: allowed}
+		_, err = judged.Settle()
+	} else {
+		for _, item := range items {
+			err = cmp.Or(err, allowed(item.GroupID))
+		}
+	}
+	if err != nil {
+		return errcode.Reason(err)
 	}
 	return ""
 }
@@ -137,6 +180,21 @@ func (f suggestFacts) presetRefusal(r *recipe.ModelRevision, effective recipe.Ef
 	return ""
 }
 
+// writtenVariant is the runtime variant of the revision, false where the configuration has a
+// deleted reference or writes no variant there is.
+func (f suggestFacts) writtenVariant(r *recipe.ModelRevision, effective recipe.Effective) (sqlgen.ListSuggestionRuntimeVariantsRow, bool) {
+	var none sqlgen.ListSuggestionRuntimeVariantsRow
+	if r.RuntimeVariantID == nil || len(effective.DeletedReferences) > 0 {
+		return none, false
+	}
+	id, ok := r.RuntimeVariantID.ID()
+	if !ok {
+		return none, false
+	}
+	variant, found := f.variants[id]
+	return variant, found
+}
+
 // emptyInputValue stands for the value of an input a start has to give: a flag argument takes it
 // as off, another argument as a value.
 const emptyInputValue = "false"
@@ -146,14 +204,7 @@ const emptyInputValue = "false"
 // configuration with a deleted reference or no runtime variant, and a runtime variant that reads
 // the model definition file of the model folder, which a suggestion does not read.
 func (f suggestFacts) modelServing(r *recipe.ModelRevision, effective recipe.Effective) (*deployment.ModelServing, string) {
-	if r.RuntimeVariantID == nil || len(effective.DeletedReferences) > 0 {
-		return nil, ""
-	}
-	id, ok := r.RuntimeVariantID.ID()
-	if !ok {
-		return nil, ""
-	}
-	variant, found := f.variants[id]
+	variant, found := f.writtenVariant(r, effective)
 	if !found || variant.ReadsVfolderConfigFiles {
 		return nil, ""
 	}

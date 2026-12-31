@@ -165,7 +165,9 @@ func TestServerRefusesAnIngressFrontendTheDeploymentCannotTake(t *testing.T) {
 	}
 	refused("a TCP port", tcp, http.StatusBadRequest)
 	ofSession := ingressFrontendRows{t: t, pool: f.pool}.scan(`SELECT ingress_id FROM ingress_frontends WHERE id = $1`, f.ofSession)
-	refused("an ingress of a session", ofSession, http.StatusBadRequest)
+	_, err = f.pool.Exec(t.Context(), `UPDATE sessions SET desired_state = 'terminated' WHERE id = $1`, f.session.UUID)
+	require.NoError(t, err)
+	refused("an ingress of a session being terminated", ofSession, http.StatusConflict)
 	_, err = f.pool.Exec(t.Context(), `UPDATE ingresses SET desired_state = 'purged' WHERE id = $1`, deleting)
 	require.NoError(t, err)
 	refused("an ingress being deleted", deleting, http.StatusConflict)

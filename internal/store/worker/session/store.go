@@ -1,10 +1,12 @@
 package workersession
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,12 +35,25 @@ const maxExponent = 30
 
 const defaultAgentPage = 64
 
+// The defaults of the Options of the app addresses, those of the deployments.
+const (
+	defaultAddressTimeout = 10 * time.Second
+	defaultAddressRecheck = 45 * time.Second
+)
+
 // Options is the tunable values of New.
 type Options struct {
 	// AgentPage is the number of agents whose devices a placement and the scan of the sessions to
 	// schedule read first, in the order of FindAgents; each next page is twice the one before,
 	// until one fits. Zero means 64.
 	AgentPage int
+	// AddressTimeout is the most the requests of one write of an app address may take. Zero means
+	// 10s.
+	AddressTimeout time.Duration
+	// AddressRecheck is how long a written address the cluster has not answered for, or one that
+	// is held, is not read again unless it is pended. Zero means 45s, under the default poll
+	// interval.
+	AddressRecheck time.Duration
 }
 
 // Row is the state and the desired state of one session.
@@ -53,7 +68,8 @@ type Store struct {
 	q       *sqlgen.Queries
 	history *history.Writer
 	objects *runtimeobject.Writer
-	// claim releases the ingress frontends of the sessions that end.
+	// claim releases the ingress frontends of the sessions that end, pends those of the sessions
+	// that run again and records what writing their addresses gave.
 	claim   *ingressclaim.Writer
 	wake    *wakeup.Notifier
 	devices *devicecount.Store
@@ -64,8 +80,11 @@ type Store struct {
 	resume atomic.Pointer[scheduleCursor]
 	// token decrypts the access tokens of the deployment group dependencies.
 	token *secretcol.Column
-	// addresses reads the public URLs of the dependencies of the components.
+	// addresses reads the public URLs of the dependencies of the components, and what a frontend
+	// is written from.
 	addresses *ingressaddress.Reader
+	// addressTimeout and addressRecheck are those of Options.
+	addressTimeout, addressRecheck time.Duration
 }
 
 // New returns a Store on the primary pool. The notifier wakes the Machine of the other entity
@@ -78,10 +97,14 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 		return nil, errors.New("worker session store: wake-up notifier is required")
 	case o.AgentPage < 0:
 		return nil, fmt.Errorf("worker session store: agent page must not be negative: %d", o.AgentPage)
+	case o.AddressTimeout < 0 || o.AddressRecheck < 0:
+		return nil, errors.New("worker session store: a time of the app addresses is negative")
 	}
 	if o.AgentPage == 0 {
 		o.AgentPage = defaultAgentPage
 	}
+	o.AddressTimeout = cmp.Or(o.AddressTimeout, defaultAddressTimeout)
+	o.AddressRecheck = cmp.Or(o.AddressRecheck, defaultAddressRecheck)
 	token, err := secretcol.NewRowBound(secrets, schema.DeploymentGroupDependenciesToken)
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
@@ -90,7 +113,8 @@ func New(pool *pgxpool.Pool, wake *wakeup.Notifier, secrets *secret.Pool, o Opti
 	if err != nil {
 		return nil, fmt.Errorf("worker session store: %w", err)
 	}
-	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New()}, nil
+	return &Store{pool: pool, q: sqlgen.New(), history: history.New(), objects: runtimeobject.New(), claim: claim, wake: wake, token: token, devices: devicecount.New(), agentPage: o.AgentPage, addresses: ingressaddress.New(),
+		addressTimeout: o.AddressTimeout, addressRecheck: o.AddressRecheck}, nil
 }
 
 // Current returns the rows of the sessions of ids that exist.

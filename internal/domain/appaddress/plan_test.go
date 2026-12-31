@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 )
 
 func TestTargetPlan(t *testing.T) {
@@ -131,8 +132,9 @@ func TestAWriteOfAPlanThatChangedLeavesTheFrontendPending(t *testing.T) {
 
 func TestASessionIsSentToWithoutAReplicaGroup(t *testing.T) {
 	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	backend := entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))
 	plan := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngressGateway: true,
-		Session: session, Previous: &appaddress.PreviousTarget{
+		Session: session, Backend: backend, Backends: []appaddress.Backend{{ID: backend}}, Previous: &appaddress.PreviousTarget{
 			Subdomain: "old", Domain: "apps.example.com", Port: 443, HasIngressGateway: true},
 	}.Plan()
 
@@ -141,5 +143,16 @@ func TestASessionIsSentToWithoutAReplicaGroup(t *testing.T) {
 	}
 	if plan.Previous == nil || plan.Previous.Session != session {
 		t.Fatalf("previous = %+v, want the previous address of the session", plan.Previous)
+	}
+}
+
+func TestASessionWithNoAppOfTheBackendFails(t *testing.T) {
+	other := appaddress.Backend{ID: entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7()))}
+	plan := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngressGateway: true,
+		Session: &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"},
+		Backend: entity.NewFieldID[ingressfrontend.BackendKind](uuid.Must(uuid.NewV7())), Backends: []appaddress.Backend{other},
+	}.Plan()
+	if plan.State != appaddress.FrontendFailed || plan.Reason != appaddress.ReasonNoApp {
+		t.Fatalf("state = %q %q, want failed with %q", plan.State, plan.Reason, appaddress.ReasonNoApp)
 	}
 }

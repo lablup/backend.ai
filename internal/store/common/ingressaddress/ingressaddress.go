@@ -33,7 +33,8 @@ type Frontend struct {
 // PreviousSubdomain is empty with no previous address to keep open.
 type AddressSource = sqlgen.AddressSourceRow
 
-// Reader reads the ingress frontends of deployments.
+// Reader reads the ingress frontends of deployments, and what the frontend of a deployment or a
+// session is written from.
 type Reader struct {
 	q *sqlgen.Queries
 }

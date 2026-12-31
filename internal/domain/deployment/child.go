@@ -244,7 +244,10 @@ type CreateInput struct {
 	// Frontends are the ingress frontends asked for. Nil is not specified: those of the preset,
 	// else one frontend in the default group of the public setting on the route port. An empty
 	// list is none. With a list, OpenToPublic, that of the preset and RoutePort are not read.
-	Frontends            []FrontendInput
+	Frontends []FrontendInput
+	// RecipeFrontends is the list of the recipe the create starts from, read with no Frontends.
+	// Nil is none.
+	RecipeFrontends      []ComponentFrontend
 	ReplicaCount         *int32
 	Strategy             *string
 	StrategySettings     json.RawMessage

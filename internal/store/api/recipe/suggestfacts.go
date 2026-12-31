@@ -13,9 +13,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/gpufit"
 	"github.com/lablup/backend.ai/internal/domain/image"
+	"github.com/lablup/backend.ai/internal/domain/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -24,6 +26,8 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/recipe/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 )
 
 // The scopes of a resource policy, as the queries name them.
@@ -40,6 +44,12 @@ type suggestFacts struct {
 	// unmerged are the configurations that are not merged, by name, with why; empty for one the
 	// request does not name.
 	unmerged map[string]string
+	// allowedGroups are the ingress gateway groups of the lists of the configurations that the
+	// domain and the project both allow.
+	allowedGroups map[ingressgatewaygroupentity.IngressGatewayGroupID]bool
+	// defaultRefusal is why a create with no list of ingress frontends cannot make one in the
+	// default authenticated group, empty when it can or no configuration asks it.
+	defaultRefusal string
 	// unfillable are the required values no setting and no input gives, by configuration name.
 	unfillable map[string][]string
 	// gpuKernels and refused are those of recipe.SuggestResult, filled by request.
@@ -115,8 +125,9 @@ type policyFacts struct {
 func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarget, revision recipe.SavedRevision) (suggestFacts, error) {
 	out := suggestFacts{
 		target: target, inputs: revision.Inputs, configurations: map[string]recipe.Effective{}, placements: new(s.maxPlacements),
-		starts:   map[recipe.Combination]func() bool{},
-		unmerged: map[string]string{}, unfillable: map[string][]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
+		starts:        map[recipe.Combination]func() bool{},
+		allowedGroups: map[ingressgatewaygroupentity.IngressGatewayGroupID]bool{},
+		unmerged:      map[string]string{}, unfillable: map[string][]string{}, gpuKernels: map[recipe.Combination][]bool{}, refused: new([]recipe.Refusal),
 	}
 	overlay := target.overlay
 	overlay.Common, overlay.Inputs = revision.Common, revision.Inputs
@@ -160,6 +171,9 @@ func (s *Store) suggestFacts(ctx context.Context, tx pgx.Tx, target suggestTarge
 	// A deployment is checked by suggestTarget; a create takes a ready project only.
 	if target.only == nil && owners.ProjectState != projectStateReady {
 		return out, projectNotReady(target.kind)
+	}
+	if err := s.suggestIngressGroups(ctx, tx, &out, owners.DomainID); err != nil {
+		return out, err
 	}
 	if out.groups, err = s.suggestGroups(ctx, tx, target, owners); err != nil {
 		return out, err
@@ -559,6 +573,64 @@ func (s *Store) suggestImages(ctx context.Context, tx pgx.Tx, out *suggestFacts)
 
 // imageReady is the state of an image a create takes.
 const imageReady = "ready"
+
+// suggestIngressGroups reads which ingress gateway groups of the lists of the configurations the
+// create allows, one statement for each group.
+func (s *Store) suggestIngressGroups(ctx context.Context, tx pgx.Tx, out *suggestFacts, domain entity.DomainID) error {
+	// A request that lists its frontends makes none in the default group.
+	defaults := false
+	for _, c := range out.configurations {
+		var values recipe.DeploymentValues
+		switch v := c.Settings.(type) {
+		case *recipe.DeploymentSettings:
+			values = v.DeploymentValues
+			defaults = defaults || values.IngressFrontends == nil
+		case *recipe.ModelDeploymentSettings:
+			values = v.DeploymentValues
+			defaults = defaults || values.IngressFrontends == nil
+		}
+		for _, f := range values.Frontends() {
+			if _, ok := out.allowedGroups[f.GroupID]; ok {
+				continue
+			}
+			allowed, err := ingressclaim.GroupAllowed(ctx, tx, ingressclaim.Use{
+				Group: f.GroupID.Runtime(), Domain: domain.UUID(), Project: out.target.project.UUID(),
+			})
+			if err != nil {
+				return err
+			}
+			out.allowedGroups[f.GroupID] = allowed
+		}
+	}
+	if !defaults || out.target.overlay.ListsFrontends || out.target.only != nil {
+		return nil
+	}
+	return s.suggestDefaultGroup(ctx, tx, out, domain)
+}
+
+// suggestDefaultGroup reads whether the create can make the frontend of a list not written
+// (createFrontend of the deployment store).
+func (s *Store) suggestDefaultGroup(ctx context.Context, tx pgx.Tx, out *suggestFacts, domain entity.DomainID) error {
+	id, found, err := ingressuse.Current(ctx, tx, string(ingressgatewaygroup.PurposeOf(false)))
+	if err != nil {
+		return err
+	}
+	if !found {
+		out.defaultRefusal = "there is no default ingress gateway group"
+		return nil
+	}
+	allowed, err := ingressclaim.GroupAllowed(ctx, tx, ingressclaim.Use{
+		Group:  entity.RuntimeID{Type: ingressgatewaygroup.Type(), UUID: id},
+		Domain: domain.UUID(), Project: out.target.project.UUID(),
+	})
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		out.defaultRefusal = "the domain and the project do not both allow the default ingress gateway group"
+	}
+	return nil
+}
 
 // suggestPresetVariants reads the runtime variants of the runtime variant presets.
 func (s *Store) suggestPresetVariants(ctx context.Context, tx pgx.Tx, out *suggestFacts) error {

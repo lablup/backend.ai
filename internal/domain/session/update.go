@@ -101,6 +101,21 @@ type TerminateRequest struct {
 	Force bool
 }
 
+// CheckAddressable checks that the address of an app of a session can be added, changed or moved.
+// A stopped session takes it. A finished one released its addresses, one that is being terminated
+// releases them, and the address of a replica is of its deployment.
+func CheckAddressable(op errcode.Operation, cur Session) error {
+	switch {
+	case cur.ReplicaID != nil:
+		return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg("the session is a replica of a deployment")
+	case cur.State.Finished():
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the session has ended")
+	case cur.DesiredState == DesiredTerminated || cur.State == StateTerminating:
+		return errcode.NewEntity(Type(), op, errcode.Conflict).WithMsg("the session is being terminated")
+	}
+	return nil
+}
+
 // CheckTerminable reports whether the terminate request changes the session: false for a
 // session that is finished, and for a session whose termination is requested already when the
 // request is not a force. A request that changes nothing writes nothing and wakes nobody.

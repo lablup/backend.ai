@@ -52,6 +52,13 @@ LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
 WHERE d.id = @id
 FOR UPDATE OF d;
 
+-- name: LockSessionOfFrontend :one
+-- The row lock of the session, which every write of its frontends holds.
+SELECT state, desired_state, replica_id
+FROM sessions
+WHERE id = @id::uuid
+FOR NO KEY UPDATE;
+
 -- name: ListFrontendRevisionModels :many
 -- Whether each revision names a model, for the port rules.
 SELECT v.id, EXISTS (SELECT 1 FROM model_revisions m WHERE m.deployment_revision_id = v.id AND m.runtime_variant_id IS NOT NULL) AS names_model

@@ -402,7 +402,7 @@ type CreateModelDeploymentInput struct {
 	// AgentIds UUIDs of the agents to link. They have to be in the resource group.
 	AgentIds *[]openapi_types.UUID `json:"agent_ids,omitempty" validate:"omitnil,unique"`
 
-	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	// IngressFrontends Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
 	IngressFrontends *[]DeploymentIngressFrontendInput `json:"ingress_frontends,omitempty" validate:"omitnil,max=100,dive"`
 
 	// InitialRevision The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.

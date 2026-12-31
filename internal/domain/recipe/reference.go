@@ -53,6 +53,7 @@ const (
 	ReferenceRuntimeVariant       ReferenceKind = "runtime_variant"
 	ReferenceRuntimeVariantPreset ReferenceKind = "runtime_variant_preset"
 	ReferenceVFolder              ReferenceKind = "vfolder"
+	ReferenceIngressGatewayGroup  ReferenceKind = "ingress_gateway_group"
 )
 
 // PlacedReference is a reference and where the settings name it.
@@ -78,22 +79,36 @@ func (s *SessionSettings) places() []place {
 	return out
 }
 
-func (s *DeploymentSettings) places() []place {
-	if s.InitialRevision == nil {
-		return nil
+func (v *DeploymentValues) frontendPlaces() []place {
+	var out []place
+	for i := range v.IngressFrontends {
+		out = append(out, place{
+			kind:  ReferenceIngressGatewayGroup,
+			path:  fmt.Sprintf("ingressFrontends.%d.ingressGatewayGroupId", i),
+			field: &v.IngressFrontends[i].IngressGatewayGroupID,
+		})
 	}
-	return []place{{kind: ReferenceImage, path: "initialRevision.imageId", field: &s.InitialRevision.ImageID}}
+	return out
+}
+
+func (s *DeploymentSettings) places() []place {
+	out := s.frontendPlaces()
+	if s.InitialRevision == nil {
+		return out
+	}
+	return append(out, place{kind: ReferenceImage, path: "initialRevision.imageId", field: &s.InitialRevision.ImageID})
 }
 
 func (s *ModelDeploymentSettings) places() []place {
+	out := s.frontendPlaces()
 	r := s.InitialRevision
 	if r == nil {
-		return nil
+		return out
 	}
-	out := []place{
-		{kind: ReferenceImage, path: "initialRevision.imageId", field: &r.ImageID},
-		{kind: ReferenceRuntimeVariant, path: "initialRevision.runtimeVariantId", field: &r.RuntimeVariantID},
-	}
+	out = append(out,
+		place{kind: ReferenceImage, path: "initialRevision.imageId", field: &r.ImageID},
+		place{kind: ReferenceRuntimeVariant, path: "initialRevision.runtimeVariantId", field: &r.RuntimeVariantID},
+	)
 	for i := range r.PresetValues {
 		out = append(out, place{
 			kind:  ReferenceRuntimeVariantPreset,
@@ -113,6 +128,7 @@ func (s *SessionSettings) clone() Settings {
 
 func (s *DeploymentSettings) clone() Settings {
 	out := *s
+	out.IngressFrontends = slices.Clone(s.IngressFrontends)
 	if s.InitialRevision != nil {
 		r := *s.InitialRevision
 		out.InitialRevision = &r
@@ -122,6 +138,7 @@ func (s *DeploymentSettings) clone() Settings {
 
 func (s *ModelDeploymentSettings) clone() Settings {
 	out := *s
+	out.IngressFrontends = slices.Clone(s.IngressFrontends)
 	if s.InitialRevision != nil {
 		r := *s.InitialRevision
 		r.PresetValues = slices.Clone(r.PresetValues)

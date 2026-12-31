@@ -4349,7 +4349,7 @@ type CreateDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
 	IngressFrontends []*DeploymentIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -4519,9 +4519,9 @@ type CreateIngressAccessTokenPayload struct {
 	Token string `json:"token"`
 }
 
-// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a deployment.
+// Added in 27.01.0. Input for adding an ingress frontend to an ingress of a session or a deployment.
 type CreateIngressFrontendInput struct {
-	// UUID of the ingress gateway group. The domain and the project of the deployment both allow it.
+	// UUID of the ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
@@ -4671,7 +4671,7 @@ type CreateModelDeploymentInput struct {
 	Name string `json:"name" validate:"min=1,max=256"`
 	// Tags.
 	Tags []string `json:"tags,omitempty"`
-	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: the ingress frontends of the revision preset are made, and when it specifies none, or there is no preset, one in the default authenticated ingress gateway group on the port of the recipe, else on the first port, and none when that port is not HTTP. An empty list makes no address. With a list the port of a recipe is not used.
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is the list of the recipe the request starts from or of the revision preset; with neither, one in the default authenticated ingress gateway group on the first port, and none when that port is not HTTP. An empty list makes no address. A list replaces that of a recipe or a preset as a whole.
 	IngressFrontends []*DeploymentIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -4787,7 +4787,7 @@ type CreateRecipeInput struct {
 	Kind RecipeKind `json:"kind"`
 	// Scope the recipe belongs to.
 	Scope *RecipeScopeInput `json:"scope"`
-	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `routePort`, the port the address in the default authenticated ingress gateway group is on. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.
+	// Settings every configuration starts from: fields of the create input of the kind (`CreateSessionInput`, `CreateDeploymentInput` or `CreateModelDeploymentInput`). A field that differs from run to run, one that opens the workload to the outside and a folder are not written. A deployment or a model deployment recipe also takes `ingressFrontends`, at most 100 items of an `ingressGatewayGroupId` and an optional `targetPort`, without a name, a port of the address or a port enforcement. Left out is not specified and an empty list is no address. An item with no `targetPort` is on the first port and is left out when that port is not HTTP. A group that was deleted leaves a deleted reference. The caller needs the read permission of the images named. A resource slot name has 1 to 64 characters and a kernel takes at most 64 GPU devices (`cuda.device`). In a session recipe: at most 100 kernels in all, a role of 1 to 16 characters, an environment variable name of at most 256, a tag of at most 64 and a bootstrap script of at most 65536. In a deployment or a model deployment recipe: at most 64 resource slots, 64 mounts, 32 ports and 256 preset values, a bootstrap script of at most 16384 characters, mount paths, subpaths and the health check and metrics paths of at most 1024, and a model definition path of at most 128. The GPU is written as `cuda.mem`, `cuda.shares` or `cuda.device`, one of them at most in a list of resources.
 	CommonSettings any `json:"commonSettings"`
 	// The values that differ from user to user, at most 100.
 	Inputs []*RecipeInputItemInput `json:"inputs,omitempty" validate:"omitnil,max=100,dive"`
@@ -9690,9 +9690,9 @@ type ModelRevisionRelationFilter struct {
 	Exists *bool `json:"exists,omitempty"`
 }
 
-// Added in 27.01.0. Input for moving an ingress frontend of a deployment to another ingress gateway group.
+// Added in 27.01.0. Input for moving an ingress frontend of a session or a deployment to another ingress gateway group.
 type MoveIngressFrontendInput struct {
-	// UUID of the new ingress gateway group. The domain and the project of the deployment both allow it.
+	// UUID of the new ingress gateway group. The domain and the project of the session or the deployment both allow it.
 	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to keep the current one.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
@@ -18836,7 +18836,7 @@ type UpdateImageInput struct {
 	ResourceLimits []*ImageResourceLimitInput `json:"resourceLimits,omitempty" validate:"omitnil,max=32,dive"`
 }
 
-// Added in 27.01.0. Input for updating an ingress frontend of a deployment. A field left out keeps its value.
+// Added in 27.01.0. Input for updating an ingress frontend of a session or a deployment. A field left out keeps its value.
 type UpdateIngressFrontendInput struct {
 	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit.
 	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`

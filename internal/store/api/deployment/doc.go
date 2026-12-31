@@ -82,6 +82,8 @@
 //     their group ids, in a group the strict ports before the preferred ones
 //     (ingressclaim.Writer.Create), after the lock of the project, and a refusal
 //     names the place of its item in the list (`ingress_frontends[1].subdomain`).
+//   - A create with no list and a list of its recipe (deployment.CreateInput.RecipeFrontends)
+//     makes that one, as the list of a preset below; a refusal names `recipe`.
 //   - A create with no list and no OpenToPublic makes the frontends the revision preset lists,
 //     none for an empty list. A preset that specifies none leaves it to the default above. An
 //     item with no target port is on RoutePort, else on the first port of each revision, and is

@@ -33,8 +33,7 @@ type StartInput struct {
 	Written Settings
 	// Values are the JSON values of the user, by input name.
 	Values map[string]jsontext.Value
-	// ListsFrontends is a request that lists ingress frontends: the route port of the recipe is
-	// left out.
+	// ListsFrontends is a request that lists ingress frontends: those of the recipe are left out.
 	ListsFrontends bool
 	// Record is what the add of a revision asks and is recorded as, when the start is refused
 	// or its read fails. nil is the update of the deployment, or the create of the kind.

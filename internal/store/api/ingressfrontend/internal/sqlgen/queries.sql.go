@@ -487,6 +487,27 @@ func (q *Queries) LockPurgedIngress(ctx context.Context, db DBTX, id uuid.UUID) 
 	return id_2, err
 }
 
+const lockSessionOfFrontend = `-- name: LockSessionOfFrontend :one
+SELECT state, desired_state, replica_id
+FROM sessions
+WHERE id = $1::uuid
+FOR NO KEY UPDATE
+`
+
+type LockSessionOfFrontendRow struct {
+	State        string
+	DesiredState string
+	ReplicaID    uuid.NullUUID
+}
+
+// The row lock of the session, which every write of its frontends holds.
+func (q *Queries) LockSessionOfFrontend(ctx context.Context, db DBTX, id uuid.UUID) (LockSessionOfFrontendRow, error) {
+	row := db.QueryRow(ctx, lockSessionOfFrontend, id)
+	var i LockSessionOfFrontendRow
+	err := row.Scan(&i.State, &i.DesiredState, &i.ReplicaID)
+	return i, err
+}
+
 const lockSessionOfIngress = `-- name: LockSessionOfIngress :one
 SELECT id
 FROM sessions
