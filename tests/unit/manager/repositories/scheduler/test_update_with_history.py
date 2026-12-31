@@ -3,6 +3,7 @@ Tests for update_with_history functionality in ScheduleDBSource.
 Tests that session status updates and history records are created atomically.
 """
 
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta
@@ -16,6 +17,7 @@ from ai.backend.common.data.entity.domain import DomainID, DomainName
 from ai.backend.common.data.entity.resource_group import ResourceGroupID
 from ai.backend.common.data.entity.session import SessionID
 from ai.backend.common.data.user.types import UserRole
+from ai.backend.common.events.event_types.kernel.types import KernelLifecycleEventReason
 from ai.backend.common.types import (
     AccessKey,
     ClusterMode,
@@ -27,8 +29,10 @@ from ai.backend.common.types import (
     SessionTypes,
 )
 from ai.backend.manager.data.secret.types import KeyProviderType
+from ai.backend.manager.data.session.options import SessionClusterSSH, SessionStoredOptions
 from ai.backend.manager.data.session.types import SchedulingResult, SessionStatus
 from ai.backend.manager.data.user.types import UserStatus
+from ai.backend.manager.errors.kernel import ClusterSSHSetupNotStored
 from ai.backend.manager.models.domain.row import DomainRow
 from ai.backend.manager.models.keypair.row import KeyPairRow
 from ai.backend.manager.models.project.row import ProjectRow
@@ -453,6 +457,99 @@ class TestUpdateWithHistory:
         assert statuses[cancelled_session_id] == SessionStatus.CANCELLED
         assert statuses[deprioritizing_session_id] == SessionStatus.PENDING
         assert list(history_owners) == [deprioritizing_session_id]
+
+    async def test_cluster_ssh_setup_stored_first_wins_and_pending_deletes_it(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+    ) -> None:
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        first, second = (
+            SessionClusterSSH(
+                public_key=f"public-{name}",
+                private_key=f"private-{name}",
+                port_mapping={"node-a": ("agent-1", port)},
+            )
+            for name, port in (("first", 30000), ("second", 30001))
+        )
+        with pytest.raises(ClusterSSHSetupNotStored):
+            await db_source.store_session_cluster_ssh(test_session_id, first)
+
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.PREPARED)
+            )
+        overlapping = await asyncio.gather(
+            db_source.store_session_cluster_ssh(test_session_id, first),
+            db_source.store_session_cluster_ssh(test_session_id, second),
+        )
+        stored = await db_source.get_session_cluster_ssh(test_session_id)
+        assert stored in (first, second)
+        assert overlapping == [stored, stored]
+
+        await db_source.mark_sessions_status(
+            [test_session_id], SessionStatus.PENDING, KernelLifecycleEventReason.RESCHEDULED
+        )
+
+        assert await db_source.get_session_cluster_ssh(test_session_id) is None
+        async with db_with_cleanup.begin_readonly_session() as db_sess:
+            options = await db_sess.scalar(
+                sa.select(SessionRow.options).where(SessionRow.id == test_session_id)
+            )
+        assert options == SessionStoredOptions()
+
+    @pytest.mark.parametrize(
+        ("to_status", "kept"),
+        [
+            (SessionStatus.CREATING, True),
+            (SessionStatus.TERMINATING, True),
+            (SessionStatus.PENDING, False),
+            (SessionStatus.RUNNING, False),
+            (SessionStatus.TERMINATED, False),
+            (SessionStatus.CANCELLED, False),
+            (SessionStatus.ERROR, False),
+        ],
+    )
+    async def test_status_change_keeps_or_deletes_cluster_ssh_setup(
+        self,
+        db_with_cleanup: ExtendedAsyncSAEngine,
+        test_session_id: SessionId,
+        to_status: SessionStatus,
+        kept: bool,
+    ) -> None:
+        db_source = ScheduleDBSource(
+            db_with_cleanup,
+            ReconcileOpsProvider(db_with_cleanup),
+            KeyProviderPool(providers=[], write_provider_type=KeyProviderType.PLAIN),
+        )
+        async with db_with_cleanup.begin_session() as db_sess:
+            await db_sess.execute(
+                sa
+                .update(SessionRow)
+                .where(SessionRow.id == test_session_id)
+                .values(status=SessionStatus.PREPARED)
+            )
+        await db_source.store_session_cluster_ssh(
+            test_session_id, SessionClusterSSH(public_key="public", private_key="private")
+        )
+
+        await db_source.update_with_history(
+            SessionStatusBatchUpdater(
+                session_ids=[test_session_id],
+                to_status=to_status,
+                status_changed_at=datetime.now(tzutc()),
+            ),
+            [],
+        )
+
+        assert (await db_source.get_session_cluster_ssh(test_session_id) is not None) is kept
 
     async def test_update_with_history_success(
         self,

@@ -39,6 +39,7 @@ from ai.backend.common.dto.storage.request import (
     HuggingFaceGetCommitHashReqQueryParam,
     HuggingFaceImportModelsReq,
     ReservoirImportModelsReq,
+    VFSDeleteFileReq,
 )
 from ai.backend.common.exception import UnreachableError
 from ai.backend.common.types import VFolderID
@@ -68,6 +69,7 @@ from ai.backend.manager.errors.artifact_registry import (
     InvalidArtifactRegistryTypeError,
 )
 from ai.backend.manager.errors.common import ServerMisconfiguredError
+from ai.backend.manager.errors.object_storage import ObjectStorageNotFoundError
 from ai.backend.manager.errors.permission import NotEnoughPermission
 from ai.backend.manager.errors.storage import UnsupportedStorageTypeError
 from ai.backend.manager.models.artifact_revision.queriers import ArtifactRevisionQuerier
@@ -214,13 +216,7 @@ class ArtifactRevisionService:
         """
         try:
             object_storage_data = await self._object_storage_repository.get_by_name(storage_name)
-            storage_namespace = (
-                await self._storage_namespace_repository.get_by_storage_and_namespace(
-                    object_storage_data.id, namespace
-                )
-            )
-            return object_storage_data.host, storage_namespace.id, object_storage_data.name
-        except Exception:
+        except ObjectStorageNotFoundError:
             vfs_storage_data = await self._vfs_storage_repository.get_by_name(storage_name)
             storage_namespace = (
                 await self._storage_namespace_repository.get_by_storage_and_namespace(
@@ -228,6 +224,10 @@ class ArtifactRevisionService:
                 )
             )
             return vfs_storage_data.host, storage_namespace.id, vfs_storage_data.name
+        storage_namespace = await self._storage_namespace_repository.get_by_storage_and_namespace(
+            object_storage_data.id, namespace
+        )
+        return object_storage_data.host, storage_namespace.id, object_storage_data.name
 
     async def get_readme(
         self, action: GetArtifactRevisionReadmeAction
@@ -576,24 +576,30 @@ class ArtifactRevisionService:
                                 volume_name=volume_name,
                             )
 
-                        # TODO: Utilize this internal import task_id
-                        _result = await storage_proxy_client.import_reservoir_models(
-                            ReservoirImportModelsReq(
-                                models=[
-                                    ModelTarget(
-                                        model_id=artifact.name, revision=revision_data.version
-                                    )
-                                ],
-                                registry_name=registry_data.name,
-                                storage_step_target_mappings=(
-                                    dict.fromkeys(ArtifactStorageImportStep, vfolder_target)
-                                    if vfolder_target is not None
-                                    else reservoir_config.resolve_storage_step_selection()
-                                ),
-                                artifact_revision_ids=[str(action.artifact_revision_id)],
-                                storage_prefix=action.storage_prefix,
+                        try:
+                            # TODO: Utilize this internal import task_id
+                            _result = await storage_proxy_client.import_reservoir_models(
+                                ReservoirImportModelsReq(
+                                    models=[
+                                        ModelTarget(
+                                            model_id=artifact.name, revision=revision_data.version
+                                        )
+                                    ],
+                                    registry_name=registry_data.name,
+                                    storage_step_target_mappings=(
+                                        dict.fromkeys(ArtifactStorageImportStep, vfolder_target)
+                                        if vfolder_target is not None
+                                        else reservoir_config.resolve_storage_step_selection()
+                                    ),
+                                    artifact_revision_ids=[str(action.artifact_revision_id)],
+                                    storage_prefix=action.storage_prefix,
+                                )
                             )
-                        )
+                        except Exception:
+                            await self._artifact_repository.update_artifact_revision_status(
+                                action.artifact_revision_id, ArtifactStatus.FAILED
+                            )
+                            raise
 
                     task_id = await self._background_task_manager.start(_task)
                 case _:
@@ -670,15 +676,7 @@ class ArtifactRevisionService:
             storage_data = await self._object_storage_repository.get_by_name(
                 reservoir_archive_storage
             )
-            storage_namespace = (
-                await self._storage_namespace_repository.get_by_storage_and_namespace(
-                    storage_data.id, namespace
-                )
-            )
-            storage_host = storage_data.host
-            namespace_id = storage_namespace.id
-            storage_name = storage_data.name
-        except Exception:
+        except ObjectStorageNotFoundError:
             vfs_storage_data = await self._vfs_storage_repository.get_by_name(
                 reservoir_archive_storage
             )
@@ -690,6 +688,15 @@ class ArtifactRevisionService:
             storage_host = vfs_storage_data.host
             namespace_id = storage_namespace.id
             storage_name = vfs_storage_data.name
+        else:
+            storage_namespace = (
+                await self._storage_namespace_repository.get_by_storage_and_namespace(
+                    storage_data.id, namespace
+                )
+            )
+            storage_host = storage_data.host
+            namespace_id = storage_namespace.id
+            storage_name = storage_data.name
 
         if storage_data is None and vfs_storage_data is None:
             raise ArtifactDeletionError("Storage data not found for artifact deletion")
@@ -698,13 +705,18 @@ class ArtifactRevisionService:
         key = f"{artifact_data.name}/{revision_data.version}/"
 
         try:
-            await storage_proxy_client.delete_s3_object(
-                storage_name=storage_name,
-                bucket_name=storage_namespace.namespace,
-                req=DeleteObjectReq(
-                    key=key,
-                ),
-            )
+            if vfs_storage_data is not None:
+                await storage_proxy_client.delete_vfs_file(
+                    storage_name, VFSDeleteFileReq(filepath=key)
+                )
+            else:
+                await storage_proxy_client.delete_s3_object(
+                    storage_name=storage_name,
+                    bucket_name=storage_namespace.namespace,
+                    req=DeleteObjectReq(
+                        key=key,
+                    ),
+                )
         except Exception as e:
             raise ArtifactDeletionError("Failed to delete artifact from storage") from e
 

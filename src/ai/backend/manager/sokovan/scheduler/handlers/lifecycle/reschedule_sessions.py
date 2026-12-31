@@ -32,7 +32,8 @@ class RescheduleSessionsLifecycleHandler(SessionLifecycleHandler):
     """Handler that returns RESCHEDULING sessions to the queue.
 
     A session enters RESCHEDULING when something decides it should run again
-    from scratch — today a preemption victim in ``reschedule`` mode. This handler
+    from scratch — a preemption victim in ``reschedule`` mode, or a session stuck in
+    CREATING (``reschedule-stalled-creating-sessions``). This handler
     tears its kernels down and, once every kernel is gone, re-enqueues the same
     session as PENDING with its id, config and priorities intact.
 

@@ -666,7 +666,9 @@ class DataLoaders:
 
             dtos = await adapter.batch_load_by_ids(ids)
             return [
-                dto if dto is None or isinstance(dto, Exception) else OS.from_pydantic(dto)
+                dto
+                if dto is None or isinstance(dto, Exception)
+                else OS.from_pydantic(dto, extra={"region": dto.region or ""})
                 for dto in dtos
             ]
 

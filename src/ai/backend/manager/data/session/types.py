@@ -510,6 +510,10 @@ class SessionInfo:
 
 # ========== Scheduling History Types ==========
 
+# Error code of a skip record for a session whose kernels another attempt is creating. Such a
+# record stays out of the attempt count, so it neither raises nor resets the retry count.
+KERNEL_CREATION_IN_PROGRESS_HISTORY_CODE = "session-start_kernel-creation-in-progress"
+
 
 class SchedulingResult(StrEnum):
     SUCCESS = "SUCCESS"
