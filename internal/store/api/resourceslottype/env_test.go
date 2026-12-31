@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	resourceslottypestore "github.com/lablup/backend.ai/internal/store/api/resourceslottype"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -74,11 +75,8 @@ func grantPublicRead(t *testing.T, pool *pgxpool.Pool, public entity.RuntimeID, 
 func buildStore(t *testing.T, pool *pgxpool.Pool, gate *rbacstore.Gate) *resourceslottypestore.Store {
 	t.Helper()
 	store, err := resourceslottypestore.New(resourceslottypestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      gate,
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

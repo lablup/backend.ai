@@ -102,16 +102,6 @@ linters:
         path: (_test\.go$|^internal/store/api/pipeline/|test/[^/]+\.go$)
       # The stores that still take db.Pools, grouped by entity. A pull request moves one or more
       # groups and removes their entries; do not add one.
-      # domains and resources
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(domain|fairshare|project|resourceallocation|resourcegroup|resourcepolicy|resourcepreset|resourceslottype)/
-      # storage
-      - linters:
-          - forbidigo
-        text: holds no db.Pools
-        path: ^internal/store/api/(storagebackend|storagegroup|storagenamespace|storagepolicy|storageprofile|storagevolume|vfolder|vfolderautomount)/
       # registries and images
       - linters:
           - forbidigo

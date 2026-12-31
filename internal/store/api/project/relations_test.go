@@ -21,6 +21,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	projectstore "github.com/lablup/backend.ai/internal/store/api/project"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
@@ -154,13 +155,10 @@ func newRelationEnv(t *testing.T) relationEnv {
 		t.Fatal(err)
 	}
 	s, err := projectstore.New(projectstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake{},
 	})
 	if err != nil {
 		t.Fatal(err)

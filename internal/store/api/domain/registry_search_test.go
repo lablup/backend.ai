@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -282,8 +283,10 @@ func tracedStore(t *testing.T, e *env, reader rbacstore.PermissionReader) (*doma
 		t.Fatal(err)
 	}
 	store, err := domainstore.New(domainstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, singletons), Audit: &recorder{},
-		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: e.wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, singletons), Audit: &recorder{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   e.wake,
 	})
 	if err != nil {
 		t.Fatal(err)

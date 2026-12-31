@@ -5,23 +5,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storagebackend"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/storagebackend/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
 }
 
 // Store runs the operations of the storage backend and the storage backend type. Build it
@@ -42,13 +35,13 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searchers of the tables.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("storage backend store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("storage backend store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("storage backend store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("storage backend store: Positions is required")
 	}
 	backendSpec, err := search.NewSpec(search.SpecOptions{
@@ -70,7 +63,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		std:         standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}},
+		std:         standard.Env{Pipeline: d.Pipeline},
 		q:           sqlgen.New(),
 		backendSpec: backendSpec,
 		typeSpec:    typeSpec,

@@ -20,10 +20,7 @@ type domainFairShareSlot struct {
 
 func (s *domainFairShareSlot) build(d storeDeps) error {
 	store, err := fairsharestore.New(fairsharestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err

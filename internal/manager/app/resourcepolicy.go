@@ -29,11 +29,8 @@ func (s *resourcePolicySlot) build(d storeDeps) error {
 	}
 	s.assignments = groups.stores()
 	store, err := resourcepolicystore.New(resourcepolicystore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

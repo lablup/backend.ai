@@ -20,7 +20,7 @@ type resourceAllocationSlot struct {
 
 func (s *resourceAllocationSlot) build(d storeDeps) error {
 	store, err := resourceallocationstore.New(resourceallocationstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err

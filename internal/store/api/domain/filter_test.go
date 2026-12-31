@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/lifecycle"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -48,8 +49,10 @@ func (noWake) Notify(entity.Type) {}
 func storeSpec(t *testing.T) *search.Spec {
 	t.Helper()
 	store, err := domainstore.New(domainstore.Deps{
-		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: &recorder{},
-		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: noWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: &recorder{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   noWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

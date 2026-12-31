@@ -28,13 +28,10 @@ func (s *projectSlot) build(d storeDeps) error {
 	}
 	s.storage, s.deps = storage, d
 	st, err := projectstore.New(projectstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

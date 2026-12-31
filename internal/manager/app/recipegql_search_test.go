@@ -61,12 +61,18 @@ func TestRecipeSearchTakesAFixedNumberOfStatements(t *testing.T) {
 	})
 	require.NoError(t, err)
 	folders, err := vfolderstore.New(vfolderstore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 
 	projects, err := projectstore.New(projectstore.Deps{
-		Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 	users, err := userstore.New(userstore.Deps{

@@ -6,25 +6,18 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/artifactstorage"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storagenamespace"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/storagenamespace/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
 	// Registry holds the entity extensions of the storage types, which decide the namespaces.
 	Registry *artifactstorage.Registry
 }
@@ -45,15 +38,15 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("storage namespace store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("storage namespace store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("storage namespace store: Audit is required")
 	case d.Graph == nil:
 		return nil, errors.New("storage namespace store: Graph is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("storage namespace store: Positions is required")
 	case d.Registry == nil:
 		return nil, errors.New("storage namespace store: Registry is required")
@@ -68,9 +61,9 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{
-		std:      standard.Env{Pipeline: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, Graph: d.Graph},
+		std:      standard.Env{Pipeline: d.Pipeline, Graph: d.Graph},
 		graph:    d.Graph,
-		global:   d.Gate.GlobalID(),
+		global:   d.Pipeline.Gate.GlobalID(),
 		registry: d.Registry,
 		q:        sqlgen.New(),
 		spec:     spec,

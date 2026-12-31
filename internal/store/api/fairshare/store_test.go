@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	fairsharestore "github.com/lablup/backend.ai/internal/store/api/fairshare"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -71,10 +72,7 @@ func newEnv(t *testing.T) *env {
 	}
 	grant := owners{}
 	store, err := fairsharestore.New(fairsharestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(grant, singletons),
-		Audit:     dropAudit{},
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grant, singletons), Audit: dropAudit{}, Positions: writepos.New()},
 	})
 	if err != nil {
 		t.Fatal(err)
