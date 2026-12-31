@@ -5,7 +5,10 @@ description: "Reads of ingresses and the create of the ingress of a session app"
 scope: internal/store/api/ingressfrontend
 keywords: [ingressfrontend, createSessionIngress]
 sources:
-  - internal/store/api/ingressfrontend
+  - internal/store/api/ingressfrontend/ingress.go
+  - internal/store/api/ingressfrontend/read.go
+  - internal/store/api/ingressfrontend/create_session_ingress.go
+  - internal/store/api/ingressfrontend/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

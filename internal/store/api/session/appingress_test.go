@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -108,8 +109,10 @@ func TestAStartMakesTheIngressOfTheApp(t *testing.T) {
 	id := e.running(t, "apps", nil)
 	recorded := &keepAudit{}
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: sessionstoretest.NewFixture(t, e.Pool).Gate(), Audit: recorded, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: e.wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: sessionstoretest.NewFixture(t, e.Pool).Gate(), Audit: recorded, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   e.wake,
 	})
 	if err != nil {
 		t.Fatal(err)

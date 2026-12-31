@@ -19,7 +19,7 @@ type bootstrapScriptSlot struct {
 
 func (s *bootstrapScriptSlot) build(d storeDeps) error {
 	store, err := bootstrapscriptstore.New(bootstrapscriptstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err

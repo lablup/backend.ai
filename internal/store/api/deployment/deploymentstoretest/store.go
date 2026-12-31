@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -35,8 +36,10 @@ func New(t *testing.T, pool *pgxpool.Pool) *deploymentstore.Store {
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	require.NoError(t, err)
 	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: noAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: noAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 	return store

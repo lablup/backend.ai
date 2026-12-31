@@ -26,6 +26,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -88,8 +89,8 @@ func newEnv(t *testing.T) *env {
 	f.Provision(e.ingress.Runtime(), e.project.Runtime())
 	f.Provision(e.ofOthers.Runtime(), others.Runtime())
 	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: e.audit, Positions: writepos.New(),
-		Now: func() time.Time { return e.now },
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: e.audit, Positions: writepos.New()},
+		Now:      func() time.Time { return e.now },
 	}, Options{})
 	if err != nil {
 		t.Fatal(err)

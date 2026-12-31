@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -81,8 +82,10 @@ func TestCreateNeedsTheIngressCreateToOpenAnIngress(t *testing.T) {
 				grants.created[typ] = true
 			}
 			s, err := New(Deps{
-				Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, singletons),
-				Audit: &recordedAudit{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: noWake{},
+				Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, singletons), Audit: &recordedAudit{}, Positions: writepos.New()},
+				Graph:    graph.New(),
+				History:  history.New(),
+				Wakeup:   noWake{},
 			})
 			if err != nil {
 				t.Fatal(err)

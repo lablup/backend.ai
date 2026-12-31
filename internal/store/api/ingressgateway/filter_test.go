@@ -14,6 +14,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -34,8 +35,9 @@ func searchStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	s, err := New(Deps{
-		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Graph: graph.New(), Positions: writepos.New(), Registry: registry,
+		Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: noAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Registry: registry,
 	})
 	if err != nil {
 		t.Fatal(err)

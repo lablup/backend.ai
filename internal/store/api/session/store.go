@@ -9,14 +9,11 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/session"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/standard"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/devicecount"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/history"
@@ -27,14 +24,9 @@ import (
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	// Pools is the primary pool, which every write uses, and the standby pool a read
-	// declared ReadStandby may use.
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Graph     *graph.Writer
-	History   *history.Writer
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
+	History  *history.Writer
 	// Wakeup is told after the commit of a request that a reconciler has to act on.
 	Wakeup standard.Waker
 }
@@ -62,17 +54,17 @@ type Store struct {
 // New returns the Store. It builds the sqlc queries and the searcher of the table.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("session store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("session store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("session store: Audit is required")
 	case d.Graph == nil:
 		return nil, errors.New("session store: Graph is required")
 	case d.History == nil:
 		return nil, errors.New("session store: History is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("session store: Positions is required")
 	case d.Wakeup == nil:
 		return nil, errors.New("session store: Wakeup is required")
@@ -104,10 +96,9 @@ func New(d Deps) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}
 	s := &Store{
-		gate:               d.Gate,
-		std:                standard.Env{Pipeline: env, History: d.History, Wakeup: d.Wakeup},
+		gate:               d.Pipeline.Gate,
+		std:                standard.Env{Pipeline: d.Pipeline, History: d.History, Wakeup: d.Wakeup},
 		graph:              d.Graph,
 		history:            d.History,
 		objects:            runtimeobject.New(),

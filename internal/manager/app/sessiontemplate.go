@@ -21,13 +21,10 @@ type sessionTemplateSlot struct {
 
 func (s *sessionTemplateSlot) build(d storeDeps) error {
 	st, err := sessiontemplatestore.New(sessiontemplatestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

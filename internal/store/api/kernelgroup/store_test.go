@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -67,7 +68,7 @@ func newEnv(t *testing.T) *env {
 	e.mine = entity.NewFieldID[entity.KernelGroupKind](groups[0])
 	e.theirs = entity.NewFieldID[entity.KernelGroupKind](groups[1])
 	f.Grant(user, mine.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
-	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
+	s, err := New(Deps{Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +80,7 @@ func newEnv(t *testing.T) *env {
 
 func TestNewBuildsTheSearchSpecs(t *testing.T) {
 	if _, err := New(Deps{
-		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
-		Audit: noAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}), Audit: noAudit{}, Positions: writepos.New()},
 	}); err != nil {
 		t.Fatal(err)
 	}

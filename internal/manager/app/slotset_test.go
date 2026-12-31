@@ -8,6 +8,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -181,7 +182,8 @@ func TestAgentSlotBuildsAlone(t *testing.T) {
 	// wake is a nil *wakeup.Notifier; held by the Waker interface it is not a nil interface, so the store takes it.
 	a := &agentSlot{}
 	set := newSlotSet([]slot{a})
-	if err := set.buildAll(storeDeps{slots: set, pools: db.NewPools(nil, nil, nil, ""), gate: &rbacstore.Gate{}, positions: writepos.New(), audit: clientipmaskingstoretest.Recorder(t)}); err != nil {
+	env := pipeline.Env{Pools: db.NewPools(nil, nil, nil, ""), Gate: &rbacstore.Gate{}, Positions: writepos.New(), Audit: clientipmaskingstoretest.Recorder(t)}
+	if err := set.buildAll(storeDeps{slots: set, env: env}); err != nil {
 		t.Fatalf("the agent slot alone does not build: %v", err)
 	}
 	if _, err := a.peers(); err == nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	sessiontemplatestore "github.com/lablup/backend.ai/internal/store/api/sessiontemplate"
@@ -50,8 +51,10 @@ func newEnv(t *testing.T) *env {
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	require.NoError(t, err)
 	store, err := sessiontemplatestore.New(sessiontemplatestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: &recorder{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: &recorder{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 	require.NoError(t, err)
 	e := &env{pool: pool, store: store}

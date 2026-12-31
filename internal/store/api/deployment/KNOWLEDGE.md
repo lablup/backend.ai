@@ -5,7 +5,18 @@ description: "Permission of an owned model deployment, rows of a deployment grou
 scope: internal/store/api/deployment
 keywords: [deployment, deployment group, model deployment, rollout, traffic_applied_at, revisionports]
 sources:
-  - internal/store/api/deployment
+  - internal/store/api/deployment/model_deployment.go
+  - internal/store/api/deployment/model_change.go
+  - internal/store/api/deployment/model_search.go
+  - internal/store/api/deployment/model_revision.go
+  - internal/store/api/deployment/create.go
+  - internal/store/api/deployment/revision.go
+  - internal/store/api/deployment/revision_write.go
+  - internal/store/api/deployment/deployment_group.go
+  - internal/store/api/deployment/deployment_group_terminate.go
+  - internal/store/api/deployment/terminate.go
+  - internal/store/api/deployment/purge.go
+  - internal/store/api/deployment/queries.sql
   - internal/store/worker/deployment
   - internal/store/worker/deploymentgroup
   - internal/store/worker/revisionports

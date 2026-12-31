@@ -7,22 +7,15 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/kernelgroup"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/kernelgroup/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Audit     audit.Recorder
-	Positions *writepos.Recorder
+	Pipeline pipeline.Env
 }
 
 // Store runs the reads under a kernel group. Build it with New.
@@ -55,13 +48,13 @@ const mountOrderDestination mountOrderField = iota
 // New returns the Store. It builds the sqlc queries and the searchers of the tables.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("kernel group store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("kernel group store: Gate is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("kernel group store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("kernel group store: Positions is required")
 	}
 	scope := func(c schema.AnyCol) map[entity.Type]schema.AnyCol {
@@ -97,7 +90,7 @@ func New(d Deps) (*Store, error) {
 		return nil, err
 	}
 	return &Store{
-		env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions},
+		env: d.Pipeline,
 		q:   sqlgen.New(),
 
 		environSpec:     environSpec,

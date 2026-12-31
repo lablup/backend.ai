@@ -18,6 +18,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	ingressgatewaystore "github.com/lablup/backend.ai/internal/store/api/ingressgateway"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -66,12 +67,9 @@ func newEnv(t *testing.T) *env {
 	}
 	rec := &auditEntries{}
 	store, err := ingressgatewaystore.New(ingressgatewaystore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     rec,
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Registry:  registry,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: rec, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Registry: registry,
 	})
 	if err != nil {
 		t.Fatal(err)

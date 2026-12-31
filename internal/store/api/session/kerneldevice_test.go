@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/session"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -133,8 +134,10 @@ func TestKernelDevices(t *testing.T) {
 	}
 	t.Cleanup(traced.Close)
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools: db.NewPools(traced, nil, nil, ""), Gate: f.Gate(), Audit: dropAudit{}, Graph: graph.New(),
-		History: history.New(), Positions: writepos.New(), Wakeup: &waker{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(traced, nil, nil, ""), Gate: f.Gate(), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   &waker{},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -44,6 +44,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/devicemodel/devicemodelstoretest"
 	ingressaccesstokenstore "github.com/lablup/backend.ai/internal/store/api/ingressaccesstoken"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -513,8 +514,7 @@ func (w *groupWorker) tokens(t *testing.T) *ingressaccesstokenstore.Store {
 		t.Fatal(err)
 	}
 	store, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{
-		Pools: db.NewPools(w.e.Pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: noTokenAudit{}, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(w.e.Pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: noTokenAudit{}, Positions: writepos.New()},
 	}, ingressaccesstokenstore.Options{})
 	if err != nil {
 		t.Fatal(err)

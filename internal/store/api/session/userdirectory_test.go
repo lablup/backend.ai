@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/storageproxy"
 	"github.com/lablup/backend.ai/internal/domain/vfolder"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -39,8 +40,10 @@ func newDirectoryEnv(t *testing.T) *directoryEnv {
 	t.Helper()
 	pool := dbtest.New(t)
 	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(ownedGrants{}, rbacstore.Singletons{}),
-		Audit: &recordedAudit{}, Graph: &graph.Writer{}, History: &history.Writer{}, Positions: writepos.New(), Wakeup: noWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(ownedGrants{}, rbacstore.Singletons{}), Audit: &recordedAudit{}, Positions: writepos.New()},
+		Graph:    &graph.Writer{},
+		History:  &history.Writer{},
+		Wakeup:   noWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

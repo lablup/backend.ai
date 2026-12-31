@@ -21,7 +21,9 @@ type systemSessionEnvironSlot struct {
 
 func (s *systemSessionEnvironSlot) build(d storeDeps) error {
 	store, err := systemsessionenvironstore.New(systemsessionenvironstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Graph: graph.New(), History: history.New(), Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
 	})
 	if err != nil {
 		return err

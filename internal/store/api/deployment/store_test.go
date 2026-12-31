@@ -25,6 +25,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
 	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -140,13 +141,10 @@ func buildStore(t *testing.T, pool *pgxpool.Pool, wake *counter) *deploymentstor
 		t.Fatal(err)
 	}
 	store, err := deploymentstore.New(deploymentstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     noAudit{},
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
-		Graph:     graph.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: noAudit{}, Positions: writepos.New()},
+		History:  history.New(),
+		Wakeup:   wake,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

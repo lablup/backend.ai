@@ -13,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -58,9 +59,10 @@ func TestBulkGetKernelsAndGroupsAreGatedByTheSession(t *testing.T) {
 	global := entity.RuntimeID{Type: rbacstore.GlobalType, UUID: uuid.Must(uuid.NewV7())}
 	grants := ownedGrants{owned: map[entity.RuntimeID]rbac.Permission{entity.NewID[entity.SessionKind](mine).Runtime(): rbac.PermissionRead}}
 	s, err := New(Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}),
-		Audit: audit.Recorder(noAudit{}), Graph: &graph.Writer{}, History: &history.Writer{},
-		Positions: writepos.New(), Wakeup: noWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grants, rbacstore.Singletons{Global: global}), Audit: audit.Recorder(noAudit{}), Positions: writepos.New()},
+		Graph:    &graph.Writer{},
+		History:  &history.Writer{},
+		Wakeup:   noWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

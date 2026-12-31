@@ -5,7 +5,10 @@ description: "Relation links of domains and projects to a gateway group, its loc
 scope: internal/store/api/ingressgatewaygroup
 keywords: [ingressgatewaygroup, is_default, Gateway]
 sources:
-  - internal/store/api/ingressgatewaygroup
+  - internal/store/api/ingressgatewaygroup/relations.go
+  - internal/store/api/ingressgatewaygroup/specs.go
+  - internal/store/api/ingressgatewaygroup/queries.sql
+  - internal/store/api/ingressgateway/specs.go
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

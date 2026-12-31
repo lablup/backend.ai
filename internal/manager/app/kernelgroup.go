@@ -20,7 +20,7 @@ type kernelGroupSlot struct {
 
 func (s *kernelGroupSlot) build(d storeDeps) error {
 	store, err := kernelgroupstore.New(kernelgroupstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err

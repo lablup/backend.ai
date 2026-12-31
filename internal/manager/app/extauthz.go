@@ -26,7 +26,7 @@ type extAuthzSlot struct {
 }
 
 func (s *extAuthzSlot) build(d storeDeps) error {
-	store, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions}, ingressaccesstokenstore.Options{})
+	store, err := ingressaccesstokenstore.New(ingressaccesstokenstore.Deps{Pipeline: d.env}, ingressaccesstokenstore.Options{})
 	if err != nil {
 		return err
 	}

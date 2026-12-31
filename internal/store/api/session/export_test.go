@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -63,8 +64,10 @@ func (e *env) exportStore(t *testing.T) (*sessionstore.Store, *recordAudit) {
 	}
 	rec := &recordAudit{}
 	store, err := sessionstore.New(sessionstore.Deps{
-		Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: rec, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: &waker{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.Pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: rec, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   &waker{},
 	})
 	if err != nil {
 		t.Fatal(err)
