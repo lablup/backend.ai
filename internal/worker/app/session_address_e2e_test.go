@@ -134,12 +134,18 @@ func (e *sessionAddresses) gatewayGroup(name, purpose string) uuid.UUID {
 	id := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network, wildcard_domain)
 		VALUES ($1, $2, $3, 'external', $4)`, id, name, purpose, name+".example.com")
+	e.ingressGateway(id, name)
+	return id
+}
+
+// ingressGateway adds the gateway of the group in the cluster of the session.
+func (e *sessionAddresses) ingressGateway(group uuid.UUID, name string) {
+	e.t.Helper()
 	gateway := uuid.Must(uuid.NewV7())
 	e.exec(`INSERT INTO ingress_gateways (id, ingress_gateway_group_id, execution_environment_id, kind, gateway_namespace, gateway_name)
-		VALUES ($1, $2, $3, 'kubernetes', 'bai', $4)`, gateway, id, e.cluster, name)
+		VALUES ($1, $2, $3, 'kubernetes', 'bai', $4)`, gateway, group, e.cluster, name)
 	// The ingresses that use a gateway are put in its scope.
 	e.exec(`INSERT INTO virtual_entities (entity_type, entity_id) VALUES ('ingress_gateway', $1)`, gateway)
-	return id
 }
 
 // applyExtAuthz marks the ext_authz settings of the gateway of the group as applied.
@@ -429,8 +435,13 @@ func TestTheAddressOfAnEndedSessionIsNotWrittenAndTheSessionIsKept(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	woken := e.wakes()
+	woken()
 	if err := released.Remove(requestctx.WithActor(t.Context(), requestctx.WorkerActor()), frontend); err != nil {
 		t.Fatal(err)
+	}
+	if woken() {
+		t.Fatal("woken with no frontend to write")
 	}
 	if got, want := e.registered(), "session_app_service"; got != want {
 		t.Fatalf("registered after the removal = %q, want %q", got, want)
@@ -667,4 +678,35 @@ func TestTheRemovalOfAReleasedFrontendWritesTheOtherAddressesOfALostBackend(t *t
 			}
 		})
 	}
+}
+
+func TestASessionAddressWithNoIngressGatewayOrDomainFailsUntilItIsPending(t *testing.T) {
+	e := newSessionAddresses(t, 1)
+	group := uuid.Must(uuid.NewV7())
+	e.exec(`INSERT INTO ingress_gateway_groups (id, name, purpose, network, wildcard_domain)
+		VALUES ($1, 'bare', 'public', 'external', 'bare.example.com')`, group)
+	web := e.frontend("web", group)
+	const noGateway = "the cluster has no ingress gateway of the ingress gateway group"
+	pend := func() {
+		e.exec(`UPDATE ingress_frontends SET state = 'pending', failure_reason = NULL WHERE id = $1`, web)
+	}
+
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "failed", "", noGateway)
+	if e.routed(web) || e.registered() != "" {
+		t.Fatalf("written with no gateway: registered %q", e.registered())
+	}
+
+	e.ingressGateway(group, "bare")
+	if e.write(session.StateRunning) {
+		t.Fatal("a failed frontend is written again")
+	}
+	pend()
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "applied", "https://web.bare.example.com", "")
+
+	e.exec(`UPDATE ingress_gateway_groups SET wildcard_domain = NULL WHERE id = $1`, group)
+	pend()
+	e.write(session.StateRunning)
+	e.wantFrontend(web, "failed", "https://web.bare.example.com", "the ingress gateway group has no domain")
 }

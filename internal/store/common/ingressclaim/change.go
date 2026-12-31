@@ -453,12 +453,8 @@ func (w *Writer) Pend(ctx context.Context, tx pgx.Tx, deployments []uuid.UUID) e
 	if len(deployments) == 0 {
 		return nil
 	}
-	typ := (entity.DeploymentKind{}).Type()
-	err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: deployments})
-	if err != nil {
-		return db.TranslateError(err, typ, errcode.Update)
-	}
-	return nil
+	_, err := w.pendTargets(ctx, tx, (entity.DeploymentKind{}).Type(), deployments)
+	return err
 }
 
 // PendSessions makes the frontends of the sessions that are not being released pending, so that
@@ -472,12 +468,18 @@ func (w *Writer) PendSessions(ctx context.Context, tx pgx.Tx, sessions []entity.
 	for _, s := range sessions {
 		ids = append(ids, s.UUID())
 	}
-	typ := (entity.SessionKind{}).Type()
-	err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: ids})
+	_, err := w.pendTargets(ctx, tx, (entity.SessionKind{}).Type(), ids)
+	return err
+}
+
+// pendTargets makes the frontends of the targets of one type that are not being released pending
+// and returns how many.
+func (w *Writer) pendTargets(ctx context.Context, tx pgx.Tx, typ entity.Type, targets []uuid.UUID) (int64, error) {
+	n, err := w.q.PendClaimTargetFrontends(ctx, tx, sqlgen.PendClaimTargetFrontendsParams{EntityType: string(typ), EntityIds: targets})
 	if err != nil {
-		return db.TranslateError(err, typ, errcode.Update)
+		return 0, db.TranslateError(err, typ, errcode.Update)
 	}
-	return nil
+	return n, nil
 }
 
 // lockedBackend is a backend and its frontends under their locks.
@@ -658,10 +660,11 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 	if len(gone) == 0 {
 		return "", nil
 	}
-	if claim.Target.Type == (entity.SessionKind{}).Type() {
-		return claim.Target.Type, w.PendSessions(ctx, tx, []entity.SessionID{entity.NewID[entity.SessionKind](of.EntityID)})
+	pended, err := w.pendTargets(ctx, tx, claim.Target.Type, []uuid.UUID{of.EntityID})
+	if err != nil || pended == 0 {
+		return "", err
 	}
-	return claim.Target.Type, w.Pend(ctx, tx, []uuid.UUID{of.EntityID})
+	return claim.Target.Type, nil
 }
 
 // lockTarget locks the row of the session or the deployment FOR SHARE and returns its state,

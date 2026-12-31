@@ -1106,7 +1106,7 @@ func (q *Queries) PendClaimBackendFrontends(ctx context.Context, db DBTX, ingres
 	return err
 }
 
-const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :exec
+const pendClaimTargetFrontends = `-- name: PendClaimTargetFrontends :execrows
 WITH locked AS MATERIALIZED (
     SELECT f.id
     FROM ingress_frontends f
@@ -1129,9 +1129,12 @@ type PendClaimTargetFrontendsParams struct {
 
 // The frontends of the targets that are not being released. The rows are locked in the order of
 // their ids, as every write of several frontends locks them.
-func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) error {
-	_, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
-	return err
+func (q *Queries) PendClaimTargetFrontends(ctx context.Context, db DBTX, arg PendClaimTargetFrontendsParams) (int64, error) {
+	result, err := db.Exec(ctx, pendClaimTargetFrontends, arg.EntityType, arg.EntityIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordTrafficApplied = `-- name: RecordTrafficApplied :exec
