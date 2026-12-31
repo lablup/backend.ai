@@ -1,6 +1,6 @@
 // Package templatedb builds the template databases of tests from migration files. A template per
-// set of migration files, and per seed of Seeded, is kept as `tmpl_*`; drop the stale ones with
-// `DROP DATABASE`. A template of more than checkpointStep files is a copy of the template of the
+// set of migration files, per seed of Seeded and per rows of WithRows, is kept as `tmpl_*`; drop
+// the stale ones with `DROP DATABASE`. A template of more than checkpointStep files is a copy of the template of the
 // files before its last checkpoint, so the files that two templates share are applied once.
 package templatedb
 
@@ -25,8 +25,9 @@ import (
 const (
 	timeout = 30 * time.Second
 
-	// builderVersion is part of the name of a template: raise it when the way the migrations are
-	// applied (`migrate`) changes, so the templates built before are not used.
+	// builderVersion is part of the name of a template: raise it when the way a template is built
+	// changes (how `migrate` applies the files, how WithRows empties the tables), so the templates
+	// built before are not used.
 	builderVersion = 2
 
 	// checkpointStep is the number of files between two templates that later templates start from.
@@ -42,6 +43,20 @@ func Of(files fs.FS) (testdb.Template, error) {
 		return testdb.Template{}, err
 	}
 	return templateDB{name: templateName(list), files: files}.template(), nil
+}
+
+// WithRows returns the template of the migration files of files that holds the rows of rows and no
+// other: every table but the one of goose is emptied after the migrations, sequences of the columns
+// restart, and rows runs. It is built once per content of the two.
+func WithRows(files fs.FS, rows string) (testdb.Template, error) {
+	if rows == "" {
+		return testdb.Template{}, errors.New("rows is empty")
+	}
+	list, err := readMigrations(files)
+	if err != nil {
+		return testdb.Template{}, err
+	}
+	return templateDB{name: rowsTemplateName(list, rows), files: files, rows: rows}.template(), nil
 }
 
 // Seeded returns the template that applies the migrations of before, runs seed, then applies the
@@ -87,12 +102,14 @@ func checkSeeded(before, through fs.FS) error {
 }
 
 // templateDB is a template database and the migration files it is built from. A seeded template
-// also has the files and the seed that come before them.
+// also has the files and the seed that come before them, and one of WithRows has the rows that
+// replace those of the migrations.
 type templateDB struct {
 	name   string
 	files  fs.FS
 	before fs.FS
 	seed   string
+	rows   string
 }
 
 func (tmpl templateDB) template() testdb.Template {
@@ -122,18 +139,26 @@ func ensureTemplate(ctx context.Context, admin *pgx.Conn, tmpl templateDB) error
 	if err := createTemplate(ctx, admin, tmpl); err != nil {
 		return err
 	}
-	if tmpl.before != nil {
-		if err := runSeed(ctx, admin.Config(), tmpl.name, tmpl.seed); err != nil {
-			return err
-		}
-	}
-	if err := applyMigrations(ctx, admin.Config(), tmpl.name, tmpl.files); err != nil {
+	if err := fillTemplate(ctx, admin.Config(), tmpl); err != nil {
 		return err
 	}
 	if _, err := admin.Exec(ctx, "ALTER DATABASE "+quoted+" IS_TEMPLATE true"); err != nil {
 		return fmt.Errorf("mark the template: %w", err)
 	}
 	return nil
+}
+
+// fillTemplate brings the database createTemplate made to the content of tmpl.
+func fillTemplate(ctx context.Context, cfg *pgx.ConnConfig, tmpl templateDB) error {
+	if tmpl.rows != "" {
+		return replaceRows(ctx, cfg, tmpl.name, tmpl.rows)
+	}
+	if tmpl.before != nil {
+		if err := runSeed(ctx, cfg, tmpl.name, tmpl.seed); err != nil {
+			return err
+		}
+	}
+	return applyMigrations(ctx, cfg, tmpl.name, tmpl.files)
 }
 
 // applyMigrations uses its own connection: the dump sets an empty search_path on the session.
@@ -150,11 +175,15 @@ func applyMigrations(ctx context.Context, cfg *pgx.ConnConfig, database string, 
 
 // createTemplate creates the database a template is built in: a copy of the template of the files
 // before its seed or, without a seed, of the files before its last checkpoint, which is built once.
-// It is empty when there are no such files.
+// It is empty when there are no such files. A template of WithRows is a copy of the template of all
+// its files.
 func createTemplate(ctx context.Context, admin *pgx.Conn, tmpl templateDB) error {
 	query := "CREATE DATABASE " + pgx.Identifier{tmpl.name}.Sanitize()
 	base := tmpl.before
-	if base == nil {
+	switch {
+	case tmpl.rows != "":
+		base = tmpl.files
+	case base == nil:
 		files, err := readMigrations(tmpl.files)
 		if err != nil {
 			return err
@@ -168,8 +197,8 @@ func createTemplate(ctx context.Context, admin *pgx.Conn, tmpl templateDB) error
 		}
 		from := templateDB{name: templateName(list), files: base}
 		// The lock of the base is held until the copy is made: CREATE DATABASE fails while another
-		// session copies it. The files of the base are fewer than those of the copy, so the locks
-		// are always taken from more files to fewer.
+		// session copies it. The locks are always taken from a template of WithRows to that of its
+		// files, and from more files to fewer.
 		if err := testdb.Lock(ctx, admin, from.name); err != nil {
 			return err
 		}
@@ -218,6 +247,47 @@ func runSeed(ctx context.Context, cfg *pgx.ConnConfig, database, seed string) er
 	return nil
 }
 
+// replaceRows empties every table of the database but the one of goose and runs rows on it, in one
+// transaction. The tables are read from the catalog, so a new migration adds none to a list. One
+// TRUNCATE takes all of them, which satisfies the foreign keys between them, and it restarts the
+// sequences that columns own.
+func replaceRows(ctx context.Context, cfg *pgx.ConnConfig, database, rows string) error {
+	cfg = cfg.Copy()
+	cfg.Database = database
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("connect to the template: %w", err)
+	}
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), timeout)
+		defer closeCancel()
+		_ = conn.Close(closeCtx)
+	}()
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		var tables string
+		// A partition is emptied with its table.
+		err := tx.QueryRow(ctx, `SELECT string_agg(format('%I.%I', n.nspname, c.relname), ', ')
+			FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+				AND n.nspname <> 'information_schema' AND NOT starts_with(n.nspname, 'pg_')
+				AND (n.nspname, c.relname) <> ('public', 'goose_db_version')`).Scan(&tables)
+		if err != nil {
+			return fmt.Errorf("list the tables: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "TRUNCATE "+tables+" RESTART IDENTITY"); err != nil {
+			return fmt.Errorf("empty the tables: %w", err)
+		}
+		if _, err := tx.Exec(ctx, rows); err != nil {
+			return fmt.Errorf("insert the rows: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("replace the rows of the template: %w", err)
+	}
+	return nil
+}
+
 type file struct {
 	name string
 	sql  []byte
@@ -251,6 +321,17 @@ func templateName(files []file) string {
 		h.Write(f.sql)
 		h.Write([]byte{0})
 	}
+	return "tmpl_" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// rowsTemplateName changes with the files of the template and the rows.
+func rowsTemplateName(files []file, rows string) string {
+	h := sha256.New()
+	h.Write([]byte(templateName(files)))
+	h.Write([]byte{0})
+	h.Write([]byte("rows"))
+	h.Write([]byte{0})
+	h.Write([]byte(rows))
 	return "tmpl_" + hex.EncodeToString(h.Sum(nil))[:16]
 }
 

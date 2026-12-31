@@ -8,7 +8,6 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
 
-// The migrations add presets without a category; the tests read only the presets they create.
 func TestSearchByTheCategoryOfThePreset(t *testing.T) {
 	e := newEnv(t)
 	category := e.category(t, "gpu")
