@@ -51,6 +51,7 @@ from ai.backend.common.dto.manager.v2.image.types import (
 )
 from ai.backend.common.types import ImageID
 from ai.backend.manager.api.gql.base import (
+    BigInt,
     DateTimeFilter,
     IntFilter,
     OrderDirection,
@@ -224,7 +225,7 @@ class ImageV2IdentityInfoGQL:
 )
 class ImageV2MetadataInfoGQL:
     digest: str | None = gql_field(description="Config digest (image hash) for verification.")
-    size_bytes: int = gql_field(description="Image size in bytes.")
+    size_bytes: BigInt = gql_field(description="Image size in bytes.")
     created_at: datetime | None = gql_field(
         description="Timestamp when the image was created/registered."
     )

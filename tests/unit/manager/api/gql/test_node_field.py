@@ -23,6 +23,7 @@ from ai.backend.manager.api.gql.entity.types.node import EntityTypeGQL
 from ai.backend.manager.api.gql.fair_share.types.domain import DomainFairShareGQL
 from ai.backend.manager.api.gql.node_field import node, nodes
 from ai.backend.manager.api.gql.role_preset.types.node import RolePresetGQL
+from ai.backend.manager.api.gql.schema_config import GQLSchemaConfig
 from ai.backend.manager.errors.permission import NotEnoughPermission
 
 _NODES_QUERY = """
@@ -44,6 +45,7 @@ def schema() -> Schema:
         query=create_type("Query", [cast(Any, node), cast(Any, nodes)]),
         types=[EntityTypeGQL, DomainFairShareGQL, RolePresetGQL],
         federation_version="2.7",
+        config=GQLSchemaConfig(auto_camel_case=True),
     )
 
 

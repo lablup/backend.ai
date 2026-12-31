@@ -2269,6 +2269,9 @@ enum BgtaskEventType {
   FAILED
 }
 
+"""Added in 26.10.0. Integer that may exceed the 32-bit range of Int."""
+scalar BigInt
+
 """
 Added in 26.4.2. Binary size with both raw bytes and human-readable format.
 """
@@ -7835,7 +7838,7 @@ type ImageV2MetadataInfo {
   digest: String
 
   """Image size in bytes."""
-  sizeBytes: Int!
+  sizeBytes: BigInt!
 
   """Timestamp when the image was created/registered."""
   createdAt: DateTime
@@ -25510,7 +25513,7 @@ type VFolderFileEntryV2 {
   type: String!
 
   """File size in bytes."""
-  size: Int!
+  size: BigInt!
 
   """POSIX file permission mode."""
   mode: Int!
