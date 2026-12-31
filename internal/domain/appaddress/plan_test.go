@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 )
 
 func TestTargetPlan(t *testing.T) {
@@ -125,5 +126,20 @@ func TestAWriteOfAPlanThatChangedLeavesTheFrontendPending(t *testing.T) {
 				t.Fatalf("record = %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestASessionIsSentToWithoutAReplicaGroup(t *testing.T) {
+	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	plan := appaddress.Target{Subdomain: "a", Domain: "apps.example.com", Port: 443, HasIngressGateway: true,
+		Session: session, Previous: &appaddress.PreviousTarget{
+			Subdomain: "old", Domain: "apps.example.com", Port: 443, HasIngressGateway: true},
+	}.Plan()
+
+	if plan.State != "" || plan.Address.Session != session || len(plan.Address.Groups) != 0 {
+		t.Fatalf("plan = %+v, want the address of the session to be written", plan)
+	}
+	if plan.Previous == nil || plan.Previous.Session != session {
+		t.Fatalf("previous = %+v, want the previous address of the session", plan.Previous)
 	}
 }

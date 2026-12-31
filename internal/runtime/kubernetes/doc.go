@@ -153,7 +153,9 @@
 //
 // App addresses (BEP-1092, package domain/appaddress): ApplyAppAddress writes one Service
 // `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the
-// ingress frontend with the ratio of the groups. An address with Previous is written as the
+// ingress frontend with the ratio of the groups. An address of a session writes one Service
+// `sn-<session id>` instead, which selects the Pod of its main kernel by the kernel id, and the
+// HTTPRoute sends to it alone; DeleteAppServices does not delete it. An address with Previous is written as the
 // HTTPRoute `app-<frontend id>-previous`, so that both addresses take requests until
 // DeleteAppPreviousRoute. A Service has one port for each ingress backend
 // of the deployment, whose number comes from the id of the backend and stays when the port of the

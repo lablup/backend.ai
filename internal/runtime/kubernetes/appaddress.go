@@ -29,6 +29,8 @@ import (
 const (
 	appRoutePrefix   = "app-"
 	appServicePrefix = "rg-"
+	// appSessionPrefix is of the Service of the apps of a session.
+	appSessionPrefix = "sn-"
 	appPortPrefix    = "b-"
 	// appPreviousSuffix is of the HTTPRoute of the previous address of a frontend.
 	appPreviousSuffix = "-previous"
@@ -37,8 +39,8 @@ const (
 // corsMaxAge is the seconds a browser keeps the answer of a preflight, the default of the API.
 const corsMaxAge int32 = 5
 
-// ApplyAppAddress writes the Services of the replica groups and then the HTTPRoute of the
-// frontend, or makes the ones that differ what the address says. An address with Previous has an
+// ApplyAppAddress writes the Services of the replica groups, or the one of the session, and then
+// the HTTPRoute of the frontend, or makes the ones that differ what the address says. An address with Previous has an
 // HTTPRoute of its own. An object that is as wanted
 // costs no write. A request that failed halfway is completed by repeating it.
 func (r *Runtime) ApplyAppAddress(ctx context.Context, address appaddress.Address) (appaddress.Reply, error) {
@@ -59,15 +61,18 @@ func (r *Runtime) applyAppAddress(ctx context.Context, address appaddress.Addres
 	if r.opts.DynamicClient == nil {
 		return ErrNoDynamicClient
 	}
-	if address.Hostname == "" || len(address.Groups) == 0 {
-		return rejected(CodeInvalid, "the address has no hostname or no replica group")
+	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
+		return rejected(CodeInvalid, "the address has no hostname, or not one of replica groups and a session")
+	}
+	if address.Session != nil && address.Session.Kernel == "" {
+		return rejected(CodeInvalid, "the session of the address has no main kernel")
 	}
 	port, ok := servicePorts(address.Backends)[address.Backend]
 	if !ok {
-		return rejected(CodeInvalid, "the backend of the frontend is not one of the deployment")
+		return rejected(CodeInvalid, "the backend of the frontend is not one of the address")
 	}
-	for _, group := range address.Groups {
-		if err := r.writeAppService(ctx, r.appService(group, address.Backends)); err != nil {
+	for _, service := range r.appServices(address) {
+		if err := r.writeAppService(ctx, service); err != nil {
 			return err
 		}
 	}
@@ -100,10 +105,48 @@ func sortedByID(backends []appaddress.Backend) []appaddress.Backend {
 	})
 }
 
-// appService is the Service of a replica group. Its ports are in the order of the backend ids, so
-// that the same backends in another order make no write.
-func (r *Runtime) appService(group appaddress.Group, backends []appaddress.Backend) *corev1.Service {
+// appServices are the Services the HTTPRoute of the address sends to.
+func (r *Runtime) appServices(address appaddress.Address) []*corev1.Service {
+	if address.Session != nil {
+		return []*corev1.Service{r.sessionService(*address.Session, address.Backends)}
+	}
+	services := make([]*corev1.Service, 0, len(address.Groups))
+	for _, group := range address.Groups {
+		services = append(services, r.groupService(group, address.Backends))
+	}
+	return services
+}
+
+// groupService is the Service of a replica group, which selects the Pods that receive requests.
+func (r *Runtime) groupService(group appaddress.Group, backends []appaddress.Backend) *corev1.Service {
 	id := group.ID.String()
+	return r.appService(appServiceOf{
+		name:     appServicePrefix + id,
+		labels:   map[string]string{LabelManaged: "true", LabelKind: KindAppService, LabelReplicaGroup: id},
+		selector: map[string]string{LabelManaged: "true", LabelReplicaGroup: id, LabelReceiving: "true"},
+	}, backends)
+}
+
+// sessionService is the Service of the apps of a session, which selects the Pod of its main
+// kernel.
+func (r *Runtime) sessionService(session appaddress.Session, backends []appaddress.Backend) *corev1.Service {
+	id := session.ID.String()
+	return r.appService(appServiceOf{
+		name:     appSessionPrefix + id,
+		labels:   map[string]string{LabelManaged: "true", LabelKind: KindAppService, LabelSession: id},
+		selector: map[string]string{LabelManaged: "true", LabelKernel: session.Kernel},
+	}, backends)
+}
+
+// appServiceOf is what differs between the Services of apps.
+type appServiceOf struct {
+	name             string
+	labels, selector map[string]string
+}
+
+// appService is a Service of apps. Its ports are in the order of the backend ids, so that the same
+// backends in another order make no write.
+func (r *Runtime) appService(of appServiceOf, backends []appaddress.Backend) *corev1.Service {
 	numbers := servicePorts(backends)
 	ports := make([]corev1.ServicePort, 0, len(backends))
 	for _, b := range sortedByID(backends) {
@@ -118,13 +161,10 @@ func (r *Runtime) appService(group appaddress.Group, backends []appaddress.Backe
 	// Set as the API would fill it, so that the spec of the cluster compares with it.
 	internal := corev1.ServiceInternalTrafficPolicyCluster
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: appServicePrefix + id, Namespace: r.opts.Namespace, Labels: map[string]string{
-			LabelManaged: "true", LabelKind: KindAppService, LabelReplicaGroup: id,
-		}},
+		ObjectMeta: metav1.ObjectMeta{Name: of.name, Namespace: r.opts.Namespace, Labels: of.labels},
 		Spec: corev1.ServiceSpec{
 			Type: corev1.ServiceTypeClusterIP, SessionAffinity: corev1.ServiceAffinityNone, Ports: ports,
-			InternalTrafficPolicy: &internal,
-			Selector:              map[string]string{LabelManaged: "true", LabelReplicaGroup: id, LabelReceiving: "true"},
+			InternalTrafficPolicy: &internal, Selector: of.selector,
 		},
 	}
 }
@@ -159,9 +199,9 @@ func (r *Runtime) appRoute(address appaddress.Address, port int32) *gwapiv1.HTTP
 	group, kind := gwapiv1.Group(gwapiv1.GroupName), gwapiv1.Kind("Gateway")
 	namespace := gwapiv1.Namespace(orDefault(address.Gateway.Namespace, r.opts.Namespace))
 	listener := gwapiv1.PortNumber(address.Gateway.Port)
-	rules := []gwapiv1.HTTPRouteRule{appRule(address.Groups, port)}
+	rules := []gwapiv1.HTTPRouteRule{appRule(routeBackends(address), port)}
 	if len(address.AllowedOrigins) > 0 {
-		rules = slices.Insert(rules, 0, corsRule(appRule(address.Groups, port), address.AllowedOrigins))
+		rules = slices.Insert(rules, 0, corsRule(appRule(routeBackends(address), port), address.AllowedOrigins))
 	}
 	return &gwapiv1.HTTPRoute{
 		TypeMeta:   metav1.TypeMeta{APIVersion: gwapiv1.GroupVersion.String(), Kind: "HTTPRoute"},
@@ -193,17 +233,35 @@ func (r *Runtime) addressRouteMeta(frontend ingressfrontend.FrontendID, previous
 	return meta
 }
 
-// appRule sends every request to the Services of the groups in their ratio.
-func appRule(groups []appaddress.Group, port int32) gwapiv1.HTTPRouteRule {
+// routeBackend is a Service of an HTTPRoute and its share of the requests.
+type routeBackend struct {
+	service string
+	weight  int32
+}
+
+// routeBackends are the Services of the replica groups in their ratio, or the one of the session.
+func routeBackends(address appaddress.Address) []routeBackend {
+	if address.Session != nil {
+		return []routeBackend{{service: appSessionPrefix + address.Session.ID.String(), weight: 1}}
+	}
+	out := make([]routeBackend, 0, len(address.Groups))
+	for _, g := range address.Groups {
+		out = append(out, routeBackend{service: appServicePrefix + g.ID.String(), weight: g.Weight})
+	}
+	return out
+}
+
+// appRule sends every request to the backends in their ratio.
+func appRule(backends []routeBackend, port int32) gwapiv1.HTTPRouteRule {
 	pathType, path := gwapiv1.PathMatchPathPrefix, "/"
 	// Zero turns off the 15 second timeout of Envoy, which cuts a long inference or an SSE answer.
 	noTimeout := gwapiv1.Duration("0s")
-	refs := make([]gwapiv1.HTTPBackendRef, 0, len(groups))
-	for _, g := range groups {
-		group, kind, weight, number := gwapiv1.Group(""), gwapiv1.Kind("Service"), g.Weight, gwapiv1.PortNumber(port)
+	refs := make([]gwapiv1.HTTPBackendRef, 0, len(backends))
+	for _, b := range backends {
+		group, kind, weight, number := gwapiv1.Group(""), gwapiv1.Kind("Service"), b.weight, gwapiv1.PortNumber(port)
 		refs = append(refs, gwapiv1.HTTPBackendRef{BackendRef: gwapiv1.BackendRef{
 			BackendObjectReference: gwapiv1.BackendObjectReference{
-				Group: &group, Kind: &kind, Name: gwapiv1.ObjectName(appServicePrefix + g.ID.String()), Port: &number,
+				Group: &group, Kind: &kind, Name: gwapiv1.ObjectName(b.service), Port: &number,
 			},
 			Weight: &weight,
 		}})
@@ -312,7 +370,7 @@ func (r *Runtime) deleteRoute(ctx context.Context, meta metav1.ObjectMeta) error
 func (r *Runtime) DeleteAppServices(ctx context.Context, groups []appaddress.Group) error {
 	services := r.client.CoreV1().Services(r.opts.Namespace)
 	for _, group := range groups {
-		if err := removeMade[*corev1.Service](ctx, r.limit, services, r.appService(group, nil)); err != nil {
+		if err := removeMade[*corev1.Service](ctx, r.limit, services, r.groupService(group, nil)); err != nil {
 			return err
 		}
 	}

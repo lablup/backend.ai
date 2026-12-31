@@ -6,6 +6,9 @@
 // Service selects the Pods of its replica group that receive requests, so the HTTPRoute holds only
 // the ratio of the groups.
 //
+// The frontends of a session share one Service that has one port for each backend and selects the
+// Pod of its main kernel, and each HTTPRoute sends every request to it.
+//
 // A frontend that moves to another name, port or group has a second HTTPRoute for its previous
 // address until the new one is applied.
 package appaddress

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/sessiontemplate"
 )
@@ -30,7 +31,16 @@ type AppAddresses struct {
 	previous map[ingressfrontend.FrontendID]appaddress.Address
 	// services holds the backends of the Service of each replica group.
 	services map[string][]appaddress.Backend
+	// sessions holds the Service of the apps of each session.
+	sessions map[entity.SessionID]SessionService
 	failNext error
+}
+
+// SessionService is the Service of the apps of a session.
+type SessionService struct {
+	// Kernel is the name of the kernel whose Pod it selects.
+	Kernel   string
+	Backends []appaddress.Backend
 }
 
 // NewAppAddresses returns an empty runtime whose replicas are the kernels of kernels.
@@ -38,10 +48,11 @@ func NewAppAddresses(kernels *Kernels) *AppAddresses {
 	return &AppAddresses{
 		kernels: kernels, routes: map[ingressfrontend.FrontendID]appRoute{},
 		previous: map[ingressfrontend.FrontendID]appaddress.Address{}, services: map[string][]appaddress.Backend{},
+		sessions: map[entity.SessionID]SessionService{},
 	}
 }
 
-// ApplyAppAddress records the Services of the groups and the route of the frontend. A route that
+// ApplyAppAddress records the Services of the groups or of the session and the route of the frontend. A route that
 // changes is pending again.
 func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Address) (appaddress.Reply, error) {
 	a.mu.Lock()
@@ -49,15 +60,21 @@ func (a *AppAddresses) ApplyAppAddress(_ context.Context, address appaddress.Add
 	if err := a.takeFailure(); err != nil {
 		return appaddress.Reply{}, err
 	}
-	if address.Hostname == "" || len(address.Groups) == 0 {
-		return invalidApp("the address has no hostname or no replica group"), nil
+	if address.Hostname == "" || (len(address.Groups) == 0) == (address.Session == nil) {
+		return invalidApp("the address has no hostname, or not one of replica groups and a session"), nil
+	}
+	if address.Session != nil && address.Session.Kernel == "" {
+		return invalidApp("the session of the address has no main kernel"), nil
 	}
 	if !hasBackend(address.Backends, address.Backend) {
-		return invalidApp("the backend of the frontend is not one of the deployment"), nil
+		return invalidApp("the backend of the frontend is not one of the address"), nil
 	}
 	address = cloneAddress(address)
 	for _, g := range address.Groups {
 		a.services[g.ID.String()] = address.Backends
+	}
+	if s := address.Session; s != nil {
+		a.sessions[s.ID] = SessionService{Kernel: s.Kernel, Backends: address.Backends}
 	}
 	if address.Previous {
 		a.previous[address.Frontend] = address
@@ -126,8 +143,11 @@ func (a *AppAddresses) ObserveAppAddress(_ context.Context, frontend ingressfron
 	return cur.status, nil
 }
 
-// served reports whether the Service of every group of the address has its backend.
+// served reports whether every Service the address sends to has its backend.
 func (a *AppAddresses) served(address appaddress.Address) bool {
+	if address.Session != nil {
+		return hasBackend(a.sessions[address.Session.ID].Backends, address.Backend)
+	}
 	return !slices.ContainsFunc(address.Groups, func(g appaddress.Group) bool { return !hasBackend(a.services[g.ID.String()], address.Backend) })
 }
 
@@ -194,6 +214,15 @@ func (a *AppAddresses) Service(group appaddress.Group) ([]appaddress.Backend, bo
 	return cloneBackends(backends), ok
 }
 
+// SessionService returns the Service of the apps of the session, false when it has none.
+func (a *AppAddresses) SessionService(session entity.SessionID) (SessionService, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	service, ok := a.sessions[session]
+	service.Backends = cloneBackends(service.Backends)
+	return service, ok
+}
+
 // Replica returns the labels of the Pod of the kernel, false when it has no Pod or no label.
 func (a *AppAddresses) Replica(kernel string) (appaddress.Replica, bool) {
 	return a.kernels.labels(kernel)
@@ -217,10 +246,18 @@ func invalidApp(message string) appaddress.Reply {
 }
 
 // sameRoute reports whether the two addresses of a frontend make the same HTTPRoute. A change
-// of the backends changes the Services alone.
+// of the backends or of the main kernel of a session changes the Services alone.
 func sameRoute(a, b appaddress.Address) bool {
-	return a.Gateway == b.Gateway && a.Hostname == b.Hostname && a.Backend == b.Backend &&
+	return sessionOf(a) == sessionOf(b) && a.Gateway == b.Gateway && a.Hostname == b.Hostname && a.Backend == b.Backend &&
 		slices.Equal(a.Groups, b.Groups) && slices.Equal(a.AllowedOrigins, b.AllowedOrigins)
+}
+
+// sessionOf is the session of the address, the zero id for a deployment.
+func sessionOf(address appaddress.Address) entity.SessionID {
+	if address.Session == nil {
+		return entity.SessionID{}
+	}
+	return address.Session.ID
 }
 
 // cloneAddress copies the address so that a caller does not change what is recorded.
@@ -228,6 +265,9 @@ func cloneAddress(address appaddress.Address) appaddress.Address {
 	address.Backends = cloneBackends(address.Backends)
 	address.Groups = slices.Clone(address.Groups)
 	address.AllowedOrigins = slices.Clone(address.AllowedOrigins)
+	if address.Session != nil {
+		address.Session = new(*address.Session)
+	}
 	return address
 }
 

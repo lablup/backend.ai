@@ -2,6 +2,7 @@ package kubernetes_test
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 
@@ -696,5 +697,52 @@ func TestLabelReplicaOfAWorkerKernelOrNoPod(t *testing.T) {
 	e.label(t, replica)
 	if slices.ContainsFunc(e.client.Actions(), func(a clienttesting.Action) bool { return a.GetVerb() == "patch" }) {
 		t.Error("an absent Pod was patched")
+	}
+}
+
+func TestTheAddressOfASessionSendsToTheServiceOfItsMainKernel(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	address.Groups, address.AllowedOrigins = nil, nil
+	address.Session = &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "first"}
+	name := "sn-" + address.Session.ID.String()
+
+	e.apply(t, address)
+	for _, kernel := range []string{"first", "second"} {
+		address.Session.Kernel = kernel
+		e.apply(t, address)
+
+		svc, err := e.client.CoreV1().Services(testNamespace).Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get the Service: %v", err)
+		}
+		want := map[string]string{kubernetes.LabelManaged: "true", kubernetes.LabelKernel: kernel}
+		if !maps.Equal(svc.Spec.Selector, want) || len(svc.Spec.Ports) != 2 {
+			t.Fatalf("Service = %+v, want the selector %v and two ports", svc.Spec, want)
+		}
+	}
+	refs := e.route(t, address).Spec.Rules[0].BackendRefs
+	if len(refs) != 1 || string(refs[0].Name) != name || *refs[0].Weight != 1 {
+		t.Fatalf("backendRefs = %+v, want the Service %s alone", refs, name)
+	}
+}
+
+func TestAnAddressNamesReplicaGroupsOrASession(t *testing.T) {
+	session := &appaddress.Session{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), Kernel: "main"}
+	for name, change := range map[string]func(*appaddress.Address){
+		"both":      func(a *appaddress.Address) { a.Session = session },
+		"neither":   func(a *appaddress.Address) { a.Groups = nil },
+		"no kernel": func(a *appaddress.Address) { a.Groups, a.Session = nil, &appaddress.Session{ID: session.ID} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, address := newAddressEnv(t), testAddress()
+			change(&address)
+
+			reply, err := e.rt.ApplyAppAddress(t.Context(), address)
+
+			if err != nil || !reply.Rejected || reply.Code != kubernetes.CodeInvalid || len(e.writes()) != 0 {
+				t.Fatalf("reply = %+v, %v, writes %v, want a rejection with no write", reply, err, e.writes())
+			}
+		})
 	}
 }
