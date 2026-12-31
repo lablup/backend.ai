@@ -73,19 +73,20 @@ func TestADeploymentShowsItsIngressFrontend(t *testing.T) {
 	}
 	check("search", page.Items...)
 
-	// A frontend that moves and waits keeps its address; a releasing one has none.
+	// A frontend that moves and waits keeps its address, and is open to the public while the
+	// previous address is. A releasing one has no address and is open until that is closed.
 	updated, err := e.store.Update(e.admin, web.ID, deployment.UpdateInput{OpenToPublic: patch.Set(false)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want[web.ID] = shown{port: 8001, url: "https://web"}
+	want[web.ID] = shown{open: true, port: 8001, url: "https://web"}
 	check("update", updated)
 	e.exec(t, `UPDATE ingress_frontends SET state = 'releasing' WHERE id = $1`, e.frontendID(t, web.ID))
 	got, err = e.store.Get(e.admin, web.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want[web.ID] = shown{}
+	want[web.ID] = shown{open: true}
 	check("releasing", got)
 }
 
