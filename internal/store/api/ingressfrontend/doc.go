@@ -4,10 +4,14 @@
 // of the ingress and writes through ingressclaim. The locks are taken in the order session or
 // deployment, ingress, resource group, ingress gateway group, backend, frontend.
 //
-// CreateIngress makes an ingress of a deployment with its frontends in one transaction. It asks
-// the UPDATE of the deployment and the CREATE of an ingress in its project, and locks the
-// deployment and then each ingress gateway group in the order of their ids. A deployment the
-// caller may not read answers as a missing one.
+// CreateIngress makes an ingress of a deployment with its frontends in one transaction. With no
+// target port and an ingress of the first port there, it adds the frontends to that one: the one
+// with no port, else the one of the number of a first port of an active revision. It asks the
+// UPDATE of the deployment, and the CREATE of an ingress in its project for a new ingress or the
+// UPDATE of the ingress added to. The gate is told the ingress by a read before the write, and a
+// write that finds another one is a conflict. It locks the deployment, the ingress added to and
+// then each ingress gateway group in the order of their ids. A deployment the caller may not
+// read answers as a missing one.
 //
 // CreateSessionIngress makes the ingress of an app of a session that has none, through
 // ingressclaim.Writer.CreateAppIngress. It asks the UPDATE of the session and the CREATE of an

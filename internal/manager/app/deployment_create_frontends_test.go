@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/manager/app"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
@@ -34,7 +35,7 @@ func newFrontendCreateEnv(t *testing.T) frontendCreateEnv {
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
 		Grants: []seed.Grant{
-			{On: deploymentType, Perm: rbac.PermissionCreate}, {On: deploymentType, Perm: rbac.PermissionRead},
+			{On: deploymentType, Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate}, {On: deploymentType, Perm: rbac.PermissionRead},
 			{On: deploymentType, Perm: rbac.PermissionUpdate}, {On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
 		},
 	})

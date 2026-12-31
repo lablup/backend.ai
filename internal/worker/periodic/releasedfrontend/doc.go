@@ -11,4 +11,7 @@
 //     the same routes, and an absent one is success.
 //   - Then it deletes the app Service of each replica group that ended, once no route can send
 //     to it, and records the result. A group never goes back from terminating.
+//   - Then it deletes the app Service of each session finished for Options.Grace with no frontend
+//     left, and then its registration. A finished session never runs again. A failed one is tried
+//     again in a later pass, behind the ones not tried.
 package releasedfrontendjob

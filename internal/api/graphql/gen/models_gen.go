@@ -4331,7 +4331,7 @@ type CreateDeploymentGroupInput struct {
 
 // Added in 27.01.0. Input for creating an ingress of a deployment.
 type CreateDeploymentIngressInput struct {
-	// The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	// The port of the deployment that takes the requests. Leave it out for the first port of the revision; the ingress frontends are then added to the ingress of the first port when there is one.
 	TargetPort *int `json:"targetPort,omitempty" validate:"omitnil,min=1,max=65535"`
 	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
 	Frontends []*CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`

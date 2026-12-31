@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -459,7 +460,7 @@ func TestDeploymentGroupPermissions(t *testing.T) {
 	groupType, imageType, folderType := deploymentgroup.Kind{}.Type(), entity.ImageKind{}.Type(), entity.VFolderKind{}.Type()
 	all := map[entity.Type]rbac.Permission{
 		groupType: rbac.PermissionCreate, deployment.Type(): rbac.PermissionCreate,
-		imageType: rbac.PermissionRead, folderType: rbac.PermissionRead,
+		imageType: rbac.PermissionRead, folderType: rbac.PermissionRead, ingress.Kind{}.Type(): rbac.PermissionCreate,
 	}
 	without := func(typ entity.Type) context.Context {
 		grants := map[entity.Type]rbac.Permission{}
@@ -488,7 +489,7 @@ func TestDeploymentGroupPermissions(t *testing.T) {
 	e.provisionIn(t, added.Create.Revision.ImageID.Runtime(), project)
 	addIn := deployment.AddDeploymentGroupComponentInput{GroupID: group.ID, Component: added}
 	all[groupType] = rbac.PermissionUpdate
-	for _, typ := range []entity.Type{groupType, deployment.Type(), imageType} {
+	for _, typ := range []entity.Type{groupType, deployment.Type(), imageType, ingress.Kind{}.Type()} {
 		_, err := store.AddDeploymentGroupComponent(without(typ), addIn, deployment.ModelFile{})
 		records.refused(t, err)
 	}

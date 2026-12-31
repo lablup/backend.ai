@@ -237,7 +237,7 @@ Added in 27.01.0. Input for creating an ingress of a deployment.
 """
 input CreateDeploymentIngressInput {
   """
-  The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+  The port of the deployment that takes the requests. Leave it out for the first port of the revision; the ingress frontends are then added to the ingress of the first port when there is one.
   """
   targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
   """
@@ -302,7 +302,7 @@ input MoveIngressFrontendInput {
 
 extend type Mutation {
   """
-  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. The caller needs the update permission of the deployment and the create permission of an ingress in its project. All ingress frontends are made or none is. A port of the deployment that has an ingress, one with no ingress frontend included, answers a conflict; leaving `targetPort` out and naming the first port are the same port. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
+  Added in 27.01.0. Create an ingress of a deployment with its ingress frontends, waiting to be applied. With `targetPort` left out and an ingress of the first port there, the ingress frontends are added to it: the one with no target port, else the one of the number of the first port. The caller needs the update permission of the deployment, and the create permission of an ingress in its project for a new ingress or else the update permission of the ingress added to. All ingress frontends are made or none is. A `targetPort` that has an ingress, one with no ingress frontend included, answers a conflict; the number of the first port and an ingress with no target port are the same port. A second ingress frontend of the port in an ingress gateway group, an ingress being deleted and two ingresses of two first ports answer a conflict too. A name in use or a port in use with `STRICT` answers a conflict whose `extensions.errors` names the field, and so does a terminating deployment without the field. A port the active revision does not have, a port outside the pool of an ingress gateway group, an ingress gateway group that is not allowed or is named twice answer a bad request.
   """
   createDeploymentIngress(deploymentId: UUID!, input: CreateDeploymentIngressInput!): Ingress!
   """

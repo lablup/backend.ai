@@ -164,7 +164,7 @@ type CreateDeploymentIngressInput struct {
 	// Frontends The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own.
 	Frontends []CreateIngressFrontendInput `json:"frontends" validate:"min=1,max=100,dive"`
 
-	// TargetPort The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+	// TargetPort The port of the deployment that takes the requests. Leave it out for the first port of the revision; the ingress frontends are then added to the ingress of the first port when there is one.
 	TargetPort *int `json:"target_port" validate:"omitnil,min=1,max=65535"`
 }
 
@@ -829,7 +829,7 @@ type ServerInterface interface {
 	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
-	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
+	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. With no target port and an ingress of the first port there, the ingress frontends are added to it. The caller needs the update permission of the deployment, and the create permission of an ingress in its project for a new ingress or else the update permission of the ingress added to.
 	// (POST /v2/deployments/{deployment_id}/ingresses)
 	CreateDeploymentIngress(w http.ResponseWriter, r *http.Request, deploymentId openapi_types.UUID)
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.
@@ -2670,7 +2670,7 @@ type StrictServerInterface interface {
 	// SearchIngressFrontendsOfDeployment Search the ingress frontends of a deployment. The caller needs the read permission of the deployment; a frontend whose ingress the caller may not read is left out of the page and the total.
 	// (POST /v2/deployments/{deployment_id}/ingress-frontends/search)
 	SearchIngressFrontendsOfDeployment(ctx context.Context, request SearchIngressFrontendsOfDeploymentRequestObject) (SearchIngressFrontendsOfDeploymentResponseObject, error)
-	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
+	// CreateDeploymentIngress Create an ingress of a deployment with its ingress frontends, all or none. With no target port and an ingress of the first port there, the ingress frontends are added to it. The caller needs the update permission of the deployment, and the create permission of an ingress in its project for a new ingress or else the update permission of the ingress added to.
 	// (POST /v2/deployments/{deployment_id}/ingresses)
 	CreateDeploymentIngress(ctx context.Context, request CreateDeploymentIngressRequestObject) (CreateDeploymentIngressResponseObject, error)
 	// SearchIngressesOfDeployment Search the ingresses of a deployment. The caller needs the read permission of the deployment; an ingress the caller may not read is left out of the page and the total.

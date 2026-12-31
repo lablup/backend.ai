@@ -8,6 +8,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/deploymentgroup"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 )
@@ -40,7 +41,7 @@ func (e *env) presetUser(t *testing.T, extra ...entity.Type) context.Context {
 	grant := func(on entity.Type, p rbac.Permission) roleGrant {
 		return roleGrant{ScopeType: entity.ProjectKind{}.Type(), ScopeID: e.project, On: on, Perm: p}
 	}
-	grants := []roleGrant{grant(entity.VFolderKind{}.Type(), rbac.PermissionRead)}
+	grants := []roleGrant{grant(entity.VFolderKind{}.Type(), rbac.PermissionRead), grant(ingress.Kind{}.Type(), rbac.PermissionCreate)}
 	for _, typ := range []entity.Type{deployment.Type(), deploymentgroup.Kind{}.Type()} {
 		grants = append(grants, grant(typ, rbac.PermissionCreate), grant(typ, rbac.PermissionUpdate))
 	}

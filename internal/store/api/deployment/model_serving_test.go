@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -114,7 +115,8 @@ func TestCreateModelNeedsTheCreateOfDeployments(t *testing.T) {
 	e.provisionIn(t, in.Revision.ImageID.Runtime(), project)
 	e.provisionIn(t, in.Revision.ModelMount.VFolderID.Runtime(), project)
 	user := e.grantedUser(t, map[entity.Type]rbac.Permission{
-		deployment.Type(): rbac.PermissionRead, entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
+		deployment.Type(): rbac.PermissionRead, ingress.Kind{}.Type(): rbac.PermissionCreate,
+		entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
 	})
 	_, err := e.store.CreateModel(user, in, noFile())
 	wantKind(t, err, errcode.Forbidden)

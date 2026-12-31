@@ -483,6 +483,34 @@ func TestDeleteAppAddress(t *testing.T) {
 	}
 }
 
+// The Service of a session goes, twice and when absent without an error, and one that
+// Backend.AI did not make stays.
+func TestDeleteSessionAppService(t *testing.T) {
+	e := newAddressEnv(t)
+	address := testAddress()
+	session := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	address.Groups, address.Session = nil, &appaddress.Session{ID: session, Kernel: "kernel"}
+	for i := range address.Backends {
+		address.Backends[i].Port = new(int32(8000 + i))
+	}
+	e.apply(t, address)
+	foreign := entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7()))
+	services := e.client.CoreV1().Services(testNamespace)
+	_, err := services.Create(t.Context(), &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "sn-" + foreign.String()}}, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []entity.SessionID{session, session, foreign} {
+		if err := e.rt.DeleteSessionAppService(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := services.List(t.Context(), metav1.ListOptions{})
+	if err != nil || len(left.Items) != 1 || left.Items[0].Name != "sn-"+foreign.String() {
+		t.Errorf("services left = %+v, %v; want the one of another maker", left, err)
+	}
+}
+
 // routes returns which of names are HTTPRoutes of the cluster.
 func (e addressEnv) routes(t *testing.T, names ...string) []string {
 	t.Helper()

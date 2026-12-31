@@ -20,3 +20,10 @@ type EndedGroup struct {
 	// EnvironmentID is where its Service is, nil for the default one.
 	EnvironmentID *entity.ExecutionEnvironmentID
 }
+
+// EndedSession is a finished session whose app Service is to be deleted.
+type EndedSession struct {
+	ID entity.SessionID
+	// EnvironmentID is where its Service is, nil for the default one.
+	EnvironmentID *entity.ExecutionEnvironmentID
+}

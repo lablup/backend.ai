@@ -128,6 +128,17 @@ func (a *AppAddresses) DeleteAppServices(_ context.Context, groups []appaddress.
 	return nil
 }
 
+// DeleteSessionAppService forgets the Service of the session.
+func (a *AppAddresses) DeleteSessionAppService(_ context.Context, session entity.SessionID) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.takeFailure(); err != nil {
+		return err
+	}
+	delete(a.sessions, session)
+	return nil
+}
+
 // ObserveAppAddress returns the status of the route of the frontend: pending until SetStatus
 // gives another, and pending for an absent one. An applied route whose Service lost the backend is
 // refused, as Envoy Gateway answers for a Service or a port that is not there.
