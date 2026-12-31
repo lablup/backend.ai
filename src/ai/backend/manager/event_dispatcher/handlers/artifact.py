@@ -174,6 +174,12 @@ class ArtifactEventHandler:
             artifact.id, revision=event.revision
         )
 
+        # Update verification_result if verification step was executed
+        if event.verification_result:
+            await self._artifact_repository.update_artifact_revision_verification_result(
+                revision.id, event.verification_result
+            )
+
         if event.success is False:
             log.trace("model import failed", model_id=event.model_id, model_revision=event.revision)
             await self._artifact_repository.update_artifact_revision_status(
@@ -197,12 +203,6 @@ class ArtifactEventHandler:
         if event.digest:
             await self._artifact_repository.update_artifact_revision_digest(
                 revision.id, event.digest
-            )
-
-        # Update verification_result if verification step was executed
-        if event.verification_result:
-            await self._artifact_repository.update_artifact_revision_verification_result(
-                revision.id, event.verification_result
             )
 
         final_status: ArtifactStatus
