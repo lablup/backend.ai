@@ -21,6 +21,7 @@ type source struct {
 	tables   []string // the tables of the schema constants it names
 	catalog  bool     // reads the catalog
 	dynamic  bool     // builds the name of a relation
+	reads    bool     // reads files or names a file of SQL
 	testMain bool     // declares TestMain
 	useCall  bool     // calls useTables
 	tagged   bool     // has the integration build tag
@@ -29,12 +30,22 @@ type source struct {
 
 // patterns are the regular expressions of the SQL in a string literal.
 type patterns struct {
-	word, catalog, cut, verb *regexp.Regexp
+	word, catalog, sqlFile, cut, verb *regexp.Regexp
+	readers                           map[string][]string // import path -> functions that read files
 }
 
 func newPatterns() patterns {
 	return patterns{
-		word: regexp.MustCompile(`[a-z0-9_]+`),
+		word:    regexp.MustCompile(`[a-z0-9_]+`),
+		sqlFile: regexp.MustCompile(`(^|[\w*-])\.sql\b|sqlc\.ya?ml`),
+		readers: map[string][]string{
+			"os":                             {"ReadFile", "Open", "OpenFile", "ReadDir", "DirFS", "OpenRoot", "OpenInRoot"},
+			"io/fs":                          {"ReadFile", "ReadDir", "Glob", "WalkDir", "Sub"},
+			"path/filepath":                  {"Glob", "Walk", "WalkDir"},
+			"go/parser":                      {"ParseFile", "ParseDir"},
+			"os/exec":                        {"Command", "CommandContext"},
+			"golang.org/x/tools/go/packages": {"Load"},
+		},
 		catalog: regexp.MustCompile(`(?i)\b(information_schema|pg_catalog|regclass|to_regclass|pg_get_\w+def|` +
 			`pg_(class|attribute|attrdef|constraint|index|indexes|tables|type|enum|proc|trigger|namespace|views|matviews|depend|inherits|sequences?))\b`),
 		// A literal that ends where the name of a relation, or the rest of it, is appended.
@@ -93,7 +104,7 @@ func (r *reader) read(path string) (source, error) {
 		return source{}, err
 	}
 	s := source{name: file.Name.Name, tagged: integrationTagged(file)}
-	names := fileImports{dbtest: "-", schema: "-", frame: r.frame(path)}
+	names := fileImports{dbtest: "-", schema: "-", frame: r.frame(path), paths: map[string]string{}}
 	for _, spec := range file.Imports {
 		names.add(r.module, spec)
 	}
@@ -117,6 +128,7 @@ func (r *reader) read(path string) (source, error) {
 // fileImports is what the names of a file stand for.
 type fileImports struct {
 	dbtest, schema string
+	paths          map[string]string // name -> import path
 	// frame is set in a package whose ident, tableIdent and fromSQL take the relation from a
 	// schema.Table, which the compiler checks.
 	frame    bool
@@ -200,6 +212,7 @@ func (f *fileImports) add(module string, spec *ast.ImportSpec) {
 	if spec.Name != nil {
 		name = spec.Name.Name
 	}
+	f.paths[name] = path
 	switch path {
 	case module + "/internal/dbtest":
 		f.dbtest = name
@@ -214,6 +227,7 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 		if value, ok := literal(n); ok {
 			s.words = append(s.words, r.patterns.word.FindAllString(strings.ToLower(value), -1)...)
 			s.catalog = s.catalog || r.patterns.catalog.MatchString(value)
+			s.reads = s.reads || r.patterns.sqlFile.MatchString(value)
 			s.dynamic = s.dynamic || r.patterns.verb.MatchString(value)
 		}
 	case *ast.SelectorExpr:
@@ -224,6 +238,7 @@ func (r *reader) node(s *source, names fileImports, n ast.Node) {
 		if x.Name == names.dbtest && (n.Sel.Name == "New" || n.Sel.Name == "ReadOnly") {
 			s.calls = true
 		}
+		s.reads = s.reads || slices.Contains(r.patterns.readers[names.paths[x.Name]], n.Sel.Name)
 		if table, ok := r.constants[n.Sel.Name]; ok && x.Name == names.schema {
 			s.tables = append(s.tables, table)
 		}
@@ -367,6 +382,7 @@ func (b *binary) add(s source) {
 	b.calls = b.calls || s.calls
 	b.catalog = b.catalog || s.catalog
 	b.dynamic = b.dynamic || s.dynamic
+	b.reads = b.reads || s.reads
 	b.words = append(b.words, s.words...)
 	b.tables = append(b.tables, s.tables...)
 }
@@ -420,6 +436,8 @@ func (s *scanner) lines(path string, b binary) ([]string, string) {
 		return whole, "the package is outside internal/store"
 	case b.catalog:
 		return whole, "the code reads the catalog"
+	case b.reads:
+		return whole, "the code reads a file, which may hold SQL"
 	case b.dynamic:
 		return whole, "the code builds the name of a relation"
 	}

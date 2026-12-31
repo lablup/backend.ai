@@ -80,7 +80,9 @@ const storePackage = "internal/store/api/x"
 func testFile(body string) string {
 	return `package x_test
 import (
+	"os"
 	"testing"
+	fp "path/filepath"
 	"example.com/m/internal/dbtest"
 	"example.com/m/internal/store/common/schema"
 )
@@ -107,6 +109,16 @@ func TestWriteTables(t *testing.T) {
 		{name: "DB function of unknown reads", body: `q("SELECT public.run() FROM users")`, want: []string{`"schema all"`, "function run"}},
 		{name: "catalog", body: `q("SELECT 1 FROM pg_indexes, users")`, want: []string{`"schema all"`, "reads the catalog"}},
 		{name: "information schema", body: `q("SELECT 1 FROM information_schema.columns")`, want: []string{`"schema all"`, "reads the catalog"}},
+		{name: "file read", body: `src, _ := os.ReadFile(path)
+	q("SELECT 1 FROM users", string(src))`, want: []string{`"schema all"`, "reads a file"}},
+		{name: "file walk under another import name", body: `fp.WalkDir(root, visit)
+	q("SELECT 1 FROM users")`, want: []string{`"schema all"`, "reads a file"}},
+		{name: "files of a directory", body: `files := os.DirFS(dir)
+	q("SELECT 1 FROM users", files)`, want: []string{`"schema all"`, "reads a file"}},
+		{name: "SQL file named", body: `load("testdata/queries.sql")
+	q("SELECT 1 FROM users")`, want: []string{`"schema all"`, "reads a file"}},
+		{name: "sqlc.yaml named", body: `load(root, "sqlc.yaml")
+	q("SELECT 1 FROM users")`, want: []string{`"schema all"`, "reads a file"}},
 		{name: "no table", body: `q("SELECT 1")`, want: []string{`"schema all"`, "no table was found"}},
 		{name: "appended parameter", body: `f := func(table string) { q("SELECT 1 FROM " + table) }
 	f("users")`, want: []string{`"schema all"`, "builds the name"}},
