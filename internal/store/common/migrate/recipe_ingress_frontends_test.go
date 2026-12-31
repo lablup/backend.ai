@@ -71,7 +71,7 @@ func portsOf(protocol string) string {
 }
 
 // A routePort becomes an item of that port in the default authenticated group, or an empty list
-// where the ports have it with another protocol than HTTP; a recipe without one stays without a
+// where the ports have it with another protocol than HTTP or PREOPEN; a recipe without one stays without a
 // list, and a second run changes nothing.
 func TestRecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
 	t.Parallel()
@@ -104,8 +104,8 @@ func TestRecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
 		},
 		"preopen": {
 			recipeSettings{`{"routePort": 9000}`, []string{`{` + portsOf("PREOPEN") + `}`}},
-			[]string{`{` + empty + `}`, `{` + portsOf("PREOPEN") + `}`},
-			"none",
+			[]string{`{` + item + `}`, `{` + portsOf("PREOPEN") + `}`},
+			"common:authenticated",
 		},
 		"mixed": {
 			recipeSettings{`{"routePort": 9000, ` + http + `}`, []string{`{}`, `{` + tcp + `}`}},
@@ -148,7 +148,7 @@ func TestRecipeFrontendsAreMadeFromTheRoutePort(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	const notice = "8 recipes hold ingressFrontends instead of routePort, 5 of them with an empty list as the port is not HTTP"
+	const notice = "8 recipes hold ingressFrontends instead of routePort, 4 of them with an empty list as the port is not HTTP or preopen"
 	if !slices.Contains(*notices, notice) {
 		t.Errorf("notices = %q, want %q", *notices, notice)
 	}

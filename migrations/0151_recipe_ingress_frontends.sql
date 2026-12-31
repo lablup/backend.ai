@@ -2,7 +2,7 @@
 -- a target port and an ingress gateway group each, instead of routePort. The groups are
 -- references of the recipe: a deleted group leaves a deleted reference. A routePort becomes one
 -- item on that port in the default authenticated group, and an empty list where the port is one
--- of the ports of a configuration with a protocol other than HTTP. With no default group and an
+-- of the ports of a configuration with a protocol other than HTTP or PREOPEN. With no default group and an
 -- item to write the file stops.
 
 -- +goose Up
@@ -34,14 +34,14 @@ DECLARE
     empty bigint;
 BEGIN
     -- The route port of each configuration and whether its ports, the configuration laid over
-    -- the common settings, have it with a protocol other than HTTP.
+    -- the common settings, have it with a protocol other than HTTP or PREOPEN.
     CREATE TEMPORARY TABLE route_ports ON COMMIT DROP AS
     SELECT v.recipe_id, v.id AS revision_id, c.id AS configuration_id,
         COALESCE(c.settings ? 'routePort', false) AS own,
         COALESCE(c.settings -> 'routePort', v.common_settings -> 'routePort') AS port,
         COALESCE(jsonb_path_exists(
             COALESCE(c.settings #> '{initialRevision,ports}', v.common_settings #> '{initialRevision,ports}'),
-            '$[*] ? (@.port == $port && @.protocol != "HTTP")',
+            '$[*] ? (@.port == $port && @.protocol != "HTTP" && @.protocol != "PREOPEN")',
             jsonb_build_object('port', COALESCE(c.settings -> 'routePort', v.common_settings -> 'routePort'))),
             false) AS closed
     FROM public.recipe_revisions v
@@ -54,7 +54,7 @@ BEGIN
     SELECT v.recipe_id, v.id AS revision_id, v.common_settings -> 'routePort' AS port, COALESCE(
         (SELECT CASE WHEN bool_and(r.closed) = bool_or(r.closed) THEN bool_and(r.closed) END
             FROM route_ports r WHERE r.revision_id = v.id AND NOT r.own),
-        jsonb_path_exists(v.common_settings #> '{initialRevision,ports}', '$[*] ? (@.port == $port && @.protocol != "HTTP")',
+        jsonb_path_exists(v.common_settings #> '{initialRevision,ports}', '$[*] ? (@.port == $port && @.protocol != "HTTP" && @.protocol != "PREOPEN")',
             jsonb_build_object('port', v.common_settings -> 'routePort')),
         false) AS closed
     FROM public.recipe_revisions v
@@ -111,7 +111,7 @@ BEGIN
     WHERE jsonb_array_length(c.settings -> 'ingressFrontends') = 1;
 
     IF listed > 0 THEN
-        RAISE NOTICE '% recipes hold ingressFrontends instead of routePort, % of them with an empty list as the port is not HTTP',
+        RAISE NOTICE '% recipes hold ingressFrontends instead of routePort, % of them with an empty list as the port is not HTTP or preopen',
             listed, empty;
     END IF;
 END
