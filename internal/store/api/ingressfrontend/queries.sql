@@ -71,12 +71,19 @@ FROM deployment_revision_ports p
 WHERE p.deployment_revision_id = ANY(@revision_ids::uuid[])
 ORDER BY p.deployment_revision_id, p.position;
 
--- name: GetProjectOfDeployment :one
-SELECT project_id FROM deployments WHERE id = @id;
+-- name: GetDeploymentOfIngress :one
+-- The project of the deployment and its active revisions, read before the create of an ingress.
+SELECT d.project_id, d.target_revision_id, rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = @id;
 
--- name: ListBackendPortsOfDeployment :many
--- The ports of the deployment that have an ingress, null for the first port.
-SELECT port
+-- name: GetProjectOfSession :one
+SELECT project_id::uuid AS project_id FROM sessions WHERE id = @id::uuid;
+
+-- name: ListBackendsOfDeployment :many
+-- The ingresses of the deployment and their ports, null for the first port.
+SELECT ingress_id, port
 FROM ingress_backends
 WHERE entity_type = 'deployment' AND entity_id = @deployment_id::uuid;
 

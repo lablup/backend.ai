@@ -53,6 +53,15 @@ func (r *mutationResolver) CreateDeploymentIngress(ctx context.Context, deployme
 	return ingressNode(v), nil
 }
 
+// CreateSessionIngress is the resolver for the createSessionIngress field.
+func (r *mutationResolver) CreateSessionIngress(ctx context.Context, sessionID uuid.UUID, input gen.CreateSessionIngressInput) (*gen.Ingress, error) {
+	v, err := r.Frontends.CreateSessionIngress(ctx, sessionIngressCreate(sessionID, input))
+	if err != nil {
+		return nil, ingressFrontendInputError(err)
+	}
+	return ingressNode(v), nil
+}
+
 // CreateIngressFrontend is the resolver for the createIngressFrontend field.
 func (r *mutationResolver) CreateIngressFrontend(ctx context.Context, ingressID uuid.UUID, input gen.CreateIngressFrontendInput) (*gen.IngressFrontend, error) {
 	v, err := r.Frontends.CreateFrontend(ctx, ingressFrontendCreate(ingressID, input))

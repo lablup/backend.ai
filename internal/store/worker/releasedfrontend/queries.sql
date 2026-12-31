@@ -60,3 +60,21 @@ DELETE FROM runtime_objects o
 WHERE o.external_kind = @kind::text AND o.observed->>'execution_environment_id' IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM execution_environments e WHERE e.id = (o.observed->>'execution_environment_id')::uuid)
     AND NOT EXISTS (SELECT 1 FROM replica_groups g WHERE g.id = o.target_id);
+
+-- name: ListEndedSessionServices :many
+-- The sessions finished for grace or longer that have a Service registered and no ingress
+-- frontend left, so that no route sends to it. A finished session is not started again and gets no
+-- frontend. The one never tried comes first, then the one tried longest ago.
+SELECT s.id, rg.execution_environment_id
+FROM runtime_objects o
+JOIN sessions s ON s.id = o.target_id
+LEFT JOIN resource_groups rg ON rg.id = s.resource_group_id
+WHERE o.external_kind = @kind::text AND s.state IN ('terminated', 'cancelled') AND s.terminated_at <= now() - @grace::interval
+    AND NOT EXISTS (
+        SELECT 1
+        FROM ingress_backends b
+        JOIN ingress_frontends f ON f.ingress_id = b.ingress_id
+        WHERE b.entity_type = 'session' AND b.entity_id = s.id
+    )
+ORDER BY o.observed_at NULLS FIRST, s.id
+LIMIT @lim;

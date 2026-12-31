@@ -155,8 +155,8 @@
 // `rg-<replica group id>` for each replica group, then one HTTPRoute `app-<frontend id>` for the
 // ingress frontend with the ratio of the groups. An address of a session writes one Service
 // `sn-<session id>` instead, which selects the Pod of its main kernel by the kernel id, and the
-// HTTPRoute sends to it alone; every backend of a session names its port, and DeleteAppServices
-// does not delete that Service. An address with Previous is written as the HTTPRoute
+// HTTPRoute sends to it alone; every backend of a session names its port, and
+// DeleteSessionAppService deletes that Service. An address with Previous is written as the HTTPRoute
 // `app-<frontend id>-previous`, so that both addresses take requests until DeleteAppPreviousRoute.
 // Each Service has one port for each ingress backend of the deployment or the session, whose
 // number comes from the id of the backend and stays when the port of the backend changes. The
@@ -167,8 +167,8 @@
 // make is a rejection and is not deleted. The spec of an object is compared with the wanted one, so
 // a change made in the cluster is reverted. ObserveAppAddress answers applied once Envoy Gateway
 // accepted the HTTPRoute and resolved its backends at its generation; a backend it has not found
-// is pending, as it may read the route before the new Service. DeleteAppRoute, both routes, and
-// DeleteAppServices delete the objects.
+// is pending, as it may read the route before the new Service. DeleteAppRoute, both routes,
+// DeleteAppServices and DeleteSessionAppService delete the objects.
 //
 // The container receives the plain variables BACKENDAI_KERNEL_ID, BACKENDAI_SESSION_ID and
 // BACKENDAI_CLUSTER_*, the variables of the kernel entrypoint (domain/kernelentrypoint), and the

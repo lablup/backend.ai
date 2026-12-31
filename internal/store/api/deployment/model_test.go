@@ -9,6 +9,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/deployment"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
@@ -136,7 +137,10 @@ func TestModelDeploymentPermissions(t *testing.T) {
 	project := in.ProjectID.Runtime()
 	e.provisionIn(t, in.Revision.ImageID.Runtime(), project)
 	e.provisionIn(t, in.Revision.ModelMount.VFolderID.Runtime(), project)
-	references := map[entity.Type]rbac.Permission{entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead}
+	references := map[entity.Type]rbac.Permission{
+		entity.ImageKind{}.Type(): rbac.PermissionRead, entity.VFolderKind{}.Type(): rbac.PermissionRead,
+		ingress.Kind{}.Type(): rbac.PermissionCreate,
+	}
 	with := func(typ entity.Type, p rbac.Permission) context.Context {
 		grants := map[entity.Type]rbac.Permission{typ: p}
 		for k, v := range references {

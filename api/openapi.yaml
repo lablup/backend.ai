@@ -9225,7 +9225,7 @@ components:
           minItems: 1
           type: array
         target_port:
-          description: The port of the deployment that takes the requests. Leave it out for the first port of the revision.
+          description: The port of the deployment that takes the requests. Leave it out for the first port of the revision; the ingress frontends are then added to the ingress of the first port when there is one.
           maximum: 65535
           minimum: 1
           nullable: true
@@ -10618,6 +10618,25 @@ components:
         - placement_direction
         - placement_enforcement
       type: object
+    CreateSessionIngressInput:
+      description: Input for creating an ingress of an app of a session.
+      properties:
+        app_name:
+          description: Name of an HTTP app of the session.
+          maxLength: 256
+          minLength: 1
+          type: string
+        frontends:
+          description: The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
+          items:
+            $ref: '#/components/schemas/CreateIngressFrontendInput'
+          maxItems: 100
+          minItems: 1
+          nullable: true
+          type: array
+      required:
+        - app_name
+      type: object
     CreateSessionInput:
       description: Input for creating a session. Left out values come from `sessionTemplateId`, then from the session profile and the scheduling profile; a value in the input wins. `imageId`, `deviceModelId`, `resources`, `shmem`, `environ`, `mounts`, `preopenPorts` and `bootstrapScript` apply to every group when `kernelGroups` is left out; `clusterSize` above 1 makes one `main` group and the rest `sub`.
       properties:
@@ -10664,7 +10683,7 @@ components:
           format: uuid
           type: string
         ingress_frontends:
-          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With `recipe` or `session_template_id`, left out or `null` takes the list of the recipe or the template, and a list, an empty one too, replaces it.'
+          description: 'Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, neither at its creation nor when one is started. An ingress of an app can still be created on the session afterwards. With `recipe` or `session_template_id`, left out or `null` takes the list of the recipe or the template, and a list, an empty one too, replaces it.'
           items:
             $ref: '#/components/schemas/SessionIngressFrontendInput'
           maxItems: 100
@@ -49332,7 +49351,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image, a folder or the recipe.
+          description: The caller lacks the permission on the project, the image, a folder or the recipe, or, unless `ingress_frontends` is an empty list, the permission to create ingresses in the project.
         "404":
           content:
             application/problem+json:
@@ -49469,7 +49488,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The revision is the current one with no deployment under way, the termination is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
+          description: The revision is the current one with no deployment under way, the termination is requested, the revision lacks the port of an ingress frontend that is not being released or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port. A model revision whose ports are not filled yet is not refused for its ports.
       summary: Make a revision of the deployment its target revision.
       tags:
         - deployments
@@ -49753,7 +49772,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ingress'
-          description: The new ingress and its ingress frontends, waiting to be applied.
+          description: The new ingress, or the one added to, and its ingress frontends, waiting to be applied.
         "400":
           content:
             application/problem+json:
@@ -49765,7 +49784,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller reads the deployment and may not update it, or may not create an ingress in its project.
+          description: The caller reads the deployment and may not update it, may not create an ingress in its project for a new ingress, or may not update the ingress added to.
         "404":
           content:
             application/problem+json:
@@ -49777,8 +49796,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The port of the deployment has an ingress, a name or a strict port is in use, or the deployment is terminating.
-      summary: Create an ingress of a deployment with its ingress frontends, all or none. The caller needs the update permission of the deployment and the create permission of an ingress in its project.
+          description: The target port has an ingress, the ingress added to has an ingress frontend of the port in the ingress gateway group or is being deleted, two ingresses are of the first port, a name or a strict port is in use, or the deployment is terminating.
+      summary: Create an ingress of a deployment with its ingress frontends, all or none. With no target port and an ingress of the first port there, the ingress frontends are added to it. The caller needs the update permission of the deployment, and the create permission of an ingress in its project for a new ingress or else the update permission of the ingress added to.
       tags:
         - ingress-frontends
   /v2/deployments/{deployment_id}/ingresses/search:
@@ -56914,7 +56933,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The caller lacks the permission on the project, the image, a folder, an agent or the recipe.
+          description: The caller lacks the permission on the project, the image, a folder, an agent or the recipe, or, unless `ingress_frontends` is an empty list, the permission to create ingresses in the project.
         "404":
           content:
             application/problem+json:
@@ -57057,7 +57076,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend that is not being released or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port. A model revision whose ports are not filled yet is not refused for its ports.
       summary: Activate the deployment revision of a model revision.
       tags:
         - model-deployments
@@ -61567,7 +61586,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The recipe is deleted, the project of a deployment recipe is not ready, or the termination of the deployment is requested.
-      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. For a session, also where an item of `ingressFrontends` names a group the domain and the project do not both allow, an app that the main kernel does not have or a TCP app. For a deployment or a model deployment, also where an item of `ingressFrontends` names a port that is not an HTTP or preopen port of the revision or a group the domain and the project do not both allow, or two items name one port and group, where its strategy settings do not fit its strategy (`rolling` when none is written), a runtime variant preset of its preset values or of an input without a value that the start needs is not of its runtime variant, or the preset of such an input was deleted; and for a deployment, where its health check or metrics endpoint lacks a port or a path or names a port that is not in `ports`. A revision added to a deployment takes no strategy and no ingress frontends, so they are not judged there. With no list of `ingressFrontends`, a configuration whose first port is HTTP or preopen is also in neither list where there is no default authenticated ingress gateway group the domain and the project both may use; a model deployment of a runtime variant that reads the configuration files of the model folder counts as having such a port. A model deployment is also in neither list where its model definition, the default of the runtime variant with `modelDefinition` over it, is one `createModelDeployment` refuses, such as one with no `service.port`, one with no start command beside a preset value of the target `args` (an input of that target without a value that the start needs counts, save a flag). A configuration is also in neither list where a value the create needs is not written and no input gives it, such as the startup command of a batch session, `sessionType` beside a `batch`, the delimiters of an `interpolation`, or the runtime variant, the model folder or a preset value of a model deployment. A start that writes the value takes the configuration. A start is refused, though suggested, for what is not judged here. That is the model definition of a runtime variant that reads the configuration files of the model folder, and the tier, sudo, uid and pending limits of a resource policy.
+      summary: Suggest what a recipe can start with in a project or a deployment, without reserving anything. Needs the read permission of the recipe, and the create permission of its kind in the project or the update permission of the deployment. A configuration is in neither list for a resource group that does not take its session type, or where its resources miss a required slot, name a disabled slot, ask for a GPU in two ways or are empty with no session profile to fill them, where its shared memory is not smaller than its memory, or where no image is written and, for a session, no session profile gives one. For a session, also where an item of `ingressFrontends` names a group the domain and the project do not both allow, an app that the main kernel does not have or a TCP app. For a deployment or a model deployment, also where an item of `ingressFrontends` names a port that is not an HTTP or preopen port of the revision or a group the domain and the project do not both allow, two items name one port and group, or one item has no `targetPort` and another names the first port, where its strategy settings do not fit its strategy (`rolling` when none is written), a runtime variant preset of its preset values or of an input without a value that the start needs is not of its runtime variant, or the preset of such an input was deleted; and for a deployment, where its health check or metrics endpoint lacks a port or a path or names a port that is not in `ports`. A revision added to a deployment takes no strategy and no ingress frontends, so they are not judged there. With no list of `ingressFrontends`, a configuration whose first port is HTTP or preopen is also in neither list where there is no default authenticated ingress gateway group the domain and the project both may use; a model deployment of a runtime variant that reads the configuration files of the model folder counts as having such a port. A model deployment is also in neither list where its model definition, the default of the runtime variant with `modelDefinition` over it, is one `createModelDeployment` refuses, such as one with no `service.port`, one with no start command beside a preset value of the target `args` (an input of that target without a value that the start needs counts, save a flag). A configuration is also in neither list where a value the create needs is not written and no input gives it, such as the startup command of a batch session, `sessionType` beside a `batch`, the delimiters of an `interpolation`, or the runtime variant, the model folder or a preset value of a model deployment. A start that writes the value takes the configuration. A start is refused, though suggested, for what is not judged here. That is the model definition of a runtime variant that reads the configuration files of the model folder, and the tier, sudo, uid and pending limits of a resource policy. A start that creates a deployment or a model deployment is also refused to a user without the create permission of `ingress` in the project, unless its list of `ingressFrontends` is empty.
       tags:
         - recipes
   /v2/replica-groups/{replica_group_id}:
@@ -67641,6 +67660,56 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: The caller may not read the session, or it does not exist.
       summary: Search the ingress frontends of a session. The caller needs the read permission of the session; a frontend whose ingress the caller may not read is left out of the page and the total.
+      tags:
+        - ingress-frontends
+  /v2/sessions/{session_id}/ingresses:
+    post:
+      operationId: createSessionIngress
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionIngressInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingress'
+          description: The new ingress and its ingress frontends, waiting to be applied.
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: A field broke an input rule, the session has no app of the name or it is a TCP app, a port is outside the pool of an ingress gateway group, an ingress gateway group is not allowed or is named twice, there is no default ingress gateway group, or the session is a replica of a deployment. Also no session of this id for a caller other than a superadmin, or one the caller may not read; the answer does not tell the two apart.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The caller reads the session and may not update it, or may not create an ingress in its project.
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No session of this id, for a superadmin.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The app has an ingress, a name or a strict port is in use, or the session has ended or is being terminated.
+      summary: Create an ingress of an HTTP app of a session with its ingress frontends, all or none. The caller needs the update permission of the session and the create permission of an ingress in its project.
       tags:
         - ingress-frontends
   /v2/sessions/{session_id}/ingresses/search:

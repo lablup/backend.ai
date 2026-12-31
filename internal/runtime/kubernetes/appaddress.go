@@ -20,6 +20,7 @@ import (
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/lablup/backend.ai/internal/domain/appaddress"
+	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/gatewayauth"
 )
@@ -379,6 +380,13 @@ func (r *Runtime) DeleteAppServices(ctx context.Context, groups []appaddress.Gro
 		}
 	}
 	return nil
+}
+
+// DeleteSessionAppService deletes the Service of the apps of the session, as DeleteAppServices
+// does.
+func (r *Runtime) DeleteSessionAppService(ctx context.Context, session entity.SessionID) error {
+	services := r.client.CoreV1().Services(r.opts.Namespace)
+	return removeMade[*corev1.Service](ctx, r.limit, services, r.sessionService(appaddress.Session{ID: session}, nil))
 }
 
 // ObserveAppAddress reads whether the Gateway serves the HTTPRoute of the frontend: Envoy Gateway

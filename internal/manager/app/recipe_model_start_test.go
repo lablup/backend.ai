@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/manager/app"
@@ -32,7 +33,7 @@ func TestServerStartsAModelDeploymentFromARecipe(t *testing.T) {
 	var user uuid.UUID
 	w.Scan(t, &user, `SELECT id FROM users WHERE id = @id`, pgx.NamedArgs{"id": w.User})
 	seed.NewRole(t, pool, seed.Role{Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](user)}, Grants: []seed.Grant{
-		{On: model, Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
+		{On: model, Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate}, {On: model, Perm: rbac.PermissionRead},
 		{On: model, Perm: rbac.PermissionUpdate}, {On: model, Perm: rbac.PermissionSoftDelete},
 		{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
 	}})

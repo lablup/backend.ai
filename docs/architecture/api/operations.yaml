@@ -53,7 +53,7 @@ graphql:
     create: [addImageAlias]
     purge: [removeImageAlias]
   ingress:
-    create: [createDeploymentIngress]
+    create: [createDeploymentIngress, createSessionIngress]
     update: [moveIngressFrontend]
   ingress_access:
     link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]
@@ -133,7 +133,7 @@ rest:
     create: [addImageAlias]
     purge: [removeImageAlias]
   ingress:
-    create: [createDeploymentIngress]
+    create: [createDeploymentIngress, createSessionIngress]
     update: [moveIngressFrontend]
   ingress_access:
     link: [unlinkDomainIngressGatewayGroup, unlinkProjectIngressGatewayGroup]

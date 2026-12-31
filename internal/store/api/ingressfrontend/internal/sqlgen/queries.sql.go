@@ -17,6 +17,27 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
+const getDeploymentOfIngress = `-- name: GetDeploymentOfIngress :one
+SELECT d.project_id, d.target_revision_id, rg.current_revision_id
+FROM deployments d
+LEFT JOIN replica_groups rg ON rg.id = d.primary_replica_group_id
+WHERE d.id = $1
+`
+
+type GetDeploymentOfIngressRow struct {
+	ProjectID         entity.ProjectID
+	TargetRevisionID  uuid.NullUUID
+	CurrentRevisionID uuid.NullUUID
+}
+
+// The project of the deployment and its active revisions, read before the create of an ingress.
+func (q *Queries) GetDeploymentOfIngress(ctx context.Context, db DBTX, id entity.DeploymentID) (GetDeploymentOfIngressRow, error) {
+	row := db.QueryRow(ctx, getDeploymentOfIngress, id)
+	var i GetDeploymentOfIngressRow
+	err := row.Scan(&i.ProjectID, &i.TargetRevisionID, &i.CurrentRevisionID)
+	return i, err
+}
+
 const getIngressFrontendTarget = `-- name: GetIngressFrontendTarget :one
 SELECT f.ingress_id, b.entity_type, b.entity_id
 FROM ingress_frontends f
@@ -57,13 +78,13 @@ func (q *Queries) GetIngressGatewayPlace(ctx context.Context, db DBTX, id ingres
 	return i, err
 }
 
-const getProjectOfDeployment = `-- name: GetProjectOfDeployment :one
-SELECT project_id FROM deployments WHERE id = $1
+const getProjectOfSession = `-- name: GetProjectOfSession :one
+SELECT project_id::uuid AS project_id FROM sessions WHERE id = $1::uuid
 `
 
-func (q *Queries) GetProjectOfDeployment(ctx context.Context, db DBTX, id entity.DeploymentID) (entity.ProjectID, error) {
-	row := db.QueryRow(ctx, getProjectOfDeployment, id)
-	var project_id entity.ProjectID
+func (q *Queries) GetProjectOfSession(ctx context.Context, db DBTX, id uuid.UUID) (uuid.UUID, error) {
+	row := db.QueryRow(ctx, getProjectOfSession, id)
+	var project_id uuid.UUID
 	err := row.Scan(&project_id)
 	return project_id, err
 }
@@ -106,26 +127,31 @@ func (q *Queries) IngressTokenReferred(ctx context.Context, db DBTX, ingressID u
 	return found, err
 }
 
-const listBackendPortsOfDeployment = `-- name: ListBackendPortsOfDeployment :many
-SELECT port
+const listBackendsOfDeployment = `-- name: ListBackendsOfDeployment :many
+SELECT ingress_id, port
 FROM ingress_backends
 WHERE entity_type = 'deployment' AND entity_id = $1::uuid
 `
 
-// The ports of the deployment that have an ingress, null for the first port.
-func (q *Queries) ListBackendPortsOfDeployment(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]pgtype.Int4, error) {
-	rows, err := db.Query(ctx, listBackendPortsOfDeployment, deploymentID)
+type ListBackendsOfDeploymentRow struct {
+	IngressID ingress.IngressID
+	Port      pgtype.Int4
+}
+
+// The ingresses of the deployment and their ports, null for the first port.
+func (q *Queries) ListBackendsOfDeployment(ctx context.Context, db DBTX, deploymentID uuid.UUID) ([]ListBackendsOfDeploymentRow, error) {
+	rows, err := db.Query(ctx, listBackendsOfDeployment, deploymentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.Int4{}
+	items := []ListBackendsOfDeploymentRow{}
 	for rows.Next() {
-		var port pgtype.Int4
-		if err := rows.Scan(&port); err != nil {
+		var i ListBackendsOfDeploymentRow
+		if err := rows.Scan(&i.IngressID, &i.Port); err != nil {
 			return nil, err
 		}
-		items = append(items, port)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

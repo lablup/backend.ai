@@ -13,6 +13,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/recipe"
@@ -54,7 +55,7 @@ func (e *env) deployer(t *testing.T) {
 	t.Helper()
 	e.launcher(t)
 	seed.NewRole(t, e.pool, seed.Role{Scope: e.project.Runtime(), Users: []entity.UserID{e.user}, Grants: []seed.Grant{
-		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate},
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 	}})
 }

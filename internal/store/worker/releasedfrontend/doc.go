@@ -13,4 +13,7 @@
 //     left a record of. A group of before this record is due too.
 //   - RecordGroup records the result in runtime_objects (kind `app_service`); the record of a
 //     purged group goes once its Service is deleted or its execution environment is.
+//   - DueSessions returns the sessions finished for a grace time that have a Service registered
+//     (kind `session_app_service`) and no ingress frontend left.
+//   - RecordSession deletes the registration of a deleted Service; a failure is recorded on it.
 package workerreleasedfrontend

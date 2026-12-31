@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/history"
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
+	"github.com/lablup/backend.ai/internal/store/common/ingressuse"
 	"github.com/lablup/backend.ai/internal/store/common/row"
 	"github.com/lablup/backend.ai/internal/store/common/runtimeobject"
 )
@@ -75,6 +76,8 @@ type Writer struct {
 	history      *history.Writer
 	// objects deletes what was registered for a removed frontend.
 	objects *runtimeobject.Writer
+	// defaults reads the default group of an ingress that names none.
+	defaults *ingressuse.Writer
 }
 
 // New returns a Writer.
@@ -88,7 +91,7 @@ func New(rules Rules, o Options) (*Writer, error) {
 	if o.NameAttempts == 0 {
 		o.NameAttempts = defaultNameAttempts
 	}
-	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph(), history: history.New(), objects: runtimeobject.New()}, nil
+	return &Writer{rules: rules, nameAttempts: o.NameAttempts, q: sqlgen.New(), graph: row.NewGraph(), history: history.New(), objects: runtimeobject.New(), defaults: ingressuse.New()}, nil
 }
 
 // Input is the address to create.

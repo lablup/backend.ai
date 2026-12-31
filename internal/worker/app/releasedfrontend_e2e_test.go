@@ -97,6 +97,18 @@ func (e *releasedEnv) DeleteAppServices(ctx context.Context, _ *entity.Execution
 	return e.cluster.AppAddress.DeleteAppServices(ctx, groups)
 }
 
+func (e *releasedEnv) DueSessions(ctx context.Context, grace time.Duration, limit int) ([]ingressfrontend.EndedSession, error) {
+	return e.store.DueSessions(ctx, grace, limit)
+}
+
+func (e *releasedEnv) RecordSession(ctx context.Context, session ingressfrontend.EndedSession, deleted bool) error {
+	return e.store.RecordSession(ctx, session, deleted)
+}
+
+func (e *releasedEnv) DeleteSessionAppService(ctx context.Context, _ *entity.ExecutionEnvironmentID, session entity.SessionID) error {
+	return e.cluster.AppAddress.DeleteSessionAppService(ctx, session)
+}
+
 func (e *releasedEnv) job() *releasedfrontendjob.Job {
 	e.t.Helper()
 	job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{Store: e, Routes: e, Runtimes: e, Clock: reconcile.SystemClock{}},
@@ -365,6 +377,10 @@ func (releasedRoutes) DeleteAppServices(context.Context, *entity.ExecutionEnviro
 	return nil
 }
 
+func (releasedRoutes) DeleteSessionAppService(context.Context, *entity.ExecutionEnvironmentID, entity.SessionID) error {
+	return nil
+}
+
 func (releasedRoutes) Loaded() bool { return true }
 
 // The deployment Machine does not write a releasing frontend, and its routes are deleted in the
@@ -488,6 +504,36 @@ type releasedPass struct {
 	// serviceAsked and recorded are the groups asked of the cluster and the result recorded.
 	serviceAsked []uuid.UUID
 	recorded     map[uuid.UUID]bool
+
+	sessions []ingressfrontend.EndedSession
+	// refusedSession is the session whose Service cannot be deleted.
+	refusedSession   entity.SessionID
+	recordedSessions map[entity.SessionID]bool
+}
+
+func (p *releasedPass) DueSessions(context.Context, time.Duration, int) ([]ingressfrontend.EndedSession, error) {
+	return p.sessions, nil
+}
+
+func (p *releasedPass) RecordSession(_ context.Context, session ingressfrontend.EndedSession, deleted bool) error {
+	if p.recordedSessions == nil {
+		p.recordedSessions = map[entity.SessionID]bool{}
+	}
+	p.recordedSessions[session.ID] = deleted
+	return nil
+}
+
+// DeleteSessionAppService is DeleteAppRoute for the Service of a session, and fails the refused one.
+func (p *releasedPass) DeleteSessionAppService(ctx context.Context, env *entity.ExecutionEnvironmentID, session entity.SessionID) error {
+	p.serviceAsked = append(p.serviceAsked, session.UUID())
+	if session == p.refusedSession {
+		return errors.New("refused")
+	}
+	if *env != p.silent {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (p *releasedPass) DueGroups(context.Context, time.Duration, int) ([]ingressfrontend.EndedGroup, error) {
@@ -590,6 +636,51 @@ func TestAnEnvironmentThatDoesNotAnswerIsAskedOnceAPassForServices(t *testing.T)
 	if want := (map[uuid.UUID]bool{first.ID: false, second.ID: false, third.ID: true}); !maps.Equal(p.recorded, want) {
 		t.Errorf("recorded = %v, want %v", p.recorded, want)
 	}
+}
+
+// The Service of one session that cannot be deleted does not hold back the others, and an
+// environment that does not answer is asked once a pass for the Services of sessions too.
+func TestASessionServiceThatCannotBeDeletedDoesNotHoldBackTheOthers(t *testing.T) {
+	silent := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	answering := entity.NewID[entity.ExecutionEnvironmentKind](uuid.Must(uuid.NewV7()))
+	ended := func(env *entity.ExecutionEnvironmentID) ingressfrontend.EndedSession {
+		return ingressfrontend.EndedSession{ID: entity.NewID[entity.SessionKind](uuid.Must(uuid.NewV7())), EnvironmentID: env}
+	}
+	pass := func(p *releasedPass, timeout time.Duration) {
+		t.Helper()
+		job, err := releasedfrontendjob.New(releasedfrontendjob.Deps{Store: p, Routes: p, Runtimes: p, Clock: reconcile.SystemClock{}},
+			releasedfrontendjob.Options{CallTimeout: timeout})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := job.Once(workerContext(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(p *releasedPass, asked []ingressfrontend.EndedSession, deleted map[entity.SessionID]bool) {
+		t.Helper()
+		ids := make([]uuid.UUID, len(asked))
+		for i, s := range asked {
+			ids[i] = s.ID.UUID()
+		}
+		if !slices.Equal(p.serviceAsked, ids) {
+			t.Errorf("asked = %v, want %v", p.serviceAsked, ids)
+		}
+		if !maps.Equal(p.recordedSessions, deleted) {
+			t.Errorf("recorded = %v, want %v", p.recordedSessions, deleted)
+		}
+	}
+
+	refused, other := ended(&answering), ended(&answering)
+	p := &releasedPass{sessions: []ingressfrontend.EndedSession{refused, other}, silent: silent, refusedSession: refused.ID}
+	pass(p, 0)
+	check(p, p.sessions, map[entity.SessionID]bool{refused.ID: false, other.ID: true})
+
+	first, second, third := ended(&silent), ended(&silent), ended(&answering)
+	p = &releasedPass{sessions: []ingressfrontend.EndedSession{first, second, third}, silent: silent}
+	// The time of a request is over as soon as it starts, so nothing waits.
+	pass(p, time.Nanosecond)
+	check(p, []ingressfrontend.EndedSession{first, third}, map[entity.SessionID]bool{first.ID: false, second.ID: false, third.ID: true})
 }
 
 // releasedWaker ignores the wake-ups.

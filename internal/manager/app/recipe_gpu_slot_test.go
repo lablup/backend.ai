@@ -10,6 +10,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/dbtest/seed"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 )
@@ -23,7 +24,7 @@ func TestServerStartsADeploymentRecipeWithTheGPUInputsOfASession(t *testing.T) {
 	seed.NewRole(t, e.pool, seed.Role{
 		Scope: project.Runtime(), Users: []entity.UserID{entity.NewID[entity.UserKind](w.User)},
 		Grants: []seed.Grant{
-			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
+			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate}, {On: ingress.Kind{}.Type(), Perm: rbac.PermissionCreate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionUpdate},
 			{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionRead},
 			{On: entity.VFolderKind{}.Type(), Perm: rbac.PermissionRead},
