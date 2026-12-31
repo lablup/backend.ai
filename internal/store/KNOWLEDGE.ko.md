@@ -7,14 +7,28 @@ keywords: [store/api, store/worker, store/common, capability, row, search, histo
 sources:
   - internal/store/api/audit
   - internal/store/api/entityext
+  - internal/store/api/pipeline/public.go
+  - internal/store/api/pipeline/readable.go
+  - internal/store/api/pipeline/worker.go
   - internal/store/api/rbac
+  - internal/store/api/search/cond.go
+  - internal/store/api/search/partition.go
+  - internal/store/api/search/search.go
+  - internal/store/api/standard/rows.go
+  - internal/store/api/standard/signedin.go
   - internal/store/api/writepos
-  - internal/store/common
+  - internal/store/common/graph/graph.go
+  - internal/store/common/history/history.go
+  - internal/store/common/plan/plan.go
+  - internal/store/common/row/graph.go
+  - internal/store/common/row/spec.go
+  - internal/store/common/secretcol/secretcol.go
+  - internal/store/common/sql/doc.go
+  - internal/store/common/wakeup/wakeup.go
   - internal/store/worker/history
   - internal/store/worker/lease
   - internal/store/worker/listen
   - internal/domain/capability
-  - internal/domain/gpufit
   - internal/domain/lifecycle
   - internal/domain/query
   - internal/domain/rbac

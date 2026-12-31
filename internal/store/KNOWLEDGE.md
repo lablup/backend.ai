@@ -17,9 +17,13 @@ sources:
   - internal/store/api/standard/rows.go
   - internal/store/api/standard/signedin.go
   - internal/store/api/writepos
+  - internal/store/common/graph/graph.go
   - internal/store/common/history/history.go
+  - internal/store/common/plan/plan.go
   - internal/store/common/row/graph.go
   - internal/store/common/row/spec.go
+  - internal/store/common/secretcol/secretcol.go
+  - internal/store/common/sql/doc.go
   - internal/store/common/wakeup/wakeup.go
   - internal/store/worker/history
   - internal/store/worker/lease
