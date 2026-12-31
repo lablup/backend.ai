@@ -42,5 +42,23 @@ class DeleteVFSStorageInput(BaseRequestModel):
 class AdminSearchVFSStoragesInput(BaseRequestModel):
     """Input for searching VFS storages (admin, no scope)."""
 
+    first: int | None = Field(
+        default=None,
+        ge=1,
+        description="Cursor-based: number of items after cursor. Added in 26.4.24.",
+    )
+    after: str | None = Field(
+        default=None,
+        description="Cursor-based: start cursor (exclusive). Added in 26.4.24.",
+    )
+    last: int | None = Field(
+        default=None,
+        ge=1,
+        description="Cursor-based: number of items before cursor. Added in 26.4.24.",
+    )
+    before: str | None = Field(
+        default=None,
+        description="Cursor-based: end cursor (exclusive). Added in 26.4.24.",
+    )
     limit: int | None = Field(default=None, ge=1, description="Max results per page")
     offset: int | None = Field(default=None, ge=0, description="Pagination offset")

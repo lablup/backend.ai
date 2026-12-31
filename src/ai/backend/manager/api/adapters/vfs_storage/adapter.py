@@ -18,9 +18,11 @@ from ai.backend.common.dto.manager.v2.vfs_storage.response import (
     UpdateVFSStoragePayload,
     VFSStorageNode,
 )
+from ai.backend.manager.api.adapter_options.pagination.pagination import PaginationSpec
 from ai.backend.manager.api.adapters.base import BaseAdapter
 from ai.backend.manager.data.vfs_storage.types import VFSStorageData
 from ai.backend.manager.models.vfs_storage.conditions import VFSStorageConditions
+from ai.backend.manager.models.vfs_storage.row import VFSStorageRow
 from ai.backend.manager.repositories.base import BatchQuerier, OffsetPagination, Updater
 from ai.backend.manager.repositories.base.creator import Creator
 from ai.backend.manager.repositories.vfs_storage import VFSStorageCreatorSpec
@@ -33,7 +35,10 @@ from ai.backend.manager.services.vfs_storage.actions.search import SearchVFSStor
 from ai.backend.manager.services.vfs_storage.actions.update import UpdateVFSStorageAction
 from ai.backend.manager.types import OptionalState
 
-DEFAULT_PAGINATION_LIMIT = 10
+_PAGINATION_SPEC = PaginationSpec(
+    forward_order=VFSStorageRow.id.asc(),
+    cursor_column=VFSStorageRow.id,
+)
 
 
 class VFSStorageAdapter(BaseAdapter):
@@ -58,11 +63,17 @@ class VFSStorageAdapter(BaseAdapter):
 
     async def search(self, input: AdminSearchVFSStoragesInput) -> AdminSearchVFSStoragesPayload:
         """Search VFS storages with pagination."""
-        pagination = OffsetPagination(
-            limit=input.limit if input.limit is not None else DEFAULT_PAGINATION_LIMIT,
-            offset=input.offset if input.offset is not None else 0,
+        querier = self._build_querier(
+            conditions=[],
+            orders=[],
+            pagination_spec=_PAGINATION_SPEC,
+            first=input.first,
+            after=input.after,
+            last=input.last,
+            before=input.before,
+            limit=input.limit,
+            offset=input.offset,
         )
-        querier = BatchQuerier(conditions=[], orders=[], pagination=pagination)
         action_result = await self._processors.vfs_storage.search_vfs_storages.wait_for_complete(
             SearchVFSStoragesAction(querier=querier)
         )
