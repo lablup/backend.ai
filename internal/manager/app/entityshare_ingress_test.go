@@ -74,7 +74,10 @@ func TestServerResolvesTheIngressOfASharedIngressForWhoReadsIt(t *testing.T) {
 	f := newAccessTokenFixture(t)
 	f.newUser("sharee")
 	seed.NewRole(t, f.rows.pool, seed.Role{Scope: f.users["sharee"].Runtime(), Users: []entity.UserID{f.users["sharee"]},
-		Grants: []seed.Grant{{On: entity.UserKind{}.Type(), Perm: rbac.PermissionRead}}})
+		Grants: []seed.Grant{
+			{On: entity.UserKind{}.Type(), Perm: rbac.PermissionRead},
+			{On: entity.EntityShareKind{}.Type(), Perm: rbac.PermissionUpdate},
+		}})
 	recipient := `{"user_id":"` + f.users["sharee"].String() + `"}`
 	f.shareIngress(f.deployment, recipient)
 	f.shareIngress(f.session, recipient)
