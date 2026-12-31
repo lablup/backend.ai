@@ -6,7 +6,12 @@ scope: internal/domain/image
 keywords: [image, ImageAlias, image_resource_limits, labelOverrides, service-ports]
 sources:
   - internal/domain/image
-  - internal/store/api/image
+  - internal/store/api/image/search.go
+  - internal/store/api/image/rows.go
+  - internal/store/api/image/store.go
+  - internal/store/api/image/specs.go
+  - internal/store/api/image/alias.go
+  - internal/store/api/image/queries.sql
   - internal/store/worker/image
 generated:
   by: claude-code/sonnet-5.6

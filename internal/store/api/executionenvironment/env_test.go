@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	executionenvironmentstore "github.com/lablup/backend.ai/internal/store/api/executionenvironment"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -55,11 +56,8 @@ func newEnv(t *testing.T) *env {
 func buildStore(t *testing.T, pool *pgxpool.Pool, singletons rbacstore.Singletons, recorder audit.Recorder) *executionenvironmentstore.Store {
 	t.Helper()
 	store, err := executionenvironmentstore.New(executionenvironmentstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder,
-		Graph:     graph.New(),
-		Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

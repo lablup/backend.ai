@@ -27,6 +27,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/recipe"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -107,9 +108,11 @@ func newEnvWith(t *testing.T, options recipestore.Options) *env {
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	require.NoError(t, err)
 	e.store, err = recipestore.New(recipestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit: recorder{}, Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake,
-		Options: options,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
+		Options:  options,
 	})
 	require.NoError(t, err)
 

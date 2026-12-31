@@ -32,6 +32,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
 	deploymentstore "github.com/lablup/backend.ai/internal/store/api/deployment"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	recipestore "github.com/lablup/backend.ai/internal/store/api/recipe"
 	sessionstore "github.com/lablup/backend.ai/internal/store/api/session"
@@ -122,7 +123,7 @@ func newWorkloadEnv(t *testing.T) *workloadEnv {
 	wake, err := wakeup.New(pool, wakeup.Options{})
 	require.NoError(t, err)
 	gate, pools := rbacstore.NewGate(rbacstore.NewReader(), singletons), db.NewPools(pool, nil, nil, "")
-	recipes, err := recipestore.New(recipestore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
+	recipes, err := recipestore.New(recipestore.Deps{Pipeline: pipeline.Env{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()}, Graph: graph.New(), History: history.New(), Wakeup: wake})
 	require.NoError(t, err)
 	sessions, err := sessionstore.New(sessionstore.Deps{Pools: pools, Gate: gate, Audit: clientipmaskingstoretest.Recorder(t), Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: wake})
 	require.NoError(t, err)

@@ -27,11 +27,8 @@ func (s *artifactRevisionSlot) build(d storeDeps) error {
 		}
 	}
 	st, err := artifactrevisionstore.New(artifactrevisionstore.Deps{
-		Pools:      d.pools,
-		Gate:       d.gate,
-		Audit:      d.audit,
+		Pipeline:   d.env,
 		History:    history.New(),
-		Positions:  d.positions,
 		Wakeup:     d.wake,
 		Extensions: exts,
 	})

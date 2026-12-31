@@ -5,7 +5,8 @@ description: "Partial unique index of the default mark"
 scope: internal/store/api/artifactstorage
 keywords: [artifactstorage, is_default]
 sources:
-  - internal/store/api/artifactstorage
+  - internal/store/api/artifactstorage/specs.go
+  - internal/store/api/artifactstorage/queries.sql
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01

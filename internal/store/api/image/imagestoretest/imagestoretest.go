@@ -17,6 +17,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	imagestore "github.com/lablup/backend.ai/internal/store/api/image"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -55,12 +56,9 @@ func NewWithReader(t *testing.T, pool *pgxpool.Pool, reader rbacstore.Permission
 		t.Fatal(err)
 	}
 	store, err := imagestore.New(imagestore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(reader, singletons),
-		Audit:     dropAudit{},
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    dropWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(reader, singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		History:  history.New(),
+		Wakeup:   dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)

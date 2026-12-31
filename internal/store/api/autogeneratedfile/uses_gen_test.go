@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 		"auth_providers 881edd29f304a856074394676a4fc6bcd83d383c8a3f083af0ffbffa2a29d049",
 		"auto_generated_file_revisions 9da14dc43114932ca7961075e79645e658f1e6dda15161b9fb8eeb3c7284d390",
 		"auto_generated_files 10ef3f1a976d9b28782cdc1f34928cd32979265dc2a9d69493173bcfded3fd7b",
+		"client_ip_masking_policies 889a56b60e62eab88b38c00a39cd95874b055647f65cdb3ad5fc6082dfd6883a",
 		"domains 9690819a0fdde14ed7d988b0b67e1b7454952d7117c8d1a0457710c179e166e9",
 		"entity_labels b677d64de48a644d33bb4e042acbdbe00a30be5e6cf0d12e02265a1d857cc8f9",
 		"entity_membership_caps 28f6b3196b34151abe6e0aab79ef510c29ee4f111ab0c1d183a87c41bcd52430",

@@ -6,9 +6,14 @@ scope: internal/domain/artifact
 keywords: [artifact, artifact registry, importArtifactModel, readableArtifactRegistries, artifact_storages]
 sources:
   - internal/domain/artifact
-  - internal/store/api/artifact
-  - internal/store/api/artifactregistry
-  - internal/store/api/artifactrevision
+  - internal/store/api/artifactregistry/scan.go
+  - internal/store/api/artifactregistry/search.go
+  - internal/store/api/artifactregistry/queries.sql
+  - internal/store/api/artifactrevision/ops.go
+  - internal/store/api/artifactrevision/queries.sql
+  - internal/store/api/artifactstorage/specs.go
+  - internal/store/api/artifactstorage/ops.go
+  - internal/store/api/artifactstorage/queries.sql
   - internal/store/worker/artifactrevision
   - internal/store/worker/artifactregistryscan
   - internal/store/api/pipeline/readable.go

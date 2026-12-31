@@ -20,11 +20,8 @@ type deviceModelSlot struct {
 
 func (s *deviceModelSlot) build(d storeDeps) error {
 	store, err := devicemodelstore.New(devicemodelstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
-		Graph:     graph.New(),
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

@@ -19,6 +19,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	artifactstore "github.com/lablup/backend.ai/internal/store/api/artifact"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -62,12 +63,9 @@ func newEnv(t *testing.T) env {
 	}
 	store, err := artifactstore.New(artifactstore.Deps{
 		Extensions: exts,
-		Pools:      db.NewPools(pool, nil, nil, ""),
-		Gate:       rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:      dropAudit{},
+		Pipeline:   pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
 		Graph:      graph.New(),
 		History:    history.New(),
-		Positions:  writepos.New(),
 		Wakeup:     dropWake{},
 	})
 	if err != nil {

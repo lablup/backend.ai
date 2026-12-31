@@ -51,7 +51,7 @@ func New(d Deps) (*VariantStore, error) {
 	s := &VariantStore{
 		std:      d.standardEnv(),
 		graph:    d.Graph,
-		public:   d.Gate.PublicID(),
+		public:   d.Pipeline.Gate.PublicID(),
 		q:        sqlgen.New(),
 		spec:     spec,
 		searcher: search.New(spec, variantScanner{}),

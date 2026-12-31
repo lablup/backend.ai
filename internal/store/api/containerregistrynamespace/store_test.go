@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	namespacestore "github.com/lablup/backend.ai/internal/store/api/containerregistrynamespace"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -105,9 +106,12 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	store, err := namespacestore.New(namespacestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audits,
-		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: dropWake{},
-		Random: bytes.NewReader(bytes.Repeat([]byte{7}, 1024)), Secrets: secrets,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: audits, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   dropWake{},
+		Random:   bytes.NewReader(bytes.Repeat([]byte{7}, 1024)),
+		Secrets:  secrets,
 	})
 	if err != nil {
 		t.Fatal(err)
