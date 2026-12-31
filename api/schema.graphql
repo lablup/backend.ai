@@ -35438,6 +35438,13 @@ extend type Mutation {
 
 extend type Mutation {
   """
+  Added in 27.01.0. Delete an ingress. Its ingress frontends become `RELEASING`, and it is deleted with its access tokens and shares once their addresses are closed. One with no ingress frontend is deleted at once and answered as it was. A request for an ingress being deleted succeeds. The caller needs the delete permission on the ingress. An ingress with an access token that a dependency of a deployment group uses answers a conflict.
+  """
+  purgeIngress(id: UUID!): Ingress!
+}
+
+extend type Mutation {
+  """
   Added in 27.01.0. Create a login client type (a superadmin, or a role with the global create permission).
   """
   adminCreateLoginClientType(input: CreateLoginClientTypeInput!): LoginClientType!

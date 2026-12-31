@@ -128,6 +128,15 @@ func (h *Handler) GetIngressFrontend(ctx context.Context, req gen.GetIngressFron
 	return gen.GetIngressFrontend200JSONResponse(response(v)), nil
 }
 
+// PurgeIngress deletes an ingress.
+func (h *Handler) PurgeIngress(ctx context.Context, req gen.PurgeIngressRequestObject) (gen.PurgeIngressResponseObject, error) {
+	v, err := h.ops.PurgeIngress(ctx, entity.NewID[ingress.Kind](req.IngressId))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PurgeIngress202JSONResponse(ingressResponse(v)), nil
+}
+
 // GetIngress reads one ingress and its frontends.
 func (h *Handler) GetIngress(ctx context.Context, req gen.GetIngressRequestObject) (gen.GetIngressResponseObject, error) {
 	v, err := h.ops.GetIngress(ctx, entity.NewID[ingress.Kind](req.IngressId))

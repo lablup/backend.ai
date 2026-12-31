@@ -121,6 +121,13 @@ extend type Session {
   ingresses(filter: IngressFilter = null, orderBy: [IngressOrderBy!] = null @goTag(key: "validate", value: "omitnil,min=1"), limit: Int = null, offset: Int = null): IngressPage!
 }
 
+extend type Mutation {
+  """
+  Added in 27.01.0. Delete an ingress. Its ingress frontends become `RELEASING`, and it is deleted with its access tokens and shares once their addresses are closed. One with no ingress frontend is deleted at once and answered as it was. A request for an ingress being deleted succeeds. The caller needs the delete permission on the ingress. An ingress with an access token that a dependency of a deployment group uses answers a conflict.
+  """
+  purgeIngress(id: UUID!): Ingress!
+}
+
 extend type Query {
   """
   Added in 27.01.0. Search all ingresses (a superadmin or a monitor). With no `limit` the page has 10 ingresses. The default order is `createdAt` descending.

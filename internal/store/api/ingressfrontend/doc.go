@@ -14,6 +14,10 @@
 // PurgeFrontend does not: the releasing frontends are read by the periodic job
 // worker/periodic/releasedfrontend, which takes no wake-up.
 //
+// PurgeIngress deletes an ingress of a session or a deployment with its HARD_DELETE, through
+// ingressclaim.Writer.ReleaseIngress. It locks the session or the deployment, then the ingress,
+// and wakes nothing.
+//
 // UpdateFrontend, MoveFrontend and PurgeFrontend name a frontend by id and ask the UPDATE of its
 // ingress. They lock the deployment first. They take the frontends of deployments, not of sessions.
 //
