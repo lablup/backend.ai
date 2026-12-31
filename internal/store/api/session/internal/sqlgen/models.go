@@ -8,11 +8,20 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 type SessionAgentRelation struct {
 	SessionID entity.SessionID
 	AgentID   entity.AgentID
+}
+
+type SessionApp struct {
+	SessionID             entity.SessionID
+	Name                  string
+	Protocol              string
+	Port                  int32
+	IngressGatewayGroupID *ingressgatewaygroup.IngressGatewayGroupID
 }
 
 type SessionAppRequest struct {

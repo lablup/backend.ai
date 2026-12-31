@@ -753,12 +753,6 @@ JOIN recipe_configurations c ON c.revision_id = v.id
 WHERE r.id = @id AND v.id = @revision_id AND c.id = @configuration_id
 FOR SHARE OF r;
 
--- name: ListServingReplicaRevisions :many
--- The revisions of the replicas of the deployment that take requests.
-SELECT DISTINCT r.revision_id
-FROM replicas r
-WHERE r.deployment_id = @deployment_id AND r.state = 'running' AND r.traffic = 'active';
-
 -- name: DeploymentHasIngresses :one
 -- With unrequested, only the ingresses no release was asked for.
 SELECT EXISTS (

@@ -1764,6 +1764,7 @@ const (
 	SessionsForceRequestedAt                                           Col[time.Time]                                 = "sessions.force_requested_at"
 	SessionsHandlerOptions                                             Col[[]byte]                                    = "sessions.handler_options"
 	SessionsID                                                         Col[entity.SessionID]                          = "sessions.id"
+	SessionsIngressOnAppStart                                          Col[bool]                                      = "sessions.ingress_on_app_start"
 	SessionsInterpolation                                              Col[[]byte]                                    = "sessions.interpolation"
 	SessionsIsPreemptible                                              Col[bool]                                      = "sessions.is_preemptible"
 	SessionsName                                                       Col[string]                                    = "sessions.name"

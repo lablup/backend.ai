@@ -15,8 +15,9 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/patch"
 )
 
-// createInput converts the body of a create.
-func createInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
+// CreateInput converts the body of a create. A component of a deployment group is converted
+// with it too.
+func CreateInput(b gen.CreateModelDeploymentInput) (deployment.CreateInput, error) {
 	op := errcode.Create
 	in := deployment.CreateInput{
 		ProjectID: entity.NewID[entity.ProjectKind](b.ProjectId),

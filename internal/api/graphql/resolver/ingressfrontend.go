@@ -92,9 +92,9 @@ func ingressFrontendInputError(err error) error {
 	var fields entityext.FieldErrors
 	if errors.As(err, &fields) {
 		for i := range fields {
-			// The list of a create of a deployment.
+			// The list of a create of a deployment or of a session.
 			if rest, ok := strings.CutPrefix(fields[i].Path, "ingress_frontends"); ok {
-				fields[i].Path = "ingressFrontends" + rest
+				fields[i].Path = "ingressFrontends" + strings.Replace(rest, ".app_name", ".appName", 1)
 			}
 			for _, names := range [][2]string{{"ingress_gateway_group_id", "ingressGatewayGroupId"}, {"target_port", "targetPort"}} {
 				if head, ok := strings.CutSuffix(fields[i].Path, names[0]); ok {

@@ -63,23 +63,18 @@
 //     target one). A create or update that names another one, or opens a deployment whose
 //     active revision has no port, is refused (deployment.CheckRouteRequest); an activation is
 //     checked by deployment.Activation against the served revision.
-//   - A deployment whose active revision has an HTTP or preopen route port, or names a runtime
-//     variant and has no port yet, has one ingress frontend (BEP-1092) in the default ingress gateway
-//     group of OpenToPublic: create, activation and add with activate make it, and an update
-//     of OpenToPublic moves the same frontend to the other default group. The domain and the
-//     project must both allow the group. A route port that is not HTTP makes none and cannot be
-//     open to the public, and an update to it on a deployment with a frontend is InvalidInput.
-//     An update that changes OpenToPublic or RoutePort on a deployment that does not have
-//     exactly one frontend, the releasing ones left out, is a conflict.
-//     An activation of a revision with no HTTP port for the frontend is a conflict while the
-//     served revision has one, and removes the frontend when it has none (its tokens stay), so
-//     that a rollout canceled back to it removes the frontend the rollout made. With no served
-//     revision yet, it is a conflict while the deployment is open to the public or a replica
-//     with traffic has an HTTP port. A deployment that has no frontend, a public one that main
-//     left on a port that is not HTTP included, takes such a revision. While the deployment has
-//     a releasing frontend, which holds its place until the worker removes it, an activation that
-//     needs a frontend is a conflict, and the releasing one does not open the deployment to the
-//     checks of an activation.
+//   - A create of a deployment whose first revision has an HTTP or preopen route port makes one
+//     ingress frontend (BEP-1092) in the default ingress gateway group of OpenToPublic, and an
+//     update of OpenToPublic moves the same frontend to the other default group. The domain and
+//     the project must both allow the group. A route port that is not HTTP makes none and cannot
+//     be open to the public, and an update to it on a deployment with a frontend is
+//     InvalidInput. An update that changes OpenToPublic or RoutePort on a deployment that does
+//     not have exactly one frontend, the releasing ones left out, is a conflict.
+//   - An activation and an add with activate neither make nor remove a frontend: an address
+//     released or listed as none stays so. They are a conflict when the revision lacks the port
+//     of an ingress frontend that is not releasing, or has it as a port that is not HTTP, and
+//     when it has no port while the deployment has an ingress whose deletion is not wanted or
+//     serves a port. A revision whose ports are pending and the served revision are taken.
 //   - A create with a list of ingress frontends (deployment.CreateInput.Frontends) makes those
 //     in the transaction of the create, none for an empty list, and reads neither OpenToPublic,
 //     the list of the preset nor RoutePort. Each target port is
@@ -95,8 +90,7 @@
 //     left out when that port is not HTTP. A group the domain and the project do not both allow,
 //     a listed port that is not an HTTP port of the revision and two items on one port and
 //     group refuse the create, naming `initial_revision.revision_preset_id`. The list applies at
-//     the create: a later activation of a deployment with no frontend makes one in the default
-//     authenticated group.
+//     the create.
 //   - A write that takes values from a revision preset holds its row FOR SHARE, so that the
 //     row and its lists are of one write of the preset. It takes it before any group lock.
 //   - UpdateGroupWeight makes the ingress frontends of the deployment pending when it changes a
@@ -105,10 +99,10 @@
 //     frontends (ingressfrontend.PublicAddressOf), with one statement for all the deployments of
 //     an answer. The reader needs no permission on a frontend. The openToPublic and url filters
 //     hold on the frontends too (openToPublicCond, urlCond); url matches any address, not the one
-//     a deployment shows. OpenToPublic counts an open previous public address too. An activation
-//     and an update check and write the frontend from its current group alone
-//     (ingressfrontend.InPublicGroup) and the same port, so that a deployment with no frontend is
-//     private with no chosen port to them. A
+//     a deployment shows. OpenToPublic counts an open previous public address too. An update
+//     checks and writes the frontend from its current group alone (ingressfrontend.InPublicGroup)
+//     and the same port, so that a deployment with no frontend is private with no chosen port to
+//     it. A
 //     create takes its input, and an update wakes the worker by the route the frontends say.
 //   - A revision's model definition override is the one of its preset with the one of the
 //     request over it (deployment.MergeModelDefinitions).

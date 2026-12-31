@@ -1691,6 +1691,9 @@ type Session struct {
 
 // SessionApp An app of the main kernel of a session.
 type SessionApp struct {
+	// IngressGatewayGroupId UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+	IngressGatewayGroupId *openapi_types.UUID `json:"ingress_gateway_group_id"`
+
 	// Name Name of the app. The name of a preopen port is its number.
 	Name string `json:"name"`
 

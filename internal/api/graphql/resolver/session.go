@@ -128,6 +128,9 @@ func sessionAppNodes(apps []session.App) []*gen.SessionApp {
 	out := make([]*gen.SessionApp, len(apps))
 	for i, a := range apps {
 		out[i] = &gen.SessionApp{Name: a.Name, Protocol: gen.SessionAppProtocol(strings.ToUpper(string(a.Protocol))), Port: int(a.Port)}
+		if a.GroupID != nil {
+			out[i].IngressGatewayGroupID = new(a.GroupID.UUID())
+		}
 	}
 	return out
 }

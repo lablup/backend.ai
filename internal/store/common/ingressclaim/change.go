@@ -134,10 +134,10 @@ func (w *Writer) Regroup(ctx context.Context, tx pgx.Tx, in Regroup) error {
 	return w.move(ctx, tx, claim, next)
 }
 
-// move writes the address of f, whose name and port are held, to the group of in, and drops the
-// names and ports the frontend no longer has.
+// move writes the address of f, whose name and port are held, to the group of in, drops the
+// names and ports the frontend no longer has and syncs the ingress gateway scopes.
 func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockClaimFrontendsRow) error {
-	err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{
+	ingress, err := w.q.MoveClaimFrontend(ctx, tx, sqlgen.MoveClaimFrontendParams{
 		ID: f.ID, IngressGatewayGroupID: in.Group.UUID, Subdomain: f.Subdomain, Port: f.Port,
 	})
 	if err != nil {
@@ -149,7 +149,7 @@ func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockCla
 	if err := w.q.DeleteUnusedPortClaims(ctx, tx, f.ID); err != nil {
 		return translate(err, in)
 	}
-	return nil
+	return w.syncGateways(ctx, tx, gatewaySync{ingresses: []uuid.UUID{ingress}})
 }
 
 // ClosePrevious forgets the previous address of the frontend and gives up its name and port. The
@@ -157,11 +157,11 @@ func (w *Writer) move(ctx context.Context, tx pgx.Tx, in Input, f sqlgen.LockCla
 // lock of the frontend. A frontend with no previous address stays as it is.
 func (w *Writer) ClosePrevious(ctx context.Context, tx pgx.Tx, frontend uuid.UUID) error {
 	claim := Input{op: errcode.Update}
-	n, err := w.q.ClearClaimPrevious(ctx, tx, frontend)
+	cleared, err := w.q.ClearClaimPrevious(ctx, tx, frontend)
 	if err != nil {
 		return translate(err, claim)
 	}
-	if n == 0 {
+	if len(cleared) == 0 {
 		return nil
 	}
 	if err := w.q.DeleteUnusedSubdomainClaims(ctx, tx, frontend); err != nil {
@@ -170,7 +170,7 @@ func (w *Writer) ClosePrevious(ctx context.Context, tx pgx.Tx, frontend uuid.UUI
 	if err := w.q.DeleteUnusedPortClaims(ctx, tx, frontend); err != nil {
 		return translate(err, claim)
 	}
-	return nil
+	return w.syncGateways(ctx, tx, gatewaySync{ingresses: cleared})
 }
 
 // LockFrontends locks the frontends in the order of their ids, before RecordAddress of each. The
@@ -561,21 +561,17 @@ func (w *Writer) lockGroups(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]
 	return ids, nil
 }
 
-// DeleteFrontends removes the frontends of the target, releasing ones too, with their names,
-// ports and logins. The backends and their ingresses, with the tokens, stay: DeleteIngresses
-// removes them.
-func (w *Writer) DeleteFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
-	claim := Input{Target: target, op: errcode.Purge}
-	of := sqlgen.ListClaimTargetGroupsParams{EntityType: string(target.Type), EntityID: target.UUID}
-	groups, err := w.q.ListClaimTargetGroups(ctx, tx, of)
-	if err != nil {
-		return translate(err, claim)
+// LockGroups locks each of the groups FOR SHARE in the order of their ids until the end of the
+// transaction, for a caller that checks their use (Allowed) and writes after it: an unlink or a
+// purge of one of them waits for the caller, and the check reads what an earlier one committed.
+// A group that does not exist is left to the check of its use.
+func (w *Writer) LockGroups(ctx context.Context, tx pgx.Tx, groups []entity.RuntimeID) error {
+	ids := make([]uuid.UUID, len(groups))
+	for i, g := range groups {
+		ids[i] = g.UUID
 	}
-	if _, err := w.lockGroups(ctx, tx, groups); err != nil {
-		return translate(err, claim)
-	}
-	if err := w.q.DeleteClaimTargetFrontends(ctx, tx, sqlgen.DeleteClaimTargetFrontendsParams(of)); err != nil {
-		return translate(err, claim)
+	if _, err := w.lockGroups(ctx, tx, ids); err != nil {
+		return db.TranslateError(err, groups[0].Type, errcode.Read)
 	}
 	return nil
 }
@@ -626,11 +622,11 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 	if err := w.q.LockClaimTargetFrontends(ctx, tx, target); err != nil {
 		return false, translate(err, claim)
 	}
-	n, err := w.q.DeleteReleasedClaimFrontend(ctx, tx, frontend)
+	from, err := w.q.DeleteReleasedClaimFrontend(ctx, tx, frontend)
 	if err != nil {
 		return false, translate(err, claim)
 	}
-	if n == 0 {
+	if len(from) == 0 {
 		return false, nil
 	}
 	// The object registered for the frontend is gone once its address is closed.
@@ -655,6 +651,9 @@ func (w *Writer) RemoveReleased(ctx context.Context, tx pgx.Tx, frontend uuid.UU
 	if err := recordPurged(ctx, tx, w.history, gone); err != nil {
 		return false, err
 	}
+	if err := w.syncGateways(ctx, tx, gatewaySync{ingresses: from}); err != nil {
+		return false, err
+	}
 	if len(gone) == 0 || claim.Target.Type != (entity.DeploymentKind{}).Type() {
 		return false, nil
 	}
@@ -670,17 +669,6 @@ func (w *Writer) lockTarget(ctx context.Context, tx pgx.Tx, target entity.Runtim
 	}
 	state, _, err := db.Optional(lock(ctx, tx, target.UUID))
 	return state, err
-}
-
-// HasFrontends reports whether the target has a frontend, a releasing one included.
-func (w *Writer) HasFrontends(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) (bool, error) {
-	groups, err := w.q.ListClaimTargetGroups(ctx, tx, sqlgen.ListClaimTargetGroupsParams{
-		EntityType: string(target.Type), EntityID: target.UUID,
-	})
-	if err != nil {
-		return false, db.TranslateError(err, target.Type, errcode.Read)
-	}
-	return len(groups) > 0, nil
 }
 
 // ReleaseSessionFrontends gives back the addresses of the sessions that ended. A frontend with
@@ -706,7 +694,8 @@ func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, session
 	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	if err := w.q.DeleteUnwrittenClaimFrontends(ctx, tx, frontends); err != nil {
+	removed, err := w.q.DeleteUnwrittenClaimFrontends(ctx, tx, frontends)
+	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
 	if err := w.q.ReleaseClaimFrontends(ctx, tx, frontends); err != nil {
@@ -716,7 +705,10 @@ func (w *Writer) ReleaseSessionFrontends(ctx context.Context, tx pgx.Tx, session
 	if err != nil {
 		return db.TranslateError(err, typ, errcode.Update)
 	}
-	return w.purgeIngresses(ctx, tx, empty)
+	if err := w.purgeIngresses(ctx, tx, empty); err != nil {
+		return err
+	}
+	return w.syncGateways(ctx, tx, gatewaySync{ingresses: removed})
 }
 
 // Frontend is a frontend of a target and its group.

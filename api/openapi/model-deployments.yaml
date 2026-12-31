@@ -219,7 +219,7 @@ paths:
             'application/problem+json':
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, or the revision needs an ingress frontend while the previous one is waiting to be removed.
+          description: The deployment revision of the model revision was removed, the model revision is the current one with no deployment under way, the termination of the deployment is requested, the revision lacks the port of an ingress frontend or has it as a port that is not HTTP, or the revision has no port while the deployment has an ingress or serves a port.
       summary: 'Activate the deployment revision of a model revision.'
       tags:
       - model-deployments
@@ -772,68 +772,6 @@ components:
       required:
       - project_id
       - name
-      type: object
-    InitialModelRevisionInput:
-      description: 'The first model revision of a model deployment. It is always activated. The ports, the health check, the command and the bootstrap script come from the model definition: the default of the runtime variant, the one of the revision preset, the model definition file of the model folder and `model_definition`, merged in that order.'
-      properties:
-        cluster_mode:
-          $ref: '#/components/schemas/ClusterMode'
-          description: 'Cluster mode.'
-        cluster_size:
-          description: 'Number of nodes, 1 or more.'
-          minimum: 1
-          type: integer
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,min=1
-        device_model_id:
-          description: 'UUID of the device model the sessions of the revision ask for. It needs a GPU request (`cuda.mem`, `cuda.shares` or `cuda.device`) of the request or of the preset. A revision is not activated, when it is the first one too, unless a device of the model is recorded on an agent of the resource group. Left out asks for no particular model.'
-          format: uuid
-          type: string
-        environ:
-          $ref: '#/components/schemas/JSON'
-          description: 'Environment variables, names and text values.'
-        image_id:
-          description: 'UUID of the image. The caller needs the read permission of the image.'
-          format: uuid
-          type: string
-        model_definition:
-          $ref: '#/components/schemas/JSON'
-          description: 'The model definition override. It goes over the model definition file of the model folder, and the merged definition has to give a port.'
-        model_mount_config:
-          $ref: '#/components/schemas/ModelMountConfigInput'
-          description: 'The model folder and where it is mounted. The `model_path` of the model definition replaces `mount_destination`. Needed unless a recipe gives it.'
-        mounts:
-          description: 'The extra folders to mount.'
-          items:
-            $ref: '#/components/schemas/DeploymentRevisionMountInput'
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,dive
-        preset_values:
-          description: 'The values of the runtime variant presets. Each preset belongs to the runtime variant. A value of the `env` target goes to the environment, one of the `args` target after the start command.'
-          items:
-            $ref: '#/components/schemas/RuntimeVariantPresetValueInput'
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,dive
-        resource_opts:
-          $ref: '#/components/schemas/JSON'
-          description: 'Resource options. The only key is `shmem`, the shared memory of a kernel as text: a number of bytes, or a number with the unit k, m, g, t or p (1024 based), such as `64m`.'
-        resource_slots:
-          description: 'The resources of the revision. The GPU is one of `cuda.mem` (bytes), `cuda.shares` and `cuda.device`, converted as the session create converts it: `cuda.shares` is stored as `cuda.mem`, multiplied by the memory of one share of the resource group of the deployment, and `cuda.device` is stored in `cuda_devices` with `cuda.mem` 0. A request that names a GPU, also of quantity 0, takes no GPU of the revision preset, whatever its unit.'
-          items:
-            $ref: '#/components/schemas/ResourceSlotQuantityInput'
-          type: array
-          x-oapi-codegen-extra-tags:
-            validate: omitnil,dive
-        revision_preset_id:
-          description: 'UUID of the deployment revision preset the revision starts from. Its values are used for what the request leaves out. A request without an image uses the image of the preset and needs the read permission of that image.'
-          format: uuid
-          type: string
-        runtime_variant_id:
-          description: 'UUID of the runtime variant. Without it the preset''s runtime variant is used.'
-          format: uuid
-          type: string
       type: object
     ModelDeployment:
       description: 'A model served by the deployment of the same id. It keeps the inputs of each model revision, and each model revision makes one deployment revision.'

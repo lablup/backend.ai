@@ -82,7 +82,7 @@ func (w appRequestWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Grante
 	if err != nil {
 		return session.AppRequest{}, wrap(err)
 	}
-	if !slices.ContainsFunc(apps, func(a sqlgen.ListSessionAppsRow) bool { return a.Name == w.in.Name }) {
+	if !slices.ContainsFunc(apps, func(a sqlgen.SessionApp) bool { return a.Name == w.in.Name }) {
 		return session.AppRequest{}, session.UnknownApp()
 	}
 	kernel, found, err := db.Optional(w.s.q.GetMainKernel(ctx, tx, w.id))

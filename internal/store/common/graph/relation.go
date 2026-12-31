@@ -2,7 +2,9 @@ package graph
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -59,6 +61,44 @@ func (w *Writer) AddMembership(ctx context.Context, tx pgx.Tx, scopes, entities 
 		}
 	}
 	return nil
+}
+
+// AddMembers is AddMembership of one scope with every entity of ids, all of one type, in a fixed
+// number of statements. The scope and the entities need a node. With no entity it does nothing.
+func (w *Writer) AddMembers(ctx context.Context, tx pgx.Tx, scope entity.RuntimeID, ids []entity.RuntimeID) error {
+	ids = uniqueIDs(ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	markChanged(ctx)
+	id := ids[0]
+	of := make([]uuid.UUID, len(ids))
+	for i, e := range ids {
+		of[i] = e.UUID
+	}
+	scopes, err := w.nodeIDs(ctx, tx, []entity.RuntimeID{scope})
+	if err != nil {
+		return err
+	}
+	nodes, err := w.q.SelectGraphNodes(ctx, tx, sqlgen.SelectGraphNodesParams{EntityType: string(id.Type), EntityIds: of})
+	if err != nil {
+		return translate(err, id, errcode.Create, "resolve the nodes")
+	}
+	if len(nodes) != len(ids) {
+		return errcode.NewSystem(errDomain, errcode.Create, errcode.NotFound).
+			WithMsg(fmt.Sprintf("no node for %d of the %s entities", len(ids)-len(nodes), id.Type))
+	}
+	memberships, err := w.q.UpsertMemberMemberships(ctx, tx, sqlgen.UpsertMemberMembershipsParams{
+		ScopeNodeID: scopes[scope], MemberNodeIds: nodes,
+	})
+	if err != nil {
+		return translate(err, id, errcode.Create, "own")
+	}
+	if err := w.q.DeleteMembershipCaps(ctx, tx, memberships); err != nil {
+		return translate(err, id, errcode.Create, "clear the caps")
+	}
+	err = w.q.InsertMemberBindings(ctx, tx, sqlgen.InsertMemberBindingsParams{ScopeNodeID: scopes[scope], MemberNodeIds: nodes})
+	return translate(err, id, errcode.Create, "govern")
 }
 
 // RemoveMembership makes each scope stop owning and governing every entity named.

@@ -19,6 +19,7 @@ The relation and share functions (`relation.go`) are the scope-edge primitives o
 | `Writer.RemovedFrom(ctx, tx, id, scopes)` | `_removed_from` | each scope's own and govern row of the entity go. Silent where there is none |
 | `Writer.Transfer(ctx, tx, id, move)` | `transfer` | `RemovedFrom(from)`, then `CreatedIn(to)` |
 | `Writer.AddMembership`, `RemoveMembership` | `add_membership`, `remove_membership` | `CreatedIn`, `RemovedFrom` for each entity |
+| `Writer.AddMembers(ctx, tx, scope, ids)` | none (v2) | the rows of `AddMembership` of one scope with many entities of one type, in a fixed number of statements |
 | `Writer.Govern(ctx, tx, link, cap)` | `_govern` | a govern row with `cap`. An existing row keeps its cap |
 | `Writer.Ungovern(ctx, tx, link)` | `_ungovern` | the govern row goes |
 | `Writer.WidenShare(ctx, tx, link, cap)` | `_widen_share` | a capped own row when none, a cap row per bit on every field (field paths of the bit go). An uncapped own row stays |
@@ -33,7 +34,7 @@ The relation and share functions (`relation.go`) are the scope-edge primitives o
 - `graph` calls the sqlc queries of `queries.sql` (`internal/sqlgen`) with the transaction.
 - A role name template accepts `{{ scope.id }}`, `{{ scope.name }}` and `{{ scope.type }}`. Another expression, or an empty result, gives the fallback name `<type>-<id[:8]>-role` (Python falls back the same way on a template it cannot render).
 - `graph.WithChangeMark(ctx)` returns a context and a `ChangeMark`. `store/api/pipeline` makes a mark for each body and records the permission position when a succeeded body changed it (`writepos/AGENTS.md`).
-- These set the mark of the context they get: `RemovedFrom`, `Transfer`, `AddMembership`, `RemoveMembership`, `Govern`, `Ungovern`, `WidenShare`, `NarrowShare`, `Unshare`, `UnshareIfEmpty`, `ResetShare` and `Disown`.
+- These set the mark of the context they get: `RemovedFrom`, `Transfer`, `AddMembership`, `AddMembers` (with an entity), `RemoveMembership`, `Govern`, `Ungovern`, `WidenShare`, `NarrowShare`, `Unshare`, `UnshareIfEmpty`, `ResetShare` and `Disown`.
 - A provision, `CreatedIn` and `Teardown` do not set it.
 
 The writes of `role_user_relations` are not here: `pipeline.Roster` (`store/api/pipeline/roster.go`) writes them with the graph rows (`Enroll`, `MoveUser`).

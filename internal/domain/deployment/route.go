@@ -117,26 +117,52 @@ func CheckRouteRequest(op errcode.Operation, s RouteSettings, serving []Revision
 	return nil
 }
 
-// Activation is the activation of the revision next on a deployment with the settings Route and
-// the served revisions Serving.
-type Activation struct {
-	Route   RouteSettings
-	Serving []RevisionPorts
-	Next    RevisionPorts
+// ActivationBackend is what one ingress of a deployment sends to.
+type ActivationBackend struct {
+	// Port is nil for the first port of each revision.
+	Port *int32
+	// Addressed reports an ingress frontend that is not being released.
+	Addressed bool
 }
 
-// Check returns a conflict for a revision that the route of the deployment cannot take. A
-// revision whose ports are pending is always taken.
+// Activation is the activation of the revision Next on a deployment with the ingresses Backends,
+// those whose deletion is wanted left out, and the served revisions Serving.
+type Activation struct {
+	Backends []ActivationBackend
+	Serving  []RevisionPorts
+	Next     RevisionPorts
+}
+
+// Check returns a conflict for a revision with no port while the deployment has an ingress or
+// serves a port, and for one that lacks the port of an ingress frontend or has it as a port that
+// is not HTTP. A revision whose ports are pending is always taken.
 func (a Activation) Check(op errcode.Operation) error {
 	if a.Next.PortPending() {
 		return nil
 	}
-	if p := a.Route.Port; p != nil && !a.Next.Has(*p) {
-		return Conflict(op, fmt.Sprintf("the revision has no port %d, which the route opens", *p))
+	if len(a.Next.Ports) == 0 {
+		switch {
+		case slices.ContainsFunc(a.Serving, RevisionPorts.Routable):
+			return Conflict(op, "the deployment serves a port and the revision has no ports: activate a revision with ports")
+		case len(a.Backends) > 0:
+			return Conflict(op, "the deployment has an ingress and the revision has no ports: delete the ingress or activate a revision with ports")
+		}
+		return nil
 	}
-	routed := a.Route.OpenToPublic || a.Route.Port != nil || slices.ContainsFunc(a.Serving, RevisionPorts.Routable)
-	if len(a.Next.Ports) == 0 && routed {
-		return Conflict(op, "the deployment has a route and the revision has no ports")
+	for _, b := range a.Backends {
+		if !b.Addressed {
+			continue
+		}
+		if b.Port != nil && !a.Next.Has(*b.Port) {
+			return Conflict(op, fmt.Sprintf("an ingress frontend sends to port %d, which the revision does not have: release the ingress frontends of the port", *b.Port))
+		}
+		if a.Next.Addressable(b.Port) {
+			continue
+		}
+		if b.Port != nil {
+			return Conflict(op, fmt.Sprintf("an ingress frontend sends to port %d, which is not HTTP in the revision: release the ingress frontends of the port", *b.Port))
+		}
+		return Conflict(op, fmt.Sprintf("an ingress frontend sends to the first port, and port %d of the revision is not HTTP: release the ingress frontends of the first port", a.Next.Ports[0].Port))
 	}
 	return nil
 }

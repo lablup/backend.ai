@@ -1,0 +1,9 @@
+DeploymentPortProtocol:
+  description: The protocol of a port of a deployment revision.
+  enum:
+  - tcp
+  - http
+  - preopen
+  - vnc
+  - rdp
+  type: string

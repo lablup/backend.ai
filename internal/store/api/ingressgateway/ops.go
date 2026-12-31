@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	ingressgatewayid "github.com/lablup/backend.ai/internal/domain/entity/ingressgateway"
 	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
@@ -21,7 +22,9 @@ import (
 )
 
 // Create makes an ingress gateway with its permission graph node in its ingress gateway group. The
-// gate is the global CREATE with the READ of the ingress gateway group and the execution environment. The kind must
+// gate is the global CREATE with the READ of the ingress gateway group and the execution environment. The
+// ingresses that already use the group in the execution environment join the scope of the new
+// ingress gateway. The kind must
 // be an enabled entity extension. An ingress gateway group or an execution environment that does not
 // exist, and a Gateway outside the namespace of the environment, are invalid inputs. A second
 // ingress gateway of the group on the environment, or of the Gateway, is a conflict.
@@ -66,17 +69,24 @@ func (w createWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (
 	if err := w.in.Validate(); err != nil {
 		return ingressgateway.IngressGateway{}, err
 	}
-	if err := w.s.q.LockIngressGatewayGroupOfWrite(ctx, tx, w.in.IngressGatewayGroupID); err != nil {
-		return ingressgateway.IngressGateway{}, db.TranslateError(err, ingressgateway.Type(), errcode.Create)
-	}
+	// The environment before the group: a claim holds the resource group while it waits for the
+	// group, and a change of the environment holds it while it waits for the resource group.
 	if err := w.checkCluster(ctx, tx); err != nil {
 		return ingressgateway.IngressGateway{}, err
+	}
+	if err := w.s.q.LockIngressGatewayGroupAgainstClaims(ctx, tx, w.in.IngressGatewayGroupID); err != nil {
+		return ingressgateway.IngressGateway{}, db.TranslateError(err, ingressgateway.Type(), errcode.Create)
 	}
 	created, err := row.Create(ctx, w.s.graph, tx, createSpec{s: w.s, in: w.in, settings: settings})
 	if err != nil {
 		return ingressgateway.IngressGateway{}, err
 	}
+	// The pend locks the frontends, so that the close of a previous address commits before the
+	// ingresses are read, or waits and sees the ingress gateway.
 	if err := w.s.pendFrontends(ctx, tx, created, errcode.Create); err != nil {
+		return ingressgateway.IngressGateway{}, err
+	}
+	if err := w.s.takeIngresses(ctx, tx, created); err != nil {
 		return ingressgateway.IngressGateway{}, err
 	}
 	return w.s.withAuth(ctx, tx, created, errcode.Create)
@@ -115,6 +125,25 @@ func (s *Store) Update(ctx context.Context, id ingressgatewayid.IngressGatewayID
 // environment.
 func (s *Store) Purge(ctx context.Context, id ingressgatewayid.IngressGatewayID) (ingressgateway.IngressGateway, error) {
 	return standard.PurgeNow(ctx, s.std, s.rows, id)
+}
+
+// takeIngresses puts the ingresses that use v in its scope. The caller holds the lock of the
+// group against claims.
+func (s *Store) takeIngresses(ctx context.Context, tx pgx.Tx, v ingressgateway.IngressGateway) error {
+	if v.Kind != ingressgateway.KindKubernetes {
+		return nil
+	}
+	found, err := s.q.ListIngressesOfNewIngressGateway(ctx, tx, sqlgen.ListIngressesOfNewIngressGatewayParams{
+		IngressGatewayGroupID: v.IngressGatewayGroupID, ExecutionEnvironmentID: v.ExecutionEnvironmentID.UUID(),
+	})
+	if err != nil {
+		return db.TranslateError(err, ingressgateway.Type(), errcode.Create)
+	}
+	ids := make([]entity.RuntimeID, len(found))
+	for i, id := range found {
+		ids[i] = entity.RuntimeID{Type: ingress.Kind{}.Type(), UUID: id}
+	}
+	return s.graph.AddMembers(ctx, tx, v.ID.Runtime(), ids)
 }
 
 // pendFrontends makes the ingress frontends that go through v wait for the worker.

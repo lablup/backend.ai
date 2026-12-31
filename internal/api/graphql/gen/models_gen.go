@@ -61,6 +61,14 @@ type AddBootstrapScriptRevisionInput struct {
 	Script string `json:"script" validate:"max=65536"`
 }
 
+// Added in 27.01.0. Input of the add of a component to a ready deployment group.
+type AddDeploymentGroupComponentInput struct {
+	// UUID of the project of the group.
+	ProjectID uuid.UUID `json:"projectId" validate:"required"`
+	// The component to add.
+	Component *DeploymentGroupComponentInput `json:"component" validate:"required"`
+}
+
 // Added in 27.01.0. Input for adding a revision to a deployment. It names no model: a revision of a model deployment is added with the model deployment API.
 type AddDeploymentRevisionInput struct {
 	// Added in 27.01.0. The recipe the revision starts from. It is limited to the resource group of the deployment, and the values of the deployment are not applied.
@@ -4309,6 +4317,18 @@ type CreateDeploymentAutoScalingRuleInput struct {
 	MaxReplicas *int `json:"maxReplicas,omitempty" validate:"omitnil,min=0"`
 }
 
+// Added in 27.01.0. Input of the creation of a deployment group.
+type CreateDeploymentGroupInput struct {
+	// UUID of the project of the group and of its components.
+	ProjectID uuid.UUID `json:"projectId" validate:"required"`
+	// Name, 1 to 64 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=64"`
+	// How long a component waits for the ones it depends on, in seconds. 7200 when left out.
+	DependencyTimeoutSeconds *int `json:"dependencyTimeoutSeconds,omitempty" validate:"omitnil,min=1"`
+	// The components, at least one and at most 100. They do not depend on each other in a cycle.
+	Components []*DeploymentGroupComponentInput `json:"components" validate:"min=1,max=100,dive"`
+}
+
 // Added in 27.01.0. Input for creating an ingress of a deployment.
 type CreateDeploymentIngressInput struct {
 	// The port of the deployment that takes the requests. Leave it out for the first port of the revision.
@@ -5037,6 +5057,8 @@ type CreateSessionInput struct {
 	PreopenPorts []int `json:"preopenPorts,omitempty"`
 	// Bootstrap script. At most 65,536 characters.
 	BootstrapScript *string `json:"bootstrapScript,omitempty" validate:"omitnil,max=65536"`
+	// Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started.
+	IngressFrontends []*SessionIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Added in 27.01.0. Whether the kernels of every group run the ENTRYPOINT and CMD of their images, as saved when the session is created. Only for `INTERACTIVE`. A startup command, as that of a session profile, is run instead. An image whose ENTRYPOINT and CMD are not saved is rejected: scan it again. It has an effect where the execution environment sets an entrypoint image; elsewhere a kernel starts with the command of its image either way. Left out is `false`.
 	RunsImageCommand *bool `json:"runsImageCommand,omitempty"`
 	// Number of kernels. Left out is 1.
@@ -5900,11 +5922,55 @@ type DeploymentGroupComponent struct {
 	ModelDeployment *ModelDeployment `json:"modelDeployment,omitempty"`
 }
 
+// Added in 27.01.0. A component of a request: `deployment` or `modelDeployment`, exactly one, names the kind it is made as.
+type DeploymentGroupComponentInput struct {
+	// Name, unique in its group: 1 to 63 lower case letters, digits and `-`.
+	Name string `json:"name" validate:"min=1,max=63"`
+	// Names of the components this one depends on. A component another depends on needs a port and an ingress frontend: with none, the components that depend on it are not made. Past `dependencyTimeoutSeconds`, a group being created becomes `failed`, while a component added to a `ready` group fails alone and the group stays `ready`.
+	DependsOn []string `json:"dependsOn,omitempty" validate:"omitnil,max=99"`
+	// Ingress frontends of the deployment, each port and group once. Left out or `null` is one in the default authenticated ingress gateway group on the first port, when that port is HTTP. An empty list is no address.
+	IngressFrontends []*DeploymentGroupIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
+	// A component made as a deployment.
+	Deployment *DeploymentGroupDeploymentInput `json:"deployment,omitempty" validate:"required_without=ModelDeployment,excluded_with=ModelDeployment"`
+	// A component made as a model deployment.
+	ModelDeployment *DeploymentGroupModelDeploymentInput `json:"modelDeployment,omitempty" validate:"required_without=Deployment,excluded_with=Deployment"`
+}
+
+// Added in 27.01.0. The deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are `ingressFrontends` of the component.
+type DeploymentGroupDeploymentInput struct {
+	// UUID of the resource group.
+	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// Name. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// Tags.
+	Tags []string `json:"tags,omitempty"`
+	// Number of replicas, 0 or more.
+	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
+	// Deployment strategy, a name `deploymentStrategies` returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+	// Settings of the strategy, validated against the strategy.
+	StrategySettings any `json:"strategySettings,omitempty"`
+	// Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
+	// UUIDs of the agents to link. They have to be in the resource group.
+	AgentIds []uuid.UUID `json:"agentIds,omitempty" validate:"omitnil,unique"`
+	// The first revision.
+	InitialRevision *InitialDeploymentRevisionInput `json:"initialRevision" validate:"required"`
+}
+
 // Added in 27.01.0. Filter on the fields of a deployment group. The conditions that are set apply together.
 type DeploymentGroupFilter struct {
 	Name      *StringFilter                   `json:"name,omitempty"`
 	State     *DeploymentGroupStateEnumFilter `json:"state,omitempty"`
 	CreatedAt *DateTimeFilter                 `json:"createdAt,omitempty"`
+}
+
+// Added in 27.01.0. An ingress frontend the deployment of a component is made with. A component is made more than once, so it takes no name and no port of the address.
+type DeploymentGroupIngressFrontendInput struct {
+	// UUID of the ingress gateway group.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Port of the deployment that takes the requests.
+	TargetPort int `json:"targetPort" validate:"min=1,max=65535"`
 }
 
 // Added in 27.01.0. The key of a group: the value of each field in `groupBy`. A field that is not in `groupBy` and a field whose value is none are both null. A date key is the UTC instant at which the bucket starts in the requested time zone.
@@ -5915,9 +5981,34 @@ type DeploymentGroupKey struct {
 	CreatedAt    *time.Time              `json:"createdAt,omitempty"`
 }
 
+// Added in 27.01.0. The model deployment a component is made as: the input of its creation without the project, the addresses and the recipe. Its addresses are `ingressFrontends` of the component.
+type DeploymentGroupModelDeploymentInput struct {
+	// UUID of the resource group.
+	ResourceGroupID uuid.UUID `json:"resourceGroupId" validate:"required"`
+	// Name. 1 to 256 characters, not only spaces.
+	Name string `json:"name" validate:"min=1,max=256"`
+	// Tags.
+	Tags []string `json:"tags,omitempty"`
+	// Number of replicas, 0 or more.
+	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
+	// Deployment strategy, a name `deploymentStrategies` returns.
+	Strategy *string `json:"strategy,omitempty" validate:"omitnil,min=1,max=64"`
+	// Settings of the strategy, validated against the strategy.
+	StrategySettings any `json:"strategySettings,omitempty"`
+	// Number of revisions to keep, 1 or more.
+	RevisionHistoryLimit *int `json:"revisionHistoryLimit,omitempty" validate:"omitnil,min=1"`
+	// UUIDs of the agents to link. They have to be in the resource group.
+	AgentIds []uuid.UUID `json:"agentIds,omitempty" validate:"omitnil,unique"`
+	// The first revision.
+	InitialRevision *InitialModelRevisionInput `json:"initialRevision" validate:"required"`
+}
+
 // Added in 27.01.0. Order of the deployment group search. Set exactly one field. In a list of these, the list order is the priority.
 type DeploymentGroupOrderBy struct {
-	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required"`
+	Name      *OrderDirection `json:"name,omitempty" validate:"required_without_all=State CreatedAt UpdatedAt,excluded_with=State CreatedAt UpdatedAt"`
+	State     *OrderDirection `json:"state,omitempty" validate:"required_without_all=Name CreatedAt UpdatedAt,excluded_with=Name CreatedAt UpdatedAt"`
+	CreatedAt *OrderDirection `json:"createdAt,omitempty" validate:"required_without_all=Name State UpdatedAt,excluded_with=Name State UpdatedAt"`
+	UpdatedAt *OrderDirection `json:"updatedAt,omitempty" validate:"required_without_all=Name State CreatedAt,excluded_with=Name State CreatedAt"`
 }
 
 // Added in 27.01.0. One page of deployment groups.
@@ -10239,6 +10330,14 @@ type PartialBulkDeploymentAutoScalingRulePayload struct {
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
+// Added in 27.01.0. The deployment groups processed and those that failed.
+type PartialBulkDeploymentGroupPayload struct {
+	// The deployment groups processed.
+	Successes []*DeploymentGroup `json:"successes"`
+	// The deployment groups that failed, with the reason.
+	Failed []*PartialBulkFailure `json:"failed"`
+}
+
 // Added in 27.01.0. Result of a partial bulk operation on deployments. An item that could not be processed is in `failed` and is not an error of the request: the request succeeds even when some or all items failed, so the client has to check `failed`.
 type PartialBulkDeploymentPayload struct {
 	// The deployments processed, as they stand after the request. After a termination request `desiredState` is `TERMINATED`.
@@ -11295,6 +11394,12 @@ type PartialBulkSystemSessionEnvironPayload struct {
 	Failed []*PartialBulkFailure `json:"failed"`
 }
 
+// Added in 27.01.0. Input of the termination of several deployment groups, each answered for separately.
+type PartialBulkTerminateDeploymentGroupInput struct {
+	// UUIDs of the deployment groups. At least one and at most 100, and a group at most once.
+	Ids []uuid.UUID `json:"ids" validate:"min=1,max=100,unique"`
+}
+
 // Added in 27.01.0. Input for requesting the termination of several deployments, each answered for separately.
 type PartialBulkTerminateDeploymentInput struct {
 	// UUIDs of the deployments to terminate. At least one and at most 100, and a deployment at most once.
@@ -12153,7 +12258,7 @@ type PermissionScope struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 type PresetDeploymentDefaults struct {
-	// Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created.
 	IngressFrontends []*PresetIngressFrontend `json:"ingressFrontends,omitempty"`
 	// Number of replicas.
 	ReplicaCount int `json:"replicaCount"`
@@ -12167,7 +12272,7 @@ type PresetDeploymentDefaults struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with.
 type PresetDeploymentDefaultsInput struct {
-	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `ingressFrontends` of a create of a deployment take precedence. The list applies when a deployment is created.
 	IngressFrontends []*PresetIngressFrontendInput `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more. Default 1.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`
@@ -16566,6 +16671,8 @@ type SessionApp struct {
 	Protocol SessionAppProtocol `json:"protocol"`
 	// Port the app listens on.
 	Port int `json:"port"`
+	// Added in 27.01.0. UUID of the ingress gateway group the create named for the app with no name and no port. `null` when it named none, for an app with an ingress frontend and after the group is purged.
+	IngressGatewayGroupID *uuid.UUID `json:"ingressGatewayGroupId,omitempty"`
 }
 
 // Added in 27.01.0. One option of the command of an app.
@@ -16854,6 +16961,20 @@ type SessionIdleCheckTargetInput struct {
 	IdleCheckerID uuid.UUID `json:"idleCheckerId" validate:"required"`
 	// UUID of the session.
 	SessionID uuid.UUID `json:"sessionId" validate:"required"`
+}
+
+// Added in 27.01.0. An ingress gateway group a create of a session names for an app of the main kernel, with the address asked for in it. An app of which an item has `subdomain` or `port` gets an ingress frontend for each of its items, made with the session. An app of which the single item has neither keeps the group on the app, with no ingress frontend. The fields other than `appName` are those of `CreateIngressFrontendInput`.
+type SessionIngressFrontendInput struct {
+	// Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+	AppName string `json:"appName" validate:"min=1,max=256"`
+	// UUID of the ingress gateway group. The domain and the project of the session both allow it.
+	IngressGatewayGroupID uuid.UUID `json:"ingressGatewayGroupId" validate:"required"`
+	// Name of the address: 1 to 63 lower case letters, digits and `-`, starting and ending with a letter or a digit. Leave it out to assign one.
+	Subdomain *string `json:"subdomain,omitempty" validate:"omitnil,min=1,max=63"`
+	// Port of the address: 443 or an HTTPS port of the pool of the ingress gateway group. Leave it out for 443.
+	Port *int `json:"port,omitempty" validate:"omitnil,min=1,max=65535"`
+	// `STRICT` when left out.
+	PortEnforcement *IngressPortEnforcement `json:"portEnforcement,omitempty"`
 }
 
 // Added in 27.01.0. A label of a series.
@@ -18905,7 +19026,7 @@ type UpdateNotificationRuleInput struct {
 
 // Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 type UpdatePresetDeploymentDefaultsInput struct {
-	// Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
+	// Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created.
 	IngressFrontends graphql.Omittable[[]*PresetIngressFrontendInput] `json:"ingressFrontends,omitempty" validate:"omitnil,max=100,dive"`
 	// Number of replicas, 0 or more.
 	ReplicaCount *int `json:"replicaCount,omitempty" validate:"omitnil,min=0"`

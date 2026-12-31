@@ -35,6 +35,15 @@ func Mount(mux *http.ServeMux, baseURL string, ops deploymentapi.DeploymentGroup
 		BaseRouter:       mux,
 		BaseURL:          baseURL,
 		ErrorHandlerFunc: problem.RequestError,
+		Middlewares: []gen.MiddlewareFunc{problem.RejectFields(problem.Removed{
+			Method:  http.MethodPost,
+			Message: "a component takes no open_to_public, route_port, recipe or ingress_frontends in its creation: list the addresses in ingress_frontends of the component",
+			Fields:  []string{"open_to_public", "route_port", "recipe", "ingress_frontends"},
+			In: []string{
+				"components[].deployment", "components[].model_deployment",
+				"component.deployment", "component.model_deployment",
+			},
+		})},
 	})
 }
 
@@ -151,14 +160,22 @@ func searchInput(f *gen.AdminDeploymentGroupFilter, o *[]gen.DeploymentGroupOrde
 func orders(keys []gen.DeploymentGroupOrderBy) ([]query.Order[deployment.DeploymentGroupOrder], error) {
 	out := make([]query.Order[deployment.DeploymentGroupOrder], 0, len(keys))
 	for _, k := range keys {
-		if k.CreatedAt == nil {
-			continue
+		for _, e := range []struct {
+			field deployment.DeploymentGroupOrder
+			dir   *gen.OrderDirection
+		}{
+			{deployment.OrderDeploymentGroupName, k.Name}, {deployment.OrderDeploymentGroupState, k.State},
+			{deployment.OrderDeploymentGroupCreatedAt, k.CreatedAt}, {deployment.OrderDeploymentGroupUpdatedAt, k.UpdatedAt},
+		} {
+			if e.dir == nil {
+				continue
+			}
+			d, err := restfilter.Direction(invalidSearch, *e.dir)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: e.field, Direction: d})
 		}
-		d, err := restfilter.Direction(invalidSearch, *k.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, query.Order[deployment.DeploymentGroupOrder]{Field: deployment.OrderDeploymentGroupCreatedAt, Direction: d})
 	}
 	return out, nil
 }
