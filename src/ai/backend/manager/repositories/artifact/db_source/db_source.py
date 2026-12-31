@@ -207,11 +207,18 @@ class ArtifactDBSource:
     async def reject_artifact(self, revision_id: uuid.UUID) -> ArtifactRevisionData:
         async with self._db.begin_session() as db_sess:
             result = await db_sess.execute(
-                sa.select(ArtifactRevisionRow).where(ArtifactRevisionRow.id == revision_id)
+                sa
+                .select(ArtifactRevisionRow)
+                .where(ArtifactRevisionRow.id == revision_id)
+                .with_for_update()
             )
             row = result.scalar_one_or_none()
             if row is None:
                 raise ArtifactRevisionNotFoundError()
+            if row.status in ArtifactStatus.import_in_progress():
+                raise ArtifactRevisionImportInProgressError(
+                    f"Artifact revision {revision_id} is being imported"
+                )
 
             update_stmt = (
                 sa
@@ -238,6 +245,20 @@ class ArtifactDBSource:
             )
             await db_sess.execute(stmt)
             return revision_id
+
+    async def cancel_artifact_revision_import(self, revision_id: uuid.UUID) -> None:
+        """Put the revision back to SCANNED, or leave it as it is when no import is running."""
+        async with self._db.begin_session() as db_sess:
+            stmt = (
+                sa
+                .update(ArtifactRevisionRow)
+                .where(
+                    ArtifactRevisionRow.id == revision_id,
+                    ArtifactRevisionRow.status.in_(ArtifactStatus.import_in_progress()),
+                )
+                .values(status=ArtifactStatus.SCANNED)
+            )
+            await db_sess.execute(stmt)
 
     async def update_artifact_revision_status(
         self, artifact_revision_id: uuid.UUID, status: ArtifactStatus

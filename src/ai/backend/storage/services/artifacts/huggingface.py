@@ -214,11 +214,18 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
             )
 
             while True:
-                headers = dict(headers_base)
-                if offset and accept_ranges:
-                    headers["Range"] = f"bytes={offset}-"
-
                 try:
+                    if retries:
+                        # Refresh metadata before retry
+                        probe_info = await self._probe_head()
+                        total = probe_info.total
+                        etag = probe_info.etag
+                        accept_ranges = probe_info.accept_ranges
+
+                    headers = dict(headers_base)
+                    if offset and accept_ranges:
+                        headers["Range"] = f"bytes={offset}-"
+
                     async with self._session.get(
                         self._url, headers=headers, allow_redirects=True
                     ) as resp:
@@ -261,12 +268,6 @@ class HuggingFaceFileDownloadStreamReader(StreamReader):
                     )
                     await asyncio.sleep(backoff)
                     backoff = min(backoff * 2, 30.0)
-
-                    # Refresh metadata before retry
-                    probe_info = await self._probe_head()
-                    total = probe_info.total
-                    etag = probe_info.etag
-                    accept_ranges = probe_info.accept_ranges
                     continue
         except Exception as e:
             # Update Redis with error status
@@ -583,7 +584,13 @@ class HuggingFaceService:
             scanner = self._make_scanner(registry_name)
             commit_hash = None
             if success:
-                commit_hash = await scanner.get_model_commit_hash(model)
+                # The files are already stored, so the import is done even without the hash.
+                try:
+                    commit_hash = await scanner.get_model_commit_hash(model)
+                except HuggingFaceAPIError as e:
+                    log.warning(
+                        "model commit hash fetch failed", exc_info=e, model_id=model.model_id
+                    )
 
             await self._event_producer.anycast_event(
                 ModelImportDoneEvent(

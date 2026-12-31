@@ -11,6 +11,7 @@ from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.dto.manager.artifact_registry.request import (
     ArtifactFilterInput,
+    ArtifactOrderingInput,
     DelegateeTargetInput,
     DelegateScanArtifactsRequest,
     OffsetPaginationInput,
@@ -170,7 +171,7 @@ class ArtifactService:
 
                 if not (action.limit and action.order):
                     raise ArtifactRegistryBadScanRequestError(
-                        "Invalid scan request, one of `limit` or `order` argument required"
+                        "Invalid scan request, both a non-zero `limit` and `order` are required"
                     )
 
                 scan_result = await storage_proxy_client.scan_huggingface_models(
@@ -222,6 +223,8 @@ class ArtifactService:
                                 pagination=PaginationInput(
                                     offset=OffsetPaginationInput(offset=offset, limit=limit)
                                 ),
+                                # Unordered rows move between pages when the remote updates them.
+                                ordering=ArtifactOrderingInput(),
                                 filters=filters,
                             )
                             client_resp = await remote_reservoir_client.search_artifacts(req)
@@ -568,7 +571,7 @@ class ArtifactService:
 
         if not (action.limit and action.order):
             raise ArtifactRegistryBadScanRequestError(
-                "Invalid scan request, one of `limit` or `order` argument required"
+                "Invalid scan request, both a non-zero `limit` and `order` are required"
             )
 
         # Pass delegatee_reservoir_id to delegator_reservoir_id

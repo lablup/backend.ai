@@ -7,7 +7,9 @@ Only artifact-related tests. Revision tests are in artifact_revision/test_artifa
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -19,6 +21,12 @@ from ai.backend.common.data.entity.artifact import ArtifactID
 from ai.backend.common.data.entity.artifact_registry import ArtifactRegistryID
 from ai.backend.common.data.entity.artifact_revision import ArtifactRevisionID
 from ai.backend.common.data.storage.registries.types import ModelSortKey, ModelTarget
+from ai.backend.common.dto.manager.artifact_registry.request import SearchArtifactsRequest
+from ai.backend.common.dto.manager.artifact_registry.response import (
+    ArtifactDTO,
+    SearchArtifactsResponse,
+)
+from ai.backend.common.dto.manager.v2.artifact import types as v2_types
 from ai.backend.manager.data.artifact.types import (
     ArtifactAvailability,
     ArtifactData,
@@ -614,8 +622,15 @@ class TestScanArtifactsAction:
             type=ArtifactRegistryType.HUGGINGFACE,
         )
 
+    @pytest.mark.parametrize(
+        ("limit", "order"),
+        [(None, None), (0, ModelSortKey.DOWNLOADS), (10, None)],
+        ids=["neither", "zero-limit", "no-order"],
+    )
     async def test_huggingface_without_limit_order_raises(
         self,
+        limit: int | None,
+        order: ModelSortKey | None,
         artifact_service: ArtifactService,
         mock_artifact_registry_repository: MagicMock,
         mock_object_storage_repository: MagicMock,
@@ -639,12 +654,13 @@ class TestScanArtifactsAction:
         action = ScanArtifactsAction(
             artifact_type=ArtifactType.MODEL,
             registry_id=registry_id,
-            limit=None,
-            order=None,
+            limit=limit,
+            order=order,
             search=None,
         )
-        with pytest.raises(ArtifactRegistryBadScanRequestError):
+        with pytest.raises(ArtifactRegistryBadScanRequestError) as exc_info:
             await artifact_service.scan(action)
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
     async def test_huggingface_valid_scan_upserts(
         self,
@@ -802,6 +818,106 @@ class TestScanArtifactsAction:
             "default-registry"
         )
         assert result.result == []
+
+
+class TestScanWhileRemoteArtifactsChange:
+    """A scan reads the remote artifacts page by page while the remote may update them"""
+
+    @pytest.fixture
+    def registry_id(self) -> UUID:
+        return uuid4()
+
+    @pytest.fixture
+    def remote_artifacts(self) -> list[ArtifactDTO]:
+        now = datetime.now(UTC)
+        return [
+            ArtifactDTO(
+                id=uuid4(),
+                name=f"org/model-{index:02}",
+                type=v2_types.ArtifactType.MODEL,
+                description=None,
+                registry_id=uuid4(),
+                source_registry_id=uuid4(),
+                registry_type=ArtifactRegistryType.HUGGINGFACE,
+                source_registry_type=ArtifactRegistryType.HUGGINGFACE,
+                availability=v2_types.ArtifactAvailability.ALIVE,
+                scanned_at=now,
+                updated_at=now,
+                readonly=True,
+                extra=None,
+                revisions=[],
+            )
+            for index in range(25)
+        ]
+
+    @pytest.fixture
+    def remote_client(self, remote_artifacts: list[ArtifactDTO]) -> Iterator[None]:
+        """A remote Reservoir which updates an artifact after each page.
+
+        PostgreSQL returns an updated row last when the query has no order.
+        """
+        stored = list(remote_artifacts)
+
+        async def search_artifacts(req: SearchArtifactsRequest) -> SearchArtifactsResponse:
+            assert req.pagination.offset is not None
+            offset, limit = req.pagination.offset.offset or 0, req.pagination.offset.limit
+            assert limit is not None
+            rows = list(stored)
+            for field, descending in reversed(req.ordering.order_by if req.ordering else []):
+                rows.sort(key=lambda row: getattr(row, field.value.lower()), reverse=descending)
+            stored.append(stored.pop(0))
+            return SearchArtifactsResponse(artifacts=rows[offset : offset + limit])
+
+        with patch(
+            "ai.backend.manager.services.artifact.service.ReservoirRegistryClient",
+            return_value=MagicMock(search_artifacts=search_artifacts),
+        ):
+            yield
+
+    @pytest.fixture
+    def service(self, registry_id: UUID, remote_client: None) -> ArtifactService:
+        artifact_repository = MagicMock(spec=ArtifactRepository)
+        artifact_repository.upsert_artifacts = AsyncMock(side_effect=lambda artifacts: artifacts)
+        artifact_repository.upsert_artifact_revisions = AsyncMock(return_value=[])
+        artifact_registry_repository = MagicMock(spec=ArtifactRegistryRepository)
+        artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=ArtifactRegistryID(uuid4()),
+                registry_id=registry_id,
+                name="reservoir",
+                type=ArtifactRegistryType.RESERVOIR,
+            )
+        )
+        return ArtifactService(
+            artifact_repository=artifact_repository,
+            artifact_registry_repository=artifact_registry_repository,
+            object_storage_repository=MagicMock(spec=ObjectStorageRepository),
+            vfs_storage_repository=MagicMock(spec=VFSStorageRepository),
+            huggingface_registry_repository=MagicMock(spec=HuggingFaceRepository),
+            reservoir_registry_repository=MagicMock(spec=ReservoirRegistryRepository),
+            storage_manager=MagicMock(),
+            config_provider=MagicMock(),
+        )
+
+    async def test_every_artifact_is_scanned_once(
+        self,
+        service: ArtifactService,
+        registry_id: UUID,
+        remote_artifacts: list[ArtifactDTO],
+    ) -> None:
+        result = await service.scan(
+            ScanArtifactsAction(
+                artifact_type=ArtifactType.MODEL,
+                registry_id=registry_id,
+                limit=100,
+                order=ModelSortKey.DOWNLOADS,
+                search=None,
+            )
+        )
+
+        assert [artifact.name for artifact in result.result] == [
+            artifact.name for artifact in remote_artifacts
+        ]
 
 
 class TestDelegateScanArtifactsAction:
@@ -989,6 +1105,41 @@ class TestDelegateScanArtifactsAction:
         )
         with pytest.raises(ServerMisconfiguredError):
             await service.delegate_scan_artifacts(action)
+
+    async def test_delegation_to_non_reservoir_raises_bad_request(
+        self,
+        mock_artifact_repository: MagicMock,
+        mock_artifact_registry_repository: MagicMock,
+        mock_reservoir_repository: MagicMock,
+        mock_config_provider_delegator: MagicMock,
+    ) -> None:
+        """Delegating a scan to a non-Reservoir registry raises ArtifactRegistryBadScanRequestError"""
+        mock_artifact_registry_repository.get_artifact_registry_data = AsyncMock(
+            return_value=ArtifactRegistryData(
+                id=ArtifactRegistryID(uuid4()),
+                registry_id=uuid4(),
+                name="hf-registry",
+                type=ArtifactRegistryType.HUGGINGFACE,
+            )
+        )
+        service = self._build_service(
+            mock_artifact_repository,
+            mock_artifact_registry_repository,
+            mock_reservoir_repository,
+            mock_config_provider_delegator,
+        )
+
+        action = DelegateScanArtifactsAction(
+            delegator_reservoir_id=uuid4(),
+            artifact_type=ArtifactType.MODEL,
+            search=None,
+            order=ModelSortKey.DOWNLOADS,
+            delegatee_target=None,
+            limit=10,
+        )
+        with pytest.raises(ArtifactRegistryBadScanRequestError) as exc_info:
+            await service.delegate_scan_artifacts(action)
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
 
 class TestRetrieveModelAction:

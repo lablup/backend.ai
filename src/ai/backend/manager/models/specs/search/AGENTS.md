@@ -19,6 +19,7 @@ Declares what an entity search can filter and order by. A declaration holds SQL 
 - Row classes carry no `to_data` or similar method. Callers use `{Entity}SearchableFields.own.to_data(row)`.
 - Fill every filter and order slot unless `Slots left empty` says otherwise.
 - The filter DTO and the order-field enum decide what the API exposes. A declaration states only what is possible.
+- When a filter DTO sets several operations, every one applies, joined with AND.
 - Attribute names match the filter DTO field, the data field and the field cap path.
 - Declarations are class attributes. Do not create module-level instances.
 - A declaration due for removal lives in `models/{entity}/deprecated_search.py`. A migrated entity keeps no `conditions.py` or `orders.py`.

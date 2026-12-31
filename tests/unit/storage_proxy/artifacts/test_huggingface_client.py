@@ -1,6 +1,9 @@
 """Tests for HuggingFace Client and Scanner implementation."""
 
+import threading
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
@@ -104,6 +107,23 @@ class TestHuggingFaceClient:
             token="test_token",
             expand=["gated"],
         )
+
+    async def test_scan_models_sends_requests_outside_event_loop(
+        self, hf_client: HuggingFaceClient
+    ) -> None:
+        """A slow HuggingFace does not block the other requests of the storage-proxy."""
+        request_threads: list[threading.Thread] = []
+
+        def paginate(*args: Any, **kwargs: Any) -> Iterator[dict[str, Any]]:
+            request_threads.append(threading.current_thread())
+            yield {"id": "microsoft/DialoGPT-medium"}
+
+        with patch("huggingface_hub.hf_api.paginate", paginate):
+            models = await hf_client.scan_models(limit=10, sort=ModelSortKey.DOWNLOADS)
+
+        assert [model.id for model in models] == ["microsoft/DialoGPT-medium"]
+        assert len(request_threads) == 1
+        assert request_threads[0] is not threading.current_thread()
 
     @patch("ai.backend.storage.client.huggingface.HfApi.list_models")
     async def test_scan_models_api_error(

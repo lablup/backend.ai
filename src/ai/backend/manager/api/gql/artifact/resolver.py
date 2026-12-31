@@ -258,7 +258,7 @@ async def scan_artifacts(
 
     results = await info.context.adapters.artifact.scan(
         artifact_type=input.artifact_type,
-        registry_id=UUID(input.registry_id) if input.registry_id else None,
+        registry_id=parse_uuid(input.registry_id) if input.registry_id else None,
         limit=input.limit,
         # TODO: Move this huggingface_registries config if needed
         order=ModelSortKey.DOWNLOADS,
@@ -291,14 +291,14 @@ async def import_artifacts(
 ) -> ImportArtifactsPayload | None:
     imported_artifacts = []
     tasks = []
-    vfolder_id = UUID(input.vfolder_id) if input.vfolder_id else None
+    vfolder_id = parse_uuid(input.vfolder_id) if input.vfolder_id else None
     # When using VFolderStorage (vfolder_id provided), store at root path
     storage_prefix = "/" if vfolder_id else None
     options = input.options or ImportArtifactsOptionsGQL()
     force = options.force
     for revision_id in input.artifact_revision_ids:
         revision_node, task_id = await info.context.adapters.artifact.import_revision(
-            artifact_revision_id=UUID(revision_id),
+            artifact_revision_id=parse_uuid(revision_id),
             vfolder_id=vfolder_id,
             storage_prefix=storage_prefix,
             force=force,
@@ -307,7 +307,7 @@ async def import_artifacts(
         imported_artifacts.append(artifact_revision)
         tasks.append(
             ArtifactRevisionImportTask(
-                task_id=ID(str(task_id)),
+                task_id=ID(str(task_id)) if task_id is not None else None,
                 artifact_revision=artifact_revision,
             )
         )
@@ -344,7 +344,7 @@ async def delegate_scan_artifacts(
         raise ArtifactScanLimitExceededError(f"Limit cannot exceed {ARTIFACT_MAX_SCAN_LIMIT}")
 
     delegator_reservoir_id = (
-        UUID(input.delegator_reservoir_id) if input.delegator_reservoir_id else None
+        parse_uuid(input.delegator_reservoir_id) if input.delegator_reservoir_id else None
     )
 
     results = await info.context.adapters.artifact.delegate_scan(
@@ -384,12 +384,14 @@ async def delegate_import_artifacts(
     options = input.options or ImportArtifactsOptionsGQL()
     force = options.force
     revision_nodes, task_ids = await info.context.adapters.artifact.delegate_import_batch(
-        delegator_reservoir_id=UUID(input.delegator_reservoir_id)
+        delegator_reservoir_id=parse_uuid(input.delegator_reservoir_id)
         if input.delegator_reservoir_id
         else None,
         delegatee_target=input.delegatee_target.to_pydantic() if input.delegatee_target else None,
         artifact_type=input.artifact_type,
-        artifact_revision_ids=[UUID(revision_id) for revision_id in input.artifact_revision_ids],
+        artifact_revision_ids=[
+            parse_uuid(revision_id) for revision_id in input.artifact_revision_ids
+        ],
         force=force,
     )
     artifact_revisions = [make_artifact_revision_from_node(node) for node in revision_nodes]
@@ -441,7 +443,9 @@ async def update_artifact(
         readonly=input.readonly if input.readonly is not UNSET else DTO_UNSET,
         description=input.description if input.description is not UNSET else DTO_UNSET,
     )
-    payload = await info.context.adapters.artifact.update(pydantic_input, UUID(input.artifact_id))
+    payload = await info.context.adapters.artifact.update(
+        pydantic_input, parse_uuid(input.artifact_id)
+    )
 
     data_loaders = info.context.data_loaders
     artifact_node = payload.artifact
@@ -675,7 +679,7 @@ async def approve_artifact_revision(
     input: ApproveArtifactInput, info: Info[StrawberryGQLContext]
 ) -> ApproveArtifactPayload | None:
     revision_node = await info.context.adapters.artifact.approve_revision(
-        UUID(input.artifact_revision_id)
+        parse_uuid(input.artifact_revision_id)
     )
     return ApproveArtifactPayload(artifact_revision=make_artifact_revision_from_node(revision_node))
 
@@ -690,7 +694,7 @@ async def reject_artifact_revision(
     input: RejectArtifactInput, info: Info[StrawberryGQLContext]
 ) -> RejectArtifactPayload | None:
     revision_node = await info.context.adapters.artifact.reject_revision(
-        UUID(input.artifact_revision_id)
+        parse_uuid(input.artifact_revision_id)
     )
     return RejectArtifactPayload(artifact_revision=make_artifact_revision_from_node(revision_node))
 

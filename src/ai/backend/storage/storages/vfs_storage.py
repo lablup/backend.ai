@@ -84,12 +84,12 @@ class VFSDirectoryDownloadServerStreamReader(StreamReader):
         with tempfile.NamedTemporaryFile(delete=False, suffix=".tar") as temp_file:
             self._temp_file = Path(temp_file.name)
 
+        try:
             # Create tar archive in executor to avoid blocking
             await run_in_executor_with_context(
                 None, self._create_tar_archive, str(self._directory_path), str(self._temp_file)
             )
 
-        try:
             # Stream the tar file
             async with aiofiles.open(self._temp_file, "rb") as f:
                 bytes_streamed = 0
@@ -135,11 +135,12 @@ class VFSStorage(AbstractStorage):
         base_path = cfg.base_path.resolve()
         if cfg.subpath:
             base_path = base_path / cfg.subpath
-        self._base_path = base_path
         self._temporary = cfg.temporary
 
-        # Ensure base path exists
-        self._base_path.mkdir(parents=True, exist_ok=True)
+        # Created before it is resolved, so that a subpath linked to a missing directory
+        # (such as an unmounted disk) fails here instead of being created on the local disk.
+        base_path.mkdir(parents=True, exist_ok=True)
+        self._base_path = base_path.resolve()
         self._upload_chunk_size = cfg.upload_chunk_size
         self._download_chunk_size = cfg.download_chunk_size
         self._max_file_size = cfg.max_file_size

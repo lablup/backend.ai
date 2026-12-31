@@ -31,6 +31,7 @@ class KernelRecoveryScratchData(BackendAISchema):
     domain_socket_proxies: list[DomainSocketPathPair]
     # None on records written before it was kept.
     service_interpolation: ServiceArgumentInterpolation | None = None
+    cluster_ssh_public_key: str | None = None
     service_ports: list[ServicePort]
     repl_in_port: int
     repl_out_port: int
@@ -52,6 +53,7 @@ class KernelRecoveryScratchData(BackendAISchema):
             block_service_ports=data.block_service_ports,
             domain_socket_proxies=data.domain_socket_proxies,
             service_interpolation=data.service_interpolation,
+            cluster_ssh_public_key=data.cluster_ssh_public_key,
             service_ports=data.service_ports,
             repl_in_port=data.repl_in_port,
             repl_out_port=data.repl_out_port,
@@ -74,6 +76,7 @@ class KernelRecoveryScratchData(BackendAISchema):
             block_service_ports=self.block_service_ports,
             domain_socket_proxies=self.domain_socket_proxies,
             service_interpolation=self.service_interpolation,
+            cluster_ssh_public_key=self.cluster_ssh_public_key,
             service_ports=self.service_ports,
             repl_in_port=self.repl_in_port,
             repl_out_port=self.repl_out_port,
