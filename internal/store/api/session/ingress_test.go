@@ -175,6 +175,15 @@ func TestCreateKeepsTheIngressFrontendsOfTheList(t *testing.T) {
 	}
 }
 
+// wantPath checks that err names the one field at path.
+func wantPath(t *testing.T, err error, path string) {
+	t.Helper()
+	fields, ok := errors.AsType[entityext.FieldErrors](err)
+	if !ok || len(fields) != 1 || fields[0].Path != path {
+		t.Errorf("fields = %+v (%v), want the path %s", fields, err, path)
+	}
+}
+
 // A refused list names the field and leaves nothing of the session.
 func TestCreateRefusesAnIngressFrontendAndWritesNothing(t *testing.T) {
 	e := newEnv(t)
@@ -214,10 +223,7 @@ func TestCreateRefusesAnIngressFrontendAndWritesNothing(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := e.createWithFrontends(t, "refused", c.items)
 			wantKind(t, err, c.kind)
-			fields, ok := errors.AsType[entityext.FieldErrors](err)
-			if !ok || len(fields) != 1 || fields[0].Path != c.path {
-				t.Errorf("fields = %+v (%v), want the path %s", fields, err, c.path)
-			}
+			wantPath(t, err, c.path)
 			if after := e.written(t); after != before {
 				t.Errorf("rows = %d, want %d as before the create", after, before)
 			}
@@ -238,6 +244,7 @@ func TestCreateRefusesAnIngressFrontendAndWritesNothing(t *testing.T) {
 			IngressFrontends: []session.AppFrontendInput{{AppName: long, GroupID: group, Port: port(9443)}},
 		})
 		wantKind(t, err, errcode.InvalidInput)
+		wantPath(t, err, "ingress_frontends[0]")
 		if after := e.written(t); after != before {
 			t.Errorf("rows = %d, want %d as before the create", after, before)
 		}
@@ -256,6 +263,7 @@ func TestCreateRefusesAPreferredPortWithAFullPool(t *testing.T) {
 	before := e.written(t)
 	_, err := e.createWithFrontends(t, "second", items)
 	wantKind(t, err, errcode.Conflict)
+	wantPath(t, err, "ingress_frontends[0]")
 	if after := e.written(t); after != before {
 		t.Errorf("rows = %d, want %d as before the create", after, before)
 	}
