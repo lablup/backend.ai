@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
@@ -341,4 +342,13 @@ func Int32(op errcode.Operation, name string, v int) (int32, error) {
 		return 0, errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(name + " is out of the range of int32")
 	}
 	return int32(v), nil
+}
+
+// EmailLockKey is the key of the advisory lock of an email address. Addresses that differ only
+// in case have one key. The writes that decide by the accounts of an address take it: the
+// linking and the creation of an external login, and the offer and the answer of an entity
+// share to the address.
+func EmailLockKey(email string) string {
+	lower := strings.ToLower(email)
+	return fmt.Sprintf("email/%d:%s", len(lower), lower)
 }

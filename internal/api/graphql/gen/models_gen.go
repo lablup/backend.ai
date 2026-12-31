@@ -6955,7 +6955,7 @@ type EntityShare struct {
 	RecipientEntityType *string `json:"recipientEntityType,omitempty"`
 	// UUID of the recipient.
 	RecipientEntityID *uuid.UUID `json:"recipientEntityId,omitempty"`
-	// Email address of a recipient with no account.
+	// Email address the share was offered to. `null` once a user accepts it, who is then the recipient.
 	RecipientEmail *string `json:"recipientEmail,omitempty"`
 	// The operations the share allows. An empty list is every operation.
 	Permissions []PermissionBit `json:"permissions"`

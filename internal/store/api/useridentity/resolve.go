@@ -3,7 +3,6 @@ package useridentitystore
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -86,7 +85,7 @@ func (w *resolveWrite) trustedEmail(ctx context.Context, tx pgx.Tx, p useridenti
 	if !p.TrustsEmail(id) {
 		return outcome{}, useridentity.ErrDenied
 	}
-	if err := s.lock(ctx, tx, "email", strings.ToLower(id.Profile.Email)); err != nil {
+	if err := s.lockEmail(ctx, tx, id.Profile.Email); err != nil {
 		return outcome{}, err
 	}
 	owners, err := s.q.FindUsersByEmail(ctx, tx, id.Profile.Email)
@@ -132,7 +131,7 @@ func (w *resolveWrite) create(ctx context.Context, tx pgx.Tx, p useridentity.Pro
 	if err := s.lock(ctx, tx, "username", nu.Username); err != nil {
 		return outcome{}, err
 	}
-	if err := s.lock(ctx, tx, "email", strings.ToLower(nu.Email)); err != nil {
+	if err := s.lockEmail(ctx, tx, nu.Email); err != nil {
 		return outcome{}, err
 	}
 	taken, err := s.q.NameTaken(ctx, tx, sqlgen.NameTakenParams{Username: nu.Username, Email: nu.Email})

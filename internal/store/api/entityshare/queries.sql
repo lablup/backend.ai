@@ -20,14 +20,41 @@ WHERE recipient_entity_type = @recipient_type AND recipient_entity_id = @recipie
   AND status IN ('pending', 'accepted')
 FOR UPDATE;
 
+-- Email addresses compare in lower case. The share of the very address comes first: a database
+-- may hold live shares of addresses that differ only in case.
 -- name: LockLiveShareOfEmail :many
 SELECT id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
        target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at
 FROM entity_shares
-WHERE recipient_email = @recipient_email
+WHERE lower(recipient_email::text) = lower(@recipient_email::text)
   AND target_entity_type = @target_type AND target_entity_id = @target_id
   AND status IN ('pending', 'accepted')
+ORDER BY recipient_email::text <> @recipient_email::text, id
 FOR UPDATE;
+
+-- The key of the email address, held to the end of the transaction (user.EmailLockKey).
+-- name: LockEmailKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
+
+-- name: LockUserRow :many
+SELECT id FROM users WHERE id = @id FOR SHARE;
+
+-- Whether the user is the recipient of a share offered to the email address: its email is the
+-- address in lower case and verified, and no other account has it (ix_users_lower_email).
+-- name: SelectEmailRecipient :many
+SELECT (u.email_verified AND lower(u.email::text) = lower(@email::text) AND NOT EXISTS (
+    SELECT 1 FROM users o WHERE lower(o.email::text) = lower(@email::text) AND o.id <> u.id
+))::boolean AS is_recipient
+FROM users u
+WHERE u.id = @id;
+
+-- A share offered to an email address becomes the share of the user that accepts it.
+-- name: ClaimEntityShare :one
+UPDATE entity_shares
+SET recipient_entity_type = 'user', recipient_entity_id = @user_id::uuid, recipient_email = NULL, updated_at = now()
+WHERE id = @id
+RETURNING id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,
+          target_entity_type, target_entity_id, permission_cap, expires_at, status, created_at, updated_at;
 
 -- name: InsertEntityShare :one
 INSERT INTO entity_shares (id, sharer_user_id, recipient_entity_type, recipient_entity_id, recipient_email,

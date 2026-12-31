@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
+	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/entityshare/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -33,21 +34,21 @@ func (s *Store) notFound(op errcode.Operation) error {
 // lockTarget keeps a purge of a deployment or ingress target from running while an offer of it
 // is written, so the purge sees the share and removes it with its node. An ingress that is gone
 // is not found, and one whose deletion is wanted is a conflict. Other targets take no lock.
-func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID) error {
+func (s *Store) lockTarget(ctx context.Context, tx pgx.Tx, target entity.RuntimeID, op errcode.Operation) error {
 	switch target.Type {
 	case (entity.DeploymentKind{}).Type():
 		_, err := s.q.LockSharedDeployment(ctx, tx, entity.NewID[entity.DeploymentKind](target.UUID))
-		return db.TranslateError(err, entityshare.Type(), errcode.Create)
+		return db.TranslateError(err, entityshare.Type(), op)
 	case (ingress.Kind{}).Type():
 		rows, err := s.q.LockSharedIngress(ctx, tx, entity.NewID[ingress.Kind](target.UUID))
 		if err != nil {
-			return db.TranslateError(err, entityshare.Type(), errcode.Create)
+			return db.TranslateError(err, entityshare.Type(), op)
 		}
 		if len(rows) == 0 {
-			return s.notFound(errcode.Create)
+			return s.notFound(op)
 		}
 		if rows[0] {
-			return s.conflict(errcode.Create, "the deletion of the ingress is wanted")
+			return s.conflict(op, "the deletion of the ingress is wanted")
 		}
 	}
 	return nil
@@ -116,7 +117,7 @@ func (w createWrite) create(ctx context.Context, tx pgx.Tx) (entityshare.EntityS
 	if !ok {
 		return entityshare.EntityShare{}, errcode.NewEntity(entityshare.Type(), errcode.Create, errcode.Unauthorized).WithMsg("no acting user")
 	}
-	if err := s.lockTarget(ctx, tx, in.Target); err != nil {
+	if err := s.lockTarget(ctx, tx, in.Target, errcode.Create); err != nil {
 		return entityshare.EntityShare{}, err
 	}
 	p, err := s.recipientOf(ctx, tx, in.Recipient)
@@ -190,8 +191,11 @@ func (s *Store) liveShare(ctx context.Context, tx pgx.Tx, in entityshare.CreateI
 			TargetType: string(in.Target.Type), TargetID: in.Target.UUID,
 		})
 	} else {
+		if err := s.q.LockEmailKey(ctx, tx, user.EmailLockKey(*in.Recipient.Email)); err != nil {
+			return nil, db.TranslateError(err, entityshare.Type(), errcode.Create)
+		}
 		rows, err = s.q.LockLiveShareOfEmail(ctx, tx, sqlgen.LockLiveShareOfEmailParams{
-			RecipientEmail: textValue(*in.Recipient.Email), TargetType: string(in.Target.Type), TargetID: in.Target.UUID,
+			RecipientEmail: *in.Recipient.Email, TargetType: string(in.Target.Type), TargetID: in.Target.UUID,
 		})
 	}
 	return rows, db.TranslateError(err, entityshare.Type(), errcode.Create)
@@ -292,26 +296,28 @@ type transition struct {
 	effect effect
 	// live needs the offer to be within its time.
 	live bool
+	// byEmail lets the user with the email address of a share offered to an address answer it.
+	byEmail bool
 }
 
 func accept() transition {
-	return transition{"accept_entity_share", errcode.Update, entityshare.StatusPending, entityshare.StatusAccepted, effectShare, true}
+	return transition{"accept_entity_share", errcode.Update, entityshare.StatusPending, entityshare.StatusAccepted, effectShare, true, true}
 }
 
 func reject() transition {
-	return transition{"reject_entity_share", errcode.Update, entityshare.StatusPending, entityshare.StatusRejected, effectNone, true}
+	return transition{"reject_entity_share", errcode.Update, entityshare.StatusPending, entityshare.StatusRejected, effectNone, true, true}
 }
 
 func leave() transition {
-	return transition{"leave_entity_share", errcode.Update, entityshare.StatusAccepted, entityshare.StatusRevoked, effectUnshare, false}
+	return transition{"leave_entity_share", errcode.Update, entityshare.StatusAccepted, entityshare.StatusRevoked, effectUnshare, false, false}
 }
 
 func cancel() transition {
-	return transition{"cancel_entity_share", errcode.SoftDelete, entityshare.StatusPending, entityshare.StatusCanceled, effectNone, false}
+	return transition{"cancel_entity_share", errcode.SoftDelete, entityshare.StatusPending, entityshare.StatusCanceled, effectNone, false, false}
 }
 
 func revoke() transition {
-	return transition{"revoke_entity_share", errcode.SoftDelete, entityshare.StatusAccepted, entityshare.StatusRevoked, effectUnshare, false}
+	return transition{"revoke_entity_share", errcode.SoftDelete, entityshare.StatusAccepted, entityshare.StatusRevoked, effectUnshare, false, false}
 }
 
 // Accept accepts an offer within its time: the target is added to the recipient scope as a
@@ -345,19 +351,38 @@ func (s *Store) Revoke(ctx context.Context, id entity.EntityShareID) (entityshar
 
 // respond finds the recipient of the share, which names the scope the gate decides, and
 // writes the transition. The recipient is read again under the lock of the write, so a share
-// that changed in between is not answered. A share with no recipient entity, an offer to an
-// email address, is not found, and so is a share of another recipient: the answer does not
-// tell whether the share exists.
+// that changed in between is not answered. A share of another recipient is not found: the
+// answer does not tell whether the share exists. A share offered to an email address is
+// accepted and rejected by the acting user that is its recipient (SelectEmailRecipient), in
+// its own scope; to any other user, and for a leave, it is not found, with no audit record,
+// as a share that does not exist.
 func (s *Store) respond(ctx context.Context, id entity.EntityShareID, t transition) (entityshare.EntityShare, error) {
 	row, err := pipeline.ReadPublic(ctx, s.env, recipientRead{q: s.q, id: id})
 	if err != nil {
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), t.code)
 	}
 	cur := shareOf(row)
-	if cur.Recipient == nil {
+	w := respondWrite{s: s, id: id, target: cur.Target, t: t}
+	switch {
+	case cur.Recipient != nil:
+		w.recipient = *cur.Recipient
+	case cur.RecipientEmail != nil && t.byEmail:
+		u, ok := requestctx.ActingUser(ctx)
+		if !ok {
+			return entityshare.EntityShare{}, s.notFound(t.code)
+		}
+		is, err := pipeline.ReadPublic(ctx, s.env, emailRecipientRead{s: s, user: u.ID, email: *cur.RecipientEmail})
+		if err != nil {
+			return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), t.code)
+		}
+		if !is {
+			return entityshare.EntityShare{}, s.notFound(t.code)
+		}
+		w.recipient, w.email = u.ID.Runtime(), cur.RecipientEmail
+	default:
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
-	v, err := pipeline.Write(ctx, s.env, respondWrite{s: s, id: id, recipient: *cur.Recipient, t: t})
+	v, err := pipeline.Write(ctx, s.env, w)
 	if refused(err) {
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
@@ -378,6 +403,47 @@ func (r recipientRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (
 	return r.q.GetEntityShare(ctx, tx, r.id)
 }
 
+// emailRecipientRead tells whether the user is the recipient of the email address.
+type emailRecipientRead struct {
+	s     *Store
+	user  entity.UserID
+	email string
+}
+
+func (emailRecipientRead) Operation() rbac.Operation { return entityshare.GetOperation().Operation }
+
+func (emailRecipientRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
+
+func (r emailRecipientRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Public) (bool, error) {
+	return r.s.isEmailRecipient(ctx, tx, r.user, r.email)
+}
+
+func (s *Store) isEmailRecipient(ctx context.Context, tx pgx.Tx, user entity.UserID, email string) (bool, error) {
+	rows, err := s.q.SelectEmailRecipient(ctx, tx, sqlgen.SelectEmailRecipientParams{ID: user, Email: email})
+	return len(rows) > 0 && rows[0], err
+}
+
+// lockEmailRecipient takes the lock of the email address, which an offer to it and a first
+// login with it take too, and the row of the account, so a change of its email or of its
+// verification waits for this write. It then decides the recipient again.
+func (s *Store) lockEmailRecipient(ctx context.Context, tx pgx.Tx, w respondWrite) error {
+	uid, email, op := entity.NewID[entity.UserKind](w.recipient.UUID), *w.email, w.t.code
+	if err := s.q.LockEmailKey(ctx, tx, user.EmailLockKey(email)); err != nil {
+		return db.TranslateError(err, entityshare.Type(), op)
+	}
+	if _, err := s.q.LockUserRow(ctx, tx, uid); err != nil {
+		return db.TranslateError(err, entityshare.Type(), op)
+	}
+	is, err := s.isEmailRecipient(ctx, tx, uid, email)
+	if err != nil {
+		return db.TranslateError(err, entityshare.Type(), op)
+	}
+	if !is {
+		return s.notFound(op)
+	}
+	return nil
+}
+
 // refused reports whether err is the refusal the gate returns as it is.
 func refused(err error) bool {
 	e, ok := err.(*errcode.Error)
@@ -387,8 +453,11 @@ func refused(err error) bool {
 type respondWrite struct {
 	s         *Store
 	id        entity.EntityShareID
+	target    entity.RuntimeID
 	recipient entity.RuntimeID
-	t         transition
+	// email is the address of a share offered to one; recipient is then the acting user.
+	email *string
+	t     transition
 }
 
 func (w respondWrite) Requirement() rbac.Requirement {
@@ -398,7 +467,18 @@ func (w respondWrite) Requirement() rbac.Requirement {
 func (w respondWrite) AuditDetail() string { return "entity share " + w.id.String() }
 
 func (w respondWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (entityshare.EntityShare, error) {
-	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t, recipient: &w.recipient})
+	if w.email != nil {
+		// The accept of a share offered to an address checks the target as the offer to a user does.
+		if w.t.effect == effectShare {
+			if err := w.s.lockTarget(ctx, tx, w.target, w.t.code); err != nil {
+				return entityshare.EntityShare{}, err
+			}
+		}
+		if err := w.s.lockEmailRecipient(ctx, tx, w); err != nil {
+			return entityshare.EntityShare{}, err
+		}
+	}
+	v, err := w.s.apply(ctx, tx, answer{id: w.id, t: w.t, recipient: &w.recipient, byEmail: w.email != nil})
 	if err != nil {
 		return entityshare.EntityShare{}, err
 	}
@@ -430,10 +510,22 @@ type answer struct {
 	id        entity.EntityShareID
 	t         transition
 	recipient *entity.RuntimeID
+	// byEmail says the recipient was decided by the email address of the share.
+	byEmail bool
+}
+
+// addressedTo reports whether the share is addressed to the recipient of the answer. A share
+// that names no recipient is, when the recipient was decided by its address.
+func (a answer) addressedTo(v entityshare.EntityShare) bool {
+	if v.Recipient != nil {
+		return *v.Recipient == *a.recipient
+	}
+	return a.byEmail && v.RecipientEmail != nil
 }
 
 // apply locks the share, checks its status, sets the new status and writes the edge of the
-// permission graph. A recipient that is given must be the one of the share.
+// permission graph. A recipient that is given must be the one of the share. An accept of a
+// share offered to an email address makes it the share of the user.
 func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.EntityShare, error) {
 	id, t, recipient := a.id, a.t, a.recipient
 	row, err := s.q.LockEntityShare(ctx, tx, id)
@@ -441,7 +533,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.Ent
 		return entityshare.EntityShare{}, db.TranslateError(err, entityshare.Type(), t.code)
 	}
 	cur := shareOf(row)
-	if recipient != nil && (cur.Recipient == nil || *cur.Recipient != *recipient) {
+	if recipient != nil && !a.addressedTo(cur) {
 		return entityshare.EntityShare{}, s.notFound(t.code)
 	}
 	if cur.Status != t.from {
@@ -449,6 +541,12 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.Ent
 	}
 	if t.live && cur.Expired(s.now()) {
 		return entityshare.EntityShare{}, s.conflict(t.code, "the offer has expired")
+	}
+	if cur.Recipient == nil && recipient != nil && t.effect == effectShare {
+		cur, err = s.claim(ctx, tx, cur, a)
+		if err != nil {
+			return entityshare.EntityShare{}, err
+		}
 	}
 	got, err := s.q.SetEntityShareStatus(ctx, tx, sqlgen.SetEntityShareStatusParams{ID: id, Status: string(t.to)})
 	if err != nil {
@@ -458,6 +556,44 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, a answer) (entityshare.Ent
 		return entityshare.EntityShare{}, err
 	}
 	return shareOf(got), nil
+}
+
+// claim names the user that accepts as the recipient of a share offered to an email address
+// and drops the address. A user that owns the target, or has a pending or accepted share of
+// it, is a conflict.
+func (s *Store) claim(ctx context.Context, tx pgx.Tx, cur entityshare.EntityShare, a answer) (entityshare.EntityShare, error) {
+	user, code := *a.recipient, a.t.code
+	scope, err := s.graphScope(ctx, tx, user, code)
+	if err != nil {
+		return cur, err
+	}
+	owns, err := s.lockOwnEdge(ctx, tx, scope, cur.Target)
+	if err != nil {
+		return cur, err
+	}
+	if owns {
+		return cur, s.conflict(code, "the recipient already owns the target")
+	}
+	const shared = "the recipient already has a share of the target"
+	live, err := s.q.LockLiveShareOfRecipient(ctx, tx, sqlgen.LockLiveShareOfRecipientParams{
+		RecipientType: textValue(string(user.Type)), RecipientID: nullUUID(user.UUID),
+		TargetType: string(cur.Target.Type), TargetID: cur.Target.UUID,
+	})
+	if err != nil {
+		return cur, db.TranslateError(err, entityshare.Type(), code)
+	}
+	if len(live) > 0 {
+		return cur, s.conflict(code, shared)
+	}
+	row, err := s.q.ClaimEntityShare(ctx, tx, sqlgen.ClaimEntityShareParams{ID: cur.ID, UserID: user.UUID})
+	if db.UniqueViolated(err) {
+		// An offer to the user that commits meanwhile.
+		return cur, s.conflict(code, shared)
+	}
+	if err != nil {
+		return cur, db.TranslateError(err, entityshare.Type(), code)
+	}
+	return shareOf(row), nil
 }
 
 func (s *Store) applyEffect(ctx context.Context, tx pgx.Tx, cur entityshare.EntityShare, t transition) error {

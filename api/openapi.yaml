@@ -14025,7 +14025,7 @@ components:
             $ref: '#/components/schemas/PermissionBit'
           type: array
         recipient_email:
-          description: Email address of a recipient with no account.
+          description: Email address the share was offered to. null once a user accepts it, who is then the recipient.
           nullable: true
           type: string
         recipient_entity_id:
@@ -51266,7 +51266,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share.
+      summary: Accept a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is accepted. The entity joins the recipient with the permissions of the share. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found. Accepting it makes the caller the recipient, and is a conflict when the caller already has a pending or accepted share of the entity or owns it.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/cancel:
@@ -51380,7 +51380,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The request conflicts with the state of the row.
-      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected.
+      summary: Reject a share offered to the caller or to a project of the caller. Only a pending share inside its expiry is rejected. A share offered to an email address is answered by the user that has the address, in any letter case, when that email is verified and no other account has it; to any other user it is not found.
       tags:
         - entity-shares
   /v2/entity-shares/{entity_share_id}/revoke:
@@ -51443,7 +51443,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: A field broke an input rule.
-      summary: Search the shares the caller offered or received. With no limit the page has 10 shares.
+      summary: Search the shares the caller offered or received. A share to the caller's email address, in any letter case, counts as received. With no limit the page has 10 shares.
       tags:
         - entity-shares
   /v2/entity-shares/scoped/search:
