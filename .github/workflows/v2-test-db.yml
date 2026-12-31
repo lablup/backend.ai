@@ -26,6 +26,7 @@ jobs:
     # A fork does not run it.
     if: github.repository == 'lablup/backend.ai'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16
@@ -49,10 +50,12 @@ jobs:
           lfs: false
       - name: Turn off the disk synchronization of the test database
         run: .github/scripts/disable-database-sync.sh "$TEST_DATABASE_URL"
-      # Restores caches and saves none.
+      # The run is on the ref of main, so it cannot read the caches `v2` saves and builds from
+      # scratch. go-setup installs the Go version of `v2`.
       - name: Set up Go
         uses: ./.github/actions/go-setup
         with:
           cache-prefix: test-db
       - name: Test
-        run: go test -count=1 ./...
+        # The default of 10 minutes per package is too short for a run without a build cache.
+        run: go test -count=1 -timeout 30m ./...
