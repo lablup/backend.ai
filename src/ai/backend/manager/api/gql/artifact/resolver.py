@@ -24,6 +24,7 @@ from ai.backend.common.dto.manager.v2.artifact.request import (
 )
 from ai.backend.common.dto.manager.v2.artifact.response import ArtifactNode
 from ai.backend.common.dto.manager.v2.common import PartialBulkPayload
+from ai.backend.common.exception import BackendAIError
 from ai.backend.common.tristate.unset import UNSET as DTO_UNSET
 from ai.backend.manager.api.gql.base import (
     encode_cursor,
@@ -41,7 +42,9 @@ from ai.backend.manager.data.artifact.types import ArtifactAvailability
 from ai.backend.manager.defs import ARTIFACT_MAX_SCAN_LIMIT
 from ai.backend.manager.errors.api import NotImplementedAPI
 from ai.backend.manager.errors.artifact import (
+    ArtifactImportBadRequestError,
     ArtifactImportDelegationError,
+    ArtifactRevisionImportInProgressError,
     ArtifactScanLimitExceededError,
 )
 
@@ -296,13 +299,20 @@ async def import_artifacts(
     storage_prefix = "/" if vfolder_id else None
     options = input.options or ImportArtifactsOptionsGQL()
     force = options.force
+    rejected: list[BackendAIError] = []
     for revision_id in input.artifact_revision_ids:
-        revision_node, task_id = await info.context.adapters.artifact.import_revision(
-            artifact_revision_id=parse_uuid(revision_id),
-            vfolder_id=vfolder_id,
-            storage_prefix=storage_prefix,
-            force=force,
-        )
+        try:
+            revision_node, task_id = await info.context.adapters.artifact.import_revision(
+                artifact_revision_id=parse_uuid(revision_id),
+                vfolder_id=vfolder_id,
+                storage_prefix=storage_prefix,
+                force=force,
+            )
+        except (ArtifactRevisionImportInProgressError, ArtifactImportBadRequestError) as e:
+            if len(input.artifact_revision_ids) == 1:
+                raise
+            rejected.append(e)
+            continue
         artifact_revision = make_artifact_revision_from_node(revision_node)
         imported_artifacts.append(artifact_revision)
         tasks.append(
@@ -310,6 +320,10 @@ async def import_artifacts(
                 task_id=ID(str(task_id)) if task_id is not None else None,
                 artifact_revision=artifact_revision,
             )
+        )
+    if rejected:
+        raise ArtifactImportBadRequestError.from_rejected(
+            rejected, len(input.artifact_revision_ids)
         )
 
     edges = [

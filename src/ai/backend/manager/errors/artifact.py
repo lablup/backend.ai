@@ -1,4 +1,5 @@
-from typing import override
+from collections.abc import Sequence
+from typing import Self, override
 
 from aiohttp import web
 
@@ -157,6 +158,14 @@ class ArtifactScanLimitExceededError(BackendAIError, web.HTTPBadRequest):
 class ArtifactImportBadRequestError(EntityError, web.HTTPBadRequest):
     error_type = "https://api.backend.ai/probs/artifact-bad-import-request"
     error_title = "Artifact Bad Import Request"
+
+    @classmethod
+    def from_rejected(cls, rejected: Sequence[BackendAIError], requested: int) -> Self:
+        """Report the revisions of one request that were rejected while the others started."""
+        reasons = "; ".join(e.extra_msg or e.error_title for e in rejected)
+        return cls(
+            f"{len(rejected)} of {requested} artifact revisions were not imported: {reasons}"
+        )
 
     @override
     def entity_error_code(self) -> EntityErrorCode:
