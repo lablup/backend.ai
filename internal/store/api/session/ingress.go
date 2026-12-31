@@ -15,8 +15,8 @@ import (
 
 // settleFrontends checks the ingress frontends of a create against the apps of the session and
 // the groups its domain and project allow, before a row is written, and returns them in the
-// order they are written. It locks the groups first, so that they stay allowed until the commit:
-// after the target, which no other transaction sees yet, as ingressclaim orders the locks.
+// order they are written. It locks the groups first, so that they stay allowed until the commit.
+// The resource group is locked after them, unlike in ingressclaim, by the insert of the session.
 func (s *Store) settleFrontends(ctx context.Context, tx pgx.Tx, in session.CreateInput, c created) ([]session.AppFrontend, error) {
 	if len(in.IngressFrontends) == 0 {
 		return nil, nil
