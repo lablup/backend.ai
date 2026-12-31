@@ -8511,7 +8511,7 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null
   """
-  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With `recipe`, left out or `null` takes the list of the recipe, and a list, an empty one too, replaces it.
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has `subdomain` or `port`. Left out or `null` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With `recipe` or `sessionTemplateId`, left out or `null` takes the list of the recipe or the template, and a list, an empty one too, replaces it.
   """
   ingressFrontends: [SessionIngressFrontendInput!] = null
   """
@@ -8712,6 +8712,10 @@ input CreateSessionTemplateInput {
   UUIDs of the agents to name.
   """
   agentIds: [UUID!] = null
+  """
+  Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. `null` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontendInput!] = null
   """
   The kernel groups. At least one.
   """
@@ -29582,6 +29586,10 @@ type SessionTemplate implements Node {
   """
   designatedAgentIds: [UUID!]!
   """
+  Ingress gateway groups of apps of the main kernel of the sessions. `null` is not specified, and an empty list is no address for any app.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontend!]
+  """
   The kernel groups of the template.
   """
   kernelGroups: [SessionTemplateKernelGroup!]!
@@ -29634,6 +29642,34 @@ input SessionTemplateFilter {
   state: SessionTemplateStateEnumFilter = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
+}
+
+"""
+Added in 27.01.0. The ingress gateway group a session template names for an app.
+"""
+type SessionTemplateIngressFrontend {
+  """
+  Name of the app.
+  """
+  appName: String!
+  """
+  UUID of the ingress gateway group. `null` when the group was deleted; a session is not created from such a template.
+  """
+  ingressGatewayGroupId: UUID
+}
+
+"""
+Added in 27.01.0. The ingress gateway group of an app of a session template. A template holds no name and no port of the address.
+"""
+input SessionTemplateIngressFrontendInput {
+  """
+  Name of an HTTP app of the session: `ttyd`, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+  """
+  appName: String!
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
 }
 
 """
@@ -33167,6 +33203,10 @@ input UpdateSessionTemplateInput {
   UUIDs of the agents to name.
   """
   agentIds: [UUID!] = null
+  """
+  Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, `null` makes it not specified, and a list replaces it, an empty one being no address for any app.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontendInput!] = null
   """
   The kernel groups. At least one.
   """

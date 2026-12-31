@@ -11,39 +11,43 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
 )
 
 const createSessionTemplate = `-- name: CreateSessionTemplate :one
-INSERT INTO session_templates (name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ready')
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+INSERT INTO session_templates (name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, 'ready')
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 `
 
 type CreateSessionTemplateParams struct {
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
 }
 
 type CreateSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) CreateSessionTemplate(ctx context.Context, db DBTX, arg CreateSessionTemplateParams) (CreateSessionTemplateRow, error) {
@@ -56,6 +60,7 @@ func (q *Queries) CreateSessionTemplate(ctx context.Context, db DBTX, arg Create
 		arg.ClusterMode,
 		arg.Tag,
 		arg.ResourceGroupID,
+		arg.IngressFrontendsSpecified,
 	)
 	var i CreateSessionTemplateRow
 	err := row.Scan(
@@ -68,6 +73,7 @@ func (q *Queries) CreateSessionTemplate(ctx context.Context, db DBTX, arg Create
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,
@@ -97,6 +103,15 @@ func (q *Queries) DeleteTemplateAgents(ctx context.Context, db DBTX, sessionTemp
 	return err
 }
 
+const deleteTemplateFrontends = `-- name: DeleteTemplateFrontends :exec
+DELETE FROM session_template_ingress_frontends WHERE session_template_id = $1
+`
+
+func (q *Queries) DeleteTemplateFrontends(ctx context.Context, db DBTX, sessionTemplateID entity.SessionTemplateID) error {
+	_, err := db.Exec(ctx, deleteTemplateFrontends, sessionTemplateID)
+	return err
+}
+
 const deleteTemplateKernelGroups = `-- name: DeleteTemplateKernelGroups :exec
 DELETE FROM session_template_kernel_groups WHERE session_template_id = $1
 `
@@ -107,25 +122,26 @@ func (q *Queries) DeleteTemplateKernelGroups(ctx context.Context, db DBTX, sessi
 }
 
 const getSessionTemplate = `-- name: GetSessionTemplate :one
-SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 FROM session_templates
 WHERE id = $1
 `
 
 type GetSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) GetSessionTemplate(ctx context.Context, db DBTX, id entity.SessionTemplateID) (GetSessionTemplateRow, error) {
@@ -141,6 +157,7 @@ func (q *Queries) GetSessionTemplate(ctx context.Context, db DBTX, id entity.Ses
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,
@@ -298,6 +315,33 @@ type InsertTemplateAgentsParams struct {
 
 func (q *Queries) InsertTemplateAgents(ctx context.Context, db DBTX, arg InsertTemplateAgentsParams) (int64, error) {
 	result, err := db.Exec(ctx, insertTemplateAgents, arg.SessionTemplateID, arg.AgentIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertTemplateFrontends = `-- name: InsertTemplateFrontends :execrows
+INSERT INTO session_template_ingress_frontends (session_template_id, position, app_name, ingress_gateway_group_id)
+SELECT $1::uuid, f.position, f.app_name, g.id
+FROM (SELECT unnest($2::int[]) AS position, unnest($3::text[]) AS app_name, unnest($4::uuid[]) AS group_id) f
+JOIN ingress_gateway_groups g ON g.id = f.group_id
+`
+
+type InsertTemplateFrontendsParams struct {
+	SessionTemplateID uuid.UUID
+	Positions         []int32
+	AppNames          []string
+	GroupIds          []uuid.UUID
+}
+
+func (q *Queries) InsertTemplateFrontends(ctx context.Context, db DBTX, arg InsertTemplateFrontendsParams) (int64, error) {
+	result, err := db.Exec(ctx, insertTemplateFrontends,
+		arg.SessionTemplateID,
+		arg.Positions,
+		arg.AppNames,
+		arg.GroupIds,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -502,6 +546,39 @@ func (q *Queries) ListTemplateAgents(ctx context.Context, db DBTX, ids []uuid.UU
 	return items, nil
 }
 
+const listTemplateFrontends = `-- name: ListTemplateFrontends :many
+SELECT session_template_id, app_name, ingress_gateway_group_id
+FROM session_template_ingress_frontends
+WHERE session_template_id = ANY($1::uuid[])
+ORDER BY session_template_id, position
+`
+
+type ListTemplateFrontendsRow struct {
+	SessionTemplateID     entity.SessionTemplateID
+	AppName               string
+	IngressGatewayGroupID *ingressgatewaygroup.IngressGatewayGroupID
+}
+
+func (q *Queries) ListTemplateFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) ([]ListTemplateFrontendsRow, error) {
+	rows, err := db.Query(ctx, listTemplateFrontends, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTemplateFrontendsRow{}
+	for rows.Next() {
+		var i ListTemplateFrontendsRow
+		if err := rows.Scan(&i.SessionTemplateID, &i.AppName, &i.IngressGatewayGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRestoreProject = `-- name: LockRestoreProject :many
 SELECT p.id FROM projects p JOIN session_templates t ON t.project_id = p.id WHERE t.id = $1 FOR SHARE OF p
 `
@@ -558,26 +635,27 @@ func (q *Queries) LockRestoreUser(ctx context.Context, db DBTX, id entity.Sessio
 }
 
 const lockSessionTemplate = `-- name: LockSessionTemplate :one
-SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 FROM session_templates
 WHERE id = $1
 FOR UPDATE
 `
 
 type LockSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) LockSessionTemplate(ctx context.Context, db DBTX, id entity.SessionTemplateID) (LockSessionTemplateRow, error) {
@@ -593,6 +671,7 @@ func (q *Queries) LockSessionTemplate(ctx context.Context, db DBTX, id entity.Se
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,
@@ -635,23 +714,24 @@ SET state = 'ready', deleted_at = NULL, updated_at = now()
 WHERE session_templates.id = $1 AND state = 'deleted'
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = session_templates.user_id AND u.state = 'ready')
   AND (session_templates.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = session_templates.project_id AND p.state = 'ready'))
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 `
 
 type RestoreSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 // A template is restored while its user, and its project when it has one, are ready.
@@ -668,6 +748,7 @@ func (q *Queries) RestoreSessionTemplate(ctx context.Context, db DBTX, id entity
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,
@@ -680,23 +761,24 @@ const softDeleteSessionTemplate = `-- name: SoftDeleteSessionTemplate :one
 UPDATE session_templates
 SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = $1 AND state = 'ready'
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 `
 
 type SoftDeleteSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) SoftDeleteSessionTemplate(ctx context.Context, db DBTX, id entity.SessionTemplateID) (SoftDeleteSessionTemplateRow, error) {
@@ -712,6 +794,7 @@ func (q *Queries) SoftDeleteSessionTemplate(ctx context.Context, db DBTX, id ent
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,
@@ -727,36 +810,40 @@ SET name = COALESCE($1::varchar, name),
     cluster_mode = COALESCE($3::varchar, cluster_mode),
     tag = CASE WHEN $4::boolean THEN NULL ELSE COALESCE($5::varchar, tag) END,
     resource_group_id = CASE WHEN $6::boolean THEN NULL ELSE COALESCE($7::uuid, resource_group_id) END,
+    ingress_frontends_specified = CASE WHEN $8::boolean THEN $9::boolean ELSE ingress_frontends_specified END,
     updated_at = now()
-WHERE id = $8 AND state = 'ready'
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+WHERE id = $10 AND state = 'ready'
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 `
 
 type UpdateSessionTemplateParams struct {
-	Name               pgtype.Text
-	SessionType        pgtype.Text
-	ClusterMode        pgtype.Text
-	ClearTag           bool
-	Tag                pgtype.Text
-	ClearResourceGroup bool
-	ResourceGroupID    uuid.NullUUID
-	ID                 entity.SessionTemplateID
+	Name                      pgtype.Text
+	SessionType               pgtype.Text
+	ClusterMode               pgtype.Text
+	ClearTag                  bool
+	Tag                       pgtype.Text
+	ClearResourceGroup        bool
+	ResourceGroupID           uuid.NullUUID
+	SetIngressFrontends       bool
+	IngressFrontendsSpecified bool
+	ID                        entity.SessionTemplateID
 }
 
 type UpdateSessionTemplateRow struct {
-	ID              entity.SessionTemplateID
-	Name            string
-	DomainID        entity.DomainID
-	ProjectID       *entity.ProjectID
-	UserID          entity.UserID
-	SessionType     string
-	ClusterMode     string
-	Tag             pgtype.Text
-	ResourceGroupID *entity.ResourceGroupID
-	State           string
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID                        entity.SessionTemplateID
+	Name                      string
+	DomainID                  entity.DomainID
+	ProjectID                 *entity.ProjectID
+	UserID                    entity.UserID
+	SessionType               string
+	ClusterMode               string
+	Tag                       pgtype.Text
+	ResourceGroupID           *entity.ResourceGroupID
+	IngressFrontendsSpecified bool
+	State                     string
+	DeletedAt                 pgtype.Timestamptz
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
 }
 
 func (q *Queries) UpdateSessionTemplate(ctx context.Context, db DBTX, arg UpdateSessionTemplateParams) (UpdateSessionTemplateRow, error) {
@@ -768,6 +855,8 @@ func (q *Queries) UpdateSessionTemplate(ctx context.Context, db DBTX, arg Update
 		arg.Tag,
 		arg.ClearResourceGroup,
 		arg.ResourceGroupID,
+		arg.SetIngressFrontends,
+		arg.IngressFrontendsSpecified,
 		arg.ID,
 	)
 	var i UpdateSessionTemplateRow
@@ -781,6 +870,7 @@ func (q *Queries) UpdateSessionTemplate(ctx context.Context, db DBTX, arg Update
 		&i.ClusterMode,
 		&i.Tag,
 		&i.ResourceGroupID,
+		&i.IngressFrontendsSpecified,
 		&i.State,
 		&i.DeletedAt,
 		&i.CreatedAt,

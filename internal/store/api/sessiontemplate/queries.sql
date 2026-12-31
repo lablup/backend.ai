@@ -1,15 +1,16 @@
 -- name: CreateSessionTemplate :one
-INSERT INTO session_templates (name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state)
-VALUES (@name, @domain_id, sqlc.narg(project_id), @user_id, @session_type, @cluster_mode, sqlc.narg(tag), sqlc.narg(resource_group_id), 'ready')
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at;
+INSERT INTO session_templates (name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state)
+VALUES (@name, @domain_id, sqlc.narg(project_id), @user_id, @session_type, @cluster_mode, sqlc.narg(tag), sqlc.narg(resource_group_id),
+        @ingress_frontends_specified, 'ready')
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at;
 
 -- name: GetSessionTemplate :one
-SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 FROM session_templates
 WHERE id = @id;
 
 -- name: LockSessionTemplate :one
-SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at
+SELECT id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at
 FROM session_templates
 WHERE id = @id
 FOR UPDATE;
@@ -21,15 +22,16 @@ SET name = COALESCE(sqlc.narg(name)::varchar, name),
     cluster_mode = COALESCE(sqlc.narg(cluster_mode)::varchar, cluster_mode),
     tag = CASE WHEN @clear_tag::boolean THEN NULL ELSE COALESCE(sqlc.narg(tag)::varchar, tag) END,
     resource_group_id = CASE WHEN @clear_resource_group::boolean THEN NULL ELSE COALESCE(sqlc.narg(resource_group_id)::uuid, resource_group_id) END,
+    ingress_frontends_specified = CASE WHEN @set_ingress_frontends::boolean THEN @ingress_frontends_specified::boolean ELSE ingress_frontends_specified END,
     updated_at = now()
 WHERE id = @id AND state = 'ready'
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at;
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at;
 
 -- name: SoftDeleteSessionTemplate :one
 UPDATE session_templates
 SET state = 'deleted', deleted_at = now(), updated_at = now()
 WHERE id = @id AND state = 'ready'
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at;
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at;
 
 -- A restore holds the rows of the user and of the project before that of the template, as a
 -- create does, so that their soft delete waits for it, or it reads the state the soft delete
@@ -51,7 +53,7 @@ SET state = 'ready', deleted_at = NULL, updated_at = now()
 WHERE session_templates.id = @id AND state = 'deleted'
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = session_templates.user_id AND u.state = 'ready')
   AND (session_templates.project_id IS NULL OR EXISTS (SELECT 1 FROM projects p WHERE p.id = session_templates.project_id AND p.state = 'ready'))
-RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, state, deleted_at, created_at, updated_at;
+RETURNING id, name, domain_id, project_id, user_id, session_type, cluster_mode, tag, resource_group_id, ingress_frontends_specified, state, deleted_at, created_at, updated_at;
 
 -- name: DeleteSessionTemplate :execrows
 DELETE FROM session_templates WHERE id = @id AND state = 'deleted';
@@ -116,6 +118,21 @@ DELETE FROM session_template_kernel_groups WHERE session_template_id = @session_
 
 -- name: DeleteTemplateAgents :exec
 DELETE FROM session_template_agent_relations WHERE session_template_id = @session_template_id;
+
+-- name: InsertTemplateFrontends :execrows
+INSERT INTO session_template_ingress_frontends (session_template_id, position, app_name, ingress_gateway_group_id)
+SELECT @session_template_id::uuid, f.position, f.app_name, g.id
+FROM (SELECT unnest(@positions::int[]) AS position, unnest(@app_names::text[]) AS app_name, unnest(@group_ids::uuid[]) AS group_id) f
+JOIN ingress_gateway_groups g ON g.id = f.group_id;
+
+-- name: DeleteTemplateFrontends :exec
+DELETE FROM session_template_ingress_frontends WHERE session_template_id = @session_template_id;
+
+-- name: ListTemplateFrontends :many
+SELECT session_template_id, app_name, ingress_gateway_group_id
+FROM session_template_ingress_frontends
+WHERE session_template_id = ANY(@ids::uuid[])
+ORDER BY session_template_id, position;
 
 -- name: ListKernelGroups :many
 SELECT id, session_template_id, role, replica_count, image_id, shmem, startup_command, bootstrap_script

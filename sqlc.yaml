@@ -336,6 +336,8 @@ overrides:
       - {column: session_profiles.kernel_image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}
       - {column: session_template_agent_relations.agent_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: AgentID}}
       - {column: session_template_agent_relations.session_template_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionTemplateID}}
+      - {column: session_template_ingress_frontends.ingress_gateway_group_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup, type: IngressGatewayGroupID, pointer: true}}
+      - {column: session_template_ingress_frontends.session_template_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: SessionTemplateID}}
       - {column: session_template_kernel_group_resource_slots.resource_slot_type_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ResourceSlotTypeID}}
       - {column: session_template_kernel_group_vfolder_mounts.vfolder_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: VFolderID}}
       - {column: session_template_kernel_groups.image_id, go_type: {import: github.com/lablup/backend.ai/internal/domain/entity, type: ImageID, pointer: true}}

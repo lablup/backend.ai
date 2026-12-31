@@ -5018,6 +5018,7 @@ type ComplexityRoot struct {
 		EntityID           func(childComplexity int) int
 		EntityLabels       func(childComplexity int, filter *EntityLabelFilter, orderBy []*EntityLabelOrderBy, limit *int, offset *int) int
 		ID                 func(childComplexity int) int
+		IngressFrontends   func(childComplexity int) int
 		KernelGroups       func(childComplexity int) int
 		Name               func(childComplexity int) int
 		Project            func(childComplexity int) int
@@ -5032,6 +5033,11 @@ type ComplexityRoot struct {
 	SessionTemplateEnviron struct {
 		Key   func(childComplexity int) int
 		Value func(childComplexity int) int
+	}
+
+	SessionTemplateIngressFrontend struct {
+		AppName               func(childComplexity int) int
+		IngressGatewayGroupID func(childComplexity int) int
 	}
 
 	SessionTemplateKernelGroup struct {
@@ -30560,6 +30566,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionTemplate.ID(childComplexity), true
+	case "SessionTemplate.ingressFrontends":
+		if e.ComplexityRoot.SessionTemplate.IngressFrontends == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionTemplate.IngressFrontends(childComplexity), true
 	case "SessionTemplate.kernelGroups":
 		if e.ComplexityRoot.SessionTemplate.KernelGroups == nil {
 			break
@@ -30627,6 +30639,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionTemplateEnviron.Value(childComplexity), true
+
+	case "SessionTemplateIngressFrontend.appName":
+		if e.ComplexityRoot.SessionTemplateIngressFrontend.AppName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionTemplateIngressFrontend.AppName(childComplexity), true
+	case "SessionTemplateIngressFrontend.ingressGatewayGroupId":
+		if e.ComplexityRoot.SessionTemplateIngressFrontend.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionTemplateIngressFrontend.IngressGatewayGroupID(childComplexity), true
 
 	case "SessionTemplateKernelGroup.bootstrapScript":
 		if e.ComplexityRoot.SessionTemplateKernelGroup.BootstrapScript == nil {
@@ -34167,6 +34192,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("SessionStateEnumFilter", ec.unmarshalInputSessionStateEnumFilter),
 			graphql.NewInputUnmarshaler("SessionTemplateEnvironInput", ec.unmarshalInputSessionTemplateEnvironInput),
 			graphql.NewInputUnmarshaler("SessionTemplateFilter", ec.unmarshalInputSessionTemplateFilter),
+			graphql.NewInputUnmarshaler("SessionTemplateIngressFrontendInput", ec.unmarshalInputSessionTemplateIngressFrontendInput),
 			graphql.NewInputUnmarshaler("SessionTemplateKernelGroupFilter", ec.unmarshalInputSessionTemplateKernelGroupFilter),
 			graphql.NewInputUnmarshaler("SessionTemplateKernelGroupInput", ec.unmarshalInputSessionTemplateKernelGroupInput),
 			graphql.NewInputUnmarshaler("SessionTemplateKernelGroupRelationFilter", ec.unmarshalInputSessionTemplateKernelGroupRelationFilter),
@@ -66011,6 +66037,34 @@ type SessionTemplateVFolderMount {
 }
 
 """
+Added in 27.01.0. The ingress gateway group a session template names for an app.
+"""
+type SessionTemplateIngressFrontend {
+  """
+  Name of the app.
+  """
+  appName: String!
+  """
+  UUID of the ingress gateway group. ` + "`" + `null` + "`" + ` when the group was deleted; a session is not created from such a template.
+  """
+  ingressGatewayGroupId: UUID
+}
+
+"""
+Added in 27.01.0. The ingress gateway group of an app of a session template. A template holds no name and no port of the address.
+"""
+input SessionTemplateIngressFrontendInput {
+  """
+  Name of an HTTP app of the session: ` + "`" + `ttyd` + "`" + `, a preopen port as its number or an HTTP app of the image. 1 to 256 characters.
+  """
+  appName: String! @goTag(key: "validate", value: "min=1,max=256")
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
 Added in 27.01.0. The settings of one role of a session template.
 """
 type SessionTemplateKernelGroup implements Node {
@@ -66128,6 +66182,10 @@ type SessionTemplate implements Node {
   Added in 27.01.0. UUIDs of every agent the template names, including those the caller may not read (` + "`" + `designatedAgents` + "`" + ` leaves them out).
   """
   designatedAgentIds: [UUID!]!
+  """
+  Ingress gateway groups of apps of the main kernel of the sessions. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontend!]
   """
   The kernel groups of the template.
   """
@@ -66429,6 +66487,10 @@ input CreateSessionTemplateInput {
   """
   agentIds: [UUID!] = null
   """
+  Ingress gateway groups of apps of the main kernel of the sessions, at most 100, each app once. ` + "`" + `null` + "`" + ` is not specified, and an empty list is no address for any app. The apps are checked when a session is created, not here.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
+  """
   The kernel groups. At least one.
   """
   kernelGroups: [SessionTemplateKernelGroupInput!]! @goTag(key: "validate", value: "min=1,unique=Role,dive")
@@ -66462,6 +66524,10 @@ input UpdateSessionTemplateInput {
   UUIDs of the agents to name.
   """
   agentIds: [UUID!] = null
+  """
+  Ingress gateway groups of apps, at most 100, each app once. Left out keeps the stored list, ` + "`" + `null` + "`" + ` makes it not specified, and a list replaces it, an empty one being no address for any app.
+  """
+  ingressFrontends: [SessionTemplateIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
   The kernel groups. At least one.
   """
@@ -67603,7 +67669,7 @@ input CreateSessionInput {
   """
   bootstrapScript: String = null @goTag(key: "validate", value: "omitnil,max=65536")
   """
-  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + `. Left out or ` + "`" + `null` + "`" + ` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With ` + "`" + `recipe` + "`" + `, left out or ` + "`" + `null` + "`" + ` takes the list of the recipe, and a list, an empty one too, replaces it.
+  Added in 27.01.0. Ingress gateway groups and addresses of apps, at most 100, each app and group once. It needs the permission to create ingresses in the project when an item has ` + "`" + `subdomain` + "`" + ` or ` + "`" + `port` + "`" + `. Left out or ` + "`" + `null` + "`" + ` is not specified. An empty list is kept apart from it: no address is made for any app of the session, also when one is started. With ` + "`" + `recipe` + "`" + ` or ` + "`" + `sessionTemplateId` + "`" + `, left out or ` + "`" + `null` + "`" + ` takes the list of the recipe or the template, and a list, an empty one too, replaces it.
   """
   ingressFrontends: [SessionIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
@@ -81479,6 +81545,8 @@ func (ec *executionContext) childFields_SessionTemplate(ctx context.Context, fie
 		return ec.fieldContext_SessionTemplate_designatedAgents(ctx, field)
 	case "designatedAgentIds":
 		return ec.fieldContext_SessionTemplate_designatedAgentIds(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_SessionTemplate_ingressFrontends(ctx, field)
 	case "kernelGroups":
 		return ec.fieldContext_SessionTemplate_kernelGroups(ctx, field)
 	case "entityLabels":
@@ -81495,6 +81563,16 @@ func (ec *executionContext) childFields_SessionTemplateEnviron(ctx context.Conte
 		return ec.fieldContext_SessionTemplateEnviron_value(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionTemplateEnviron", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionTemplateIngressFrontend(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "appName":
+		return ec.fieldContext_SessionTemplateIngressFrontend_appName(ctx, field)
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_SessionTemplateIngressFrontend_ingressGatewayGroupId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionTemplateIngressFrontend", field.Name)
 }
 
 func (ec *executionContext) childFields_SessionTemplateKernelGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

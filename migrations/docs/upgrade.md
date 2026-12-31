@@ -108,6 +108,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - `0143`: stop the manager. An old one reads `deployment_access_tokens`, which `0143` drops, and one older than the removal of the old token API writes it too. Start only the new manager after the run.
 - `0150`: stop the manager and the worker. An old one changes an ingress frontend or registers an ingress gateway without the ingress gateway scopes of the ingresses. Start only the new ones after the run.
 - `0151`: stop the manager. An old one writes `routePort` into recipes, ignores `ingressFrontends` of a converted recipe and cannot read a recipe with an ingress gateway group reference. Start only the new manager after the run.
+- `0152`: stop nothing. It adds a column with a default and a table, which an old manager does not read or write. While an old one still runs, a session it creates from a template with `ingressFrontends` does not take the list.
 
 ## After the run
 

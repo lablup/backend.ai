@@ -557,6 +557,38 @@ func (ec *executionContext) fieldContext_SessionTemplate_designatedAgentIds(_ co
 	return graphql.NewScalarFieldContext("SessionTemplate", field, false, false, "UUID")
 }
 
+func (ec *executionContext) _SessionTemplate_ingressFrontends(ctx context.Context, field graphql.CollectedField, obj *SessionTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionTemplate_ingressFrontends(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressFrontends, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*SessionTemplateIngressFrontend) graphql.Marshaler {
+			return ec.marshalOSessionTemplateIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionTemplate_ingressFrontends(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SessionTemplate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionTemplateIngressFrontend(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _SessionTemplate_kernelGroups(ctx context.Context, field graphql.CollectedField, obj *SessionTemplate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -677,6 +709,52 @@ func (ec *executionContext) _SessionTemplateEnviron_value(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_SessionTemplateEnviron_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SessionTemplateEnviron", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionTemplateIngressFrontend_appName(ctx context.Context, field graphql.CollectedField, obj *SessionTemplateIngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionTemplateIngressFrontend_appName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AppName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SessionTemplateIngressFrontend_appName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionTemplateIngressFrontend", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionTemplateIngressFrontend_ingressGatewayGroupId(ctx context.Context, field graphql.CollectedField, obj *SessionTemplateIngressFrontend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionTemplateIngressFrontend_ingressGatewayGroupId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IngressGatewayGroupID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *uuid.UUID) graphql.Marshaler {
+			return ec.marshalOUUID2ᚖgithubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionTemplateIngressFrontend_ingressGatewayGroupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionTemplateIngressFrontend", field, false, false, "UUID")
 }
 
 func (ec *executionContext) _SessionTemplateKernelGroup_id(ctx context.Context, field graphql.CollectedField, obj *SessionTemplateKernelGroup) (ret graphql.Marshaler) {
@@ -1320,7 +1398,7 @@ func (ec *executionContext) unmarshalInputCreateSessionTemplateInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "projectId", "userId", "sessionType", "clusterMode", "tag", "resourceGroupId", "agentIds", "kernelGroups"}
+	fieldsInOrder := [...]string{"name", "projectId", "userId", "sessionType", "clusterMode", "tag", "resourceGroupId", "agentIds", "ingressFrontends", "kernelGroups"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1383,6 +1461,13 @@ func (ec *executionContext) unmarshalInputCreateSessionTemplateInput(ctx context
 				return it, err
 			}
 			it.AgentIds = data
+		case "ingressFrontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressFrontends"))
+			data, err := ec.unmarshalOSessionTemplateIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressFrontends = data
 		case "kernelGroups":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kernelGroups"))
 			data, err := ec.unmarshalNSessionTemplateKernelGroupInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateKernelGroupInputᚄ(ctx, v)
@@ -1796,6 +1881,55 @@ func (ec *executionContext) unmarshalInputSessionTemplateFilter(ctx context.Cont
 func UnmarshalSessionTemplateFilter(ctx context.Context, raw any) (SessionTemplateFilter, error) {
 	var out SessionTemplateFilter
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionTemplateFilter", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSessionTemplateIngressFrontendInput(ctx context.Context, obj any) (SessionTemplateIngressFrontendInput, error) {
+	var it SessionTemplateIngressFrontendInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"appName", "ingressGatewayGroupId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "appName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("appName"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AppName = data
+		case "ingressGatewayGroupId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressGatewayGroupId"))
+			data, err := ec.unmarshalNUUID2githubᚗcomᚋgoogleᚋuuidᚐUUID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressGatewayGroupID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionTemplateIngressFrontendInput unmarshals raw into the SessionTemplateIngressFrontendInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionTemplateIngressFrontendInput(ctx context.Context, raw any) (SessionTemplateIngressFrontendInput, error) {
+	var out SessionTemplateIngressFrontendInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionTemplateIngressFrontendInput", raw, &out)
 	return out, err
 }
 
@@ -2307,7 +2441,7 @@ func (ec *executionContext) unmarshalInputUpdateSessionTemplateInput(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "sessionType", "clusterMode", "tag", "resourceGroupId", "agentIds", "kernelGroups"}
+	fieldsInOrder := [...]string{"name", "sessionType", "clusterMode", "tag", "resourceGroupId", "agentIds", "ingressFrontends", "kernelGroups"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2356,6 +2490,13 @@ func (ec *executionContext) unmarshalInputUpdateSessionTemplateInput(ctx context
 				return it, err
 			}
 			it.AgentIds = data
+		case "ingressFrontends":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("ingressFrontends"))
+			data, err := ec.unmarshalOSessionTemplateIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IngressFrontends = graphql.OmittableOf(data)
 		case "kernelGroups":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kernelGroups"))
 			data, err := ec.unmarshalOSessionTemplateKernelGroupInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateKernelGroupInputᚄ(ctx, v)
@@ -2522,6 +2663,11 @@ func (ec *executionContext) _SessionTemplate(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "ingressFrontends":
+			out.Values[i] = ec._SessionTemplate_ingressFrontends(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "kernelGroups":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -2570,6 +2716,44 @@ func (ec *executionContext) _SessionTemplateEnviron(ctx context.Context, sel ast
 		case "value":
 			out.Values[i] = ec._SessionTemplateEnviron_value(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var sessionTemplateIngressFrontendImplementors = []string{"SessionTemplateIngressFrontend"}
+
+func (ec *executionContext) _SessionTemplateIngressFrontend(ctx context.Context, sel ast.SelectionSet, obj *SessionTemplateIngressFrontend) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sessionTemplateIngressFrontendImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SessionTemplateIngressFrontend")
+		case "appName":
+			out.Values[i] = ec._SessionTemplateIngressFrontend_appName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ingressGatewayGroupId":
+			out.Values[i] = ec._SessionTemplateIngressFrontend_ingressGatewayGroupId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -2893,6 +3077,19 @@ func (ec *executionContext) unmarshalNSessionTemplateEnvironInput2ᚖgithubᚗco
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNSessionTemplateIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontend(ctx context.Context, sel ast.SelectionSet, v *SessionTemplateIngressFrontend) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SessionTemplateIngressFrontend!")
+		return graphql.Null
+	}
+	return ec._SessionTemplateIngressFrontend(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSessionTemplateIngressFrontendInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendInput(ctx context.Context, v any) (*SessionTemplateIngressFrontendInput, error) {
+	res, err := ec.unmarshalInputSessionTemplateIngressFrontendInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNSessionTemplateKernelGroup2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateKernelGroupᚄ(ctx context.Context, sel ast.SelectionSet, v []*SessionTemplateKernelGroup) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -3094,6 +3291,42 @@ func (ec *executionContext) unmarshalOSessionTemplateEnvironInput2ᚕᚖgithub�
 	for i := range vSlice {
 		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
 		res[i], err = ec.unmarshalNSessionTemplateEnvironInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateEnvironInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOSessionTemplateIngressFrontend2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendᚄ(ctx context.Context, sel ast.SelectionSet, v []*SessionTemplateIngressFrontend) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSessionTemplateIngressFrontend2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontend(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalOSessionTemplateIngressFrontendInput2ᚕᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendInputᚄ(ctx context.Context, v any) ([]*SessionTemplateIngressFrontendInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*SessionTemplateIngressFrontendInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSessionTemplateIngressFrontendInput2ᚖgithubᚗcomᚋlablupᚋbackendᚗaiᚋinternalᚋapiᚋgraphqlᚋgenᚐSessionTemplateIngressFrontendInput(ctx, vSlice[i])
 		if err != nil {
 			return nil, err
 		}
