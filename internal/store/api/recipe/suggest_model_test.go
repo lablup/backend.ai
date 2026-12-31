@@ -45,6 +45,8 @@ func newModelEnv(t *testing.T) modelEnv {
 		{On: entity.DeploymentKind{}.Type(), Perm: rbac.PermissionCreate},
 	}})
 	group := e.group(t, "h", e.h100, nil)
+	// A recipe with no list is suggested where the default authenticated group can be used.
+	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, e.pool, e.domain.UUID(), e.project.UUID())
 	return modelEnv{env: e, group: group, deployments: deploymentstoretest.New(t, e.pool)}
 }
 
