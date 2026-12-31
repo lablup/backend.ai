@@ -3,6 +3,7 @@ package ingressclaim
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
@@ -15,8 +16,11 @@ import (
 	"github.com/lablup/backend.ai/internal/store/common/ingressclaim/internal/sqlgen"
 )
 
-// stateReleasing is the state of a frontend that is being removed.
-const stateReleasing = "releasing"
+// The states of a frontend the package decides by.
+const (
+	stateReleasing = "releasing"
+	stateApplied   = "applied"
+)
 
 // The finished states of a session.
 const (
@@ -167,6 +171,39 @@ func (w *Writer) ClosePrevious(ctx context.Context, tx pgx.Tx, frontend uuid.UUI
 		return translate(err, claim)
 	}
 	return nil
+}
+
+// LockFrontends locks the frontends in the order of their ids, before RecordAddress of each. The
+// caller holds the row lock of their target.
+func (w *Writer) LockFrontends(ctx context.Context, tx pgx.Tx, frontends []uuid.UUID) error {
+	if err := w.q.LockAddressFrontends(ctx, tx, frontends); err != nil {
+		return fmt.Errorf("lock the frontends: %w", err)
+	}
+	return nil
+}
+
+// AddressRecord is what a write of the address leaves a frontend as.
+type AddressRecord struct {
+	Frontend uuid.UUID
+	// State is pending, applied or failed.
+	State string
+	// Reason says why it is not applied, empty for none.
+	Reason string
+	// URL is the URL of an applied address. An empty one keeps the URL the frontend has.
+	URL string
+}
+
+// RecordAddress sets the state of a frontend that is locked. An applied one gives up its previous
+// address (ClosePrevious).
+func (w *Writer) RecordAddress(ctx context.Context, tx pgx.Tx, r AddressRecord) error {
+	set := sqlgen.SetFrontendAddressParams{ID: r.Frontend, State: r.State, FailureReason: r.Reason, Url: r.URL}
+	if err := w.q.SetFrontendAddress(ctx, tx, set); err != nil {
+		return fmt.Errorf("record the address: %w", err)
+	}
+	if r.State != stateApplied {
+		return nil
+	}
+	return w.ClosePrevious(ctx, tx, r.Frontend)
 }
 
 // Readdress is the change of the name and port of a frontend in its group.

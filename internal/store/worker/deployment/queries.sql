@@ -1346,21 +1346,6 @@ FROM deployments d
 WHERE d.id = @id
 FOR NO KEY UPDATE;
 
--- name: LockAddressFrontends :exec
-SELECT f.id
-FROM ingress_frontends f
-WHERE f.id = ANY(@ids::uuid[])
-ORDER BY f.id
-FOR NO KEY UPDATE;
-
--- name: SetFrontendAddress :exec
--- An empty url keeps the one the frontend has. changed_at moves with the state.
-UPDATE ingress_frontends
-SET state = @state::text, failure_reason = NULLIF(@failure_reason::text, ''),
-    url = COALESCE(NULLIF(@url::text, ''), url),
-    changed_at = CASE WHEN state = @state::text THEN changed_at ELSE now() END, updated_at = now()
-WHERE id = @id;
-
 -- name: HasPendingFrontends :one
 SELECT EXISTS (
     SELECT 1

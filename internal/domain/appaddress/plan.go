@@ -2,6 +2,7 @@ package appaddress
 
 import (
 	"net"
+	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -185,6 +186,26 @@ type Write struct {
 	// Unreached is a cluster that could not be asked: the write is tried again after the
 	// backoff.
 	Unreached bool
+}
+
+// Record is what is recorded of a Write on its frontend.
+type Record struct {
+	State  FrontendState
+	Reason string
+	// URL is set for an applied address alone.
+	URL string
+}
+
+// Record returns what is recorded when now is the plan of the frontend. A plan that is no longer
+// the one written leaves it pending, so that it is written again.
+func (w Write) Record(now Plan) Record {
+	switch {
+	case !reflect.DeepEqual(now, w.Plan):
+		return Record{State: FrontendPending}
+	case w.State == FrontendApplied:
+		return Record{State: w.State, Reason: w.Reason, URL: w.Plan.URL}
+	}
+	return Record{State: w.State, Reason: w.Reason}
 }
 
 // ReasonUnreached is the reason of a frontend whose cluster could not be asked. The backoff of

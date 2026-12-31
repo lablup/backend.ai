@@ -1863,19 +1863,6 @@ func (q *Queries) LockAddressDeployment(ctx context.Context, db DBTX, id entity.
 	return err
 }
 
-const lockAddressFrontends = `-- name: LockAddressFrontends :exec
-SELECT f.id
-FROM ingress_frontends f
-WHERE f.id = ANY($1::uuid[])
-ORDER BY f.id
-FOR NO KEY UPDATE
-`
-
-func (q *Queries) LockAddressFrontends(ctx context.Context, db DBTX, ids []uuid.UUID) error {
-	_, err := db.Exec(ctx, lockAddressFrontends, ids)
-	return err
-}
-
 const lockDeploying = `-- name: LockDeploying :many
 SELECT d.id
 FROM deployments d
@@ -3451,32 +3438,6 @@ type SetComponentGroupAndRevisionParams struct {
 
 func (q *Queries) SetComponentGroupAndRevision(ctx context.Context, db DBTX, arg SetComponentGroupAndRevisionParams) error {
 	_, err := db.Exec(ctx, setComponentGroupAndRevision, arg.PrimaryReplicaGroupID, arg.TargetRevisionID, arg.ID)
-	return err
-}
-
-const setFrontendAddress = `-- name: SetFrontendAddress :exec
-UPDATE ingress_frontends
-SET state = $1::text, failure_reason = NULLIF($2::text, ''),
-    url = COALESCE(NULLIF($3::text, ''), url),
-    changed_at = CASE WHEN state = $1::text THEN changed_at ELSE now() END, updated_at = now()
-WHERE id = $4
-`
-
-type SetFrontendAddressParams struct {
-	State         string
-	FailureReason string
-	Url           string
-	ID            ingressfrontend.FrontendID
-}
-
-// An empty url keeps the one the frontend has. changed_at moves with the state.
-func (q *Queries) SetFrontendAddress(ctx context.Context, db DBTX, arg SetFrontendAddressParams) error {
-	_, err := db.Exec(ctx, setFrontendAddress,
-		arg.State,
-		arg.FailureReason,
-		arg.Url,
-		arg.ID,
-	)
 	return err
 }
 

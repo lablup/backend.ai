@@ -3,7 +3,6 @@ package workerdeployment
 import (
 	"context"
 	"fmt"
-	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity/ingressfrontend"
 	ingressrules "github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/store/common/history"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 	sqlgen "github.com/lablup/backend.ai/internal/store/worker/deployment/internal/sqlgen"
 )
 
@@ -122,8 +122,8 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 		for _, w := range writes {
 			frontends = append(frontends, w.Plan.Address.Frontend.UUID())
 		}
-		if err := s.q.LockAddressFrontends(ctx, tx, frontends); err != nil {
-			return fmt.Errorf("lock the frontends: %w", err)
+		if err := s.claim.LockFrontends(ctx, tx, frontends); err != nil {
+			return err
 		}
 		before, err := s.shownURL(ctx, tx, id)
 		if err != nil {
@@ -138,19 +138,11 @@ func (s *Store) RecordAddresses(ctx context.Context, state deployment.State, id 
 			if now.state == "" {
 				continue
 			}
-			set := sqlgen.SetFrontendAddressParams{ID: w.Plan.Address.Frontend, State: string(w.State), FailureReason: w.Reason}
-			if !reflect.DeepEqual(now.target.Plan(), w.Plan) {
-				set.State, set.FailureReason = frontendIsPending, ""
-			} else if w.State == appaddress.FrontendApplied {
-				set.Url = w.Plan.URL
-			}
-			if err := s.q.SetFrontendAddress(ctx, tx, set); err != nil {
-				return fmt.Errorf("record the address: %w", err)
-			}
-			if set.State == string(appaddress.FrontendApplied) {
-				if err := s.claim.ClosePrevious(ctx, tx, set.ID.UUID()); err != nil {
-					return err
-				}
+			record := w.Record(now.target.Plan())
+			err = s.claim.RecordAddress(ctx, tx, ingressclaim.AddressRecord{Frontend: w.Plan.Address.Frontend.UUID(),
+				State: string(record.State), Reason: record.Reason, URL: record.URL})
+			if err != nil {
+				return err
 			}
 			if w.Unreached {
 				unreached = w.Reason
