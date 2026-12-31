@@ -26,6 +26,7 @@ type Ops interface {
 	SearchOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.SearchInput) (query.Result[ingressfrontend.FrontendInfo], error)
 	AdminSearchIngresses(ctx context.Context, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
 	SearchIngressesOfProject(ctx context.Context, project entity.ProjectID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
+	SearchIngressesOfTarget(ctx context.Context, target entity.RuntimeID, in ingressfrontend.IngressSearchInput) (query.Result[ingressfrontend.Ingress], error)
 	GetIngress(ctx context.Context, id ingress.IngressID) (ingressfrontend.Ingress, error)
 	BulkGetIngresses(ctx context.Context, ids []ingress.IngressID) (query.Partial[ingress.IngressID, ingressfrontend.Ingress], error)
 }

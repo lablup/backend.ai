@@ -31,6 +31,8 @@ func readsBeforeCheck() map[string]string {
 		"POST /v2/projects/my/export":                                                         statement,
 		"POST /v2/projects/my/search":                                                         statement,
 		"POST /v2/projects/{project_id}/ingresses/search":                                     statement,
+		"POST /v2/deployments/{deployment_id}/ingresses/search":                               statement,
+		"POST /v2/sessions/{session_id}/ingresses/search":                                     statement,
 		"POST /v2/projects/{project_id}/ingress-access-tokens/search":                         statement,
 		"POST /v2/projects/{project_id}/ingress-frontends/search":                             statement,
 		"POST /v2/sessions/{session_id}/ingress-frontends/search":                             statement,
