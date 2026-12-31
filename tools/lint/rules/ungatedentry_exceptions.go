@@ -97,7 +97,5 @@ func ungatedCallers() []ungatedCaller {
 			reason: "the catalog of metric preset categories"},
 		{pkg: "metricpresetcategory", typ: "Store", methods: []string{"PublicSearch"}, entry: "standard.SignedInSearch",
 			reason: "the catalog of metric preset categories"},
-		{pkg: "metricquery", typ: "Store", methods: []string{"AuthorizeSessions", "AuthorizeAgents", "authorizeScope"}, entry: "pipeline.ReadReadable",
-			reason: temporary + " (the permission decision of a metric query)"},
 	}
 }

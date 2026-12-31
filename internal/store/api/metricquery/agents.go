@@ -18,11 +18,11 @@ import (
 func (s *Store) AuthorizeAgents(ctx context.Context, req agentmetric.Request) (agentDecision, error) {
 	switch req.Scope.Kind {
 	case agentmetric.ScopeAgent:
-		return pipeline.Read(ctx, s.env, agentRead{s: s, req: req})
+		return pipeline.Authorize(ctx, s.env, agentRead{s: s, req: req})
 	case agentmetric.ScopeResourceGroup:
-		return pipeline.Read(ctx, s.env, resourceGroupRead{s: s, req: req})
+		return pipeline.Authorize(ctx, s.env, resourceGroupRead{s: s, req: req})
 	case agentmetric.ScopeGlobal:
-		return pipeline.ReadReadable(ctx, s.env, rbac.BulkOp{Operation: agentmetric.NewReadOperation()}, globalAgentRead{s: s, req: req})
+		return pipeline.Authorize(ctx, s.env, globalAgentRead{s: s, req: req})
 	}
 	return agentDecision{}, agentmetric.Invalid("the scope is not a kind of scope")
 }
@@ -44,7 +44,7 @@ func (r agentRead) Requirement() rbac.Requirement {
 // ReadTarget is the primary: the link of an agent that was just set applies.
 func (agentRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r agentRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentDecision, error) {
+func (r agentRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (agentDecision, error) {
 	linked, err := r.s.q.AgentSource(ctx, tx, entity.NewID[entity.AgentKind](r.req.Scope.ID))
 	if err != nil {
 		return agentDecision{}, translate(err, entity.AgentKind{}.Type())
@@ -68,7 +68,7 @@ func (r resourceGroupRead) Requirement() rbac.Requirement {
 
 func (resourceGroupRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (r resourceGroupRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (agentDecision, error) {
+func (r resourceGroupRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Readable) (agentDecision, error) {
 	source, err := r.s.chosen(ctx, tx, agentChoice(r.req.DataSource))
 	if err != nil {
 		return agentDecision{}, err
@@ -76,17 +76,21 @@ func (r resourceGroupRead) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Grant
 	return r.s.agentSource(ctx, tx, agentmetric.Grant{DataSource: source})
 }
 
-// globalAgentRead is the read of the global scope. Only an acting user that reads every agent (a
-// superadmin, a monitor) passes.
+// globalAgentRead is the decision of the global scope: a superadmin or a monitor.
 type globalAgentRead struct {
 	s   *Store
 	req agentmetric.Request
 }
 
+func (globalAgentRead) Requirement() rbac.Requirement {
+	return rbac.MonitorReadRequirement{Op: rbac.MonitorReadOp{Operation: agentmetric.NewReadOperation()}}
+}
+
 func (globalAgentRead) ReadTarget() db.ReadTarget { return db.ReadPrimary }
 
-func (globalAgentRead) Candidates(context.Context, pgx.Tx) ([]entity.RuntimeID, error) {
-	return nil, nil
+// Candidates are none, so that Read answers a refusal with the error of the metric query.
+func (globalAgentRead) Candidates() pipeline.Candidates {
+	return noCandidates(rbac.BulkOp{Operation: agentmetric.NewReadOperation()})
 }
 
 func (r globalAgentRead) Read(ctx context.Context, tx pgx.Tx, readable pipeline.Readable) (agentDecision, error) {

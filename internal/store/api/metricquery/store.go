@@ -12,6 +12,7 @@ import (
 	datasourceentity "github.com/lablup/backend.ai/internal/domain/entity/datasource"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/metric"
+	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/domain/sessionmetric"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/metricquery/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
@@ -68,6 +69,17 @@ func New(d Deps) (*Store, error) {
 type choice struct {
 	kind  entity.Type
 	asked *datasourceentity.DataSourceID
+}
+
+// noPages lists no candidate.
+type noPages struct{}
+
+func (noPages) Next(context.Context, pgx.Tx, int) ([]entity.RuntimeID, error) { return nil, nil }
+
+// noCandidates are the candidates of a query that is not narrowed: a refused requirement then
+// reaches Read with nothing readable.
+func noCandidates(op rbac.BulkOp) pipeline.Candidates {
+	return pipeline.Candidates{Op: op, Pages: noPages{}, PageSize: 1, MaxAllowed: 1, MaxDecided: 1}
 }
 
 // nodeSources are the data sources the nodes of a scope are linked to, the nil id for a node
