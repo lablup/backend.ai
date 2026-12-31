@@ -249,3 +249,18 @@ func TestSuggestLeavesOutAModelDefinitionNoCreateServes(t *testing.T) {
 		})
 	}
 }
+
+// The ports of a runtime variant that reads the model folder are not known to a suggestion, but
+// they are preopen ones: a recipe with no list needs the default group as its create does.
+func TestSuggestNeedsTheDefaultGroupOfAModelDefinitionFromTheFolder(t *testing.T) {
+	e := newStoreModelEnv(t)
+	files := e.variant(t, storeServed)
+	e.exec(t, `UPDATE runtime_variants SET reads_vfolder_config_files = true WHERE id = $1`, files)
+	made := e.recipeOf(t, storeModelRecipe{variant: files})
+	require.NotEmpty(t, e.suggest(t, made).Suggested)
+	require.NoError(t, e.create(made))
+
+	e.exec(t, `DELETE FROM entity_ingress_gateway_group_relations WHERE entity_id = $1`, e.project.UUID())
+	require.Empty(t, e.suggest(t, made).Suggestions)
+	require.ErrorIs(t, e.create(made), errcode.InvalidInput)
+}

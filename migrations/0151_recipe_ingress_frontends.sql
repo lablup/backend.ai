@@ -35,7 +35,7 @@ DECLARE
 BEGIN
     -- The route port of each configuration and whether its ports, the configuration laid over
     -- the common settings, have it with a protocol other than HTTP or PREOPEN.
-    CREATE TEMPORARY TABLE route_ports ON COMMIT DROP AS
+    CREATE TEMPORARY TABLE pg_temp.route_ports ON COMMIT DROP AS
     SELECT v.recipe_id, v.id AS revision_id, c.id AS configuration_id,
         COALESCE(c.settings ? 'routePort', false) AS own,
         COALESCE(c.settings -> 'routePort', v.common_settings -> 'routePort') AS port,
@@ -50,10 +50,10 @@ BEGIN
 
     -- The common settings say what the configurations that take its route port agree on, else
     -- what its own ports say.
-    CREATE TEMPORARY TABLE common_route_ports ON COMMIT DROP AS
+    CREATE TEMPORARY TABLE pg_temp.common_route_ports ON COMMIT DROP AS
     SELECT v.recipe_id, v.id AS revision_id, v.common_settings -> 'routePort' AS port, COALESCE(
         (SELECT CASE WHEN bool_and(r.closed) = bool_or(r.closed) THEN bool_and(r.closed) END
-            FROM route_ports r WHERE r.revision_id = v.id AND NOT r.own),
+            FROM pg_temp.route_ports r WHERE r.revision_id = v.id AND NOT r.own),
         jsonb_path_exists(v.common_settings #> '{initialRevision,ports}', '$[*] ? (@.port == $port && @.protocol != "HTTP" && @.protocol != "PREOPEN")',
             jsonb_build_object('port', v.common_settings -> 'routePort')),
         false) AS closed
@@ -61,19 +61,19 @@ BEGIN
     WHERE jsonb_typeof(v.common_settings -> 'routePort') = 'number';
 
     -- The configurations that hold a list of their own.
-    CREATE TEMPORARY TABLE configuration_route_ports ON COMMIT DROP AS
+    CREATE TEMPORARY TABLE pg_temp.configuration_route_ports ON COMMIT DROP AS
     SELECT r.recipe_id, r.configuration_id, r.port, r.closed
-    FROM route_ports r
-    LEFT JOIN common_route_ports m ON m.revision_id = r.revision_id
+    FROM pg_temp.route_ports r
+    LEFT JOIN pg_temp.common_route_ports m ON m.revision_id = r.revision_id
     WHERE r.configuration_id IS NOT NULL AND (r.own OR r.closed IS DISTINCT FROM m.closed);
 
     SELECT g.id INTO default_group FROM public.ingress_gateway_groups g
     WHERE g.is_default AND g.purpose = 'authenticated';
     SELECT string_agg(b.recipe_id::text, ', ' ORDER BY b.recipe_id) INTO bad
     FROM (
-        SELECT recipe_id FROM common_route_ports WHERE NOT closed
+        SELECT recipe_id FROM pg_temp.common_route_ports WHERE NOT closed
         UNION
-        SELECT recipe_id FROM configuration_route_ports WHERE NOT closed) b;
+        SELECT recipe_id FROM pg_temp.configuration_route_ports WHERE NOT closed) b;
     IF bad IS NOT NULL AND default_group IS NULL THEN
         RAISE EXCEPTION 'recipes with a routePort have no default authenticated ingress gateway group: %',
             left(bad, 800);
@@ -81,20 +81,20 @@ BEGIN
 
     SELECT count(DISTINCT recipe_id), count(DISTINCT recipe_id) FILTER (WHERE closed) INTO listed, empty
     FROM (
-        SELECT recipe_id, closed FROM common_route_ports
+        SELECT recipe_id, closed FROM pg_temp.common_route_ports
         UNION ALL
-        SELECT recipe_id, closed FROM configuration_route_ports) b;
+        SELECT recipe_id, closed FROM pg_temp.configuration_route_ports) b;
 
     UPDATE public.recipe_revisions v SET common_settings = (v.common_settings - 'routePort')
         || jsonb_build_object('ingressFrontends', CASE WHEN m.closed THEN '[]'::jsonb
             ELSE jsonb_build_array(jsonb_build_object('targetPort', m.port)) END)
-    FROM common_route_ports m
+    FROM pg_temp.common_route_ports m
     WHERE m.revision_id = v.id;
 
     UPDATE public.recipe_configurations c SET settings = (c.settings - 'routePort')
         || jsonb_build_object('ingressFrontends', CASE WHEN w.closed THEN '[]'::jsonb
             ELSE jsonb_build_array(jsonb_build_object('targetPort', w.port)) END)
-    FROM configuration_route_ports w
+    FROM pg_temp.configuration_route_ports w
     WHERE w.configuration_id = c.id;
 
     -- A null routePort says nothing.

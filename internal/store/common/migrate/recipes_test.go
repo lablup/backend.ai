@@ -138,10 +138,11 @@ func TestADeletedEntityLeavesTheReferenceOfARecipe(t *testing.T) {
 }
 
 // The values a CHECK of the recipe tables lists are the constants of their type in the domain,
-// so a value added on one side only fails.
+// so a value added on one side only fails. The schema is that of the last step that writes one of
+// those checks.
 func TestTheRecipeChecksHoldTheValuesOfTheDomain(t *testing.T) {
 	t.Parallel()
-	db := openThrough(t, recipesStep)
+	db := openThrough(t, recipeFrontendsStep)
 	constants := domainConstants(t, "../../../domain/recipe")
 	quoted := regexp.MustCompile(`'([^']*)'`)
 	for constraint, typ := range map[string]string{
