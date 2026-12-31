@@ -30,10 +30,18 @@
 //   - StartApp and StopApp write a pending row of `session_app_requests` for the main kernel of a
 //     running session and supersede the pending one of the same app, under the lock of the session
 //     row. They need the UPDATE of the session. After the commit they wake the routine of the
-//     worker with the entity type `session_app_request`.
+//     worker with the entity type `session_app_request`. A StartApp of an HTTP app with no
+//     ingress also makes it through ingressclaim in the same transaction, needs the CREATE of
+//     an ingress in the project too, and then wakes with the entity type `session` as well. When
+//     the ingress is deleted between the read before the write and the lock of the session row,
+//     it is a conflict.
 //   - ListAppRequests searches those rows of one session with pipeline.ReadUnder, and
 //     GetAppRequest reads one by id. Both need the READ of the session: the search of a session
-//     the caller may not read has an empty page, and the get is refused.
+//     the caller may not read has an empty page, and the get is refused. Each request, those
+//     StartApp and StopApp return too, has the id of the ingress of its app, nil when the app
+//     has none. The store does not decide the READ of that ingress: the API answers it to a
+//     caller with that READ, and to another one GraphQL answers `ingress` null and REST leaves
+//     `ingress_id` out, with the rest of the request.
 //   - ScopedSearch and MySearch read the sessions of domains, projects and users the gate
 //     passed; the sessions of a domain are those of its projects.
 //   - ListUnder reads the sessions of one parent, the list field under a parent, with pipeline.ReadUnder.

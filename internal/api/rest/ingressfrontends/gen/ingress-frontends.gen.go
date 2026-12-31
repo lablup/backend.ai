@@ -185,7 +185,7 @@ type CreateIngressFrontendInput struct {
 
 // CreateSessionIngressInput Input for creating an ingress of an app of a session.
 type CreateSessionIngressInput struct {
-	// AppName Name of an HTTP app of the session.
+	// AppName Name of an HTTP app of the session, 1 to 256 characters. An app with a name over 64 characters takes no ingress and answers a bad request.
 	AppName string `json:"app_name" validate:"min=1,max=256"`
 
 	// Frontends The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.

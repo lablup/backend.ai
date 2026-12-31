@@ -17,31 +17,49 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/session/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/common/db"
+	"github.com/lablup/backend.ai/internal/store/common/ingressclaim"
 )
 
 // StartApp records a request to start an app of the main kernel of a running session, which the
 // worker passes to the kernel. A pending request of the same kernel and app becomes superseded.
 // The caller needs the UPDATE of the session. A session that is not running is a conflict, and a
 // name that is not an app of the session or an input of a wrong form is InvalidInput.
+//
+// In the same transaction it makes the ingress of an HTTP app that has none, with a frontend in
+// the group saved for the app or in the default authenticated one, pending and with no URL
+// (planAppIngress). That start needs the CREATE of an ingress in the project too. An ingress
+// refused, as for a group that is not allowed or with no default one, records no request.
 func (s *Store) StartApp(ctx context.Context, id entity.SessionID, in session.StartAppInput) (session.AppRequest, error) {
 	return s.writeAppRequest(ctx, appRequestWrite{s: s, id: id, op: session.StartAppOperation(), to: session.AppStart, in: in})
 }
 
-// StopApp records a request to stop an app. The rules are those of StartApp.
+// StopApp records a request to stop an app. It records the request and rejects a session and a
+// name as StartApp does; it needs the UPDATE of the session alone and makes no ingress.
 func (s *Store) StopApp(ctx context.Context, id entity.SessionID, name string) (session.AppRequest, error) {
 	return s.writeAppRequest(ctx, appRequestWrite{
 		s: s, id: id, op: session.StopAppOperation(), to: session.AppStop, in: session.StartAppInput{Name: name},
 	})
 }
 
-// writeAppRequest writes the request and, after the commit, wakes the routine of the worker.
+// writeAppRequest writes the request and, after the commit, wakes the routine of the worker,
+// and that of the addresses when it made an ingress.
 func (s *Store) writeAppRequest(ctx context.Context, w appRequestWrite) (session.AppRequest, error) {
+	if w.to == session.AppStart {
+		before, err := pipeline.ReadPublic(ctx, s.std.Pipeline, appIngressRead{s: s, id: w.id, name: w.in.Name})
+		if err != nil {
+			return session.AppRequest{}, err
+		}
+		w.before = before
+	}
 	out, err := pipeline.Write(ctx, s.std.Pipeline, w)
 	if err != nil {
 		return session.AppRequest{}, err
 	}
 	s.std.Wakeup.Notify(session.AppRequestKind{}.FieldType())
-	return out, nil
+	if out.madeIngress {
+		s.std.Wakeup.Notify(session.Type())
+	}
+	return out.request, nil
 }
 
 // appRequestWrite is the write of StartApp and StopApp.
@@ -51,52 +69,99 @@ type appRequestWrite struct {
 	op rbac.SingleOp
 	to session.AppOperation
 	in session.StartAppInput
+	// before is the plan of the ingress of a start read before the write.
+	before appIngressPlan
+}
+
+// appRequestWritten is what the write of a request made.
+type appRequestWritten struct {
+	request     session.AppRequest
+	madeIngress bool
 }
 
 func (w appRequestWrite) Requirement() rbac.Requirement {
 	return rbac.SingleRequirement{Op: w.op, ID: w.id.Runtime()}
 }
 
+// References are the CREATE of an ingress in the project for a start that makes one.
+func (w appRequestWrite) References() []rbac.Requirement {
+	if !w.before.make {
+		return nil
+	}
+	return []rbac.Requirement{rbac.ScopeRequirement{Op: session.CreateIngressOperation(), Scopes: []entity.RuntimeID{w.before.project.Runtime()}}}
+}
+
+func (appRequestWrite) AuditTargets(v appRequestWritten) []entity.RuntimeID {
+	if !v.madeIngress || v.request.IngressID == nil {
+		return nil
+	}
+	return []entity.RuntimeID{v.request.IngressID.Runtime()}
+}
+
 // Write locks the session, which serializes the requests of its apps, ends the pending request
-// of the app and writes the new one.
-func (w appRequestWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (session.AppRequest, error) {
+// of the app, writes the new one and makes the ingress of a start that needs one.
+func (w appRequestWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (appRequestWritten, error) {
+	var none appRequestWritten
 	wrap := func(err error) error { return db.TranslateError(err, session.Type(), errcode.Update) }
 	locked, found, err := db.Optional(w.s.q.LockSession(ctx, tx, w.id))
 	if err != nil {
-		return session.AppRequest{}, wrap(err)
+		return none, wrap(err)
 	}
 	if !found {
-		return session.AppRequest{}, errcode.NewEntity(session.Type(), errcode.Update, errcode.NotFound)
+		return none, errcode.NewEntity(session.Type(), errcode.Update, errcode.NotFound)
 	}
 	cur, err := toSession(sqlgen.GetSessionRow(locked))
 	if err != nil {
-		return session.AppRequest{}, err
+		return none, err
 	}
 	if err := session.CheckAppRequest(cur); err != nil {
-		return session.AppRequest{}, err
+		return none, err
 	}
 	if err := w.in.Validate(kernelentrypoint.EnvNames()); err != nil {
-		return session.AppRequest{}, err
+		return none, err
 	}
 	apps, err := w.s.q.ListSessionApps(ctx, tx, []uuid.UUID{w.id.UUID()})
 	if err != nil {
-		return session.AppRequest{}, wrap(err)
+		return none, wrap(err)
 	}
 	if !slices.ContainsFunc(apps, func(a sqlgen.SessionApp) bool { return a.Name == w.in.Name }) {
-		return session.AppRequest{}, session.UnknownApp()
+		return none, session.UnknownApp()
+	}
+	var plan appIngressPlan
+	if w.to == session.AppStart {
+		if plan, err = w.s.planAppIngress(ctx, tx, w.id, w.in.Name); err != nil {
+			return none, err
+		}
+		// The gate decided on what the read before the write found.
+		if plan.make && !w.before.make {
+			return none, errcode.NewEntity(session.Type(), errcode.Update, errcode.Conflict).WithMsg("the ingress of the app changed: try again")
+		}
 	}
 	kernel, found, err := db.Optional(w.s.q.GetMainKernel(ctx, tx, w.id))
 	if err != nil {
-		return session.AppRequest{}, wrap(err)
+		return none, wrap(err)
 	}
 	if !found {
-		return session.AppRequest{}, errcode.NewEntity(session.Type(), errcode.Update, errcode.Conflict).WithMsg("the session has no main kernel")
+		return none, errcode.NewEntity(session.Type(), errcode.Update, errcode.Conflict).WithMsg("the session has no main kernel")
 	}
 	err = w.s.q.SupersedeSessionAppRequests(ctx, tx, sqlgen.SupersedeSessionAppRequestsParams{KernelID: entity.NewFieldID[entity.KernelKind](kernel), AppName: w.in.Name})
 	if err != nil {
-		return session.AppRequest{}, wrap(err)
+		return none, wrap(err)
 	}
-	return w.insert(ctx, tx, entity.NewFieldID[entity.KernelKind](kernel))
+	request, err := w.insert(ctx, tx, entity.NewFieldID[entity.KernelKind](kernel))
+	if err != nil {
+		return none, err
+	}
+	if plan.make {
+		if _, err := w.s.claim.CreateAppIngress(ctx, tx, ingressclaim.AppIngressInput{Session: w.id, AppName: w.in.Name, Path: "name"}); err != nil {
+			return none, err
+		}
+	}
+	requests := []session.AppRequest{request}
+	if err := w.s.setAppIngresses(ctx, tx, requests); err != nil {
+		return none, err
+	}
+	return appRequestWritten{request: requests[0], madeIngress: plan.make}, nil
 }
 
 func (w appRequestWrite) insert(ctx context.Context, tx pgx.Tx, kernel entity.KernelID) (session.AppRequest, error) {

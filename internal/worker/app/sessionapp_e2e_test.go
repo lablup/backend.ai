@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/session"
 	"github.com/lablup/backend.ai/internal/reconcile"
+	"github.com/lablup/backend.ai/internal/store/api/deployment/deploymentstoretest"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/wakeup"
 	"github.com/lablup/backend.ai/internal/worker/app"
@@ -29,6 +30,8 @@ func newAppEnv(t *testing.T) appEnv {
 	t.Helper()
 	e := newStoreComputeEnv(t)
 	e.ProvisionUser(t)
+	// The start of an app makes its ingress in the default group.
+	deploymentstoretest.AllowDefaultIngressGatewayGroups(t, e.Pool, e.Domain, e.Project)
 	e.Agent(t, e.Group, "x86_64", map[uuid.UUID]string{e.CPU: "64", e.Mem: "68719476736"})
 	return appEnv{storeComputeEnv: e, fake: environment.NewFakeEnvironment("local")}
 }

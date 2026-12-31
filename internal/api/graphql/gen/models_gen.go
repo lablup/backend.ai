@@ -5033,7 +5033,7 @@ type CreateSessionGroupInput struct {
 
 // Added in 27.01.0. Input for creating an ingress of an app of a session.
 type CreateSessionIngressInput struct {
-	// Name of an HTTP app of the session.
+	// Name of an HTTP app of the session, 1 to 256 characters. An app with a name over 64 characters takes no ingress and answers a bad request.
 	AppName string `json:"appName" validate:"min=1,max=256"`
 	// The ingress frontends of the ingress, 1 to 100, each in an ingress gateway group of its own. Leave it out for one in the ingress gateway group saved for the app, or in the default authenticated one when none is saved.
 	Frontends []*CreateIngressFrontendInput `json:"frontends,omitempty" validate:"omitnil,min=1,max=100,dive"`
@@ -16733,6 +16733,9 @@ type SessionAppRequest struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Time the status last changed.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Added in 27.01.0. The ingress of the app as the request is read. `null` when the app has none or when the caller may not read it.
+	Ingress      *Ingress   `json:"ingress,omitempty"`
+	IngressOfApp *uuid.UUID `json:"-"`
 }
 
 // Added in 27.01.0. Filter on the fields of a request of an app. The conditions that are set apply together.

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/query"
 )
@@ -101,6 +102,9 @@ type AppRequest struct {
 	ErrorMessage *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// IngressID is the ingress of the app as the request is read, nil when it has none. It is
+	// not filtered by the READ of the caller: an API answers it to a caller with that READ.
+	IngressID *ingress.IngressID
 }
 
 // ArgumentNames returns the names of the arguments, in the order of the request.

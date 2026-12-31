@@ -57,6 +57,19 @@ func TestServerReadsTheAppRequestsOfASession(t *testing.T) {
 	wantStatus(t, "get", read, http.StatusOK)
 	require.Equal(t, "pending", read.body["status"])
 	require.Equal(t, []any{"TOKEN"}, read.body["environ_names"])
+
+	// The start made the ingress of the app, which the user has no READ of.
+	const withIngress = `query ($id: UUID!) { sessionAppRequest(id: $id) { ingress { entityId appName frontends { state url } } } }`
+	require.NotContains(t, read.body, "ingress_id")
+	require.NotContains(t, items[0].(map[string]any), "ingress_id")
+	require.Contains(t, e.text(graphql(withIngress, map[string]any{"id": requestID}).body), `"ingress":null`)
+	asAdmin := record(as(t, "admin").do(http.MethodGet, e.base+app.APIPrefix+"/v2/session-app-requests/"+requestID, ""))
+	wantStatus(t, "get as the admin", asAdmin, http.StatusOK)
+	require.Equal(t, started.body["ingress_id"], asAdmin.body["ingress_id"])
+	require.NotEmpty(t, started.body["ingress_id"])
+	seen := e.text(record(e.post("admin", "/admin/gql", map[string]any{"query": withIngress, "variables": map[string]any{"id": requestID}})).body)
+	require.Contains(t, seen, started.body["ingress_id"])
+	require.Contains(t, seen, `"state":"PENDING"`)
 	require.Contains(t, e.text(graphql(byID, map[string]any{"id": requestID}).body), `"status":"PENDING"`)
 
 	wantStatus(t, "stop", record(e.post("admin", "/v2/sessions/"+id+"/apps/stop", map[string]any{"name": "ttyd"})), http.StatusAccepted)

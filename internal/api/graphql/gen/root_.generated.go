@@ -111,6 +111,7 @@ type ResolverRoot interface {
 	SSHKey() SSHKeyResolver
 	SchedulingProfile() SchedulingProfileResolver
 	Session() SessionResolver
+	SessionAppRequest() SessionAppRequestResolver
 	SessionGroup() SessionGroupResolver
 	SessionIdleCheck() SessionIdleCheckResolver
 	SessionProfile() SessionProfileResolver
@@ -4857,6 +4858,7 @@ type ComplexityRoot struct {
 		EnvironNames  func(childComplexity int) int
 		ErrorMessage  func(childComplexity int) int
 		FieldID       func(childComplexity int) int
+		Ingress       func(childComplexity int) int
 		KernelID      func(childComplexity int) int
 		Operation     func(childComplexity int) int
 		SessionID     func(childComplexity int) int
@@ -29960,6 +29962,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SessionAppRequest.FieldID(childComplexity), true
+	case "SessionAppRequest.ingress":
+		if e.ComplexityRoot.SessionAppRequest.Ingress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionAppRequest.Ingress(childComplexity), true
 	case "SessionAppRequest.kernelId":
 		if e.ComplexityRoot.SessionAppRequest.KernelID == nil {
 			break
@@ -49929,7 +49937,7 @@ Added in 27.01.0. Input for creating an ingress of an app of a session.
 """
 input CreateSessionIngressInput {
   """
-  Name of an HTTP app of the session.
+  Name of an HTTP app of the session, 1 to 256 characters. An app with a name over 64 characters takes no ingress and answers a bad request.
   """
   appName: String! @goTag(key: "validate", value: "min=1,max=256")
   """
@@ -66963,6 +66971,10 @@ type SessionAppRequest {
   Time the status last changed.
   """
   updatedAt: DateTime!
+  """
+  Added in 27.01.0. The ingress of the app as the request is read. ` + "`" + `null` + "`" + ` when the app has none or when the caller may not read it.
+  """
+  ingress: Ingress
 }
 
 """
@@ -68128,11 +68140,11 @@ extend type Mutation {
   """
   startSession(id: UUID!): Session!
   """
-  Added in 27.01.0. Request to start an app of a running session: the request is recorded as ` + "`" + `PENDING` + "`" + ` and does not wait for the worker. A ` + "`" + `PENDING` + "`" + ` request of the same app becomes ` + "`" + `SUPERSEDED` + "`" + `. Needs the update permission of the session. A session that is not running, or is asked to stop or terminate, answers a conflict, and a name that is not an app of the session is invalid.
+  Added in 27.01.0. Request to start an app of a running session: the request is recorded as ` + "`" + `PENDING` + "`" + ` and does not wait for the worker. A ` + "`" + `PENDING` + "`" + ` request of the same app becomes ` + "`" + `SUPERSEDED` + "`" + `. Needs the update permission of the session. A session that is not running, or is asked to stop or terminate, answers a conflict, and a name that is not an app of the session is invalid. An HTTP app with no ingress also gets one in the same transaction, with an ingress frontend waiting to be applied in the ingress gateway group saved for the app, or in the default authenticated one when none is saved. That start also needs the create permission of an ingress in the project, and an ingress gateway group that is not allowed or a missing default one answers a bad request and records no request. No ingress is made for a TCP app, a name over 64 characters, a session that is a replica of a deployment or one created with an empty ` + "`" + `ingressFrontends` + "`" + ` list. An app whose ingress is deleted while the request is handled answers a conflict and records no request; send the request again.
   """
   startSessionApp(sessionId: UUID!, input: StartSessionAppInput!): SessionAppRequest!
   """
-  Added in 27.01.0. Request to stop an app of a running session. The rules are those of ` + "`" + `startSessionApp` + "`" + `.
+  Added in 27.01.0. Request to stop an app of a running session. The request is recorded as that of ` + "`" + `startSessionApp` + "`" + ` is, and the same states of the session and names are rejected. It needs the update permission of the session alone and makes no ingress.
   """
   stopSessionApp(sessionId: UUID!, input: StopSessionAppInput!): SessionAppRequest!
   """
@@ -81240,6 +81252,8 @@ func (ec *executionContext) childFields_SessionAppRequest(ctx context.Context, f
 		return ec.fieldContext_SessionAppRequest_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_SessionAppRequest_updatedAt(ctx, field)
+	case "ingress":
+		return ec.fieldContext_SessionAppRequest_ingress(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SessionAppRequest", field.Name)
 }

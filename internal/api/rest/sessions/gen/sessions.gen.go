@@ -1980,6 +1980,9 @@ type SessionAppRequest struct {
 	// Id UUID of the request.
 	Id openapi_types.UUID `json:"id"`
 
+	// IngressId UUID of the ingress of the app as the request is read, `GET /v2/ingresses/{ingress_id}`. Left out when the app has none or when the caller may not read it.
+	IngressId *openapi_types.UUID `json:"ingress_id,omitempty"`
+
 	// KernelId UUID of the main kernel the request is for. A kernel made later does not get the request.
 	KernelId openapi_types.UUID `json:"kernel_id"`
 
@@ -2645,10 +2648,10 @@ type ServerInterface interface {
 	// SearchSessionAppRequestsOfSession Search the requests to start and stop the apps of the session. The caller needs the read permission of the session.
 	// (POST /v2/sessions/{session_id}/apps/requests/search)
 	SearchSessionAppRequestsOfSession(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
-	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
+	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session. An HTTP app with no ingress also gets one in the same transaction, with an ingress frontend waiting to be applied in the ingress gateway group saved for the app, or in the default authenticated one when none is saved. That start also needs the create permission of an ingress in the project, and an ingress gateway group that is not allowed or a missing default one answers a bad request and records no request. No ingress is made for a TCP app, a name over 64 characters, a session that is a replica of a deployment or one created with an empty `ingress_frontends` list. An app whose ingress is deleted while the request is handled answers a conflict and records no request; send the request again.
 	// (POST /v2/sessions/{session_id}/apps/start)
 	StartSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
-	// StopSessionApp Request to stop an app of a running session. The rules are those of the start of an app.
+	// StopSessionApp Request to stop an app of a running session. The request is recorded as that of a start is, and the same states of the session and names are rejected. It needs the update permission of the session alone and makes no ingress.
 	// (POST /v2/sessions/{session_id}/apps/stop)
 	StopSessionApp(w http.ResponseWriter, r *http.Request, sessionId openapi_types.UUID)
 	// SearchSessionIdleChecksOfSession Search the idle check results of the session. The caller needs the read permission of the session.
@@ -4878,10 +4881,10 @@ type StrictServerInterface interface {
 	// SearchSessionAppRequestsOfSession Search the requests to start and stop the apps of the session. The caller needs the read permission of the session.
 	// (POST /v2/sessions/{session_id}/apps/requests/search)
 	SearchSessionAppRequestsOfSession(ctx context.Context, request SearchSessionAppRequestsOfSessionRequestObject) (SearchSessionAppRequestsOfSessionResponseObject, error)
-	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.
+	// StartSessionApp Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session. An HTTP app with no ingress also gets one in the same transaction, with an ingress frontend waiting to be applied in the ingress gateway group saved for the app, or in the default authenticated one when none is saved. That start also needs the create permission of an ingress in the project, and an ingress gateway group that is not allowed or a missing default one answers a bad request and records no request. No ingress is made for a TCP app, a name over 64 characters, a session that is a replica of a deployment or one created with an empty `ingress_frontends` list. An app whose ingress is deleted while the request is handled answers a conflict and records no request; send the request again.
 	// (POST /v2/sessions/{session_id}/apps/start)
 	StartSessionApp(ctx context.Context, request StartSessionAppRequestObject) (StartSessionAppResponseObject, error)
-	// StopSessionApp Request to stop an app of a running session. The rules are those of the start of an app.
+	// StopSessionApp Request to stop an app of a running session. The request is recorded as that of a start is, and the same states of the session and names are rejected. It needs the update permission of the session alone and makes no ingress.
 	// (POST /v2/sessions/{session_id}/apps/stop)
 	StopSessionApp(ctx context.Context, request StopSessionAppRequestObject) (StopSessionAppResponseObject, error)
 	// SearchSessionIdleChecksOfSession Search the idle check results of the session. The caller needs the read permission of the session.

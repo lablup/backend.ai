@@ -1,12 +1,45 @@
 package sessionsrest
 
 import (
+	"context"
+	"slices"
+
 	"github.com/lablup/backend.ai/internal/api/pageinput"
 	"github.com/lablup/backend.ai/internal/api/rest/sessions/gen"
 	"github.com/lablup/backend.ai/internal/api/restfilter"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
+
+// appRequestResponses converts requests, each with the id of the ingress of its app when the
+// caller may read the ingress.
+func (h *Handler) appRequestResponses(ctx context.Context, requests []session.AppRequest) ([]gen.SessionAppRequest, error) {
+	var ids []ingress.IngressID
+	for _, r := range requests {
+		if r.IngressID != nil && !slices.Contains(ids, *r.IngressID) {
+			ids = append(ids, *r.IngressID)
+		}
+	}
+	var readable []ingress.IngressID
+	if len(ids) > 0 {
+		res, err := h.ingresses.BulkGetIngresses(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range res.Successes {
+			readable = append(readable, v.ID)
+		}
+	}
+	out := make([]gen.SessionAppRequest, len(requests))
+	for i, r := range requests {
+		out[i] = appRequestResponse(r)
+		if r.IngressID != nil && slices.Contains(readable, *r.IngressID) {
+			out[i].IngressId = new(r.IngressID.UUID())
+		}
+	}
+	return out, nil
+}
 
 // appRequestSearchInput converts the body of a search of the requests of apps.
 func appRequestSearchInput(b *gen.SearchSessionAppRequestsOfSessionJSONRequestBody) (session.AppRequestSearchInput, error) {

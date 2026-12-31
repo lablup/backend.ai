@@ -15,8 +15,9 @@ func CreateOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: operation(rbac.PermissionCreate, "create_session", errcode.Create)}
 }
 
-// CreateIngressOperation is the CREATE of an ingress in the project of a new session, which a
-// create that names a name or a port for an app needs too.
+// CreateIngressOperation is the CREATE of an ingress in the project of a session. It is needed
+// too by a create that names a name or a port for an app, and, for an existing session, by the
+// create of the ingress of an app and by a start of an app that makes one.
 func CreateIngressOperation() rbac.ScopeOp {
 	return rbac.ScopeOp{Operation: rbac.Operation{
 		EntityType: ingress.Kind{}.Type(), Permission: rbac.PermissionCreate,

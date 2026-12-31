@@ -32,6 +32,7 @@ type sessionSlot struct {
 	idleCheckers sessionapi.SessionCheckLister
 	export       *exportapi.Exporter
 	recipes      *recipestore.Store
+	ingresses    sessionsrest.IngressReader
 }
 
 func (s *sessionSlot) build(d storeDeps) error {
@@ -63,6 +64,11 @@ func (s *sessionSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
+	ingresses, err := slotOf[*ingressFrontendSlot](d)
+	if err != nil {
+		return err
+	}
+	s.ingresses = ingresses.store
 	s.agents, s.idleCheckers, s.export, s.recipes = agents.store, checkers.store, d.export, recipes.store
 	s.store = store
 	s.ops = recipeapi.WithRecipes(sessiontemplateapi.WithTemplates(store, templates.store), recipes.store)
@@ -70,7 +76,7 @@ func (s *sessionSlot) build(d storeDeps) error {
 }
 
 func (s *sessionSlot) mount(mux *http.ServeMux, baseURL string, v *validate.Validator) {
-	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, Recipes: s.recipes, IdleCheckers: s.idleCheckers, Export: s.export}, v)
+	sessionsrest.Mount(mux, baseURL, sessionsrest.Stores{Sessions: s.ops, Recipes: s.recipes, IdleCheckers: s.idleCheckers, Export: s.export, Ingresses: s.ingresses}, v)
 }
 
 func (s *sessionSlot) connect(r *resolver.Resolver) error {

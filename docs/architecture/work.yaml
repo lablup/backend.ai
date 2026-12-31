@@ -97,11 +97,11 @@ panels:
         tables: [ingresses]
       - id: ingress_frontend
         type: IngressFrontend
-        state: partial
+        state: exists
         kind: field
         owner: app_ingress
         label: {en: "Backend, frontend", ko: "backend, frontend"}
-        note: {en: "The app or port that takes the requests, and its addresses. The ingress of a session app is made when the session is created or later through the API", ko: "요청을 받는 앱이나 포트와 그 주소. 세션 앱의 ingress 는 세션 생성 때 또는 이후 API 로 만듦"}
+        note: {en: "The app or port that takes the requests, and its addresses. The ingress of a session app is made when the session is created, when the app is started or through the API", ko: "요청을 받는 앱이나 포트와 그 주소. 세션 앱의 ingress 는 세션 생성, 앱 시작 때 또는 API 로 만듦"}
         tables: [ingress_backends, ingress_frontends, ingress_frontend_subdomains, ingress_frontend_ports]
       - id: ingress_access_token
         type: IngressAccessToken

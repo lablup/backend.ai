@@ -2007,6 +2007,10 @@ components:
           description: UUID of the request.
           format: uuid
           type: string
+        ingress_id:
+          description: UUID of the ingress of the app as the request is read, `GET /v2/ingresses/{ingress_id}`. Left out when the app has none or when the caller may not read it.
+          format: uuid
+          type: string
         kernel_id:
           description: UUID of the main kernel the request is for. A kernel made later does not get the request.
           format: uuid
@@ -3228,8 +3232,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: The session is not running, or is asked to stop or terminate.
-      summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session.'
+          description: The session is not running, or is asked to stop or terminate, or the ingress of the app is deleted while the request is handled; send the request again.
+      summary: 'Request to start an app of a running session: the request is recorded as `pending` and does not wait for the worker. A `pending` request of the same app becomes `superseded`. Needs the update permission of the session. An HTTP app with no ingress also gets one in the same transaction, with an ingress frontend waiting to be applied in the ingress gateway group saved for the app, or in the default authenticated one when none is saved. That start also needs the create permission of an ingress in the project, and an ingress gateway group that is not allowed or a missing default one answers a bad request and records no request. No ingress is made for a TCP app, a name over 64 characters, a session that is a replica of a deployment or one created with an empty `ingress_frontends` list. An app whose ingress is deleted while the request is handled answers a conflict and records no request; send the request again.'
       tags:
         - sessions
   /v2/sessions/{session_id}/apps/stop:
@@ -3279,7 +3283,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: The session is not running, or is asked to stop or terminate.
-      summary: Request to stop an app of a running session. The rules are those of the start of an app.
+      summary: Request to stop an app of a running session. The request is recorded as that of a start is, and the same states of the session and names are rejected. It needs the update permission of the session alone and makes no ingress.
       tags:
         - sessions
   /v2/sessions/{session_id}/idle-checks/search:

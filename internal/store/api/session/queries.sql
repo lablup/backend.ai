@@ -523,3 +523,15 @@ RETURNING id, session_id, kernel_id, app_name, operation, arguments, environ, st
 SELECT id, session_id, kernel_id, app_name, operation, arguments, environ, status, error_message, created_at, updated_at
 FROM session_app_requests
 WHERE id = @id;
+
+-- name: GetSessionAppStart :one
+-- What a start of an app reads to decide whether it makes the ingress of the app.
+SELECT project_id, (replica_id IS NOT NULL)::boolean AS is_replica, ingress_on_app_start, state, desired_state
+FROM sessions
+WHERE id = @id;
+
+-- name: ListSessionAppIngresses :many
+-- The ingress of each app of the sessions that has one.
+SELECT entity_id AS session_id, app_name::text AS app_name, ingress_id
+FROM ingress_backends
+WHERE entity_type = 'session' AND entity_id = ANY(@session_ids::uuid[]) AND port IS NULL AND app_name IS NOT NULL;

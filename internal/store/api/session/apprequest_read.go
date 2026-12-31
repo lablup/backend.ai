@@ -37,9 +37,13 @@ func (r appRequestList) Read(ctx context.Context, tx pgx.Tx, g pipeline.Granted)
 	if err != nil {
 		return query.Result[session.AppRequest]{}, err
 	}
-	return r.s.appRequestSearcher.Scoped(ctx, tx, g.Scopes, search.Query{
+	out, err := r.s.appRequestSearcher.Scoped(ctx, tx, g.Scopes, search.Query{
 		Where: appRequestCond(r.in.Filter), Order: order, Page: r.in.Page, Columns: appRequestColumns(), Skip: r.in.Skip,
 	})
+	if err != nil {
+		return out, err
+	}
+	return out, r.s.setAppIngresses(ctx, tx, out.Items)
 }
 
 // appRequestCond turns a filter into a condition.
@@ -107,6 +111,14 @@ func (r *appRequestGet) FieldOwners(ctx context.Context, tx pgx.Tx) ([]entity.Ru
 	return []entity.RuntimeID{got.SessionID.Runtime()}, nil
 }
 
-func (r *appRequestGet) Read(context.Context, pgx.Tx, pipeline.Granted) (session.AppRequest, error) {
-	return toAppRequest(r.got)
+func (r *appRequestGet) Read(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (session.AppRequest, error) {
+	out, err := toAppRequest(r.got)
+	if err != nil {
+		return session.AppRequest{}, err
+	}
+	requests := []session.AppRequest{out}
+	if err := r.s.setAppIngresses(ctx, tx, requests); err != nil {
+		return session.AppRequest{}, err
+	}
+	return requests[0], nil
 }

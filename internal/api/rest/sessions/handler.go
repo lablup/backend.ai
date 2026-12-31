@@ -15,17 +15,20 @@ import (
 	"github.com/lablup/backend.ai/internal/api/validate"
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	devicemodelentity "github.com/lablup/backend.ai/internal/domain/entity/devicemodel"
+	"github.com/lablup/backend.ai/internal/domain/entity/ingress"
 	"github.com/lablup/backend.ai/internal/domain/idlechecker"
+	"github.com/lablup/backend.ai/internal/domain/ingressfrontend"
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/session"
 )
 
 // Handler implements the generated strict server interface of the tag.
 type Handler struct {
-	recipes recipeapi.RevisionReader
-	ops     sessionapi.Ops
-	checks  sessionapi.SessionCheckLister
-	export  *exportapi.Exporter
+	recipes   recipeapi.RevisionReader
+	ops       sessionapi.Ops
+	checks    sessionapi.SessionCheckLister
+	export    *exportapi.Exporter
+	ingresses IngressReader
 }
 
 // Stores are the stores the handler reads: the sessions and the idle checks of a session.
@@ -36,13 +39,21 @@ type Stores struct {
 	IdleCheckers sessionapi.SessionCheckLister
 	// Export holds the limits of the CSV exports.
 	Export *exportapi.Exporter
+	// Ingresses reads the ingresses of the apps of the app requests.
+	Ingresses IngressReader
+}
+
+// IngressReader reads ingresses with the READ of each: one the caller may not read is in
+// Failed.
+type IngressReader interface {
+	BulkGetIngresses(ctx context.Context, ids []ingress.IngressID) (query.Partial[ingress.IngressID, ingressfrontend.Ingress], error)
 }
 
 // Mount registers the routes of the tag on mux below baseURL. The strict server checks the
 // request body with v before a handler runs. It is the line the routes of the manager app
 // add for the tag.
 func Mount(mux *http.ServeMux, baseURL string, st Stores, v *validate.Validator) {
-	strict := gen.NewStrictHandlerWithOptions(&Handler{recipes: st.Recipes, ops: st.Sessions, checks: st.IdleCheckers, export: st.Export}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&Handler{recipes: st.Recipes, ops: st.Sessions, checks: st.IdleCheckers, export: st.Export, ingresses: st.Ingresses}, []gen.StrictMiddlewareFunc{v.Middleware()}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  problem.RequestError,
 		ResponseErrorHandlerFunc: problem.ResponseError,
 	})
@@ -361,7 +372,11 @@ func (h *Handler) StartSessionApp(ctx context.Context, req gen.StartSessionAppRe
 	if err != nil {
 		return nil, err
 	}
-	return gen.StartSessionApp202JSONResponse(appRequestResponse(v)), nil
+	out, err := h.appRequestResponses(ctx, []session.AppRequest{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.StartSessionApp202JSONResponse(out[0]), nil
 }
 
 // StopSessionApp records a request to stop an app of a running session.
@@ -370,7 +385,11 @@ func (h *Handler) StopSessionApp(ctx context.Context, req gen.StopSessionAppRequ
 	if err != nil {
 		return nil, err
 	}
-	return gen.StopSessionApp202JSONResponse(appRequestResponse(v)), nil
+	out, err := h.appRequestResponses(ctx, []session.AppRequest{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.StopSessionApp202JSONResponse(out[0]), nil
 }
 
 // GetSessionAppRequest reads one request to start or stop an app.
@@ -379,7 +398,11 @@ func (h *Handler) GetSessionAppRequest(ctx context.Context, req gen.GetSessionAp
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetSessionAppRequest200JSONResponse(appRequestResponse(v)), nil
+	out, err := h.appRequestResponses(ctx, []session.AppRequest{v})
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetSessionAppRequest200JSONResponse(out[0]), nil
 }
 
 // SearchSessionAppRequestsOfSession reads one page of the requests of the apps of a session, the
@@ -393,11 +416,11 @@ func (h *Handler) SearchSessionAppRequestsOfSession(ctx context.Context, req gen
 	if err != nil {
 		return nil, err
 	}
-	out := gen.SessionAppRequestPage{Items: make([]gen.SessionAppRequest, 0, len(res.Items)), TotalCount: res.Total}
-	for _, v := range res.Items {
-		out.Items = append(out.Items, appRequestResponse(v))
+	items, err := h.appRequestResponses(ctx, res.Items)
+	if err != nil {
+		return nil, err
 	}
-	return gen.SearchSessionAppRequestsOfSession200JSONResponse(out), nil
+	return gen.SearchSessionAppRequestsOfSession200JSONResponse(gen.SessionAppRequestPage{Items: items, TotalCount: res.Total}), nil
 }
 
 // PartialBulkCreateSession creates each session of the body; a session that fails is in failed.
