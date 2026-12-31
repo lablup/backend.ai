@@ -251,15 +251,17 @@ class ModelArchiveStep(ImportStep[VerifyStepResult], ABC):
         revision = context.model.resolve_revision(self.registry_type)
         model_prefix = f"{context.model.model_id}/{revision}"
 
-        # Get source storage from VERIFY step mapping (where files are after verification)
-        verify_storage_target: StorageTarget | None = context.storage_step_mappings.get(
+        # The VERIFY step is optional. Without it the files are still in the DOWNLOAD storage.
+        source_storage_target: StorageTarget | None = context.storage_step_mappings.get(
             ArtifactStorageImportStep.VERIFY
-        )
-        if not verify_storage_target:
-            raise StorageStepRequiredStepNotProvided("No storage mapping provided for VERIFY step")
+        ) or context.storage_step_mappings.get(ArtifactStorageImportStep.DOWNLOAD)
+        if not source_storage_target:
+            raise StorageStepRequiredStepNotProvided(
+                "No storage mapping provided for DOWNLOAD step"
+            )
 
         archived_file_cnt = await self._transfer_manager.transfer_directory(
-            source_storage=verify_storage_target,
+            source_storage=source_storage_target,
             dest_storage=archive_storage_target,
             source_prefix=model_prefix,
             dest_prefix=model_prefix,
