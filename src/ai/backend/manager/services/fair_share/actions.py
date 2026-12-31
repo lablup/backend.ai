@@ -111,6 +111,8 @@ class GlobalSearchDomainFairSharesAction(BaseGlobalAction):
 class GlobalSearchDomainFairSharesActionResult:
     items: list[DomainFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,8 @@ class SearchRGDomainFairSharesAction(DomainFairShareAction):
 class SearchRGDomainFairSharesActionResult(_FairShareScopeResult):
     items: list[DomainFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)
@@ -258,6 +262,8 @@ class GlobalSearchProjectFairSharesAction(BaseGlobalAction):
 class GlobalSearchProjectFairSharesActionResult:
     items: list[ProjectFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)
@@ -282,6 +288,8 @@ class SearchRGProjectFairSharesAction(ProjectFairShareAction):
 class SearchRGProjectFairSharesActionResult(_FairShareScopeResult):
     items: list[ProjectFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)
@@ -408,6 +416,8 @@ class GlobalSearchUserFairSharesAction(BaseGlobalAction):
 class GlobalSearchUserFairSharesActionResult:
     items: list[UserFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)
@@ -432,6 +442,8 @@ class SearchRGUserFairSharesAction(UserFairShareAction):
 class SearchRGUserFairSharesActionResult(_FairShareScopeResult):
     items: list[UserFairShareData]
     total_count: int
+    has_next_page: bool
+    has_previous_page: bool
 
 
 @dataclass(frozen=True)

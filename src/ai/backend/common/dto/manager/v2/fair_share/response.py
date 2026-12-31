@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import Field
 
 from ai.backend.common.api_handlers import BaseResponseModel
+from ai.backend.common.meta.meta import NEXT_RELEASE_VERSION
 
 from .types import (
     FairShareCalculationSnapshotInfo,
@@ -253,6 +254,14 @@ class SearchDomainFairSharesPayload(BaseResponseModel):
 
     items: list[DomainFairShareNode] = Field(description="List of domain fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchProjectFairSharesPayload(BaseResponseModel):
@@ -260,6 +269,14 @@ class SearchProjectFairSharesPayload(BaseResponseModel):
 
     items: list[ProjectFairShareNode] = Field(description="List of project fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchUserFairSharesPayload(BaseResponseModel):
@@ -267,6 +284,14 @@ class SearchUserFairSharesPayload(BaseResponseModel):
 
     items: list[UserFairShareNode] = Field(description="List of user fair shares")
     total_count: int = Field(description="Total count of matching records")
+    has_next_page: bool = Field(
+        default=False,
+        description=f"Whether there is a next page. Added in {NEXT_RELEASE_VERSION}.",
+    )
+    has_previous_page: bool = Field(
+        default=False,
+        description=f"Whether there is a previous page. Added in {NEXT_RELEASE_VERSION}.",
+    )
 
 
 class SearchDomainUsageBucketsPayload(BaseResponseModel):
