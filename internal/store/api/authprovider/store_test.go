@@ -24,6 +24,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	authproviderstore "github.com/lablup/backend.ai/internal/store/api/authprovider"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -100,14 +101,11 @@ func newEnv(t *testing.T) env {
 	}
 	sw := &switcher{enabled: map[entityext.Name]bool{}}
 	store, err := authproviderstore.New(authproviderstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		Positions: writepos.New(),
-		Kinds:     authplugintest.Register(t, authplugintest.FakeCredential{}, authplugintest.FakeRedirect{}),
-		Secrets:   secrets,
-		Switcher:  sw,
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		Kinds:    authplugintest.Register(t, authplugintest.FakeCredential{}, authplugintest.FakeRedirect{}),
+		Secrets:  secrets,
+		Switcher: sw,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -109,7 +109,6 @@ func New(kind usagebucket.Kind, d Deps) (*Store, error) {
 	s := &Store{
 		kind: kind,
 		cols: cols,
-		// A read records no audit entry, so the env has no recorder.
 		env:  d.Pipeline,
 		q:    sqlgen.New(),
 		spec: spec,

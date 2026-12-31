@@ -16,7 +16,6 @@ import (
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	sqlgen "github.com/lablup/backend.ai/internal/store/api/useridentity/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/graph"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
@@ -30,12 +29,10 @@ type UserCreator interface {
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools *db.Pools
-	Audit audit.Recorder
-	// Positions records the write position of a login after its commit.
-	Positions *writepos.Recorder
-	Graph     *graph.Writer
-	Users     UserCreator
+	// Pipeline runs the logins; they need no Gate.
+	Pipeline pipeline.Env
+	Graph    *graph.Writer
+	Users    UserCreator
 	// RefreshToken encrypts `user_identities.refresh_token`. Its associated data has the id of
 	// the row (secretcol.NewRowBound).
 	RefreshToken *secretcol.Column
@@ -54,11 +51,11 @@ type Store struct {
 // New returns the Store.
 func New(d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("user identity store: Pools is required")
-	case d.Audit == nil:
+	case d.Pipeline.Audit == nil:
 		return nil, errors.New("user identity store: Audit is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("user identity store: Positions is required")
 	case d.Graph == nil:
 		return nil, errors.New("user identity store: Graph is required")
@@ -68,7 +65,7 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("user identity store: RefreshToken is required and tied to its row")
 	}
 	return &Store{
-		env:     pipeline.Env{Pools: d.Pools, Audit: d.Audit, Positions: d.Positions},
+		env:     d.Pipeline,
 		roster:  pipeline.NewRoster(d.Graph),
 		graph:   d.Graph,
 		users:   d.Users,

@@ -29,14 +29,11 @@ func (s *userSlot) build(d storeDeps) error {
 	}
 	s.storage = storage
 	st, err := userstore.New(userstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
-		Hasher:    userstore.PBKDF2Hasher{},
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
+		Hasher:   userstore.PBKDF2Hasher{},
 	})
 	if err != nil {
 		return err

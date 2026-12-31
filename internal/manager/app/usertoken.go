@@ -20,7 +20,7 @@ type userTokenSlot struct {
 }
 
 func (s *userTokenSlot) build(d storeDeps) error {
-	store, err := usertokenstore.New(usertokenstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
+	store, err := usertokenstore.New(usertokenstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

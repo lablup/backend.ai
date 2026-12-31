@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lablup/backend.ai/internal/domain/usertoken"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	usertokenstore "github.com/lablup/backend.ai/internal/store/api/usertoken"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -148,6 +149,6 @@ func newTokenStore(ctx context.Context, pools *db.Pools) (*usertokenstore.Store,
 		return nil, err
 	}
 	return usertokenstore.New(usertokenstore.Deps{
-		Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
 	})
 }

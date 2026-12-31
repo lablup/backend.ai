@@ -12,6 +12,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/user"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	userstore "github.com/lablup/backend.ai/internal/store/api/user"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -36,8 +37,11 @@ func New(t *testing.T, pool *pgxpool.Pool, rec audit.Recorder) *userstore.Store 
 		rec = clientipmaskingstoretest.Recorder(t)
 	}
 	s, err := userstore.New(userstore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: rec,
-		Graph: graph.New(), History: history.New(), Positions: writepos.New(), Wakeup: dropWake{}, Hasher: userstore.PBKDF2Hasher{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: rec, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   dropWake{},
+		Hasher:   userstore.PBKDF2Hasher{},
 	})
 	if err != nil {
 		t.Fatal(err)

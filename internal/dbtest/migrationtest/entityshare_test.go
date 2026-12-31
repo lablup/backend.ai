@@ -16,6 +16,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	entitysharestore "github.com/lablup/backend.ai/internal/store/api/entityshare"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -114,7 +115,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	gate := rbacstore.NewGate(rbacstore.NewReader(), singletons)
 	store, err := entitysharestore.New(entitysharestore.Deps{
-		Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Graph: graph.New(), Positions: writepos.New(),
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: gate, Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		t.Fatal(err)

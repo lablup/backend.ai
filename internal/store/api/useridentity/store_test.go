@@ -82,7 +82,10 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	deps := useridentitystore.Deps{
-		Pools: pools, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New(), Graph: graph.New(), Users: users, RefreshToken: col,
+		Pipeline:     pipeline.Env{Pools: pools, Audit: clientipmaskingstoretest.Recorder(t), Positions: writepos.New()},
+		Graph:        graph.New(),
+		Users:        users,
+		RefreshToken: col,
 	}
 	store, err := useridentitystore.New(deps)
 	if err != nil {

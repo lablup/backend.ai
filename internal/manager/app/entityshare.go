@@ -19,11 +19,8 @@ type entityShareSlot struct {
 
 func (s *entityShareSlot) build(d storeDeps) error {
 	store, err := entitysharestore.New(entitysharestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		Positions: d.positions,
+		Pipeline: d.env,
+		Graph:    graph.New(),
 	})
 	if err != nil {
 		return err

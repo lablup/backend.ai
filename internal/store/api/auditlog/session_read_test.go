@@ -15,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
 	"github.com/lablup/backend.ai/internal/store/common/db"
@@ -69,10 +70,7 @@ func TestTheReadOfASessionReadsItsRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	store, err := auditlogstore.New(auditlogstore.Deps{
-		Pools:     db.NewPools(e.pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Positions: writepos.New(),
-		Audit:     clientipmaskingstoretest.Recorder(t),
+		Pipeline: pipeline.Env{Pools: db.NewPools(e.pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Positions: writepos.New(), Audit: clientipmaskingstoretest.Recorder(t)},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -28,9 +28,7 @@ func (s *userIdentitySlot) build(d storeDeps) error {
 		return err
 	}
 	st, err := useridentitystore.New(useridentitystore.Deps{
-		Pools:        d.pools,
-		Audit:        d.audit,
-		Positions:    d.positions,
+		Pipeline:     d.env,
 		Graph:        graph.New(),
 		Users:        users.store,
 		RefreshToken: refresh,

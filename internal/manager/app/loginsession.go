@@ -20,7 +20,7 @@ type loginSessionSlot struct {
 }
 
 func (s *loginSessionSlot) build(d storeDeps) error {
-	store, err := loginsessionstore.New(loginsessionstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
+	store, err := loginsessionstore.New(loginsessionstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

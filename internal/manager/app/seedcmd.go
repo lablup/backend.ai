@@ -14,6 +14,7 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/rolepreset"
 	"github.com/lablup/backend.ai/internal/manager/roleseed"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	rolepresetstore "github.com/lablup/backend.ai/internal/store/api/rolepreset"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -186,12 +187,9 @@ func newSeedRolePresetStore(ctx context.Context, pools *db.Pools) (*rolepresetst
 		return nil, err
 	}
 	return rolepresetstore.New(rolepresetstore.Deps{
-		Pools:     pools,
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     recorder,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Wakeup:    wake,
+		Pipeline: pipeline.Env{Pools: pools, Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: recorder, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   wake,
 	})
 }

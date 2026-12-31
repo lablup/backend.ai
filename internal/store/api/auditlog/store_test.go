@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/requestctx"
 	auditlogstore "github.com/lablup/backend.ai/internal/store/api/auditlog"
 	"github.com/lablup/backend.ai/internal/store/api/clientipmasking/clientipmaskingstoretest"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
@@ -78,11 +79,8 @@ func newEnv(t *testing.T, settle time.Duration) *env {
 	}
 	grant := owners{}
 	store, err := auditlogstore.New(auditlogstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(grant, singletons),
-		Positions: writepos.New(),
-		Audit:     clientipmaskingstoretest.Recorder(t),
-		Options:   auditlogstore.Options{Settle: settle},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(grant, singletons), Positions: writepos.New(), Audit: clientipmaskingstoretest.Recorder(t)},
+		Options:  auditlogstore.Options{Settle: settle},
 	})
 	if err != nil {
 		t.Fatal(err)

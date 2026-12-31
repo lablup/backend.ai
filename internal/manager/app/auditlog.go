@@ -19,7 +19,7 @@ type auditLogSlot struct {
 }
 
 func (s *auditLogSlot) build(d storeDeps) error {
-	store, err := auditlogstore.New(auditlogstore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions, Audit: d.audit})
+	store, err := auditlogstore.New(auditlogstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

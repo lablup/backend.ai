@@ -24,22 +24,16 @@ type permissionSlot struct {
 
 func (s *permissionSlot) build(d storeDeps) error {
 	st, err := permissionstore.New(permissionstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Positions: d.positions,
+		Pipeline: d.env,
 	})
 	if err != nil {
 		return err
 	}
 	roles, err := rolestore.New(rolestore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

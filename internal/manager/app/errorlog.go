@@ -17,7 +17,7 @@ type errorLogSlot struct {
 }
 
 func (s *errorLogSlot) build(d storeDeps) error {
-	store, err := errorlogstore.New(errorlogstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
+	store, err := errorlogstore.New(errorlogstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

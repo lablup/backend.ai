@@ -22,14 +22,11 @@ type credentialSlot struct {
 
 func (s *credentialSlot) build(d storeDeps) error {
 	store, err := credentialstore.New(credentialstore.Deps{
-		Pools:     d.pools,
-		Gate:      d.gate,
-		Audit:     d.audit,
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: d.positions,
-		Secrets:   d.secrets,
-		Wakeup:    d.wake,
+		Pipeline: d.env,
+		Graph:    graph.New(),
+		History:  history.New(),
+		Secrets:  d.secrets,
+		Wakeup:   d.wake,
 	})
 	if err != nil {
 		return err

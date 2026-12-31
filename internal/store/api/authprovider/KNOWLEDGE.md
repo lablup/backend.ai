@@ -9,6 +9,9 @@ sources:
 generated:
   by: claude-code/sonnet-5.6
   at: 2027-01-01
+updated:
+  by: claude-code/sonnet-5.6
+  at: 2027-01-01
 status: draft
 ---
 
@@ -19,3 +22,4 @@ The store of login method instances. Background across packages is in the [store
 ## The settings column is typed by an override
 
 - The `settings` column of `auth_providers` is `entityext.Settings` through an override in `sqlc.yaml`, as for the notification channels, and `store/common/schema/tables.go` is generated from it.
+- The store takes the `pipeline.Env` of the assembly and gets the column of the secret from `Deps.Secrets`.

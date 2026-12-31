@@ -22,6 +22,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/secret"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
 	credentialstore "github.com/lablup/backend.ai/internal/store/api/credential"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -71,14 +72,11 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	store, err := credentialstore.New(credentialstore.Deps{
-		Pools:     db.NewPools(pool, nil, nil, ""),
-		Gate:      rbacstore.NewGate(rbacstore.NewReader(), singletons),
-		Audit:     dropAudit{},
-		Graph:     graph.New(),
-		History:   history.New(),
-		Positions: writepos.New(),
-		Secrets:   secrets,
-		Wakeup:    dropWake{},
+		Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), singletons), Audit: dropAudit{}, Positions: writepos.New()},
+		Graph:    graph.New(),
+		History:  history.New(),
+		Secrets:  secrets,
+		Wakeup:   dropWake{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -332,14 +330,11 @@ func TestAUserMakesACredentialOfItsOwnScopeWithTheCreateBit(t *testing.T) {
 	}
 	build := func(bits rbac.Permission) *credentialstore.Store {
 		store, err := credentialstore.New(credentialstore.Deps{
-			Pools:     db.NewPools(pool, nil, nil, ""),
-			Gate:      rbacstore.NewGate(scopeGrants{governed: map[entity.RuntimeID]rbac.Permission{user.Runtime(): bits}}, singletons),
-			Audit:     dropAudit{},
-			Graph:     graph.New(),
-			History:   history.New(),
-			Positions: writepos.New(),
-			Secrets:   secrets,
-			Wakeup:    dropWake{},
+			Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: rbacstore.NewGate(scopeGrants{governed: map[entity.RuntimeID]rbac.Permission{user.Runtime(): bits}}, singletons), Audit: dropAudit{}, Positions: writepos.New()},
+			Graph:    graph.New(),
+			History:  history.New(),
+			Secrets:  secrets,
+			Wakeup:   dropWake{},
 		})
 		if err != nil {
 			t.Fatal(err)
