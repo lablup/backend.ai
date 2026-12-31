@@ -2,6 +2,7 @@ package ingressfrontendstore
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -22,7 +23,8 @@ import (
 // ingress and stay. The previous address is held until the worker closes it
 // (ingressclaim.Writer.Regroup). A name that breaks the rules, a port outside the pool, a group the
 // domain and the project of the deployment do not both allow, a port of the ingress the active
-// revisions do not have and a frontend of a session are invalid input. A terminating deployment, an ingress whose deletion is wanted, a releasing
+// revisions do not have and a frontend of a session are invalid input. A revision whose ports are
+// pending is not checked for the port. A terminating deployment, an ingress whose deletion is wanted, a releasing
 // frontend, the group the frontend is in, a name or a strict port in use and a group that has a
 // frontend of the port are a conflict.
 func (s *Store) MoveFrontend(ctx context.Context, in ingressfrontend.MoveInput) (ingressfrontend.FrontendInfo, error) {
@@ -71,6 +73,9 @@ func (w moveWrite) Write(ctx context.Context, tx pgx.Tx, _ pipeline.Granted) (in
 	if err != nil {
 		return none, err
 	}
+	// The address exists already, so a revision whose ports are not filled yet does not refuse
+	// its move.
+	serving = slices.DeleteFunc(serving, deployment.RevisionPorts.PortPending)
 	others, err := otherPortForms(errcode.Update, cur.TargetPort, serving)
 	if err != nil {
 		return none, err

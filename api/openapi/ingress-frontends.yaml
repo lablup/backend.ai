@@ -768,7 +768,7 @@ paths:
             "application/problem+json":
               schema:
                 $ref: "#/components/schemas/Problem"
-          description: "A field broke an input rule, the ingress frontend is of a session, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart."
+          description: "A field broke an input rule, the ingress frontend is of a session, the active revision no longer has its port, the port is outside the pool of the new ingress gateway group, or that group is not allowed. Also no ingress frontend of this id for a caller other than a superadmin, or one of an ingress the caller may not read; the answer does not tell the two apart."
         "403":
           content:
             "application/problem+json":

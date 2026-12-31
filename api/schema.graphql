@@ -35374,7 +35374,7 @@ extend type Mutation {
   """
   updateIngressFrontend(id: UUID!, input: UpdateIngressFrontendInput!): IngressFrontend!
   """
-  Added in 27.01.0. Move an ingress frontend of a deployment to another ingress gateway group. It keeps its id and waits to be applied, and the previous address stays until the new one is applied. The access tokens of the ingress stay. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a group that another ingress frontend of the port is in, answer a conflict. So do the group the ingress frontend is in, a releasing ingress frontend, a terminating deployment and an ingress being deleted. A port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress frontend of a session answer a bad request.
+  Added in 27.01.0. Move an ingress frontend of a deployment to another ingress gateway group. It keeps its id and waits to be applied, and the previous address stays until the new one is applied. The access tokens of the ingress stay. The caller needs the update permission of the ingress. A name in use or a port in use with `STRICT`, and a group that another ingress frontend of the port is in, answer a conflict. So do the group the ingress frontend is in, a releasing ingress frontend, a terminating deployment and an ingress being deleted. A port of the ingress the active revision no longer has, a port outside the pool of the ingress gateway group, an ingress gateway group that is not allowed and an ingress frontend of a session answer a bad request.
   """
   moveIngressFrontend(id: UUID!, input: MoveIngressFrontendInput!): IngressFrontend!
   """

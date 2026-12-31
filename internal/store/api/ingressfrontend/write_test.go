@@ -255,10 +255,16 @@ func TestWritesWakeTheDeploymentWorker(t *testing.T) {
 	}
 	woke("UpdateFrontend", rename("renamed"), true)
 	woke("UpdateFrontend of a bad name", rename("Not A Name"), false)
+	// Another frontend of the public group holds the port 8444.
+	e.exec(`UPDATE ingress_gateway_groups SET https_ports = '{8443,8444}' WHERE id = @public`, pgx.NamedArgs{"public": e.public.UUID()})
+	if _, err := e.store.UpdateFrontend(e.admin, ingressfrontend.UpdateInput{ID: e.pending, Port: new(8444)}); err != nil {
+		t.Fatalf("UpdateFrontend of the port = %v", err)
+	}
 	// A write that succeeds and changes nothing wakes no one.
 	for what, in := range map[string]ingressfrontend.UpdateInput{
-		"of the same name": {ID: added, Subdomain: new("renamed")},
-		"of no value":      {ID: added},
+		"of a preferred port in use": {ID: added, Subdomain: new("renamed"), Port: new(8444), Enforcement: ingressfrontend.PortPreferred},
+		"of the same name":           {ID: added, Subdomain: new("renamed")},
+		"of no value":                {ID: added},
 	} {
 		e.woken = nil
 		if _, err := e.store.UpdateFrontend(e.admin, in); err != nil || len(e.woken) != 0 {
@@ -283,5 +289,35 @@ func TestWritesWakeTheDeploymentWorker(t *testing.T) {
 	e.woken = nil
 	if _, err := e.store.PurgeFrontend(e.admin, added); err != nil || len(e.woken) != 0 {
 		t.Errorf("PurgeFrontend = %v, woke %v; want no wake-up", err, e.woken)
+	}
+}
+
+// A revision whose ports are not filled yet refuses a new address of a numbered port and not the
+// move of one.
+func TestMoveFrontendOfARevisionWithPortsPending(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.writable()
+	e.exec(`INSERT INTO entity_ingress_gateway_group_relations (ingress_gateway_group_id, entity_type, entity_id)
+		SELECT @group, entity_type, entity_id FROM entity_ingress_gateway_group_relations WHERE ingress_gateway_group_id = @public`,
+		pgx.NamedArgs{"group": e.private.UUID(), "public": e.public.UUID()})
+	add := ingressfrontend.CreateInput{IngressID: e.ingressNode(e.backend(e.mine, 9000)), GroupID: e.public}
+	added, err := e.store.CreateFrontend(e.admin, add)
+	if err != nil {
+		t.Fatalf("CreateFrontend = %v", err)
+	}
+	mine := pgx.NamedArgs{"id": e.mine.UUID}
+	e.exec(`WITH v AS (INSERT INTO runtime_variants (name, default_model_definition) VALUES ('rv', '{}') RETURNING id),
+		d AS (INSERT INTO model_deployments (id) VALUES (@id) RETURNING id)
+		INSERT INTO model_revisions (model_deployment_id, revision_number, deployment_revision_id, runtime_variant_id)
+		SELECT d.id, 1, r.id, v.id FROM d, v, deployment_revisions r WHERE r.deployment_id = @id`, mine)
+	e.exec(`DELETE FROM deployment_revision_ports WHERE deployment_revision_id IN
+		(SELECT id FROM deployment_revisions WHERE deployment_id = @id)`, mine)
+	got, err := e.store.MoveFrontend(e.admin, ingressfrontend.MoveInput{ID: added.ID, GroupID: e.private})
+	if err != nil || got.Group.ID != e.private || got.State != ingressfrontend.StatePending {
+		t.Fatalf("MoveFrontend = %+v, %v; want the pending frontend in the new group", got, err)
+	}
+	if _, err := e.store.CreateFrontend(e.admin, add); !errors.Is(err, errcode.InvalidInput) {
+		t.Errorf("CreateFrontend = %v, want invalid input", err)
 	}
 }
