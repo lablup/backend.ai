@@ -68,7 +68,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 
 - A development database that applied `0119` when it added the permission USE (32) has to be made again: the file is empty now, reading a stored 32 through the API is an error and nothing removes the rows.
 - `manager migrate up` does not stop the manager or the worker. Stop them before a run that applies a migration of the list below.
-- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`.
+- Stop for: `0012`, `0013`, `0024` to `0031`, `0042`, `0057`, `0070`, `0079`, `0094`, `0096`, `0097`, `0100`, `0102`, `0103`, `0104`, `0106`, `0107`, `0108`, `0111`, `0112`, `0114`, `0116`, `0120`, `0122`, `0124`, `0131`, `0133`, `0134`, `0135`, `0136`, `0138`, `0139`, `0140`, `0143`, `0144`, `0146`.
 - `0012` and `0013` lock large tables, and a running process does not find the renamed tables.
 - `0097` locks `kernels`, a large table, until it commits: it adds columns, a foreign key and an index.
 - `0100` locks `kernel_groups`, a large table, until it commits: it adds a column, a foreign key and an index.
@@ -81,6 +81,7 @@ The purge of a terminated deployment is a conflict while it has an ingress. One 
 - An old binary reads `auth_providers.role_cap` and `create_role`, which `0079` drops.
 - `0094`: stop the manager. An old one registers or changes an execution environment without the relation of `0094`, so the two disagree. Start only the new manager after the run.
 - `0144`: stop the manager and the worker. An old one reads and writes the stored values of deployment group components with `OpenToPublic` and `RoutePort` and takes no other version of them: an old worker rejects a converted component, and the new worker rejects the values an old manager writes. Start only the new ones after the run.
+- `0146`: stop the manager. An old one reads and writes `deployment_revision_presets.open_to_public`, which `0146` drops. Start only the new manager after the run.
 - `0096`: stop the manager and the worker. An old one reads `execution_environments.resource_group_id` and `node_pool_label`, which `0096` drops. Start only the new ones after the run.
 - `0106`: stop the manager. An old one does not write the `public` link: a namespace it makes public has none, and the images of one it makes not public stay readable. Start only the new manager after the run. If an old one turned a namespace off after `0106`, save `is_global` false again on the new manager to remove the link. For one an old manager created or turned public, save `is_global` true again to link it.
 - `0107`: stop the manager and the worker. An old worker does not read `deployment_revisions.cuda_devices`, so it makes a replica with no GPU for a revision of devices. Start only the new ones after the run.
@@ -179,6 +180,7 @@ The list is not complete. A migration that stops names what it found.
 | `0144` | A deployment group component whose stored values are not those of version 1 with a boolean `OpenToPublic`, an integer `RoutePort` of 1 to 65535 and `Ports` that are null or an array of objects with an integer `Port` of 1 to 65535 and a string `Protocol` (up to 20 ids). The upgrade path does not make one | Remove the listed components and add them again, or correct their `spec`, and run it again |
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, whose `RoutePort` is not one of the ports of its revision, a revision with no port aside (up to 20 component ids, each with the port). The upgrade path does not make one | See below |
 | `0144` | A `waiting` deployment group component, of a group that is `creating` or `ready` and is to be `ready`, with a public setting or a route port on an HTTP or preopen port, and no default ingress gateway group of the setting (up to 20 component ids, each with the purpose) | See below |
+| `0146` | A deployment revision preset with a public setting and no default ingress gateway group of the setting (up to 20 preset ids, each with the purpose) | Set a default group of the listed purpose, or clear the setting of the listed presets (`UPDATE deployment_revision_presets SET open_to_public = NULL WHERE id IN (...)`, which makes them not specified), and run it again |
 
 For `0135`, a deployment whose address a user removed with `purgeIngressFrontend` stops too.
 
@@ -489,6 +491,7 @@ A resource group with an agent cannot take, change or clear its cluster, so set 
 | `0140` | A deployment token becomes an access token of the ingress the `url` of its deployment is of, with its id, hash, expiry and creation time. One without an expiry that no dependency of a deployment group refers to gets 365 days from the run, and so does such an ingress access token. One that has expired or whose deployment has no ingress frontend that is not releasing is not moved, and a dependency that referred to it loses its token: add the component again to get one. `ingress_access_tokens.deployment_group_id` is dropped (`NOTICE` with the numbers). The rows of `deployment_access_tokens` stay until `0143` |
 | `0143` | `deployment_access_tokens` is dropped (`NOTICE` with the number of rows). The tokens `0140` did not move, expired ones and those of a deployment with no ingress frontend, are gone |
 | `0144` | The public setting and the route port of the stored values of deployment group components become ingress frontends: a target port and the default public or authenticated ingress gateway group, or not specified when the component had neither. One whose port is not HTTP, or one the worker no longer makes that has no default group of its setting, gets an empty list and no address (`NOTICE` with the numbers). The values cannot be turned back |
+| `0146` | The public setting of a deployment revision preset becomes a list of one ingress frontend, in the default public or authenticated ingress gateway group on no chosen port; one with no setting is not specified. `open_to_public` is dropped (`NOTICE` with the number). The values cannot be turned back |
 
 After `0112` the worker fills the ports and the command of each model revision main made. It runs as main ran it:
 

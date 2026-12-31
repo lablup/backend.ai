@@ -83,7 +83,7 @@ func (w createModelWrite) create(ctx context.Context, tx pgx.Tx) (createdModel, 
 	}
 	owned := &ownedRevision{file: w.file}
 	s, in, user := w.base.s, w.base.in, w.base.user
-	d, err := row.Create(ctx, s.std.Graph, tx, createSpec{s: s, in: in, user: user, images: w.base.images, owned: owned})
+	d, err := row.Create(ctx, s.std.Graph, tx, &createSpec{s: s, in: in, user: user, images: w.base.images, owned: owned})
 	if err != nil {
 		return none, err
 	}

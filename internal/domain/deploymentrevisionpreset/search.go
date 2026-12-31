@@ -12,7 +12,6 @@ type Filter struct {
 	Description      *query.StringFilter
 	Strategy         *query.StringFilter
 	ReplicaCount     *query.IntFilter
-	OpenToPublic     *bool
 	CreatedAt        *query.TimeFilter
 	UpdatedAt        *query.TimeFilter
 

@@ -110,7 +110,6 @@ func presetFilter(f gen.DeploymentRevisionPresetFilter) deploymentrevisionpreset
 	out.Description = restfilter.String((*restfilter.StringInput)(f.Description))
 	out.Strategy = restfilter.String((*restfilter.StringInput)(f.Strategy))
 	out.ReplicaCount = restfilter.Int((*restfilter.IntInput)(f.ReplicaCount))
-	out.OpenToPublic = f.OpenToPublic
 	out.CreatedAt, out.UpdatedAt = restfilter.DateTime((*restfilter.DateTimeInput)(f.CreatedAt)), restfilter.DateTime((*restfilter.DateTimeInput)(f.UpdatedAt))
 	return out
 }

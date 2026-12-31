@@ -11,8 +11,6 @@ DeploymentRevisionPresetFilter:
       $ref: '#/components/schemas/UUIDFilter'
     name:
       $ref: '#/components/schemas/StringFilter'
-    open_to_public:
-      type: boolean
     replica_count:
       $ref: '#/components/schemas/IntFilter'
     runtime_variant_id:

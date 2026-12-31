@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
+	ingressgatewaygroupentity "github.com/lablup/backend.ai/internal/domain/entity/ingressgatewaygroup"
+	"github.com/lablup/backend.ai/internal/domain/entityext"
 	"github.com/lablup/backend.ai/internal/domain/errcode"
 	"github.com/lablup/backend.ai/internal/domain/patch"
 	"github.com/lablup/backend.ai/internal/domain/query"
@@ -29,6 +31,9 @@ const MaxStrategySettingsBytes = 8192
 // RankStep is what a new preset adds to the largest rank of its runtime variant.
 const RankStep = 100
 
+// MaxIngressFrontends is the number of ingress frontends a preset lists at most.
+const MaxIngressFrontends = 100
+
 // maxQuantityDigits is the number of digits before the point of a numeric(24,6).
 const maxQuantityDigits = 18
 
@@ -37,7 +42,8 @@ const maxQuantityFraction = 6
 
 // DefaultsInput is the deployment defaults of a create. A nil field takes the default.
 type DefaultsInput struct {
-	OpenToPublic         *bool
+	// IngressFrontends is nil when not specified and empty for none.
+	IngressFrontends     []IngressFrontend
 	ReplicaCount         *int32
 	RevisionHistoryLimit *int32
 	Strategy             *string
@@ -107,6 +113,9 @@ func (in CreateInput) Validate() error {
 		return err
 	}
 	d := in.Defaults
+	if err := checkIngressFrontends(op, d.IngressFrontends); err != nil {
+		return err
+	}
 	if d.ReplicaCount != nil && *d.ReplicaCount < 0 {
 		return invalid(op, "replica count is 0 or more")
 	}
@@ -118,7 +127,8 @@ func (in CreateInput) Validate() error {
 
 // UpdateDefaults is the deployment defaults of an update. A field left out stays.
 type UpdateDefaults struct {
-	OpenToPublic         patch.Value[bool]
+	// IngressFrontends replaces the stored list; null makes it not specified.
+	IngressFrontends     patch.Value[[]IngressFrontend]
 	ReplicaCount         *int32
 	RevisionHistoryLimit patch.Value[int32]
 	Strategy             *string
@@ -152,7 +162,7 @@ func (in UpdateInput) IsEmpty() bool {
 	return in.Name == nil && in.Rank == nil && in.Description.IsOmitted() && in.ImageID == nil &&
 		in.ClusterMode == nil && in.ClusterSize == nil && in.ResourceOpts == nil && in.Slots == nil &&
 		in.StartupCommand.IsOmitted() && in.BootstrapScript.IsOmitted() && in.Environ == nil &&
-		in.ModelDefinition.IsOmitted() && in.Values == nil && d.OpenToPublic.IsOmitted() &&
+		in.ModelDefinition.IsOmitted() && in.Values == nil && d.IngressFrontends.IsOmitted() &&
 		d.ReplicaCount == nil && d.RevisionHistoryLimit.IsOmitted() && d.Strategy == nil && d.StrategySettings == nil
 }
 
@@ -211,6 +221,11 @@ func (in UpdateInput) Validate() error {
 		return err
 	}
 	d := in.Defaults
+	if list, ok := d.IngressFrontends.Get(); ok {
+		if err := checkIngressFrontends(op, list); err != nil {
+			return err
+		}
+	}
 	if d.ReplicaCount != nil && *d.ReplicaCount < 0 {
 		return invalid(op, "replica count is 0 or more")
 	}
@@ -306,6 +321,40 @@ func CheckQuantity(op errcode.Operation, slot, quantity string, allowZero bool) 
 		return invalid(op, "the quantity of "+slot+" is over 0")
 	}
 	return nil
+}
+
+// checkIngressFrontends checks the number of the frontends, their target ports and that each
+// port and ingress gateway group is named once.
+func checkIngressFrontends(op errcode.Operation, list []IngressFrontend) error {
+	if len(list) > MaxIngressFrontends {
+		return invalid(op, fmt.Sprintf("ingressFrontends takes at most %d frontends", MaxIngressFrontends))
+	}
+	type target struct {
+		port  int32
+		group ingressgatewaygroupentity.IngressGatewayGroupID
+	}
+	seen := make(map[target]bool, len(list))
+	for i, f := range list {
+		t := target{group: f.GroupID}
+		if p := f.TargetPort; p != nil {
+			if *p < 1 || *p > math.MaxUint16 {
+				return invalidFrontend(op, i, ".target_port", fmt.Sprintf("targetPort is 1 to %d", math.MaxUint16))
+			}
+			t.port = *p
+		}
+		if seen[t] {
+			return invalidFrontend(op, i, "", "a port and an ingress gateway group are named more than once")
+		}
+		seen[t] = true
+	}
+	return nil
+}
+
+// invalidFrontend refuses the item at index of the ingress frontends, naming its field.
+func invalidFrontend(op errcode.Operation, index int, field, msg string) error {
+	path := fmt.Sprintf("deployment_defaults.ingress_frontends[%d]%s", index, field)
+	return errcode.NewEntity(Type(), op, errcode.InvalidInput).WithMsg(msg).
+		Wrap(entityext.FieldErrors{{Path: path, Rule: "invalid", Msg: msg}})
 }
 
 func checkValues(op errcode.Operation, values []Value) error {

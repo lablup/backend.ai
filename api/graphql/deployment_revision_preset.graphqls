@@ -27,13 +27,41 @@ input RuntimeVariantPresetValueInput {
 }
 
 """
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. `null` is the `routePort` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
 Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. `null` is `false` at creation.
+  Ingress frontends of the deployment. `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -57,9 +85,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or `null` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The `openToPublic` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -79,13 +107,13 @@ input PresetDeploymentDefaultsInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `openToPublic` and `revisionHistoryLimit` sent as `null` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and `ingressFrontends` and `revisionHistoryLimit` sent as `null` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. `null` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and `null` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null @goField(omittable: true)
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
   Number of replicas, 0 or more.
   """
@@ -223,7 +251,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -239,7 +266,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """

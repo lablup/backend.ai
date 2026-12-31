@@ -3369,11 +3369,16 @@ type ComplexityRoot struct {
 	}
 
 	PresetDeploymentDefaults struct {
-		OpenToPublic         func(childComplexity int) int
+		IngressFrontends     func(childComplexity int) int
 		ReplicaCount         func(childComplexity int) int
 		RevisionHistoryLimit func(childComplexity int) int
 		Strategy             func(childComplexity int) int
 		StrategySettings     func(childComplexity int) int
+	}
+
+	PresetIngressFrontend struct {
+		IngressGatewayGroupID func(childComplexity int) int
+		TargetPort            func(childComplexity int) int
 	}
 
 	Project struct {
@@ -21594,12 +21599,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PermissionPage.TotalCount(childComplexity), true
 
-	case "PresetDeploymentDefaults.openToPublic":
-		if e.ComplexityRoot.PresetDeploymentDefaults.OpenToPublic == nil {
+	case "PresetDeploymentDefaults.ingressFrontends":
+		if e.ComplexityRoot.PresetDeploymentDefaults.IngressFrontends == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PresetDeploymentDefaults.OpenToPublic(childComplexity), true
+		return e.ComplexityRoot.PresetDeploymentDefaults.IngressFrontends(childComplexity), true
 	case "PresetDeploymentDefaults.replicaCount":
 		if e.ComplexityRoot.PresetDeploymentDefaults.ReplicaCount == nil {
 			break
@@ -21624,6 +21629,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PresetDeploymentDefaults.StrategySettings(childComplexity), true
+
+	case "PresetIngressFrontend.ingressGatewayGroupId":
+		if e.ComplexityRoot.PresetIngressFrontend.IngressGatewayGroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PresetIngressFrontend.IngressGatewayGroupID(childComplexity), true
+	case "PresetIngressFrontend.targetPort":
+		if e.ComplexityRoot.PresetIngressFrontend.TargetPort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PresetIngressFrontend.TargetPort(childComplexity), true
 
 	case "Project.allowedIngressGatewayGroups":
 		if e.ComplexityRoot.Project.AllowedIngressGatewayGroups == nil {
@@ -33744,6 +33762,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("PermissionRelationFilter", ec.unmarshalInputPermissionRelationFilter),
 			graphql.NewInputUnmarshaler("PermissionScope", ec.unmarshalInputPermissionScope),
 			graphql.NewInputUnmarshaler("PresetDeploymentDefaultsInput", ec.unmarshalInputPresetDeploymentDefaultsInput),
+			graphql.NewInputUnmarshaler("PresetIngressFrontendInput", ec.unmarshalInputPresetIngressFrontendInput),
 			graphql.NewInputUnmarshaler("PresetTargetEnumFilter", ec.unmarshalInputPresetTargetEnumFilter),
 			graphql.NewInputUnmarshaler("PresetValueTypeEnumFilter", ec.unmarshalInputPresetValueTypeEnumFilter),
 			graphql.NewInputUnmarshaler("ProjectAggregateOrderBy", ec.unmarshalInputProjectAggregateOrderBy),
@@ -42718,7 +42737,7 @@ input CreateDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -43619,13 +43638,41 @@ input RuntimeVariantPresetValueInput {
 }
 
 """
+Added in 27.01.0. An ingress frontend a deployment created from the preset has. A preset holds no name and no port of the address.
+"""
+type PresetIngressFrontend {
+  """
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision; no frontend is made when that port is not HTTP.
+  """
+  targetPort: Int
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID!
+}
+
+"""
+Added in 27.01.0. An ingress frontend of the values of a deployment preset.
+"""
+input PresetIngressFrontendInput {
+  """
+  Port of the deployment. ` + "`" + `null` + "`" + ` is the ` + "`" + `routePort` + "`" + ` of the request, and with none the first port of each revision.
+  """
+  targetPort: Int = null @goTag(key: "validate", value: "omitnil,min=1,max=65535")
+  """
+  UUID of the ingress gateway group.
+  """
+  ingressGatewayGroupId: UUID! @goTag(key: "validate", value: "required")
+}
+
+"""
 Added in 27.01.0. The values a deployment created from the preset starts with. They apply to the deployment and not to the revision.
 """
 type PresetDeploymentDefaults {
   """
-  Whether the deployment is open to the public. ` + "`" + `null` + "`" + ` is ` + "`" + `false` + "`" + ` at creation.
+  Ingress frontends of the deployment. ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean
+  ingressFrontends: [PresetIngressFrontend!]
   """
   Number of replicas.
   """
@@ -43649,9 +43696,9 @@ Added in 27.01.0. The values a deployment created from the preset starts with.
 """
 input PresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public.
+  Ingress frontends of the deployment, at most 100, each port and group once. Left out or ` + "`" + `null` + "`" + ` is not specified: one in the default authenticated ingress gateway group on the first port. An empty list is none. The ` + "`" + `openToPublic` + "`" + ` of a create of a deployment takes precedence. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive")
   """
   Number of replicas, 0 or more. Default 1.
   """
@@ -43671,13 +43718,13 @@ input PresetDeploymentDefaultsInput {
 }
 
 """
-Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and ` + "`" + `openToPublic` + "`" + ` and ` + "`" + `revisionHistoryLimit` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared.
+Added in 27.01.0. The values a deployment created from the preset starts with, for an update. A field left out stays as it is and ` + "`" + `ingressFrontends` + "`" + ` and ` + "`" + `revisionHistoryLimit` + "`" + ` sent as ` + "`" + `null` + "`" + ` are cleared.
 """
 input UpdatePresetDeploymentDefaultsInput {
   """
-  Whether the deployment is open to the public. ` + "`" + `null` + "`" + ` clears it.
+  Ingress frontends of the deployment, at most 100, each port and group once. The list replaces the stored one, an empty one is none and ` + "`" + `null` + "`" + ` makes it not specified. The list applies when a deployment is created: a later activation of a deployment with no address makes one in the default authenticated ingress gateway group.
   """
-  openToPublic: Boolean = null @goField(omittable: true)
+  ingressFrontends: [PresetIngressFrontendInput!] = null @goTag(key: "validate", value: "omitnil,max=100,dive") @goField(omittable: true)
   """
   Number of replicas, 0 or more.
   """
@@ -43815,7 +43862,6 @@ input DeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
 }
@@ -43831,7 +43877,6 @@ input AdminDeploymentRevisionPresetFilter {
   description: StringFilter = null
   strategy: StringFilter = null
   replicaCount: IntFilter = null
-  openToPublic: Boolean = null
   createdAt: DateTimeFilter = null
   updatedAt: DateTimeFilter = null
   """
@@ -49836,7 +49881,7 @@ extend type Mutation {
   """
   updateIngressGatewayGroup(id: UUID!, input: UpdateIngressGatewayGroupInput!): IngressGatewayGroup!
   """
-  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway, answer a conflict.
+  Added in 27.01.0. Delete an ingress gateway group for good, with its relations to domains and projects. The row is removed inside the request and the answer is its value just before. The caller needs the hard delete permission on the ingress gateway group. A default group, and a group with an ingress frontend or an ingress gateway or listed by a deployment revision preset, answer a conflict.
   """
   purgeIngressGatewayGroup(id: UUID!): IngressGatewayGroup!
   """
@@ -53307,7 +53352,7 @@ input CreateModelDeploymentInput {
   """
   tags: [String!] = null
   """
-  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public.
+  Whether the deployment is open to the public. ` + "`" + `true` + "`" + ` puts the ingress frontend of the deployment in the default public ingress gateway group, ` + "`" + `false` + "`" + ` in the default authenticated one. A deployment whose route port is not HTTP cannot be open to the public. Left out, the ingress frontends of the revision preset are made, and when it specifies none one in the default authenticated group.
   """
   openToPublic: Boolean = null
   """
@@ -78278,8 +78323,8 @@ func (ec *executionContext) childFields_PermissionPage(ctx context.Context, fiel
 
 func (ec *executionContext) childFields_PresetDeploymentDefaults(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "openToPublic":
-		return ec.fieldContext_PresetDeploymentDefaults_openToPublic(ctx, field)
+	case "ingressFrontends":
+		return ec.fieldContext_PresetDeploymentDefaults_ingressFrontends(ctx, field)
 	case "replicaCount":
 		return ec.fieldContext_PresetDeploymentDefaults_replicaCount(ctx, field)
 	case "revisionHistoryLimit":
@@ -78290,6 +78335,16 @@ func (ec *executionContext) childFields_PresetDeploymentDefaults(ctx context.Con
 		return ec.fieldContext_PresetDeploymentDefaults_strategySettings(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PresetDeploymentDefaults", field.Name)
+}
+
+func (ec *executionContext) childFields_PresetIngressFrontend(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "targetPort":
+		return ec.fieldContext_PresetIngressFrontend_targetPort(ctx, field)
+	case "ingressGatewayGroupId":
+		return ec.fieldContext_PresetIngressFrontend_ingressGatewayGroupId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PresetIngressFrontend", field.Name)
 }
 
 func (ec *executionContext) childFields_Project(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
