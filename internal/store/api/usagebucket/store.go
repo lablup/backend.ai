@@ -9,19 +9,15 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/usagebucket"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search"
 	"github.com/lablup/backend.ai/internal/store/api/usagebucket/internal/sqlgen"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/schema"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools     *db.Pools
-	Gate      *rbacstore.Gate
-	Positions *writepos.Recorder
+	// Pipeline runs the reads; a read needs no Audit.
+	Pipeline pipeline.Env
 }
 
 // Store runs the reads of the usage buckets of one kind. Build it with New.
@@ -92,11 +88,11 @@ func columnsOf(k usagebucket.Kind) columns {
 // New returns the Store of the kind. It builds the search spec and the searcher of its table.
 func New(kind usagebucket.Kind, d Deps) (*Store, error) {
 	switch {
-	case d.Pools == nil:
+	case d.Pipeline.Pools == nil:
 		return nil, errors.New("usage bucket store: Pools is required")
-	case d.Gate == nil:
+	case d.Pipeline.Gate == nil:
 		return nil, errors.New("usage bucket store: Gate is required")
-	case d.Positions == nil:
+	case d.Pipeline.Positions == nil:
 		return nil, errors.New("usage bucket store: Positions is required")
 	}
 	cols := columnsOf(kind)
@@ -114,7 +110,7 @@ func New(kind usagebucket.Kind, d Deps) (*Store, error) {
 		kind: kind,
 		cols: cols,
 		// A read records no audit entry, so the env has no recorder.
-		env:  pipeline.Env{Pools: d.Pools, Gate: d.Gate, Positions: d.Positions},
+		env:  d.Pipeline,
 		q:    sqlgen.New(),
 		spec: spec,
 		order: search.OrderMap[usagebucket.OrderField]{

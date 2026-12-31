@@ -11,7 +11,6 @@ import (
 	"github.com/lablup/backend.ai/internal/datasourceplugin"
 	metricqueryservice "github.com/lablup/backend.ai/internal/service/metricquery"
 	metricquerystore "github.com/lablup/backend.ai/internal/store/api/metricquery"
-	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 )
 
 // metricQuerySlot is the slot of the session and node metric queries (REST tags session-metrics
@@ -28,7 +27,7 @@ func (s *metricQuerySlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := metricquerystore.New(metricquerystore.Deps{
-		Pipeline: pipeline.Env{Pools: d.pools, Gate: d.gate, Positions: d.positions},
+		Pipeline: d.env,
 		Sources:  sources.store,
 	})
 	if err != nil {

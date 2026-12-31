@@ -18,7 +18,7 @@ type domainUsageBucketSlot struct {
 }
 
 func (s *domainUsageBucketSlot) build(d storeDeps) error {
-	store, err := usagebucketstore.New(usagebucket.KindDomain, usagebucketstore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions})
+	store, err := usagebucketstore.New(usagebucket.KindDomain, usagebucketstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

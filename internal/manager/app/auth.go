@@ -54,14 +54,14 @@ func (s *authSlot) build(d storeDeps) error {
 		return err
 	}
 	store, err := loginstore.New(loginstore.Deps{
-		Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions,
-		Carry: carry, TOTPKey: totpKey, ProviderSecret: providerSecret, IDToken: idToken,
+		Pipeline: d.env,
+		Carry:    carry, TOTPKey: totpKey, ProviderSecret: providerSecret, IDToken: idToken,
 	})
 	if err != nil {
 		return err
 	}
 	s.store = store
-	failures, err := loginfailurestore.New(loginfailurestore.Deps{Pools: d.pools, Gate: d.gate})
+	failures, err := loginfailurestore.New(loginfailurestore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

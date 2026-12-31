@@ -2,6 +2,7 @@ package kernelstore
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/lablup/backend.ai/internal/domain/query"
 	"github.com/lablup/backend.ai/internal/domain/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/audit"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	"github.com/lablup/backend.ai/internal/store/api/search/searchtest"
 	"github.com/lablup/backend.ai/internal/store/api/session/sessionstoretest"
@@ -48,7 +50,7 @@ func newEnv(t *testing.T) *env {
 	e.current, _ = f.Kernel(sessionstoretest.KernelSpec{Session: session, Agent: &e.agentA})
 	e.old, _ = f.Kernel(sessionstoretest.KernelSpec{Session: session, Agent: &e.agentB, State: "terminated", Earlier: true})
 	f.Grant(user, e.agentA.Runtime(), entity.SessionKind{}.Type(), rbac.PermissionRead)
-	s, err := New(Deps{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()})
+	s, err := New(Deps{Pipeline: pipeline.Env{Pools: db.NewPools(pool, nil, nil, ""), Gate: f.Gate(), Audit: noAudit{}, Positions: writepos.New()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,10 +61,10 @@ func newEnv(t *testing.T) *env {
 }
 
 func TestNewBuildsTheSearchSpec(t *testing.T) {
-	if _, err := New(Deps{
+	if _, err := New(Deps{Pipeline: pipeline.Env{
 		Pools: db.NewPools(nil, nil, nil, ""), Gate: rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
 		Audit: noAudit{}, Positions: writepos.New(),
-	}); err != nil {
+	}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -122,4 +124,28 @@ func TestOrdersUseAnIndex(t *testing.T) {
 	e := newEnv(t)
 	spec, orders := SpecOf(e.store)
 	searchtest.CheckOrderIndexes(t, e.pool, spec, orders)
+}
+
+func TestNewRequiresTheValuesOfTheEnv(t *testing.T) {
+	full := pipeline.Env{
+		Pools:     db.NewPools(nil, nil, nil, ""),
+		Gate:      rbacstore.NewGate(rbacstore.NewReader(), rbacstore.Singletons{}),
+		Audit:     noAudit{},
+		Positions: writepos.New(),
+	}
+	for name, drop := range map[string]func(*pipeline.Env){
+		"Pools":     func(e *pipeline.Env) { e.Pools = nil },
+		"Gate":      func(e *pipeline.Env) { e.Gate = nil },
+		"Audit":     func(e *pipeline.Env) { e.Audit = nil },
+		"Positions": func(e *pipeline.Env) { e.Positions = nil },
+	} {
+		env := full
+		drop(&env)
+		if _, err := New(Deps{Pipeline: env}); err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("no %s: New = %v, want the error that it is required", name, err)
+		}
+	}
+	if _, err := New(Deps{Pipeline: full}); err != nil {
+		t.Errorf("complete env: %v", err)
+	}
 }

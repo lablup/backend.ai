@@ -18,6 +18,7 @@ import (
 	domainstore "github.com/lablup/backend.ai/internal/store/api/domain"
 	entityextstore "github.com/lablup/backend.ai/internal/store/api/entityext"
 	historystore "github.com/lablup/backend.ai/internal/store/api/history"
+	"github.com/lablup/backend.ai/internal/store/api/pipeline"
 	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
 	storagegroupstore "github.com/lablup/backend.ai/internal/store/api/storagegroup"
 	"github.com/lablup/backend.ai/internal/store/api/writepos"
@@ -94,6 +95,9 @@ type storeDeps struct {
 	entityExt *entityextstore.Store
 	// slots is set by newStores; a slot reads another slot through slotOf.
 	slots *slotSet
+	// env is what the operations of a store run with, built once by newStores from pools, gate,
+	// audit and positions.
+	env pipeline.Env
 }
 
 // newStores builds the stores from the shared objects: the pools, the gate, the audit
@@ -101,6 +105,7 @@ type storeDeps struct {
 // wake-up notifier, the entity extension registries and the secret pool, then asks each slot to
 // build its store.
 func newStores(d storeDeps) (stores, error) {
+	d.env = pipeline.Env{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions}
 	domain, err := domainstore.New(domainstore.Deps{
 		Pools:     d.pools,
 		Gate:      d.gate,
@@ -113,7 +118,7 @@ func newStores(d storeDeps) (stores, error) {
 	if err != nil {
 		return stores{}, err
 	}
-	hist, err := historystore.New(historystore.Deps{Pools: d.pools, Gate: d.gate, Positions: d.positions})
+	hist, err := historystore.New(historystore.Deps{Pipeline: d.env})
 	if err != nil {
 		return stores{}, err
 	}

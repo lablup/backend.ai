@@ -13,24 +13,16 @@ import (
 
 	"github.com/lablup/backend.ai/internal/domain/entity"
 	"github.com/lablup/backend.ai/internal/domain/login"
-	"github.com/lablup/backend.ai/internal/store/api/audit"
 	"github.com/lablup/backend.ai/internal/store/api/login/internal/sqlgen"
 	"github.com/lablup/backend.ai/internal/store/api/pipeline"
-	rbacstore "github.com/lablup/backend.ai/internal/store/api/rbac"
-	"github.com/lablup/backend.ai/internal/store/api/writepos"
-	"github.com/lablup/backend.ai/internal/store/common/db"
 	"github.com/lablup/backend.ai/internal/store/common/secretcol"
 )
 
 // Deps are the objects the app builds once and shares with the other stores.
 type Deps struct {
-	Pools *db.Pools
-	// Gate gives ReadPublic the public scope.
-	Gate *rbacstore.Gate
-	// Audit writes the audit entry of a login write.
-	Audit audit.Recorder
-	// Positions records the write position of the user of a login write.
-	Positions *writepos.Recorder
+	// Pipeline runs the operations. Its Gate gives ReadPublic the public scope, its Audit writes
+	// the entry of a login write and its Positions records the write position of the user of one.
+	Pipeline pipeline.Env
 	// Carry encrypts `login_challenges.carry`. Its associated data has the id of the row
 	// (secretcol.NewRowBound).
 	Carry *secretcol.Column
@@ -55,16 +47,16 @@ type Store struct {
 
 // New returns the Store.
 func New(d Deps) (*Store, error) {
-	if d.Pools == nil {
+	if d.Pipeline.Pools == nil {
 		return nil, errors.New("login store: Pools is required")
 	}
-	if d.Gate == nil {
+	if d.Pipeline.Gate == nil {
 		return nil, errors.New("login store: Gate is required")
 	}
-	if d.Audit == nil {
+	if d.Pipeline.Audit == nil {
 		return nil, errors.New("login store: Audit is required")
 	}
-	if d.Positions == nil {
+	if d.Pipeline.Positions == nil {
 		return nil, errors.New("login store: Positions is required")
 	}
 	switch {
@@ -78,7 +70,7 @@ func New(d Deps) (*Store, error) {
 		return nil, errors.New("login store: IDToken is required and tied to its row")
 	}
 	return &Store{
-		env: pipeline.Env{Pools: d.Pools, Gate: d.Gate, Audit: d.Audit, Positions: d.Positions}, q: sqlgen.New(),
+		env: d.Pipeline, q: sqlgen.New(),
 		carry: d.Carry, totpKey: d.TOTPKey, providerSecret: d.ProviderSecret, idToken: d.IDToken,
 	}, nil
 }

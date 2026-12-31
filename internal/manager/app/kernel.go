@@ -23,7 +23,7 @@ func (s *kernelSlot) build(d storeDeps) error {
 	if err != nil {
 		return err
 	}
-	store, err := kernelstore.New(kernelstore.Deps{Pools: d.pools, Gate: d.gate, Audit: d.audit, Positions: d.positions})
+	store, err := kernelstore.New(kernelstore.Deps{Pipeline: d.env})
 	if err != nil {
 		return err
 	}

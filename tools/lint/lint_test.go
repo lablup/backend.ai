@@ -118,6 +118,18 @@ func P(p *db.Pools) {
 }
 `
 
+// poolHolderSrc holds a pool in a field on line 6 and takes one on line 9.
+const poolHolderSrc = `package p
+
+import "github.com/lablup/backend.ai/internal/store/common/db"
+
+type Deps struct {
+	Pools *db.Pools
+}
+
+func New(p *db.Pools) Deps { return Deps{Pools: p} }
+`
+
 // inPackageDB renames the package of src to db, the package of the directory of poolsSrc.
 func inPackageDB(src string) string { return strings.Replace(src, "package p\n", "package db\n", 1) }
 
@@ -261,12 +273,15 @@ func fixtureFiles() map[string]string {
 
 		// A pool of db.Pools is taken only in pipeline and outside the API server.
 		"internal/store/common/db/pools.go":       poolsSrc,
-		"internal/store/api/thing/pool.go":        markLines(poolUseSrc, 6, 7, 8),
+		"internal/store/api/thing/pool.go":        markLines(poolUseSrc, 5, 6, 7, 8),
 		"internal/store/api/pipeline/pool.go":     poolUseSrc,
 		"internal/store/api/thing/pool_test.go":   strings.Replace(poolUseSrc, "func P(", "func Q(", 1),
 		"internal/store/api/thing/thingtest/p.go": poolUseSrc,
-		"internal/store/worker/thing/pool.go":     poolUseSrc,
-		"internal/manager/app/pool.go":            strings.Replace(poolUseSrc, "func P(", "func R(", 1),
+		// A store holds no pool; pipeline does.
+		"internal/store/api/thing/holder.go":    markLines(poolHolderSrc, 6, 9),
+		"internal/store/api/pipeline/holder.go": poolHolderSrc,
+		"internal/store/worker/thing/pool.go":   poolUseSrc,
+		"internal/manager/app/pool.go":          strings.Replace(poolUseSrc, "func P(", "func R(", 1),
 
 		// Kubernetes imports
 		"stubs/k8s/go.mod":                     "module k8s.io/stub\n\ngo 1.27\n",
