@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	pg "github.com/pganalyze/pg_query_go/v6"
 )
 
 // Hashes is a hash of the definition of every table and of the whole schema.
@@ -14,8 +16,7 @@ type Hashes struct {
 	Schema    string
 	Tables    map[string]string   // table -> hash
 	Functions map[string]Function // function -> what its body reads
-	// AllTables is the statements that change the value of every table, because their tables
-	// cannot be decided.
+	// AllTables is the statements that change the value of every table.
 	AllTables []Statement
 }
 
@@ -30,49 +31,73 @@ type Statement struct {
 	File, SQL string
 }
 
-// ParseHashes applies the Up section of every `*.sql` file of fsys, in name order. The value
-// of a table covers the statements on it, on the foreign keys to it and on the functions,
-// types, sequences and views it uses or that read it. DML does not change a value.
+// hashedTable is the statements of a table, a dropped one included.
+type hashedTable struct {
+	stmts     []int
+	live      bool
+	checks    map[string]bool // the named constraints that are not a foreign key
+	untracked bool            // a foreign key Constraints does not record
+}
+
+type hashedFunction struct {
+	words      []string // the names in the statements that made it
+	overloaded bool     // made more than once, so a DROP may leave one
+	unknown    bool
+}
+
+type history struct {
+	statements []Statement
+	all        []int // the statements that change every table
+	tables     map[string]*hashedTable
+	indexes    map[string]string // index -> table
+	functions  map[string]*hashedFunction
+	others     map[string]bool // views and old table names: a function that names one reads unknown tables
+	temp       map[string]bool // the temporary tables of the current file
+	fks        Constraints
+	words      []string // the names in the current statement
+}
+
+// ParseHashes applies the Up section of every `*.sql` file of fsys, in name order. A statement
+// that is on one table belongs to it, and one that adds or drops a foreign key to the parent
+// too. DML and temporary tables change nothing. Every other statement changes every table.
 func ParseHashes(fsys fs.FS) (*Hashes, error) {
-	h := newHistory()
-	err := upFiles(fsys, h.file)
-	if err != nil {
+	h := &history{
+		tables: map[string]*hashedTable{}, indexes: map[string]string{},
+		functions: map[string]*hashedFunction{}, others: map[string]bool{},
+		fks: Constraints{NotNull: map[string]map[string]bool{}},
+	}
+	if err := upFiles(fsys, h.file); err != nil {
 		return nil, err
 	}
 	return h.hashes(), nil
 }
 
-// hashes links the objects by name and computes the values.
+func (h *history) file(file upFile) error {
+	h.temp = map[string]bool{}
+	for _, raw := range file.stmts {
+		start, end := int(raw.GetStmtLocation()), len(file.src)
+		if raw.GetStmtLen() > 0 {
+			end = start + int(raw.GetStmtLen())
+		}
+		stmt, err := scan(file.src[start:end])
+		if err != nil {
+			return err
+		}
+		h.words = stmt.names
+		h.statements = append(h.statements, Statement{File: file.name, SQL: stmt.text})
+		if h.apply(raw.GetStmt()) {
+			h.fks.apply(raw.GetStmt())
+		} else {
+			h.statements = h.statements[:len(h.statements)-1]
+		}
+	}
+	return nil
+}
+
 func (h *history) hashes() *Hashes {
-	h.link()
-	reads, unknown := map[objectID]map[string]bool{}, map[objectID]bool{}
-	for id := range h.objects {
-		reads[id], unknown[id] = h.reads(id)
-	}
-	related := map[objectID][]objectID{}
-	reached := map[objectID]bool{}
-	for id := range h.objects {
-		if id.kind != kindTable {
-			continue
-		}
-		related[id] = h.related(id, reads)
-		for _, used := range related[id] {
-			reached[used] = true
-		}
-	}
-	// A change of a function no table reaches, or of one that reads unknown tables, would
-	// otherwise leave every value as it is.
-	for id := range h.objects {
-		if id.kind == kindFunction && (unknown[id] || !reached[id]) {
-			for _, used := range h.closure(id) {
-				h.all = append(h.all, h.objects[used].stmts...)
-			}
-		}
-	}
+	out := &Hashes{Tables: map[string]string{}, Functions: map[string]Function{}}
 	slices.Sort(h.all)
 	h.all = slices.Compact(h.all)
-
-	out := &Hashes{Tables: map[string]string{}, Functions: map[string]Function{}}
 	for _, i := range h.all {
 		out.AllTables = append(out.AllTables, h.statements[i])
 	}
@@ -81,107 +106,38 @@ func (h *history) hashes() *Hashes {
 		whole[i] = i
 	}
 	out.Schema = h.sum(whole)
-	for id, object := range h.objects {
-		switch {
-		case id.kind == kindTable && object.live:
-			stmts := slices.Clone(h.all)
-			for _, used := range related[id] {
-				stmts = append(stmts, h.objects[used].stmts...)
-			}
+	for name, table := range h.tables {
+		if table.live {
+			stmts := slices.Concat(h.all, table.stmts)
 			slices.Sort(stmts)
-			out.Tables[id.name] = h.sum(slices.Compact(stmts))
-		case id.kind == kindFunction && object.live:
-			out.Functions[id.name] = Function{All: unknown[id], Tables: h.liveTables(reads[id])}
+			out.Tables[name] = h.sum(slices.Compact(stmts))
+		}
+	}
+	for name, function := range h.functions {
+		if !strings.HasPrefix(name, "pg_temp.") {
+			out.Functions[name] = h.reads(name, function, out.Tables)
 		}
 	}
 	return out
 }
 
-// link records as used every function, view, type and sequence a function or a view names.
-func (h *history) link() {
-	for id, object := range h.objects {
-		for name := range object.mentions {
-			for _, kind := range []objectKind{kindFunction, kindView, kindType, kindSequence} {
-				if used := (objectID{kind, name}); used != id && h.objects[used] != nil {
-					object.uses[used] = true
-				}
-			}
+// reads returns the live tables the words of a function name. One that runs EXECUTE, or names
+// a function, a view or an old table name, reads tables that cannot be decided.
+func (h *history) reads(name string, function *hashedFunction, live map[string]string) Function {
+	tables := map[string]bool{}
+	for _, word := range function.words {
+		_, temporary := h.functions["pg_temp."+word]
+		if word == "execute" || word != name && (h.functions[word] != nil || temporary) || h.others[word] {
+			return Function{All: true}
+		}
+		if _, ok := live[word]; ok {
+			tables[word] = true
 		}
 	}
-}
-
-// closure returns the object and everything it uses.
-func (h *history) closure(from ...objectID) []objectID {
-	seen := map[objectID]bool{}
-	var out []objectID
-	for len(from) > 0 {
-		id := from[0]
-		from = from[1:]
-		if object := h.objects[id]; object != nil && !seen[id] {
-			seen[id] = true
-			out = append(out, id)
-			from = slices.AppendSeq(from, maps.Keys(object.uses))
-		}
+	if function.unknown {
+		return Function{All: true}
 	}
-	return out
-}
-
-// reads returns the tables a function or a view reads, through what it uses too, and whether
-// they cannot be decided.
-func (h *history) reads(id objectID) (map[string]bool, bool) {
-	out, unknown := map[string]bool{}, false
-	if id.kind == kindTable {
-		return out, false
-	}
-	for _, used := range h.closure(id) {
-		if used.kind == kindTable {
-			continue
-		}
-		unknown = unknown || h.objects[used].unknown
-		for name := range h.objects[used].mentions {
-			for _, table := range h.namesOf(name) {
-				out[table] = true
-			}
-		}
-	}
-	return out, unknown
-}
-
-// related returns the table, the objects that read it and what those use.
-func (h *history) related(table objectID, reads map[objectID]map[string]bool) []objectID {
-	from := []objectID{table}
-	for id := range h.objects {
-		if reads[id][table.name] {
-			from = append(from, id)
-		}
-	}
-	return h.closure(from...)
-}
-
-// namesOf returns the tables a name may stand for: the table of the name and the ones it was
-// renamed to.
-func (h *history) namesOf(name string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for name != "" && !seen[name] {
-		seen[name] = true
-		if h.objects[objectID{kindTable, name}] != nil {
-			out = append(out, name)
-		}
-		name = h.renamed[name]
-	}
-	return out
-}
-
-func (h *history) liveTables(tables map[string]bool) []string {
-	var out []string
-	for name := range tables {
-		if h.objects[objectID{kindTable, name}].live {
-			out = append(out, name)
-		}
-	}
-	slices.Sort(out)
-	return out
+	return Function{Tables: slices.Sorted(maps.Keys(tables))}
 }
 
 func (h *history) sum(stmts []int) string {
@@ -192,4 +148,35 @@ func (h *history) sum(stmts []int) string {
 	}
 	sum := sha256.Sum256([]byte(text.String()))
 	return hex.EncodeToString(sum[:])
+}
+
+// parents returns the parents of the foreign keys of the table that match selects.
+func (h *history) parents(table string, match func(ForeignKey) bool) []string {
+	var out []string
+	for _, fk := range h.fks.ForeignKeys {
+		if fk.Table == table && match(fk) {
+			out = append(out, fk.RefTable)
+		}
+	}
+	return out
+}
+
+// on adds the current statement to the table, or to every table when there is none.
+func (h *history) on(name string) bool {
+	table := h.tables[name]
+	if table == nil || !table.live {
+		return h.every()
+	}
+	table.stmts = append(table.stmts, len(h.statements)-1)
+	return true
+}
+
+func (h *history) every() bool {
+	h.all = append(h.all, len(h.statements)-1)
+	return true
+}
+
+func (h *history) temporary(rel *pg.RangeVar) bool {
+	return rel.GetSchemaname() == "pg_temp" || rel.GetRelpersistence() == "t" ||
+		rel.GetSchemaname() == "" && h.temp[rel.GetRelname()]
 }

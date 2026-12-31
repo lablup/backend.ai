@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -52,6 +51,7 @@ func changed(before, after *Hashes) []string {
 
 func TestParseHashesChangedTables(t *testing.T) {
 	const fk = `ALTER TABLE public.child ADD CONSTRAINT fk_parent FOREIGN KEY (parent_id) REFERENCES public.parent (id) ON DELETE RESTRICT;`
+	const grow = `CREATE FUNCTION public.grow() RETURNS void LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`
 	every := []string{"child", "other", "parent"}
 	tests := []struct {
 		name  string
@@ -60,58 +60,69 @@ func TestParseHashesChangedTables(t *testing.T) {
 		want  []string
 	}{
 		{name: "check", next: `ALTER TABLE public.other ADD CONSTRAINT ck CHECK (id > 0);`, want: []string{"other"}},
+		{name: "drop check", setup: `ALTER TABLE public.other ADD CONSTRAINT ck CHECK (id > 0);`, next: `ALTER TABLE public.other DROP CONSTRAINT ck;`, want: []string{"other"}},
 		{name: "index", next: `CREATE UNIQUE INDEX ux ON public.child (color);`, want: []string{"child"}},
 		{name: "default", next: `ALTER TABLE public.other ALTER COLUMN note SET DEFAULT 'x';`, want: []string{"other"}},
 		{name: "restrict foreign key", next: fk, want: []string{"child", "parent"}},
-		{name: "inline foreign key", next: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`, want: []string{"child", "parent"}},
+		{name: "inline foreign key", next: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent (id);`, want: []string{"child", "parent"}},
 		{name: "drop foreign key", setup: fk, next: `ALTER TABLE public.child DROP CONSTRAINT fk_parent;`, want: []string{"child", "parent"}},
 		{name: "drop column of a foreign key", setup: fk, next: `ALTER TABLE public.child DROP COLUMN parent_id;`, want: []string{"child", "parent"}},
+		{name: "drop another column", setup: fk, next: `ALTER TABLE public.child DROP COLUMN color;`, want: []string{"child"}},
+		{name: "drop constraint of an unknown name", setup: fk, next: `ALTER TABLE public.child DROP CONSTRAINT child_pkey;`, want: every},
+		{name: "drop column of a foreign key with no column list", setup: `ALTER TABLE public.child ADD COLUMN p int REFERENCES public.parent;`,
+			next: `ALTER TABLE public.child DROP COLUMN p;`, want: every},
+		{name: "foreign key after a temporary table of the same name", setup: fk + ` CREATE TEMP TABLE child (id int); DROP TABLE child;`,
+			next: `ALTER TABLE public.child DROP COLUMN parent_id;`, want: []string{"child", "parent"}},
+		{name: "drop table with a foreign key", setup: fk, next: `DROP TABLE public.child;`, want: []string{"parent"}},
+		{name: "drop column cascade", next: `ALTER TABLE public.parent DROP COLUMN id CASCADE;`, want: every},
+		{name: "drop constraint cascade", setup: `ALTER TABLE public.other ADD CONSTRAINT uq UNIQUE (note);`, next: `ALTER TABLE public.other DROP CONSTRAINT uq CASCADE;`, want: every},
+		{name: "drop table cascade", next: `DROP TABLE public.other CASCADE;`, want: []string{"child", "parent"}},
 		{name: "drop index", next: `DROP INDEX public.ix_other_note;`, want: []string{"other"}},
 		{name: "drop renamed index", setup: `ALTER INDEX public.ix_other_note RENAME TO ix_note;`, next: `DROP INDEX public.ix_note;`, want: []string{"other"}},
-		{name: "function read", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT 2 FROM public.other $$;`, want: []string{"other"}},
-		{name: "function used by a default", next: `CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: []string{"parent"}},
-		{name: "function of a trigger", setup: `CREATE TRIGGER t BEFORE INSERT ON public.child FOR EACH ROW EXECUTE FUNCTION public.stamp();`,
-			next: `CREATE OR REPLACE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: []string{"child", "parent"}},
-		{name: "enum value", next: `ALTER TYPE public.color ADD VALUE 'blue';`, want: []string{"child"}},
-		{name: "view", next: `CREATE VIEW public.v AS SELECT id FROM public.other;`, want: []string{"other"}},
-		{name: "sequence", setup: `CREATE SEQUENCE public.s; ALTER TABLE public.other ALTER COLUMN id SET DEFAULT nextval('public.s');`,
-			next: `ALTER SEQUENCE public.s INCREMENT BY 2;`, want: []string{"other"}},
+		{name: "trigger", setup: `CREATE TRIGGER t BEFORE INSERT ON public.child FOR EACH ROW EXECUTE FUNCTION public.stamp();`,
+			next: `DROP TRIGGER t ON public.child;`, want: []string{"child"}},
 		{name: "rename column", next: `ALTER TABLE public.other RENAME COLUMN note TO memo;`, want: []string{"other"}},
-		{name: "DML", next: `INSERT INTO public.other VALUES (1); UPDATE public.other SET note = 'a'; DELETE FROM public.child;`},
-		{name: "DO without DDL", next: `DO $$ BEGIN CREATE TEMPORARY TABLE moves ON COMMIT DROP AS SELECT 1; UPDATE public.other SET note = 'drop table'; EXECUTE pg_catalog.format($f$ SELECT 1 FROM %I $f$, 'other'); END $$;`},
-		{name: "temporary objects", next: `CREATE TEMP TABLE pg_temp.t (id int); CREATE INDEX ON pg_temp.t (id); DROP TABLE pg_temp.t;
-CREATE OR REPLACE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$; DROP FUNCTION pg_temp.f();`},
-		{name: "DDL in DO", next: `DO $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, want: every},
-		{name: "dynamic DDL in DO", next: `DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD COLUMN x int', 'other'); END $$;`, want: every},
-		{name: "EXECUTE of a variable", next: `DO $$ DECLARE q text; BEGIN EXECUTE q; END $$;`, want: every},
-		{name: "DDL in a temporary function", next: `CREATE FUNCTION pg_temp.f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DROP INDEX public.ix_other_note; END $$; SELECT pg_temp.f();`, want: every},
-		{name: "temporary function with DDL called in DO", next: `CREATE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ DROP TABLE public.other; SELECT 1 $$; DO $$ BEGIN PERFORM pg_temp.f(); END $$;`, want: every},
-		{name: "function with DDL called by a constant query", setup: `CREATE FUNCTION public.grow() RETURNS void LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`,
-			next: `DO $$ BEGIN EXECUTE 'SELECT public.grow()'; END $$;`, want: every},
-		{name: "function with DDL called later", setup: `CREATE FUNCTION public.grow() RETURNS void LANGUAGE plpgsql AS $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, next: `SELECT public.grow();`, want: every},
-		{name: "EXECUTE of a format with no constant", next: `DO $$ DECLARE q text; BEGIN EXECUTE format('%s', q); END $$;`, want: every},
-		{name: "EXECUTE of joined DDL", next: `DO $$ DECLARE kind text; BEGIN EXECUTE 'ALTER ' || kind || ' public.other'; END $$;`, want: every},
-		{name: "unlogged table in DO", next: `DO $$ BEGIN CREATE UNLOGGED TABLE public.fast (id int); END $$;`, want: every},
-		{name: "policy in DO", next: `DO $$ BEGIN CREATE POLICY p ON public.other USING (true); END $$;`, want: every},
-		{name: "drop of a lasting table after a temporary one", next: `CREATE TEMP TABLE tmp (id int); DO $$ BEGIN DROP TABLE tmp, public.other; END $$;`, want: every},
+		{name: "DML", next: `INSERT INTO public.other VALUES (1); UPDATE public.other SET note = 'a'; DELETE FROM public.child; SELECT 1;
+MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN DELETE; SET CONSTRAINTS ALL IMMEDIATE; ANALYZE public.other;`},
+		{name: "DO with DML only", next: `DO $$ BEGIN UPDATE public.other SET note = 'a'; RAISE NOTICE 'done'; END $$;`},
+		{name: "temporary table", next: `CREATE TEMP TABLE pg_temp.t (id int); CREATE INDEX ON pg_temp.t (id); ALTER TABLE t ADD COLUMN a int; DROP TABLE pg_temp.t;
+CREATE TEMP TABLE u ON COMMIT DROP AS SELECT 1; DROP TABLE u;`},
 		{name: "public name of a temporary table", next: `CREATE TEMP TABLE other (id int); ALTER TABLE public.other ADD COLUMN x int;`, want: []string{"other"}},
 		{name: "name of a dropped temporary table", next: `CREATE TEMP TABLE other (id int); DROP TABLE other; ALTER TABLE other ADD COLUMN x int;`, want: []string{"other"}},
-		{name: "function body in quotes", setup: `CREATE FUNCTION public.quoted() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM public.child';`,
-			next: `CREATE OR REPLACE FUNCTION public.quoted() RETURNS bigint LANGUAGE sql AS 'SELECT 0 FROM public.child';`, want: []string{"child"}},
-		{name: "function that nothing reaches", setup: `CREATE FUNCTION public.pure() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;`,
-			next: `CREATE OR REPLACE FUNCTION public.pure() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;`, want: every},
+		{name: "drop of a lasting table after a temporary one", setup: fk, next: `CREATE TEMP TABLE tmp (id int); DROP TABLE tmp, public.child;`, want: []string{"parent"}},
+		{name: "function", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS $$ SELECT 2 FROM public.other $$;`, want: every},
+		{name: "function body in quotes", next: `CREATE OR REPLACE FUNCTION public.peek() RETURNS bigint LANGUAGE sql AS 'SELECT 0';`, want: every},
+		{name: "SQL standard body", next: `CREATE FUNCTION public.std() RETURNS bigint LANGUAGE sql BEGIN ATOMIC SELECT count(*) FROM public.other; END;`, want: every},
+		{name: "overload", next: `CREATE FUNCTION public.peek(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;`, want: every},
 		{name: "function of another language", next: `CREATE FUNCTION public.native() RETURNS int LANGUAGE c AS 'lib', 'f';`, want: every},
-		{name: "sequence in a function body", setup: `CREATE SEQUENCE public.s; CREATE FUNCTION public.next_no() RETURNS bigint LANGUAGE sql AS $$ SELECT nextval('public.s') + count(*) FROM public.other $$;`,
-			next: `ALTER SEQUENCE public.s INCREMENT BY 2;`, want: []string{"other"}},
-		{name: "type in a function body", setup: `CREATE FUNCTION public.colors() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.other WHERE note = 'red'::public.color::text $$;`,
-			next: `ALTER TYPE public.color ADD VALUE 'blue';`, want: []string{"child", "other"}},
+		{name: "function rename", next: `ALTER FUNCTION public.peek() RENAME TO look;`, want: every},
+		{name: "enum value", next: `ALTER TYPE public.color ADD VALUE 'blue';`, want: every},
+		{name: "view", next: `CREATE VIEW public.v AS SELECT id FROM public.other;`, want: every},
 		{name: "trigger of a view", setup: `CREATE VIEW public.v AS SELECT id FROM public.other;`,
 			next: `CREATE TRIGGER t INSTEAD OF INSERT ON public.v FOR EACH ROW EXECUTE FUNCTION public.stamp();`, want: every},
-		{name: "statements that are not DDL", next: `MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN DELETE; SET CONSTRAINTS ALL IMMEDIATE; ANALYZE public.other;
-DO $$ BEGIN MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN MATCHED THEN DELETE; SET CONSTRAINTS ALL IMMEDIATE; ANALYZE public.other; END $$;`},
+		{name: "sequence", next: `CREATE SEQUENCE public.s;`, want: every},
+		{name: "comment", next: `COMMENT ON TABLE public.other IS 'x';`, want: every},
 		{name: "unknown index", next: `DROP INDEX IF EXISTS public.ix_missing;`, want: every},
 		{name: "unknown DDL", next: `CREATE SCHEMA extra;`, want: every},
-		{name: "function with dynamic SQL", next: `CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;`, want: every},
+		{name: "LIKE", next: `CREATE TABLE public.copy (LIKE public.other);`, want: []string{"child", "copy", "other", "parent"}},
+		{name: "INHERITS", next: `CREATE TABLE public.sub (x int) INHERITS (public.other);`, want: []string{"child", "other", "parent", "sub"}},
+		{name: "INHERIT", next: `ALTER TABLE public.child INHERIT public.other;`, want: every},
+		{name: "DDL in DO", next: `DO $$ BEGIN ALTER TABLE public.other ADD COLUMN x int; END $$;`, want: every},
+		{name: "EXECUTE of a format with no constant", next: `DO $$ DECLARE q text; BEGIN EXECUTE format('%s', q); END $$;`, want: every},
+		{name: "EXECUTE of joined DDL", next: `DO $$ DECLARE kind text; BEGIN EXECUTE 'ALTER ' || kind || ' public.other'; END $$;`, want: every},
+		{name: "SQL after EXECUTE of a query", next: `DO $$ BEGIN EXECUTE 'SELECT 1; DROP TABLE public.other'; END $$;`, want: every},
+		{name: "unlogged table in DO", next: `DO $$ BEGIN CREATE UNLOGGED TABLE public.fast (id int); END $$;`, want: every},
+		{name: "policy in DO", next: `DO $$ BEGIN CREATE POLICY p ON public.other USING (true); END $$;`, want: every},
+		{name: "temporary table in DO", next: `DO $$ BEGIN CREATE TEMP TABLE tmp (id int); END $$;`, want: every},
+		{name: "drop of a lasting table in DO", next: `CREATE TEMP TABLE tmp (id int); DO $$ BEGIN DROP TABLE tmp, public.other; END $$;`, want: every},
+		{name: "DO of another language", next: `DO LANGUAGE plpython3u $$ pass $$;`, want: every},
+		{name: "function called in DO", setup: grow, next: `DO $$ BEGIN PERFORM public.grow(); END $$;`, want: every},
+		{name: "function called by a query in DO", setup: grow, next: `DO $$ BEGIN UPDATE public.other SET id = 1 WHERE public.grow() IS NULL; END $$;`, want: every},
+		{name: "function called by SELECT", setup: grow, next: `SELECT public.grow();`, want: every},
+		{name: "temporary function called by SELECT", setup: `CREATE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS $$ DROP TABLE public.other; SELECT 1 $$;`,
+			next: `SELECT pg_temp.f();`, want: every},
+		{name: "CALL", next: `CALL public.p();`, want: every},
+		{name: "SELECT INTO", next: `SELECT 1 AS a INTO public.made;`, want: every},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -128,9 +139,7 @@ DO $$ BEGIN MERGE INTO public.other o USING public.child c ON o.id = c.id WHEN M
 func TestParseHashesIgnoresCommentsSpaceAndDown(t *testing.T) {
 	rewritten := `-- +goose Up
 -- a comment
-CREATE FUNCTION public.stamp() RETURNS int LANGUAGE sql AS $$
-    -- in the body
-    SELECT   1 $$;
+CREATE FUNCTION public.stamp()   RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
 CREATE TYPE public.color AS ENUM ('red' /* c */);
 CREATE TABLE public.parent (
     id int PRIMARY KEY, -- key
@@ -162,11 +171,11 @@ func TestParseHashesFollowsTables(t *testing.T) {
 	renamed := parseHashes(t, hashBase, `-- +goose Up
 ALTER TABLE public.other RENAME TO moved;
 CREATE INDEX ON public.moved (id);`)
-	if _, ok := renamed.Tables["other"]; ok || renamed.Tables["moved"] == "" || renamed.Tables["parent"] != base.Tables["parent"] {
+	if _, ok := renamed.Tables["other"]; ok || renamed.Tables["moved"] == "" {
 		t.Errorf("renamed tables = %v", slices.Sorted(maps.Keys(renamed.Tables)))
 	}
-	if got := renamed.Functions["peek"]; !slices.Equal(got.Tables, []string{"moved"}) {
-		t.Errorf("peek reads %v", got)
+	if !renamed.Functions["peek"].All {
+		t.Errorf("peek names a table that was renamed: %v", renamed.Functions["peek"])
 	}
 	dropped := parseHashes(t, hashBase, "-- +goose Up\nDROP TABLE public.other;")
 	if _, ok := dropped.Tables["other"]; ok || len(changed(base, dropped)) != 0 {
@@ -180,49 +189,27 @@ CREATE INDEX ON public.moved (id);`)
 
 func TestParseHashesFunctions(t *testing.T) {
 	h := parseHashes(t, hashBase, `-- +goose Up
-CREATE FUNCTION public.outer_peek() RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RETURN public.peek(); END $$;
-CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;`)
-	if got := h.Functions["outer_peek"]; got.All || !slices.Equal(got.Tables, []string{"other"}) {
-		t.Errorf("outer_peek = %+v", got)
-	}
-	if !h.Functions["run"].All || len(h.AllTables) != 1 {
-		t.Errorf("run = %+v, all tables = %v", h.Functions["run"], h.AllTables)
-	}
-}
-
-// A function body is linked by name after every statement was read.
-func TestParseHashesLaterFunctions(t *testing.T) {
-	h := parseHashes(t, hashBase, `-- +goose Up
+CREATE FUNCTION public.quoted() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM public.child';
+CREATE FUNCTION public.std() RETURNS bigint LANGUAGE sql BEGIN ATOMIC SELECT count(*) FROM public.parent; END;
 CREATE FUNCTION public.first() RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RETURN public.second(); END $$;
 CREATE FUNCTION public.second() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM public.child $$;
-CREATE FUNCTION public.runs() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM public.dynamic(); END $$;
-CREATE FUNCTION public.dynamic() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'SELECT 1'; END $$;`)
-	if got := h.Functions["first"]; got.All || !slices.Equal(got.Tables, []string{"child"}) {
-		t.Errorf("first = %+v", got)
+CREATE FUNCTION public.run(q text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE q; END $$;
+CREATE FUNCTION public.twice() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;
+CREATE FUNCTION public.twice(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;
+DROP FUNCTION public.twice(int);
+ALTER FUNCTION public.stamp() RENAME TO stamped;`)
+	want := map[string]Function{
+		"peek":    {Tables: []string{"other"}},
+		"quoted":  {Tables: []string{"child"}},
+		"std":     {Tables: []string{"parent"}},
+		"second":  {Tables: []string{"child"}},
+		"first":   {All: true},
+		"run":     {All: true},
+		"twice":   {All: true},
+		"stamped": {All: true},
 	}
-	if !h.Functions["runs"].All {
-		t.Errorf("runs = %+v", h.Functions["runs"])
-	}
-}
-
-func TestParseHashesRejects(t *testing.T) {
-	tests := []struct{ name, src string }{
-		{"function rename", `ALTER FUNCTION public.peek() RENAME TO look;`},
-		{"overload", `CREATE FUNCTION public.peek(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;`},
-		{"INHERITS", `CREATE TABLE public.sub (x int) INHERITS (public.other);`},
-		{"INHERIT", `ALTER TABLE public.child INHERIT public.other;`},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			fsys := fstest.MapFS{
-				"0001_a.sql": {Data: []byte(hashBase)},
-				"0002_b.sql": {Data: []byte("-- +goose Up\n" + test.src)},
-			}
-			_, err := ParseHashes(fsys)
-			if err == nil || !strings.Contains(err.Error(), "0002_b.sql: line 2:") {
-				t.Errorf("error = %v", err)
-			}
-		})
+	if !maps.EqualFunc(h.Functions, want, func(a, b Function) bool { return a.All == b.All && slices.Equal(a.Tables, b.Tables) }) {
+		t.Errorf("functions = %v, want %v", h.Functions, want)
 	}
 }
 

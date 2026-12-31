@@ -19,8 +19,7 @@ Update `docs/upgrade.md` in the same change when you add a migration that needs 
 ## Conversions
 
 - Keep DDL in top-level statements: `tools/internal/migration` (used by `tools/dbschema` and `tools/figure`) reads only the statements, not a `DO` block.
-- DDL in a `DO` block, and `DROP INDEX` or `ALTER INDEX` of an index no migration names, change the value of every table in `internal/store/common/schema/table_hashes.txt`.
-- `go generate` fails on an overloaded function, a rename of a function and `INHERITS`.
+- In `internal/store/common/schema/table_hashes.txt`, only `CREATE TABLE`, `ALTER TABLE`, an index, `DROP TABLE` and a trigger change the value of one table. A function, a view, a type, a `DO` block with DDL and every other statement change every table.
 - A `DO` block holds data checks and data conversions. A helper function or table is `pg_temp.`, and a temporary table is `ON COMMIT DROP`.
 - When a conversion cannot keep a value, `RAISE EXCEPTION` naming the row.
 - When a row or a value is left out, `RAISE NOTICE` with its count. `migrate.Open` logs the notices.
